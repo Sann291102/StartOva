@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   clearDrawingsByTag,
   drawingsWithTag,
+  labelBoxFor,
+  layoutDrawingLabels,
   normalizeZone,
   replaceDrawingsByTag,
+  resolveLevelRay,
   resolveLineSegment,
   resolveZoneRect,
   type ChartDrawing,
   type DrawingViewport,
+  type LevelDrawing,
   type LineDrawing,
   type ZoneDrawing,
 } from './drawings';
@@ -22,6 +26,7 @@ import {
  */
 
 const PANE_WIDTH = 1000;
+const PANE_HEIGHT = 400;
 
 /** A viewport with 1 bar = 10px starting at t=100, and price 100 at y=0
  *  falling 1px per unit (so higher price = smaller y, as on a real chart). */
@@ -30,6 +35,7 @@ function view(overrides: Partial<DrawingViewport> = {}): DrawingViewport {
     timeToX: (t) => (t >= 100 && t <= 200 ? (t - 100) * 10 : null),
     priceToY: (p) => (p >= 0 && p <= 100 ? 100 - p : null),
     paneWidth: PANE_WIDTH,
+    paneHeight: PANE_HEIGHT,
     ...overrides,
   };
 }
@@ -44,6 +50,18 @@ function zone(over: Partial<ZoneDrawing> = {}): ZoneDrawing {
     bottom: 40,
     startTime: 110,
     endTime: 150,
+    ...over,
+  };
+}
+
+function level(over: Partial<LevelDrawing> = {}): LevelDrawing {
+  return {
+    kind: 'level',
+    id: 'v1',
+    tag: 'user',
+    direction: 'bearish',
+    price: 70,
+    fromTime: 120,
     ...over,
   };
 }
@@ -167,5 +185,116 @@ describe('resolveLineSegment', () => {
     const wide = view({ timeToX: (t) => (t - 100) * 60 });
     const r = resolveLineSegment(line({ extendRight: true }), wide);
     expect(r?.x2).toBe(1800);
+  });
+});
+
+describe('resolveLevelRay', () => {
+  it('runs from its first evidence to the right edge', () => {
+    const r = resolveLevelRay(level({ price: 70, fromTime: 120 }), view());
+    expect(r).toEqual({ x1: 200, y1: 30, x2: PANE_WIDTH, y2: 30 });
+  });
+
+  it('is perfectly horizontal', () => {
+    const r = resolveLevelRay(level(), view());
+    expect(r?.y1).toBe(r?.y2);
+  });
+
+  /**
+   * The difference from `resolveLineSegment` that justifies `LevelDrawing`
+   * existing at all. A trendline with an unplaceable endpoint is dropped
+   * because clamping would change its slope; a level has no slope to change,
+   * so clamping its start costs nothing and dropping it would lose a claim
+   * that is still entirely true.
+   */
+  it('clips to the left edge when its first touch has scrolled out of range', () => {
+    const r = resolveLevelRay(level({ fromTime: 50 }), view());
+    expect(r).toEqual({ x1: 0, y1: 30, x2: PANE_WIDTH, y2: 30 });
+  });
+
+  it('is dropped when its price is off the scale, never clamped to one', () => {
+    expect(resolveLevelRay(level({ price: 500 }), view())).toBeNull();
+    expect(resolveLevelRay(level({ price: -10 }), view())).toBeNull();
+  });
+
+  it('is dropped when it starts past the right edge', () => {
+    const narrow = view({ timeToX: () => PANE_WIDTH + 1 });
+    expect(resolveLevelRay(level(), narrow)).toBeNull();
+  });
+});
+
+describe('label layout', () => {
+  /** 6px per character, 12px tall — close enough to a real font to test with. */
+  const measure = (text: string) => ({ width: text.length * 6, height: 12 });
+
+  it('puts a zone label above its top-left corner', () => {
+    const box = labelBoxFor(zone({ startTime: 110, top: 60 }), view(), measure('FVG'));
+    // Zone starts at x=100, its top price 60 sits at y=40.
+    expect(box?.x).toBe(100);
+    expect(box && box.y + box.h).toBeLessThanOrEqual(40);
+  });
+
+  it('keeps the label of a zone clipped at the left edge', () => {
+    // startTime is before the loaded range, so the zone itself clips to x=0.
+    const box = labelBoxFor(zone({ startTime: 50 }), view(), measure('FVG'));
+    expect(box?.x).toBe(0);
+  });
+
+  it('right-aligns a level label at the price scale', () => {
+    const box = labelBoxFor(level({ price: 70 }), view(), measure('Resistance'));
+    expect(box && box.x + box.w).toBe(PANE_WIDTH);
+  });
+
+  it('puts a line label at the far end, whichever end that is', () => {
+    const forward = labelBoxFor(line({ from: { time: 110, price: 40 }, to: { time: 130, price: 60 } }), view(), measure('leg'));
+    const backward = labelBoxFor(line({ from: { time: 130, price: 60 }, to: { time: 110, price: 40 } }), view(), measure('leg'));
+    expect(forward && forward.x + forward.w).toBe(300);
+    expect(backward && backward.x + backward.w).toBe(300);
+  });
+
+  it('never places a label outside the pane', () => {
+    // A level at the very top of the scale wants to sit above itself, which is
+    // off-canvas; it has to come back inside rather than paint into nothing.
+    const box = labelBoxFor(level({ price: 100 }), view(), measure('Resistance'));
+    expect(box?.y).toBe(0);
+    expect(box && box.x + box.w).toBeLessThanOrEqual(PANE_WIDTH);
+  });
+
+  it('reports a text origin inside its own plate', () => {
+    const [placed] = layoutDrawingLabels([level({ label: 'Resistance' })], view(), measure);
+    expect(placed.textOrigin.x).toBeGreaterThan(placed.box.x);
+    expect(placed.textOrigin.y).toBeGreaterThan(placed.box.y);
+    expect(placed.textOrigin.y).toBeLessThan(placed.box.y + placed.box.h);
+  });
+
+  it('ignores drawings with no label, and labels that are only whitespace', () => {
+    const out = layoutDrawingLabels([zone(), level({ label: '   ' })], view(), measure);
+    expect(out).toEqual([]);
+  });
+
+  it('never labels a drawing that was not drawn', () => {
+    // Off-scale price: the level itself resolves to null, so its label must go
+    // with it rather than naming a line nobody can see.
+    const out = layoutDrawingLabels([level({ price: 500, label: 'Resistance' })], view(), measure);
+    expect(out).toEqual([]);
+  });
+
+  it('drops the later of two labels that would overlap, and keeps the first', () => {
+    const a = level({ id: 'a', price: 70, label: 'First' });
+    const b = level({ id: 'b', price: 70.5, label: 'Second' });
+    const out = layoutDrawingLabels([a, b], view(), measure);
+    expect(out.map((p) => p.drawing.id)).toEqual(['a']);
+  });
+
+  it('keeps both labels when they are far enough apart', () => {
+    const a = level({ id: 'a', price: 70, label: 'First' });
+    const b = level({ id: 'b', price: 20, label: 'Second' });
+    const out = layoutDrawingLabels([a, b], view(), measure);
+    expect(out.map((p) => p.drawing.id)).toEqual(['a', 'b']);
+  });
+
+  it('gives priority by input order, not by price', () => {
+    const a = level({ id: 'a', price: 70, label: 'First' });
+    const b = level({ id: 'b', price: 70.5, label: 'Second' });
+    expect(layoutDrawingLabels([b, a], view(), measure).map((p) => p.drawing.id)).toEqual(['b']);
   });
 });

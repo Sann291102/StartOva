@@ -2,6 +2,8 @@
 
 import type { IChartApi, ISeriesApi, SeriesType, Time } from 'lightweight-charts';
 import {
+  layoutDrawingLabels,
+  resolveLevelRay,
   resolveLineSegment,
   resolveZoneRect,
   type ChartDrawing,
@@ -93,14 +95,104 @@ function colorFor(direction: DrawingDirection): string {
 const ZONE_FILL_ALPHA = 0.14;
 const ZONE_BORDER_ALPHA = 0.55;
 
+/**
+ * The plate behind label text is opaque, not translucent.
+ *
+ * A translucent chip over candles leaves the wicks showing through the
+ * glyphs, and small text over a busy chart stops being readable long before
+ * it stops being visible. The whole point of a label is to be read.
+ */
+const LABEL_PLATE_ALPHA = 0.95;
+
+/**
+ * The three layers, and why the order is what it is.
+ *
+ * `'labels'` is a view of its own at `'top'` rather than text painted inside
+ * the zone and line branches. Two reasons:
+ *
+ *  · A zone label painted in the zones view inherits its `'bottom'` zOrder
+ *    and ends up under the candles — invisible exactly where the chart is
+ *    busiest.
+ *  · Collision avoidance has to see every label at once. Painted per-layer,
+ *    a level label and a zone label at the same height cannot know about
+ *    each other, and overlapping text is unreadable for both.
+ */
+const LAYERS = ['zones', 'lines', 'labels'] as const;
+type Layer = (typeof LAYERS)[number];
+const Z_ORDER: Record<Layer, 'bottom' | 'normal' | 'top'> = {
+  zones: 'bottom',
+  lines: 'normal',
+  labels: 'top',
+};
+
+/** Font metrics in MEDIA pixels, as the chart itself reports them. */
+interface ChartFont {
+  size: number;
+  family: string;
+}
+
+/**
+ * Paint every label that fits, using `layoutDrawingLabels` for the 'where'.
+ *
+ * ── THE DEVICE-PIXEL TRAP ──────────────────────────────────────────────────
+ *
+ * This runs in BITMAP space, so a font set to the chart's media-pixel size
+ * renders at half scale on a 2x display — legible in review on a laptop,
+ * unreadably small on the machine the trader actually uses. The font is set
+ * at `size * vr`, and the width `measureText` then returns is divided back by
+ * `hr` so the layout module keeps working in the one unit it understands.
+ *
+ * Family and size come from the chart rather than from a stack declared here,
+ * so a label and the price-scale text beside it are the same type.
+ */
+function paintLabels(
+  ctx: CanvasRenderingContext2D,
+  drawings: readonly ChartDrawing[],
+  view: DrawingViewport,
+  hr: number,
+  vr: number,
+  font: ChartFont,
+): void {
+  ctx.font = `${font.size * vr}px ${font.family}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+
+  const labels = layoutDrawingLabels(drawings, view, (text) => ({
+    width: ctx.measureText(text).width / hr,
+    height: font.size,
+  }));
+  if (labels.length === 0) return;
+
+  const plate = readToken('--card') || '#111111';
+
+  for (const label of labels) {
+    const { box, textOrigin } = label;
+    const color = colorFor(label.drawing.direction);
+
+    ctx.globalAlpha = LABEL_PLATE_ALPHA;
+    ctx.fillStyle = plate;
+    ctx.fillRect(box.x * hr, box.y * vr, box.w * hr, box.h * vr);
+
+    // The border carries the hue, which is what ties the chip to the drawing
+    // it names when several sit near each other.
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1, Math.floor(hr));
+    ctx.strokeRect(box.x * hr, box.y * vr, box.w * hr, box.h * vr);
+
+    ctx.fillStyle = color;
+    ctx.fillText(label.text, textOrigin.x * hr, textOrigin.y * vr);
+  }
+}
+
 class DrawingsPaneView {
   constructor(
     private readonly host: ChartDrawingsPrimitive,
-    private readonly layer: 'zones' | 'lines',
+    private readonly layer: Layer,
   ) {}
 
-  zOrder(): 'bottom' | 'normal' {
-    return this.layer === 'zones' ? 'bottom' : 'normal';
+  zOrder(): 'bottom' | 'normal' | 'top' {
+    return Z_ORDER[this.layer];
   }
 
   renderer() {
@@ -108,6 +200,7 @@ class DrawingsPaneView {
     const view = this.host.viewport();
     if (!view || drawings.length === 0) return null;
     const layer = this.layer;
+    const font = this.host.font();
 
     return {
       draw(target: RenderTarget) {
@@ -136,8 +229,11 @@ class DrawingsPaneView {
               ctx.strokeStyle = color;
               ctx.lineWidth = Math.max(1, Math.floor(hr));
               ctx.strokeRect(x, y, w, h);
-            } else if (layer === 'lines' && d.kind === 'line') {
-              const seg = resolveLineSegment(d, view);
+            } else if (layer === 'lines' && (d.kind === 'line' || d.kind === 'level')) {
+              // One stroke for both: once resolved they are the same two
+              // points. They differ only in how those points were derived, and
+              // that difference is already settled inside the two resolvers.
+              const seg = d.kind === 'line' ? resolveLineSegment(d, view) : resolveLevelRay(d, view);
               if (!seg) continue;
               ctx.globalAlpha = 1;
               ctx.strokeStyle = colorFor(d.direction);
@@ -150,6 +246,8 @@ class DrawingsPaneView {
               ctx.setLineDash([]);
             }
           }
+
+          if (layer === 'labels') paintLabels(ctx, drawings, view, hr, vr, font);
 
           ctx.restore();
         });
@@ -168,7 +266,7 @@ export class ChartDrawingsPrimitive {
   private chart: IChartApi | null = null;
   private series: AnySeries | null = null;
   private requestUpdate: (() => void) | null = null;
-  private readonly views = [new DrawingsPaneView(this, 'zones'), new DrawingsPaneView(this, 'lines')];
+  private readonly views = LAYERS.map((layer) => new DrawingsPaneView(this, layer));
 
   attached(param: { chart: IChartApi; series: AnySeries; requestUpdate: () => void }): void {
     this.chart = param.chart;
@@ -210,15 +308,30 @@ export class ChartDrawingsPrimitive {
    * in the loaded series — the geometry treats that as information (see
    * `resolveZoneRect`), so it is passed through rather than defaulted here.
    */
+  /**
+   * The chart's own layout font, so labels match the axis text instead of
+   * guessing at a stack. Canvas cannot resolve a Tailwind theme value, so
+   * asking the chart is the only way to stay in step with it.
+   */
+  font(): ChartFont {
+    const layout = this.chart?.options().layout;
+    return {
+      size: layout?.fontSize ?? 12,
+      family: layout?.fontFamily ?? 'sans-serif',
+    };
+  }
+
   viewport(): DrawingViewport | null {
     const chart = this.chart;
     const series = this.series;
     if (!chart || !series) return null;
     const timeScale = chart.timeScale();
+    const size = chart.paneSize();
     return {
       timeToX: (time: number) => timeScale.timeToCoordinate(time as Time) as number | null,
       priceToY: (price: number) => series.priceToCoordinate(price) as number | null,
-      paneWidth: chart.paneSize().width,
+      paneWidth: size.width,
+      paneHeight: size.height,
     };
   }
 }

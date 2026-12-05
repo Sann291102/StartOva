@@ -71,8 +71,21 @@ const PUBLIC_PATHS = new Set<string>([
  */
 const PUBLIC_PREFIXES = ['/legal/', '/feed/'];
 
+/**
+ * Developer benches — `/dev/chart-harness` and anything joining it.
+ *
+ * Separate from PUBLIC_PREFIXES and conditional on the environment, because
+ * these pages are not public: they are unauthenticated only on a developer
+ * machine. Each page under the prefix also calls `notFound()` in production,
+ * so there are two independent gates and neither is the only thing standing
+ * between internal scaffolding and the open internet. This repository is
+ * public and deployed; one gate is not enough.
+ */
+const DEV_ONLY_PREFIX = '/dev/';
+
 function isPublic(pathname: string): boolean {
   if (PUBLIC_PATHS.has(pathname)) return true;
+  if (process.env.NODE_ENV !== 'production' && pathname.startsWith(DEV_ONLY_PREFIX)) return true;
   return PUBLIC_PREFIXES.some((prefix) => pathname.startsWith(prefix));
 }
 
