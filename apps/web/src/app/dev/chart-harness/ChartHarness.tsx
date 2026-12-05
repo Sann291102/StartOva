@@ -5,6 +5,8 @@ import type { Candle } from '@tradew/types';
 import { TradeChart } from '@/components/charts/TradeChart';
 import { candleTime, type ChartDrawing } from '@/lib/charts/drawings';
 import { DETECTORS } from '@/lib/charts/detectors';
+import { isRefusal, supportResistance } from '@tradew/indicators';
+import { summarizeIndicator, toIndicatorDrawings } from '@/lib/charts/indicatorDrawings';
 
 /**
  * Fixture bars, generated from a fixed seed.
@@ -107,8 +109,9 @@ const BTN = 'rounded-lg border border-[var(--border2)] px-3 py-1.5 text-sm hover
 
 export function ChartHarness() {
   const candles = useMemo(() => makeCandles(), []);
-  const [showFvg, setShowFvg] = useState(true);
-  const [showManual, setShowManual] = useState(true);
+  const [showFvg, setShowFvg] = useState(false);
+  const [showManual, setShowManual] = useState(false);
+  const [showLevels, setShowLevels] = useState(true);
 
   const lastPrice = candles.length ? candles[candles.length - 1].close : null;
 
@@ -117,9 +120,20 @@ export function ChartHarness() {
   const fvg = useMemo(() => DETECTORS.fvg.run(candles, lastPrice), [candles, lastPrice]);
   const manual = useMemo(() => manualDrawings(candles), [candles]);
 
+  // The catalogue entry, run exactly as the assistant action will run it.
+  const sr = useMemo(() => supportResistance.run(candles), [candles]);
+  const srDrawings = useMemo(
+    () => (isRefusal(sr) ? [] : toIndicatorDrawings(sr, candles)),
+    [sr, candles],
+  );
+
   const drawings = useMemo(
-    () => [...(showFvg ? fvg.drawings : []), ...(showManual ? manual : [])],
-    [showFvg, showManual, fvg.drawings, manual],
+    () => [
+      ...(showFvg ? fvg.drawings : []),
+      ...(showManual ? manual : []),
+      ...(showLevels ? srDrawings : []),
+    ],
+    [showFvg, showManual, showLevels, fvg.drawings, manual, srDrawings],
   );
 
   return (
@@ -138,6 +152,9 @@ export function ChartHarness() {
         <button type="button" className={BTN} onClick={() => setShowManual((v) => !v)}>
           {showManual ? 'Hide' : 'Show'} level + line
         </button>
+        <button type="button" className={BTN} onClick={() => setShowLevels((v) => !v)}>
+          {showLevels ? 'Hide' : 'Show'} support &amp; resistance
+        </button>
       </div>
 
       <div className={CARD}>
@@ -148,6 +165,33 @@ export function ChartHarness() {
           intervalMinutes={15}
           aria-label="Chart drawing harness"
         />
+      </div>
+
+      <div className={`${CARD} space-y-2 text-sm`}>
+        <p className="font-medium">Support &amp; resistance — @tradew/indicators</p>
+        {isRefusal(sr) ? (
+          <p className="text-[var(--muted)]">Refused: {sr.reason}</p>
+        ) : (
+          <>
+            <p className="text-[var(--muted)]">{summarizeIndicator(sr)}</p>
+            <p className="text-[var(--muted)]">
+              <strong>Tolerance ({sr.settings.tolerance.origin}):</strong> {sr.settings.tolerance.because}
+            </p>
+            <dl className="space-y-1 text-[var(--muted)]">
+              {Object.entries(sr.readout).map(([k, v]) => (
+                <div key={k}>
+                  <dt className="inline font-medium capitalize">{k}: </dt>
+                  <dd className="inline">{v}</dd>
+                </div>
+              ))}
+            </dl>
+          </>
+        )}
+        <ul className="list-disc pl-5 text-[var(--muted)]">
+          {sr.steps.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ul>
       </div>
 
       <div className={`${CARD} space-y-2 text-sm`}>

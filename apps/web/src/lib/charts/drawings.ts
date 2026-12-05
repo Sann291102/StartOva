@@ -52,7 +52,14 @@ export function candleTime(candle: { timestamp: Date }): number {
  * drew by hand untouched — so every write is scoped by tag, and there is no
  * "clear the chart" that a detector can reach.
  */
-export type DrawingTag = 'fvg' | 'swing' | 'trendline' | 'order-block' | 'liquidity' | 'user';
+export type DrawingTag =
+  | 'fvg'
+  | 'swing'
+  | 'trendline'
+  | 'order-block'
+  | 'liquidity'
+  | 'indicator'
+  | 'user';
 
 /** Bullish/bearish drive the color; `neutral` renders in the muted token. */
 export type DrawingDirection = 'bullish' | 'bearish' | 'neutral';
@@ -61,6 +68,22 @@ interface DrawingBase {
   /** Stable within a tag — a redraw of the same feature reuses its id. */
   id: string;
   tag: DrawingTag;
+  /**
+   * The instance that owns this drawing — the FINE unit of erasure.
+   *
+   * `tag` says what kind of thing a drawing is and is the coarse unit: "clear
+   * the fair value gaps" is a tag operation. That is not enough once one tag
+   * can hold several independent instances. Support and resistance fitted at
+   * 0.25 ATR and the same indicator at 0.4 ATR are both `indicator`, and
+   * redrawing one must not erase the other — nor should either disturb a
+   * moving average that happens to share the tag.
+   *
+   * So an indicator sets `source` to its instance key and writes with
+   * `replaceDrawingsBySource`. Detectors and user drawings leave it unset and
+   * keep using the tag, which stays correct for them: there is only ever one
+   * run of FVG detection on a chart.
+   */
+  source?: string;
   direction: DrawingDirection;
   /**
    * Short text naming what this drawing is — "Resistance 44,520", "FVG".
@@ -173,6 +196,31 @@ export function replaceDrawingsByTag(
     throw new Error(`replaceDrawingsByTag: every replacement must carry tag "${tag}"`);
   }
   return [...clearDrawingsByTag(drawings, tag), ...next];
+}
+
+export function clearDrawingsBySource(drawings: readonly ChartDrawing[], source: string): ChartDrawing[] {
+  return drawings.filter((d) => d.source !== source);
+}
+
+/**
+ * Replace every drawing from one indicator instance, leaving every other
+ * instance — and every tag — alone.
+ *
+ * Wholesale replace, and throws on a foreign source, for the same two reasons
+ * as `replaceDrawingsByTag`: an indicator's output is a complete statement
+ * about the bars it was given, so a level that no longer clusters must vanish
+ * rather than linger; and writing under a source you do not own is how one
+ * indicator silently erases another.
+ */
+export function replaceDrawingsBySource(
+  drawings: readonly ChartDrawing[],
+  source: string,
+  next: readonly ChartDrawing[],
+): ChartDrawing[] {
+  if (next.some((d) => d.source !== source)) {
+    throw new Error(`replaceDrawingsBySource: every replacement must carry source "${source}"`);
+  }
+  return [...clearDrawingsBySource(drawings, source), ...next];
 }
 
 /** Guarantee `top >= bottom` so the renderer never produces a negative height. */

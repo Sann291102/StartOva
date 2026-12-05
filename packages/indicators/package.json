@@ -1,0 +1,24 @@
+{
+  "name": "@tradew/indicators",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The indicator catalogue Tara draws from. Each entry declares how it is anchored, how it is constructed, what would make it invalid and how it is read — then fits its own settings by measurement and refuses to emit if its own assertions fail. Pure functions over candles: no I/O, no chart types, no venue knowledge.",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build:if-stale": "node ../strategy-core/scripts/build-if-stale.mjs",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@tradew/strategy-core": "*",
+    "@tradew/types": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.9"
+  }
+}
