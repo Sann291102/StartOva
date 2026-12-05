@@ -251,6 +251,27 @@ describe('label layout', () => {
     expect(backward && backward.x + backward.w).toBe(300);
   });
 
+  /**
+   * Found by panning the dev harness, not by reading the code: the trendline
+   * scrolled out of view and its label stayed pinned to the left edge, naming
+   * something that was not on the chart. Clamping is for a label pushed out by
+   * its own size, never for relocating one whose drawing has left.
+   */
+  it('drops the label of a line that has scrolled entirely out of view', () => {
+    const offLeft = view({ timeToX: (t) => (t - 100) * 10 - 2000 });
+    expect(labelBoxFor(line({ label: 'leg' }), offLeft, measure('leg'))).toBeNull();
+
+    const offRight = view({ timeToX: (t) => (t - 100) * 10 + 5000 });
+    expect(labelBoxFor(line({ label: 'leg' }), offRight, measure('leg'))).toBeNull();
+  });
+
+  it('still names a line that crosses the pane but ends beyond it', () => {
+    // From far left to far right: the stroke is visible across the whole pane,
+    // so the label belongs at the edge where the line leaves.
+    const crossing = view({ timeToX: (t) => (t === 110 ? -400 : 1400) });
+    const box = labelBoxFor(line({ label: 'leg' }), crossing, measure('leg'));
+    expect(box && box.x + box.w).toBe(PANE_WIDTH);
+  });
   it('never places a label outside the pane', () => {
     // A level at the very top of the scale wants to sit above itself, which is
     // off-canvas; it has to come back inside rather than paint into nothing.

@@ -358,6 +358,18 @@ function overlaps(a: LabelBox, b: LabelBox): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 }
 
+/**
+ * Pull a label back inside the pane.
+ *
+ * ── WHAT CLAMPING IS AND IS NOT FOR ────────────────────────────────────────
+ *
+ * It rescues a label pushed out by its OWN SIZE — a level near the top of the
+ * price scale wants to sit above itself and finds nothing there. It must never
+ * be used to drag a label back from a drawing that is off-screen: that paints
+ * a name at the pane edge for something nobody can see, and the reader has no
+ * way to tell it apart from a label belonging to what IS on screen. Callers
+ * check visibility before clamping, never after.
+ */
 function clampBox(box: LabelBox, view: DrawingViewport): LabelBox {
   // Math.max after Math.min, so a label wider than the pane lands at x = 0
   // rather than at a negative x. Being clipped on the right is recoverable by
@@ -409,10 +421,23 @@ export function labelBoxFor(
 
   const seg = resolveLineSegment(drawing, view);
   if (!seg) return null;
+
+  // A line, unlike a zone, is not rejected for being off-screen: its
+  // endpoints are real bars and `resolveLineSegment` places them faithfully
+  // at negative or past-the-edge coordinates, which the canvas then clips.
+  // That is right for the stroke and wrong for the label, because clamping
+  // would park the name at the pane edge while the line it belongs to is
+  // nowhere in sight. Caught by panning the dev harness until a trendline
+  // left the view and its label stayed behind.
+  if (Math.max(seg.x1, seg.x2) < 0 || Math.min(seg.x1, seg.x2) > view.paneWidth) return null;
+
   // Right-align on whichever end is further right; a line drawn right-to-left
-  // would otherwise put its label behind its own start.
+  // would otherwise put its label behind its own start. The end is pulled into
+  // the pane first, so a line running off the right edge is still named at the
+  // point where it leaves.
   const right = seg.x2 >= seg.x1 ? { x: seg.x2, y: seg.y2 } : { x: seg.x1, y: seg.y1 };
-  return clampBox({ x: right.x - w, y: right.y - LABEL_GAP - h, w, h }, view);
+  const x = Math.min(right.x, view.paneWidth);
+  return clampBox({ x: x - w, y: right.y - LABEL_GAP - h, w, h }, view);
 }
 
 /**
