@@ -294,21 +294,31 @@ function matchDetect(text: string): AssistantPlan | null {
 /**
  * Phrasings that are unmistakably about price structure.
  *
- * A bare "level" is NOT here, and that is the point. This matcher runs above
- * `matchNav`, so a regex loose enough to catch "level" would take "open
- * learning level 3" and answer it by drawing on a chart — the same class of
- * hijack `matchDetect` documents for "what is a fair value gap", one word
- * further out. "Levels" only counts when something qualifies it.
+ * Two words are deliberately NOT enough on their own, and both exclusions
+ * exist because this matcher runs ABOVE `matchNav`:
+ *
+ *  · A bare "level" would take "open learning level 3" and answer it by
+ *    drawing on a chart.
+ *  · A bare "support" is worse, because the other meaning is the one a user
+ *    reaches for when something is wrong: "contact support", "does TradeW
+ *    support crypto". Drawing levels at someone asking for help is not a
+ *    near miss, it is the opposite of an answer.
+ *
+ * So "support" counts when it is paired with resistance or qualifies a level,
+ * and "resistance" counts alone — it has no second meaning here. This is the
+ * same hijack `matchDetect` documents for "what is a fair value gap", one
+ * word further out.
  */
 const LEVELS_SUBJECT_RE =
-  /\b(supports?|resistances?|s\/r|(?:key|price|structural|chart|horizontal)\s+levels?)\b/i;
+  /\b(?:supports?\s*(?:and|&|\/|,)\s*resistances?|resistances?|(?:support|resistance|key|price|structural|chart|horizontal)\s+levels?|s\/r)\b/i;
 
 /**
- * ...or when a drawing verb takes "levels" as its object, which disambiguates
- * it just as well: "mark the levels" is not a request to navigate anywhere.
+ * ...or when a drawing verb takes one of the words as its object, which
+ * disambiguates it just as well: "mark the levels" and "draw the support" are
+ * not requests to navigate anywhere or to open a help page.
  */
 const LEVEL_VERB_RE =
-  /\b(?:draw|mark|plot|highlight|add|clear|remove|erase|hide|delete)\s+(?:me\s+)?(?:the\s+)?levels?\b/i;
+  /\b(?:draw|mark|plot|highlight|add|clear|remove|erase|hide|delete)\s+(?:me\s+)?(?:the\s+)?(?:levels?|supports?|resistances?)\b/i;
 
 /**
  * Indicator commands.

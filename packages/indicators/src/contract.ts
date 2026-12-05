@@ -129,10 +129,16 @@ export type Measurement = LevelMeasurement;
 /**
  * An entry ran and produced something.
  *
- * `source` is the instance key and the unit of erasure on a chart: two
- * instances of the same indicator with different settings are two drawings
- * that must be independently removable, so "support-resistance" is not enough
- * and "support-resistance@0.25atr" is.
+ * `source` is the instance key and the unit of erasure on a chart.
+ *
+ * It carries settings the USER chose and never settings the catalogue
+ * measured. Two moving averages a user asked for by period are two drawings
+ * that must be independently removable, so `ema@21` and `ema@50` are two
+ * sources. A tolerance that the entry fitted is not an instance: when more
+ * bars load and the fit moves from 0.25 ATR to 0.4, that is the SAME level
+ * set being re-measured, and keying the source on the fitted value would
+ * leave the old levels on the chart beside the new ones with no way to tell
+ * them apart — one request, two answers, both drawn.
  */
 export interface IndicatorRun {
   id: IndicatorId;

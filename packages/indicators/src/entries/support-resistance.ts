@@ -108,35 +108,39 @@ function clusterByPrice(
 }
 
 /**
- * Merge levels that ended up within tolerance of each other.
+ * Resolve clusters whose means ended up within tolerance of each other.
  *
- * Two clusters can be separated at their boundaries and still have means that
- * are closer together than the tolerance. Presenting those as two levels
- * counts the same structure twice, and the audit in `assert.ts` rejects it —
- * correctly, which is why it is resolved here rather than by relaxing the
- * assertion.
+ * Two clusters can be separated at their boundaries and still have means
+ * closer together than the tolerance. Presenting those as two levels counts
+ * the same structure twice, and `auditLevels` rejects it — correctly, which
+ * is why it is resolved here rather than by relaxing the assertion.
+ *
+ * ── WHY THE WEAKER ONE IS DROPPED AND NOT MERGED IN ────────────────────────
+ *
+ * The obvious move is to pool the touches and recompute the mean. It is also
+ * wrong, and wrong in a way that only shows up on real bars: merging a
+ * two-touch cluster into a nine-touch one drags the mean off the nine, and
+ * the result can sit more than a tolerance away from touches that were
+ * perfectly good members a moment ago. The audit then refuses the whole run,
+ * and the user gets "no levels" on a chart that plainly has some.
+ *
+ * So the cluster with more touches keeps its price and its evidence, and the
+ * other is dropped. Nothing is lost that a reader would notice: the two were
+ * within tolerance, which is this indicator's own definition of the same
+ * price. Keeping the stronger one is also the honest choice about which
+ * number to show, since it is the one more bars agree on.
  */
-function mergeNearby(levels: Array<{ price: number; touches: number[] }>, tolerance: number) {
-  const sorted = [...levels].sort((a, b) => a.price - b.price);
-  const out: Array<{ price: number; touches: number[] }> = [];
+function dropDuplicates(levels: Array<{ price: number; touches: number[] }>, tolerance: number) {
+  const strongestFirst = [...levels].sort((a, b) => b.touches.length - a.touches.length);
+  const kept: Array<{ price: number; touches: number[] }> = [];
 
-  for (const level of sorted) {
-    const last = out[out.length - 1];
-    if (last && level.price - last.price <= tolerance) {
-      const touches = [...new Set([...last.touches, ...level.touches])].sort((a, b) => a - b);
-      // Re-weight by touch count so merging two unequal clusters lands where
-      // the evidence is, not halfway between them.
-      const total = last.touches.length + level.touches.length;
-      last.price = (last.price * last.touches.length + level.price * level.touches.length) / total;
-      last.touches = touches;
-      continue;
-    }
-    out.push({ price: level.price, touches: [...level.touches] });
+  for (const level of strongestFirst) {
+    if (kept.some((k) => Math.abs(k.price - level.price) <= tolerance)) continue;
+    kept.push(level);
   }
 
-  return out;
+  return kept;
 }
-
 function buildLevels(candles: readonly Candle[], tolerance: number): Array<{ price: number; touches: number[] }> {
   const swings = findSwings([...candles], SWING_STRENGTH);
   const points = swings.map((s) => ({ price: s.price, index: s.index }));
@@ -149,23 +153,53 @@ function buildLevels(candles: readonly Candle[], tolerance: number): Array<{ pri
     }))
     .filter((l) => l.touches.length >= MIN_TOUCHES);
 
-  return mergeNearby(clustered, tolerance);
+  return dropDuplicates(clustered, tolerance);
 }
 
 /**
- * The fit objective, in one sentence: **price should spend more time at these
- * levels than their width alone would explain.**
+ * Offsets used to place the same levels somewhere else in the holdout.
  *
- * The score is that lift, measured on bars the levels were not derived from.
- * `hitRate` is the share of holdout bars that came within tolerance of some
- * level; `coverage` is the share of the holdout's price range those bands
- * occupy. A set of levels that covers 40% of the range and is touched on 40%
- * of bars has explained nothing — a band that wide is hit by accident.
+ * Deliberately not round fractions: a shift of exactly half the range lands
+ * a set of levels back on its own mirror image on a series that oscillates,
+ * and the baseline would measure the symmetry of the fixture rather than the
+ * quality of the levels.
+ */
+const PLACEBO_SHIFTS = [0.13, 0.29, 0.41, 0.57, 0.71, 0.83] as const;
+
+/** Share of bars that came within `tolerance` of at least one of `prices`. */
+function hitRate(prices: readonly number[], holdout: readonly Candle[], tolerance: number): number {
+  let touched = 0;
+  for (const c of holdout) {
+    if (prices.some((p) => c.low - tolerance <= p && p <= c.high + tolerance)) touched++;
+  }
+  return touched / holdout.length;
+}
+
+/**
+ * The fit objective, in one sentence: **price should come back to these
+ * levels more often than it would to the same levels placed anywhere else.**
  *
- * Subtracting coverage is what stops the search running away to the widest
- * tolerance on the list. Without it the winner is always the loosest setting,
- * because wider bands are easier to hit, and the chart fills with fat bands
- * that are never wrong because they never say anything.
+ * ── WHY THE BASELINE IS MEASURED AND NOT CALCULATED ────────────────────────
+ *
+ * The first version of this subtracted a calculated coverage — how much of
+ * the price range the bands occupied — on the reasoning that a band covering
+ * 40% of the range should be hit 40% of the time. That arithmetic is wrong,
+ * and wrong in the direction that flatters wide tolerances: the hit test asks
+ * whether a level falls inside a BAR, so the effective band is the bar's own
+ * height plus the tolerance on each side, and the formula counted only the
+ * tolerance. On the dev harness it produced a "fitted" tolerance scoring
+ * -0.39 against a convention at -0.81, with both numbers meaningless.
+ *
+ * So the baseline is measured the same way the result is. The same number of
+ * levels, at the same spacing, are slid to other positions in the holdout and
+ * scored identically. Whatever bar heights, gaps and trend are in those bars
+ * affects both sides equally and cancels, which is what the arithmetic could
+ * not do. A score near zero now means what it says: these levels did no
+ * better than the same structure would have done somewhere else.
+ *
+ * Levels outside the holdout are dropped before scoring — they cannot be hit,
+ * and keeping them would make the score mostly a measure of whether price
+ * moved away rather than of whether the tolerance is right.
  */
 function scoreTolerance(toleranceAtr: number, fitWindow: readonly Candle[], holdout: readonly Candle[]): number | null {
   const fitAtr = atr([...fitWindow]);
@@ -184,16 +218,23 @@ function scoreTolerance(toleranceAtr: number, fitWindow: readonly Candle[], hold
   const range = high - low;
   if (!Number.isFinite(range) || range <= 0) return null;
 
-  let touched = 0;
-  for (const c of holdout) {
-    if (levels.some((l) => c.low - tolerance <= l.price && l.price <= c.high + tolerance)) touched++;
+  const reachable = levels
+    .map((l) => l.price)
+    .filter((price) => price >= low - tolerance && price <= high + tolerance);
+  if (reachable.length === 0) return null;
+
+  const observed = hitRate(reachable, holdout, tolerance);
+
+  // Slide the whole set, wrapping inside the holdout range so the spacing
+  // between levels is preserved and only their POSITION changes.
+  let placebo = 0;
+  for (const shift of PLACEBO_SHIFTS) {
+    const moved = reachable.map((price) => low + (((price - low + shift * range) % range) + range) % range);
+    placebo += hitRate(moved, holdout, tolerance);
   }
 
-  const hitRate = touched / holdout.length;
-  const coverage = Math.min(1, (levels.length * 2 * tolerance) / range);
-  return hitRate - coverage;
+  return observed - placebo / PLACEBO_SHIFTS.length;
 }
-
 export const supportResistance: IndicatorSpec = {
   id: 'support-resistance',
   label: 'Mark support and resistance',
@@ -276,7 +317,10 @@ export const supportResistance: IndicatorSpec = {
 
     return {
       id: this.id,
-      source: `${this.id}@${fit.value}atr`,
+      // No user-chosen settings yet, so the id IS the instance. The fitted
+      // tolerance deliberately does NOT appear here — see `source` in
+      // contract.ts for why a re-measurement is not a second instance.
+      source: this.id,
       measurements,
       settings: {
         tolerance: { value: fit.value, origin: fit.origin, because: fit.because },

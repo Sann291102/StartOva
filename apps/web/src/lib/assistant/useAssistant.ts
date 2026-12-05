@@ -523,7 +523,13 @@ export function useAssistant() {
           if (isRefusal(outcome)) {
             // A refusal IS the answer, not an error. "These bars cannot
             // support a level" is more useful than levels fitted to bars that
-            // cannot support them, and nothing is drawn.
+            // cannot support them.
+            //
+            // Any previous run of this indicator is cleared rather than left
+            // alone. Saying "no level here" over the top of levels still
+            // drawn from an older window is a contradiction the user has to
+            // resolve, and they would be right to trust the picture.
+            replaceChartDrawingsBySource(series.seriesKey, action.indicator, []);
             setTurns((prev) => [
               ...prev,
               {

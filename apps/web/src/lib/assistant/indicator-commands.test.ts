@@ -87,6 +87,26 @@ describe('indicator commands', () => {
     },
   );
 
+  /**
+   * The worst hijack of the three, because the other meaning of "support" is
+   * the one a user reaches for when something is wrong. Drawing levels at
+   * someone asking for help is not a near miss.
+   */
+  it.each([
+    'contact support',
+    'does TradeW support crypto',
+    'how do I reach support',
+    'which brokers do you support',
+  ])('leaves %j alone — "support" needs a pairing', (text) => {
+    expect(typesOf(text)).not.toContain('chartIndicator');
+  });
+
+  it('still draws when support is paired or qualified', () => {
+    expect(typesOf('support and resistance')).toContain('chartIndicator');
+    expect(typesOf('draw the support levels')).toContain('chartIndicator');
+    expect(typesOf('mark the support')).toContain('chartIndicator');
+  });
+
   /** The hijack this grammar was tightened to prevent. */
   it('does not claim a bare "level" from navigation', () => {
     expect(typesOf('open learning level 3')).not.toContain('chartIndicator');

@@ -124,10 +124,40 @@ describe('support and resistance', () => {
     expect(out.settings.tolerance.because).toMatch(/too few/i);
   });
 
-  it('keys its source by the setting, so two tolerances are two erasable drawings', () => {
-    const out = supportResistance.run(oscillating(200));
-    if (isRefusal(out)) throw new Error('expected levels');
-    expect(out.source).toMatch(/^support-resistance@[\d.]+atr$/);
+  /**
+   * The fitted tolerance must NOT be in the source key. It changes as bars
+   * load, and a source that changed with it would leave the previous run on
+   * the chart beside the new one — one request, two answers, both drawn.
+   */
+  it('keys its source by the instance, not by the setting it measured', () => {
+    const short = supportResistance.run(oscillating(160));
+    const long = supportResistance.run(oscillating(400));
+    if (isRefusal(short) || isRefusal(long)) throw new Error('expected levels');
+    expect(short.source).toBe('support-resistance');
+    expect(long.source).toBe(short.source);
+  });
+
+  /**
+   * The calibration check. A random walk never revisits a price, so no
+   * tolerance can produce levels that hold up on bars they were not measured
+   * on — and the fit must say so rather than crowning the least bad of a bad
+   * field, which is exactly what it used to do.
+   */
+  it('falls back to the convention on a series with no repeated levels', () => {
+    let seed = 3;
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    };
+    let price = 100;
+    const walk = Array.from({ length: 300 }, (_, i) => {
+      price += (rand() - 0.48) * 2;
+      return bar(i, price - 0.5, price + 0.5);
+    });
+
+    const out = supportResistance.run(walk);
+    if (isRefusal(out)) return;
+    expect(out.settings.tolerance.origin).toBe('convention');
   });
 
   it('says out loud when it is showing fewer levels than it found', () => {

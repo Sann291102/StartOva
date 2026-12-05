@@ -132,11 +132,12 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
         : { ok: true, detail: `${action.panel} panel is closed` };
 
     case 'chartIndicator':
-      // Checked by SOURCE, not by tag. Two instances of one indicator share
-      // the 'indicator' tag, so a tag check would report success for the
-      // instance that was already there and never notice that this one
-      // refused.
-      return snap.drawingSources.some((s) => s.startsWith(`${action.indicator}@`))
+      // Checked by SOURCE and by exact match. Several indicators share the
+      // 'indicator' tag, so a tag check would report success because some
+      // OTHER indicator is on the chart; a prefix match would report success
+      // because an older run of this one is, even though this run refused
+      // and cleared it.
+      return snap.drawingSources.includes(action.indicator)
         ? { ok: true, detail: `${action.indicator} is on the chart` }
         : {
             ok: false,
