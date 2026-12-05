@@ -43,6 +43,11 @@ export interface WorkspaceSnapshot {
   visiblePanels: readonly string[];
   /** Drawing tags currently present on the chart. */
   drawingTags: readonly string[];
+  /**
+   * The instance keys currently on the chart ("support-resistance@0.25atr").
+   * Separate from tags because one tag holds many independent instances.
+   */
+  drawingSources: readonly string[];
 }
 
 export interface Verification {
@@ -125,6 +130,18 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
       return snap.visiblePanels.includes(action.panel)
         ? { ok: false, detail: `${action.panel} panel is still open` }
         : { ok: true, detail: `${action.panel} panel is closed` };
+
+    case 'chartIndicator':
+      // Checked by SOURCE, not by tag. Two instances of one indicator share
+      // the 'indicator' tag, so a tag check would report success for the
+      // instance that was already there and never notice that this one
+      // refused.
+      return snap.drawingSources.some((s) => s.startsWith(`${action.indicator}@`))
+        ? { ok: true, detail: `${action.indicator} is on the chart` }
+        : {
+            ok: false,
+            detail: `${action.indicator} drew nothing`,
+          };
 
     case 'chartDetect':
       return snap.drawingTags.includes(action.detector)

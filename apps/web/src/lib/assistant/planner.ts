@@ -1,4 +1,5 @@
 import { DETECTORS } from '../charts/detectors';
+import { INDICATORS } from '@tradew/indicators';
 import { resolveUtterance } from './router';
 import { riskOf } from './safety';
 import type { AssistantPlan, AssistantAction, AssistantIntent, RefusalReason } from './types';
@@ -134,6 +135,8 @@ export function describeAction(a: AssistantAction): string {
           : 'Read FII/DII cash flow from NSE';
     case 'chartDetect':
       return DETECTORS[a.detector].label;
+    case 'chartIndicator':
+      return INDICATORS[a.indicator].label;
     case 'chartClearDrawings':
       return `Clear the ${a.tag} drawings`;
     case 'chartTimeframe':

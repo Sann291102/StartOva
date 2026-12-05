@@ -104,6 +104,7 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
     matchAnalyze(t) ??
     matchTimeframe(t) ??
     matchDetect(t) ??
+    matchIndicator(t) ??
     matchTheme(lower) ??
     matchOverlay(lower) ??
     matchLayout(lower) ??
@@ -283,6 +284,78 @@ function matchDetect(text: string): AssistantPlan | null {
       { type: 'chartDetect', detector: 'fvg' },
     ],
     ['Classified → chart detection', 'Detector → fair value gaps'],
+  );
+}
+
+/**
+ * Prices the market has turned at before — "draw support and resistance",
+ * "mark the levels", "clear the levels".
+ */
+/**
+ * Phrasings that are unmistakably about price structure.
+ *
+ * A bare "level" is NOT here, and that is the point. This matcher runs above
+ * `matchNav`, so a regex loose enough to catch "level" would take "open
+ * learning level 3" and answer it by drawing on a chart — the same class of
+ * hijack `matchDetect` documents for "what is a fair value gap", one word
+ * further out. "Levels" only counts when something qualifies it.
+ */
+const LEVELS_SUBJECT_RE =
+  /\b(supports?|resistances?|s\/r|(?:key|price|structural|chart|horizontal)\s+levels?)\b/i;
+
+/**
+ * ...or when a drawing verb takes "levels" as its object, which disambiguates
+ * it just as well: "mark the levels" is not a request to navigate anywhere.
+ */
+const LEVEL_VERB_RE =
+  /\b(?:draw|mark|plot|highlight|add|clear|remove|erase|hide|delete)\s+(?:me\s+)?(?:the\s+)?levels?\b/i;
+
+/**
+ * Indicator commands.
+ *
+ * ── NAMES THE ENTRY, NEVER THE SETTINGS ────────────────────────────────────
+ *
+ * "Draw support and resistance at a 0.3% tolerance" resolves to exactly the
+ * same action as "draw support and resistance". That is on purpose and it is
+ * the whole design: the setting is measured on the bars that are loaded, by
+ * the catalogue entry, against bars it did not measure on. A number lifted
+ * out of a sentence is a number nobody measured, and the entry would have no
+ * way to tell it from one it had chosen.
+ *
+ * ── THE SAME EXPLAIN COLLISION, AND THE SAME ANSWER ────────────────────────
+ *
+ * "What is support and resistance" is a question for `concepts.ts`, and it
+ * shares every word with "show me support and resistance". Handled exactly as
+ * `matchDetect` handles it, using that module's own regex rather than a
+ * second copy: an explain-phrasing hands control back unless the utterance
+ * names the chart as its subject.
+ *
+ * Navigates first for the reason `matchDetect` documents — this resolver is
+ * pure and cannot see which route the user is on, and an indicator needs a
+ * chart to be drawn on.
+ */
+function matchIndicator(text: string): AssistantPlan | null {
+  if (!LEVELS_SUBJECT_RE.test(text) && !LEVEL_VERB_RE.test(text)) return null;
+  if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
+
+  if (ERASE_VERB.test(text)) {
+    return commandPlan(
+      'Cleared the levels.',
+      [{ type: 'chartClearDrawings', tag: 'indicator' }],
+      [
+        'Classified → clear drawings',
+        'Removed the indicator layer (detections and your own drawings untouched)',
+      ],
+    );
+  }
+
+  return commandPlan(
+    'Marking support and resistance…',
+    [
+      { type: 'navigate', href: '/trade' },
+      { type: 'chartIndicator', indicator: 'support-resistance' },
+    ],
+    ['Classified → indicator', 'Indicator → support and resistance'],
   );
 }
 

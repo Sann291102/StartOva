@@ -135,7 +135,7 @@ export type Measurement = LevelMeasurement;
  * and "support-resistance@0.25atr" is.
  */
 export interface IndicatorRun {
-  id: string;
+  id: IndicatorId;
   source: string;
   measurements: Measurement[];
   settings: Record<string, ResolvedSetting<number>>;
@@ -154,7 +154,7 @@ export interface IndicatorRun {
  * refusal is the truth.
  */
 export interface IndicatorRefusal {
-  id: string;
+  id: IndicatorId;
   refused: true;
   /** Plain enough to be read aloud. "Only 2 confirmed swings on these bars." */
   reason: string;
@@ -167,11 +167,20 @@ export function isRefusal(outcome: IndicatorOutcome): outcome is IndicatorRefusa
   return 'refused' in outcome;
 }
 
+/**
+ * Every indicator that exists, as a type.
+ *
+ * Closed on purpose, and it is the security property rather than tidiness:
+ * the model picks a NAME from this list and never a computation. An id that
+ * is not here cannot be drawn however the request is phrased, which is the
+ * same posture `safety.ts` takes to order actions — the absence is the
+ * enforcement, not a check that could be argued with.
+ */
+export type IndicatorId = 'support-resistance';
+
 export interface IndicatorSpec {
-  id: string;
+  id: IndicatorId;
   /** How it is named in a plan preview: "Mark support and resistance". */
   label: string;
-  /** Words a user might say for it, lowercase. Matched by the command grammar. */
-  aliases: readonly string[];
   run(candles: readonly Candle[]): IndicatorOutcome;
 }

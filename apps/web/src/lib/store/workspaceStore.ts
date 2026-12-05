@@ -4,6 +4,7 @@ import type { Candle } from '@tradew/types';
 import type { NarrationMode } from '../assistant/narration';
 import {
   clearDrawingsByTag,
+  replaceDrawingsBySource,
   replaceDrawingsByTag,
   type ChartDrawing,
   type DrawingTag,
@@ -455,6 +456,16 @@ interface WorkspaceStore {
   chartDrawings: { seriesKey: string; drawings: ChartDrawing[] } | null;
   /** Replace one tag's drawings for a series. Other tags are left untouched. */
   replaceChartDrawings: (seriesKey: string, tag: DrawingTag, next: ChartDrawing[]) => void;
+  /**
+   * Replace one indicator INSTANCE, leaving every other instance alone.
+   *
+   * Separate from `replaceChartDrawings` because the two have different units
+   * of erasure, not because one is a convenience. Support and resistance at
+   * 0.25 ATR and the same indicator at 0.4 ATR both carry the 'indicator'
+   * tag; replacing by tag would silently remove whichever one the user was
+   * not looking at.
+   */
+  replaceChartDrawingsBySource: (seriesKey: string, source: string, next: ChartDrawing[]) => void;
   clearChartDrawings: (tag: DrawingTag) => void;
 
   // layouts (built-ins regenerated at load; custom ones would append here in a
@@ -559,6 +570,13 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           chartDrawings:
             s.chartDrawings && s.chartDrawings.seriesKey !== seriesKey ? null : s.chartDrawings,
         })),
+      replaceChartDrawingsBySource: (seriesKey, source, next) =>
+        set((s) => {
+          const existing = s.chartDrawings?.seriesKey === seriesKey ? s.chartDrawings.drawings : [];
+          return {
+            chartDrawings: { seriesKey, drawings: replaceDrawingsBySource(existing, source, next) },
+          };
+        }),
       replaceChartDrawings: (seriesKey, tag, next) =>
         set((s) => {
           const existing = s.chartDrawings?.seriesKey === seriesKey ? s.chartDrawings.drawings : [];

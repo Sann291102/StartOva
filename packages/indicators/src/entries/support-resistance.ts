@@ -197,7 +197,6 @@ function scoreTolerance(toleranceAtr: number, fitWindow: readonly Candle[], hold
 export const supportResistance: IndicatorSpec = {
   id: 'support-resistance',
   label: 'Mark support and resistance',
-  aliases: ['support', 'resistance', 'support and resistance', 'levels', 's/r', 'sr'],
 
   run(candles: readonly Candle[]): IndicatorOutcome {
     const steps: string[] = [`Scanned ${candles.length} bar${candles.length === 1 ? '' : 's'}`];

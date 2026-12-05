@@ -1,6 +1,7 @@
 import type { ChartTimeframe, PanelKind, ThemeName } from '../store/workspaceStore';
 import type { DrawingTag } from '../charts/drawings';
 import type { DetectorId } from '../charts/detectors';
+import type { IndicatorId } from '@tradew/indicators';
 import type { QuoteAsk } from './quotes';
 import type { FlowAsk } from './flows';
 
@@ -72,6 +73,20 @@ export type AssistantAction =
    * Asking the grammar to emit coordinates would mean inventing them.
    */
   | { type: 'chartDetect'; detector: DetectorId }
+  /**
+   * Draw an indicator from the catalogue.
+   *
+   * Names the entry and nothing else — no period, no tolerance, no
+   * coordinates. The settings are the hard part and they are MEASURED, on
+   * the bars that are actually loaded, by the catalogue entry itself; a
+   * number arriving here from a sentence would be a number nobody measured
+   * and the entry would have to take it on trust.
+   *
+   * `IndicatorId` is a closed union, so this action cannot express an
+   * indicator that does not exist. That is deliberate: it is the same
+   * absence-is-the-enforcement posture as `safety.ts`'s missing order tier.
+   */
+  | { type: 'chartIndicator'; indicator: IndicatorId }
   /** Erase one producer's drawings. Tag-scoped — there is no "clear the chart". */
   | { type: 'chartClearDrawings'; tag: DrawingTag }
   /**

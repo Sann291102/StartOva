@@ -4,6 +4,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceStore, type ChartTimeframe } from '../store/workspaceStore';
 import { DETECTORS } from '../charts/detectors';
+import { INDICATORS, isRefusal } from '@tradew/indicators';
+import { summarizeIndicator, toIndicatorDrawings } from '../charts/indicatorDrawings';
 import { fetchQuotes, type LiveQuote } from '../marketData';
 import { fetchDhanQuotes } from '../dhanLiveFeed';
 import { planUtterance, type MultiStepPlan, type PlanStep } from './planner';
@@ -233,6 +235,9 @@ function workspaceSnapshot(): WorkspaceSnapshot {
     theme: s.theme,
     visiblePanels: (tab?.panels ?? []).filter((p) => p.visible).map((p) => p.kind),
     drawingTags: Array.from(new Set((s.chartDrawings?.drawings ?? []).map((d) => d.tag))),
+    drawingSources: Array.from(
+      new Set((s.chartDrawings?.drawings ?? []).flatMap((d) => (d.source ? [d.source] : []))),
+    ),
   };
 }
 
@@ -307,6 +312,7 @@ export function useAssistant() {
   const addWorkspaceTab = useWorkspaceStore((s) => s.addWorkspaceTab);
   const setChartTimeframe = useWorkspaceStore((s) => s.setChartTimeframe);
   const replaceChartDrawings = useWorkspaceStore((s) => s.replaceChartDrawings);
+  const replaceChartDrawingsBySource = useWorkspaceStore((s) => s.replaceChartDrawingsBySource);
   const clearChartDrawings = useWorkspaceStore((s) => s.clearChartDrawings);
 
   const [turns, setTurns] = useState<AssistantTurn[]>([GREETING]);
@@ -489,6 +495,69 @@ export function useAssistant() {
           ]);
           break;
         }
+        case 'chartIndicator': {
+          /**
+           * Runs HERE for the same reason detection does: this is the first
+           * point that has the bars. The settings are measured on exactly the
+           * candles on screen, so what the user is told about the tolerance is
+           * true of the chart they are looking at and not of a second window
+           * fetched separately.
+           */
+          const series = useWorkspaceStore.getState().chartSeries;
+          const spec = INDICATORS[action.indicator];
+          if (!series || series.candles.length === 0) {
+            setTurns((prev) => [
+              ...prev,
+              {
+                id: turnId(),
+                role: 'assistant',
+                intent: 'command',
+                text: "I don't have any chart data loaded yet — open a chart and ask me again.",
+                steps: ['No series published by the chart'],
+              },
+            ]);
+            break;
+          }
+
+          const outcome = spec.run(series.candles);
+          if (isRefusal(outcome)) {
+            // A refusal IS the answer, not an error. "These bars cannot
+            // support a level" is more useful than levels fitted to bars that
+            // cannot support them, and nothing is drawn.
+            setTurns((prev) => [
+              ...prev,
+              {
+                id: turnId(),
+                role: 'assistant',
+                intent: 'command',
+                disclaimer: true,
+                text: outcome.reason,
+                steps: outcome.steps,
+              },
+            ]);
+            break;
+          }
+
+          replaceChartDrawingsBySource(
+            series.seriesKey,
+            outcome.source,
+            toIndicatorDrawings(outcome, series.candles),
+          );
+          setTurns((prev) => [
+            ...prev,
+            {
+              id: turnId(),
+              role: 'assistant',
+              intent: 'command',
+              // A statement about the market, so it carries the disclaimer —
+              // the same rule detection follows.
+              disclaimer: true,
+              text: summarizeIndicator(outcome),
+              steps: outcome.steps,
+            },
+          ]);
+          break;
+        }
         case 'chartClearDrawings':
           clearChartDrawings(action.tag);
           break;
@@ -605,6 +674,7 @@ export function useAssistant() {
       router,
       setChartTimeframe,
       replaceChartDrawings,
+      replaceChartDrawingsBySource,
       clearChartDrawings,
       setSelectedSymbol,
       setCommandPaletteOpen,

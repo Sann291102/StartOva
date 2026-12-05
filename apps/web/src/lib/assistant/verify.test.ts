@@ -16,6 +16,7 @@ const BASE: WorkspaceSnapshot = {
   theme: 'dark',
   visiblePanels: ['chart', 'blotter'],
   drawingTags: [],
+  drawingSources: [],
 };
 
 const snap = (over: Partial<WorkspaceSnapshot> = {}): WorkspaceSnapshot => ({ ...BASE, ...over });

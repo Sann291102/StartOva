@@ -38,7 +38,7 @@ export * from './assert';
 export * from './fit';
 export { supportResistance } from './entries/support-resistance';
 
-import type { IndicatorSpec } from './contract';
+import type { IndicatorId, IndicatorSpec } from './contract';
 import { supportResistance } from './entries/support-resistance';
 
 /**
@@ -50,20 +50,7 @@ import { supportResistance } from './entries/support-resistance';
  * `safety.ts` takes to order actions, where absence is the enforcement rather
  * than a check that could be argued with.
  */
-export const INDICATORS: Record<string, IndicatorSpec> = {
+export const INDICATORS: Record<IndicatorId, IndicatorSpec> = {
   [supportResistance.id]: supportResistance,
 };
 
-/** Resolve a spoken indicator name to its entry, or null. */
-export function indicatorFor(spoken: string): IndicatorSpec | null {
-  const needle = spoken.trim().toLowerCase();
-  if (!needle) return null;
-
-  const direct = INDICATORS[needle];
-  if (direct) return direct;
-
-  for (const spec of Object.values(INDICATORS)) {
-    if (spec.aliases.includes(needle)) return spec;
-  }
-  return null;
-}
