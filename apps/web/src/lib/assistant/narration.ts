@@ -81,6 +81,10 @@ export function explainAction(a: AssistantAction): string | null {
       // Platform mechanics, not market commentary — teaching mode explains how
       // the feature works, never what the market is doing (see the docblock).
       return 'I find these by arithmetic on the bars, not by opinion, so the same chart always gives the same zones — and I draw every one I find rather than picking out the ones that look best.';
+    case 'chartFocus':
+      // Platform mechanics, and worth saying out loud precisely because the
+      // old behaviour was the opposite: a drawing command used to move you.
+      return 'I draw on the chart you already have open, whichever instrument that is — I will never switch it out from under you in order to draw something.';
     case 'chartIndicator':
       // Platform mechanics again: how the setting was chosen, not what the
       // level means. The provenance is the interesting part and the part a

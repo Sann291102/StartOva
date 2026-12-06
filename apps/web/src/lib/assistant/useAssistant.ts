@@ -238,6 +238,7 @@ function workspaceSnapshot(): WorkspaceSnapshot {
     drawingSources: Array.from(
       new Set((s.chartDrawings?.drawings ?? []).flatMap((d) => (d.source ? [d.source] : []))),
     ),
+    chartOnScreen: s.chartSeries !== null,
   };
 }
 
@@ -452,6 +453,24 @@ export function useAssistant() {
               ]);
             }
           })();
+          break;
+        case 'chartFocus':
+          /**
+           * Open a chart ONLY if there isn't one.
+           *
+           * The bare `router.push('/trade')` this replaces ran
+           * unconditionally, and the Trade route takes its instrument from
+           * `?symbol=` — so a user reading BTCUSDT who asked for support and
+           * resistance was moved to the default NIFTY chart, which on this
+           * machine had no bars at all, and the drawing step then had nothing
+           * to draw on. Every action in that plan did exactly what it said.
+           *
+           * Reading the store rather than the pathname because the question
+           * is not "are we on the chart route" but "are there bars to measure",
+           * and those are different for the whole second it takes a route to
+           * mount and its candles to arrive.
+           */
+          if (!useWorkspaceStore.getState().chartSeries) router.push('/trade');
           break;
         case 'chartDetect': {
           /**

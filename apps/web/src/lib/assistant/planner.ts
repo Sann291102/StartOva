@@ -135,6 +135,8 @@ export function describeAction(a: AssistantAction): string {
           : 'Read FII/DII cash flow from NSE';
     case 'chartDetect':
       return DETECTORS[a.detector].label;
+    case 'chartFocus':
+      return 'Make sure a chart is on screen';
     case 'chartIndicator':
       return INDICATORS[a.indicator].label;
     case 'chartClearDrawings':

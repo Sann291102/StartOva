@@ -71,7 +71,7 @@ describe('FVG detection behaviour is intact', () => {
 
   it('"mark the fair value gaps" still navigates to /trade then detects', () => {
     const plan = planUtterance('mark the fair value gaps');
-    expect(plan.steps.map((s) => s.action.type)).toEqual(['navigate', 'chartDetect']);
+    expect(plan.steps.map((s) => s.action.type)).toEqual(['chartFocus', 'chartDetect']);
   });
 
   it('still refuses to answer an explain-question by drawing rectangles', () => {

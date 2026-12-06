@@ -74,6 +74,27 @@ export type AssistantAction =
    */
   | { type: 'chartDetect'; detector: DetectorId }
   /**
+   * Put a chart on screen WITHOUT choosing which instrument goes on it.
+   *
+   * Replaces the `{ type: 'navigate', href: '/trade' }` that used to open
+   * every drawing plan, and which was destructive in a way nothing reported.
+   * The Trade route reads its instrument from `?symbol=`, so pushing the bare
+   * path resets the workspace to its default: asking for support and
+   * resistance while reading BTCUSDT navigated to an empty NIFTY chart and
+   * then drew nothing on it.
+   *
+   * Observed in a browser on 2026-12-06, on real Binance bars — not by any
+   * test, because the tests assert the ACTIONS a sentence plans and this is a
+   * fact about where the user ends up. A plan can be correct action by action
+   * and still throw away the thing the user was looking at.
+   *
+   * So this action carries no href, and the decision belongs to the executor,
+   * which is the only layer that knows whether a chart is already there. When
+   * one is, it does nothing at all — the instrument on screen is the user's
+   * choice and no drawing command is a reason to overrule it.
+   */
+  | { type: 'chartFocus' }
+  /**
    * Draw an indicator from the catalogue.
    *
    * Names the entry and nothing else — no period, no tolerance, no

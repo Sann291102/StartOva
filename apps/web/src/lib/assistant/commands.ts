@@ -280,7 +280,7 @@ function matchDetect(text: string): AssistantPlan | null {
   return commandPlan(
     'Marking fair value gaps on the chart…',
     [
-      { type: 'navigate', href: '/trade' },
+      { type: 'chartFocus' },
       { type: 'chartDetect', detector: 'fvg' },
     ],
     ['Classified → chart detection', 'Detector → fair value gaps'],
@@ -362,7 +362,7 @@ function matchIndicator(text: string): AssistantPlan | null {
   return commandPlan(
     'Marking support and resistance…',
     [
-      { type: 'navigate', href: '/trade' },
+      { type: 'chartFocus' },
       { type: 'chartIndicator', indicator: 'support-resistance' },
     ],
     ['Classified → indicator', 'Indicator → support and resistance'],

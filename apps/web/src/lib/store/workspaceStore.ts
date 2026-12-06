@@ -453,6 +453,18 @@ interface WorkspaceStore {
    */
   chartSeries: { seriesKey: string; candles: Candle[]; lastPrice: number | null } | null;
   publishChartSeries: (seriesKey: string, candles: Candle[], lastPrice: number | null) => void;
+  /**
+   * Withdraw the published series when the chart showing it goes away.
+   *
+   * `chartSeries` is read by the assistant as "the bars in front of the
+   * user". Without this it meant "the bars in front of the user, or the last
+   * ones that ever were" — so asking for an indicator from a page with no
+   * chart on it measured a window nobody could see and then reported
+   * success. Takes the key so a chart can only withdraw its OWN series: on a
+   * symbol change React runs the outgoing cleanup after the incoming publish,
+   * and an unguarded clear would blank the series that just arrived.
+   */
+  clearChartSeries: (seriesKey: string) => void;
   chartDrawings: { seriesKey: string; drawings: ChartDrawing[] } | null;
   /** Replace one tag's drawings for a series. Other tags are left untouched. */
   replaceChartDrawings: (seriesKey: string, tag: DrawingTag, next: ChartDrawing[]) => void;
@@ -570,6 +582,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           chartDrawings:
             s.chartDrawings && s.chartDrawings.seriesKey !== seriesKey ? null : s.chartDrawings,
         })),
+      clearChartSeries: (seriesKey) =>
+        set((s) => (s.chartSeries?.seriesKey === seriesKey ? { chartSeries: null } : {})),
       replaceChartDrawingsBySource: (seriesKey, source, next) =>
         set((s) => {
           const existing = s.chartDrawings?.seriesKey === seriesKey ? s.chartDrawings.drawings : [];

@@ -34,12 +34,30 @@ export function useChartDrawings(
   lastPrice: number | null | undefined,
 ): ChartDrawing[] | undefined {
   const publishChartSeries = useWorkspaceStore((s) => s.publishChartSeries);
+  const clearChartSeries = useWorkspaceStore((s) => s.clearChartSeries);
   const stored = useWorkspaceStore((s) => s.chartDrawings);
 
   useEffect(() => {
     if (!candles?.length) return;
     publishChartSeries(seriesKey, candles, lastPrice ?? null);
-  }, [seriesKey, candles, lastPrice, publishChartSeries]);
+    /**
+     * A chart that has gone takes its bars with it.
+     *
+     * The published series is the assistant's answer to "what is the user
+     * looking at", and until this cleanup existed it outlived the component
+     * that published it. "Draw support and resistance" from a page with no
+     * chart on it then measured the last chart ever mounted — possibly
+     * another instrument, possibly from another session — and `verify` read
+     * the drawings back and called it a success. Nothing on screen had
+     * changed.
+     *
+     * Keyed, because the orders are different than they look: changing symbol
+     * or timeframe runs this cleanup for the OLD key after the effect for the
+     * new one has already published, so an unguarded clear would discard the
+     * series that had just arrived.
+     */
+    return () => clearChartSeries(seriesKey);
+  }, [seriesKey, candles, lastPrice, publishChartSeries, clearChartSeries]);
 
   return stored?.seriesKey === seriesKey ? stored.drawings : undefined;
 }

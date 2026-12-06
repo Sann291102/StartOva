@@ -1,4 +1,20 @@
 import { describe, expect, it } from 'vitest';
+
+/**
+ * A note on what these assertions can and cannot catch.
+ *
+ * Every test here checks the ACTIONS a sentence plans. For three weeks that
+ * list read `['navigate', 'chartIndicator']` and was green, while the feature
+ * was broken in the browser: the navigate went to a bare `/trade`, the route
+ * takes its instrument from `?symbol=`, and so asking for levels on BTCUSDT
+ * moved the user to the default NIFTY chart before drawing anything. Each
+ * action did what it said; the pair threw away the chart.
+ *
+ * The replacement is `chartFocus`, which has no href and does nothing when a
+ * chart is already up. Asserting it here is still only an assertion about a
+ * plan — the fact that matters, that the instrument survives, is checked in
+ * the Playwright journey against real bars.
+ */
 import { resolveUtterance } from './router';
 import { planUtterance } from './planner';
 import type { AssistantAction } from './types';
@@ -37,8 +53,8 @@ describe('indicator commands', () => {
     'plot s/r',
     'draw the levels',
     'highlight price levels',
-  ])('resolves %j to navigate + chartIndicator', (text) => {
-    expect(typesOf(text)).toEqual(['navigate', 'chartIndicator']);
+  ])('resolves %j to chartFocus + chartIndicator', (text) => {
+    expect(typesOf(text)).toEqual(['chartFocus', 'chartIndicator']);
   });
 
   it('names the catalogue entry and nothing else', () => {
@@ -77,7 +93,7 @@ describe('indicator commands', () => {
   });
 
   it('draws when the chart is named as the subject of the question', () => {
-    expect(typesOf('what are the key levels on this chart')).toEqual(['navigate', 'chartIndicator']);
+    expect(typesOf('what are the key levels on this chart')).toEqual(['chartFocus', 'chartIndicator']);
   });
 
   it.each(['open learning', 'go to learning', 'show me the research page'])(
