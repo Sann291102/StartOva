@@ -1,4 +1,11 @@
 import { describe, expect, it } from 'vitest';
+
+/**
+ * `conclusive` exists because `origin: 'convention'` is two outcomes wearing
+ * one name: the standard won a comparison, or there was no comparison worth
+ * having. A reader shown only the origin cannot tell them apart, and on real
+ * bars the second is the common one.
+ */
 import type { Candle } from '@tradew/types';
 import { fitByHoldout } from './fit';
 
@@ -109,5 +116,57 @@ describe('fitByHoldout', () => {
   it('keeps the convention when no candidate can be scored at all', () => {
     const result = fit({ score: () => null });
     expect(result.origin).toBe('convention');
+  });
+});
+
+describe('the conclusive verdict', () => {
+  const format = (v: number) => `${v} units`;
+  const base = {
+    candidates: [0.1, 0.25, 0.5],
+    convention: 0.25,
+    candles: bars(200),
+    minFitBars: 60,
+    minHoldoutBars: 30,
+    margin: 0.5,
+    format,
+  };
+
+  it('is false when there are too few bars to attempt a fit', () => {
+    const out = fitByHoldout({ ...base, candles: bars(20), score: () => 5 });
+    expect(out.origin).toBe('convention');
+    expect(out.conclusive).toBe(false);
+  });
+
+  it('is false when nothing is scoreable', () => {
+    const out = fitByHoldout({ ...base, score: () => null });
+    expect(out.conclusive).toBe(false);
+  });
+
+  it('is false when nothing clears the floor, even though a ranking exists', () => {
+    const out = fitByHoldout({
+      ...base,
+      minViableScore: 2,
+      score: (v) => (v === 0.5 ? 1.9 : 1.0),
+    });
+    expect(out.value).toBe(0.25);
+    expect(out.conclusive).toBe(false);
+    expect(out.because).toMatch(/better than chance/i);
+  });
+
+  it('is true when the convention wins a comparison it actually had', () => {
+    const out = fitByHoldout({ ...base, minViableScore: 2, score: () => 3 });
+    expect(out.origin).toBe('convention');
+    expect(out.conclusive).toBe(true);
+  });
+
+  it('is true when a candidate is chosen', () => {
+    const out = fitByHoldout({
+      ...base,
+      minViableScore: 2,
+      score: (v) => (v === 0.5 ? 9 : 3),
+    });
+    expect(out.origin).toBe('fitted');
+    expect(out.value).toBe(0.5);
+    expect(out.conclusive).toBe(true);
   });
 });

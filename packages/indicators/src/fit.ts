@@ -79,6 +79,13 @@ export interface FitInput {
    * chance". Below it the convention is kept and the readout says the
    * measurement was inconclusive — which is the truth, and a far more useful
    * thing to tell a user than a number dressed up as a finding.
+   *
+   * Zero is the right default and a poor setting: it only asks a candidate to
+   * be on the better side of chance, which half of pure noise manages. A
+   * caller whose `score` has a calibrated scale should pass a real floor —
+   * see `MIN_FIT_SCORE` in the support-and-resistance entry, which states
+   * its score in standard deviations of its own null case precisely so that
+   * a floor can be named.
    */
   minViableScore?: number;
   /** Renders a value in the user's terms: "0.25 ATR (11.40)". */
@@ -88,6 +95,13 @@ export interface FitInput {
 export interface FitResult {
   value: number;
   origin: 'fitted' | 'convention';
+  /**
+   * False when the search ended without evidence: too few bars to try, no
+   * candidate scoreable, or nothing above the floor. True when a comparison
+   * actually happened — including when the convention won it, which is a
+   * result and not an absence.
+   */
+  conclusive: boolean;
   /** One checkable sentence about where the number came from. */
   because: string;
   steps: string[];
@@ -109,6 +123,7 @@ export function fitByHoldout(input: FitInput): FitResult {
     return {
       value: convention,
       origin: 'convention',
+      conclusive: false,
       because: `${format(convention)} — the standard value. ${candles.length} bars is too few to measure a better one (needs ${minFitBars + minHoldoutBars}).`,
       steps: [
         `Not fitted: ${candles.length} bars split ${fitWindow.length}/${holdout.length}, below the ${minFitBars}/${minHoldoutBars} minimum`,
@@ -136,6 +151,7 @@ export function fitByHoldout(input: FitInput): FitResult {
     return {
       value: convention,
       origin: 'convention',
+      conclusive: false,
       because: `${format(convention)} — the standard value. No setting produced a level that held up on the later bars.`,
       steps: [...steps, 'No candidate produced a scoreable result; kept the standard value'],
     };
@@ -154,6 +170,7 @@ export function fitByHoldout(input: FitInput): FitResult {
     return {
       value: convention,
       origin: 'convention',
+      conclusive: false,
       because: `${format(convention)} — the standard value. Nothing measured better than chance on the later bars, so there was no measurement to prefer.`,
       steps: [
         ...steps,
@@ -167,6 +184,9 @@ export function fitByHoldout(input: FitInput): FitResult {
     return {
       value: convention,
       origin: 'convention',
+      // A real comparison happened and the incumbent won it. That IS a
+      // conclusion, and the only branch here where keeping the standard is.
+      conclusive: true,
       because:
         conventionScore === null
           ? `${format(convention)} — the standard value, kept because nothing measured clearly better.`
@@ -178,6 +198,7 @@ export function fitByHoldout(input: FitInput): FitResult {
   return {
     value: best.value,
     origin: 'fitted',
+    conclusive: true,
     because: `${format(best.value)} — measured on these bars. It scored ${best.score.toFixed(2)} on ${holdout.length} bars it was not fitted to, against ${conventionScore === null ? 'nothing scoreable' : conventionScore.toFixed(2)} for the standard ${format(convention)}.`,
     steps: [...steps, `Chose ${format(best.value)} (scored ${best.score.toFixed(2)})`],
   };

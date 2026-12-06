@@ -119,6 +119,13 @@ export default defineConfig({
       // trustworthy. Also pins that an out-of-range decision is dropped rather
       // than clamped onto the left edge as a flurry that never happened.
       'src/lib/charts/strategyAnnotations.test.ts',
+      // Measurements -> drawings, and the one sentence Tara says about them.
+      // The sentence is here rather than treated as copy because it is the
+      // only part of a run most users read, and it carried the gap this file
+      // exists to close: a run whose own evidence test concluded nothing was
+      // summarised as "Grouped at the standard tolerance", which reads as an
+      // ordinary result. On real crypto bars that was 31 charts out of 35.
+      'src/lib/charts/indicatorDrawings.test.ts',
       // Vendor symbol -> TradingView symbol for the crypto/FX venues. Squarely
       // in this file's "a mistake is an exposure, not a rendering bug" rule: a
       // wrong prefix points the embedded chart at a different exchange from the

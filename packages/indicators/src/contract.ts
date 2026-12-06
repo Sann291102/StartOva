@@ -89,6 +89,21 @@ export interface ResolvedSetting<T> {
    * account of where it came from.
    */
   because: string;
+  /**
+   * Did the measurement CONCLUDE anything?
+   *
+   * Separate from `origin`, because 'convention' covers two outcomes a user
+   * must be able to tell apart: the standard value won a fair comparison, or
+   * nothing in the search beat chance and the standard was kept for want of
+   * anything better. The second is not a measurement, and an indicator whose
+   * own evidence test came back empty must not be presented like one whose
+   * did not.
+   *
+   * Observed on BTCUSDT 15m, 2026-12-06: the trace read "No candidate cleared
+   * the 0 floor" and the sentence beside it read "Grouped at the standard
+   * tolerance" — true, and read by anyone as an ordinary result.
+   */
+  conclusive: boolean;
 }
 
 // ---------------------------------------------------------------------------

@@ -92,13 +92,29 @@ export function summarizeIndicator(run: IndicatorRun): string {
   if (support > 0) parts.push(`${support} below price`);
   if (resistance > 0) parts.push(`${resistance} above`);
 
+  /**
+   * The provenance sentence, and the one case it must not gloss over.
+   *
+   * `origin: 'convention'` covers two different outcomes. Either the standard
+   * tolerance won a fair comparison, or the comparison concluded nothing and
+   * the standard was kept for want of an alternative — and on real BTCUSDT
+   * bars the second is common. Both used to render as "Grouped at the
+   * standard tolerance", a sentence a reader takes as an ordinary result
+   * while the trace two lines below it said no candidate had beaten chance.
+   *
+   * The wording stays general on purpose: `conclusive: false` also covers
+   * "too few bars to try", so this says the check did not come back positive
+   * rather than asserting it ran and failed.
+   */
   const tolerance = run.settings.tolerance;
   const provenance =
     tolerance === undefined
       ? ''
-      : tolerance.origin === 'fitted'
-        ? ' Grouped at a tolerance measured on these bars, not the standard one.'
-        : ' Grouped at the standard tolerance.';
+      : !tolerance.conclusive
+        ? ' Grouped at the standard tolerance — and nothing here showed price respecting these levels any more than it respects other prices, so read them as places the market has turned before, not as levels proven to be holding.'
+        : tolerance.origin === 'fitted'
+          ? ' Grouped at a tolerance measured on these bars, not the standard one.'
+          : ' Grouped at the standard tolerance, which measured no worse here than any alternative.';
 
   return `${count} level${count === 1 ? '' : 's'} — ${parts.join(', ')}.${provenance}`;
 }

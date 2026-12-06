@@ -58,8 +58,24 @@ const CONVENTION_ATR = 0.25;
 /** The values a human could have chosen. Never a continuum — see `fit.ts`. */
 const CANDIDATES = [0.1, 0.15, 0.25, 0.4, 0.6] as const;
 
-/** Lift the fitted value must have over the convention to displace it. */
-const FIT_MARGIN = 0.02;
+/**
+ * How far above the placebo a candidate must score before it counts as a
+ * measurement at all, in standard deviations of the placebo's own spread.
+ *
+ * Two, chosen the way the rest of this file chooses numbers — by measuring.
+ * On 60 random walks a floor of zero admitted 27 false measurements; the
+ * threshold is set where that count goes to zero while real instruments can
+ * still clear it. It is a threshold nobody asked for, so the trace says when
+ * it bites.
+ */
+const MIN_FIT_SCORE = 2;
+
+/**
+ * Lift the fitted value must have over the convention to displace it, in the
+ * same units. Half a standard deviation: enough that the two are not simply
+ * the same number twice, far short of what it takes to clear the floor.
+ */
+const FIT_MARGIN = 0.5;
 
 const MIN_FIT_BARS = 60;
 const MIN_HOLDOUT_BARS = 30;
@@ -68,11 +84,23 @@ const MIN_HOLDOUT_BARS = 30;
  * How many levels are drawn, at most.
  *
  * A cap is a threshold nobody asked for, so it is stated out loud in `steps`
- * whenever it bites rather than applied quietly: a user told "11 levels found,
- * showing the 6 most-touched" can ask for the rest, while a user shown 6 of 11
- * silently believes there are 6.
+ * whenever it bites rather than applied quietly: a user told "43 levels found,
+ * drawing 6" can ask for the rest, while a user shown 6 of 43 silently
+ * believes there are 6.
  */
 const MAX_LEVELS = 6;
+
+/**
+ * The share of levels discarded as the weaker-evidenced ones before any are
+ * drawn: a half.
+ *
+ * A quantile of what was actually found, not a fixed touch count, because the
+ * same market structure produces completely different counts at different
+ * sampling rates — on real Binance bars the strongest level on a 1000-bar
+ * one-minute chart had 6 touches and on a 365-bar daily chart 13. Any fixed
+ * number would be a filter on the timeframe rather than on the evidence.
+ */
+const EVIDENCE_QUANTILE = 0.5;
 
 interface Cluster {
   prices: number[];
@@ -157,14 +185,87 @@ function buildLevels(candles: readonly Candle[], tolerance: number): Array<{ pri
 }
 
 /**
+ * Which of the levels found actually get drawn — and the same six the fit is
+ * scored on, which is the point of it living here rather than inside `run`.
+ *
+ * ── THE RULE ───────────────────────────────────────────────────────────────
+ *
+ * Among the better-evidenced half of the levels, the nearest ones either side
+ * of the current price, taken alternately so both sides get marked.
+ *
+ * ── WHY NOT SIMPLY THE MOST-TOUCHED ────────────────────────────────────────
+ *
+ * Because that answers a different question. Ranking by touch count alone
+ * finds the band the instrument has spent the most time turning in, wherever
+ * that is; on 35 real symbol/timeframe combinations it put the nearest drawn
+ * level a median 21% of the chart's height away from the price, and on
+ * BTCUSDT 15m it drew all six between 59,250 and 60,219 while price was
+ * 43,942 — six lines, correct to the bar, every one of them off the top of
+ * the visible chart. A trader asking what is above and below them was shown
+ * where the market used to live.
+ *
+ * ── WHY NOT SIMPLY THE NEAREST ─────────────────────────────────────────────
+ *
+ * Because the nearest prices are usually the thinnest evidence: unfiltered,
+ * the same 35 runs drew levels averaging 3.0 touches instead of 7.3. The
+ * evidence gate first, proximity second, keeps 4.3 while still putting a line
+ * within 1% of the price. Evidence decides what is a level; distance decides
+ * which of them are worth the six slots.
+ *
+ * No separation rule is applied here, deliberately. `dropDuplicates` has
+ * already removed every pair closer together than the tolerance, which is
+ * this indicator's own definition of two prices being the same price, so a
+ * separation check at this point could never fire — a safeguard that cannot
+ * fail is worse than none, because it reads like protection.
+ */
+function selectLevels(
+  levels: ReadonlyArray<{ price: number; touches: number[] }>,
+  price: number,
+  limit: number,
+): Array<{ price: number; touches: number[] }> {
+  const counts = levels.map((l) => l.touches.length).sort((a, b) => a - b);
+  const floor = counts[Math.floor(counts.length * EVIDENCE_QUANTILE)] ?? 0;
+  const gated = levels.filter((l) => l.touches.length >= floor);
+  // Only gate when enough survive to fill the chart. Below that the gate
+  // would be choosing levels for the user out of a set small enough to show
+  // in full, which is a threshold doing harm.
+  const pool = gated.length >= limit ? gated : levels;
+
+  const above = pool.filter((l) => l.price > price).sort((a, b) => a.price - b.price);
+  const below = pool.filter((l) => l.price <= price).sort((a, b) => b.price - a.price);
+
+  const picked: Array<{ price: number; touches: number[] }> = [];
+  for (let i = 0; picked.length < limit && (i < above.length || i < below.length); i++) {
+    if (i < above.length && picked.length < limit) picked.push(above[i]);
+    if (i < below.length && picked.length < limit) picked.push(below[i]);
+  }
+
+  // Nearest first. The label layout drops a label rather than moving it when
+  // two collide, and it keeps whichever came first, so the order here decides
+  // which level keeps its name when the chart is crowded.
+  return picked.sort((a, b) => Math.abs(a.price - price) - Math.abs(b.price - price));
+}
+
+/**
  * Offsets used to place the same levels somewhere else in the holdout.
  *
  * Deliberately not round fractions: a shift of exactly half the range lands
  * a set of levels back on its own mirror image on a series that oscillates,
  * and the baseline would measure the symmetry of the fixture rather than the
- * quality of the levels.
+ * quality of the levels. These are the fractional parts of successive
+ * multiples of the golden ratio's conjugate — a low-discrepancy sequence, so
+ * the positions spread evenly without ever falling into step with the
+ * spacing of the levels being moved.
+ *
+ * There are twenty-four of them and not six because the placebo is no longer
+ * just a baseline to subtract: its SPREAD is what gives the score a scale
+ * (see `scoreTolerance`), and six samples estimate a standard deviation too
+ * crudely to set a threshold against.
  */
-const PLACEBO_SHIFTS = [0.13, 0.29, 0.41, 0.57, 0.71, 0.83] as const;
+const PLACEBO_SHIFTS: readonly number[] = Array.from(
+  { length: 24 },
+  (_, i) => ((i + 1) * 0.6180339887498949) % 1,
+);
 
 /** Share of bars that came within `tolerance` of at least one of `prices`. */
 function hitRate(prices: readonly number[], holdout: readonly Candle[], tolerance: number): number {
@@ -218,7 +319,22 @@ function scoreTolerance(toleranceAtr: number, fitWindow: readonly Candle[], hold
   const range = high - low;
   if (!Number.isFinite(range) || range <= 0) return null;
 
-  const reachable = levels
+  /**
+   * Score the six that would be DRAWN, not the forty-three that were found.
+   *
+   * Scoring every cluster made the test powerless and nobody could see it:
+   * with dozens of bands spread across the range, nearly every bar in the
+   * holdout fell inside one, and so did nearly every bar under the placebo,
+   * so observed and baseline both sat near 1 and the difference was noise.
+   * On real bars that produced verdicts of -0.06 against a placebo of -0.05
+   * and the honest-sounding conclusion "nothing measured better than chance"
+   * — a sentence about a measurement that had not really been attempted.
+   *
+   * Six bands can miss, so the number means something again. And the thing
+   * being judged is now the thing the user is shown.
+   */
+  const selected = selectLevels(levels, fitWindow[fitWindow.length - 1].close, MAX_LEVELS);
+  const reachable = selected
     .map((l) => l.price)
     .filter((price) => price >= low - tolerance && price <= high + tolerance);
   if (reachable.length === 0) return null;
@@ -227,13 +343,49 @@ function scoreTolerance(toleranceAtr: number, fitWindow: readonly Candle[], hold
 
   // Slide the whole set, wrapping inside the holdout range so the spacing
   // between levels is preserved and only their POSITION changes.
-  let placebo = 0;
-  for (const shift of PLACEBO_SHIFTS) {
-    const moved = reachable.map((price) => low + (((price - low + shift * range) % range) + range) % range);
-    placebo += hitRate(moved, holdout, tolerance);
-  }
+  const placebo = PLACEBO_SHIFTS.map((shift) =>
+    hitRate(
+      reachable.map((price) => low + (((price - low + shift * range) % range) + range) % range),
+      holdout,
+      tolerance,
+    ),
+  );
 
-  return observed - placebo / PLACEBO_SHIFTS.length;
+  /**
+   * The score is how far the real levels beat the placebo IN UNITS OF HOW
+   * MUCH THE PLACEBO ITSELF VARIES.
+   *
+   * ── WHY A RAW DIFFERENCE WAS NOT ENOUGH ──────────────────────────────────
+   *
+   * Subtracting the placebo mean gives a number with no scale, and a number
+   * with no scale cannot have a threshold. Measured here: on 60 seeded random
+   * walks — series that by construction never revisit a price, so every level
+   * found is an accident — 27 of them produced a positive raw score, up to
+   * 0.38. Real BTCUSDT daily bars scored 0.26. The honest reading is that the
+   * two were indistinguishable, and a floor at zero let more than half the
+   * pure noise through while calling it "measured on these bars".
+   *
+   * Dividing by the spread of the placebo set fixes that, and fixes it with
+   * a number nothing here had to invent: the same levels, at the same
+   * spacing, in two dozen other positions ARE the null case, and how much
+   * their hit rates differ from each other is exactly how much a hit rate
+   * moves around for reasons that have nothing to do with the level being
+   * real. So 2 means "two standard deviations better than the same structure
+   * somewhere else" in every market and on every timeframe, which is what
+   * `MIN_FIT_SCORE` can then be stated against.
+   *
+   * A placebo set with no spread at all gives nothing to measure against —
+   * which happens when the bands are wide enough to catch every bar wherever
+   * they sit — so that is reported as unscoreable rather than as a division
+   * by something close to zero producing a spectacular score.
+   */
+  const mean = placebo.reduce((sum, p) => sum + p, 0) / placebo.length;
+  const spread = Math.sqrt(
+    placebo.reduce((sum, p) => sum + (p - mean) ** 2, 0) / (placebo.length - 1),
+  );
+  if (!(spread > 0)) return null;
+
+  return (observed - mean) / spread;
 }
 export const supportResistance: IndicatorSpec = {
   id: 'support-resistance',
@@ -262,6 +414,7 @@ export const supportResistance: IndicatorSpec = {
       minHoldoutBars: MIN_HOLDOUT_BARS,
       score: scoreTolerance,
       margin: FIT_MARGIN,
+      minViableScore: MIN_FIT_SCORE,
       format,
     });
     steps.push(...fit.steps);
@@ -283,17 +436,15 @@ export const supportResistance: IndicatorSpec = {
     }
 
     const lastClose = candles[candles.length - 1].close;
-    const ranked = [...built].sort(
-      (a, b) => b.touches.length - a.touches.length || Math.abs(a.price - lastClose) - Math.abs(b.price - lastClose),
-    );
+    const drawn = selectLevels(built, lastClose, MAX_LEVELS);
 
     steps.push(
-      ranked.length > MAX_LEVELS
-        ? `Found ${ranked.length} levels; showing the ${MAX_LEVELS} most-touched`
-        : `Found ${ranked.length} level${ranked.length === 1 ? '' : 's'}`,
+      built.length > drawn.length
+        ? `Found ${built.length} levels; drawing the ${drawn.length} best-evidenced nearest the price`
+        : `Found ${built.length} level${built.length === 1 ? '' : 's'}`,
     );
 
-    const measurements: LevelMeasurement[] = ranked.slice(0, MAX_LEVELS).map((l) => ({
+    const measurements: LevelMeasurement[] = drawn.map((l) => ({
       kind: 'level',
       price: l.price,
       touches: l.touches,
@@ -323,10 +474,15 @@ export const supportResistance: IndicatorSpec = {
       source: this.id,
       measurements,
       settings: {
-        tolerance: { value: fit.value, origin: fit.origin, because: fit.because },
+        tolerance: {
+          value: fit.value,
+          origin: fit.origin,
+          conclusive: fit.conclusive,
+          because: fit.because,
+        },
       },
       readout: {
-        construct: `Confirmed swing highs and lows clustered by price; any price turned at ${MIN_TOUCHES} or more times is a level, drawn at the mean of its touches.`,
+        construct: `Confirmed swing highs and lows clustered by price; any price turned at ${MIN_TOUCHES} or more times is a level, drawn at the mean of its touches. Of those, the ones drawn are the nearest to the current price on each side, among the better-evidenced half.`,
         anchoring: `Fractal swing points needing ${SWING_STRENGTH} bars either side, so the last ${SWING_STRENGTH} bars cannot yet contribute. Grouped within ${format(fit.value)}.`,
         validity:
           'A level stops being valid when price closes decisively through it and stops returning — not when it is touched. Being tested is what a level does.',

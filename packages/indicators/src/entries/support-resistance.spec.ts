@@ -138,26 +138,93 @@ describe('support and resistance', () => {
   });
 
   /**
-   * The calibration check. A random walk never revisits a price, so no
-   * tolerance can produce levels that hold up on bars they were not measured
-   * on — and the fit must say so rather than crowning the least bad of a bad
-   * field, which is exactly what it used to do.
+   * A random walk never revisits a price, so every level found on one is an
+   * accident and no tolerance can be the measured right answer.
    */
-  it('falls back to the convention on a series with no repeated levels', () => {
-    let seed = 3;
+  function randomWalk(seed0: number, count = 300): Candle[] {
+    let seed = seed0;
     const rand = () => {
       seed = (seed * 1103515245 + 12345) & 0x7fffffff;
       return seed / 0x7fffffff;
     };
     let price = 100;
-    const walk = Array.from({ length: 300 }, (_, i) => {
+    return Array.from({ length: count }, (_, i) => {
       price += (rand() - 0.48) * 2;
       return bar(i, price - 0.5, price + 0.5);
     });
+  }
 
-    const out = supportResistance.run(walk);
+  it('falls back to the convention on a series with no repeated levels', () => {
+    const out = supportResistance.run(randomWalk(3));
     if (isRefusal(out)) return;
     expect(out.settings.tolerance.origin).toBe('convention');
+    expect(out.settings.tolerance.conclusive).toBe(false);
+  });
+
+  /**
+   * The calibration check, and it has to be a RATE.
+   *
+   * One seed proves nothing about a threshold: the previous version of this
+   * test passed on seed 3 for weeks while the fit was in fact crowning noise
+   * on 27 of 60 other seeds, because the score had no scale and the floor was
+   * zero — which only asks a candidate to land on the better half of chance.
+   * Measuring the false-positive RATE is what turned that from an opinion
+   * into a number, and it is the only form of this test that can notice the
+   * floor being loosened later.
+   */
+  it('almost never claims a measured tolerance on pure noise', () => {
+    let claimed = 0;
+    let scored = 0;
+    for (let seed = 1; seed <= 60; seed += 1) {
+      const out = supportResistance.run(randomWalk(seed));
+      if (isRefusal(out)) continue;
+      scored += 1;
+      if (out.settings.tolerance.origin === 'fitted') claimed += 1;
+    }
+    expect(scored).toBeGreaterThan(40);
+    // Two standard deviations should leak a few per cent of a null
+    // distribution, and does: 2 of 60 when this was written. A regression
+    // that removes the floor puts it back near 27.
+    expect(claimed / scored).toBeLessThan(0.1);
+  });
+
+  /**
+   * The selection rule, which is about READING the chart rather than
+   * measuring it: six lines bunched at the far end of the window are all
+   * correct and no use. On real BTCUSDT 15m bars the previous rule drew every
+   * one of them between 59,250 and 60,219 while price was 43,942.
+   */
+  it('draws levels on both sides of the price when both exist', () => {
+    const out = supportResistance.run(oscillating(400));
+    if (isRefusal(out)) return;
+    const price = oscillating(400)[399].close;
+    expect(out.measurements.some((m) => m.price > price)).toBe(true);
+    expect(out.measurements.some((m) => m.price <= price)).toBe(true);
+  });
+
+  it('prefers a near level to a better-evidenced distant one', () => {
+    // Long, heavily-tested congestion far below, then a move up into a
+    // lightly-tested range. Ranking by touch count alone puts every slot in
+    // the old congestion and marks nothing where price actually is.
+    const bars: Candle[] = [];
+    for (let i = 0; i < 300; i += 1) {
+      const phase = (i % 10) / 10;
+      const mid = 100 + 4 * (0.5 - Math.cos(phase * 2 * Math.PI) / 2);
+      bars.push(bar(bars.length, mid - 0.3, mid + 0.3));
+    }
+    for (let i = 0; i < 120; i += 1) {
+      const phase = (i % 10) / 10;
+      const mid = 200 + 4 * (0.5 - Math.cos(phase * 2 * Math.PI) / 2);
+      bars.push(bar(bars.length, mid - 0.3, mid + 0.3));
+    }
+
+    const out = supportResistance.run(bars);
+    if (isRefusal(out)) return;
+    const price = bars[bars.length - 1].close;
+    const nearest = Math.min(...out.measurements.map((m) => Math.abs(m.price - price)));
+    // Somewhere in the range price is actually trading, not 100 points away
+    // in the old congestion.
+    expect(nearest).toBeLessThan(10);
   });
 
   it('says out loud when it is showing fewer levels than it found', () => {
