@@ -8,6 +8,7 @@ import { INDEX_QUOTES, TOP_GAINERS, TOP_LOSERS, COMMODITIES } from '@/lib/mock/m
 import { fmt } from '@/lib/format';
 import { useCandles } from '@/lib/hooks/useCandles';
 import { useChartDrawings } from '@/lib/hooks/useChartDrawings';
+import { useActiveChart } from '@/lib/hooks/useActiveChart';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useHasOptionChain } from '@/lib/hooks/useHasOptionChain';
 import { useOptionQuote } from '@/lib/hooks/useOptionQuote';
@@ -21,7 +22,7 @@ import { InstrumentHeader } from '@/components/trade/InstrumentHeader';
 import { SparkleIcon, CloseIcon } from '../../shell/icons';
 import { ChartExpandButton } from '@/components/charts/ChartExpandButton';
 import type { DockPanelContentProps } from './types';
-import { CHART_TIMEFRAMES, useWorkspaceStore } from '@/lib/store/workspaceStore';
+import { CHART_TIMEFRAMES, useWorkspaceStore, type ChartContext } from '@/lib/store/workspaceStore';
 import { instrumentBySymbol } from '@/lib/instruments/catalog';
 
 export interface ContractContext {
@@ -397,6 +398,14 @@ export default function ChartPanel({
   // chart's own `fitKey` — the two must not drift, or drawings silently stop
   // rendering (see useChartDrawings).
   const drawings = useChartDrawings(`${q.symbol}|${tf}`, candles, liveMatch?.ltp ?? q.ltp);
+  // ...and register it as the chart the user is looking at. Separate from the
+  // line above because a chart with no bars (the TradingView pane on
+  // /markets) must still be registrable — see `useActiveChart`.
+  //
+  // Deferred to just below `contract` and `view`, which are declared further
+  // down: this panel renders FIVE tabs through one component and only one of
+  // them is a chart, and when a contract is selected the chart on screen is
+  // the CE/PE series rather than the underlying published above.
   const { candles: dailyCandles } = useCandles(q.symbol, '1d', 300);
   const realCandles = candlesStatus === 'live';
 
@@ -436,6 +445,51 @@ export default function ChartPanel({
   const contractCandles = realContractCandles ?? null;
   /** Real traded premium from Dhan's chain, or null. Never theoretical. */
   const contractLtp = contract ? realOptionLtp : null;
+
+  /**
+   * Which chart, if any, this panel currently has on screen — the thing the
+   * assistant will describe.
+   *
+   * Three outcomes, and each wrong answer is a sentence that reads perfectly:
+   *
+   *  - **Not the charts tab.** The option chain, depth, technicals and markets
+   *    tabs render no chart at all. Publishing the underlying series from here
+   *    would have Tara report "240 bars, live" over an option chain.
+   *  - **A contract chart.** Real traded bars for that CE/PE, so it is
+   *    described as itself — matching the caption and the chart's own
+   *    aria-label — and NOT as the underlying. `drawable: false`, because the
+   *    drawing layer above is keyed to `SYMBOL|timeframe` and the contract's
+   *    `TradeChart` is handed no `drawings`.
+   *  - **The underlying chart.** The one case where everything lines up.
+   *
+   * `seriesKey` mirrors each chart's own `fitKey` exactly, so the context and
+   * the drawings can never be describing different bars.
+   */
+  const activeChart: ChartContext | null =
+    view !== 'charts'
+      ? null
+      : contract
+        ? {
+            seriesKey: `${q.symbol}|${contractKey}|${tf}`,
+            symbol: `${q.symbol} ${contract.strike} ${contract.optionType}`,
+            venue: instrumentBySymbol(q.symbol)?.venue ?? null,
+            timeframe: tf,
+            surface: 'native',
+            dataMode: contractLtp != null ? 'live' : 'historical',
+            barCount: contractCandles?.length ?? 0,
+            drawable: false,
+          }
+        : {
+            seriesKey: `${q.symbol}|${tf}`,
+            symbol: q.symbol,
+            venue: instrumentBySymbol(q.symbol)?.venue ?? null,
+            timeframe: tf,
+            surface: 'native',
+            dataMode: liveMatch?.ltp != null ? 'live' : 'historical',
+            barCount: candles?.length ?? 0,
+            drawable: true,
+          };
+  useActiveChart(activeChart);
 
   // Whether this symbol has a live options market — determined dynamically
   // per-symbol from Dhan's own Option Chain API (no hardcoded stock/
@@ -515,6 +569,7 @@ export default function ChartPanel({
           changePct={q.changePct}
           dailyCandles={dailyCandles ?? []}
           feedStatus={liveStatus}
+          exchange={instrumentBySymbol(q.symbol)?.venue ?? null}
         />
       )}
 
@@ -690,9 +745,16 @@ export default function ChartPanel({
                   ? `${q.symbol} ${contract.strike} ${contract.optionType} · ${fmt(realOptionLtp)} — live premium is real (matches the Option Chain tab); Dhan has no traded candle history for this contract, so no chart is drawn.`
                   : `${q.symbol} ${contract.strike} ${contract.optionType} — no live chain for this contract${optionQuoteStatus === 'loading' ? ' yet' : ''}. No premium and no chart: nothing here is estimated.`
               : realCandles
-                ? `${q.symbol} · ${tf} — real OHLC history from Dhan (charting by TradingView).`
+                ? /* The provider is NAMED, not assumed. This line said "from
+                     Dhan" for every symbol, which on BTCUSDT — Binance bars,
+                     catalogued `candleSource: 'binance'` — told the user the
+                     wrong venue on a chart whose whole claim is that its
+                     numbers are real. `candleProviderCopy` already answers
+                     this correctly for the two failure states below; the
+                     success state was the one place still guessing. */
+                  `${q.symbol} · ${tf} — real OHLC history from ${candleProviderCopy(q.symbol).name} (charting by TradingView's Lightweight Charts).`
                 : candlesStatus === 'loading'
-                  ? `${q.symbol} · ${tf} — loading real history from Dhan…`
+                  ? `${q.symbol} · ${tf} — loading real history from ${candleProviderCopy(q.symbol).name}…`
                   : `${q.symbol} · ${tf} — no real data. Nothing is simulated.`}
           </p>
         </div>

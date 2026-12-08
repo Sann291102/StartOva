@@ -25,9 +25,17 @@ export interface InstrumentHeaderProps {
    *  this, not a separate fetch. */
   dailyCandles: Candle[];
   feedStatus: DhanFeedStatus;
-  /** Exchange badge — always NSE for now (every symbol on this feed is NSE),
-   *  kept as a prop rather than hardcoded JSX so it reads as data, not chrome. */
-  exchange?: string;
+  /**
+   * Exchange badge.
+   *
+   * This defaulted to `'NSE'`, with a comment saying every symbol on this feed
+   * was NSE. That was true when it was written and stopped being true when the
+   * catalog routed crypto to Binance and gave it `chartSurface: 'native'` —
+   * after which this header badged **Bitcoin / Tether as NSE**. Callers now
+   * pass the catalog's own `venue`, and a symbol the catalog does not know
+   * gets no badge at all rather than a confident wrong one.
+   */
+  exchange?: string | null;
 }
 
 /**
@@ -39,7 +47,7 @@ export interface InstrumentHeaderProps {
  * Every value here is a prop straight from ChartPanel's existing live feed /
  * candle state — no new data fetch, no new store.
  */
-export function InstrumentHeader({ symbol, name, ltp, changePct, dailyCandles, feedStatus, exchange = 'NSE' }: InstrumentHeaderProps) {
+export function InstrumentHeader({ symbol, name, ltp, changePct, dailyCandles, feedStatus, exchange }: InstrumentHeaderProps) {
   const up = (changePct ?? 0) >= 0;
   const stats = getDayStats(dailyCandles);
   // Prefer the exact absolute change from today's real prev-close candle;
@@ -68,9 +76,13 @@ export function InstrumentHeader({ symbol, name, ltp, changePct, dailyCandles, f
           </div>
           <div className="mt-0.5 text-[11.5px] text-faint">{symbol}</div>
         </div>
-        <Badge tone="neutral" className="shrink-0">
-          {exchange}
-        </Badge>
+        {/* No badge rather than a wrong one: an unknown symbol used to be
+            labelled NSE by the default on this prop. */}
+        {exchange && (
+          <Badge tone="neutral" className="shrink-0">
+            {exchange}
+          </Badge>
+        )}
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">

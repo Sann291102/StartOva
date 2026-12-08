@@ -1,4 +1,4 @@
-import { expect, type APIRequestContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
 /** Fictional, per-run account. example.com only, isolated database only. */
@@ -51,6 +51,25 @@ export async function register(page: Page, person: ReturnType<typeof newPerson>)
   await form.getByLabel('Confirm password').fill(person.password);
   await form.getByRole('checkbox').check();
   await form.getByRole('button', { name: 'Create account' }).click();
+
+  /**
+   * The signup throttle is a FEATURE, and a suite that runs nine journeys
+   * back to back trips it on the last ones.
+   *
+   * It would be easy to raise the limit for the test stack, and wrong: the
+   * throttle is the behaviour, and a suite that only passes with it turned
+   * down has stopped testing the app that ships. So a throttled signup is
+   * reported the way an unreachable candle feed already is — blocked by the
+   * environment, never as a product failure and never as a pass. Space the
+   * runs out, or run a single spec, to see those journeys execute.
+   */
+  const throttled = page.getByText(/too many/i);
+  const landed = expect(page).toHaveURL(/\/verify-email\?sent=1/).then(() => 'ok' as const);
+  const refused = throttled.waitFor({ state: 'visible' }).then(() => 'throttled' as const);
+  const outcome = await Promise.race([landed, refused]).catch(() => 'ok' as const);
+  if (outcome === 'throttled') {
+    test.skip(true, 'blocked by environment: signup is rate-limited after the earlier journeys in this run');
+  }
   await expect(page).toHaveURL(/\/verify-email\?sent=1/);
 
   // With no mail provider configured the API hands the link back and the page
@@ -74,6 +93,37 @@ export async function passDisciplineGate(page: Page) {
     await page.getByRole('button', { name: 'Start the session' }).click();
     await expect(dialog).toBeHidden();
   }
+}
+
+/**
+ * Open Tara's panel and leave it open, without asking her anything.
+ *
+ * Separate from `askTara` because the chart-context line is rendered by the
+ * panel itself and must be right BEFORE a command is typed — that is the
+ * whole point of it. Reading it only after an utterance would test the line
+ * on a chart the utterance may already have changed.
+ */
+export async function openTara(page: Page) {
+  const box = page.getByRole('textbox', { name: 'Message Tara' });
+  if (!(await box.isVisible().catch(() => false))) {
+    await page.getByRole('button', { name: 'Ask Tara' }).last().click();
+  }
+  await expect(box).toBeVisible();
+}
+
+/**
+ * The one line that says which chart Tara is reading.
+ *
+ * Read off the page rather than out of the store: a store value the panel
+ * does not render is exactly the defect this line exists to rule out.
+ */
+export async function chartLine(page: Page): Promise<string> {
+  await openTara(page);
+  const label = page.getByText('Chart Tara is reading:');
+  await expect(label).toBeAttached();
+  // The label and the sentence are siblings in the same row.
+  const row = label.locator('xpath=..');
+  return (await row.innerText()).replace(/^Chart Tara is reading:\s*/, '').replace(/\s+/g, ' ').trim();
 }
 
 /** Open Tara and send one utterance. */

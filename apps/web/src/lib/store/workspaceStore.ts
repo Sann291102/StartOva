@@ -204,6 +204,93 @@ export function isChartTimeframe(v: unknown): v is ChartTimeframe {
   return typeof v === 'string' && (CHART_TIMEFRAMES as readonly string[]).includes(v);
 }
 
+// ---------------------------------------------------------------------------
+// The active chart
+// ---------------------------------------------------------------------------
+
+/**
+ * Which renderer is showing the chart the user is looking at.
+ *
+ * This is the field that decides whether Tara has hands. `native` is our own
+ * `TradeChart`: we pass it the bars, so a drawing can be placed on it and the
+ * series can be measured. `embed` is TradingView's hosted widget on
+ * `/markets`, which is a cross-origin iframe — nothing on our side can read a
+ * value out of it, overlay a line on it, or set its timeframe (see the header
+ * of `components/charts/TradingViewWidget.tsx`).
+ *
+ * It is published rather than inferred because the alternative is inferring it
+ * from the route, and the two are not the same thing: `/markets` shows an
+ * embed for crypto and FX but could show a native chart tomorrow, and nothing
+ * at runtime would notice the route-based guess had gone wrong.
+ */
+export type ChartSurfaceKind = 'native' | 'embed';
+
+/**
+ * What the user is looking at, as the assistant reads it.
+ *
+ * ── WHY THIS IS SEPARATE FROM `chartSeries` ────────────────────────────────
+ *
+ * `chartSeries` carries the BARS, and its `seriesKey` is the drawing-staleness
+ * invariant — the thing that stops zones found on NIFTY 15m being rendered on
+ * RELIANCE 1D. That mechanism is load-bearing and is deliberately left exactly
+ * as it was. This is the *description* of the same chart, and it exists for
+ * two reasons `chartSeries` cannot serve:
+ *
+ *  1. An embed has no bars. The TradingView pane on `/markets` is a chart the
+ *     user is plainly looking at, and before this it was invisible to the
+ *     assistant — so "draw support and resistance" asked from that pane found
+ *     no series, decided no chart was open, and pushed the user to `/trade`
+ *     on the default instrument. Being able to say "there IS a chart here and
+ *     I cannot draw on it" requires knowing it exists.
+ *  2. Nothing may be parsed out of `seriesKey`. Its format belongs to the
+ *     invariant above and is `SYMBOL|contract|timeframe` for an option chart,
+ *     where the naive split returns the contract. The symbol and timeframe are
+ *     published as their own fields so no caller is ever tempted.
+ *
+ * Not persisted, for the same reason `chartSeries` is not.
+ */
+export interface ChartContext {
+  /** Matches the published `chartSeries.seriesKey` on a native chart. */
+  seriesKey: string;
+  symbol: string;
+  /** Catalog venue — 'NSE', 'BINANCE', … `null` when the catalog has no entry. */
+  venue: string | null;
+  /** The chart's own timeframe label, as its buttons spell it. */
+  timeframe: string;
+  surface: ChartSurfaceKind;
+  /**
+   * Is a live price arriving for this instrument right now?
+   *
+   * 'historical' is not a failure — it is the honest word for bars with no
+   * ticking last price behind them, and the assistant says so rather than
+   * implying the chart is live.
+   */
+  dataMode: 'live' | 'historical';
+  /** Bars on screen. 0 on an embed, whose bars we cannot see or count. */
+  barCount: number;
+  /**
+   * Can an indicator or detector put a shape on THIS chart?
+   *
+   * Separate from `surface` because there are two different reasons the answer
+   * is no, and conflating them produces a wrong sentence either way:
+   *
+   *  - An **embed** cannot be read at all. Nothing on our side can see a bar
+   *    inside a cross-origin iframe, let alone paint on it.
+   *  - An **option contract chart** in `ChartPanel` can be read perfectly
+   *    well — they are real traded bars for that contract — but the drawing
+   *    layer beside it is keyed to the UNDERLYING series (`useChartDrawings`
+   *    takes `SYMBOL|timeframe`), and the contract's own `TradeChart` is given
+   *    no `drawings` prop. So levels asked for while a CE chart is on screen
+   *    are fitted to the underlying's bars and rendered nowhere.
+   *
+   * That second case is the one worth a field. It is pre-existing behaviour
+   * and this phase does not change it; what it stops is the assistant
+   * reporting "nothing applied" there, which reads as an invitation to apply
+   * something and would be answered by a drawing the user never sees.
+   */
+  drawable: boolean;
+}
+
 export interface WorkspaceTab {
   id: string;
   name: string;
@@ -465,6 +552,27 @@ interface WorkspaceStore {
    * and an unguarded clear would blank the series that just arrived.
    */
   clearChartSeries: (seriesKey: string) => void;
+  /**
+   * The description of the chart on screen — see `ChartContext`.
+   *
+   * One slot, because one chart is "the chart you are looking at". Where two
+   * charts are mounted at once (the Sentinel CE/PE pair) the last to publish
+   * wins, which is the same single-slot behaviour `chartSeries` already has;
+   * making that a list would mean answering "which one did you mean" on every
+   * command, and nothing in the product asks that question yet.
+   */
+  chartContext: ChartContext | null;
+  publishChartContext: (context: ChartContext) => void;
+  /**
+   * Withdraw the description when that chart goes away.
+   *
+   * Keyed exactly as `clearChartSeries` is, and for the same reason: on a
+   * symbol or timeframe change React runs the outgoing cleanup AFTER the
+   * incoming publish, so an unguarded clear would blank the context that had
+   * just arrived and leave the assistant blind on the chart now in front of
+   * the user.
+   */
+  clearChartContext: (seriesKey: string) => void;
   chartDrawings: { seriesKey: string; drawings: ChartDrawing[] } | null;
   /** Replace one tag's drawings for a series. Other tags are left untouched. */
   replaceChartDrawings: (seriesKey: string, tag: DrawingTag, next: ChartDrawing[]) => void;
@@ -584,6 +692,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         })),
       clearChartSeries: (seriesKey) =>
         set((s) => (s.chartSeries?.seriesKey === seriesKey ? { chartSeries: null } : {})),
+      chartContext: null,
+      publishChartContext: (context) => set({ chartContext: context }),
+      clearChartContext: (seriesKey) =>
+        set((s) => (s.chartContext?.seriesKey === seriesKey ? { chartContext: null } : {})),
       replaceChartDrawingsBySource: (seriesKey, source, next) =>
         set((s) => {
           const existing = s.chartDrawings?.seriesKey === seriesKey ? s.chartDrawings.drawings : [];

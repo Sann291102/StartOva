@@ -214,6 +214,29 @@ function contextSnapshot(): Record<string, unknown> {
     // option chart, where the naive split returns the contract.
     chartTimeframe: activeTab?.chartTimeframe ?? null,
     theme: s.theme,
+    // The chart actually on screen, as `useActiveChart` published it.
+    //
+    // Distinct from `selectedSymbol`/`chartTimeframe` above, which are the
+    // active TAB's settings and are set whether or not a chart is rendered —
+    // they say what the workspace is pointed at, not what the user is looking
+    // at. This says what is on screen: the TradingView pane on /markets
+    // appears here and in neither field above, and an option contract chart
+    // appears as the contract rather than as its underlying.
+    //
+    // Read-only context, exactly like `route` and `theme`. It widens nothing:
+    // the action vocabulary the model may answer with is the closed allowlist
+    // in `brain.ts` and is untouched by anything added here.
+    chart: s.chartContext
+      ? {
+          symbol: s.chartContext.symbol,
+          venue: s.chartContext.venue,
+          timeframe: s.chartContext.timeframe,
+          surface: s.chartContext.surface,
+          dataMode: s.chartContext.dataMode,
+          barCount: s.chartContext.barCount,
+          drawable: s.chartContext.drawable,
+        }
+      : null,
   };
 }
 

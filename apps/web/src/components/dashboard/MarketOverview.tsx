@@ -7,6 +7,8 @@ import { Card, EmptyState, Skeleton, cn } from '@tradew/ui';
 import { TradeChart } from '@/components/charts/TradeChart';
 import { ChartExpandButton } from '@/components/charts/ChartExpandButton';
 import { useCandles } from '@/lib/hooks/useCandles';
+import { useActiveChart } from '@/lib/hooks/useActiveChart';
+import { instrumentBySymbol } from '@/lib/instruments/catalog';
 import { fmt } from '@/lib/format';
 
 type AssetTab = 'indices' | 'stocks' | 'fo' | 'commodities';
@@ -128,6 +130,35 @@ export function MarketOverview() {
   const { interval, days, intervalMinutes } = RANGE_CONFIG[range];
   const chartable = assetTab !== 'fo';
   const { candles, status, reason } = useCandles(chartable ? symbol : '', interval, days);
+
+  /**
+   * Register this chart with the assistant.
+   *
+   * `drawable: false`, and that is a statement about this component rather
+   * than about the data: these are real bars, but no `drawings` prop is
+   * passed to the `TradeChart` below and no series is published for an
+   * indicator to fit against. So Tara can say which chart this is, and says
+   * she cannot mark it — instead of reporting that no chart is open while one
+   * fills the card, or offering to draw on it and landing the drawing
+   * nowhere.
+   *
+   * `null` while the F&O tab is selected, where the card shows an empty state
+   * pointing at Trade and there is no chart at all.
+   */
+  useActiveChart(
+    chartable
+      ? {
+          seriesKey: `dashboard:${symbol}|${range}|${chartType}`,
+          symbol,
+          venue: instrumentBySymbol(symbol)?.venue ?? null,
+          timeframe: range,
+          surface: 'native',
+          dataMode: 'historical',
+          barCount: candles?.length ?? 0,
+          drawable: false,
+        }
+      : null,
+  );
 
   function onAssetTab(tab: AssetTab) {
     setAssetTab(tab);

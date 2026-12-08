@@ -11,6 +11,8 @@ import {
   type TvInterval,
 } from '@/components/charts/TradingViewWidget';
 import { cryptoTradingViewSymbol, fxTradingViewSymbol } from '@/lib/markets/tradingViewSymbols';
+import { useActiveChart } from '@/lib/hooks/useActiveChart';
+import { instrumentBySymbol } from '@/lib/instruments/catalog';
 import type { BoardRow } from './GlobalMarketBoard';
 
 /**
@@ -123,6 +125,39 @@ export function InstrumentDetailPane({
   }, [onClose, overlayOpen]);
 
   const tvSymbol = venue === 'CRYPTO' ? cryptoTradingViewSymbol(symbol) : fxTradingViewSymbol(symbol);
+
+  /**
+   * Tell the assistant this chart exists, and that it is one she cannot touch.
+   *
+   * Nothing is published here that we do not actually know. There are no bars
+   * — the iframe holds its own and will not show them to us — so `barCount` is
+   * 0 and `dataMode` is 'live' only in the sense that TradingView streams it;
+   * the honest field is `surface: 'embed'`, and that is the one the assistant
+   * acts on.
+   *
+   * Before this, a chart on this pane was invisible to her: "draw support and
+   * resistance" asked from here found no published series, decided no chart
+   * was open at all, and pushed the user to /trade on the default instrument.
+   * She can now say what is true instead — that this chart is TradingView's,
+   * that she has no hands inside it, and which chart of ours does have the
+   * same market.
+   */
+  useActiveChart({
+    seriesKey: `embed:${tvSymbol}|${interval}`,
+    symbol,
+    // The catalogue's venue where there is one. The crypto fallback is a real
+    // exchange and is what the board polls. FX gets `null` rather than
+    // 'TWELVEDATA': that is the name of a data vendor, not of a venue, and
+    // interbank spot has no single exchange to name — so the field says
+    // nothing instead of naming the wrong kind of thing. The pane's own
+    // `sourceNote` below explains the provenance properly.
+    venue: instrumentBySymbol(symbol)?.venue ?? (venue === 'CRYPTO' ? 'BINANCE' : null),
+    timeframe: interval,
+    surface: 'embed',
+    dataMode: 'live',
+    barCount: 0,
+    drawable: false,
+  });
 
   const sourceNote =
     venue === 'CRYPTO'
