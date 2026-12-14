@@ -32,6 +32,8 @@ import { KnowledgeModule } from './knowledge/knowledge.module';
 import { NotificationModule } from './notification/notification.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { AdminModule } from './admin/admin.module';
+import { NotebookModule } from './notebook/notebook.module';
+import { SessionOrchestratorModule } from './session-orchestrator/session-orchestrator.module';
 import { BacktestModule } from './backtest/backtest.module';
 import { LabModule } from './lab/lab.module';
 import { AutonomousModule } from './autonomous/autonomous.module';
@@ -130,6 +132,8 @@ import { HealthController } from './health.controller';
     // Agent Trading Laboratory. Phase 0 observes and records; it imports no
     // OMS service, so it cannot place an order.
     LabModule,
+    NotebookModule,
+    SessionOrchestratorModule,
     AdminModule,
     // The Admin Control Plane boundary. Signed, replay-protected, narrow.
     // Remove this line to disable remote control of this deployment entirely.

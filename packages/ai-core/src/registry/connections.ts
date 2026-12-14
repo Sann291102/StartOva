@@ -259,6 +259,13 @@ export const CONNECTIONS: ConnectionSpec[] = [
   inProcess('api.trader-ceo', 'api.autonomous-brain', 'api', 'The verdict applied before the execution gates (TRADER_CEO_MODE=active with the engine armed)', {
     gate: { env: 'TRADER_CEO_MODE', defaultOn: false, onValues: ['active'] },
   }),
+  inProcess('api.trader-ceo', 'api.intelligence-notebook', 'api', 'Immutable decision-time reasoning written to IntelligenceNotebookEntry', {
+    gate: { env: 'TRADER_CEO_MODE', defaultOn: true, offValues: ['off'] },
+  }),
+  inProcess('api.session-orchestrator', 'api.intelligence-notebook', 'api', 'Session lifecycle events, EOD post-hoc reconciliation and DailyIntelligenceBrief builds', {
+    expectedIntervalMs: 60_000,
+    gate: { env: 'MARKET_SESSION_ORCHESTRATION_ENABLED', defaultOn: true },
+  }),
   inProcess('api.autonomous-brain', 'api.paper-oms', 'api', 'Accepted Path B entries as PAPER orders', {
     gate: { env: 'AUTONOMOUS_ENGINE_ENABLED', defaultOn: false },
   }),

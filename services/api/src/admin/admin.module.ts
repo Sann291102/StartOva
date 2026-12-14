@@ -7,6 +7,10 @@ import { AdminConnectionsController, AdminMarketDistributionController } from '.
 import { ConnectionsModule } from '../connections/connections.module';
 import { AdminTraderCeoController } from './admin-trader-ceo.controller';
 import { TraderCeoModule } from '../trader-ceo/trader-ceo.module';
+import { AdminNotebookController, AdminQualityController } from './admin-notebook.controller';
+import { AdminSessionController } from './admin-session.controller';
+import { NotebookModule } from '../notebook/notebook.module';
+import { SessionOrchestratorModule } from '../session-orchestrator/session-orchestrator.module';
 import { Module } from '@nestjs/common';
 import { AdminController } from './admin.controller';
 import { AdminGuard } from './admin.guard';
@@ -61,8 +65,32 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
   // if not, why" is the question that sits underneath most of this console,
   // and until now no API surface could tell a dead bridge from a dead broker
   // socket from a silent one.
-  imports: [CognitionModule, PaperExecutionModule, AutonomousModule, SimModule, BillingModule, RegistryModule, ConnectionsModule, TraderCeoModule],
-  controllers: [AdminController, OperatorController, AdminEmailTemplatesController, AdminBillingController, AdminNotificationsController, AdminRegistryController, AdminConnectionsController, AdminMarketDistributionController, AdminTraderCeoController],
+  imports: [
+    CognitionModule,
+    PaperExecutionModule,
+    AutonomousModule,
+    SimModule,
+    BillingModule,
+    RegistryModule,
+    ConnectionsModule,
+    TraderCeoModule,
+    NotebookModule,
+    SessionOrchestratorModule,
+  ],
+  controllers: [
+    AdminController,
+    OperatorController,
+    AdminEmailTemplatesController,
+    AdminBillingController,
+    AdminNotificationsController,
+    AdminRegistryController,
+    AdminConnectionsController,
+    AdminMarketDistributionController,
+    AdminTraderCeoController,
+    AdminNotebookController,
+    AdminQualityController,
+    AdminSessionController,
+  ],
   providers: [AdminService, AdminGuard, AdminAccessGuard, OperatorService],
 })
 export class AdminModule {}

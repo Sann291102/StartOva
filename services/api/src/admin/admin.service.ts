@@ -208,18 +208,18 @@ export class AdminService {
       take: this.take(limit, 25, 100),
     });
     const errors = await this.prisma.apiCallLog.groupBy({
-      by: ['path'],
+      by: ['method', 'path'],
       where: { createdAt: { gte: since }, statusCode: { gte: 400 } },
       _count: { _all: true },
     });
-    const errorByPath = new Map(errors.map((e: any) => [e.path, e._count._all]));
+    const errorByPath = new Map(errors.map((e: any) => [`${e.method}|${e.path}`, e._count._all]));
     return rows.map((r: any) => ({
       method: r.method,
       path: r.path,
       count: r._count._all,
       avgMs: Math.round(r._avg.durationMs ?? 0),
       maxMs: r._max.durationMs ?? 0,
-      errors: errorByPath.get(r.path) ?? 0,
+      errors: errorByPath.get(`${r.method}|${r.path}`) ?? 0,
     }));
   }
 
@@ -258,12 +258,12 @@ export class AdminService {
         _max: { latencyMs: true },
       }),
       this.prisma.aiCallLog.groupBy({
-        by: ['agent'],
+        by: ['system', 'agent'],
         where: { createdAt: { gte: since }, status: { not: 'ok' } },
         _count: { _all: true },
       }),
     ]);
-    const failureByAgent = new Map(failures.map((f: any) => [f.agent, f._count._all]));
+    const failureByAgent = new Map(failures.map((f: any) => [`${f.system}|${f.agent}`, f._count._all]));
     return rows
       .map((r: any) => ({
         system: r.system,
@@ -274,7 +274,7 @@ export class AdminService {
         completionTokens: r._sum.completionTokens ?? 0,
         avgLatencyMs: Math.round(r._avg.latencyMs ?? 0),
         maxLatencyMs: r._max.latencyMs ?? 0,
-        failures: failureByAgent.get(r.agent) ?? 0,
+        failures: failureByAgent.get(`${r.system}|${r.agent}`) ?? 0,
       }))
       .sort((a: any, b: any) => b.calls - a.calls);
   }

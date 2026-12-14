@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { TradeCandidate } from '@tradew/strategy-core';
 import { emitAgentActivity, emitHeartbeat, recordEdge } from '@tradew/ai-core';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExecutionControlService } from '../paper-execution/execution-control.service';
+import { NotebookService } from '../notebook/notebook.service';
 import { BRAIN_VERSION } from '../autonomous/brain-version';
 import { autonomousExecutionEnabled } from '../autonomous/setup-scanner.service';
 import { LayerAClient } from './layer-a.client';
@@ -53,6 +54,7 @@ export class TraderCeoService {
     private readonly prisma: PrismaService,
     private readonly control: ExecutionControlService,
     private readonly layerA: LayerAClient,
+    @Optional() private readonly notebook?: NotebookService,
   ) {}
 
   mode(): CeoMode {
@@ -148,6 +150,28 @@ export class TraderCeoService {
     });
     for (const s of stored) {
       out.set(s.subjectKey.slice(2), { decisionId: s.id, verdict: s.verdict as CeoVerdict, mode: s.mode, fresh: true });
+    }
+    if (this.notebook) {
+      const subjectByCand = new Map(drafts.map((d) => [d.subject.candidateId, d]));
+      for (const s of stored) {
+        const candId = s.subjectKey.slice(2);
+        const item = subjectByCand.get(candId);
+        if (item) {
+          await this.notebook
+            .recordFromCeoDecision({
+              decisionId: s.id,
+              path: 'B',
+              symbol: scan.symbol,
+              venue: scan.venue,
+              setupName: item.subject.candidate.setupName,
+              candidateId: candId,
+              scanId: scan.scanId,
+              draft: item.draft,
+              now,
+            })
+            .catch(() => undefined);
+        }
+      }
     }
 
     const tally = drafts.map((d) => d.draft.verdict).join(', ');

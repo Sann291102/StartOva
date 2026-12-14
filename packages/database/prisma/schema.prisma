@@ -5699,3 +5699,101 @@ model EmailDeliveryLog {
   @@index([userId, createdAt])
   @@index([status, createdAt])
 }
+
+// ---------------------------------------------------------------------------
+// PHASE 6 & 8: INTELLIGENCE NOTEBOOK & MARKET SESSION ORCHESTRATION
+// ---------------------------------------------------------------------------
+// Decision-time reasoning is append-only (`subjectKey` unique, never mutated
+// when outcomes resolve). Post-trade outcome, R-multiples and learning lessons
+// live in strictly separated post-hoc fields.
+model IntelligenceNotebookEntry {
+  id                 String    @id @default(uuid())
+  subjectKey         String    @unique
+  sessionDate        String
+  marketSession      String    @default("OPEN")
+  venue              String?
+  symbol             String?
+  cycleId            String?
+  agentId            String
+  entryKind          String    // decision | observation | learning | briefing | session_event
+  title              String
+  summary            String
+  spotPrice          Float?
+  regime             String?
+  dataFreshnessMs    Int?
+  inputRefs          Json?
+  findings           Json
+  conflicts          Json?
+  recommendation     String?
+  confidence         Float?
+  reasoning          String
+  supportingEvidence Json?
+  outputsSent        Json?
+  status             String    @default("recorded")
+  linkedDecisionId   String?
+  linkedTradeId      String?
+  linkedIntentId     String?
+  // Strictly post-hoc evaluation fields (updated only after close/resolution).
+  outcomeStatus      String?   // PENDING | TARGET_HIT | STOP_HIT | EXPIRED | MISSED_OPPORTUNITY | AVOIDED_LOSS | NEUTRAL
+  realizedR          Float?
+  realizedPnl        Float?
+  mfeR               Float?
+  maeR               Float?
+  postHocSummary     String?
+  learnedLesson      String?
+  evaluatedAt        DateTime?
+  createdAt          DateTime  @default(now())
+
+  @@index([sessionDate, createdAt])
+  @@index([symbol, sessionDate])
+  @@index([agentId, sessionDate])
+  @@index([entryKind, sessionDate])
+  @@index([linkedDecisionId])
+  @@index([outcomeStatus])
+}
+
+// One consolidated Trader CEO daily notebook per IST session date, answering:
+// market context, per-agent observations, opportunities taken/rejected,
+// conflicts, CEO conclusions, post-trade outcomes, and learning updates.
+model DailyIntelligenceBrief {
+  id                     String   @id @default(uuid())
+  sessionDate            String   @unique
+  phaseReached           String   @default("PRE_MARKET")
+  marketNarrative        String
+  marketSnapshot         Json
+  agentHighlights        Json
+  opportunitiesIdentified Int     @default(0)
+  opportunitiesTaken     Int      @default(0)
+  opportunitiesRejected  Int      @default(0)
+  waitCount              Int      @default(0)
+  majorConflicts         Json
+  ceoConclusions         Json
+  postTradeOutcomes      Json?
+  learningSummary        Json?
+  generatedAt            DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@index([sessionDate])
+}
+
+// Tracks automatic pre-market -> open -> square-off -> post-close lifecycle
+// per venue without duplicate firing across replicas (leader-elected).
+model MarketSessionRun {
+  id               String    @id @default(uuid())
+  sessionDate      String
+  venue            String
+  phase            String    @default("OFF_HOURS") // OFF_HOURS | PRE_MARKET | MARKET_OPEN | ACTIVE_SESSION | SQUARE_OFF_WINDOW | POST_CLOSE | LEARNING_COMPLETE
+  preMarketAt      DateTime?
+  marketOpenAt     DateTime?
+  squareOffAt      DateTime?
+  postCloseAt      DateTime?
+  learningDoneAt   DateTime?
+  readinessReport  Json?
+  diagnostics      Json?
+  lastError        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([sessionDate, venue])
+  @@index([sessionDate])
+}
