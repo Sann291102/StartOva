@@ -37,6 +37,8 @@ export const metadata = {
 // is worse than the one-frame-late colours it replaces.
 const THEME_INIT_SCRIPT = `(function(){try{var r=localStorage.getItem('tradew-workspace-v1');var t='dark';if(r){var p=JSON.parse(r);if(p&&p.state&&p.state.theme)t=p.state.theme;}if(t==='system'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.setAttribute('data-theme',t);var c=localStorage.getItem('tradew-candle-colors-v1');if(c){var d=JSON.parse(c);if(d&&/^#[0-9a-fA-F]{3,6}$/.test(d.up||'')){document.documentElement.style.setProperty('--candle-up',d.up);document.documentElement.setAttribute('data-candle-up',d.up);}if(d&&/^#[0-9a-fA-F]{3,6}$/.test(d.down||'')){document.documentElement.style.setProperty('--candle-down',d.down);document.documentElement.setAttribute('data-candle-down',d.down);}}}catch(e){}})();`;
 
+const SESSION_REDIRECT_SCRIPT = `(function(){try{var p=location.pathname;if(p!=='/'&&p!=='')return;var t=sessionStorage.getItem('tradew_token');if(!t&&!sessionStorage.getItem('tradew_tab_claimed')){t=localStorage.getItem('tradew_token');}var c=document.cookie.indexOf('tw_auth=')!==-1;if(t&&!c){sessionStorage.removeItem('tradew_token');sessionStorage.removeItem('tradew_refresh_token');localStorage.removeItem('tradew_token');localStorage.removeItem('tradew_refresh_token');return;}if(t&&c&&location.search.indexOf('next=')===-1){location.replace('/dashboard');}}catch(e){}})();`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   // Dark-first default (Genesis brief) via the static attribute below; the
   // inline script above overrides it pre-paint if a different theme was
@@ -47,6 +49,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: SESSION_REDIRECT_SCRIPT }} />
       </head>
       {/* No AppFrame here. The workspace shell lives in `(workspace)/layout.tsx`
           so that which routes get chrome is decided by the route tree rather

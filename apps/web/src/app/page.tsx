@@ -1,4 +1,5 @@
 import { LandingPage } from '@/components/landing/LandingPage';
+import { SessionRedirect } from '@/components/landing/SessionRedirect';
 
 export const metadata = {
   title: 'TradeW — An operating system for the way you trade',
@@ -79,18 +80,14 @@ export const metadata = {
  * page and re-adopt user3 — reintroducing the cross-tab bug from the one place
  * that runs before any of the fixed code does.
  */
-const SESSION_REDIRECT_SCRIPT = `(function(){try{
-var t=sessionStorage.getItem('tradew_token');
-if(!t&&!sessionStorage.getItem('tradew_tab_claimed')){t=localStorage.getItem('tradew_token');}
-var c=document.cookie.indexOf('tw_auth=')!==-1;
-if(t&&!c){sessionStorage.removeItem('tradew_token');sessionStorage.removeItem('tradew_refresh_token');localStorage.removeItem('tradew_token');localStorage.removeItem('tradew_refresh_token');return;}
-if(t&&c&&location.search.indexOf('next=')===-1){location.replace('/dashboard');}
-}catch(e){}})();`;
+// Pre-paint redirect script now lives in RootLayout `<head>` (guarded by
+// `location.pathname === '/'`) and `SessionRedirect` handles client-side
+// navigations, because React 19 forbids `<script>` inside page components.
 
 export default function Home() {
   return (
     <>
-      <script dangerouslySetInnerHTML={{ __html: SESSION_REDIRECT_SCRIPT }} />
+      <SessionRedirect />
       <LandingPage />
     </>
   );
