@@ -1,22 +1,41 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { admin, type AiCallRow, type AiModelRow } from '@/lib/api';
+import Link from 'next/link';
+import {
+  admin, type AiCallRow, type AiModelRow, type ConnectionViewRow, type RegistryComponentRow, type TraderCeoDecisionRow,
+} from '@/lib/api';
 import { OrchestratorNetwork } from '@/components/orchestrator/OrchestratorNetwork';
 import {
   ActivityFeed, BarChart, Donut, Empty, MetricCard, Panel, Pill, SectionTitle, Sparkline,
   StatusIndicator, SystemHealthList, Table, Td, Th, WindowPicker, fmtMs, fmtNum, fmtTime, fmtUsd, usePolling,
 } from '@/components/ui';
 
-// The Sentinel subsystems a mockup shows are NOT instrumented in services/api.
-// Rather than fabricate their health, we name them and state the truth.
-const SENTINEL_SUBSYSTEMS = ['Reasoning', 'Safety', 'Compliance', 'Memory', 'Tooling', 'Data pipeline'];
 const MODEL_COLORS = ['#2dd4bf', '#8b9dff', '#38bdf8', '#f0a53c', '#34d399', '#64748b'];
+
+function compStatusTone(s: string): 'good' | 'warn' | 'bad' | 'neutral' {
+  if (s === 'operational' || s === 'processing') return 'good';
+  if (s === 'waiting' || s === 'stale' || s === 'disabled') return 'warn';
+  if (s === 'failed') return 'bad';
+  return 'neutral';
+}
+
+function edgeStatusTone(s: string): 'good' | 'warn' | 'bad' | 'neutral' {
+  if (s === 'healthy' || s === 'active') return 'good';
+  if (s === 'stale' || s === 'degraded' || s === 'idle') return 'warn';
+  if (s === 'failing') return 'bad';
+  return 'neutral';
+}
 
 export default function AdminAiPage() {
   const [hours, setHours] = useState(24);
   const [system, setSystem] = useState('sentinel');
   const [callFilter, setCallFilter] = useState('');
+  const [compFilter, setCompFilter] = useState('');
+  const [selectedCompId, setSelectedCompId] = useState<string | null>(null);
+  const [selectedCompDetail, setSelectedCompDetail] = useState<RegistryComponentRow | null>(null);
+  const [selectedDecisionTrace, setSelectedDecisionTrace] = useState<Record<string, unknown> | null>(null);
+  const [sessionRunning, setSessionRunning] = useState(false);
   const [stamp, setStamp] = useState<number | null>(null);
 
   const overview = usePolling(() => admin.overview(hours), [hours], 10_000);
@@ -28,8 +47,44 @@ export default function AdminAiPage() {
   const states = usePolling(() => admin.agentStates(system), [system], 10_000);
   const runs = usePolling(() => admin.runs({ hours, system, limit: 40 }), [hours, system], 10_000);
   const calls = usePolling(() => admin.aiCalls({ hours, status: callFilter || undefined, limit: 150 }), [hours, callFilter], 10_000);
+  const registry = usePolling(() => admin.registry.snapshot(), [], 15_000);
+  const connections = usePolling(() => admin.connections.list(), [], 15_000);
+  const distribution = usePolling(() => admin.connections.distribution(), [], 15_000);
+  const traderCeo = usePolling(() => admin.traderCeo.status(), [], 15_000);
+  const ceoDecisions = usePolling(() => admin.traderCeo.decisions({ limit: 15 }), [], 15_000);
+  const session = usePolling(() => admin.session.status(), [], 20_000);
 
   useEffect(() => { if (overview.data) setStamp(Date.now()); }, [overview.data]);
+
+  async function inspectComponent(id: string) {
+    setSelectedCompId(id);
+    try {
+      const detail = await admin.registry.component(id);
+      setSelectedCompDetail(detail);
+    } catch {
+      const fallback = (registry.data?.components ?? []).find((c) => c.id === id) ?? null;
+      setSelectedCompDetail(fallback);
+    }
+  }
+
+  async function inspectCeoTrace(id: string) {
+    try {
+      const trace = await admin.traderCeo.trace(id);
+      setSelectedDecisionTrace(trace);
+    } catch {
+      setSelectedDecisionTrace(null);
+    }
+  }
+
+  async function triggerSessionTick() {
+    setSessionRunning(true);
+    try {
+      await admin.session.run();
+      await session.refresh();
+    } finally {
+      setSessionRunning(false);
+    }
+  }
 
   const o = overview.data;
   const agents = byAgent.data ?? [];
@@ -143,22 +198,211 @@ export default function AdminAiPage() {
           ) : <Empty>{byModel.loading ? 'Loading…' : 'No AI calls in this window.'}</Empty>}
         </Panel>
 
-        <Panel title="Sentinel health" subtitle="Infrastructure is probed; AI subsystems are not">
+        <Panel title="Runtime Processes & Market-Data" subtitle="Real probes, bridge freshness & session lifecycle">
           <SystemHealthList services={health.data?.services ?? []} />
-          <div className="border-t border-white/[0.06] px-4 py-2">
-            <div className="mb-1.5 text-[9.5px] uppercase tracking-[0.13em] text-faint">Sentinel subsystems</div>
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1">
-              {SENTINEL_SUBSYSTEMS.map((s) => (
-                <div key={s} className="flex items-center justify-between text-[11px]">
-                  <span className="text-muted">{s}</span>
-                  <span className="text-faint">Unavailable</span>
+          <div className="border-t border-white/[0.06] px-4 py-2.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-[9.5px] uppercase tracking-[0.13em] text-faint">Runtime processes</span>
+              <button
+                type="button"
+                disabled={sessionRunning}
+                onClick={triggerSessionTick}
+                className="rounded border border-teal/40 bg-teal/10 px-2 py-0.5 text-[10px] text-teal hover:bg-teal/20 disabled:opacity-50"
+              >
+                {sessionRunning ? 'Running tick…' : 'Run session tick'}
+              </button>
+            </div>
+            <div className="space-y-1">
+              {(registry.data?.processes ?? []).map((p) => (
+                <div key={p.id} className="flex items-center justify-between gap-2 text-[11px]">
+                  <span className="truncate text-muted" title={p.probeDetail}>{p.label}</span>
+                  <span className="flex items-center gap-1.5">
+                    {p.probeLatencyMs != null && <span className="num text-[10px] text-faint">{p.probeLatencyMs}ms</span>}
+                    <Pill tone={p.probeStatus === 'ok' ? 'good' : p.probeStatus === 'degraded' ? 'warn' : p.probeStatus === 'error' ? 'bad' : 'neutral'}>
+                      {p.probeStatus}
+                    </Pill>
+                  </span>
                 </div>
               ))}
             </div>
-            <p className="mt-1.5 text-[10px] text-faint">Per-subsystem health is not instrumented in services/api.</p>
+            {distribution.data?.bridge && (
+              <div className="rounded border border-white/[0.06] bg-white/[0.02] p-2 text-[10.5px]">
+                <div className="flex items-center justify-between font-medium">
+                  <span>Dhan Market Bridge</span>
+                  <span className="text-teal">{distribution.data.bridge.reported?.feedStatus ?? distribution.data.bridge.status}</span>
+                </div>
+                <div className="mt-0.5 text-muted">
+                  Ticks/min: {distribution.data.bridge.reported?.ticksLastMinute ?? 0} · Credential:{' '}
+                  {distribution.data.bridge.reported?.credential?.healthy === false ? 'faulted' : 'ok'}
+                </div>
+              </div>
+            )}
+            {session.data && (
+              <div className="text-[10.5px] text-muted">
+                Session {session.data.sessionDate}: NSE <span className="text-ink">{session.data.expected?.NSE ?? '—'}</span> · MCX{' '}
+                <span className="text-ink">{session.data.expected?.MCX ?? '—'}</span>
+              </div>
+            )}
           </div>
         </Panel>
       </div>
+
+      {/* Trader CEO + Live Connection Edge Matrix */}
+      <div className="grid gap-3 xl:grid-cols-3">
+        <Panel
+          title="Trader CEO · Central Verdicts"
+          subtitle={traderCeo.data ? `Mode: ${traderCeo.data.mode.toUpperCase()} · ${traderCeo.data.effect}` : 'Loading Trader CEO…'}
+          right={<Link href="/notebook" className="text-[11px] text-teal hover:underline">Full notebook →</Link>}
+        >
+          {ceoDecisions.data && ceoDecisions.data.items.length > 0 ? (
+            <div className="divide-y divide-white/[0.05]">
+              {ceoDecisions.data.items.slice(0, 8).map((d: TraderCeoDecisionRow) => (
+                <button
+                  key={d.id}
+                  type="button"
+                  onClick={() => inspectCeoTrace(d.id)}
+                  className="flex w-full items-start justify-between gap-2 px-4 py-2 text-left text-[11px] hover:bg-white/[0.03]"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold">{d.symbol}</span>
+                      <span className="text-faint">· {d.path}</span>
+                      {d.setupName && <span className="truncate text-muted">· {d.setupName}</span>}
+                    </div>
+                    <p className="mt-0.5 truncate text-muted">{d.summary}</p>
+                    <p className="mt-0.5 text-[10px] text-faint">
+                      +{d.supporting} support / -{d.opposing} oppose · {fmtTime(d.decidedAt)}
+                    </p>
+                  </div>
+                  <Pill tone={d.verdict === 'GO' ? 'good' : d.verdict === 'REJECT' ? 'bad' : 'warn'}>{d.verdict}</Pill>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <Empty>{ceoDecisions.loading ? 'Loading verdicts…' : 'No Trader CEO verdicts recorded yet.'}</Empty>
+          )}
+          {selectedDecisionTrace && (
+            <div className="border-t border-white/[0.08] bg-black/40 p-3 text-[10.5px]">
+              <div className="mb-1 flex items-center justify-between">
+                <span className="font-semibold text-teal">Selected Verdict Reasoning Trace</span>
+                <button type="button" onClick={() => setSelectedDecisionTrace(null)} className="text-faint hover:text-ink">Close</button>
+              </div>
+              <pre className="max-h-44 overflow-auto whitespace-pre-wrap text-[10px] text-muted">
+                {JSON.stringify(selectedDecisionTrace, null, 2)}
+              </pre>
+            </div>
+          )}
+        </Panel>
+
+        <Panel
+          title="Live Connection Edge Matrix"
+          subtitle={connections.data ? `${connections.data.counts.healthy ?? 0} healthy · ${connections.data.counts.active ?? 0} active · ${connections.data.counts.failing ?? 0} failing · ${connections.data.counts.stale ?? 0} stale` : 'Measuring edges…'}
+          className="xl:col-span-2"
+        >
+          {connections.data && connections.data.items.length > 0 ? (
+            <Table head={<><Th>Connection</Th><Th>Transport</Th><Th>State</Th><Th className="text-right">24h Msg</Th><Th className="text-right">Fail</Th><Th className="text-right">Latency</Th><Th>Last Success</Th></>}>
+              {connections.data.items.map((edge: ConnectionViewRow) => (
+                <tr key={edge.id} className="hover:bg-white/[0.03]">
+                  <Td>
+                    <div className="font-medium">{edge.from} → {edge.to}</div>
+                    <div className="max-w-[260px] truncate text-[10px] text-faint" title={edge.lastError ?? edge.reason}>{edge.lastError ?? edge.reason}</div>
+                  </Td>
+                  <Td className="text-muted">{edge.transport}</Td>
+                  <Td><Pill tone={edgeStatusTone(edge.status)}>{edge.status}</Pill></Td>
+                  <Td className="num text-right">{fmtNum(edge.messages24h)}</Td>
+                  <Td className="num text-right">{edge.failures24h ? <span className="text-down">{edge.failures24h}</span> : <span className="text-faint">0</span>}</Td>
+                  <Td className="num text-right text-muted">{edge.latencyMeanMs15m != null ? fmtMs(edge.latencyMeanMs15m) : '—'}</Td>
+                  <Td className="num text-muted">{edge.lastSuccessAt ? fmtTime(edge.lastSuccessAt) : 'never'}</Td>
+                </tr>
+              ))}
+            </Table>
+          ) : (
+            <Empty>{connections.loading ? 'Loading edges…' : 'No connections registered.'}</Empty>
+          )}
+        </Panel>
+      </div>
+
+      {/* Component Registry & Evidence Inspector */}
+      <Panel
+        title="Component Registry & Operational Proof"
+        subtitle={registry.data ? `${registry.data.components.length} verified components across 3 layers` : 'Loading registry…'}
+        right={
+          <select
+            value={compFilter}
+            onChange={(e) => setCompFilter(e.target.value)}
+            className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal"
+          >
+            <option value="">All components</option>
+            <option value="intelligence">Intelligence layer</option>
+            <option value="decision">Decision layer</option>
+            <option value="infrastructure">Infrastructure layer</option>
+          </select>
+        }
+      >
+        {registry.data ? (
+          <div className="grid gap-3 lg:grid-cols-3">
+            <div className={selectedCompDetail ? 'lg:col-span-2' : 'lg:col-span-3'}>
+              <Table head={<><Th>Component</Th><Th>Layer / Kind</Th><Th>Status</Th><Th>Trigger</Th><Th className="text-right">24h Evidence</Th><Th>Reason</Th></>}>
+                {registry.data.components
+                  .filter((c) => !compFilter || c.layer === compFilter)
+                  .map((c) => (
+                    <tr
+                      key={c.id}
+                      onClick={() => inspectComponent(c.id)}
+                      className={`cursor-pointer hover:bg-white/[0.04] ${selectedCompId === c.id ? 'bg-white/[0.06]' : ''}`}
+                    >
+                      <Td>
+                        <div className="font-medium">{c.name}</div>
+                        <div className="text-[10px] text-faint">{c.id}</div>
+                      </Td>
+                      <Td className="text-muted">{c.layer} · {c.kind}</Td>
+                      <Td><Pill tone={compStatusTone(c.status)}>{c.status}</Pill></Td>
+                      <Td className="text-muted">{c.trigger}</Td>
+                      <Td className="num text-right text-muted">
+                        {c.evidence.aiCalls24h.count > 0 ? `${c.evidence.aiCalls24h.count} AI` : ''}
+                        {c.evidence.runs ? `${c.evidence.runs.total24h} runs` : ''}
+                        {c.evidence.activity ? ` ${c.evidence.activity.transitions24h} ev` : ''}
+                      </Td>
+                      <Td className="max-w-[260px] truncate text-[10.5px] text-muted" title={c.reason}>{c.reason}</Td>
+                    </tr>
+                  ))}
+              </Table>
+            </div>
+            {selectedCompDetail && (
+              <div className="border-l border-white/[0.08] bg-black/30 p-4 text-[11px] space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[13px] font-semibold">{selectedCompDetail.name}</div>
+                    <div className="text-[10px] text-faint">{selectedCompDetail.id} · {selectedCompDetail.process}</div>
+                  </div>
+                  <button type="button" onClick={() => { setSelectedCompId(null); setSelectedCompDetail(null); }} className="text-[10px] text-faint hover:text-ink">Close</button>
+                </div>
+                <p className="text-muted">{selectedCompDetail.reason}</p>
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-faint">Source</span>
+                  <div className="font-mono text-[10.5px] text-teal break-all">{selectedCompDetail.source}</div>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-faint">Responsibilities</span>
+                  <ul className="mt-0.5 list-disc pl-4 text-muted">
+                    {selectedCompDetail.responsibilities.map((r) => <li key={r}>{r}</li>)}
+                  </ul>
+                </div>
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wider text-faint">Inputs</span>
+                    <div className="mt-0.5 text-[10.5px] text-muted">{selectedCompDetail.inputs.join(', ') || '—'}</div>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase tracking-wider text-faint">Outputs</span>
+                    <div className="mt-0.5 text-[10.5px] text-muted">{selectedCompDetail.outputs.join(', ') || '—'}</div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : <Empty>Loading component registry…</Empty>}
+      </Panel>
 
       {/* System pulse (per-minute, real) + AI volume. */}
       <div className="grid gap-3 lg:grid-cols-2">
@@ -182,13 +426,16 @@ export default function AdminAiPage() {
       <div className="grid gap-3 lg:grid-cols-3">
         <Panel title="Recent runs" subtitle={`${runs.data?.length ?? 0} runs`}>
           <ActivityFeed emptyLabel={runs.loading ? 'Loading…' : 'No runs in this window.'}
-            items={(runs.data ?? []).slice(0, 12).map((r) => ({
-              id: r.runId,
-              title: <><span className="font-medium">{r.symbol ?? r.system}</span> <span className="text-faint">· {r.trigger}</span></>,
-              meta: `${r.status}${r.surfaced ? ' · surfaced' : ''}${r.confidence != null ? ` · ${r.confidence.toFixed(0)}% conf` : ''}`,
-              at: r.startedAt,
-              tone: r.status === 'error' ? 'bad' : r.surfaced ? 'good' : 'idle',
-            }))} />
+            items={(runs.data ?? []).slice(0, 12).map((r) => {
+              const pct = r.confidence == null ? null : (r.confidence <= 1 ? r.confidence * 100 : r.confidence);
+              return {
+                id: r.runId,
+                title: <><span className="font-medium">{r.symbol ?? r.system}</span> <span className="text-faint">· {r.trigger}</span></>,
+                meta: `${r.status}${r.surfaced ? ' · surfaced' : ''}${pct != null ? ` · ${pct.toFixed(0)}% conf` : ''}`,
+                at: r.startedAt,
+                tone: r.status === 'error' ? 'bad' : r.surfaced ? 'good' : 'idle',
+              };
+            })} />
         </Panel>
 
         <Panel title="Raw AI calls" subtitle="Every LLM call, newest first" className="lg:col-span-2"

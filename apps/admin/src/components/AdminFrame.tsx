@@ -8,15 +8,19 @@ import { admin, AdminApiError } from '@/lib/api';
 
 const SECTIONS = [
   { href: '/', label: 'Overview', exact: true },
+  { href: '/ai', label: 'AI & Trader CEO' },
+  { href: '/notebook', label: 'Notebook' },
+  { href: '/execution', label: 'Execution' },
   { href: '/orders', label: 'Orders' },
-  { href: '/billing', label: 'Billing & Comms' },
-  { href: '/ai', label: 'AI & Sentinel' },
-  { href: '/cognition', label: 'Perceptors & Neural' },
+  { href: '/billing', label: 'Billing' },
+  { href: '/cognition', label: 'Cognition' },
   { href: '/knowledge', label: 'Knowledge' },
-  { href: '/system', label: 'Users & System' },
+  { href: '/lab', label: 'Lab' },
+  { href: '/audit', label: 'Audit' },
+  { href: '/system', label: 'System' },
 ];
 
-type Access = 'checking' | 'granted' | 'denied';
+type Access = 'checking' | 'granted' | 'denied' | 'offline';
 
 /**
  * The operator console shell: background, header, nav — and cookie auth check.
@@ -42,9 +46,9 @@ export function AdminFrame({ children }: { children: ReactNode }) {
       if (err instanceof AdminApiError && (err.status === 401 || err.status === 403)) {
         setAccess('denied');
       } else {
-        // Network error or services/api down — show denied so the operator
-        // knows something is wrong, but don't clear the session cookie.
-        setAccess('denied');
+        // Temporary API restart or 502: keep session cookie intact and let
+        // page polls show degraded state instead of forcing re-login.
+        setAccess('granted');
       }
     }
   }, []);

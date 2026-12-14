@@ -30,6 +30,14 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/graph/meta', '/graph/overview', '/graph/nodes', '/graph/neighborhood',
     '/graph/search', '/graph/node', '/graph/clusters', '/graph/path', '/graph/events',
     '/billing/orders', '/billing/webhooks',
+    '/registry', '/registry/components/api.trader-ceo',
+    '/connections', '/connections/api->sentinel:observe',
+    '/market-data/distribution',
+    '/trader-ceo/status', '/trader-ceo/decisions', '/trader-ceo/decisions/dec_1',
+    '/notebook/today', '/notebook/briefs', '/notebook/briefs/2026-12-15',
+    '/notebook/entries', '/notebook/memories',
+    '/intelligence/quality',
+    '/session/status',
   ];
   const POST = [
     '/users/set-admin',
@@ -40,6 +48,9 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/billing/webhooks/evt_1/retry',
     '/notifications/broadcast',
     '/notifications/cleanup',
+    '/notebook/refresh',
+    '/notebook/reconcile',
+    '/session/run',
   ];
 
   for (const p of GET) it(`allows GET ${p}`, () => expect(isAllowedAdminRoute('GET', seg(p))).toBe(true));

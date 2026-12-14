@@ -202,6 +202,27 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'POST', segments: ['billing', 'webhooks', '*', 'retry'] },
   { method: 'POST', segments: ['notifications', 'broadcast'] },
   { method: 'POST', segments: ['notifications', 'cleanup'] },
+
+  // Phases 2-8: Agent Registry, Connection Monitoring, Market Distribution,
+  // Trader CEO, Intelligence Notebook, Quality Attribution & Session Lifecycle.
+  { method: 'GET', segments: ['registry'] },
+  { method: 'GET', segments: ['registry', 'components', '*'] },
+  { method: 'GET', segments: ['connections'] },
+  { method: 'GET', segments: ['connections', '*'] },
+  { method: 'GET', segments: ['market-data', 'distribution'] },
+  { method: 'GET', segments: ['trader-ceo', 'status'] },
+  { method: 'GET', segments: ['trader-ceo', 'decisions'] },
+  { method: 'GET', segments: ['trader-ceo', 'decisions', '*'] },
+  { method: 'GET', segments: ['notebook', 'today'] },
+  { method: 'GET', segments: ['notebook', 'briefs'] },
+  { method: 'GET', segments: ['notebook', 'briefs', '*'] },
+  { method: 'GET', segments: ['notebook', 'entries'] },
+  { method: 'GET', segments: ['notebook', 'memories'] },
+  { method: 'POST', segments: ['notebook', 'refresh'] },
+  { method: 'POST', segments: ['notebook', 'reconcile'] },
+  { method: 'GET', segments: ['intelligence', 'quality'] },
+  { method: 'GET', segments: ['session', 'status'] },
+  { method: 'POST', segments: ['session', 'run'] },
 ];
 
 /**

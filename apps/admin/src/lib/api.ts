@@ -325,7 +325,7 @@ export interface UserRow { id: string; email: string; country: string; experienc
  *  selects the whole row — but were undeclared here, so the Audit page could not
  *  render what an action was done TO without appearing to invent it. */
 export interface AuditRow { id: string; eventType: string; userId: string | null; ip: string | null; userAgent: string | null; metadata: Record<string, unknown> | null; createdAt: string; user: { email: string } | null; }
-export interface HealthReport { services: Array<{ name: string; status: 'up' | 'down'; latencyMs: number; error?: string }>; serverErrorsLast5m: number; oldestPendingOrder: { id: string; createdAt: string } | null; uptimeSeconds: number; memoryMb: number; nodeVersion: string; checkedAt: string; }
+export interface HealthReport { services: Array<{ name: string; status: 'up' | 'down'; latencyMs: number; error?: string }>; serverErrorsLast5m: number; oldestPendingOrder: { id: string; placedAt: string } | null; uptimeSeconds: number; memoryMb: number; nodeVersion: string; checkedAt: string; }
 export interface RouteStatRow { method: string; path: string; count: number; avgMs: number; maxMs: number; errors: number; }
 export interface AiModelRow { provider: string; model: string; calls: number; costUsd: number; promptTokens: number; completionTokens: number; avgLatencyMs: number; failures: number; }
 export interface PulseRow { bucket: string; total: number; errors: number; avgMs: number; }
@@ -411,6 +411,238 @@ export interface AdminWebhookRow {
   processedAt: string | null;
 }
 
+export interface RegistryProcessRow {
+  id: string;
+  label: string;
+  probeStatus: 'ok' | 'degraded' | 'error' | 'unknown';
+  probeDetail: string;
+  probeLatencyMs: number | null;
+  lastProbedAt: string | null;
+}
+export interface RegistryComponentRow {
+  id: string;
+  name: string;
+  kind: string;
+  layer: 'infrastructure' | 'intelligence' | 'decision';
+  process: string;
+  status: string;
+  reason: string;
+  responsibilities: string[];
+  source: string;
+  trigger: string;
+  cadenceMs: number | null;
+  inputs: string[];
+  outputs: string[];
+  gateOn: boolean;
+  lastActivityAt: string | null;
+  lastHeartbeatAt: string | null;
+  lastRunAt: string | null;
+  evidence: {
+    aiCalls24h: { count: number; errors: number; costUsd: number };
+    activity: { transitions24h: number; errors24h: number; lastState: string | null; lastAt: string | null } | null;
+    runs: { total24h: number; failed24h: number; lastRunAt: string | null; lastStatus: string | null } | null;
+  };
+}
+export interface RegistrySnapshot {
+  generatedAt: string;
+  counts: Record<string, number>;
+  processes: RegistryProcessRow[];
+  components: RegistryComponentRow[];
+}
+export interface ConnectionViewRow {
+  id: string;
+  from: string;
+  to: string;
+  fromProcess: string;
+  toProcess: string;
+  transport: string;
+  carries: string;
+  status: string;
+  reason: string;
+  latencyMeanMs15m: number | null;
+  latencyMaxMs24h: number | null;
+  messages24h: number;
+  successes24h: number;
+  failures24h: number;
+  messages15m: number;
+  failures15m: number;
+  lastSuccessAt: string | null;
+  lastErrorAt: string | null;
+  lastError: string | null;
+}
+export interface MarketDistributionSnapshot {
+  generatedAt: string;
+  bridge: {
+    status: string;
+    detail: string;
+    lastProbedAt: string;
+    reportAgeMs: number | null;
+    reportStale: boolean;
+    probeLatencyMs: number | null;
+    reported: {
+      marketOpen?: boolean;
+      feedStatus?: string;
+      feedReason?: string | null;
+      lastTickAt?: string | null;
+      lastTickAgeMs?: number | null;
+      ticksLastMinute?: number;
+      credential?: { healthy: boolean; lastFault: string | null };
+    } | null;
+  } | null;
+  bridgeNote: string | null;
+  consumers: ConnectionViewRow[];
+  storedQuotes: {
+    note: string;
+    venues: Array<{
+      venue: string;
+      sessionOpen: boolean | null;
+      liveInstruments: number;
+      freshInstruments: number;
+      simulatedInstruments: number;
+      newestLiveAt: string | null;
+      verdict: string;
+      reason: string;
+    }>;
+  };
+}
+export interface TraderCeoStatus {
+  mode: 'off' | 'shadow' | 'active';
+  engineEnabled: boolean;
+  effect: string;
+  last24h: Record<string, number>;
+  byPath: Record<string, number>;
+  lastDecision: { id: string; decidedAt: string; verdict: string; symbol: string; summary: string } | null;
+}
+export interface TraderCeoDecisionRow {
+  id: string;
+  path: string;
+  symbol: string;
+  setupName: string | null;
+  direction: string | null;
+  verdict: string;
+  mode: string;
+  engineEnabled: boolean;
+  summary: string;
+  supporting: number;
+  opposing: number;
+  decidedAt: string;
+  candidateId: string | null;
+  intentId: string | null;
+}
+export interface NotebookEntryRow {
+  id: string;
+  subjectKey: string;
+  sessionDate: string;
+  marketSession: string;
+  venue: string | null;
+  symbol: string | null;
+  agentId: string;
+  entryKind: string;
+  title: string;
+  summary: string;
+  confidence: number | null;
+  recommendation: string | null;
+  reasoning: string;
+  findings: unknown;
+  conflicts: unknown;
+  status: string;
+  linkedDecisionId: string | null;
+  linkedTradeId: string | null;
+  outcomeStatus: string | null;
+  realizedR: number | null;
+  realizedPnl: number | null;
+  mfeR: number | null;
+  maeR: number | null;
+  postHocSummary: string | null;
+  evaluatedAt: string | null;
+  createdAt: string;
+}
+export interface DailyBriefRow {
+  id: string;
+  sessionDate: string;
+  phaseReached: string;
+  marketNarrative: string;
+  marketSnapshot: Record<string, unknown>;
+  agentHighlights: {
+    sentinelObservations: Array<{ agent: string; category: string; count: number }>;
+    pathAEvaluations: Array<{ outcome: string; verdict: string | null; count: number }>;
+    refusalBreakdown: Record<string, number>;
+  };
+  opportunitiesIdentified: number;
+  opportunitiesTaken: number;
+  opportunitiesRejected: number;
+  waitCount: number;
+  majorConflicts: Array<{ decisionId: string; symbol: string; conflicts: unknown; summary: string }>;
+  ceoConclusions: {
+    verdicts: Record<string, number>;
+    recentDecisions: Array<{ id: string; symbol: string; setupName: string | null; verdict: string; summary: string; decidedAt: string }>;
+  };
+  postTradeOutcomes: {
+    totalTrades: number;
+    openTrades: number;
+    closedTrades: number;
+    netPnl: number;
+    totalR: number;
+    missedOpportunities: number;
+    avoidedLosses: number;
+  } | null;
+  learningSummary: {
+    cyclesCount: number;
+    cycles: Array<{ agent: string; tradesAnalysed: number; wins: number; losses: number }>;
+  } | null;
+  updatedAt: string;
+}
+export interface QualityReport {
+  generatedAt: string;
+  windowDays: number;
+  findings: {
+    scans: number;
+    candidatesGenerated: number;
+    candidatesAccepted: number;
+    candidatesRejected: number;
+    ceoVerdicts: Record<string, number>;
+  };
+  outcomes: {
+    closedTrades: number;
+    wins: number;
+    losses: number;
+    falsePositives: number;
+    falsePositiveRate: number | null;
+    winRate: number | null;
+    totalR: number;
+    avgR: number | null;
+    totalPnl: number;
+    missedOpportunities: number;
+    avoidedLosses: number;
+  };
+  strategyAttribution: Array<{
+    setupId: string;
+    setupName: string;
+    regime: string;
+    trades: number;
+    wins: number;
+    losses: number;
+    winRate: number | null;
+    avgR: number | null;
+    avgMfeR: number | null;
+    avgMaeR: number | null;
+    totalPnl: number;
+  }>;
+  confidenceCalibration: {
+    sample: number;
+    brierScore: number | null;
+    bins: Array<{ label: string; sample: number; avgPredicted: number | null; empiricalWinRate: number | null }>;
+  };
+  llmCostAndLatency: Array<{ system: string; agent: string; calls: number; failures: number; costUsd: number; avgLatencyMs: number }>;
+}
+export interface SessionLifecycleStatus {
+  sessionDate: string;
+  enabled: boolean;
+  isLeader: boolean;
+  expected: Record<string, string>;
+  runs: Array<{ id: string; sessionDate: string; venue: string; phase: string; lastError: string | null; updatedAt: string; readinessReport?: { summary?: string; ok?: boolean } | null }>;
+}
+
 export const admin = {
   emailTemplates: () => adminApi<{ templates: EmailTemplateRow[] }>('/email-templates'),
   emailPreview: (key: string, vars?: Record<string, string>) =>
@@ -478,6 +710,52 @@ export const admin = {
     // Execution page as the operator act it is; nothing here can change it.
     learningCycles: (limit = 30) => adminApi<LearningCycleRow[]>(`/execution/learning/cycles?limit=${limit}`),
     learningImprovements: (limit = 50) => adminApi<LearningImprovementRow[]>(`/execution/learning/improvements?limit=${limit}`),
+    control: () => adminApi<{ halted: boolean; reason: string | null; updatedAt: string | null; updatedBy: string | null }>('/execution/control'),
+    setHalt: (halted: boolean, reason?: string) =>
+      adminApi('/execution/halt', { method: 'POST', body: JSON.stringify({ halted, reason }) }),
+    flatten: (reason?: string) =>
+      adminApi<{ requested: number; flattened: number; autonomous?: { requested: number; flattened: number; held: number; errors: number } }>(
+        '/execution/flatten',
+        { method: 'POST', body: JSON.stringify({ reason }) },
+      ),
+    learningRun: () => adminApi('/execution/learning/run', { method: 'POST', body: '{}' }),
+    learningValidate: () => adminApi('/execution/learning/validate', { method: 'POST', body: '{}' }),
+    promoteImprovement: (id: string) =>
+      adminApi(`/execution/learning/improvements/${encodeURIComponent(id)}/promote`, { method: 'POST', body: '{}' }),
+    rejectImprovement: (id: string, reason?: string) =>
+      adminApi(`/execution/learning/improvements/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  },
+  registry: {
+    snapshot: () => adminApi<RegistrySnapshot>('/registry'),
+    component: (id: string) =>
+      adminApi<RegistryComponentRow & { recentActivity?: unknown[]; recentRuns?: unknown[]; recentAiCalls?: unknown[] }>(
+        `/registry/components/${encodeURIComponent(id)}`,
+      ),
+  },
+  connections: {
+    list: () => adminApi<{ generatedAt: string; counts: Record<string, number>; items: ConnectionViewRow[] }>('/connections'),
+    detail: (id: string) => adminApi<Record<string, unknown>>(`/connections/${encodeURIComponent(id)}`),
+    distribution: () => adminApi<MarketDistributionSnapshot>('/market-data/distribution'),
+  },
+  traderCeo: {
+    status: () => adminApi<TraderCeoStatus>('/trader-ceo/status'),
+    decisions: (q: Record<string, string | number | undefined> = {}) =>
+      adminApi<{ items: TraderCeoDecisionRow[] }>(`/trader-ceo/decisions?${qs(q)}`),
+    trace: (id: string) => adminApi<Record<string, unknown>>(`/trader-ceo/decisions/${encodeURIComponent(id)}`),
+  },
+  notebook: {
+    today: () => adminApi<{ brief: DailyBriefRow; entries: NotebookEntryRow[] }>('/notebook/today'),
+    briefs: (limit = 30) => adminApi<{ items: DailyBriefRow[] }>(`/notebook/briefs?limit=${limit}`),
+    brief: (date: string) => adminApi<{ brief: DailyBriefRow; entries: NotebookEntryRow[] }>(`/notebook/briefs/${encodeURIComponent(date)}`),
+    entries: (q: Record<string, string | number | undefined> = {}) =>
+      adminApi<{ items: NotebookEntryRow[] }>(`/notebook/entries?${qs(q)}`),
+    refresh: () => adminApi<DailyBriefRow>('/notebook/refresh', { method: 'POST', body: '{}' }),
+    reconcile: () => adminApi<{ reconciled: number }>('/notebook/reconcile', { method: 'POST', body: '{}' }),
+    quality: (days = 30) => adminApi<QualityReport>(`/intelligence/quality?days=${days}`),
+  },
+  session: {
+    status: () => adminApi<SessionLifecycleStatus>('/session/status'),
+    run: () => adminApi<{ sessionDate: string; nsePhase: string }>('/session/run', { method: 'POST', body: '{}' }),
   },
   cognition: {
     overview: () => adminApi<CognitionOverview>('/cognition/overview'),
