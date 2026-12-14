@@ -325,6 +325,7 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
     for (const e of batch.aiCalls ?? []) { this.aiCall(e); accepted++; }
     for (const e of batch.runEnds ?? []) {
       push(this.runEnds, { ...e, onlySystems: [...systems] });
+      this.bus.emit('run', { phase: 'end', ...e });
       accepted++;
     }
     for (const e of batch.heartbeats ?? []) {

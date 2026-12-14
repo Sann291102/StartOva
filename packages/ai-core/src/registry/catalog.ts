@@ -802,7 +802,7 @@ export const COMPONENTS: ComponentSpec[] = [
     analysesMarket: true,
     findings: 'similar historical patterns',
     decisionPath: 'Base rates for the historical-pattern agent',
-    telemetry: {},
+    telemetry: { heartbeat: true },
   },
   {
     id: 'sentinel.outcome-learning',

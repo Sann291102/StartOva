@@ -9,6 +9,8 @@ import { AdminTraderCeoController } from './admin-trader-ceo.controller';
 import { TraderCeoModule } from '../trader-ceo/trader-ceo.module';
 import { AdminNotebookController, AdminQualityController } from './admin-notebook.controller';
 import { AdminSessionController } from './admin-session.controller';
+import { AdminObservabilityController } from './admin-observability.controller';
+import { ObservabilityService } from '../telemetry/observability.service';
 import { NotebookModule } from '../notebook/notebook.module';
 import { SessionOrchestratorModule } from '../session-orchestrator/session-orchestrator.module';
 import { Module } from '@nestjs/common';
@@ -90,7 +92,8 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
     AdminNotebookController,
     AdminQualityController,
     AdminSessionController,
+    AdminObservabilityController,
   ],
-  providers: [AdminService, AdminGuard, AdminAccessGuard, OperatorService],
+  providers: [AdminService, AdminGuard, AdminAccessGuard, OperatorService, ObservabilityService],
 })
 export class AdminModule {}

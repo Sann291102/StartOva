@@ -3,7 +3,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  admin, type AiCallRow, type AiModelRow, type ConnectionViewRow, type RegistryComponentRow, type TraderCeoDecisionRow,
+  admin,
+  type AiCallRow,
+  type AiModelRow,
+  type ConnectionViewRow,
+  type CorrelationTraceResponse,
+  type ObservabilityAgentRow,
+  type ObservabilityEventRow,
+  type RegistryComponentRow,
+  type TraderCeoDecisionRow,
 } from '@/lib/api';
 import { OrchestratorNetwork } from '@/components/orchestrator/OrchestratorNetwork';
 import {
@@ -27,11 +35,41 @@ function edgeStatusTone(s: string): 'good' | 'warn' | 'bad' | 'neutral' {
   return 'neutral';
 }
 
+function phaseTone(phase: ObservabilityAgentRow['operationalPhase']): 'good' | 'warn' | 'bad' | 'info' | 'neutral' {
+  if (phase === 'PAPER_TRADING' || phase === 'DECIDING') return 'good';
+  if (phase === 'ANALYSING' || phase === 'RECEIVING_DATA') return 'info';
+  if (phase === 'BLOCKED' || phase === 'HEARTBEAT_ONLY') return 'warn';
+  if (phase === 'ERROR' || phase === 'STOPPED') return 'bad';
+  return 'neutral';
+}
+
+const STAGE_COLS: Array<{ key: keyof ObservabilityAgentRow['stages']; short: string; label: string }> = [
+  { key: 'processRunning', short: 'Proc', label: 'Process running' },
+  { key: 'agentInitialized', short: 'Init', label: 'Agent initialized' },
+  { key: 'heartbeatReceived', short: 'HB', label: 'Heartbeat received' },
+  { key: 'marketDataReceived', short: 'Data', label: 'Market data received' },
+  { key: 'analysisPerformed', short: 'Anly', label: 'Analysis performed' },
+  { key: 'strategyEvaluated', short: 'Strat', label: 'Strategy evaluated' },
+  { key: 'setupDetected', short: 'Setup', label: 'Setup detected' },
+  { key: 'decisionGenerated', short: 'Dec', label: 'Decision generated' },
+  { key: 'executionRequested', short: 'Req', label: 'Execution requested' },
+  { key: 'paperOrderFilled', short: 'Fill', label: 'Paper order filled' },
+];
+
 export default function AdminAiPage() {
   const [hours, setHours] = useState(24);
   const [system, setSystem] = useState('sentinel');
   const [callFilter, setCallFilter] = useState('');
   const [compFilter, setCompFilter] = useState('');
+  const [eventTypeFilter, setEventTypeFilter] = useState('');
+  const [eventSymbolFilter, setEventSymbolFilter] = useState('');
+  const [selectedAgentTimeline, setSelectedAgentTimeline] = useState<{
+    agent: ObservabilityAgentRow;
+    timeline: ObservabilityEventRow[];
+  } | null>(null);
+  const [traceQuery, setTraceQuery] = useState('');
+  const [traceResult, setTraceResult] = useState<CorrelationTraceResponse | null>(null);
+  const [traceError, setTraceError] = useState<string | null>(null);
   const [selectedCompId, setSelectedCompId] = useState<string | null>(null);
   const [selectedCompDetail, setSelectedCompDetail] = useState<RegistryComponentRow | null>(null);
   const [selectedDecisionTrace, setSelectedDecisionTrace] = useState<Record<string, unknown> | null>(null);
@@ -39,6 +77,18 @@ export default function AdminAiPage() {
   const [stamp, setStamp] = useState<number | null>(null);
 
   const overview = usePolling(() => admin.overview(hours), [hours], 10_000);
+  const ecosystem = usePolling(() => admin.observability.agents(hours), [hours], 10_000);
+  const domainEvents = usePolling(
+    () =>
+      admin.observability.events({
+        hours,
+        limit: 80,
+        eventType: eventTypeFilter || undefined,
+        symbol: eventSymbolFilter || undefined,
+      }),
+    [hours, eventTypeFilter, eventSymbolFilter],
+    8_000,
+  );
   const byAgent = usePolling(() => admin.aiByAgent(hours), [hours], 15_000);
   const byModel = usePolling(() => admin.aiByModel(hours), [hours], 20_000);
   const series = usePolling(() => admin.aiTimeseries(hours), [hours], 30_000);
@@ -55,6 +105,35 @@ export default function AdminAiPage() {
   const session = usePolling(() => admin.session.status(), [], 20_000);
 
   useEffect(() => { if (overview.data) setStamp(Date.now()); }, [overview.data]);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const t = new URLSearchParams(window.location.search).get('trace');
+    if (t) void runCorrelationTrace(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function inspectAgentTimeline(agent: ObservabilityAgentRow) {
+    try {
+      const res = await admin.observability.timeline(agent.id, hours);
+      setSelectedAgentTimeline({ agent: res.state ?? agent, timeline: res.timeline });
+    } catch {
+      setSelectedAgentTimeline({ agent, timeline: [] });
+    }
+  }
+
+  async function runCorrelationTrace(id: string) {
+    const clean = id.trim();
+    if (!clean) return;
+    setTraceQuery(clean);
+    setTraceError(null);
+    try {
+      const res = await admin.observability.trace(clean);
+      setTraceResult(res);
+    } catch (e) {
+      setTraceResult(null);
+      setTraceError(e instanceof Error ? e.message : 'Correlation ID not found');
+    }
+  }
 
   async function inspectComponent(id: string) {
     setSelectedCompId(id);
@@ -318,6 +397,294 @@ export default function AdminAiPage() {
           ) : (
             <Empty>{connections.loading ? 'Loading edges…' : 'No connections registered.'}</Empty>
           )}
+        </Panel>
+      </div>
+
+      {/* Ecosystem Observability System Overview */}
+      {ecosystem.data && (
+        <Panel
+          title="Ecosystem Observability Control Room"
+          subtitle={`Intended Indian markets: ${ecosystem.data.marketScope.intendedVenues.join(', ')} (${ecosystem.data.marketScope.indianOpen ? 'MARKET OPEN' : 'MARKET CLOSED'}) · ${ecosystem.data.summary.totalComponents} discovered components`}
+          right={
+            <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
+              <Pill tone={ecosystem.data.summary.infraHealth.api === 'up' ? 'good' : 'warn'}>API: {ecosystem.data.summary.infraHealth.api}</Pill>
+              <Pill tone={ecosystem.data.summary.infraHealth.database === 'up' ? 'good' : 'bad'}>DB: {ecosystem.data.summary.infraHealth.database}</Pill>
+              <Pill tone={ecosystem.data.summary.infraHealth.marketFeed === 'live' || ecosystem.data.summary.infraHealth.marketFeed === 'connected' ? 'good' : 'warn'}>
+                Feed: {ecosystem.data.summary.infraHealth.marketFeed}
+              </Pill>
+              <Pill tone={ecosystem.data.summary.infraHealth.orchestrator === 'failing' ? 'bad' : 'good'}>
+                Orchestrator: {ecosystem.data.summary.infraHealth.orchestrator}
+              </Pill>
+            </div>
+          }
+        >
+          <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
+            <MetricCard label="Registered Agents" value={fmtNum(ecosystem.data.summary.totalRegisteredAgents)} accent="teal" />
+            <MetricCard label="Process & Init OK" value={fmtNum(ecosystem.data.summary.runningAgents)} sub={`${ecosystem.data.summary.stoppedAgents} stopped`} accent="green" />
+            <MetricCard label="Analysing Markets" value={fmtNum(ecosystem.data.summary.analysingMarkets)} accent="teal" />
+            <MetricCard label="Waiting / Blocked" value={fmtNum(ecosystem.data.summary.waitingForOpportunities)} accent="amber" />
+            <MetricCard label="Setups Detected" value={fmtNum(ecosystem.data.summary.processingSetups)} accent="violet" />
+            <MetricCard label="Paper Execution" value={fmtNum(ecosystem.data.summary.executingPaperTrades)} accent="green" />
+            <MetricCard label="Errors" value={fmtNum(ecosystem.data.summary.experiencingErrors)} accent="red" tone={ecosystem.data.summary.experiencingErrors > 0 ? 'bad' : 'neutral'} />
+            <MetricCard label="Workers Active" value={`${ecosystem.data.summary.activeWorkers}/${ecosystem.data.summary.backgroundWorkers}`} accent="slate" />
+          </div>
+          {ecosystem.data.degradedAlerts.length > 0 && (
+            <div className="border-t border-white/[0.06] bg-amber/[0.05] px-4 py-2 text-[11px] space-y-1">
+              <div className="font-semibold text-amber uppercase tracking-wider text-[10px]">Degraded Services &amp; Operational Blockers</div>
+              <div className="flex flex-wrap gap-2">
+                {ecosystem.data.degradedAlerts.slice(0, 8).map((a) => (
+                  <span key={a.componentId} className="rounded border border-amber/30 bg-black/30 px-2 py-0.5 text-[10.5px]" title={a.detail}>
+                    <b className="text-amber">{a.componentId}</b> ({a.status}): {a.detail}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {/* Agent Lifecycle 10-Stage Evidence Matrix & Timeline Drawer */}
+      {ecosystem.data && (
+        <Panel
+          title="Agent Lifecycle Proof & Chronological Timelines"
+          subtitle="Distinguishes process alive, heartbeat, market data, analysis, strategy evaluation, setup, decision, execution, and fills · click any agent to inspect timeline"
+        >
+          <div className="grid gap-3 lg:grid-cols-3">
+            <div className={selectedAgentTimeline ? 'lg:col-span-2' : 'lg:col-span-3'}>
+              <Table
+                head={
+                  <>
+                    <Th>Agent</Th>
+                    <Th>Phase</Th>
+                    <Th>Market / Instrument</Th>
+                    <Th>10-Stage Proof (Proc → Fill)</Th>
+                    <Th>Last Analysis</Th>
+                    <Th>Blocker / Note</Th>
+                  </>
+                }
+              >
+                {ecosystem.data.agents
+                  .filter((a) => a.kind.includes('agent') || a.kind === 'intelligence-engine' || a.kind === 'orchestrator' || a.kind === 'strategy-module')
+                  .map((a) => (
+                    <tr
+                      key={a.id}
+                      onClick={() => inspectAgentTimeline(a)}
+                      className={`cursor-pointer hover:bg-white/[0.04] ${selectedAgentTimeline?.agent.id === a.id ? 'bg-white/[0.07]' : ''}`}
+                    >
+                      <Td>
+                        <div className="font-medium">{a.name}</div>
+                        <div className="text-[10px] text-faint">{a.id} · {a.process}</div>
+                      </Td>
+                      <Td><Pill tone={phaseTone(a.operationalPhase)}>{a.operationalPhase}</Pill></Td>
+                      <Td className="text-[11px] text-muted">
+                        <div>{a.instrument ?? a.market ?? '—'}</div>
+                        <div className="text-[10px] text-faint">{[a.currentStrategy, a.timeframe].filter(Boolean).join(' · ') || '—'}</div>
+                      </Td>
+                      <Td>
+                        <div className="flex flex-wrap gap-1" title="Proc, Init, HB, MktData, Analysis, Strategy, Setup, Decision, ExecReq, Filled">
+                          {STAGE_COLS.map((sc) => {
+                            const proof = a.stages[sc.key];
+                            return (
+                              <span
+                                key={sc.key}
+                                title={`${sc.label}: ${proof.detail}`}
+                                className={`rounded px-1 py-0.5 text-[9px] font-medium ${proof.ok ? 'bg-up/20 text-up border border-up/30' : 'bg-white/[0.03] text-faint border border-white/[0.06]'}`}
+                              >
+                                {sc.short}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </Td>
+                      <Td className="num text-[10.5px] text-muted">
+                        {a.lastSuccessfulAnalysisAt ? fmtTime(a.lastSuccessfulAnalysisAt) : a.lastHeartbeatAt ? `HB ${fmtTime(a.lastHeartbeatAt)}` : 'never'}
+                      </Td>
+                      <Td className="max-w-[230px] truncate text-[10.5px] text-muted" title={a.blocker ?? a.currentOperation}>
+                        {a.blocker ?? a.currentOperation}
+                      </Td>
+                    </tr>
+                  ))}
+              </Table>
+            </div>
+            {selectedAgentTimeline && (
+              <div className="border-l border-white/[0.08] bg-black/30 p-4 text-[11px] space-y-2.5 max-h-[540px] overflow-auto">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <div className="text-[13px] font-semibold">{selectedAgentTimeline.agent.name}</div>
+                    <div className="text-[10px] text-faint">{selectedAgentTimeline.agent.id} · {selectedAgentTimeline.agent.operationalPhase}</div>
+                  </div>
+                  <button type="button" onClick={() => setSelectedAgentTimeline(null)} className="text-[10px] text-faint hover:text-ink">Close</button>
+                </div>
+                {selectedAgentTimeline.agent.blocker && (
+                  <div className="rounded border border-amber/30 bg-amber/[0.06] px-2.5 py-1.5 text-[10.5px] text-amber">
+                    Blocker: {selectedAgentTimeline.agent.blocker}
+                  </div>
+                )}
+                <div className="space-y-1">
+                  <div className="text-[10px] uppercase tracking-wider text-faint">Stage Evidence</div>
+                  {STAGE_COLS.map((sc) => {
+                    const st = selectedAgentTimeline.agent.stages[sc.key];
+                    return (
+                      <div key={sc.key} className="flex items-center justify-between gap-2 text-[10.5px]">
+                        <span className={st.ok ? 'text-up' : 'text-faint'}>{st.ok ? '✓' : '·'} {sc.label}</span>
+                        <span className="truncate text-muted max-w-[170px]" title={st.detail}>{st.detail}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="pt-1 border-t border-white/[0.06]">
+                  <div className="text-[10px] uppercase tracking-wider text-faint mb-1.5">Chronological Activity ({selectedAgentTimeline.timeline.length})</div>
+                  {selectedAgentTimeline.timeline.length === 0 ? (
+                    <div className="text-faint text-[10.5px]">No recorded transitions in selected window.</div>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {selectedAgentTimeline.timeline.slice(0, 30).map((ev) => (
+                        <div key={ev.id} className="rounded border border-white/[0.06] bg-white/[0.02] p-2 text-[10.5px]">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-semibold text-teal">{ev.eventType}</span>
+                            <span className="num text-faint">{fmtTime(ev.timestamp)}</span>
+                          </div>
+                          <div className="text-muted mt-0.5">{ev.detail}</div>
+                          {ev.correlationId && (
+                            <button
+                              type="button"
+                              onClick={() => runCorrelationTrace(ev.correlationId!)}
+                              className="mt-1 text-[9.5px] font-mono text-teal hover:underline"
+                            >
+                              Trace corr: {ev.correlationId}
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </Panel>
+      )}
+
+      {/* Structured Domain Events & Unified Correlation Tracer */}
+      <div className="grid gap-3 xl:grid-cols-3">
+        <Panel
+          title="Structured Domain Event Stream"
+          subtitle={domainEvents.data ? `${domainEvents.data.totalMatched} real events in window · auto-updating` : 'Loading event stream…'}
+          className="xl:col-span-2"
+          right={
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                value={eventSymbolFilter}
+                onChange={(e) => setEventSymbolFilter(e.target.value)}
+                placeholder="Symbol (NIFTY…)"
+                className="w-28 rounded border border-white/10 bg-black/40 px-2 py-0.5 text-[11px] outline-none focus:border-teal"
+              />
+              <select
+                value={eventTypeFilter}
+                onChange={(e) => setEventTypeFilter(e.target.value)}
+                className="rounded border border-white/10 bg-black/40 px-2 py-0.5 text-[11px] outline-none focus:border-teal"
+              >
+                <option value="">All event types</option>
+                <option value="MARKET_DATA_RECEIVED">MARKET_DATA_RECEIVED</option>
+                <option value="STRATEGY_EVALUATED">STRATEGY_EVALUATED</option>
+                <option value="SETUP_DETECTED">SETUP_DETECTED</option>
+                <option value="SETUP_REJECTED">SETUP_REJECTED</option>
+                <option value="DECISION_MADE">DECISION_MADE</option>
+                <option value="RISK_CHECK_PASSED">RISK_CHECK_PASSED</option>
+                <option value="RISK_CHECK_FAILED">RISK_CHECK_FAILED</option>
+                <option value="PAPER_ORDER_CREATED">PAPER_ORDER_CREATED</option>
+                <option value="PAPER_ORDER_FILLED">PAPER_ORDER_FILLED</option>
+                <option value="POSITION_OPENED">POSITION_OPENED</option>
+                <option value="POSITION_CLOSED">POSITION_CLOSED</option>
+                <option value="AGENT_HEARTBEAT">AGENT_HEARTBEAT</option>
+                <option value="AGENT_ERROR">AGENT_ERROR</option>
+              </select>
+            </div>
+          }
+        >
+          {domainEvents.data && domainEvents.data.items.length > 0 ? (
+            <Table head={<><Th>Time</Th><Th>Event Type</Th><Th>Agent / Service</Th><Th>Market / Instrument</Th><Th>Detail</Th><Th>Correlation</Th></>}>
+              {domainEvents.data.items.slice(0, 40).map((ev) => (
+                <tr key={ev.id} className="hover:bg-white/[0.03]">
+                  <Td className="num text-muted">{fmtTime(ev.timestamp)}</Td>
+                  <Td><Pill tone={ev.status === 'error' ? 'bad' : ev.status === 'degraded' || ev.status === 'blocked' ? 'warn' : 'good'}>{ev.eventType}</Pill></Td>
+                  <Td className="font-medium text-[11px]">{ev.agentId}</Td>
+                  <Td className="text-[11px] text-muted">{[ev.market, ev.instrument, ev.timeframe].filter(Boolean).join(' · ') || '—'}</Td>
+                  <Td className="max-w-[260px] truncate text-[11px] text-muted" title={ev.error ?? ev.detail}>{ev.detail}</Td>
+                  <Td>
+                    {ev.correlationId ? (
+                      <button
+                        type="button"
+                        onClick={() => runCorrelationTrace(ev.correlationId!)}
+                        className="font-mono text-[10px] text-teal hover:underline"
+                        title={ev.correlationId}
+                      >
+                        {ev.correlationId.slice(0, 8)}…
+                      </button>
+                    ) : <span className="text-faint">—</span>}
+                  </Td>
+                </tr>
+              ))}
+            </Table>
+          ) : (
+            <Empty>{domainEvents.loading ? 'Loading structured events…' : 'No domain events match filters.'}</Empty>
+          )}
+        </Panel>
+
+        <Panel title="Cross-System Correlation Tracer" subtitle="Inspect any Run, Scan, Candidate, Decision, Intent, Order or Trade ID">
+          <div className="p-4 space-y-3 text-[11px]">
+            <form
+              onSubmit={(e) => { e.preventDefault(); void runCorrelationTrace(traceQuery); }}
+              className="flex gap-2"
+            >
+              <input
+                value={traceQuery}
+                onChange={(e) => setTraceQuery(e.target.value)}
+                placeholder="Paste runId, decisionId, intentId, orderId…"
+                className="flex-1 rounded border border-white/15 bg-black/40 px-2.5 py-1 text-[11px] font-mono outline-none focus:border-teal"
+              />
+              <button
+                type="submit"
+                className="rounded border border-teal/40 bg-teal/10 px-2.5 py-1 text-[11px] text-teal hover:bg-teal/20"
+              >
+                Trace
+              </button>
+            </form>
+            {traceError && (
+              <div className="rounded border border-down/40 bg-down-bg px-2.5 py-1.5 text-[10.5px] text-down">{traceError}</div>
+            )}
+            {traceResult ? (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5 text-[10px] text-muted">
+                  {Object.entries(traceResult.correlationIds)
+                    .filter(([, v]) => Boolean(v))
+                    .map(([k, v]) => (
+                      <span key={k} className="rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5 font-mono">
+                        {k}: {String(v).slice(0, 8)}
+                      </span>
+                    ))}
+                </div>
+                <div className="space-y-1.5">
+                  {traceResult.stages.map((st) => (
+                    <div
+                      key={st.stage}
+                      className={`rounded border p-2 ${st.present ? 'border-teal/25 bg-teal/[0.04]' : 'border-white/[0.06] bg-white/[0.01] opacity-60'}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold">{st.present ? '●' : '○'} {st.stage}</span>
+                        <span className="num text-[10px] text-faint">{st.at ? fmtTime(st.at) : 'missing'}</span>
+                      </div>
+                      <p className="mt-0.5 text-[10.5px] text-muted">{st.summary}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="text-muted text-[10.5px]">
+                Click any correlation ID in the Domain Events stream or paste an ID from TradeW Orders (`/portfolio`) or Trader CEO to trace the full end-to-end lifecycle.
+              </div>
+            )}
+          </div>
         </Panel>
       </div>
 

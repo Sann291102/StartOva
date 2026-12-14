@@ -157,7 +157,7 @@ export interface LabEventRow {
 }
 export interface LabEventSummaryRow { kind: LabEventKind; count: number; lastAt: string | null }
 
-export interface OrderRow { id: string; status: string; side: string; type: string; quantity: number; filledQuantity: number; price: string | null; avgFillPrice: string | null; rejectReason: string | null; placedAt: string; user: { id: string; email: string } | null; instrument: { symbol: string; displayName: string; type: string } | null; executionIntentId: string | null; executionIntent: OrderExecutionIntent | null; exitOfIntentId: string | null; exitOfIntent: OrderExitOfIntent | null; }
+export interface OrderRow { id: string; status: string; side: string; type: string; quantity: number; filledQuantity: number; price: string | null; avgFillPrice: string | null; rejectReason: string | null; placedAt: string; user: { id: string; email: string } | null; instrument: { symbol: string; displayName: string; type: string } | null; executionIntentId: string | null; executionIntent: OrderExecutionIntent | null; exitOfIntentId: string | null; exitOfIntent: OrderExitOfIntent | null; placedByAgent?: string | null; correlationId?: string | null; autonomousTradeId?: string | null; autonomousSetupName?: string | null; }
 
 // ---- Sentinel paper execution ---------------------------------------------
 // `executionIntent` is non-null on exactly the orders the execution loop
@@ -409,6 +409,88 @@ export interface AdminWebhookRow {
   lastError: string | null;
   receivedAt: string;
   processedAt: string | null;
+}
+
+export interface StageProof { ok: boolean; at: string | null; detail: string; }
+export interface ObservabilityAgentRow {
+  id: string;
+  name: string;
+  kind: string;
+  layer: string;
+  process: string;
+  source: string;
+  operationalPhase: 'PAPER_TRADING' | 'DECIDING' | 'ANALYSING' | 'RECEIVING_DATA' | 'BLOCKED' | 'ERROR' | 'HEARTBEAT_ONLY' | 'STOPPED';
+  blocker: string | null;
+  currentStrategy: string | null;
+  market: string | null;
+  instrument: string | null;
+  timeframe: string | null;
+  lastActivityAt: string | null;
+  lastHeartbeatAt: string | null;
+  lastSuccessfulAnalysisAt: string | null;
+  currentOperation: string;
+  stages: {
+    processRunning: StageProof;
+    agentInitialized: StageProof;
+    heartbeatReceived: StageProof;
+    marketDataReceived: StageProof;
+    analysisPerformed: StageProof;
+    strategyEvaluated: StageProof;
+    setupDetected: StageProof;
+    decisionGenerated: StageProof;
+    executionRequested: StageProof;
+    paperOrderFilled: StageProof;
+  };
+}
+export interface ObservabilityEcosystemResponse {
+  generatedAt: string;
+  windowHours: number;
+  marketScope: { indianOpen: boolean; intendedVenues: string[]; internationalObservationSymbols: string[] };
+  summary: {
+    totalRegisteredAgents: number;
+    totalComponents: number;
+    runningAgents: number;
+    stoppedAgents: number;
+    analysingMarkets: number;
+    waitingForOpportunities: number;
+    processingSetups: number;
+    executingPaperTrades: number;
+    experiencingErrors: number;
+    backgroundWorkers: number;
+    activeWorkers: number;
+    infraHealth: { api: string; database: string; marketFeed: string; orchestrator: string };
+  };
+  degradedAlerts: Array<{ componentId: string; status: string; detail: string; at: string | null }>;
+  agents: ObservabilityAgentRow[];
+}
+export interface ObservabilityEventRow {
+  id: string;
+  timestamp: string;
+  agentId: string;
+  serviceId: string;
+  eventType: string;
+  market: string | null;
+  instrument: string | null;
+  timeframe: string | null;
+  correlationId: string | null;
+  status: 'ok' | 'degraded' | 'error' | 'blocked';
+  detail: string;
+  error?: string | null;
+  payload?: Record<string, unknown>;
+}
+export interface CorrelationTraceResponse {
+  queriedId: string;
+  correlationIds: {
+    runId: string | null;
+    scanId: string | null;
+    candidateId: string | null;
+    decisionId: string | null;
+    intentId: string | null;
+    orderId: string | null;
+    exitOrderId: string | null;
+    tradeId: string | null;
+  };
+  stages: Array<{ stage: string; present: boolean; at: string | null; summary: string; data: unknown }>;
 }
 
 export interface RegistryProcessRow {
@@ -756,6 +838,16 @@ export const admin = {
   session: {
     status: () => adminApi<SessionLifecycleStatus>('/session/status'),
     run: () => adminApi<{ sessionDate: string; nsePhase: string }>('/session/run', { method: 'POST', body: '{}' }),
+  },
+  observability: {
+    agents: (hours = 24) => adminApi<ObservabilityEcosystemResponse>(`/observability/agents?hours=${hours}`),
+    events: (q: Record<string, string | number | undefined> = {}) =>
+      adminApi<{ generatedAt: string; totalMatched: number; items: ObservabilityEventRow[] }>(`/observability/events?${qs(q)}`),
+    timeline: (id: string, hours = 24) =>
+      adminApi<{ component: Record<string, unknown> | null; state: ObservabilityAgentRow | null; timeline: ObservabilityEventRow[] }>(
+        `/observability/agents/${encodeURIComponent(id)}/timeline?hours=${hours}`,
+      ),
+    trace: (id: string) => adminApi<CorrelationTraceResponse>(`/observability/trace/${encodeURIComponent(id)}`),
   },
   cognition: {
     overview: () => adminApi<CognitionOverview>('/cognition/overview'),

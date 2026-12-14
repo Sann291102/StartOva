@@ -38,6 +38,8 @@ export type EndpointHealthSource =
   | 'feed'
   | 'execution-loop'
   | 'runs'
+  | `component:${string}`
+  | `edge:${string}`
   | null;
 
 export interface TopologyAgent {
@@ -270,24 +272,24 @@ const SENTINEL: SystemTopology = {
     {
       id: 'market-watch', label: 'Market watch sweep', kind: 'trigger', x: 70, y: 600,
       description:
-        "MarketWatchService inside services/sentinel, every 60 s. Hands each watched symbol to SentinelIntelligenceService for a background layer-A run (run trigger 'watch'). It writes no heartbeat, so its health cannot be read here.",
-      health: null,
+        "MarketWatchService inside services/sentinel, every 60 s. Hands each watched symbol to SentinelIntelligenceService for a background layer-A run (run trigger 'watch').",
+      health: 'component:sentinel.market-watch',
     },
     {
       id: 'reason-route', label: '/intelligence/reason', kind: 'trigger', x: 70, y: 720,
-      description: "On-demand layer-A run from the web app (run trigger 'reason').",
-      health: null,
+      description: "On-demand layer-A run via services/api (run trigger 'reason').",
+      health: 'edge:api->sentinel:intelligence',
     },
     {
       id: SI_HUB, label: 'Intelligence synthesis', kind: 'service', x: 900, y: 525,
       description:
-        'SentinelIntelligenceService. Builds one AgentContext, runs the layer-A agents through AgentRegistryService, composes their verdicts and caches the latest run per symbol. The orchestrator reads that cache. Layer-A agents report to telemetry peer "orchestrator", which means this service.',
-      health: null,
+        'SentinelIntelligenceService. Builds one AgentContext, runs the layer-A agents through AgentRegistryService, composes their verdicts and caches the latest run per symbol.',
+      health: 'component:sentinel.intelligence-desk',
     },
     {
       id: 'observation-store', label: 'Observation memory', kind: 'sink', x: 1130, y: 300,
-      description: 'SentinelObservation and MemoryRecord (pattern occurrences). The admin API exposes no read of this store, so its health is not shown.',
-      health: null,
+      description: 'SentinelObservation, MemoryRecord & RAG pgvector store (pattern occurrences and semantic memory).',
+      health: 'component:sentinel.neural-brain',
     },
   ],
   edges: [

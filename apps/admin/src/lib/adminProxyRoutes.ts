@@ -223,6 +223,12 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'GET', segments: ['intelligence', 'quality'] },
   { method: 'GET', segments: ['session', 'status'] },
   { method: 'POST', segments: ['session', 'run'] },
+
+  // Phase 0 Read-only Ecosystem Observability & Cross-System Traceability.
+  { method: 'GET', segments: ['observability', 'agents'] },
+  { method: 'GET', segments: ['observability', 'events'] },
+  { method: 'GET', segments: ['observability', 'agents', '*', 'timeline'] },
+  { method: 'GET', segments: ['observability', 'trace', '*'] },
 ];
 
 /**

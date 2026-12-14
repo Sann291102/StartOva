@@ -55,6 +55,47 @@ export interface AiCallEvent {
  */
 export type AgentState = 'queued' | 'thinking' | 'sending' | 'receiving' | 'done' | 'error' | 'idle';
 
+export type DomainEventType =
+  | 'AGENT_STARTED'
+  | 'AGENT_STOPPED'
+  | 'AGENT_HEARTBEAT'
+  | 'MARKET_DATA_RECEIVED'
+  | 'CANDLE_UPDATED'
+  | 'ANALYSIS_STARTED'
+  | 'ANALYSIS_COMPLETED'
+  | 'STRATEGY_EVALUATED'
+  | 'SETUP_DETECTED'
+  | 'SETUP_REJECTED'
+  | 'DECISION_MADE'
+  | 'RISK_CHECK_STARTED'
+  | 'RISK_CHECK_PASSED'
+  | 'RISK_CHECK_FAILED'
+  | 'PAPER_ORDER_CREATED'
+  | 'PAPER_ORDER_FILLED'
+  | 'POSITION_OPENED'
+  | 'POSITION_UPDATED'
+  | 'POSITION_CLOSED'
+  | 'AGENT_ERROR'
+  | 'DATA_STALE'
+  | 'SERVICE_DISCONNECTED'
+  | 'SERVICE_RECOVERED';
+
+export interface DomainTelemetryEvent {
+  id: string;
+  timestamp: string;
+  agentId: string;
+  serviceId: string;
+  eventType: DomainEventType;
+  market: string | null;
+  instrument: string | null;
+  timeframe: string | null;
+  correlationId: string | null;
+  status: 'ok' | 'degraded' | 'error' | 'blocked';
+  detail: string;
+  error?: string | null;
+  payload?: Record<string, unknown>;
+}
+
 export interface AgentActivityEvent {
   runId: string;
   requestId?: string;
@@ -68,6 +109,12 @@ export interface AgentActivityEvent {
   durationMs?: number;
   /** Epoch ms. Set by the emitter so ordering survives a buffered write. */
   at: number;
+  /** Optional structured domain event metadata for correlation views. */
+  eventType?: DomainEventType;
+  market?: string;
+  instrument?: string;
+  timeframe?: string;
+  correlationId?: string;
 }
 
 /** A run opening. */

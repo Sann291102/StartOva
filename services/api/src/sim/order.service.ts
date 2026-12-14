@@ -739,19 +739,64 @@ export class OrderService {
       orderBy: { placedAt: 'desc' },
       take: 200,
     });
-    return orders.map(({ executionIntent, exitOfIntent, trades, ...order }) => ({
-      ...order,
-      ...attributionOf({ ...order, executionIntent, exitOfIntent }),
-      ...summarizeFills(
-        trades.map((t) => ({
-          side: t.side,
-          quantity: t.quantity,
-          fillPrice: Number(t.fillPrice),
-          realizedPnl: t.realizedPnl == null ? null : Number(t.realizedPnl),
-          closedQuantity: t.closedQuantity,
-        })),
-      ),
-    }));
+    const orderIds = orders.map((o) => o.id);
+    const intentIds = orders.flatMap((o) => [o.executionIntentId, o.exitOfIntentId].filter((x): x is string => Boolean(x)));
+    const [autoTrades, ceoDecisions] = await Promise.all([
+      orderIds.length
+        ? this.prisma.autonomousTrade.findMany({
+            where: { OR: [{ entryOrderId: { in: orderIds } }, { exitOrderId: { in: orderIds } }] },
+            select: {
+              id: true,
+              candidateId: true,
+              entryOrderId: true,
+              exitOrderId: true,
+              exitReason: true,
+              candidate: { select: { setupName: true, setupId: true, scanId: true } },
+            },
+          }).catch(() => [])
+        : [],
+      intentIds.length
+        ? this.prisma.traderCeoDecision.findMany({
+            where: { intentId: { in: intentIds } },
+            select: { id: true, intentId: true },
+          }).catch(() => [])
+        : [],
+    ]);
+    const autoByOrderId = new Map<string, (typeof autoTrades)[number]>();
+    for (const t of autoTrades) {
+      if (t.entryOrderId) autoByOrderId.set(t.entryOrderId, t);
+      if (t.exitOrderId) autoByOrderId.set(t.exitOrderId, t);
+    }
+    const decByIntentId = new Map<string, string>();
+    for (const d of ceoDecisions) if (d.intentId) decByIntentId.set(d.intentId, d.id);
+
+    return orders.map(({ executionIntent, exitOfIntent, trades, ...order }) => {
+      const attr = attributionOf({ ...order, executionIntent, exitOfIntent });
+      const auto = autoByOrderId.get(order.id);
+      const isAutoExit = Boolean(auto && auto.exitOrderId === order.id);
+      const intentKey = order.executionIntentId ?? order.exitOfIntentId ?? null;
+      return {
+        ...order,
+        ...attr,
+        ...(auto ? {
+          role: isAutoExit ? ('EXIT' as const) : ('ENTRY' as const),
+          exitReason: isAutoExit ? (auto.exitReason ?? null) : null,
+          profileName: attr.profileName ?? `autonomous-${auto.candidate?.setupId ?? 'brain'}`,
+        } : {}),
+        correlationId: intentKey ?? auto?.candidateId ?? null,
+        decisionId: (intentKey ? decByIntentId.get(intentKey) : null) ?? auto?.candidateId ?? intentKey,
+        strategyName: auto?.candidate?.setupName ?? null,
+        ...summarizeFills(
+          trades.map((t) => ({
+            side: t.side,
+            quantity: t.quantity,
+            fillPrice: Number(t.fillPrice),
+            realizedPnl: t.realizedPnl == null ? null : Number(t.realizedPnl),
+            closedQuantity: t.closedQuantity,
+          })),
+        ),
+      };
+    });
   }
 
   /** The trade book. A trade inherits its attribution from the order that

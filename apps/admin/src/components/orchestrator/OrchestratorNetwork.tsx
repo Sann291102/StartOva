@@ -8,9 +8,11 @@ import {
   type AgentNode,
   type AgentRunFrame,
   type AgentState,
+  type ConnectionViewRow,
   type ExecutionLoopStatus,
   type FeedHealthStatus,
   type LabHealth,
+  type RegistrySnapshot,
   type RunRow,
 } from '@/lib/api';
 import { TOPOLOGY, resolvePeer, type TopologyEndpoint } from '@/lib/agentTopology';
@@ -58,6 +60,8 @@ export function OrchestratorNetwork({ system }: { system: string }) {
   const loop = usePolling(() => admin.execution.status(), [], 15_000);
   const feed = usePolling(() => admin.execution.feedHealth(), [], 30_000);
   const cycles = usePolling(() => admin.execution.learningCycles(30), [], 60_000);
+  const registry = usePolling(() => admin.registry.snapshot(), [], 20_000);
+  const conns = usePolling(() => admin.connections.list(), [], 20_000);
 
   const [live, setLive] = useState<Record<string, LiveState>>({});
   const [connected, setConnected] = useState(false);
@@ -185,8 +189,16 @@ export function OrchestratorNetwork({ system }: { system: string }) {
   }), [roster.data, live, now, runRows, topology, systemReporting]);
 
   const endpointHealth = useCallback((ep: TopologyEndpoint): { status: AgentTone; text: string } | null => {
-    return readEndpointHealth(ep, { lab: lab.data, loop: loop.data, feed: feed.data, runs: runRows, now });
-  }, [lab.data, loop.data, feed.data, runRows, now]);
+    return readEndpointHealth(ep, {
+      lab: lab.data,
+      loop: loop.data,
+      feed: feed.data,
+      runs: runRows,
+      registry: registry.data,
+      connections: conns.data?.items ?? null,
+      now,
+    });
+  }, [lab.data, loop.data, feed.data, runRows, registry.data, conns.data, now]);
 
   // ---- filters ------------------------------------------------------------
   const matches = useCallback((a: AgentView): boolean => {
@@ -364,8 +376,48 @@ export function OrchestratorNetwork({ system }: { system: string }) {
 /** Health of a non-agent endpoint, from the admin read the topology names. */
 export function readEndpointHealth(
   ep: TopologyEndpoint,
-  src: { lab: LabHealth | null; loop: ExecutionLoopStatus | null; feed: FeedHealthStatus | null; runs: RunRow[]; now: number },
+  src: {
+    lab: LabHealth | null;
+    loop: ExecutionLoopStatus | null;
+    feed: FeedHealthStatus | null;
+    runs: RunRow[];
+    registry?: RegistrySnapshot | null;
+    connections?: ConnectionViewRow[] | null;
+    now: number;
+  },
 ): { status: AgentTone; text: string } | null {
+  if (ep.health?.startsWith('component:')) {
+    const id = ep.health.slice('component:'.length);
+    const comp = src.registry?.components.find((c) => c.id === id);
+    if (!comp) return null;
+    const tone: AgentTone =
+      comp.status === 'running' || comp.status === 'operational' || comp.status === 'active'
+        ? 'operational'
+        : comp.status === 'degraded' || comp.status === 'stale' || comp.status === 'waiting'
+          ? 'waiting'
+          : comp.status === 'failing' || comp.status === 'error'
+            ? 'failed'
+            : comp.status === 'idle' || comp.status === 'disabled'
+              ? 'inactive'
+              : 'unknown';
+    return { status: tone, text: comp.reason || comp.status };
+  }
+  if (ep.health?.startsWith('edge:')) {
+    const id = ep.health.slice('edge:'.length);
+    const edge = src.connections?.find((e) => e.id === id);
+    if (!edge) return null;
+    const tone: AgentTone =
+      edge.status === 'healthy' || edge.status === 'active'
+        ? 'operational'
+        : edge.status === 'stale' || edge.status === 'degraded'
+          ? 'waiting'
+          : edge.status === 'failing'
+            ? 'failed'
+            : edge.status === 'idle' || edge.status === 'disabled'
+              ? 'inactive'
+              : 'unknown';
+    return { status: tone, text: edge.lastSuccessAt ? `${edge.status} · last ${ago(edge.lastSuccessAt)}` : edge.reason };
+  }
   switch (ep.health) {
     case 'lab:sentinel':
     case 'lab:market-data':

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   admin,
   type CalibrationRow,
@@ -182,24 +183,23 @@ export default function AdminOrdersPage() {
               // reading only the entry is what made the loop look as though it
               // opened positions and never closed them.
               const exitOf = order.exitOfIntent;
-              const agentOrder = intent ?? exitOf;
+              const agentOrder = intent ?? exitOf ?? (order.placedByAgent ? order : null);
+              const corrId = order.correlationId ?? order.executionIntentId ?? order.exitOfIntentId ?? (order.placedByAgent ? order.id : null);
               return (
                 <tr
                   key={order.id}
-                  onClick={() => agentOrder && setTraceOrderId(order.id)}
-                  className={`transition-colors hover:bg-white/[0.03] ${agentOrder ? 'cursor-pointer' : ''}`}
-                  title={agentOrder ? 'Open the execution trace' : undefined}
+                  onClick={() => (intent || exitOf) && setTraceOrderId(order.id)}
+                  className={`transition-colors hover:bg-white/[0.03] ${(intent || exitOf) ? 'cursor-pointer' : ''}`}
+                  title={(intent || exitOf) ? 'Open the execution trace' : undefined}
                 >
                   <Td className="num text-muted">{fmtTime(order.placedAt)}</Td>
                   <Td>
                     {intent ? (
                       <Pill tone="info">{intent.environment} · {intent.agent}</Pill>
                     ) : exitOf ? (
-                      // Same agent, different act. Told apart rather than
-                      // merged: an operator reading this column is asking what
-                      // the loop DID, and "closed a position" is not "opened
-                      // one".
                       <Pill tone="neutral">{exitOf.environment} · {exitOf.agent} exit</Pill>
+                    ) : order.placedByAgent ? (
+                      <Pill tone="info">PAPER · {order.placedByAgent}</Pill>
                     ) : (
                       <span className="text-faint">Manual</span>
                     )}
@@ -217,7 +217,16 @@ export default function AdminOrdersPage() {
                       ? `${intent.bias} ${intent.optionType} ${Number(intent.strike).toFixed(0)} · ${intent.confidence}%${intent.strategyName ? ` · ${intent.strategyName}` : ''}`
                       : exitOf
                         ? `square-off of ${exitOf.optionType} ${Number(exitOf.strike).toFixed(0)} · ${exitOf.profile.name}`
-                        : ''}
+                        : order.autonomousSetupName ?? (agentOrder ? 'Autonomous brain order' : '')}
+                    {corrId && (
+                      <Link
+                        href={`/ai?trace=${encodeURIComponent(corrId)}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="ml-2 font-mono text-[10px] text-teal hover:underline"
+                      >
+                        Trace →
+                      </Link>
+                    )}
                   </Td>
                   <Td className="max-w-[220px] truncate text-down">{order.rejectReason ?? ''}</Td>
                 </tr>

@@ -454,13 +454,14 @@ export class AdminService {
     if (params.status) where.status = params.status;
     if (params.userId) where.userId = params.userId;
     if (params.source === 'sentinel') {
-      where.OR = [{ executionIntentId: { not: null } }, { exitOfIntentId: { not: null } }];
+      where.OR = [{ executionIntentId: { not: null } }, { exitOfIntentId: { not: null } }, { placedByAgent: { not: null } }];
     }
     if (params.source === 'user') {
       where.executionIntentId = null;
       where.exitOfIntentId = null;
+      where.placedByAgent = null;
     }
-    return this.prisma.order.findMany({
+    const rows = await this.prisma.order.findMany({
       where,
       orderBy: { placedAt: 'desc' },
       take: this.take(params.limit),
@@ -473,6 +474,7 @@ export class AdminService {
         executionIntent: {
           select: {
             id: true,
+            sentinelRunId: true,
             agent: true,
             symbol: true,
             optionType: true,
@@ -493,6 +495,7 @@ export class AdminService {
         exitOfIntent: {
           select: {
             id: true,
+            sentinelRunId: true,
             agent: true,
             symbol: true,
             optionType: true,
@@ -503,6 +506,28 @@ export class AdminService {
           },
         },
       },
+    });
+    const ids = rows.map((r) => r.id);
+    const autoTrades = ids.length
+      ? await this.prisma.autonomousTrade.findMany({
+          where: { OR: [{ entryOrderId: { in: ids } }, { exitOrderId: { in: ids } }] },
+          select: { id: true, candidateId: true, entryOrderId: true, exitOrderId: true, candidate: { select: { setupName: true } } },
+        }).catch(() => [])
+      : [];
+    const autoByOrder = new Map<string, (typeof autoTrades)[number]>();
+    for (const t of autoTrades) {
+      if (t.entryOrderId) autoByOrder.set(t.entryOrderId, t);
+      if (t.exitOrderId) autoByOrder.set(t.exitOrderId, t);
+    }
+    return rows.map((r) => {
+      const auto = autoByOrder.get(r.id);
+      const intentKey = r.executionIntentId ?? r.exitOfIntentId ?? null;
+      return {
+        ...r,
+        correlationId: intentKey ?? r.executionIntent?.sentinelRunId ?? r.exitOfIntent?.sentinelRunId ?? auto?.candidateId ?? (r.placedByAgent ? r.id : null),
+        autonomousTradeId: auto?.id ?? null,
+        autonomousSetupName: auto?.candidate?.setupName ?? null,
+      };
     });
   }
 

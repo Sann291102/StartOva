@@ -9,6 +9,7 @@ import {
   NewMemoryRecord,
   ProviderManager,
   ProviderNotAvailableError,
+  emitHeartbeat,
 } from '@tradew/ai-core';
 import { PrismaService } from '../prisma.service';
 import { PROVIDER_MANAGER } from './tokens';
@@ -67,8 +68,11 @@ export class PrismaMemoryStore implements MemoryStore {
         const res = await embedder.embed({ texts: [`${record.summary}\n${record.content}`.slice(0, 8000)], inputType: 'document' });
         const vector = res.embeddings[0];
         await this.setEmbedding(row.id, vector, embeddingTag(embedder, res.servedBy?.model), vector.length);
+        emitHeartbeat('sentinel.neural-brain', 'ok', { detail: 'vector stored' });
       } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
         this.logger.warn(`embedding failed for memory ${row.id}, stored without a vector: ${err}`);
+        emitHeartbeat('sentinel.neural-brain', 'degraded', { detail: 'embedding failed; lexical fallback active', error: msg.slice(0, 240) });
       }
     }
 
@@ -124,7 +128,9 @@ export class PrismaMemoryStore implements MemoryStore {
       queryVector = res.embeddings[0];
       tag = embeddingTag(embedder, res.servedBy?.model);
     } catch (err) {
-      this.logger.warn(`query embedding failed, falling back to text search: ${err instanceof Error ? err.message : String(err)}`);
+      const msg = err instanceof Error ? err.message : String(err);
+      this.logger.warn(`query embedding failed, falling back to text search: ${msg}`);
+      emitHeartbeat('sentinel.neural-brain', 'degraded', { detail: 'query embedding failed; lexical fallback active', error: msg.slice(0, 240) });
       return lexical();
     }
 

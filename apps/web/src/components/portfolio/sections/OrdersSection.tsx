@@ -153,7 +153,7 @@ export function OrdersSection() {
                         entry carries `executionIntentId`; the square-off that
                         closes it carries `exitOfIntentId` and never the first,
                         so both are checked or every bot EXIT reads as manual. */}
-                    {(o.executionIntentId || o.exitOfIntentId) && (
+                    {(o.executionIntentId || o.exitOfIntentId || o.placedByAgent || o.source === 'AGENT') && (
                       <Badge tone="brand" className="ml-1.5 px-1.5 py-0 text-[9px]">
                         AGENT
                       </Badge>

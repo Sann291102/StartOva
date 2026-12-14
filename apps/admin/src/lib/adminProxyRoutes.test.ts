@@ -118,6 +118,11 @@ describe('isAllowedAdminRoute — everything else is denied', () => {
       expect(isAllowedAdminRoute('GET', seg('/execution/rejections'))).toBe(true);
       // Path B's refusals. A separate route because there are two executors.
       expect(isAllowedAdminRoute('GET', seg('/execution/brain-refusals'))).toBe(true);
+      // Phase 0 Read-only Ecosystem Observability & Correlation API.
+      expect(isAllowedAdminRoute('GET', seg('/observability/agents'))).toBe(true);
+      expect(isAllowedAdminRoute('GET', seg('/observability/events'))).toBe(true);
+      expect(isAllowedAdminRoute('GET', seg('/observability/agents/sentinel.orchestrator/timeline'))).toBe(true);
+      expect(isAllowedAdminRoute('GET', seg('/observability/trace/run-123'))).toBe(true);
       // Which of the three look-alike feed faults is in force.
       expect(isAllowedAdminRoute('GET', seg('/execution/feed-health'))).toBe(true);
       // Which runs happened, so a gap in activity reads as the stack being off
