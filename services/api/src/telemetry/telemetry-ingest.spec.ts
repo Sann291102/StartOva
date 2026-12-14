@@ -34,7 +34,8 @@ describe('telemetry batch sanitising', () => {
         { runId: 'r2', system: 'autonomous', trigger: 'observe', at: 1 }, // spoof
       ],
       activity: [
-        { runId: 'r1', system: 'sentinel', agent: 'emotion', state: 'thinking', at: 1 },
+        { id: '20fc4020-ca68-4fd7-bcad-dc98705924ee', runId: 'r1', system: 'sentinel', agent: 'emotion', state: 'thinking', at: 1 },
+        { id: 123 as never, runId: 'r1', system: 'sentinel', agent: 'emotion', state: 'thinking', at: 2 }, // invalid non-string id
         { runId: 'r1', system: 'tradew-ai', agent: 'assistant-planner', state: 'done', at: 1 }, // spoof
       ],
       heartbeats: [
@@ -45,8 +46,9 @@ describe('telemetry batch sanitising', () => {
     });
     expect(batch.runStarts.map((r) => r.runId)).toEqual(['r1']);
     expect(batch.activity).toHaveLength(1);
+    expect(batch.activity[0]?.id).toBe('20fc4020-ca68-4fd7-bcad-dc98705924ee');
     expect(batch.heartbeats).toHaveLength(1);
-    expect(rejected).toBe(4);
+    expect(rejected).toBe(5);
     expect(batch.source).toBe('sentinel');
   });
 

@@ -245,8 +245,9 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
   }
 
   agentActivity(event: AgentActivityEvent): void {
-    push(this.activity, event);
-    this.bus.emit('activity', event);
+    const stamped: AgentActivityEvent = event.id ? event : { ...event, id: randomUUID() };
+    push(this.activity, stamped);
+    this.bus.emit('activity', stamped);
   }
 
   runStart(event: AgentRunStartEvent): void {
@@ -450,6 +451,7 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
       if (activity.length) {
         await this.prisma.agentActivity.createMany({
           data: activity.map((a) => ({
+            ...(a.id ? { id: a.id } : {}),
             runId: a.runId,
             requestId: a.requestId ?? null,
             system: a.system,

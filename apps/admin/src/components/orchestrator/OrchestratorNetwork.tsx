@@ -17,6 +17,12 @@ import {
 } from '@/lib/api';
 import { TOPOLOGY, resolvePeer, type TopologyEndpoint } from '@/lib/agentTopology';
 import { TONE_COLOR, TONE_LABEL, deriveAgentStatus, isFresh, type AgentStatus, type AgentTone } from '@/lib/agentStatus';
+import {
+  entryFromHistoricalActivity,
+  entryFromLiveActivity,
+  entryFromRun,
+  mergeStreamEntries,
+} from '@/lib/activityStream';
 import { ago, usePolling } from '@/components/ui';
 import { NetworkCanvas, type CanvasEdge, type CanvasNode, type NetworkCanvasHandle, type Particle } from './NetworkCanvas';
 import { AgentInspector, EndpointInspector, type InspectedAgent } from './AgentInspector';
@@ -80,7 +86,9 @@ export function OrchestratorNetwork({ system }: { system: string }) {
   rosterRef.current = rosterNames;
 
   // Reset everything that belongs to the previous system.
+  const seededFor = useRef<string>('');
   useEffect(() => {
+    seededFor.current = '';
     setLive({}); setStream([]); setParticles([]); setTraffic({}); setPulses({}); setSelected(null);
   }, [system]);
 
@@ -92,7 +100,6 @@ export function OrchestratorNetwork({ system }: { system: string }) {
   // Seed the stream with the latest persisted transitions, so the panel
   // starts from history rather than blank. Marked as history in the UI.
   const latestRunIds = (runs.data ?? []).slice(0, 2).map((r) => r.runId).join(',');
-  const seededFor = useRef<string>('');
   useEffect(() => {
     if (!latestRunIds || seededFor.current === `${system}:${latestRunIds}`) return;
     seededFor.current = `${system}:${latestRunIds}`;
@@ -100,15 +107,10 @@ export function OrchestratorNetwork({ system }: { system: string }) {
     Promise.all(latestRunIds.split(',').map((id) => admin.run(id)))
       .then((results) => {
         if (!alive) return;
-        const rows: StreamEntry[] = results.flatMap((r) => (r.activity ?? []).map((a) => ({
-          key: `h-${a.id}`, at: Date.parse(a.createdAt), agent: a.agent, kind: 'activity' as const,
-          state: a.state, peer: a.peer ?? undefined, detail: a.detail ?? undefined, durationMs: a.durationMs ?? undefined,
-          historical: true,
-        })));
-        setStream((prev) => {
-          const seen = new Set(prev.map((p) => p.key));
-          return [...prev, ...rows.filter((r) => !seen.has(r.key))].sort((a, b) => b.at - a.at).slice(0, MAX_STREAM);
-        });
+        const rows: StreamEntry[] = results.flatMap((r) =>
+          (r.activity ?? []).map((a) => entryFromHistoricalActivity(a)),
+        );
+        setStream((prev) => mergeStreamEntries(prev, rows, MAX_STREAM));
       })
       .catch(() => { /* the stream stays live-only */ });
     return () => { alive = false; };
@@ -133,10 +135,7 @@ export function OrchestratorNetwork({ system }: { system: string }) {
       onActivity: (event: AgentActivityFrame) => {
         if (event.system !== system) return;
         setLive((prev) => ({ ...prev, [event.agent]: { state: event.state, detail: event.detail, peer: event.peer, at: Date.now() } }));
-        setStream((prev) => [{
-          key: `l-${event.runId}-${event.agent}-${event.at}-${event.state}`, at: event.at, agent: event.agent, kind: 'activity' as const,
-          state: event.state, peer: event.peer, detail: event.detail, durationMs: event.durationMs,
-        }, ...prev].slice(0, MAX_STREAM));
+        setStream((prev) => mergeStreamEntries(prev, [entryFromLiveActivity(event)], MAX_STREAM));
         // A particle only when the frame itself names the other end.
         if ((event.state === 'sending' || event.state === 'receiving') && event.peer) {
           const peer = resolvePeer(system, event.peer, rosterRef.current, event.agent);
@@ -151,10 +150,7 @@ export function OrchestratorNetwork({ system }: { system: string }) {
       },
       onRun: (event: AgentRunFrame) => {
         if (event.system !== system) return;
-        setStream((prev) => [{
-          key: `r-${event.runId}-${event.phase}`, at: event.at, agent: event.trigger ?? 'run', kind: 'run' as const,
-          phase: event.phase, status: event.status, durationMs: event.durationMs, symbol: event.symbol,
-        }, ...prev].slice(0, MAX_STREAM));
+        setStream((prev) => mergeStreamEntries(prev, [entryFromRun(event)], MAX_STREAM));
         const trigger = event.trigger ? TOPOLOGY[system]?.runTriggers[event.trigger] : undefined;
         if (event.phase === 'start' && trigger) setPulses((p) => ({ ...p, [trigger]: Date.now() }));
         if (event.phase === 'end') runs.refresh();

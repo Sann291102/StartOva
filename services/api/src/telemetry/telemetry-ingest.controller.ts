@@ -94,7 +94,8 @@ export function sanitizeBatch(source: string, batch: Partial<TelemetryBatch>): {
       dropped: isNum(batch.dropped) ? Math.max(0, Number(batch.dropped)) : 0,
       runStarts: keep(batch.runStarts, (e: TelemetryBatch['runStarts'][number]) => isStr(e.runId, 80) && systems.has(e.system) && isStr(e.trigger, 60) && isNum(e.at)),
       runEnds: keep(batch.runEnds, (e: TelemetryBatch['runEnds'][number]) => isStr(e.runId, 80) && (e.status === 'ok' || e.status === 'error') && isNum(e.at) && isNum(e.durationMs)),
-      activity: keep(batch.activity, (e: TelemetryBatch['activity'][number]) => isStr(e.runId, 80) && systems.has(e.system) && isStr(e.agent, 80) && isStr(e.state, 20) && isNum(e.at)),
+      activity: keep(batch.activity, (e: TelemetryBatch['activity'][number]) =>
+        (e.id === undefined || isStr(e.id, 80)) && isStr(e.runId, 80) && systems.has(e.system) && isStr(e.agent, 80) && isStr(e.state, 20) && isNum(e.at)),
       aiCalls: keep(batch.aiCalls, (e: TelemetryBatch['aiCalls'][number]) => systems.has(e.system) && isStr(e.agent, 80) && isStr(e.provider, 60) && isStr(e.model, 120) && isNum(e.latencyMs)),
       heartbeats: keep(batch.heartbeats, (e: TelemetryBatch['heartbeats'][number]) =>
         components.has(e.componentId) && ['ok', 'degraded', 'error', 'disabled'].includes(e.status) && isNum(e.at)),

@@ -97,6 +97,8 @@ export interface DomainTelemetryEvent {
 }
 
 export interface AgentActivityEvent {
+  /** Canonical emission ID (UUID), shared between live SSE frames and persisted rows. */
+  id?: string;
   runId: string;
   requestId?: string;
   system: string;

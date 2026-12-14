@@ -3,7 +3,7 @@ import { CONNECTIONS, agentConnectionFor, httpConnectionFor } from '../registry/
 import { COMPONENTS, PROCESSES } from '../registry/catalog';
 import { setTelemetrySink, runAgentRun, trackAgent } from './bus';
 import { flushEdges, recordEdge, stopEdgeFlushing, withEdge } from './edges';
-import type { ConnectionEdgeEvent, TelemetrySink } from './interfaces';
+import type { AgentActivityEvent, ConnectionEdgeEvent, TelemetrySink } from './interfaces';
 import { installFetchObserver, resolveDestination } from './observe-fetch';
 
 function capture(): { sink: TelemetrySink; edges: ConnectionEdgeEvent[] } {
@@ -161,5 +161,31 @@ describe('fetch observer', () => {
     // Observed TradeW-bound calls name their caller; probes and foreign hosts pass through untouched.
     expect(callers.filter((c) => c === 'api')).toHaveLength(5);
     expect(callers.filter((c) => c === null)).toHaveLength(2); // the health probe and the foreign host
+  });
+});
+
+describe('agent activity emission identity', () => {
+  it('assigns unique canonical UUIDs to concurrent same-agent transitions', async () => {
+    const activity: AgentActivityEvent[] = [];
+    setTelemetrySink({
+      aiCall: () => undefined,
+      agentActivity: (e) => activity.push(e),
+      runStart: () => undefined,
+      runEnd: () => undefined,
+      edge: () => undefined,
+    });
+
+    await runAgentRun({ system: 'sentinel', trigger: 'observe', symbol: 'NIFTY' }, async () => {
+      await Promise.all([
+        trackAgent('market-technical', async () => 'contracts', { detail: 'reading option legs' }),
+        trackAgent('market-technical', async () => 'signals', { detail: 'scanning structure' }),
+      ]);
+    });
+
+    const thinking = activity.filter((e) => e.agent === 'market-technical' && e.state === 'thinking');
+    expect(thinking).toHaveLength(2);
+    expect(thinking[0].id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(thinking[1].id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(thinking[0].id).not.toBe(thinking[1].id);
   });
 });

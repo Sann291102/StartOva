@@ -109,6 +109,7 @@ export function emitAgentActivity(
   ctx.agentsRan?.add(agent);
   safely(() =>
     sink?.agentActivity({
+      id: randomUUID(),
       runId,
       requestId: ctx.requestId,
       system: extra.system ?? ctx.system ?? 'unknown',
