@@ -47,8 +47,14 @@ export function reportedState(body: Record<string, unknown> | null): Record<stri
  */
 export function probeUrl(p: ProcessSpec, env: NodeJS.ProcessEnv = process.env): string | null {
   if (!p.healthPath) return null;
-  const configured = p.urlEnv ? (env[p.urlEnv] ?? '').trim() : '';
-  if (configured) return configured.replace(/\/$/, '') + p.healthPath;
+  const raw = p.urlEnv ? (env[p.urlEnv] ?? '').trim() : '';
+  // Origin env vars (e.g. WEB_ORIGIN set by start-all-with-tunnels) can be a
+  // comma-separated list of allowed origins; take the first non-empty entry.
+  const configured = raw ? raw.split(',')[0].trim() : '';
+  if (configured) {
+    const candidate = configured.replace(/\/$/, '') + p.healthPath;
+    if (safePathname(candidate) !== null) return candidate;
+  }
   // Loopback only where every process shares one host (the local stack). In a
   // container, 127.0.0.1 is the API's own container, so a loopback probe of
   // another service would fail every time and paint a false red; there an
@@ -83,7 +89,7 @@ export class ServiceProbeService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     if ((process.env.SERVICE_PROBE_ENABLED ?? 'true').toLowerCase() === 'false') return;
     this.leader.register(PROBE_JOB);
-    this.timer = setInterval(() => void this.tick(), PROBE_MS);
+    this.timer = setInterval(() => void this.tick().catch((err) => this.logger.warn(`probe tick failed: ${errText(err)}`)), PROBE_MS);
     this.timer.unref?.();
   }
 
@@ -106,7 +112,7 @@ export class ServiceProbeService implements OnModuleInit, OnModuleDestroy {
           kind: 'probe',
           detail: r.detail,
           error: r.ok ? undefined : r.detail,
-          meta: { latencyMs: r.latencyMs, url: r.url ? new URL(r.url).pathname : null, ...(r.reported ? { reported: r.reported } : {}) },
+          meta: { latencyMs: r.latencyMs, url: r.url ? safePathname(r.url) : null, ...(r.reported ? { reported: r.reported } : {}) },
           at: Date.now(),
         });
       }
@@ -142,7 +148,7 @@ export class ServiceProbeService implements OnModuleInit, OnModuleDestroy {
         body = null;
       }
       if (!res.ok) {
-        return { processId: p.id, ok: false, status: 'error', latencyMs, detail: `HTTP ${res.status} from ${new URL(url).pathname}`, url };
+        return { processId: p.id, ok: false, status: 'error', latencyMs, detail: `HTTP ${res.status} from ${safePathname(url) ?? url}`, url };
       }
       // A process that answers but says it is degraded is up, and degraded.
       const declared = typeof body?.status === 'string' ? body.status.toLowerCase() : 'ok';
@@ -159,6 +165,14 @@ export class ServiceProbeService implements OnModuleInit, OnModuleDestroy {
     } catch (err) {
       return { processId: p.id, ok: false, status: 'error', latencyMs: Date.now() - startedAt, detail: errText(err), url };
     }
+  }
+}
+
+function safePathname(rawUrl: string): string | null {
+  try {
+    return new URL(rawUrl).pathname;
+  } catch {
+    return null;
   }
 }
 

@@ -5,8 +5,9 @@ import { probeUrl, reportedState } from './service-probe.service';
 const proc = (id: string) => PROCESSES.find((p) => p.id === id)!;
 
 describe('service probe targets', () => {
-  it('uses the configured URL first', () => {
+  it('uses the configured URL first, including taking the first origin from comma-separated origin lists', () => {
     expect(probeUrl(proc('sentinel'), { SENTINEL_SERVICE_URL: 'http://sentinel:4010/' })).toBe('http://sentinel:4010/health');
+    expect(probeUrl(proc('web'), { FRONTEND_URL: 'http://localhost:3000,https://example.trycloudflare.com/' })).toBe('http://localhost:3000/');
   });
 
   it('falls back to loopback on the local stack, honouring a port override', () => {
