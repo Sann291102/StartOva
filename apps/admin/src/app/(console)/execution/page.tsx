@@ -237,7 +237,7 @@ export default function ExecutionPage() {
             title="Every run, and how it ended"
             subtitle="A gap between two runs explains itself: nothing was running, so no scan, no trade and no evaluation is the correct result and not an outage. NOTE: `no stop recorded` is NOT a crash — the launcher stops the API with `taskkill /F`, which delivers no signal, so this is what an ordinary restart looks like here; the last-alive instant comes from the job heartbeat the NEXT run read at its own boot. NOTE: no run shows an uptime, deliberately. A sleep or hibernate in the middle of a run is invisible to this design, so the difference between two wall-clock stamps is not time spent running — only the instants below were actually observed."
           >
-            <Table head={<tr><Th>Started</Th><Th>How it ended</Th><Th>Off before it</Th><Th>Loops armed</Th></tr>}>
+            <Table head={<><Th>Started</Th><Th>How it ended</Th><Th>Off before it</Th><Th>Loops armed</Th></>}>
               {rt.runs.map((run) => {
                 const armed = Object.entries(run.loops).filter(([, on]) => on).map(([name]) => name);
                 return (
