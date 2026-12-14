@@ -142,10 +142,14 @@ function startService(svc) {
   const logStream = createWriteStream(logPath, { flags: 'w' });
   console.log(`[STARTING] ${svc.name} on port ${svc.port}...`);
 
+  const env = { ...process.env, FORCE_COLOR: '1' };
+  if (!env.TELEMETRY_INGEST_URL) {
+    env.TELEMETRY_INGEST_URL = 'http://127.0.0.1:4000';
+  }
   const proc = spawn(svc.cmd, svc.args, {
     cwd: ROOT,
     shell: true,
-    env: { ...process.env, FORCE_COLOR: '1' },
+    env,
   });
 
   const state = { ready: false, failed: false, exitCode: null, exitSignal: null };

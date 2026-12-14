@@ -314,8 +314,8 @@ const SENTINEL: SystemTopology = {
   ],
   runTriggers: { observe: 'evaluate-loop', watch: 'market-watch', reason: 'reason-route' },
   silentCause:
-    'services/sentinel installs no telemetry sink, so every transition its agents emit is dropped before it reaches AgentActivity. ' +
-    'Their work can still be real (layer B writes SentinelObservation rows), but this view cannot see it until Sentinel reports telemetry to services/api.',
+    'No AgentRun or AgentActivity events reached services/api from services/sentinel in this window. ' +
+    'Ensure TELEMETRY_INGEST_URL=http://127.0.0.1:4000 and SERVICE_TOKEN are set and trigger a Sentinel run or sweep.',
 };
 
 const AUTONOMOUS: SystemTopology = {
@@ -411,7 +411,9 @@ const TRADEW_AI: SystemTopology = {
     { from: 'assistant-route', to: 'assistant-planner', kind: 'trigger', label: 'request', evidence: 'services/tradew-ai/src' },
   ],
   runTriggers: {},
-  silentCause: 'services/tradew-ai installs no telemetry sink, so this node cannot show activity, nor can its LLM calls appear in the AI call log.',
+  silentCause:
+    'No AgentRun or AgentActivity events reached services/api from services/tradew-ai in this window. ' +
+    'Ensure TELEMETRY_INGEST_URL=http://127.0.0.1:4000 and SERVICE_TOKEN are set before sending an assistant prompt.',
 };
 
 export const TOPOLOGY: Record<string, SystemTopology> = {

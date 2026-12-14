@@ -152,9 +152,8 @@ export default function AdminAiPage() {
 
       {/*
         The centrepiece: every registered agent, wired as the code wires them,
-        coloured only by what was measured (roster, runs, SSE). Replaces the
-        rotating orbit, which drew 15 "idle" Sentinel nodes that were in fact
-        unmeasured: services/sentinel installs no telemetry sink.
+        coloured only by what was measured (roster, runs, SSE). Nodes stay
+        unmeasured until their process forwards telemetry to POST /internal/telemetry/ingest.
       */}
       <OrchestratorNetwork system={system} />
 
