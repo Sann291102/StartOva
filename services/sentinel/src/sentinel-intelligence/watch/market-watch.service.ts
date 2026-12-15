@@ -4,7 +4,7 @@ import type { Signal } from '../../domain';
 import { MarketIntelligenceService, type MarketSnapshot } from '../../intelligence/market-intelligence.service';
 import { StrategyEngineService, type StrategyDetection } from '../../intelligence/strategy-engine.service';
 import { PatternRecognitionService } from '../../brain/pattern-recognition.service';
-import { MARKET_CLOSE_MIN, isMarketOpen, istMinutesOfDay } from '../../market-clock';
+import { MARKET_CLOSE_MIN, indianMarketState, isMarketOpen, istMinutesOfDay } from '../../market-clock';
 import { SI_CONFIG, SentinelIntelligenceConfig } from '../si.config';
 
 /**
@@ -232,13 +232,13 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
     // A sweep that overruns its interval must not have a second one stacked on
     // top of it: that is how a slow bridge turns into unbounded concurrency
     // against a rate-limited API.
-    if (this.sweeping || this.stopping) return this.declined('in-progress');
+    if (this.sweeping || this.stopping) return this.declined('in-progress', at);
 
     // Expire first, so a sweep is never judged against symbols that have
     // already lapsed, and the skip reason below is the true one.
     this.expire(at);
-    if (this.watched.size === 0) return this.declined('no-symbols');
-    if (!this.isTradingTime(at)) return this.declined('market-closed');
+    if (this.watched.size === 0) return this.declined('no-symbols', at);
+    if (!this.isTradingTime(at)) return this.declined('market-closed', at);
 
     this.lastSkip = null;
     this.sweeping = true;
@@ -283,11 +283,26 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** A tick that legitimately did no work, remembered so `status()` can say why. */
-  private declined(reason: Exclude<WatchSweepResult['skipped'], null>): WatchSweepResult {
+  private declined(reason: Exclude<WatchSweepResult['skipped'], null>, at: Date = new Date()): WatchSweepResult {
     this.lastSkip = reason;
     // A legitimate decline is still the loop doing its job (it checked and had
     // nothing to do). An overlapping tick is not a unit of work, so no beat.
-    if (reason !== 'in-progress') emitHeartbeat('sentinel.market-watch', 'ok', { detail: `sweep declined: ${reason}` });
+    if (reason === 'market-closed') {
+      const session = indianMarketState(at);
+      if (session.state === 'PRE_OPEN') {
+        emitHeartbeat('sentinel.market-watch', 'ok', {
+          detail: `PRE_OPEN (${session.preOpenSubPhase}): standing by for 09:15 IST`,
+          meta: { sessionState: session.state, preOpenSubPhase: session.preOpenSubPhase, nextTransitionIst: session.nextTransitionIst },
+        });
+      } else {
+        emitHeartbeat('sentinel.market-watch', 'dormant', {
+          detail: session.reason,
+          meta: { sessionState: session.state, nextTransitionIst: session.nextTransitionIst },
+        });
+      }
+    } else if (reason !== 'in-progress') {
+      emitHeartbeat('sentinel.market-watch', 'ok', { detail: `sweep declined: ${reason}` });
+    }
     return { skipped: reason, symbols: 0, detections: 0, recorded: 0, reasoned: 0 };
   }
 

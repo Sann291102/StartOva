@@ -56,7 +56,7 @@
  */
 
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { tradableSpec, TRADABLE_SPECS } from '@tradew/market-data';
+import { autonomousIndianSpecs, indianMarketState, tradableSpec } from '@tradew/market-data';
 // The in-process telemetry bus, and nothing else from ai-core: no model, no
 // provider, no prompt. See `observeTick`.
 import { emitAgentActivity, emitHeartbeat, recordEdge, runAgentRun, withEdge } from '@tradew/ai-core';
@@ -116,7 +116,7 @@ export function observerEnabled(): boolean {
  * it to the brain rather than needing a second list to be remembered.
  */
 export function observedSymbols(): string[] {
-  return TRADABLE_SPECS.filter((s) => s.tradeable).map((s) => s.symbol);
+  return autonomousIndianSpecs().map((s) => s.symbol);
 }
 
 export interface ObserverStatus {
@@ -252,6 +252,19 @@ export class BrainObserverService implements OnModuleInit, OnModuleDestroy {
     // stacking them would multiply the load on exactly the thing struggling.
     if (this.observing) return;
     if (!this.leader.isLeader(OBSERVE_JOB)) return;
+
+    const session = indianMarketState(now);
+    if (!session.isContinuousScanAllowed) {
+      emitHeartbeat('api.autonomous-observer', 'dormant', {
+        detail: session.reason,
+        meta: { sessionState: session.state, nextTransitionIst: session.nextTransitionIst },
+      });
+      emitHeartbeat('api.autonomous-setup-scanner', 'dormant', {
+        detail: session.reason,
+        meta: { sessionState: session.state, symbols: observedSymbols() },
+      });
+      return;
+    }
 
     this.observing = true;
     try {
@@ -506,6 +519,15 @@ export class BrainObserverService implements OnModuleInit, OnModuleDestroy {
   async resolveTick(now: Date = new Date()): Promise<void> {
     if (this.resolving) return;
     if (!this.leader.isLeader(RESOLVE_JOB)) return;
+
+    const session = indianMarketState(now);
+    if (session.isDormant) {
+      emitHeartbeat('api.autonomous-outcome-resolver', 'dormant', {
+        detail: session.reason,
+        meta: { sessionState: session.state },
+      });
+      return;
+    }
 
     this.resolving = true;
     try {

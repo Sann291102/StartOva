@@ -21,6 +21,7 @@ import { AdminService } from './admin.service';
 import { OperatorController } from './operator/operator.controller';
 import { OperatorService } from './operator/operator.service';
 import { AutonomousModule } from '../autonomous/autonomous.module';
+import { BrokerModule } from '../broker/broker.module';
 import { BillingModule } from '../billing/billing.module';
 import { SimModule } from '../sim/sim.module';
 import { CognitionModule } from '../cognition/cognition.module';
@@ -71,6 +72,7 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
     CognitionModule,
     PaperExecutionModule,
     AutonomousModule,
+    BrokerModule,
     SimModule,
     BillingModule,
     RegistryModule,

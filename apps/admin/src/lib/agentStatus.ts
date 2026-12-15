@@ -25,6 +25,7 @@ export type AgentTone =
   | 'processing'
   | 'transmitting'
   | 'waiting'
+  | 'dormant'
   | 'failed'
   | 'inactive'
   | 'unknown';
@@ -43,6 +44,9 @@ export interface StatusInput {
   cadenceMs: number | null;
   /** True when ANY agent of the system transitioned in 24 h, or any run exists. */
   systemReporting: boolean;
+  /** True when Indian markets are closed / holiday and session-bound agents are sleeping. */
+  sessionDormant?: boolean;
+  sessionReason?: string | null;
   now: number;
 }
 
@@ -63,6 +67,7 @@ export const TONE_COLOR: Record<AgentTone, string> = {
   processing: 'rgb(34 211 238)',
   transmitting: 'rgb(96 165 250)',
   waiting: 'rgb(240 165 60)',
+  dormant: 'rgb(148 163 184)',
   failed: 'rgb(239 83 80)',
   inactive: 'rgb(100 116 139)',
   unknown: 'rgb(100 116 139)',
@@ -73,6 +78,7 @@ export const TONE_LABEL: Record<AgentTone, string> = {
   processing: 'Processing',
   transmitting: 'Transmitting',
   waiting: 'Waiting',
+  dormant: 'DORMANT',
   failed: 'Failed',
   inactive: 'Inactive',
   unknown: 'Unknown',
@@ -95,6 +101,10 @@ export function deriveAgentStatus(input: StatusInput): AgentStatus {
     return make('transmitting', `Reported a ${input.state} transition just now.`);
   }
   if (input.state === 'queued') return make('waiting', 'Queued behind other work.');
+
+  if (input.sessionDormant) {
+    return make('dormant', input.sessionReason ?? 'DORMANT — INDIAN MARKETS CLOSED');
+  }
 
   if (!input.systemReporting) {
     return make('unknown', 'No agent in this system reported anything in 24 h, so this one is not measured.');

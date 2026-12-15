@@ -1,4 +1,5 @@
 import type { ComponentSpec } from '@tradew/ai-core';
+import { indianMarketState } from '@tradew/market-data';
 
 /**
  * How a registered component's runtime status is decided — from measurements
@@ -13,6 +14,7 @@ import type { ComponentSpec } from '@tradew/ai-core';
  *  · `degraded`      — it is working, but on a fallback, partially, or with recent errors
  *  · `failing`       — its most recent unit of work failed
  *  · `stale`         — a timed component whose last work is older than 3× its interval
+ *  · `dormant`       — intentionally sleeping because Indian exchange session is closed / holiday
  *  · `disabled`      — its switch is off (read from config or reported by the component)
  *  · `lease-only`    — its process holds its job lease, but the work itself is not
  *                      instrumented, so whether the work succeeds is UNKNOWN
@@ -25,6 +27,7 @@ export type ComponentStatus =
   | 'degraded'
   | 'failing'
   | 'stale'
+  | 'dormant'
   | 'disabled'
   | 'lease-only'
   | 'not-reporting';
@@ -134,6 +137,23 @@ export function deriveStatus(spec: ComponentSpec, ev: ComponentEvidence, gateOn:
   }
   if (ev.perceptor && !ev.perceptor.enabled) {
     return { status: 'disabled', reason: 'Perceptor disabled by an operator', lastWorkAt };
+  }
+
+  // Explicit dormant heartbeat or session-bound worker during Indian market-closed/holiday hours.
+  if (newestBeat?.status === 'dormant') {
+    return {
+      status: 'dormant',
+      reason: newestBeat.detail ?? 'DORMANT — INDIAN MARKETS CLOSED',
+      lastWorkAt,
+    };
+  }
+  const session = indianMarketState(now);
+  if (spec.sessionBound && session.isDormant) {
+    return {
+      status: 'dormant',
+      reason: session.reason,
+      lastWorkAt,
+    };
   }
 
   if (!lastWorkAt) {

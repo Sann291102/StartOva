@@ -17,6 +17,7 @@
 // discipline + settlement paths and by services/sentinel's clock, so both
 // runtimes answer "is today a trading day" from ONE list.
 export * from './calendar/nse-calendar';
+export * from './calendar/indian-session';
 // venue sessions — WHEN each venue trades, which `nse-calendar` deliberately
 // does not own. Added when MCX and Binance made "the session" stop being one
 // fact: the bridge was stamping MCX commodities with the NSE 15:30 close, and

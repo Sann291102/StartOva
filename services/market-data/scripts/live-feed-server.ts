@@ -254,7 +254,9 @@ const INDEX_INSTRUMENTS: InstrumentMeta[] = [
   { symbol: 'NIFTY', displayName: 'Nifty 50', securityId: '13', exchangeSegment: 'IDX_I' },
   { symbol: 'BANKNIFTY', displayName: 'Nifty Bank', securityId: '25', exchangeSegment: 'IDX_I' },
   { symbol: 'FINNIFTY', displayName: 'Fin Nifty', securityId: '27', exchangeSegment: 'IDX_I' },
+  { symbol: 'MIDCPNIFTY', displayName: 'Nifty Midcap Select', securityId: '442', exchangeSegment: 'IDX_I' },
   { symbol: 'SENSEX', displayName: 'BSE Sensex', securityId: '51', exchangeSegment: 'IDX_I' },
+  { symbol: 'BANKEX', displayName: 'BSE BANKEX', securityId: '69', exchangeSegment: 'IDX_I' },
   { symbol: 'INDIAVIX', displayName: 'India VIX', securityId: '21', exchangeSegment: 'IDX_I' },
 ];
 

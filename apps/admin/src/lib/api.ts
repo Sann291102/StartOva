@@ -48,10 +48,19 @@ export async function adminApi<T = unknown>(path: string, options: RequestInit =
  * Handler there checks the cookie and proxies to services/api with the operator
  * token — the token never touches the browser.
  */
+export interface SessionFrame {
+  sessionDate: string;
+  state: string;
+  preOpenSubPhase?: string | null;
+  reason: string;
+  at: number;
+}
+
 export function subscribeToAgentStream(handlers: {
   onActivity?: (event: AgentActivityFrame) => void;
   onRun?: (event: AgentRunFrame) => void;
   onAi?: (event: AiCallFrame) => void;
+  onSession?: (event: SessionFrame) => void;
   onOpen?: () => void;
   onError?: () => void;
 }): () => void {
@@ -71,6 +80,7 @@ export function subscribeToAgentStream(handlers: {
   on<AgentActivityFrame>('activity', handlers.onActivity);
   on<AgentRunFrame>('run', handlers.onRun);
   on<AiCallFrame>('ai', handlers.onAi);
+  on<SessionFrame>('session', handlers.onSession);
 
   return () => source.close();
 }
@@ -419,12 +429,30 @@ export interface ObservabilityAgentRow {
   layer: string;
   process: string;
   source: string;
-  operationalPhase: 'PAPER_TRADING' | 'DECIDING' | 'ANALYSING' | 'RECEIVING_DATA' | 'BLOCKED' | 'ERROR' | 'HEARTBEAT_ONLY' | 'STOPPED';
+  operationalPhase:
+    | 'PAPER_TRADING'
+    | 'DECIDING'
+    | 'ANALYSING'
+    | 'RECEIVING_DATA'
+    | 'DORMANT'
+    | 'BLOCKED'
+    | 'ERROR'
+    | 'HEARTBEAT_ONLY'
+    | 'STOPPED';
   blocker: string | null;
   currentStrategy: string | null;
   market: string | null;
   instrument: string | null;
   timeframe: string | null;
+  assignedExchange?: string;
+  assignedInstruments?: string[];
+  currentSession?: string;
+  nextScheduledExecutionAt?: string | null;
+  marketDataLastAt?: string | null;
+  dataFreshnessMs?: number | null;
+  latestObservation?: string | null;
+  latestEvaluation?: string | null;
+  whyActiveOrDormant?: string;
   lastActivityAt: string | null;
   lastHeartbeatAt: string | null;
   lastSuccessfulAnalysisAt: string | null;
@@ -442,15 +470,64 @@ export interface ObservabilityAgentRow {
     paperOrderFilled: StageProof;
   };
 }
+export interface IndianSessionSnapshotView {
+  timezone: 'Asia/Kolkata';
+  dateKey: string;
+  istTime: string;
+  state: string;
+  preOpenSubPhase: string | null;
+  isTradingDay: boolean;
+  isHoliday: boolean;
+  isWeekend: boolean;
+  isDormant: boolean;
+  isContinuousScanAllowed: boolean;
+  reason: string;
+  nextPhase: string;
+  nextTransitionIst: string;
+}
+export interface DhanReadinessView {
+  checkedAt: string;
+  authenticated: boolean;
+  dataEntitled: boolean;
+  dataPlan: string | null;
+  dataValidity: string | null;
+  activeSegments: string[];
+  tokenExpiresAtIso: string | null;
+  remainingMinutes: number | null;
+  renewed: boolean;
+  needsConsentLogin: boolean;
+  source: string | null;
+  reason: string;
+}
 export interface ObservabilityEcosystemResponse {
   generatedAt: string;
   windowHours: number;
-  marketScope: { indianOpen: boolean; intendedVenues: string[]; internationalObservationSymbols: string[] };
+  indianSession?: IndianSessionSnapshotView;
+  dhanReadiness?: DhanReadinessView | null;
+  preOpenSnapshot?: {
+    subPhase: string;
+    observedAt: string;
+    indicativeOrderBook: { available: boolean; fieldsUnavailable: string[]; reason: string };
+    indices: Array<{
+      symbol: string;
+      previousClose: { value: number | null; reliability: string; source: string };
+      indicativePrice: { value: number | null; reliability: string; source: string; reason?: string };
+    }>;
+  } | null;
+  marketScope: {
+    indianOpen: boolean;
+    intendedVenues: string[];
+    activeAutonomousInstruments?: string[];
+    contextOnlyInstruments?: string[];
+    btcGoldAutonomousDisabled?: boolean;
+    internationalObservationSymbols: string[];
+  };
   summary: {
     totalRegisteredAgents: number;
     totalComponents: number;
     runningAgents: number;
     stoppedAgents: number;
+    dormantAgents?: number;
     analysingMarkets: number;
     waitingForOpportunities: number;
     processingSetups: number;
@@ -495,11 +572,15 @@ export interface CorrelationTraceResponse {
 
 export interface RegistryProcessRow {
   id: string;
-  label: string;
-  probeStatus: 'ok' | 'degraded' | 'error' | 'unknown';
-  probeDetail: string;
-  probeLatencyMs: number | null;
-  lastProbedAt: string | null;
+  name?: string;
+  label?: string;
+  status?: 'up' | 'down' | 'unknown';
+  reason?: string;
+  probeStatus?: 'ok' | 'degraded' | 'error' | 'unknown';
+  probeDetail?: string;
+  probeLatencyMs?: number | null;
+  lastProbeAt?: string | null;
+  lastProbedAt?: string | null;
 }
 export interface RegistryComponentRow {
   id: string;
@@ -521,8 +602,8 @@ export interface RegistryComponentRow {
   lastRunAt: string | null;
   evidence: {
     aiCalls24h: { count: number; errors: number; costUsd: number };
-    activity: { transitions24h: number; errors24h: number; lastState: string | null; lastAt: string | null } | null;
-    runs: { total24h: number; failed24h: number; lastRunAt: string | null; lastStatus: string | null } | null;
+    activity: { count24h?: number; transitions24h?: number; errors24h: number; lastState: string | null; lastAt: string | null } | null;
+    runs: { count24h?: number; total24h?: number; failed24h?: number; errors24h?: number; lastRunAt?: string | null; lastStartedAt?: string | null; lastStatus: string | null } | null;
   };
 }
 export interface RegistrySnapshot {
@@ -721,6 +802,10 @@ export interface SessionLifecycleStatus {
   sessionDate: string;
   enabled: boolean;
   isLeader: boolean;
+  indianSession?: IndianSessionSnapshotView;
+  dhanReadiness?: DhanReadinessView | null;
+  preOpenSnapshot?: ObservabilityEcosystemResponse['preOpenSnapshot'];
+  contextOnlyInstruments?: string[];
   expected: Record<string, string>;
   runs: Array<{ id: string; sessionDate: string; venue: string; phase: string; lastError: string | null; updatedAt: string; readinessReport?: { summary?: string; ok?: boolean } | null }>;
 }

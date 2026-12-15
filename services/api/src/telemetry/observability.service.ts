@@ -5,10 +5,12 @@ import {
   type DomainEventType,
   type DomainTelemetryEvent,
 } from '@tradew/ai-core';
+import { autonomousIndianSpecs, indianMarketState } from '@tradew/market-data';
 import { ConnectionMonitorService } from '../connections/connection-monitor.service';
 import { MarketDistributionService } from '../connections/market-distribution.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { RegistryService } from '../registry/registry.service';
+import { MarketSessionOrchestratorService } from '../session-orchestrator/market-session-orchestrator.service';
 
 export interface StageProof {
   ok: boolean;
@@ -28,6 +30,7 @@ export interface AgentEvidenceRow {
     | 'DECIDING'
     | 'ANALYSING'
     | 'RECEIVING_DATA'
+    | 'DORMANT'
     | 'BLOCKED'
     | 'ERROR'
     | 'HEARTBEAT_ONLY'
@@ -37,6 +40,15 @@ export interface AgentEvidenceRow {
   market: string | null;
   instrument: string | null;
   timeframe: string | null;
+  assignedExchange: string;
+  assignedInstruments: string[];
+  currentSession: string;
+  nextScheduledExecutionAt: string | null;
+  marketDataLastAt: string | null;
+  dataFreshnessMs: number | null;
+  latestObservation: string | null;
+  latestEvaluation: string | null;
+  whyActiveOrDormant: string;
   lastActivityAt: string | null;
   lastHeartbeatAt: string | null;
   lastSuccessfulAnalysisAt: string | null;
@@ -74,6 +86,7 @@ export class ObservabilityService {
     @Optional() private readonly registry?: RegistryService,
     @Optional() private readonly connections?: ConnectionMonitorService,
     @Optional() private readonly distribution?: MarketDistributionService,
+    @Optional() private readonly sessionOrchestrator?: MarketSessionOrchestratorService,
   ) {}
 
   private since(hours: number): Date {
@@ -98,6 +111,7 @@ export class ObservabilityService {
       observations,
       activities,
       dbAlive,
+      sessionStatus,
     ] = await Promise.all([
       this.registry?.snapshot().catch(() => null) ?? Promise.resolve(null),
       this.distribution?.snapshot().catch(() => null) ?? Promise.resolve(null),
@@ -181,7 +195,10 @@ export class ObservabilityService {
         })
         .catch(() => []),
       this.prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false),
+      this.sessionOrchestrator?.status().catch(() => null) ?? Promise.resolve(null),
     ]);
+    const now = new Date();
+    const indianSession = sessionStatus?.indianSession ?? indianMarketState(now);
 
     const procMap = new Map((reg?.processes ?? []).map((p) => [p.id, p]));
     const compMap = new Map((reg?.components ?? []).map((c) => [c.id, c]));
@@ -303,19 +320,22 @@ export class ObservabilityService {
       const execReqAt = reqOrder ? reqOrder.placedAt.toISOString() : isAutonomousScanner && autoTrades[0] ? autoTrades[0].createdAt.toISOString() : null;
 
       let blocker: string | null = null;
+      const isDormantSession = regComp?.status === 'dormant' || hbStatus === 'dormant';
       if (!procRunning) blocker = proc?.reason ?? `${spec.process} process offline`;
+      else if (indianSession.state === 'AUTHENTICATION_FAILED' && spec.marketData.includes('dhan')) blocker = indianSession.reason;
       else if (regComp?.status === 'failing' || regComp?.evidence.runs?.lastStatus === 'error') blocker = regComp.reason;
       else if ((regComp?.evidence.activity?.errors24h ?? 0) > 0) blocker = `${regComp?.evidence.activity?.errors24h} agent error(s) in window`;
       else if (hbStatus === 'degraded' || latestHb?.lastError) blocker = latestHb?.lastError ?? regComp?.reason ?? 'degraded heartbeat';
-      else if (regComp?.reason?.includes('market-closed') || regComp?.reason?.includes('closed')) blocker = 'Indian markets closed (waiting for session)';
+      else if (isDormantSession) blocker = indianSession.reason;
       else if (regComp && !regComp.gateOn) blocker = spec.gate ? `${spec.gate.env}=false` : 'Gate disabled';
       else if (isSentinelOrch || isLayerA || isLayerB) {
-        if (!lastAct && !obs) blocker = bridgeMarketOpen ? 'Awaiting /observe or /intelligence/reason call' : 'NSE closed; standing by for 09:15 IST';
+        if (!lastAct && !obs) blocker = indianSession.isContinuousScanAllowed ? 'Awaiting /observe or /intelligence/reason call' : `${indianSession.state}: awaiting 09:15 IST`;
       }
 
       let operationalPhase: AgentEvidenceRow['operationalPhase'] = 'HEARTBEAT_ONLY';
       if (!procRunning) operationalPhase = 'STOPPED';
       else if (regComp?.status === 'failing' || (regComp?.evidence.activity?.errors24h ?? 0) > 0) operationalPhase = 'ERROR';
+      else if (isDormantSession && !filledOrder) operationalPhase = 'DORMANT';
       else if (filledOrder) operationalPhase = 'PAPER_TRADING';
       else if (decAt || execReqAt) operationalPhase = 'DECIDING';
       else if (analysisAt || stratAt) operationalPhase = 'ANALYSING';
@@ -323,8 +343,22 @@ export class ObservabilityService {
       else if (blocker || !hbAt) operationalPhase = 'BLOCKED';
 
       const activeProfile = profiles.find((p) => p.enabled && (p.agent === spec.telemetry.agent || (isAutonomousScanner && p.agent === 'autonomous-brain')));
-      const marketLabel = scans[0]?.venue ?? (spec.marketData.includes('dhan') || isLayerA || isLayerB ? 'NSE / BSE / MCX' : null);
+      const marketLabel = scans[0]?.venue ?? (spec.venues?.join(' / ') || (spec.marketData.includes('dhan') || isLayerA || isLayerB ? 'NSE / BSE' : null));
       const actAt = iso(lastAct?.createdAt) ?? iso(regComp?.evidence.activity?.lastAt) ?? analysisAt;
+      const assignedExchange = spec.venues?.join(' / ') ?? (spec.marketData.includes('dhan') ? 'NSE / BSE' : 'PLATFORM');
+      const assignedInstruments = spec.instruments ?? [];
+      const dataFreshnessMs = mktAt ? Math.max(0, now.getTime() - Date.parse(mktAt)) : null;
+      const whyActiveOrDormant = !procRunning
+        ? `${spec.process} process offline`
+        : isDormantSession
+          ? indianSession.reason
+          : regComp?.gateOn === false
+            ? `${spec.gate?.env ?? 'gate'} is disabled`
+            : operationalPhase === 'ERROR'
+              ? blocker ?? 'Recent failure'
+              : spec.activePhases && !spec.activePhases.includes(indianSession.state)
+                ? `Scheduled for ${spec.activePhases.join(', ')} (currently ${indianSession.state})`
+                : `${indianSession.state} — ${regComp?.reason ?? 'active'}`;
 
       return {
         id: spec.id,
@@ -337,12 +371,21 @@ export class ObservabilityService {
         blocker,
         currentStrategy: evLog?.strategyName ?? acceptedCand?.setupName ?? obs?.pattern ?? null,
         market: marketLabel,
-        instrument: evLog?.symbol ?? lastAct?.detail?.match(/\b(NIFTY|BANKNIFTY|SENSEX|GOLD|BTCUSDT)\b/)?.[1] ?? scans[0]?.symbol ?? activeProfile?.symbol ?? null,
+        instrument: evLog?.symbol ?? lastAct?.detail?.match(/\b(NIFTY|BANKNIFTY|FINNIFTY|MIDCPNIFTY|SENSEX)\b/)?.[1] ?? scans[0]?.symbol ?? activeProfile?.symbol ?? null,
         timeframe: isAutonomousScanner || spec.id === 'api.strategy-core' ? '15m' : isLayerB ? '15m / 5m' : null,
+        assignedExchange,
+        assignedInstruments,
+        currentSession: `${indianSession.state}${indianSession.preOpenSubPhase ? ` (${indianSession.preOpenSubPhase})` : ''}`,
+        nextScheduledExecutionAt: spec.cadenceMs && !isDormantSession ? new Date(now.getTime() + spec.cadenceMs).toISOString() : indianSession.nextTransitionIst,
+        marketDataLastAt: mktAt,
+        dataFreshnessMs,
+        latestObservation: obs ? `${obs.pattern} on ${obs.symbol} (${obs.category})` : lastAct?.detail ?? null,
+        latestEvaluation: evLog ? `${evLog.symbol}: ${evLog.strategyName ?? evLog.outcome} (${evLog.verdict ?? evLog.outcome})` : acceptedCand ? `${acceptedCand.symbol}: ${acceptedCand.setupName ?? acceptedCand.setupId}` : null,
+        whyActiveOrDormant,
         lastActivityAt: actAt,
         lastHeartbeatAt: hbAt,
         lastSuccessfulAnalysisAt: analysisAt,
-        currentOperation: lastAct?.detail ?? regComp?.reason ?? spec.responsibilities[0] ?? 'Monitoring',
+        currentOperation: isDormantSession ? indianSession.reason : lastAct?.detail ?? regComp?.reason ?? spec.responsibilities[0] ?? 'Monitoring',
         stages: {
           processRunning: { ok: procRunning, at: iso(proc?.lastProbeAt), detail: proc?.reason ?? (spec.process === 'api' ? 'Host API process active' : 'Unknown') },
           agentInitialized: { ok: procRunning && (hasLease || Boolean(activeProfile) || regComp?.gateOn === true || Boolean(hbAt)), at: hbAt, detail: hasLease ? `Holds lease ${spec.telemetry.leaseJob}` : regComp?.gateOn === false ? 'Disabled by config gate' : 'Registered in process' },
@@ -383,18 +426,25 @@ export class ObservabilityService {
     const ceoComp = compMap.get('api.trader-ceo');
 
     return {
-      generatedAt: new Date().toISOString(),
+      generatedAt: now.toISOString(),
       windowHours: Math.min(Math.max(Number(hours) || 24, 1), 24 * 30),
+      indianSession,
+      dhanReadiness: sessionStatus?.dhanReadiness ?? null,
+      preOpenSnapshot: sessionStatus?.preOpenSnapshot ?? null,
       marketScope: {
-        indianOpen: bridgeMarketOpen,
+        indianOpen: bridgeMarketOpen || indianSession.isContinuousScanAllowed,
         intendedVenues: ['NSE', 'BSE', 'MCX'],
-        internationalObservationSymbols: scans.some((s) => s.venue === 'BINANCE') ? ['BTCUSDT (Path B 24/7 observation)'] : [],
+        activeAutonomousInstruments: autonomousIndianSpecs().map((s) => s.symbol),
+        contextOnlyInstruments: ['BTCUSDT', 'GOLD'],
+        btcGoldAutonomousDisabled: true,
+        internationalObservationSymbols: [],
       },
       summary: {
         totalRegisteredAgents: agentRows.length,
         totalComponents: rows.length,
         runningAgents: agentRows.filter((a) => a.stages.processRunning.ok && a.stages.agentInitialized.ok).length,
         stoppedAgents: agentRows.filter((a) => a.operationalPhase === 'STOPPED').length,
+        dormantAgents: agentRows.filter((a) => a.operationalPhase === 'DORMANT').length,
         analysingMarkets: agentRows.filter((a) => a.operationalPhase === 'ANALYSING' || a.operationalPhase === 'RECEIVING_DATA').length,
         waitingForOpportunities: agentRows.filter((a) => a.operationalPhase === 'HEARTBEAT_ONLY' || a.operationalPhase === 'BLOCKED').length,
         processingSetups: agentRows.filter((a) => a.stages.setupDetected.ok).length,

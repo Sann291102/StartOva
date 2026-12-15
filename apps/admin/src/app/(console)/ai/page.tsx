@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   admin,
+  subscribeToAgentStream,
   type AiCallRow,
   type AiModelRow,
   type ConnectionViewRow,
@@ -22,9 +23,9 @@ import {
 const MODEL_COLORS = ['#2dd4bf', '#8b9dff', '#38bdf8', '#f0a53c', '#34d399', '#64748b'];
 
 function compStatusTone(s: string): 'good' | 'warn' | 'bad' | 'neutral' {
-  if (s === 'operational' || s === 'processing') return 'good';
-  if (s === 'waiting' || s === 'stale' || s === 'disabled') return 'warn';
-  if (s === 'failed') return 'bad';
+  if (s === 'running' || s === 'active' || s === 'operational' || s === 'processing') return 'good';
+  if (s === 'waiting' || s === 'stale' || s === 'degraded' || s === 'disabled') return 'warn';
+  if (s === 'failing' || s === 'failed') return 'bad';
   return 'neutral';
 }
 
@@ -40,6 +41,14 @@ function phaseTone(phase: ObservabilityAgentRow['operationalPhase']): 'good' | '
   if (phase === 'ANALYSING' || phase === 'RECEIVING_DATA') return 'info';
   if (phase === 'BLOCKED' || phase === 'HEARTBEAT_ONLY') return 'warn';
   if (phase === 'ERROR' || phase === 'STOPPED') return 'bad';
+  return 'neutral';
+}
+
+function sessionTone(state?: string): 'good' | 'warn' | 'bad' | 'info' | 'neutral' {
+  if (state === 'ACTIVE_MARKET' || state === 'OPENING') return 'good';
+  if (state === 'PREPARING' || state === 'PRE_OPEN' || state === 'POST_MARKET') return 'info';
+  if (state === 'DATA_DEGRADED') return 'warn';
+  if (state === 'AUTHENTICATION_FAILED') return 'bad';
   return 'neutral';
 }
 
@@ -105,6 +114,15 @@ export default function AdminAiPage() {
   const session = usePolling(() => admin.session.status(), [], 20_000);
 
   useEffect(() => { if (overview.data) setStamp(Date.now()); }, [overview.data]);
+  useEffect(() => {
+    return subscribeToAgentStream({
+      onSession: () => {
+        session.refresh();
+        ecosystem.refresh();
+      },
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const t = new URLSearchParams(window.location.search).get('trace');
@@ -219,6 +237,70 @@ export default function AdminAiPage() {
         </div>
       </header>
 
+      {/* Indian Market Session & Dhan Data Integration Banner */}
+      {(ecosystem.data?.indianSession || session.data?.indianSession) && (() => {
+        const ind = ecosystem.data?.indianSession ?? session.data?.indianSession!;
+        const dhan = ecosystem.data?.dhanReadiness ?? session.data?.dhanReadiness;
+        const scope = ecosystem.data?.marketScope;
+        const preOpen = ecosystem.data?.preOpenSnapshot ?? session.data?.preOpenSnapshot;
+        return (
+          <div className="rounded-lg border border-white/[0.08] bg-white/[0.02] p-3.5 text-[11.5px] space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Pill tone={sessionTone(ind.state)}>
+                  {ind.state}{ind.preOpenSubPhase ? ` · ${ind.preOpenSubPhase}` : ''}
+                </Pill>
+                <span className="font-medium text-ink">{ind.reason}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-muted">
+                <span>Clock: <b className="text-ink">{ind.istTime}</b></span>
+                <span>Next: <b className="text-teal">{ind.nextPhase}</b> @ {ind.nextTransitionIst}</span>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-muted">
+              <span>
+                Autonomous Indian Scope:{' '}
+                <b className="text-ink">{(scope?.activeAutonomousInstruments ?? ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX']).join(', ')}</b>
+              </span>
+              <span>·</span>
+              <span>
+                BTCUSDT / GOLD: <b className="text-faint">context-only (autonomous scanning disabled)</b>
+              </span>
+              {dhan && (
+                <>
+                  <span>·</span>
+                  <span>
+                    Dhan Auth:{' '}
+                    <b className={dhan.authenticated ? 'text-up' : 'text-down'}>
+                      {dhan.authenticated ? `OK (${dhan.remainingMinutes ?? '?'}m left)` : 'FAILED'}
+                    </b>
+                    {' '}· Data API:{' '}
+                    <b className={dhan.dataEntitled ? 'text-up' : 'text-down'}>{dhan.dataPlan ?? 'Unknown'}</b>
+                  </span>
+                </>
+              )}
+            </div>
+            {preOpen && (
+              <div className="border-t border-white/[0.06] pt-2 text-[10.5px] text-muted space-y-1">
+                <div>
+                  <b className="text-teal">Pre-Open Observation ({preOpen.subPhase})</b> ·{' '}
+                  {preOpen.indicativeOrderBook.reason}
+                </div>
+                <div className="flex flex-wrap gap-3">
+                  {preOpen.indices.map((idx) => (
+                    <span key={idx.symbol}>
+                      <b>{idx.symbol}</b> prev={idx.previousClose.value ?? '—'}
+                      {idx.indicativePrice.value != null ? ` ind=${idx.indicativePrice.value}` : ''}
+                      <span className="text-faint"> ({idx.previousClose.source})</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Header KPIs — real values, no fabricated deltas. */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <MetricCard label="Agents online" accent="teal" live={activeAgents > 0} value={roster.length ? `${activeAgents}/${roster.length}` : '—'} sub="active / roster" />
@@ -291,17 +373,22 @@ export default function AdminAiPage() {
               </button>
             </div>
             <div className="space-y-1">
-              {(registry.data?.processes ?? []).map((p) => (
-                <div key={p.id} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="truncate text-muted" title={p.probeDetail}>{p.label}</span>
-                  <span className="flex items-center gap-1.5">
-                    {p.probeLatencyMs != null && <span className="num text-[10px] text-faint">{p.probeLatencyMs}ms</span>}
-                    <Pill tone={p.probeStatus === 'ok' ? 'good' : p.probeStatus === 'degraded' ? 'warn' : p.probeStatus === 'error' ? 'bad' : 'neutral'}>
-                      {p.probeStatus}
-                    </Pill>
-                  </span>
-                </div>
-              ))}
+              {(registry.data?.processes ?? []).map((p) => {
+                const label = p.name ?? p.label ?? p.id;
+                const status = p.status ?? p.probeStatus ?? 'unknown';
+                const detail = p.reason ?? p.probeDetail ?? '';
+                return (
+                  <div key={p.id} className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="truncate text-muted" title={detail}>{label}</span>
+                    <span className="flex items-center gap-1.5">
+                      {p.probeLatencyMs != null && <span className="num text-[10px] text-faint">{p.probeLatencyMs}ms</span>}
+                      <Pill tone={status === 'up' || status === 'ok' ? 'good' : status === 'degraded' ? 'warn' : status === 'down' || status === 'error' ? 'bad' : 'neutral'}>
+                        {status}
+                      </Pill>
+                    </span>
+                  </div>
+                );
+              })}
             </div>
             {distribution.data?.bridge && (
               <div className="rounded border border-white/[0.06] bg-white/[0.02] p-2 text-[10.5px]">
@@ -420,7 +507,7 @@ export default function AdminAiPage() {
         >
           <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
             <MetricCard label="Registered Agents" value={fmtNum(ecosystem.data.summary.totalRegisteredAgents)} accent="teal" />
-            <MetricCard label="Process & Init OK" value={fmtNum(ecosystem.data.summary.runningAgents)} sub={`${ecosystem.data.summary.stoppedAgents} stopped`} accent="green" />
+            <MetricCard label="Process & Init OK" value={fmtNum(ecosystem.data.summary.runningAgents)} sub={`${ecosystem.data.summary.stoppedAgents} stopped · ${ecosystem.data.summary.dormantAgents ?? 0} dormant`} accent="green" />
             <MetricCard label="Analysing Markets" value={fmtNum(ecosystem.data.summary.analysingMarkets)} accent="teal" />
             <MetricCard label="Waiting / Blocked" value={fmtNum(ecosystem.data.summary.waitingForOpportunities)} accent="amber" />
             <MetricCard label="Setups Detected" value={fmtNum(ecosystem.data.summary.processingSetups)} accent="violet" />
@@ -455,11 +542,11 @@ export default function AdminAiPage() {
                 head={
                   <>
                     <Th>Agent</Th>
-                    <Th>Phase</Th>
-                    <Th>Market / Instrument</Th>
+                    <Th>Phase / Session</Th>
+                    <Th>Exchange &amp; Instruments</Th>
                     <Th>10-Stage Proof (Proc → Fill)</Th>
-                    <Th>Last Analysis</Th>
-                    <Th>Blocker / Note</Th>
+                    <Th>Last Exec / Market Data</Th>
+                    <Th>Why Active / Dormant</Th>
                   </>
                 }
               >
@@ -475,10 +562,15 @@ export default function AdminAiPage() {
                         <div className="font-medium">{a.name}</div>
                         <div className="text-[10px] text-faint">{a.id} · {a.process}</div>
                       </Td>
-                      <Td><Pill tone={phaseTone(a.operationalPhase)}>{a.operationalPhase}</Pill></Td>
+                      <Td>
+                        <Pill tone={phaseTone(a.operationalPhase)}>
+                          {a.operationalPhase === 'DORMANT' ? 'DORMANT — CLOSED' : a.operationalPhase}
+                        </Pill>
+                        <div className="mt-0.5 text-[9.5px] text-faint">{a.currentSession ?? '—'}</div>
+                      </Td>
                       <Td className="text-[11px] text-muted">
-                        <div>{a.instrument ?? a.market ?? '—'}</div>
-                        <div className="text-[10px] text-faint">{[a.currentStrategy, a.timeframe].filter(Boolean).join(' · ') || '—'}</div>
+                        <div>{a.assignedExchange ?? a.market ?? '—'} · {a.instrument ?? (a.assignedInstruments?.length ? a.assignedInstruments.join(', ') : '—')}</div>
+                        <div className="text-[10px] text-faint">{a.latestEvaluation ?? ([a.currentStrategy, a.timeframe].filter(Boolean).join(' · ') || '—')}</div>
                       </Td>
                       <Td>
                         <div className="flex flex-wrap gap-1" title="Proc, Init, HB, MktData, Analysis, Strategy, Setup, Decision, ExecReq, Filled">
@@ -497,10 +589,13 @@ export default function AdminAiPage() {
                         </div>
                       </Td>
                       <Td className="num text-[10.5px] text-muted">
-                        {a.lastSuccessfulAnalysisAt ? fmtTime(a.lastSuccessfulAnalysisAt) : a.lastHeartbeatAt ? `HB ${fmtTime(a.lastHeartbeatAt)}` : 'never'}
+                        <div>{a.lastSuccessfulAnalysisAt ? fmtTime(a.lastSuccessfulAnalysisAt) : a.lastHeartbeatAt ? `HB ${fmtTime(a.lastHeartbeatAt)}` : 'never'}</div>
+                        <div className="text-[9.5px] text-faint">
+                          {a.dataFreshnessMs != null ? `Data ${Math.round(a.dataFreshnessMs / 1000)}s old` : 'No data age'}
+                        </div>
                       </Td>
-                      <Td className="max-w-[230px] truncate text-[10.5px] text-muted" title={a.blocker ?? a.currentOperation}>
-                        {a.blocker ?? a.currentOperation}
+                      <Td className="max-w-[240px] truncate text-[10.5px] text-muted" title={a.whyActiveOrDormant ?? a.blocker ?? a.currentOperation}>
+                        {a.whyActiveOrDormant ?? a.blocker ?? a.currentOperation}
                       </Td>
                     </tr>
                   ))}
@@ -726,8 +821,8 @@ export default function AdminAiPage() {
                       <Td className="text-muted">{c.trigger}</Td>
                       <Td className="num text-right text-muted">
                         {c.evidence.aiCalls24h.count > 0 ? `${c.evidence.aiCalls24h.count} AI` : ''}
-                        {c.evidence.runs ? `${c.evidence.runs.total24h} runs` : ''}
-                        {c.evidence.activity ? ` ${c.evidence.activity.transitions24h} ev` : ''}
+                        {c.evidence.runs ? `${c.evidence.runs.count24h ?? c.evidence.runs.total24h ?? 0} runs` : ''}
+                        {c.evidence.activity ? ` ${c.evidence.activity.count24h ?? c.evidence.activity.transitions24h ?? 0} ev` : ''}
                       </Td>
                       <Td className="max-w-[260px] truncate text-[10.5px] text-muted" title={c.reason}>{c.reason}</Td>
                     </tr>

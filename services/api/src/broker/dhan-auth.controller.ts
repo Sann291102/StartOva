@@ -149,6 +149,17 @@ export class DhanAuthController {
     return this.dhan.status(subject);
   }
 
+  /**
+   * Read-only authentication & Data API entitlement readiness check. Never
+   * returns tokens, API secrets, or client IDs.
+   */
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Get('readiness')
+  readiness() {
+    return this.dhan.verifyProfileAndEntitlements();
+  }
+
   /** Revoke the caller's own stored credential. Scoped to the token's subject —
    *  there is no route that deletes another user's credential. */
   @ApiBearerAuth(SECURITY.bearer)

@@ -68,6 +68,7 @@ export function OrchestratorNetwork({ system }: { system: string }) {
   const cycles = usePolling(() => admin.execution.learningCycles(30), [], 60_000);
   const registry = usePolling(() => admin.registry.snapshot(), [], 20_000);
   const conns = usePolling(() => admin.connections.list(), [], 20_000);
+  const session = usePolling(() => admin.session.status(), [], 20_000);
 
   const [live, setLive] = useState<Record<string, LiveState>>({});
   const [connected, setConnected] = useState(false);
@@ -179,10 +180,12 @@ export function OrchestratorNetwork({ system }: { system: string }) {
       transitions24h: a.transitions24h,
       cadenceMs: topology?.agents[a.name]?.cadenceMs ?? null,
       systemReporting,
+      sessionDormant: session.data?.indianSession?.isDormant ?? false,
+      sessionReason: session.data?.indianSession?.reason ?? null,
       now,
     });
     return { ...a, liveState, liveDetail: (fresh ? l.detail : a.detail) ?? null, status, runs: agentRuns };
-  }), [roster.data, live, now, runRows, topology, systemReporting]);
+  }), [roster.data, live, now, runRows, topology, systemReporting, session.data]);
 
   const endpointHealth = useCallback((ep: TopologyEndpoint): { status: AgentTone; text: string } | null => {
     return readEndpointHealth(ep, {

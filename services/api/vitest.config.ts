@@ -452,6 +452,8 @@ export default defineConfig({
       //  · deltas add up, the ingress confines edges to their caller, and
       //    only the lease holder records a transition (real Postgres)
       'src/connections/connections.db.spec.ts',
+      'src/session-orchestrator/session-lifecycle.spec.ts',
+      'src/telemetry/observability.service.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real

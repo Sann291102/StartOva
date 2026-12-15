@@ -108,4 +108,21 @@ describe('agent topology', () => {
       }
     }
   });
+
+  it('reports DORMANT instead of Overdue when Indian markets are closed', () => {
+    const res = deriveAgentStatus({
+      state: 'idle',
+      lastSeen: null,
+      lastRunAt: null,
+      transitions24h: 12,
+      cadenceMs: 60_000,
+      systemReporting: true,
+      sessionDormant: true,
+      sessionReason: 'DORMANT — INDIAN MARKETS CLOSED',
+      now: Date.now(),
+    });
+    expect(res.tone).toBe('dormant');
+    expect(res.label).toBe('DORMANT');
+    expect(res.reason).toBe('DORMANT — INDIAN MARKETS CLOSED');
+  });
 });

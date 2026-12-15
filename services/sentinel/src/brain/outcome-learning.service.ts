@@ -3,7 +3,7 @@ import { emitHeartbeat, MemoryStore } from '@tradew/ai-core';
 import { MarketDataProvider } from '@tradew/types';
 import { PrismaService } from '../prisma.service';
 import { MARKET_DATA } from '../intelligence/market-intelligence.service';
-import { isMarketOpen } from '../market-clock';
+import { indianMarketState, isMarketOpen } from '../market-clock';
 import { MEMORY_STORE } from './tokens';
 
 interface PatternMetadata {
@@ -105,7 +105,11 @@ export class OutcomeLearningService implements OnModuleInit, OnModuleDestroy {
   async tick(at: Date = new Date()): Promise<{ evaluated: number; skipped: 'in-progress' | 'market-closed' | null }> {
     if (this.ticking) return { evaluated: 0, skipped: 'in-progress' };
     if (!isMarketOpen(at)) {
-      emitHeartbeat('sentinel.outcome-learning', 'ok', { detail: 'skipped: market closed' });
+      const session = indianMarketState(at);
+      emitHeartbeat('sentinel.outcome-learning', 'dormant', {
+        detail: session.reason,
+        meta: { sessionState: session.state, nextTransitionIst: session.nextTransitionIst },
+      });
       return { evaluated: 0, skipped: 'market-closed' };
     }
 

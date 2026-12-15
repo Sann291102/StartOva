@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { indianMarketState } from '@tradew/market-data';
 import {
   emitHeartbeat,
   CognitiveNetwork,
@@ -151,8 +152,16 @@ export class CognitionService implements OnModuleInit, OnModuleDestroy {
 
   // ------------------------------------------------------------------ loop
 
-  private async tick(): Promise<void> {
+  private async tick(now: Date = new Date()): Promise<void> {
     if (!this.leader.isLeader(COGNITION_JOB)) return;
+    const session = indianMarketState(now);
+    if (session.isDormant && process.env.COGNITION_ALLOW_DORMANT !== 'true') {
+      emitHeartbeat('api.cognition-network', 'dormant', {
+        detail: session.reason,
+        meta: { sessionState: session.state, nextTransitionIst: session.nextTransitionIst },
+      });
+      return;
+    }
     if (this.passing) {
       // Two overlapping passes would sense the same window twice and record
       // both, which is indistinguishable in the data from the world actually

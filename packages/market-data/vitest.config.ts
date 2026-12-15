@@ -61,6 +61,9 @@ export default defineConfig({
       // assert both halves: that the retained chain IS served for a live
       // expiry, and the three conditions under which it must not be.
       'src/providers/dhan/degraded-chain.spec.ts',
+      // Session lifecycle clock + Indian scope + WS reconnect zero-duplicate verification
+      'src/calendar/indian-session.spec.ts',
+      'src/providers/dhan/dhan-feed-reconnect.spec.ts',
     ],
     environment: 'node',
     testTimeout: 5_000,

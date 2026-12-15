@@ -106,6 +106,14 @@ export interface ComponentSpec {
   };
   /** Parent component, for agents that only run inside another component's run. */
   parent?: string;
+  /** True when this component operates strictly around Indian exchange sessions and goes dormant outside hours/holidays. */
+  sessionBound?: boolean;
+  /** Assigned Indian exchanges when market-scoped (e.g. `['NSE', 'BSE']`). */
+  venues?: Array<'NSE' | 'BSE' | 'MCX'>;
+  /** Assigned primary Indian instruments. */
+  instruments?: string[];
+  /** Exchange lifecycle phases during which this component actively runs. */
+  activePhases?: string[];
 }
 
 export interface ProcessSpec {
@@ -216,7 +224,10 @@ function perceptor(perceptorId: string, name: string, watches: string): Componen
   };
 }
 
-export const COMPONENTS: ComponentSpec[] = [
+const INDIAN_INDEX_INSTRUMENTS = ['NIFTY', 'BANKNIFTY', 'SENSEX', 'FINNIFTY', 'MIDCPNIFTY'];
+const INDIAN_VENUES: Array<'NSE' | 'BSE'> = ['NSE', 'BSE'];
+
+const RAW_COMPONENTS: ComponentSpec[] = [
   // ───────────────────────── services/api — decision & execution ─────────────────────────
   {
     id: 'api.autonomous-observer',
@@ -1021,6 +1032,49 @@ export const COMPONENTS: ComponentSpec[] = [
     telemetry: { probed: true },
   },
 ];
+
+interface SessionProfileMeta {
+  sessionBound: boolean;
+  venues?: Array<'NSE' | 'BSE' | 'MCX'>;
+  instruments?: string[];
+  activePhases: string[];
+}
+
+const SESSION_META_BY_ID: Record<string, SessionProfileMeta> = {
+  'api.autonomous-observer': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET'] },
+  'api.autonomous-setup-scanner': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET'] },
+  'api.autonomous-brain': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET'] },
+  'api.trader-ceo': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['PRE_OPEN', 'OPENING', 'ACTIVE_MARKET', 'POST_MARKET'] },
+  'api.autonomous-position-manager': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET'] },
+  'api.autonomous-outcome-resolver': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET', 'POST_MARKET'] },
+  'api.paper-execution': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET'] },
+  'api.paper-position-manager': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET'] },
+  'api.paper-reconciler': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET', 'POST_MARKET'] },
+  'api.execution-learning': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['POST_MARKET'] },
+  'api.agent-lab': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET'] },
+  'api.cognition-network': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['PREPARING', 'PRE_OPEN', 'OPENING', 'ACTIVE_MARKET', 'POST_MARKET'] },
+  'api.session-orchestrator': { sessionBound: false, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['PREPARING', 'PRE_OPEN', 'OPENING', 'ACTIVE_MARKET', 'POST_MARKET', 'DORMANT_MARKET_CLOSED', 'MARKET_HOLIDAY'] },
+  'sentinel.orchestrator': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['PRE_OPEN', 'OPENING', 'ACTIVE_MARKET'] },
+  'sentinel.execution-evaluation': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET'] },
+  'sentinel.intelligence-desk': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['PRE_OPEN', 'OPENING', 'ACTIVE_MARKET'] },
+  'sentinel.market-watch': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['PRE_OPEN', 'OPENING', 'ACTIVE_MARKET'] },
+  'sentinel.outcome-learning': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET', 'POST_MARKET'] },
+  'sentinel.adaptive-calibration': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['POST_MARKET'] },
+  'sentinel.ingestion-queue': { sessionBound: true, venues: INDIAN_VENUES, activePhases: ['POST_MARKET'] },
+  'sentinel-py.watch-poller': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET'] },
+  'live-feed.bridge': { sessionBound: false, venues: ['NSE', 'BSE', 'MCX'], instruments: ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'BANKEX', 'INDIAVIX'], activePhases: ['PREPARING', 'PRE_OPEN', 'OPENING', 'ACTIVE_MARKET', 'POST_MARKET'] },
+};
+
+export const COMPONENTS: ComponentSpec[] = RAW_COMPONENTS.map((c) => {
+  const direct = SESSION_META_BY_ID[c.id];
+  const parentMeta = c.parent ? SESSION_META_BY_ID[c.parent] : undefined;
+  const meta =
+    direct ??
+    (c.telemetry.perceptorId
+      ? { sessionBound: true, venues: INDIAN_VENUES, activePhases: ['PREPARING', 'PRE_OPEN', 'OPENING', 'ACTIVE_MARKET', 'POST_MARKET'] }
+      : parentMeta);
+  return meta ? { ...c, ...meta } : c;
+});
 
 export function componentById(id: string): ComponentSpec | undefined {
   return COMPONENTS.find((c) => c.id === id);

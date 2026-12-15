@@ -27,10 +27,17 @@
  * `isMarketOpen` or `sessionPhaseAt`, both of which now honour the calendar.
  */
 
-import { isTradingDay as isNseTradingDay, nonTradingReason } from '@tradew/market-data';
+import {
+  indianMarketState,
+  istClockParts,
+  isTradingDay as isNseTradingDay,
+  nonTradingReason,
+  preOpenSubPhaseAt,
+  specialSessionFor,
+} from '@tradew/market-data';
 import { SessionPhase } from './domain';
 
-export { nonTradingReason };
+export { indianMarketState, istClockParts, nonTradingReason, preOpenSubPhaseAt, specialSessionFor };
 
 export const MARKET_OPEN_MIN = 9 * 60 + 15; // 09:15 IST
 export const MARKET_CLOSE_MIN = 15 * 60 + 30; // 15:30 IST
@@ -86,6 +93,11 @@ export function isTradingDay(at: Date = new Date()): boolean {
  * conclude the market is open on a day the exchange never opened.
  */
 export function isMarketOpen(at: Date = new Date()): boolean {
+  const special = specialSessionFor(at);
+  if (special) {
+    const mins = istMinutesOfDay(at);
+    return mins >= special.openMinute && mins <= special.closeMinute;
+  }
   if (!isNseTradingDay(at)) return false;
   const mins = istMinutesOfDay(at);
   return mins >= MARKET_OPEN_MIN && mins <= MARKET_CLOSE_MIN;
@@ -114,6 +126,13 @@ export function sessionProgress(at: Date = new Date()): number {
  * ring.
  */
 export function sessionPhaseAt(at: Date = new Date()): SessionPhase {
+  const special = specialSessionFor(at);
+  if (special) {
+    const mins = istMinutesOfDay(at);
+    if (mins < special.openMinute) return 'pre-market';
+    if (mins > special.closeMinute) return 'closed';
+    return mins >= special.closeMinute - 15 ? 'closing' : 'active';
+  }
   if (!isNseTradingDay(at)) return 'closed';
   const mins = istMinutesOfDay(at);
   if (mins < MARKET_OPEN_MIN) return 'pre-market';

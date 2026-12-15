@@ -93,8 +93,24 @@ import {
  */
 
 const DHAN_AUTH = process.env.DHAN_AUTH_URL || 'https://auth.dhan.co';
+const DHAN_API = process.env.DHAN_API_URL || 'https://api.dhan.co/v2';
 const PROVIDER = 'dhan';
 const TIMEOUT_MS = 15_000;
+
+export interface DhanEntitlementReadiness {
+  checkedAt: string;
+  authenticated: boolean;
+  dataEntitled: boolean;
+  dataPlan: string | null;
+  dataValidity: string | null;
+  activeSegments: string[];
+  tokenExpiresAtIso: string | null;
+  remainingMinutes: number | null;
+  renewed: boolean;
+  needsConsentLogin: boolean;
+  source: string | null;
+  reason: string;
+}
 
 /**
  * When true, a callback with no `state` parameter is refused outright.
@@ -555,6 +571,178 @@ export class DhanAuthService {
     return null;
   }
 
+  /**
+   * Non-destructive server-side validation of Dhan token validity and Data API
+   * subscription entitlement using `GET /v2/profile` (plus optional `RenewToken`
+   * when an active token is close to expiry). Never logs or returns raw secrets.
+   */
+  async verifyProfileAndEntitlements(
+    opts: { renewWithinMinutes?: number; fetcher?: typeof fetch } = {},
+  ): Promise<DhanEntitlementReadiness> {
+    const now = new Date();
+    const checkedAt = now.toISOString();
+    const fetchFn = opts.fetcher ?? fetch;
+    const clientId = (process.env.DHAN_CLIENT_ID ?? '').trim();
+    const cred = await this.currentAccessToken().catch(() => null);
+
+    if (!cred?.accessToken || !clientId) {
+      return {
+        checkedAt,
+        authenticated: false,
+        dataEntitled: false,
+        dataPlan: null,
+        dataValidity: null,
+        activeSegments: [],
+        tokenExpiresAtIso: null,
+        remainingMinutes: null,
+        renewed: false,
+        needsConsentLogin: true,
+        source: cred?.source ?? null,
+        reason: !clientId ? 'DHAN_CLIENT_ID missing' : 'No active Dhan access token configured',
+      };
+    }
+
+    try {
+      const res = await fetchFn(`${DHAN_API}/profile`, {
+        method: 'GET',
+        headers: {
+          'access-token': cred.accessToken,
+          'client-id': clientId,
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(8_000),
+      });
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({})) as Record<string, unknown>;
+        const msg = String(body.errorMessage ?? body.errorCode ?? `HTTP ${res.status}`);
+        return {
+          checkedAt,
+          authenticated: false,
+          dataEntitled: false,
+          dataPlan: null,
+          dataValidity: null,
+          activeSegments: [],
+          tokenExpiresAtIso: null,
+          remainingMinutes: 0,
+          renewed: false,
+          needsConsentLogin: res.status === 401 || res.status === 403,
+          source: cred.source,
+          reason: `Dhan authentication failed (${res.status}): ${msg}`,
+        };
+      }
+
+      const profile = (await res.json()) as {
+        tokenValidity?: string;
+        activeSegment?: string;
+        dataPlan?: string;
+        dataValidity?: string;
+      };
+
+      const tokenExpiresAt = parseDhanIstStamp(profile.tokenValidity);
+      const tokenExpiresAtIso = tokenExpiresAt ? tokenExpiresAt.toISOString() : null;
+      const remainingMinutes = tokenExpiresAt
+        ? Math.round((tokenExpiresAt.getTime() - now.getTime()) / 60_000)
+        : null;
+      const activeSegments = String(profile.activeSegment ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const dataPlan = profile.dataPlan ?? null;
+      const dataValidity = profile.dataValidity ?? null;
+      const dataExpiry = parseDhanIstStamp(dataValidity);
+      const dataEntitled =
+        dataPlan === 'Active' && (!dataExpiry || dataExpiry.getTime() > now.getTime());
+
+      let renewed = false;
+      const renewThreshold = opts.renewWithinMinutes ?? 0;
+      if (renewThreshold > 0 && remainingMinutes !== null && remainingMinutes > 0 && remainingMinutes <= renewThreshold) {
+        renewed = await this.tryRenewActiveToken(cred.accessToken, clientId, cred.source, fetchFn);
+      }
+
+      const reason = !dataEntitled
+        ? `Authenticated, but Dhan Data API plan is "${dataPlan ?? 'Inactive'}"`
+        : remainingMinutes !== null
+          ? `Authenticated (${cred.source}); token valid ~${remainingMinutes}m, Data API ${dataPlan}`
+          : `Authenticated (${cred.source}); Data API ${dataPlan}`;
+
+      return {
+        checkedAt,
+        authenticated: true,
+        dataEntitled,
+        dataPlan,
+        dataValidity,
+        activeSegments,
+        tokenExpiresAtIso,
+        remainingMinutes,
+        renewed,
+        needsConsentLogin: false,
+        source: cred.source,
+        reason,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        checkedAt,
+        authenticated: false,
+        dataEntitled: false,
+        dataPlan: null,
+        dataValidity: null,
+        activeSegments: [],
+        tokenExpiresAtIso: null,
+        remainingMinutes: null,
+        renewed: false,
+        needsConsentLogin: false,
+        source: cred.source,
+        reason: `Dhan profile check error: ${msg}`,
+      };
+    }
+  }
+
+  private async tryRenewActiveToken(
+    accessToken: string,
+    clientId: string,
+    source: string,
+    fetchFn: typeof fetch,
+  ): Promise<boolean> {
+    try {
+      const res = await fetchFn(`${DHAN_API}/RenewToken`, {
+        method: 'GET',
+        headers: {
+          'access-token': accessToken,
+          dhanClientId: clientId,
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!res.ok) return false;
+      const data = (await res.json().catch(() => ({}))) as { accessToken?: string; expiryTime?: string };
+      if (!data.accessToken) return false;
+
+      // Persist rotated token if encrypted DB storage powers the feed default.
+      if (source !== 'env' && isCredentialEncryptionConfigured()) {
+        const defaultRow = await this.prisma.brokerCredential.findFirst({
+          where: { provider: PROVIDER, isFeedDefault: true },
+        });
+        if (defaultRow) {
+          const sealed = this.seal(data.accessToken, defaultRow.userId, {});
+          const nextExp = parseDhanIstStamp(data.expiryTime) ?? new Date(Date.now() + 24 * 3_600_000);
+          await this.prisma.brokerCredential.update({
+            where: { id: defaultRow.id },
+            data: { accessToken: sealed.value, expiresAt: nextExp, source: 'renew-token' },
+          });
+        }
+      } else {
+        // Keep in-process fallback updated without mutating files on disk.
+        process.env.DHAN_ACCESS_TOKEN = data.accessToken;
+      }
+      this.logger.log('Dhan active access token extended via /v2/RenewToken');
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   // --------------------------------------------------------- crypto boundary
 
   /**
@@ -678,4 +866,22 @@ export function denyCrossUserAccess(actingUserId: string, targetUserId: string, 
     detail: { provider: PROVIDER, targetUserId },
   });
   throw new ForbiddenException('You may only manage your own broker connection.');
+}
+
+/** Parse Dhan's IST stamps (`"16/12/2026 01:53"` or `"2027-01-08 23:59:59.0"`). */
+export function parseDhanIstStamp(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const dmy = /^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+  if (dmy) {
+    const [, dd, mm, yyyy, hh, min, ss = '0'] = dmy;
+    return new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh) - 5, Number(min) - 30, Number(ss)));
+  }
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}))?/.exec(trimmed);
+  if (ymd) {
+    const [, yyyy, mm, dd, hh = '23', min = '59', ss = '59'] = ymd;
+    return new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh) - 5, Number(min) - 30, Number(ss)));
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? new Date(parsed) : null;
 }

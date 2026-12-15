@@ -176,8 +176,9 @@ export interface ComponentHeartbeatEvent {
   componentId: string;
   /** `ok` — the unit of work completed; `degraded` — completed on a fallback or
    *  partial input; `error` — it failed; `disabled` — the component checked
-   *  its gate and is switched off (a fact worth reporting, not an absence). */
-  status: 'ok' | 'degraded' | 'error' | 'disabled';
+   *  its gate and is switched off; `dormant` — the component checked the Indian
+   *  exchange clock and is sleeping because Indian markets are closed. */
+  status: 'ok' | 'degraded' | 'error' | 'disabled' | 'dormant';
   /** What was measured: one completed `cycle`, process `boot`, or an external `probe`. */
   kind?: 'cycle' | 'boot' | 'probe';
   /** One short, browser-safe line: "4/5 symbols scanned, 2 candidates". */

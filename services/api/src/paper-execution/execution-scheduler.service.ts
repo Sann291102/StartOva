@@ -1,4 +1,5 @@
 import { emitHeartbeat } from '@tradew/ai-core';
+import { indianMarketState } from '@tradew/market-data';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
 import { isTradingDay } from '../discipline/market-calendar';
@@ -264,8 +265,16 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
     }
   }
 
-  private async evaluateTick(): Promise<void> {
+  private async evaluateTick(now: Date = new Date()): Promise<void> {
     if (!this.leader.isLeader(EVALUATE_JOB)) return;
+    const session = indianMarketState(now);
+    if (!session.isContinuousScanAllowed) {
+      emitHeartbeat('api.paper-execution', 'dormant', {
+        detail: session.reason,
+        meta: { sessionState: session.state, nextTransitionIst: session.nextTransitionIst },
+      });
+      return;
+    }
     // A Sentinel evaluation can outlast the tick interval. Without this guard
     // the passes would overlap and the second would duplicate the first's work
     // — the idempotency key would collapse the result, but only after both had
@@ -274,7 +283,7 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
     this.evaluating = true;
     // Stamped before the work, not after: the console's question is "is this
     // loop alive", and a tick that started and then threw is still a live loop.
-    this.lastEvaluateAt = new Date();
+    this.lastEvaluateAt = now;
     try {
       const results = await this.execution.runAllEnabled();
       const acted = results.filter((r) => r.outcome === 'executed' || r.outcome === 'rejected' || r.outcome === 'failed');
@@ -293,11 +302,16 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
     }
   }
 
-  private async reconcileTick(): Promise<void> {
+  private async reconcileTick(now: Date = new Date()): Promise<void> {
     if (!this.leader.isLeader(RECONCILE_JOB)) return;
+    const session = indianMarketState(now);
+    if (session.isDormant) {
+      emitHeartbeat('api.paper-reconciler', 'dormant', { detail: session.reason });
+      return;
+    }
     if (this.reconciling) return;
     this.reconciling = true;
-    this.lastReconcileAt = new Date();
+    this.lastReconcileAt = now;
     try {
       // Square-off runs FIRST. Both passes read the same positions, and running
       // reconcile first would see a position still open, skip it, and leave the
@@ -324,8 +338,13 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
    * DISARMED profile's open position keeps its stop, its target and its trail.
    * Disarming stops entries; it has never meant abandoning a live position.
    */
-  private async manageTick(): Promise<void> {
+  private async manageTick(now: Date = new Date()): Promise<void> {
     if (!this.leader.isLeader(MANAGE_JOB)) return;
+    const session = indianMarketState(now);
+    if (session.isDormant) {
+      emitHeartbeat('api.paper-position-manager', 'dormant', { detail: session.reason });
+      return;
+    }
     // At a 2-second cadence an overlapping pass is a real possibility whenever
     // the bridge is slow, and two passes over the same position would each
     // read it as OPEN. The atomic claim in `exit()` would still stop the

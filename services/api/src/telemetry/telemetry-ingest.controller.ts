@@ -98,7 +98,7 @@ export function sanitizeBatch(source: string, batch: Partial<TelemetryBatch>): {
         (e.id === undefined || isStr(e.id, 80)) && isStr(e.runId, 80) && systems.has(e.system) && isStr(e.agent, 80) && isStr(e.state, 20) && isNum(e.at)),
       aiCalls: keep(batch.aiCalls, (e: TelemetryBatch['aiCalls'][number]) => systems.has(e.system) && isStr(e.agent, 80) && isStr(e.provider, 60) && isStr(e.model, 120) && isNum(e.latencyMs)),
       heartbeats: keep(batch.heartbeats, (e: TelemetryBatch['heartbeats'][number]) =>
-        components.has(e.componentId) && ['ok', 'degraded', 'error', 'disabled'].includes(e.status) && isNum(e.at)),
+        components.has(e.componentId) && ['ok', 'degraded', 'error', 'disabled', 'dormant'].includes(e.status) && isNum(e.at)),
       edges: keep(batch.edges, (e: TelemetryBatch['edges'][number]) =>
         isStr(e.edgeId, 160) &&
         edgeBelongsTo(e.edgeId, source) &&
