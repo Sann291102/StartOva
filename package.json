@@ -39,6 +39,12 @@
     "ontology:validate": "npm run ontology:validate -w @tradew/sentinel",
     "ontology:seed": "npm run ontology:seed -w @tradew/sentinel",
     "start:all": "node scripts/start-all-with-tunnels.mjs",
+    "prod:build": "node scripts/runtime/build.mjs",
+    "prod:start": "node scripts/runtime/supervisor.mjs",
+    "prod:status": "node scripts/runtime/ctl.mjs status",
+    "prod:stop": "node scripts/runtime/ctl.mjs stop",
+    "prod:restart": "node scripts/runtime/ctl.mjs restart",
+    "test:runtime": "node --test scripts/runtime/policy.test.mjs",
     "dhan:login": "npm run dhan:login -w @tradew/market-data-service",
     "dhan:status": "npm run dhan:status -w @tradew/market-data-service",
     "dhan:verify": "npm run dhan:verify -w @tradew/market-data-service"

@@ -46,6 +46,12 @@ describe('assessCredential', () => {
     expect(a.detail).toContain('401 invalid token');
   });
 
+  it('says plainly when no token is installed at all', () => {
+    const a = assessCredential(read({ healthy: false, source: 'none', fingerprint: null, tokenExpiresAt: null }), NOW);
+    expect(a.level).toBe('missing');
+    expect(a.detail).toContain('No Dhan access token is installed');
+  });
+
   it('says it cannot tell when the bridge is down, rather than guessing', () => {
     const a = assessCredential(read({ reachable: false }), NOW);
     expect(a.level).toBe('unknown');

@@ -106,3 +106,5 @@ tradew-azure-*.zip
 /api-call-inventory.json
 /scripts/cutting-room/
 /scripts/explainer/
+# TradeW production runtime state (supervisor lock, status, build stamp)
+.runtime/

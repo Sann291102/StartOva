@@ -19,7 +19,7 @@ export interface BridgeCredentialRead {
   fingerprint: string | null;
 }
 
-export type CredentialLevel = 'ok' | 'warn-180' | 'warn-60' | 'expired' | 'rejected' | 'unknown';
+export type CredentialLevel = 'ok' | 'warn-180' | 'warn-60' | 'expired' | 'rejected' | 'missing' | 'unknown';
 
 export interface CredentialAssessment {
   level: CredentialLevel;
@@ -46,6 +46,9 @@ export function assessCredential(read: BridgeCredentialRead, now: number = Date.
   const minutesLeft = Number.isFinite(exp) ? Math.floor((exp - now) / 60_000) : null;
   if (minutesLeft !== null && minutesLeft <= 0) {
     return { level: 'expired', status: 'error', minutesLeft, detail: `The Dhan access token expired at ${ist(read.tokenExpiresAt as string)}. Market data has stopped. ${RENEW_HINT}` };
+  }
+  if (read.healthy === false && (read.source === 'none' || !read.fingerprint)) {
+    return { level: 'missing', status: 'error', minutesLeft, detail: `No Dhan access token is installed, so there is no market data. ${RENEW_HINT}` };
   }
   if (read.healthy === false) {
     return {
@@ -124,7 +127,9 @@ export class DhanCredentialMonitorService implements OnModuleInit, OnModuleDestr
     // alert again; the same token at the same level never does.
     const dedupeKey = `dhan-token:${read.fingerprint ?? 'none'}:${a.level}`;
     const title =
-      a.level === 'expired' || a.level === 'rejected' ? 'Dhan token has stopped working — market data is down' : 'Dhan token expires soon';
+      a.level === 'expired' || a.level === 'rejected' || a.level === 'missing'
+        ? 'Dhan token has stopped working — market data is down'
+        : 'Dhan token expires soon';
     try {
       const admins = await this.prisma.user.findMany({ where: { isAdmin: true }, select: { id: true } });
       for (const admin of admins) {
