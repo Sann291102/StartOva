@@ -9,6 +9,7 @@ import { ConnectionsModule } from '../connections/connections.module';
 import { MarketDataModule } from '../market-data/market-data.module';
 import { RegistryModule } from '../registry/registry.module';
 import { MarketSessionOrchestratorService } from './market-session-orchestrator.service';
+import { DhanCredentialMonitorService } from './dhan-credential-monitor.service';
 
 @Module({
   imports: [
@@ -22,7 +23,7 @@ import { MarketSessionOrchestratorService } from './market-session-orchestrator.
     MarketDataModule,
     RegistryModule,
   ],
-  providers: [MarketSessionOrchestratorService],
-  exports: [MarketSessionOrchestratorService],
+  providers: [MarketSessionOrchestratorService, DhanCredentialMonitorService],
+  exports: [MarketSessionOrchestratorService, DhanCredentialMonitorService],
 })
 export class SessionOrchestratorModule {}

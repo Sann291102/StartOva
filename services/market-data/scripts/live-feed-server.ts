@@ -5,6 +5,7 @@ import * as http from 'node:http';
 import * as WS from 'ws';
 const WebSocket = (WS as any).default || (WS as any).WebSocket || WS;
 import { readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import {
   DhanCredential,
@@ -25,6 +26,8 @@ import {
   isVenueOpen,
   parseScripMaster,
   readEnvFile,
+  decodeDhanTokenExpiry,
+  minutesUntil,
   toQuoteView,
   venueForExchangeSegment,
   type PriceSource,
@@ -130,10 +133,36 @@ function isAllowedFeedOrigin(origin: string): boolean {
  */
 const ENV_PATH = resolve(__dirname, '../../../.env');
 
+/**
+ * Short, non-reversible id of a token: lets `/health` and `npm run dhan:login`
+ * confirm WHICH token the bridge holds without the token ever being printed.
+ */
+function tokenFingerprint(token: string): string {
+  return createHash('sha256').update(token).digest('hex').slice(0, 12);
+}
+
 const dhanCredential = new DhanCredential({
   resolve: resolveDhanCredential,
   log: (message) => console.log(message),
+  fingerprint: tokenFingerprint,
 });
+
+/** The operator command printed wherever a renewal is the fix. */
+const RENEW_HINT = 'run `npm run dhan:login` to renew it';
+
+/**
+ * Non-null when the held token's own expiry (JWT `exp`) has passed.
+ *
+ * Dhan would refuse it anyway, but only after we spend a request and a
+ * rate-limit slot learning that - and until something asks, every status
+ * surface would keep calling a dead token "healthy". Failing fast here is what
+ * "never silently continue with an expired credential" means in this process.
+ */
+function lapsedCredentialFault(): string | null {
+  if (!dhanCredential.lapsed) return null;
+  const at = dhanCredential.state().tokenExpiresAt;
+  return `Dhan access token expired at ${at ?? 'an unknown time'} - ${RENEW_HINT}`;
+}
 
 /**
  * Read the current best credential: the operator-designated DB row if there is
@@ -194,6 +223,7 @@ async function resolveDhanCredential(): Promise<ResolvedCredential | null> {
             accessToken: opened.accessToken,
             source: 'db',
             expiresAt: row.expiresAt,
+            tokenExpiresAt: decodeDhanTokenExpiry(opened.accessToken) ?? row.expiresAt,
             detail: `db:${row.source ?? 'unknown'}`,
           };
         }
@@ -211,6 +241,7 @@ async function resolveDhanCredential(): Promise<ResolvedCredential | null> {
             accessToken: opened.accessToken,
             source: 'db',
             expiresAt: row.expiresAt,
+            tokenExpiresAt: decodeDhanTokenExpiry(opened.accessToken) ?? row.expiresAt,
             detail: `db:${row.source ?? 'unknown'}:plaintext`,
           };
         }
@@ -243,6 +274,10 @@ async function resolveDhanCredential(): Promise<ResolvedCredential | null> {
     // working credential look dead. The 24h cap is enforced by Dhan refusing
     // it, which `invalidate()` now handles.
     expiresAt: null,
+    // ...but the token states its own expiry in its JWT `exp`. Recorded as
+    // ADVISORY (alerts, fail-fast once lapsed), never as `expiresAt`, which
+    // would make every read past that moment re-resolve from disk.
+    tokenExpiresAt: decodeDhanTokenExpiry(accessToken),
     detail: fromFile ? `env:${ENV_PATH}` : 'env:process',
   };
 }
@@ -767,97 +802,154 @@ let feedReason: string | undefined;
  *  interpretation is in force is operational information, not trivia. */
 let lttEncoding: string | null = null;
 
+/**
+ * The running WebSocket feed, or the promise of one.
+ *
+ * Two things this wrapper exists for:
+ *
+ *  - NO TOKEN IS NOT A CRASH. `startFeed` used to `process.exit(1)` when no
+ *    token was available. Under a supervisor that restarts crashed processes
+ *    that is a restart loop, every iteration re-downloading the scrip master
+ *    and dialling Dhan for nothing. Now the HTTP server comes up, reports
+ *    `feedStatus: auth-required`, and the feed starts on its own once a token
+ *    appears.
+ *
+ *  - A RENEWED TOKEN REACHES THE SOCKET. `ensureToken` swaps a new token into
+ *    the live connection (see `DhanMarketFeed.updateAccessToken`), so the daily
+ *    renewal no longer needs a bridge restart.
+ */
+interface FeedHandle {
+  subscribe(refs: unknown[], mode: 'quote'): Promise<void>;
+  ensureToken(token: string): boolean;
+  stop(): Promise<void>;
+}
+
+/** Option legs asked for before the socket exists; replayed when it starts. */
+const pendingSubscriptions: unknown[] = [];
+
 async function startFeed(
   allInstruments: InstrumentMeta[],
   kindOf: (meta: InstrumentMeta) => 'index' | 'stock' | 'etf' | 'commodity',
-) {
-  const accessToken = await dhanCredential.get();
+): Promise<FeedHandle> {
   const clientId = process.env.DHAN_CLIENT_ID;
-  if (!accessToken || !clientId) {
-    console.error(
-      'No Dhan access token — connect the broker in Settings (app-key consent flow), or set DHAN_ACCESS_TOKEN / DHAN_CLIENT_ID in services/market-data/.env',
-    );
+  if (!clientId) {
+    // Configuration, not a credential: no amount of waiting fixes it.
+    console.error('DHAN_CLIENT_ID is not set - the feed cannot start. Set it in the root .env.');
     process.exit(1);
   }
-  console.log(`[dhan] starting feed with token source: ${dhanCredential.state().source}`);
 
-  const feed = new DhanMarketFeed({
-    accessToken,
-    clientId,
-    url: process.env.DHAN_FEED_URL,
-    webSocketFactory: (url: string): WebSocketLike => new (WebSocket as any)(url) as unknown as WebSocketLike,
-  });
+  let current: DhanMarketFeed | null = null;
 
-  // Once per connection, not per tick. A vendor change to the last-trade-time
-  // encoding was invisible for months precisely because nothing said which
-  // interpretation was in force; this line is what makes the next one obvious.
-  feed.onLttSettled((encoding) => {
-    lttEncoding = encoding;
-    console.log(`[${new Date().toISOString()}] [dhan] last-trade-time decoded as ${encoding}`);
-  });
+  const begin = (accessToken: string): DhanMarketFeed => {
+    console.log(`[dhan] starting feed with token source: ${dhanCredential.state().source}`);
 
-  feed.onStatus((event) => {
-    feedStatus = event.status;
-    feedReason = event.reason;
-    // Timestamp, close code and attempt number are all printed.
-    //
-    // Their absence is why a reconnect storm went undiagnosed across sessions:
-    // the line used to read a bare "[dhan] reconnecting" with no clock, no
-    // code and no attempt count, so a flap every second and a healthy retry
-    // every thirty looked identical in the log, and a close that carried a
-    // code (which is most of them — `reason` is usually empty) printed
-    // nothing at all about why. A feed that cannot say why it dropped is a
-    // feed nobody can fix.
-    const parts = [`[${new Date().toISOString()}] [dhan] ${event.status}`];
-    if (event.code !== undefined) parts.push(`code=${event.code}`);
-    if (event.attempt) parts.push(`attempt=${event.attempt}`);
-    if (event.reason) parts.push(`— ${event.reason}`);
-    console.log(parts.join(' '));
-  });
+    const feed = new DhanMarketFeed({
+      accessToken,
+      clientId,
+      url: process.env.DHAN_FEED_URL,
+      webSocketFactory: (url: string): WebSocketLike => new (WebSocket as any)(url) as unknown as WebSocketLike,
+    });
 
-  // Keyed lookup instead of a linear scan. This runs on EVERY tick across the
-  // whole subscribed universe (553 instruments at boot, plus option contracts
-  // subscribed on demand), so an O(n) find here burned real CPU per tick.
-  const metaByRef = new Map(allInstruments.map((m) => [`${m.exchangeSegment}:${m.securityId}`, m]));
+    // Once per connection, not per tick. A vendor change to the last-trade-time
+    // encoding was invisible for months precisely because nothing said which
+    // interpretation was in force; this line is what makes the next one obvious.
+    feed.onLttSettled((encoding) => {
+      lttEncoding = encoding;
+      console.log(`[${new Date().toISOString()}] [dhan] last-trade-time decoded as ${encoding}`);
+    });
 
-  feed.onTick((tick) => {
-    // Any tick at all, before the filters below: this is the "is Dhan still
-    // delivering?" clock, not the per-instrument price store.
-    tickClock.tick();
-    // Option contracts are subscribed on demand and are deliberately not part
-    // of `allInstruments` — their price is overlaid onto the option-chain
-    // response (see optionLtpBySecurityId) rather than broadcast as a quote.
-    // Any derivatives segment — NSE_FNO (NIFTY/BANKNIFTY/stocks) and BSE_FNO
-    // (SENSEX/BANKEX) alike. Matching only NSE_FNO silently dropped every
-    // SENSEX option tick.
-    // `InstrumentRef` declares securityId/exchangeSegment optional (a
-    // symbol-only ref is legal — see contracts/instrument-ref.ts), so both must
-    // be narrowed before use. `isBrokerAddressable` is the contract's own type
-    // guard for exactly this; without it this file does not compile, which is
-    // why the bridge could not start.
-    if (!isBrokerAddressable(tick.ref)) return;
+    feed.onStatus((event) => {
+      feedStatus = event.status;
+      feedReason = event.reason;
+      // Timestamp, close code and attempt number are all printed.
+      //
+      // Their absence is why a reconnect storm went undiagnosed across sessions:
+      // the line used to read a bare "[dhan] reconnecting" with no clock, no
+      // code and no attempt count, so a flap every second and a healthy retry
+      // every thirty looked identical in the log, and a close that carried a
+      // code (which is most of them — `reason` is usually empty) printed
+      // nothing at all about why. A feed that cannot say why it dropped is a
+      // feed nobody can fix.
+      const parts = [`[${new Date().toISOString()}] [dhan] ${event.status}`];
+      if (event.code !== undefined) parts.push(`code=${event.code}`);
+      if (event.attempt) parts.push(`attempt=${event.attempt}`);
+      if (event.reason) parts.push(`— ${event.reason}`);
+      console.log(parts.join(' '));
+    });
 
-    if (tick.ref.exchangeSegment.endsWith('_FNO')) {
-      if (tick.ltp != null) optionLtpBySecurityId.set(tick.ref.securityId, tick.ltp);
-      return;
-    }
-    const meta = metaByRef.get(`${tick.ref.exchangeSegment}:${tick.ref.securityId}`);
-    if (!meta) return;
-    // MERGE, never replace. The subscribe-time PREV_CLOSE packet carries only a
-    // previous close, a Ticker packet only an LTP, and an out-of-session Quote
-    // packet carries nothing at all — so each one has to add to what is known
-    // rather than define it. Replacing here is what let a single empty packet
-    // wipe a good price.
-    observeTick(`${kindOf(meta)}:${meta.symbol}`, tick);
-    scheduleBroadcast();
-  });
+    // Keyed lookup instead of a linear scan. This runs on EVERY tick across the
+    // whole subscribed universe (553 instruments at boot, plus option contracts
+    // subscribed on demand), so an O(n) find here burned real CPU per tick.
+    const metaByRef = new Map(allInstruments.map((m) => [`${m.exchangeSegment}:${m.securityId}`, m]));
 
-  feed
-    .start()
-    .then(() => feed.subscribe(allInstruments, 'quote'))
-    .catch((err) => console.error('feed failed to start:', err));
+    feed.onTick((tick) => {
+      // Any tick at all, before the filters below: this is the "is Dhan still
+      // delivering?" clock, not the per-instrument price store.
+      tickClock.tick();
+      // Option contracts are subscribed on demand and are deliberately not part
+      // of `allInstruments` — their price is overlaid onto the option-chain
+      // response (see optionLtpBySecurityId) rather than broadcast as a quote.
+      // Any derivatives segment — NSE_FNO (NIFTY/BANKNIFTY/stocks) and BSE_FNO
+      // (SENSEX/BANKEX) alike. Matching only NSE_FNO silently dropped every
+      // SENSEX option tick.
+      // `InstrumentRef` declares securityId/exchangeSegment optional (a
+      // symbol-only ref is legal — see contracts/instrument-ref.ts), so both must
+      // be narrowed before use. `isBrokerAddressable` is the contract's own type
+      // guard for exactly this; without it this file does not compile, which is
+      // why the bridge could not start.
+      if (!isBrokerAddressable(tick.ref)) return;
 
-  return feed;
+      if (tick.ref.exchangeSegment.endsWith('_FNO')) {
+        if (tick.ltp != null) optionLtpBySecurityId.set(tick.ref.securityId, tick.ltp);
+        return;
+      }
+      const meta = metaByRef.get(`${tick.ref.exchangeSegment}:${tick.ref.securityId}`);
+      if (!meta) return;
+      // MERGE, never replace. The subscribe-time PREV_CLOSE packet carries only a
+      // previous close, a Ticker packet only an LTP, and an out-of-session Quote
+      // packet carries nothing at all — so each one has to add to what is known
+      // rather than define it. Replacing here is what let a single empty packet
+      // wipe a good price.
+      observeTick(`${kindOf(meta)}:${meta.symbol}`, tick);
+      scheduleBroadcast();
+    });
+
+    feed
+      .start()
+      .then(() => feed.subscribe([...allInstruments, ...(pendingSubscriptions.splice(0) as never[])], 'quote'))
+      .catch((err) => console.error('feed failed to start:', err));
+
+    return feed;
+  };
+
+  const handle: FeedHandle = {
+    async subscribe(refs, mode) {
+      if (current) return current.subscribe(refs as never, mode);
+      pendingSubscriptions.push(...refs);
+    },
+    ensureToken(token) {
+      if (!current) {
+        current = begin(token);
+        return true;
+      }
+      const swapped = current.updateAccessToken(token);
+      if (swapped) console.log(`[${new Date().toISOString()}] [dhan] renewed token swapped into the live feed - reconnecting`);
+      return swapped;
+    },
+    async stop() {
+      if (current) await current.stop();
+    },
+  };
+
+  const accessToken = await dhanCredential.get();
+  if (accessToken && !dhanCredential.lapsed) {
+    handle.ensureToken(accessToken);
+  } else {
+    feedStatus = 'auth-required';
+    feedReason = lapsedCredentialFault() ?? `no usable Dhan access token - ${RENEW_HINT}`;
+    console.error(`[dhan] feed not started: ${feedReason}. Waiting for a renewed token.`);
+  }
+  return handle;
 }
 
 // ---------------------------------------------------------------------------
@@ -1065,6 +1157,8 @@ async function dhanPost(endpoint: string, body: unknown, options: DhanPostOption
   if (!accessToken) {
     throw new DhanUpstreamError('auth', 0, dhanCredential.state().lastFault ?? 'no Dhan credential available', endpoint);
   }
+  const lapsed = lapsedCredentialFault();
+  if (lapsed) throw new DhanUpstreamError('auth', 0, lapsed, endpoint);
 
   let resp: Response;
   try {
@@ -1132,6 +1226,8 @@ function upstreamBreaker(family: DhanEndpointFamily = 'other', consumer?: string
  * Damping it per-key would still admit one call per symbol per window.
  */
 function credentialBreaker(): DhanUpstreamError | null {
+  const lapsed = lapsedCredentialFault();
+  if (lapsed) return new DhanUpstreamError('auth', 0, lapsed, 'credential');
   if (dhanCredential.healthy) return null;
   const state = dhanCredential.state();
   // Only hold the breaker open while a re-resolution is deliberately being
@@ -1840,6 +1936,40 @@ async function main(): Promise<void> {
 
   const feed = await startFeed(ALL_INSTRUMENTS, kindOf);
 
+  // -- Credential watch ------------------------------------------------------
+  // Every 30 s: if the token in .env is not the one we hold, re-read the
+  // credential now (not at the next 5-minute proactive refresh), and make sure
+  // the WebSocket is using whatever the credential now holds. This is what
+  // turns "operator installed a new token" into "feed reconnected" with no
+  // restart. Cheap: one small file read and a hash; Dhan is not called.
+  const CREDENTIAL_WATCH_MS = Number(process.env.DHAN_CREDENTIAL_WATCH_MS ?? 30_000);
+  let lastLapseLogged: string | null = null;
+  setInterval(() => {
+    void (async () => {
+      try {
+        const onDisk = readEnvFile(ENV_PATH, readFileSync)['DHAN_ACCESS_TOKEN'] ?? '';
+        const held = dhanCredential.state().fingerprint;
+        if (onDisk && tokenFingerprint(onDisk) !== held) await dhanCredential.refresh();
+        const token = await dhanCredential.get();
+        const lapsed = lapsedCredentialFault();
+        if (token && !lapsed) {
+          const wasWaiting = feedStatus === 'auth-required';
+          if (feed.ensureToken(token) || wasWaiting) {
+            if (wasWaiting) feedStatus = 'connecting';
+            feedReason = undefined;
+          }
+          lastLapseLogged = null;
+        } else if (lapsed && lastLapseLogged !== lapsed) {
+          lastLapseLogged = lapsed;
+          feedReason = lapsed;
+          console.error(`[${new Date().toISOString()}] [dhan] ${lapsed}`);
+        }
+      } catch (err) {
+        console.warn(`[dhan] credential watch failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    })();
+  }, CREDENTIAL_WATCH_MS).unref();
+
   // Market can flip open/closed with no tick in between (e.g. right at 15:30);
   // re-broadcast on a timer too so the badge in the browser stays honest.
   setInterval(broadcast, 30_000);
@@ -1920,8 +2050,8 @@ async function main(): Promise<void> {
         feedStatus,
         feedReason,
         lastTickAgeMs,
-        credentialHealthy: credential.healthy,
-        credentialFault: credential.lastFault,
+        credentialHealthy: credential.healthy && !dhanCredential.lapsed,
+        credentialFault: lapsedCredentialFault() ?? credential.lastFault,
       });
       res.setHeader('Content-Type', 'application/json');
       res.end(
@@ -1934,7 +2064,16 @@ async function main(): Promise<void> {
           lastTickAt: lastTickAt === null ? null : new Date(lastTickAt).toISOString(),
           lastTickAgeMs,
           ticksLastMinute: tickClock.perMinute(),
-          credential: { healthy: credential.healthy, source: credential.source, lastFault: credential.lastFault },
+          credential: {
+            healthy: credential.healthy && !dhanCredential.lapsed,
+            source: credential.source,
+            lastFault: lapsedCredentialFault() ?? credential.lastFault,
+            // Advisory, from the token's own `exp`: what the API's expiry
+            // alerts read. /health is not on the public /feed allowlist.
+            tokenExpiresAt: credential.tokenExpiresAt,
+            minutesLeft: minutesUntil(credential.tokenExpiresAt),
+            fingerprint: credential.fingerprint,
+          },
           distribution: { since: new Date(distribution.since).toISOString(), consumers: distribution.snapshot() },
           coordinator: dhanCoordinator.stats(),
         }),
@@ -1959,7 +2098,8 @@ async function main(): Promise<void> {
           // There was nothing to look at that said so, so the fault presented as
           // "Sentinel has no market data" and the investigation started in the
           // wrong service.
-          credential: dhanCredential.state(),
+          // /status IS public (web /feed allowlist): no fingerprint here.
+          credential: { ...dhanCredential.state(), fingerprint: undefined },
           // Price coverage, so "the dashboard shows no price" is answerable
           // without guessing. `known` counts instruments the bridge can quote
           // from a last valid price; `unpriced` are the ones it would render as

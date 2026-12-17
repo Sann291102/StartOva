@@ -65,6 +65,9 @@ export default defineConfig({
       // Session lifecycle clock + Indian scope + WS reconnect zero-duplicate verification
       'src/calendar/indian-session.spec.ts',
       'src/providers/dhan/dhan-feed-reconnect.spec.ts',
+      // Token lifecycle: advisory expiry, forced refresh, and swapping a renewed
+      // token into the running WebSocket without a process restart.
+      'src/providers/dhan/dhan-token-lifecycle.spec.ts',
     ],
     environment: 'node',
     testTimeout: 5_000,

@@ -125,11 +125,60 @@ export class DhanMarketFeed implements MarketFeed {
   private readonly lttSettled = new TypedEmitter<LttEncoding>();
   private readonly now: () => Date;
 
+  /**
+   * The token presented on the NEXT handshake. Not read from `options`: a
+   * WebSocket connection authenticates once, at the handshake, so a token
+   * renewed while the feed runs only takes effect if something swaps it in and
+   * reconnects. See `updateAccessToken`.
+   */
+  private accessToken: string;
+
   constructor(private readonly options: DhanFeedOptions) {
     this.now = options.now ?? (() => new Date());
     if (!options.accessToken || !options.clientId) {
       throw new Error('DhanMarketFeed requires accessToken and clientId — refusing to start unauthenticated.');
     }
+    this.accessToken = options.accessToken;
+  }
+
+  /**
+   * Swap in a renewed access token and reconnect with it.
+   *
+   * Dhan caps every token at one trading day, and the old feed reused the token
+   * it was constructed with on every reconnect — so after a renewal the REST
+   * side recovered (it re-reads the credential) while the socket kept dialling
+   * with the dead token until the process was restarted.
+   *
+   * Returns false, and does nothing, when the token is unchanged — callers can
+   * invoke this on every credential check without causing reconnects.
+   * Subscriptions are kept and replayed on the new connection by `onopen`.
+   */
+  updateAccessToken(token: string): boolean {
+    if (!token || token === this.accessToken) return false;
+    this.accessToken = token;
+    // A fresh credential is a fresh start: the backoff earned by the dead token
+    // must not delay the first attempt with the good one. A rate-limit cooldown
+    // is kept, though — that is about how often we dial, not about the token.
+    this.reconnectAttempt = 0;
+    if (this.stopping) return true;
+    if (this.reconnectTimer) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    if (this.socket) {
+      // Closing triggers `onclose`, which schedules the reconnect (now with the
+      // new token) through the normal backoff path — attempt 1, about a second.
+      const socket = this.socket;
+      try {
+        socket.send(JSON.stringify({ RequestCode: REQUEST_CODE_DISCONNECT }));
+      } catch {
+        // Already closing; the close below is what matters.
+      }
+      socket.close();
+    } else {
+      void this.connect();
+    }
+    return true;
   }
 
   get status(): FeedStatus {
@@ -217,7 +266,7 @@ export class DhanMarketFeed implements MarketFeed {
 
     const url =
       `${this.options.url ?? DHAN_FEED_URL}?version=2` +
-      `&token=${encodeURIComponent(this.options.accessToken)}` +
+      `&token=${encodeURIComponent(this.accessToken)}` +
       `&clientId=${encodeURIComponent(this.options.clientId)}&authType=2`;
 
     try {

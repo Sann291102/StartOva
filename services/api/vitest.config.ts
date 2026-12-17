@@ -35,6 +35,8 @@ export default defineConfig({
       // structurally that nothing in the module imports Sentinel.
       'src/autonomous/setup-scanner.spec.ts',
       'src/market-data/candle-ingestion.spec.ts',
+      // Dhan token expiry: thresholds, admin-only deduplicated alerts.
+      'src/session-orchestrator/dhan-credential-monitor.spec.ts',
       // The bridge source: quotes are bucketed by asset class, so every
       // array is searched — reading only `indices` cost GOLD its entire
       // freshness signal, and the miss looked exactly like a missing quote.

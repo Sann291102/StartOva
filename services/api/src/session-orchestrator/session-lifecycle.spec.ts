@@ -213,7 +213,9 @@ describe('Phase 6 — Deterministic Session Lifecycle & Indian Scope Validation'
     expect(noData.authenticated).toBe(true);
     expect(noData.dataEntitled).toBe(false);
 
-    // Auto-renewal via /v2/RenewToken when expiring within threshold
+    // An env token near expiry is NOT renewed in-process: a renewal could only
+    // live in this process's memory, splitting the API from the live-feed
+    // bridge. The operator renews it with `npm run dhan:login`.
     const soonIst = new Date(Date.now() + 30 * 60_000);
     const istShift = new Date(soonIst.getTime() + 330 * 60_000);
     const stamp = `${String(istShift.getUTCDate()).padStart(2, '0')}/${String(istShift.getUTCMonth() + 1).padStart(2, '0')}/${istShift.getUTCFullYear()} ${String(istShift.getUTCHours()).padStart(2, '0')}:${String(istShift.getUTCMinutes()).padStart(2, '0')}`;
@@ -224,8 +226,10 @@ describe('Phase 6 — Deterministic Session Lifecycle & Indian Scope Validation'
       return new Response(JSON.stringify({ accessToken: 'renewed-jwt', expiryTime: '17/12/2026 05:30' }), { status: 200 });
     });
     const renewed = await auth.verifyProfileAndEntitlements({ renewWithinMinutes: 120, fetcher: fetcher as unknown as typeof fetch });
-    expect(renewed.renewed).toBe(true);
-    expect(process.env.DHAN_ACCESS_TOKEN).toBe('renewed-jwt');
+    expect(renewed.renewed).toBe(false);
+    expect(renewed.authenticated).toBe(true);
+    expect(process.env.DHAN_ACCESS_TOKEN).toBe('dummy-test-token');
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('RenewToken'))).toBe(false);
   });
 
   it('prevents BrainObserverService from scanning BTCUSDT/GOLD or running outside Indian trading hours', async () => {

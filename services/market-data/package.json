@@ -12,6 +12,8 @@
     "universe:sync": "ts-node -T --project tsconfig.scripts.json scripts/sync-universe.ts",
     "live:server": "ts-node -T --project tsconfig.scripts.json scripts/live-feed-server.ts",
     "backfill:candles": "ts-node -T --project tsconfig.scripts.json scripts/backfill-candles.ts",
+    "dhan:login": "ts-node -T --project tsconfig.scripts.json scripts/dhan-token.ts login",
+    "dhan:verify": "ts-node -T --project tsconfig.scripts.json scripts/dhan-token.ts verify",
     "dhan:status": "ts-node -T --project tsconfig.scripts.json scripts/dhan-token.ts status",
     "dhan:consent": "ts-node -T --project tsconfig.scripts.json scripts/dhan-token.ts consent",
     "dhan:token": "ts-node -T --project tsconfig.scripts.json scripts/dhan-token.ts exchange",
