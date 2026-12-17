@@ -155,13 +155,21 @@ export class SetupScannerService {
     // whether to run a pass (`AUTONOMOUS_OBSERVER_ENABLED`, on the observer);
     // this method's job is to answer honestly when asked.
     const spec = tradableSpec(symbol);
-    if (!spec || !spec.tradeable) {
+    if (
+      !spec ||
+      !spec.tradeable ||
+      spec.autonomousEnabled === false ||
+      spec.role === 'context-only' ||
+      spec.venue === 'BINANCE'
+    ) {
       return {
         ...base,
         status: 'not-tradable',
-        detail: spec
-          ? `${symbol} is in the registry but marked not tradable — it has no resolved feed.`
-          : `${symbol} is not in the tradable universe.`,
+        detail: !spec
+          ? `${symbol} is not in the tradable universe.`
+          : !spec.tradeable
+            ? `${symbol} is in the registry but marked not tradable — it has no resolved feed.`
+            : `${symbol} is excluded from independent autonomous scanning (context-only / ${spec.venue}).`,
       };
     }
 
@@ -222,9 +230,13 @@ export class SetupScannerService {
     };
   }
 
-  /** Scan several instruments, one source call each, concurrently. */
+  /** Scan several instruments sequentially so distinct symbols stay within Dhan's 5 req/s ceiling. */
   async scanAll(symbols: string[], now: Date = new Date()): Promise<ScanResult[]> {
-    return Promise.all(symbols.map((s) => this.scanSymbol(s, now)));
+    const out: ScanResult[] = [];
+    for (const s of symbols) {
+      out.push(await this.scanSymbol(s, now));
+    }
+    return out;
   }
 
   /**

@@ -63,7 +63,7 @@ function parseArgs(argv: string[]): { symbols: string[]; timeframes: CandleInter
     const i = argv.indexOf(flag);
     return i >= 0 ? argv[i + 1] : undefined;
   };
-  const symbols = (get('--symbols') ?? 'NIFTY,BANKNIFTY,FINNIFTY,RELIANCE,COALINDIA')
+  const symbols = (get('--symbols') ?? 'NIFTY,BANKNIFTY,FINNIFTY,MIDCPNIFTY,SENSEX,BANKEX,RELIANCE')
     .split(',')
     .map((s) => s.trim().toUpperCase())
     .filter(Boolean);
@@ -71,7 +71,13 @@ function parseArgs(argv: string[]): { symbols: string[]; timeframes: CandleInter
     .split(',')
     .map((s) => s.trim() as CandleInterval)
     .filter(Boolean);
-  const days = Number.parseInt(get('--days') ?? '90', 10);
+  const rawDays = Number.parseInt(get('--days') ?? '30', 10);
+  const hasIntraday = timeframes.some((t) => t !== '1d');
+  const maxAllowed = hasIntraday ? 90 : 365;
+  const days = Math.max(1, Math.min(maxAllowed, Number.isFinite(rawDays) ? rawDays : 30));
+  if (rawDays > maxAllowed) {
+    console.warn(`Requested --days ${rawDays} exceeds Dhan ${hasIntraday ? 'intraday' : 'daily'} ceiling (${maxAllowed}d) — clamped to ${days}d.`);
+  }
   return { symbols, timeframes, days };
 }
 

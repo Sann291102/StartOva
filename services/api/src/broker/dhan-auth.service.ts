@@ -8,6 +8,9 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve as resolvePath } from 'node:path';
+import { readEnvFile } from '@tradew/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { securityLog } from '../common/security-log';
@@ -566,7 +569,14 @@ export class DhanAuthService {
       // guaranteed to fail against Dhan — and rather than throwing, because the
       // caller is a long-running feed process.
     }
-    const fromEnv = process.env.DHAN_ACCESS_TOKEN;
+    // The root .env FILE first, then process.env. `process.env` is a snapshot
+    // taken when this process booted, so after the daily renewal it still holds
+    // yesterday's token: pre-market readiness then called a working bridge
+    // "authentication failed" until the API was restarted. The live-feed bridge
+    // reads the file for exactly this reason (see `readEnvFile`); reading it
+    // here too means every process agrees on ONE token source.
+    const fromFile = rootEnvPath() ? readEnvFile(rootEnvPath() as string, readFileSync)['DHAN_ACCESS_TOKEN'] : undefined;
+    const fromEnv = fromFile || process.env.DHAN_ACCESS_TOKEN;
     if (fromEnv) return { accessToken: fromEnv, source: 'env' };
     return null;
   }
@@ -705,6 +715,19 @@ export class DhanAuthService {
     source: string,
     fetchFn: typeof fetch,
   ): Promise<boolean> {
+    // NOT for the env token. A renewal here could only be kept in this
+    // process's memory (nothing writes the file back), so the API would hold
+    // the new token while the live-feed bridge kept the old one - and if Dhan
+    // retires the old token on renewal, the bridge would lose the feed with
+    // no warning. Dhan's documentation on whether RenewToken accepts
+    // consent-flow tokens, and whether it revokes the old one, could not be
+    // confirmed (2026-12-17), so the env token is renewed only through the
+    // operator's daily login (`npm run dhan:login`). The persisted DB path
+    // below is unchanged.
+    if (source === 'env') {
+      this.logger.log('Dhan token renewal skipped for the env token - renew it with `npm run dhan:login`.');
+      return false;
+    }
     try {
       const res = await fetchFn(`${DHAN_API}/RenewToken`, {
         method: 'GET',
@@ -732,9 +755,6 @@ export class DhanAuthService {
             data: { accessToken: sealed.value, expiresAt: nextExp, source: 'renew-token' },
           });
         }
-      } else {
-        // Keep in-process fallback updated without mutating files on disk.
-        process.env.DHAN_ACCESS_TOKEN = data.accessToken;
       }
       this.logger.log('Dhan active access token extended via /v2/RenewToken');
       return true;
@@ -884,4 +904,30 @@ export function parseDhanIstStamp(raw: string | null | undefined): Date | null {
   }
   const parsed = Date.parse(trimmed);
   return Number.isFinite(parsed) ? new Date(parsed) : null;
+}
+
+/**
+ * The repository root's `.env`, found by walking up from this file (src/ or
+ * dist/ alike) to the directory that holds both `services` and `packages`.
+ * Null when it cannot be found, e.g. a container that sets env vars directly.
+ */
+let cachedRootEnv: string | null | undefined;
+function rootEnvPath(): string | null {
+  // Tests stub DHAN_ACCESS_TOKEN in process.env and must never read the
+  // developer's real token file.
+  if (process.env.VITEST) return null;
+  if (cachedRootEnv !== undefined) return cachedRootEnv;
+  let dir = __dirname;
+  for (let i = 0; i < 8; i++) {
+    if (existsSync(resolvePath(dir, 'services')) && existsSync(resolvePath(dir, 'packages'))) {
+      const candidate = resolvePath(dir, '.env');
+      cachedRootEnv = existsSync(candidate) ? candidate : null;
+      return cachedRootEnv;
+    }
+    const parent = resolvePath(dir, '..');
+    if (parent === dir) break;
+    dir = parent;
+  }
+  cachedRootEnv = null;
+  return cachedRootEnv;
 }

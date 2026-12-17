@@ -93,7 +93,9 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
      * observes but records nothing, and says so at boot and in `status()`
      * rather than looking healthy while writing no track record.
      */
-    @Optional() private readonly patterns: PatternRecognitionService | null,
+    @Optional()
+    @Inject(PatternRecognitionService)
+    private readonly patterns: PatternRecognitionService | null = null,
   ) {}
 
   onModuleInit(): void {
@@ -457,7 +459,7 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
       enabled: this.config.watchEnabled,
       running: this.timer !== null,
       /** False means detections are observed but never written to the Brain. */
-      recording: this.patterns !== null,
+      recording: this.patterns != null,
       tradingTime: this.isTradingTime(at),
       watching: [...this.watched.keys()],
       /**

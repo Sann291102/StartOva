@@ -54,6 +54,7 @@ export default defineConfig({
       // requests may result in the user being blocked. Clock-injected, so the
       // backoff and its cap are asserted without waiting.
       'src/providers/dhan/rate-limit-breaker.spec.ts',
+      'src/providers/dhan/dhan-coordinator.spec.ts',
       // The 2026-12-08 rejected order: the breaker above shed a five-minute
       // expiry-list read, and the chain route answered "no strikes" without
       // consulting the warm chain it was holding — so a paper order was
@@ -64,6 +65,9 @@ export default defineConfig({
       // Session lifecycle clock + Indian scope + WS reconnect zero-duplicate verification
       'src/calendar/indian-session.spec.ts',
       'src/providers/dhan/dhan-feed-reconnect.spec.ts',
+      // Token lifecycle: advisory expiry, forced refresh, and swapping a renewed
+      // token into the running WebSocket without a process restart.
+      'src/providers/dhan/dhan-token-lifecycle.spec.ts',
     ],
     environment: 'node',
     testTimeout: 5_000,

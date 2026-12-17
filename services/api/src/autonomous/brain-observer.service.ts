@@ -489,6 +489,19 @@ export class BrainObserverService implements OnModuleInit, OnModuleDestroy {
         if (accepted > 0) {
           this.logger.log(`brain accepted ${accepted} candidate(s) across ${scanned} scanned market(s) — journalled, not traded.`);
         }
+        // The scanner's own beat, in the ACTIVE path. It used to beat only from
+        // the dormant branch above, so its last heartbeat all day read
+        // "PRE_OPEN (dormant)" while it was scanning every minute - the agent
+        // doing the real work looked like the one that was asleep. Degraded
+        // when any symbol could not be served data this pass.
+        const unavailable = results.filter((r) => r.status === 'data-unavailable');
+        emitHeartbeat('api.autonomous-setup-scanner', unavailable.length > 0 ? 'degraded' : 'ok', {
+          detail:
+            `${scanned}/${symbols.length} scanned, ${candidates} candidate(s), ${accepted} accepted` +
+            (unavailable.length ? `; no data for ${unavailable.map((r) => r.symbol).join(', ')}` : ''),
+          meta: { scanned, symbols: symbols.length, candidates, accepted, dataUnavailable: unavailable.map((r) => r.symbol) },
+          ...(unavailable.length ? { error: unavailable.map((r) => `${r.symbol}: ${r.detail ?? 'data unavailable'}`).join('; ').slice(0, 400) } : {}),
+        });
         emitHeartbeat('api.autonomous-observer', managed.errors > 0 || executionErrors > 0 || outcomeWriteFailures > 0 || ceoErrors > 0 ? 'degraded' : 'ok', {
           detail:
             `${scanned}/${symbols.length} scanned, ${candidates} candidate(s), ${accepted} accepted, ${traded} traded; ` +

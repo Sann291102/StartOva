@@ -67,7 +67,9 @@ describe('MarketSessionOrchestratorService (Phase 8)', () => {
           : { ok: true, detail: 'healthy' },
       ),
     };
-    const notifications = { broadcastAnnouncement: vi.fn().mockResolvedValue({ created: 1 }) };
+    const notifications = { broadcastAnnouncement: vi.fn().mockResolvedValue({ created: 1 }), createManyUnique: vi.fn().mockResolvedValue(1) };
+    (prisma as any).user = { findMany: vi.fn().mockResolvedValue([{ id: 'operator-1' }]) };
+    process.env.OPERATOR_ALERT_EMAILS = 'ops@example.com';
 
     const svc = new MarketSessionOrchestratorService(
       prisma as never,
@@ -86,7 +88,12 @@ describe('MarketSessionOrchestratorService (Phase 8)', () => {
       expect.objectContaining({ subjectKey: 'session:2026-12-15:PRE_MARKET', status: 'degraded' }),
       expect.any(Date),
     );
-    expect(notifications.broadcastAnnouncement).toHaveBeenCalledTimes(1);
+    // Operators only: never a platform-wide broadcast to customers.
+    expect(notifications.broadcastAnnouncement).not.toHaveBeenCalled();
+    expect(notifications.createManyUnique).toHaveBeenCalledWith('operator-1', [
+      expect.objectContaining({ dedupeKey: 'readiness:2026-12-15' }),
+    ]);
+    delete process.env.OPERATOR_ALERT_EMAILS;
   });
 
   it('executes EOD post-close sequence (reconcile -> learning -> validate -> DailyBrief -> LEARNING_COMPLETE)', async () => {
@@ -94,6 +101,7 @@ describe('MarketSessionOrchestratorService (Phase 8)', () => {
       marketSessionRun: {
         upsert: vi.fn().mockResolvedValue({ id: 'run-nse', phase: 'SQUARE_OFF_WINDOW', learningDoneAt: null, postCloseAt: null }),
         update: vi.fn().mockResolvedValue({}),
+        findFirst: vi.fn().mockResolvedValue(null),
       },
     };
     const leader = { register: vi.fn(), isLeader: vi.fn().mockReturnValue(true) };
@@ -120,8 +128,12 @@ describe('MarketSessionOrchestratorService (Phase 8)', () => {
     expect(learning.runDailyCycle).toHaveBeenCalledTimes(1);
     expect(learning.validatePending).toHaveBeenCalledTimes(1);
     expect(notebook.buildDailyBrief).toHaveBeenCalledWith('2026-12-15', 'LEARNING_COMPLETE');
-    const finalUpdate = prisma.marketSessionRun.update.mock.calls.at(-1)?.[0].data;
-    expect(finalUpdate.phase).toBe('LEARNING_COMPLETE');
+    // The mock upsert returns the same row for every venue, so MCX and BINANCE
+    // updates follow NSE's; find NSE's completion rather than the last call.
+    const finalUpdate = prisma.marketSessionRun.update.mock.calls
+      .map((c: any[]) => c[0].data)
+      .find((d: any) => d.phase === 'LEARNING_COMPLETE');
+    expect(finalUpdate).toBeDefined();
     expect(finalUpdate.lastError).toBeNull();
   });
 });

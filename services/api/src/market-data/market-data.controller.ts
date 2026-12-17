@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
+import { CandleIngestionService } from './candle-ingestion.service';
 import { MarketDataService } from './market-data.service';
 
 @ApiTags('Market Data')
@@ -9,7 +10,10 @@ import { MarketDataService } from './market-data.service';
 @UseGuards(AuthGuard)
 @Controller('market-data')
 export class MarketDataController {
-  constructor(private readonly marketData: MarketDataService) {}
+  constructor(
+    private readonly marketData: MarketDataService,
+    private readonly candleIngestion: CandleIngestionService,
+  ) {}
 
   @Get('quote/:instrumentId')
   quote(@Param('instrumentId') instrumentId: string) {
@@ -33,5 +37,11 @@ export class MarketDataController {
   @Get('indices')
   indices() {
     return this.marketData.indices();
+  }
+
+  /** GET /market-data/ingestion/health — bounded Candle persistence freshness & health. */
+  @Get('ingestion/health')
+  ingestionHealth() {
+    return this.candleIngestion.status();
   }
 }

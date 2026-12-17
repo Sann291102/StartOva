@@ -20,6 +20,8 @@ import { NotebookService, istDateKey } from '../notebook/notebook.service';
 import { NotificationService } from '../notification/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ServiceProbeService } from '../registry/service-probe.service';
+import { CandleIngestionService } from '../market-data/candle-ingestion.service';
+import { notifyOperators } from './operator-alerts';
 import { TelemetryService } from '../telemetry/telemetry.service';
 
 export const SESSION_ORCHESTRATOR_COMPONENT = 'api.session-orchestrator';
@@ -135,6 +137,7 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
     @Optional() private readonly dhanAuth?: DhanAuthService,
     @Optional() private readonly nse?: NseService,
     @Optional() private readonly telemetry?: TelemetryService,
+    @Optional() private readonly candleIngestion?: CandleIngestionService,
   ) {}
 
   onModuleInit(): void {
@@ -171,6 +174,8 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
       const nseRow = await this.advanceVenue('NSE', sessionDate, nsePhase, now);
       await this.advanceVenue('MCX', sessionDate, expectedMcxPhase(now), now);
       await this.advanceVenue('BINANCE', sessionDate, isVenueOpen('BINANCE', now) ? 'ACTIVE_SESSION' : 'OFF_HOURS', now);
+      // A catch-up failure must never cost TODAY's tick (heartbeat, phases).
+      await this.recoverMissedPostClose(sessionDate, nsePhase, now).catch((e) => this.logger.warn(`post-close catch-up failed: ${e}`));
 
       const snapshot = await this.indianSessionSnapshot(now, {
         eodCompleted: this.eodCompletedDates.has(sessionDate) || nseRow?.phase === 'LEARNING_COMPLETE',
@@ -226,7 +231,22 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
     if (alreadyDone) return row;
 
     if (venue === 'NSE') {
+      // Started after the pre-market window (a restart at 09:40, say): run the
+      // readiness check now, marked late, instead of trading the whole day
+      // with no readiness record. Data and auth checks only; it places nothing.
+      if ((targetPhase === 'MARKET_OPEN' || targetPhase === 'ACTIVE_SESSION') && !row.preMarketAt) {
+        const readiness = await this.runPreMarketReadiness(sessionDate, now);
+        await this.prisma.marketSessionRun.update({
+          where: { id: row.id },
+          data: {
+            preMarketAt: now,
+            readinessReport: { ...readiness, late: true, ranAt: now.toISOString() } as unknown as Prisma.InputJsonValue,
+          },
+        });
+      }
+
       if (targetPhase === 'PRE_MARKET' && !row.preMarketAt) {
+        await this.candleIngestion?.syncAll({ now }).catch(() => undefined);
         const readiness = await this.runPreMarketReadiness(sessionDate, now);
         await this.prisma.marketSessionRun.update({
           where: { id: row.id },
@@ -301,43 +321,8 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
       }
 
       if (targetPhase === 'POST_CLOSE' && !row.learningDoneAt) {
-        await this.prisma.marketSessionRun.update({
-          where: { id: row.id },
-          data: { phase: 'POST_CLOSE', ...(row.postCloseAt ? {} : { postCloseAt: now }) },
-        });
-
-        // Ordered post-close sequence:
-        // 1) Reconcile counterfactual & trade outcomes in Notebook
-        // 2) Run daily ExecutionLearningService cycle + out-of-sample validation
-        // 3) Build consolidated DailyIntelligenceBrief
-        try {
-          const reconciled = await this.notebook.reconcilePostHocOutcomes(sessionDate);
-          const cycle = await this.learning.runDailyCycle({ sessionDate, now }).catch((e) => {
-            this.logger.warn(`post-close learning cycle warning: ${e}`);
-            return null;
-          });
-          await this.learning.validatePending().catch(() => undefined);
-          await this.notebook.buildDailyBrief(sessionDate, 'LEARNING_COMPLETE');
-          await this.prisma.marketSessionRun.update({
-            where: { id: row.id },
-            data: {
-              phase: 'LEARNING_COMPLETE',
-              learningDoneAt: new Date(),
-              diagnostics: {
-                reconciledOutcomes: reconciled.reconciled,
-                learningCyclesRun: cycle ? 1 : 0,
-                completedAt: new Date().toISOString(),
-              } as Prisma.InputJsonValue,
-              lastError: null,
-            },
-          });
-          this.eodCompletedDates.add(sessionDate);
-        } catch (err) {
-          await this.prisma.marketSessionRun.update({
-            where: { id: row.id },
-            data: { lastError: (err instanceof Error ? err.message : String(err)).slice(0, 400) },
-          });
-        }
+        await this.candleIngestion?.syncAll({ now }).catch(() => undefined);
+        await this.runPostClose(row, sessionDate, now, null);
         return row;
       }
       return row;
@@ -376,15 +361,18 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
       ? `Pre-market warm-up healthy: Dhan auth (${dhanReadiness?.remainingMinutes ?? '?'}m) & Data API active, bridge & Sentinel ready, ${instrumentsCount} instruments.`
       : `Pre-market degraded: bridge=${bridge.ok ? 'up' : 'down'}, sentinel=${sentinel.ok ? 'up' : 'down'}, auth=${authOk ? 'ok' : dhanReadiness?.reason ?? 'failed'}, dataPlan=${dataPlanOk ? 'active' : dhanReadiness?.dataPlan ?? 'inactive'}.`;
 
-    if ((!bridge.ok || !authOk || !dataPlanOk) && this.notifications) {
-      await this.notifications
-        .broadcastAnnouncement({
+    if (!bridge.ok || !authOk || !dataPlanOk) {
+      // Operators only. This used to be `broadcastAnnouncement`, which
+      // notified every user on the platform about an internal outage.
+      await notifyOperators(
+        { prisma: this.prisma, notifications: this.notifications, logger: this.logger },
+        {
           title: `Pre-market readiness issue (${sessionDate})`,
           body: dhanReadiness && !authOk ? dhanReadiness.reason : dhanReadiness && !dataPlanOk ? dhanReadiness.reason : bridge.detail || 'Pre-market feed readiness failed.',
-          sendEmail: false,
-          actorId: SESSION_ORCHESTRATOR_COMPONENT,
-        })
-        .catch(() => undefined);
+          dedupeKey: `readiness:${sessionDate}`,
+          category: 'announcement',
+        },
+      ).catch(() => undefined);
     }
 
     return {
@@ -550,6 +538,122 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
     });
   }
 
+  /**
+   * The ordered post-close sequence, for one session date:
+   * 1) reconcile counterfactual & trade outcomes in the Notebook
+   * 2) run the daily ExecutionLearningService cycle + out-of-sample validation
+   * 3) build the consolidated DailyIntelligenceBrief
+   *
+   * Every step is scoped by `sessionDate` (not "now"), which is what makes it
+   * safe to run for a PAST session: it only reads that day's records and
+   * writes learning/journal rows. It never creates, replays or touches an
+   * order. `recoveredFrom` is set when this is a catch-up for a missed day.
+   */
+  private async runPostClose(
+    row: { id: string; postCloseAt: Date | null },
+    sessionDate: string,
+    now: Date,
+    recoveredFrom: SessionLifecyclePhase | null,
+  ): Promise<boolean> {
+    await this.prisma.marketSessionRun.update({
+      where: { id: row.id },
+      data: { phase: 'POST_CLOSE', ...(row.postCloseAt ? {} : { postCloseAt: now }) },
+    });
+    try {
+      const reconciled = await this.notebook.reconcilePostHocOutcomes(sessionDate);
+      const cycle = await this.learning.runDailyCycle({ sessionDate, now }).catch((e) => {
+        this.logger.warn(`post-close learning cycle warning (${sessionDate}): ${e}`);
+        return null;
+      });
+      await this.learning.validatePending().catch(() => undefined);
+      await this.notebook.buildDailyBrief(sessionDate, 'LEARNING_COMPLETE');
+      await this.prisma.marketSessionRun.update({
+        where: { id: row.id },
+        data: {
+          phase: 'LEARNING_COMPLETE',
+          learningDoneAt: new Date(),
+          diagnostics: {
+            reconciledOutcomes: reconciled.reconciled,
+            learningCyclesRun: cycle ? 1 : 0,
+            completedAt: new Date().toISOString(),
+            ...(recoveredFrom ? { recovered: true, recoveredFromPhase: recoveredFrom, recoveredAt: now.toISOString() } : {}),
+          } as Prisma.InputJsonValue,
+          lastError: null,
+        },
+      });
+      this.eodCompletedDates.add(sessionDate);
+      return true;
+    } catch (err) {
+      await this.prisma.marketSessionRun.update({
+        where: { id: row.id },
+        data: { lastError: (err instanceof Error ? err.message : String(err)).slice(0, 400) },
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Catch up a post-close that never ran.
+   *
+   * On 2026-12-16 the stack stopped at 15:27 IST, before 15:31, so that
+   * session's outcome reconciliation, learning cycle and daily brief never
+   * ran — and nothing ever retried them, because the tick only ever advanced
+   * TODAY's row. This finds an earlier NSE session (within a week) that
+   * actually opened (`marketOpenAt` set) but never finished learning, and runs
+   * the same post-close steps for that date.
+   *
+   * Only outside market hours (before 08:30, after 15:30, or a non-trading
+   * day), so catch-up work never competes with live scanning and execution.
+   * One session per tick, oldest first. Learning/journal only: no order is
+   * created, replayed or re-evaluated.
+   */
+  private readonly recoveryFailures = new Map<string, number>();
+
+  private async recoverMissedPostClose(today: string, nsePhase: SessionLifecyclePhase, now: Date): Promise<void> {
+    if (nsePhase !== 'OFF_HOURS' && nsePhase !== 'POST_CLOSE' && nsePhase !== 'LEARNING_COMPLETE') return;
+    const earliest = istDateKey(new Date(now.getTime() - 7 * 86_400_000));
+    // A day whose catch-up keeps failing is given up after three attempts in
+    // this process, so one bad day cannot retry every minute and block the
+    // days after it. Its lastError stays on the row for an operator.
+    const givenUp = [...this.recoveryFailures.entries()].filter(([, n]) => n >= 3).map(([d]) => d);
+    const missed = await this.prisma.marketSessionRun.findFirst({
+      where: {
+        venue: 'NSE',
+        sessionDate: { lt: today, gte: earliest, ...(givenUp.length ? { notIn: givenUp } : {}) },
+        marketOpenAt: { not: null },
+        learningDoneAt: null,
+      },
+      orderBy: { sessionDate: 'asc' },
+    });
+    if (!missed) return;
+    this.logger.warn(`post-close for ${missed.sessionDate} never ran (stuck at ${missed.phase}); running it now`);
+    const ok = await this.runPostClose(missed, missed.sessionDate, now, missed.phase as SessionLifecyclePhase);
+    if (!ok) {
+      this.recoveryFailures.set(missed.sessionDate, (this.recoveryFailures.get(missed.sessionDate) ?? 0) + 1);
+      return;
+    }
+    {
+      await this.notebook
+        .recordEntry(
+          {
+            subjectKey: `session:${missed.sessionDate}:POST_CLOSE_RECOVERED`,
+            sessionDate: missed.sessionDate,
+            marketSession: 'POST_CLOSE',
+            venue: 'NSE',
+            agentId: SESSION_ORCHESTRATOR_COMPONENT,
+            entryKind: 'session_event',
+            title: `Post-close recovered (${missed.sessionDate})`,
+            summary: `The ${missed.sessionDate} post-close never ran (the session stopped at ${missed.phase}); it was run on ${istDateKey(now)}.`,
+            findings: { recoveredFromPhase: missed.phase, recoveredAt: now.toISOString() },
+            reasoning: 'Missed post-close caught up outside market hours. Learning and journaling only; no orders.',
+            status: 'recovered',
+          },
+          now,
+        )
+        .catch(() => undefined);
+    }
+  }
+
   private async fetchBridgeJson(path: string): Promise<Record<string, any> | null> {
     const base = (process.env.DHAN_LIVE_URL || process.env.SENTINEL_LIVE_FEED_URL || 'http://127.0.0.1:4600').replace(/\/$/, '');
     try {
@@ -589,6 +693,7 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
       },
       runs,
       latestBrief,
+      candleIngestion: this.candleIngestion?.status() ?? null,
     };
   }
 }

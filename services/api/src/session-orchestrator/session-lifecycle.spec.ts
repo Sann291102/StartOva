@@ -45,6 +45,15 @@ function makeOrchestrator(opts: {
         }
       }),
       findMany: vi.fn(async () => Array.from(upserts.values())),
+      // Just enough of Prisma's filter for the missed-post-close query.
+      findFirst: vi.fn(async ({ where }: any) => {
+        const rows = Array.from(upserts.values())
+          .filter((r) => r.venue === where.venue)
+          .filter((r) => r.sessionDate < where.sessionDate.lt && r.sessionDate >= where.sessionDate.gte)
+          .filter((r) => r.marketOpenAt !== null && r.learningDoneAt === null)
+          .sort((a, b) => (a.sessionDate < b.sessionDate ? -1 : 1));
+        return rows[0] ?? null;
+      }),
     },
     dailyIntelligenceBrief: { findUnique: vi.fn(async () => null) },
     autonomousTrade: { count: vi.fn(async () => 0) },
@@ -173,6 +182,58 @@ describe('Phase 6 — Deterministic Session Lifecycle & Indian Scope Validation'
     expect(afterEod.indianSession.state).toBe('DORMANT_MARKET_CLOSED');
   });
 
+  it('recovers a post-close that never ran, once, outside market hours, without touching orders', async () => {
+    const h = makeOrchestrator();
+    // 16 Dec: the session opened and reached square-off, then the stack stopped
+    // at 15:27 before the 15:31 post-close (exactly what happened).
+    await h.svc.tick(ist('2026-12-16', 9, 20));
+    await h.svc.tick(ist('2026-12-16', 15, 20));
+    const stuck = h.upserts.get('2026-12-16:NSE')!;
+    expect(stuck.phase).toBe('SQUARE_OFF_WINDOW');
+    expect(stuck.learningDoneAt).toBeNull();
+
+    // Next morning, during market hours: no catch-up competes with live work.
+    await h.svc.tick(ist('2026-12-17', 10, 0));
+    expect(h.upserts.get('2026-12-16:NSE')!.learningDoneAt).toBeNull();
+    expect(h.learning.runDailyCycle).not.toHaveBeenCalled();
+
+    // After today's close the missed day is caught up, scoped to ITS date.
+    await h.svc.tick(ist('2026-12-17', 15, 45));
+    const recovered = h.upserts.get('2026-12-16:NSE')!;
+    expect(recovered.phase).toBe('LEARNING_COMPLETE');
+    expect(recovered.learningDoneAt).not.toBeNull();
+    expect(recovered.diagnostics).toMatchObject({ recovered: true, recoveredFromPhase: 'SQUARE_OFF_WINDOW' });
+    expect(h.learning.runDailyCycle).toHaveBeenCalledWith(expect.objectContaining({ sessionDate: '2026-12-16' }));
+    expect(h.notebook.buildDailyBrief).toHaveBeenCalledWith('2026-12-16', 'LEARNING_COMPLETE');
+
+    // Idempotent: a later tick does not run it again.
+    const calls = h.learning.runDailyCycle.mock.calls.filter(([a]: any[]) => a.sessionDate === '2026-12-16').length;
+    await h.svc.tick(ist('2026-12-17', 16, 0));
+    expect(h.learning.runDailyCycle.mock.calls.filter(([a]: any[]) => a.sessionDate === '2026-12-16').length).toBe(calls);
+
+    // The recovery path reads trade counts at most; it never writes trading state.
+    expect((h.prisma as any).autonomousTrade.create).toBeUndefined();
+    expect((h.prisma as any).order).toBeUndefined();
+  });
+
+  it('does not invent a post-close for a day whose session never opened', async () => {
+    const h = makeOrchestrator();
+    await h.svc.tick(ist('2026-12-16', 7, 0)); // row created, market never opened
+    await h.svc.tick(ist('2026-12-17', 16, 0));
+    expect(h.learning.runDailyCycle).not.toHaveBeenCalledWith(expect.objectContaining({ sessionDate: '2026-12-16' }));
+  });
+
+  it('runs a late, marked readiness check when the process starts after the pre-market window', async () => {
+    const h = makeOrchestrator();
+    await h.svc.tick(ist('2026-12-17', 9, 40));
+    const row = h.upserts.get('2026-12-17:NSE')!;
+    expect(row.preMarketAt).not.toBeNull();
+    expect(row.readinessReport).toMatchObject({ late: true, ok: true });
+    expect(h.dhanAuth.verifyProfileAndEntitlements).toHaveBeenCalledTimes(1);
+    await h.svc.tick(ist('2026-12-17', 9, 41));
+    expect(h.dhanAuth.verifyProfileAndEntitlements).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps holiday sessions OFF_HOURS for both NSE and MCX and skips duplicate work when leader=false', async () => {
     const holiday = '2026-12-25'; // Christmas Friday
     expect(expectedNsePhase(ist(holiday, 11, 0))).toBe('OFF_HOURS');
@@ -213,7 +274,9 @@ describe('Phase 6 — Deterministic Session Lifecycle & Indian Scope Validation'
     expect(noData.authenticated).toBe(true);
     expect(noData.dataEntitled).toBe(false);
 
-    // Auto-renewal via /v2/RenewToken when expiring within threshold
+    // An env token near expiry is NOT renewed in-process: a renewal could only
+    // live in this process's memory, splitting the API from the live-feed
+    // bridge. The operator renews it with `npm run dhan:login`.
     const soonIst = new Date(Date.now() + 30 * 60_000);
     const istShift = new Date(soonIst.getTime() + 330 * 60_000);
     const stamp = `${String(istShift.getUTCDate()).padStart(2, '0')}/${String(istShift.getUTCMonth() + 1).padStart(2, '0')}/${istShift.getUTCFullYear()} ${String(istShift.getUTCHours()).padStart(2, '0')}:${String(istShift.getUTCMinutes()).padStart(2, '0')}`;
@@ -224,8 +287,10 @@ describe('Phase 6 — Deterministic Session Lifecycle & Indian Scope Validation'
       return new Response(JSON.stringify({ accessToken: 'renewed-jwt', expiryTime: '17/12/2026 05:30' }), { status: 200 });
     });
     const renewed = await auth.verifyProfileAndEntitlements({ renewWithinMinutes: 120, fetcher: fetcher as unknown as typeof fetch });
-    expect(renewed.renewed).toBe(true);
-    expect(process.env.DHAN_ACCESS_TOKEN).toBe('renewed-jwt');
+    expect(renewed.renewed).toBe(false);
+    expect(renewed.authenticated).toBe(true);
+    expect(process.env.DHAN_ACCESS_TOKEN).toBe('dummy-test-token');
+    expect(fetcher.mock.calls.some(([url]) => String(url).includes('RenewToken'))).toBe(false);
   });
 
   it('prevents BrainObserverService from scanning BTCUSDT/GOLD or running outside Indian trading hours', async () => {

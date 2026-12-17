@@ -36,6 +36,7 @@ export * from './providers/simulated/simulated.provider';
 export * from './providers/simulated/simulated.feed';
 export * from './providers/dhan/dhan-binary-parser';
 export * from './providers/dhan/rate-limit-breaker';
+export * from './providers/dhan/dhan-coordinator';
 export * from './providers/dhan/dhan-scrip-master';
 export * from './providers/dhan/dhan.feed';
 // Reliability layer for the Dhan REST integration. Three separable concerns,
@@ -44,6 +45,7 @@ export * from './providers/dhan/dhan.feed';
 // bounding how much upstream load one fault may cause. See each file's header.
 export * from './providers/dhan/dhan-fault';
 export * from './providers/dhan/dhan-credential';
+export * from './providers/dhan/dhan-token-expiry';
 export * from './providers/dhan/upstream-guard';
 // When the guard above sheds the expiry lookup, this decides whether the
 // chain route may still answer from the chain it is already holding.
