@@ -30,7 +30,8 @@
  * new one. Every scheduler and worker stays where it is (Nest leader leases in
  * Postgres); this only runs processes.
  */
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
+import os from 'node:os';
 import {
   closeSync, createWriteStream, existsSync, mkdirSync, openSync, readFileSync, renameSync, statSync, unlinkSync, writeFileSync, writeSync,
 } from 'node:fs';
@@ -48,6 +49,14 @@ const CONTROL = join(RUNTIME_DIR, 'control.json');
 const HEALTH_EVERY_MS = 15_000;
 const LOG_ROTATE_BYTES = 25 * 1024 * 1024;
 const WITH_UI = process.argv.includes('--with-ui');
+const NO_MIGRATE = process.argv.includes('--no-migrate');
+/**
+ * This boot, to the minute. A PID alone is not an identity: after a reboot
+ * Windows hands out the same numbers again, so a lock or a recorded child PID
+ * from before the reboot could match an unrelated process - refusing to start,
+ * or worse, killing it. Every recorded PID carries the boot it belongs to.
+ */
+const BOOT = Math.round((Date.now() / 1000 - os.uptime()) / 60);
 
 mkdirSync(RUNTIME_DIR, { recursive: true });
 mkdirSync(LOG_DIR, { recursive: true });
@@ -141,8 +150,8 @@ const SERVICES = [
   },
   ...(WITH_UI
     ? [
-        { id: 'web', name: 'Web app', cwd: 'apps/web', cmd: NODE, args: [NEXT, 'start', '-p', '3000'], port: 3000, health: '/', requires: [NEXT, 'apps/web/.next/BUILD_ID'] },
-        { id: 'admin', name: 'Admin console', cwd: 'apps/admin', cmd: NODE, args: [NEXT, 'start', '-p', '3001'], port: 3001, health: '/login', requires: [NEXT, 'apps/admin/.next/BUILD_ID'] },
+        { id: 'web', name: 'Web app', cwd: 'apps/web', cmd: NODE, args: [NEXT, 'start', '-p', String(port('WEB_PORT', 3000))], port: port('WEB_PORT', 3000), health: '/', requires: [NEXT, 'apps/web/.next/BUILD_ID'] },
+        { id: 'admin', name: 'Admin console', cwd: 'apps/admin', cmd: NODE, args: [NEXT, 'start', '-p', String(port('ADMIN_PORT', 3001))], port: port('ADMIN_PORT', 3001), health: '/login', requires: [NEXT, 'apps/admin/.next/BUILD_ID'] },
       ]
     : []),
 ];
@@ -231,7 +240,7 @@ function acquireLock() {
   for (let i = 0; i < 2; i++) {
     try {
       const fd = openSync(LOCK, 'wx');
-      writeSync(fd, JSON.stringify({ pid: process.pid, startedAt: ts(), root: ROOT }));
+      writeSync(fd, JSON.stringify({ pid: process.pid, boot: BOOT, startedAt: ts(), root: ROOT }));
       closeSync(fd);
       return true;
     } catch (err) {
@@ -242,7 +251,7 @@ function acquireLock() {
       } catch {
         // Unreadable lock: treat as stale.
       }
-      if (held?.pid && pidAlive(held.pid)) {
+      if (held?.pid && held.boot === BOOT && pidAlive(held.pid)) {
         console.error(`TradeW runtime is already running (supervisor pid ${held.pid}, started ${held.startedAt}). Use npm run prod:status.`);
         return false;
       }
@@ -366,6 +375,7 @@ async function healthTick() {
 function writeStatus() {
   const doc = {
     supervisorPid: process.pid,
+    boot: BOOT,
     root: ROOT,
     writtenAt: ts(),
     marketHours: inMarketHours(),
@@ -472,6 +482,24 @@ async function main() {
     process.exit(1);
   }
 
+  // If an earlier supervisor (this boot) died but its children did not, they
+  // still hold the ports. They are OURS - recorded in status.json by that
+  // supervisor - so stop them rather than refusing forever.
+  try {
+    const prev = JSON.parse(readFileSync(STATUS, 'utf8'));
+    if (prev.boot === BOOT && prev.supervisorPid !== process.pid && !pidAlive(prev.supervisorPid)) {
+      for (const s of prev.services ?? []) {
+        if (s.pid && pidAlive(s.pid)) {
+          log(`stopping ${s.id} (pid ${s.pid}) left running by supervisor ${prev.supervisorPid}, which is gone`);
+          killTree(s.pid);
+        }
+      }
+      await new Promise((r) => setTimeout(r, 2_000));
+    }
+  } catch {
+    // No earlier status: nothing to reclaim.
+  }
+
   const taken = [];
   for (const s of SERVICES) if (await portTaken(s.port)) taken.push(`${s.id} :${s.port}`);
   if (taken.length) {
@@ -483,12 +511,41 @@ async function main() {
     process.exit(1);
   }
 
+  // Postgres holds all trading state. The local database is the Docker
+  // container from infra/docker (scripts/ensure-postgres.mjs starts it, the
+  // same step start:all uses). After a reboot Docker Desktop may still be
+  // starting, so keep trying for up to 10 minutes rather than giving up.
+  const pgDeadline = Date.now() + 10 * 60_000;
+  for (;;) {
+    const r = spawnSync(NODE, [join(ROOT, 'scripts', 'ensure-postgres.mjs')], { cwd: ROOT, encoding: 'utf8' });
+    if (r.status === 0) break;
+    if (Date.now() > pgDeadline) {
+      console.error(`Postgres is not available after 10 minutes; not starting.\n${(r.stdout ?? '') + (r.stderr ?? '')}`);
+      releaseLock();
+      process.exit(1);
+    }
+    log(`Postgres not ready yet (${((r.stderr || r.stdout || '').trim().split('\n').pop() || 'no answer').slice(0, 160)}); retrying in 30 s`);
+    await new Promise((res) => setTimeout(res, 30_000));
+  }
   const dbUrl = setting('DATABASE_URL', '');
   const m = /@([^:/?]+)(?::(\d+))?\//.exec(dbUrl);
-  if (m) {
-    log(`waiting for Postgres at ${m[1]}:${m[2] ?? 5432}`);
-    if (!(await waitForTcp(m[1], Number(m[2] ?? 5432), 180_000))) {
-      console.error('Postgres did not answer within 3 minutes; not starting. Trading state lives there.');
+  if (m && !(await waitForTcp(m[1], Number(m[2] ?? 5432), 60_000))) {
+    console.error('Postgres did not answer; not starting. Trading state lives there.');
+    releaseLock();
+    process.exit(1);
+  }
+  // Same as start:all: apply pending migrations to a LOCAL database before
+  // anything that reads it starts. --no-migrate skips it.
+  if (!NO_MIGRATE && m && ['localhost', '127.0.0.1', '::1'].includes(m[1])) {
+    log('applying pending Prisma migrations (local database)');
+    const mig = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'migrate:deploy', '-w', '@tradew/database'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+    });
+    appendLog('supervisor', (mig.stdout ?? '') + (mig.stderr ?? ''));
+    if (mig.status !== 0) {
+      console.error('Prisma migrations failed; not starting. See .logs/runtime/supervisor.log.');
       releaseLock();
       process.exit(1);
     }

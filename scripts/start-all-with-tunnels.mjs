@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, createWriteStream, writeFileSync, readFileSync, 
 import { resolve, join } from 'node:path';
 import * as http from 'node:http';
 import net from 'node:net';
+import os from 'node:os';
 
 const ROOT = resolve(process.cwd());
 if (process.platform === 'win32' && !process.env.PATH.includes('D:\\Tools\\cloudflared')) {
@@ -396,7 +397,32 @@ async function startStripeWebhookListener() {
   }
 }
 
+/**
+ * Refuse to run while the production runtime (npm run prod:start) is up.
+ * This launcher's cleanup force-kills whatever holds ports 3000-4600, which
+ * would kill the supervised trading services, and the supervisor would then
+ * fight it for the same ports.
+ */
+function refuseIfRuntimeRunning() {
+  const lockPath = join(ROOT, '.runtime', 'supervisor.lock');
+  if (!existsSync(lockPath)) return;
+  try {
+    const lock = JSON.parse(readFileSync(lockPath, 'utf8'));
+    const boot = Math.round((Date.now() / 1000 - os.uptime()) / 60);
+    if (lock.boot !== boot) return;
+    process.kill(lock.pid, 0);
+    console.error(
+      `[STARTUP REFUSED] The TradeW production runtime is running (supervisor pid ${lock.pid}). ` +
+        'Check it with `npm run prod:status`; stop it with `npm run prod:stop` before using start:all.',
+    );
+    process.exit(1);
+  } catch {
+    // Stale or unreadable lock: the runtime is not running.
+  }
+}
+
 async function main() {
+  refuseIfRuntimeRunning();
   console.log('====================================================');
   console.log('       TradeW Full Stack & Cloudflare Launcher      ');
   console.log('====================================================\n');

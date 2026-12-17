@@ -15,6 +15,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -22,6 +23,9 @@ const RUNTIME_DIR = process.env.TRADEW_RUNTIME_DIR || join(ROOT, '.runtime');
 const LOCK = join(RUNTIME_DIR, 'supervisor.lock');
 const STATUS = join(RUNTIME_DIR, 'status.json');
 const CONTROL = join(RUNTIME_DIR, 'control.json');
+
+/** This boot, to the minute: a PID from before a reboot is not ours. */
+const BOOT = Math.round((Date.now() / 1000 - os.uptime()) / 60);
 
 const read = (p) => {
   try {
@@ -41,7 +45,7 @@ const alive = (pid) => {
 };
 const supervisor = () => {
   const lock = read(LOCK);
-  return lock && alive(lock.pid) ? lock : null;
+  return lock && lock.boot === BOOT && alive(lock.pid) ? lock : null;
 };
 
 function age(iso) {
@@ -89,7 +93,9 @@ async function stop() {
   }
   // Supervisor gone: stop only the children it recorded.
   const doc = read(STATUS);
-  const orphans = (doc?.services ?? []).filter((s) => s.pid && alive(s.pid));
+  // Only PIDs recorded in THIS boot; after a reboot those numbers belong to
+  // other programs.
+  const orphans = doc?.boot === BOOT ? (doc.services ?? []).filter((s) => s.pid && alive(s.pid)) : [];
   if (!orphans.length) {
     console.log('TradeW runtime is not running.');
     if (existsSync(LOCK)) unlinkSync(LOCK);

@@ -3,6 +3,7 @@ import { emitHeartbeat } from '@tradew/ai-core';
 import { LeaderElectionService } from '../common/leader-election';
 import { NotificationService } from '../notification/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { notifyOperators } from './operator-alerts';
 
 export const DHAN_CREDENTIAL_COMPONENT = 'api.dhan-credential';
 const JOB = 'dhan-credential-monitor';
@@ -74,9 +75,9 @@ export function assessCredential(read: BridgeCredentialRead, now: number = Date.
  * Reads the bridge's /health (the process that actually holds the token) every
  * minute: no Dhan call, no token ever handled here. Emits a heartbeat on
  * `api.dhan-credential` (ok / degraded under three hours / error once expired
- * or refused) so every health surface shows it, and notifies ADMIN users only
- * (never customers) once per token per threshold — a deduplicated alert, not a
- * nag every minute.
+ * or refused) so every health surface shows it, and notifies the operators in
+ * OPERATOR_ALERT_EMAILS (never customers) once per token per threshold — a
+ * deduplicated alert, not a nag every minute.
  */
 @Injectable()
 export class DhanCredentialMonitorService implements OnModuleInit, OnModuleDestroy {
@@ -117,24 +118,23 @@ export class DhanCredentialMonitorService implements OnModuleInit, OnModuleDestr
       else this.logger.warn(a.detail);
       this.lastLevel = a.level;
     }
-    if (a.level !== 'ok' && a.level !== 'unknown') await this.alertAdmins(a, read);
+    if (a.level !== 'ok' && a.level !== 'unknown') await this.alertOperators(a, read, now);
     return a;
   }
 
-  private async alertAdmins(a: CredentialAssessment, read: BridgeCredentialRead): Promise<void> {
-    if (!this.notifications) return;
+  private async alertOperators(a: CredentialAssessment, read: BridgeCredentialRead, now: number): Promise<void> {
     // One alert per token per level: a renewed token (new fingerprint) can
-    // alert again; the same token at the same level never does.
-    const dedupeKey = `dhan-token:${read.fingerprint ?? 'none'}:${a.level}`;
+    // alert again; the same token at the same level never does. With no token
+    // at all there is no fingerprint, so the IST date stands in for it - one
+    // "no token" alert per day, not one ever.
+    const day = new Date(now + 330 * 60_000).toISOString().slice(0, 10);
+    const dedupeKey = `dhan-token:${read.fingerprint ?? `none-${day}`}:${a.level}`;
     const title =
       a.level === 'expired' || a.level === 'rejected' || a.level === 'missing'
         ? 'Dhan token has stopped working — market data is down'
         : 'Dhan token expires soon';
     try {
-      const admins = await this.prisma.user.findMany({ where: { isAdmin: true }, select: { id: true } });
-      for (const admin of admins) {
-        await this.notifications.createManyUnique(admin.id, [{ category: 'broker', title, body: a.detail, dedupeKey }]);
-      }
+      await notifyOperators({ prisma: this.prisma, notifications: this.notifications, logger: this.logger }, { title, body: a.detail, dedupeKey });
     } catch (err) {
       this.logger.warn(`could not record the Dhan token alert: ${err instanceof Error ? err.message : String(err)}`);
     }

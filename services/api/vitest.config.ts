@@ -37,6 +37,9 @@ export default defineConfig({
       'src/market-data/candle-ingestion.spec.ts',
       // Dhan token expiry: thresholds, admin-only deduplicated alerts.
       'src/session-orchestrator/dhan-credential-monitor.spec.ts',
+      // Pre-market alert routing and the post-close sequence. Existed but was
+      // never in this allowlist, so it never ran.
+      'src/session-orchestrator/market-session-orchestrator.spec.ts',
       // The bridge source: quotes are bucketed by asset class, so every
       // array is searched — reading only `indices` cost GOLD its entire
       // freshness signal, and the miss looked exactly like a missing quote.

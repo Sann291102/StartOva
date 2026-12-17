@@ -21,6 +21,7 @@ import { NotificationService } from '../notification/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ServiceProbeService } from '../registry/service-probe.service';
 import { CandleIngestionService } from '../market-data/candle-ingestion.service';
+import { notifyOperators } from './operator-alerts';
 import { TelemetryService } from '../telemetry/telemetry.service';
 
 export const SESSION_ORCHESTRATOR_COMPONENT = 'api.session-orchestrator';
@@ -173,7 +174,8 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
       const nseRow = await this.advanceVenue('NSE', sessionDate, nsePhase, now);
       await this.advanceVenue('MCX', sessionDate, expectedMcxPhase(now), now);
       await this.advanceVenue('BINANCE', sessionDate, isVenueOpen('BINANCE', now) ? 'ACTIVE_SESSION' : 'OFF_HOURS', now);
-      await this.recoverMissedPostClose(sessionDate, nsePhase, now);
+      // A catch-up failure must never cost TODAY's tick (heartbeat, phases).
+      await this.recoverMissedPostClose(sessionDate, nsePhase, now).catch((e) => this.logger.warn(`post-close catch-up failed: ${e}`));
 
       const snapshot = await this.indianSessionSnapshot(now, {
         eodCompleted: this.eodCompletedDates.has(sessionDate) || nseRow?.phase === 'LEARNING_COMPLETE',
@@ -359,15 +361,18 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
       ? `Pre-market warm-up healthy: Dhan auth (${dhanReadiness?.remainingMinutes ?? '?'}m) & Data API active, bridge & Sentinel ready, ${instrumentsCount} instruments.`
       : `Pre-market degraded: bridge=${bridge.ok ? 'up' : 'down'}, sentinel=${sentinel.ok ? 'up' : 'down'}, auth=${authOk ? 'ok' : dhanReadiness?.reason ?? 'failed'}, dataPlan=${dataPlanOk ? 'active' : dhanReadiness?.dataPlan ?? 'inactive'}.`;
 
-    if ((!bridge.ok || !authOk || !dataPlanOk) && this.notifications) {
-      await this.notifications
-        .broadcastAnnouncement({
+    if (!bridge.ok || !authOk || !dataPlanOk) {
+      // Operators only. This used to be `broadcastAnnouncement`, which
+      // notified every user on the platform about an internal outage.
+      await notifyOperators(
+        { prisma: this.prisma, notifications: this.notifications, logger: this.logger },
+        {
           title: `Pre-market readiness issue (${sessionDate})`,
           body: dhanReadiness && !authOk ? dhanReadiness.reason : dhanReadiness && !dataPlanOk ? dhanReadiness.reason : bridge.detail || 'Pre-market feed readiness failed.',
-          sendEmail: false,
-          actorId: SESSION_ORCHESTRATOR_COMPONENT,
-        })
-        .catch(() => undefined);
+          dedupeKey: `readiness:${sessionDate}`,
+          category: 'announcement',
+        },
+      ).catch(() => undefined);
     }
 
     return {
@@ -602,13 +607,19 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
    * One session per tick, oldest first. Learning/journal only: no order is
    * created, replayed or re-evaluated.
    */
+  private readonly recoveryFailures = new Map<string, number>();
+
   private async recoverMissedPostClose(today: string, nsePhase: SessionLifecyclePhase, now: Date): Promise<void> {
     if (nsePhase !== 'OFF_HOURS' && nsePhase !== 'POST_CLOSE' && nsePhase !== 'LEARNING_COMPLETE') return;
     const earliest = istDateKey(new Date(now.getTime() - 7 * 86_400_000));
+    // A day whose catch-up keeps failing is given up after three attempts in
+    // this process, so one bad day cannot retry every minute and block the
+    // days after it. Its lastError stays on the row for an operator.
+    const givenUp = [...this.recoveryFailures.entries()].filter(([, n]) => n >= 3).map(([d]) => d);
     const missed = await this.prisma.marketSessionRun.findFirst({
       where: {
         venue: 'NSE',
-        sessionDate: { lt: today, gte: earliest },
+        sessionDate: { lt: today, gte: earliest, ...(givenUp.length ? { notIn: givenUp } : {}) },
         marketOpenAt: { not: null },
         learningDoneAt: null,
       },
@@ -617,7 +628,11 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
     if (!missed) return;
     this.logger.warn(`post-close for ${missed.sessionDate} never ran (stuck at ${missed.phase}); running it now`);
     const ok = await this.runPostClose(missed, missed.sessionDate, now, missed.phase as SessionLifecyclePhase);
-    if (ok) {
+    if (!ok) {
+      this.recoveryFailures.set(missed.sessionDate, (this.recoveryFailures.get(missed.sessionDate) ?? 0) + 1);
+      return;
+    }
+    {
       await this.notebook
         .recordEntry(
           {

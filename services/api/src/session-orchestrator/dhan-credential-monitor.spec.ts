@@ -60,7 +60,10 @@ describe('assessCredential', () => {
 });
 
 describe('DhanCredentialMonitorService alerts', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.OPERATOR_ALERT_EMAILS;
+  });
 
   function make(bridge: Record<string, unknown>) {
     vi.stubGlobal(
@@ -76,14 +79,32 @@ describe('DhanCredentialMonitorService alerts', () => {
     return { svc, findMany, createManyUnique };
   }
 
-  it('alerts admins only, with a per-token per-level dedupe key', async () => {
+  it('alerts the named operators only, with a per-token per-level dedupe key', async () => {
+    process.env.OPERATOR_ALERT_EMAILS = 'Ops@Example.com, second@example.com';
     const h = make({ credential: { healthy: true, source: 'env', tokenExpiresAt: '2026-12-18T00:45:00Z', fingerprint: 'fp1' } });
     const a = await h.svc.tick(NOW);
     expect(a?.level).toBe('warn-60');
-    expect(h.findMany).toHaveBeenCalledWith({ where: { isAdmin: true }, select: { id: true } });
+    expect(h.findMany).toHaveBeenCalledWith({
+      where: { email: { in: ['ops@example.com', 'second@example.com'], mode: 'insensitive' } },
+      select: { id: true },
+    });
     expect(h.createManyUnique).toHaveBeenCalledWith('admin-1', [
       expect.objectContaining({ category: 'broker', dedupeKey: 'dhan-token:fp1:warn-60' }),
     ]);
+  });
+
+  it('sends nothing when no operators are configured (health surfaces still show it)', async () => {
+    const h = make({ credential: { healthy: false, source: 'none', fingerprint: null, tokenExpiresAt: null } });
+    const a = await h.svc.tick(NOW);
+    expect(a?.level).toBe('missing');
+    expect(h.createManyUnique).not.toHaveBeenCalled();
+  });
+
+  it('dedupes a missing-token alert per day, not forever', async () => {
+    process.env.OPERATOR_ALERT_EMAILS = 'ops@example.com';
+    const h = make({ credential: { healthy: false, source: 'none', fingerprint: null, tokenExpiresAt: null } });
+    await h.svc.tick(NOW);
+    expect(h.createManyUnique).toHaveBeenCalledWith('admin-1', [expect.objectContaining({ dedupeKey: 'dhan-token:none-2026-12-18:missing' })]);
   });
 
   it('does not alert while the token is healthy', async () => {
@@ -93,6 +114,7 @@ describe('DhanCredentialMonitorService alerts', () => {
   });
 
   it('never puts a token in the alert', async () => {
+    process.env.OPERATOR_ALERT_EMAILS = 'ops@example.com';
     const h = make({ credential: { healthy: false, source: 'env', lastFault: 'refused', tokenExpiresAt: null, fingerprint: 'fp2' } });
     await h.svc.tick(NOW);
     const body = JSON.stringify(h.createManyUnique.mock.calls);
