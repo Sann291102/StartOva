@@ -67,6 +67,22 @@ export function probeUrl(p: ProcessSpec, env: NodeJS.ProcessEnv = process.env): 
 }
 
 /**
+ * Whether a process should be probed at all.
+ *
+ * `startedBy: 'manual'` processes (the market-data ingestor, the company-data
+ * worker) are not started by this stack, so probing them by default painted
+ * two permanent red "errors" on every health surface - noise that trains the
+ * eye to ignore red. They are probed only when deliberately configured: their
+ * URL env var is set, or their id is listed in SERVICE_PROBE_INCLUDE.
+ */
+export function shouldProbe(p: ProcessSpec, env: NodeJS.ProcessEnv = process.env): boolean {
+  if (p.startedBy !== 'manual') return true;
+  if (p.urlEnv && (env[p.urlEnv] ?? '').trim()) return true;
+  const include = (env.SERVICE_PROBE_INCLUDE ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  return include.includes(p.id);
+}
+
+/**
  * Infrastructure layer: asks each process whether it is alive, every 30 s,
  * and records the answer as a `probe` heartbeat on `process.<id>`.
  *
@@ -101,7 +117,19 @@ export class ServiceProbeService implements OnModuleInit, OnModuleDestroy {
     if (this.probing || !this.leader.isLeader(PROBE_JOB)) return [];
     this.probing = true;
     try {
-      const results = await Promise.all(PROCESSES.filter((p) => p.id !== 'api').map((p) => this.probe(p)));
+      const notRun = PROCESSES.filter((p) => p.id !== 'api' && !shouldProbe(p));
+      for (const p of notRun) {
+        // Said once per tick as `disabled`, so the registry shows "not part of
+        // this stack" instead of a stale error from an older probe.
+        this.telemetry.heartbeat({
+          componentId: `process.${p.id}`,
+          status: 'disabled',
+          kind: 'probe',
+          detail: `Not started by this stack (${p.startedBy}); not probed. Set SERVICE_PROBE_INCLUDE=${p.id} to probe it.`,
+          at: Date.now(),
+        });
+      }
+      const results = await Promise.all(PROCESSES.filter((p) => p.id !== 'api' && shouldProbe(p)).map((p) => this.probe(p)));
       for (const r of results) {
         // Not reachable by configuration: no beat, so the registry says
         // "unknown — no URL configured" rather than a fabricated "down".

@@ -230,3 +230,28 @@ async def test_in_trade_without_declared_numbers_is_skipped(monkeypatch, intrade
     await poller.sweep_once()
 
     assert intrade_captured["emitted"] == []
+
+
+def test_heartbeat_is_degraded_when_watches_are_skipped_for_data():
+    """2026-12-17: every watch was skipped for missing option candles while
+    the heartbeat read "0 watch(es) evaluated" in green."""
+    from app.watch import poller
+
+    poller.last_sweep.update(
+        {"active": 3, "evaluated": 0, "skipped": 3, "failed": 0,
+         "skipReasons": ["No real market data available for NIFTY (5m option candles)"] * 3}
+    )
+    status, detail, meta = poller.sweep_heartbeat()
+    assert status == "degraded"
+    assert "0 of 3 watch(es) evaluated" in detail
+    assert "3 skipped" in detail
+    assert meta["skipped"] == 3
+
+
+def test_heartbeat_is_ok_when_every_watch_is_evaluated():
+    from app.watch import poller
+
+    poller.last_sweep.update({"active": 2, "evaluated": 2, "skipped": 0, "failed": 0, "skipReasons": []})
+    status, detail, _ = poller.sweep_heartbeat()
+    assert status == "ok"
+    assert detail == "2 of 2 watch(es) evaluated"

@@ -192,6 +192,15 @@ export default function AdminAiPage() {
 
   const roster = states.data ?? [];
   const activeAgents = roster.filter((a) => a.state !== 'idle').length;
+  // "Online" used to mean "emitted any activity in the window" — so agents
+  // that think-and-send all day with no result anyone uses counted the same as
+  // the one producing trade plans. The headline now counts agents whose own
+  // evidence shows useful work (analysing, deciding, paper trading); activity
+  // alone is shown underneath, separately.
+  const ecoRows = ecosystem.data?.agents ?? [];
+  const working = ecoRows.filter((a) => a.operationalPhase === 'ANALYSING' || a.operationalPhase === 'DECIDING' || a.operationalPhase === 'PAPER_TRADING').length;
+  const aliveOnly = ecoRows.filter((a) => a.operationalPhase === 'HEARTBEAT_ONLY' || a.operationalPhase === 'RECEIVING_DATA').length;
+  const erroring = ecoRows.filter((a) => a.operationalPhase === 'ERROR' || a.operationalPhase === 'BLOCKED').length;
 
   const anyDown = health.data?.services.some((s) => s.status === 'down') ?? false;
   const streamTone = overview.error || anyDown ? 'bad' : o ? 'good' : 'idle';
@@ -303,7 +312,14 @@ export default function AdminAiPage() {
 
       {/* Header KPIs — real values, no fabricated deltas. */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <MetricCard label="Agents online" accent="teal" live={activeAgents > 0} value={roster.length ? `${activeAgents}/${roster.length}` : '—'} sub="active / roster" />
+        <MetricCard
+          label="Agents doing work"
+          accent={erroring > 0 ? 'amber' : 'teal'}
+          live={working > 0}
+          value={ecoRows.length ? `${working}/${ecoRows.length}` : '—'}
+          sub={ecoRows.length ? `${aliveOnly} alive only · ${erroring} blocked/error · ${activeAgents} emitting activity` : 'analysing, deciding or trading'}
+          tone={erroring > 0 ? 'warn' : 'neutral'}
+        />
         <MetricCard label="AI calls" accent="violet" value={o ? fmtNum(o.ai.calls) : '—'} sub={`${hours >= 24 ? hours / 24 + 'd' : hours + 'h'} window`} />
         <MetricCard label="Avg latency" accent={weightedLatency && weightedLatency > 8000 ? 'red' : 'teal'} value={weightedLatency != null ? fmtMs(weightedLatency) : '—'} tone={weightedLatency && weightedLatency > 8000 ? 'warn' : 'neutral'} />
         <MetricCard label="Model spend" accent="green" value={o ? fmtUsd(o.ai.costUsd) : '—'} sub="local rate card" />

@@ -51,7 +51,7 @@ export class RegistryService {
     ]);
 
     const hbByComponent = new Map<string, HeartbeatEvidence[]>();
-    for (const h of heartbeats) {
+    for (const h of currentInstanceBeats(heartbeats)) {
       const list = hbByComponent.get(h.componentId) ?? [];
       list.push({
         instanceId: h.instanceId,
@@ -189,6 +189,10 @@ export class RegistryService {
         if (age > 3 * 60_000) {
           status = 'unknown';
           reason = `Last probe ${Math.round(age / 60_000)} min ago — the probe itself is not running.`;
+        } else if (probe.status === 'disabled') {
+          // Deliberately not probed: not part of this stack. Neither up nor down.
+          status = 'unknown';
+          reason = probe.detail ?? 'Not part of this stack; not probed.';
         } else {
           status = probe.status === 'ok' || probe.status === 'degraded' ? 'up' : 'down';
           reason = probe.detail ?? probe.lastError ?? probe.status;
@@ -274,4 +278,26 @@ function mergeRuns(parts: Array<RunEvidence | undefined>): RunEvidence | null {
     lastStatus: newest.lastStatus,
     lastError: newest.lastError,
   };
+}
+
+/**
+ * One heartbeat row per (component, process): the newest instance's.
+ *
+ * `ComponentHeartbeat` is keyed by process INSTANCE, so every restart leaves
+ * the previous instance's rows behind - three API restarts in a day meant
+ * three rows for every API component, the older ones frozen at whatever they
+ * last said and reading as stale or failing components. Filtered here, on
+ * read; nothing is deleted (the per-component history view still has them).
+ * Input must be ordered newest first, as the snapshot query is.
+ */
+export function currentInstanceBeats<T extends { componentId: string; process: string }>(rows: T[]): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const r of rows) {
+    const key = `${r.componentId}|${r.process}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(r);
+  }
+  return out;
 }

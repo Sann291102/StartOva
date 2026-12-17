@@ -116,3 +116,16 @@ describe('deriveStatus — measurements only', () => {
     expect(deriveStatus(p, { ...none, perceptor: base }, true, NOW).status).toBe('running');
   });
 });
+
+describe('currentInstanceBeats', () => {
+  it('keeps only the newest instance per component and process', async () => {
+    const { currentInstanceBeats } = await import('./registry.service');
+    const rows = [
+      { componentId: 'api.paper-execution', process: 'api', instanceId: 'api-2', lastBeatAt: new Date('2026-12-17T07:00:00Z') },
+      { componentId: 'api.paper-execution', process: 'api', instanceId: 'api-1', lastBeatAt: new Date('2026-12-17T06:29:00Z') },
+      { componentId: 'sentinel.market-watch', process: 'sentinel', instanceId: 's-1', lastBeatAt: new Date('2026-12-17T06:59:00Z') },
+    ];
+    const out = currentInstanceBeats(rows);
+    expect(out.map((r) => r.instanceId)).toEqual(['api-2', 's-1']);
+  });
+});

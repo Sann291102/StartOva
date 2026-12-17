@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROCESSES } from '@tradew/ai-core';
-import { probeUrl, reportedState } from './service-probe.service';
+import { probeUrl, reportedState, shouldProbe } from './service-probe.service';
 
 const proc = (id: string) => PROCESSES.find((p) => p.id === id)!;
 
@@ -54,5 +54,25 @@ describe('reportedState', () => {
     expect(huge.distribution).toBeUndefined();
     expect(reportedState({ status: 'ok' })).toBeUndefined();
     expect(reportedState(null)).toBeUndefined();
+  });
+});
+
+describe('shouldProbe', () => {
+  const byId = (id: string) => PROCESSES.find((p) => p.id === id)!;
+
+  it('does not probe a manually started service by default (no permanent red)', () => {
+    expect(shouldProbe(byId('market-data-ingestor'), {})).toBe(false);
+    expect(shouldProbe(byId('company-data'), {})).toBe(false);
+  });
+
+  it('probes it once it is deliberately configured', () => {
+    expect(shouldProbe(byId('company-data'), { COMPANY_DATA_URL: 'http://127.0.0.1:4030' })).toBe(true);
+    expect(shouldProbe(byId('market-data-ingestor'), { SERVICE_PROBE_INCLUDE: 'market-data-ingestor' })).toBe(true);
+  });
+
+  it('always probes the services this stack starts', () => {
+    for (const id of ['sentinel', 'sentinel-py', 'tradew-ai', 'live-feed', 'web', 'admin']) {
+      expect(shouldProbe(byId(id), {})).toBe(true);
+    }
   });
 });

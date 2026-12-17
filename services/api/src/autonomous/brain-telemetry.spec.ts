@@ -303,3 +303,47 @@ describe('the console can actually see a polled loop', () => {
     expect(RECENCY_SECONDS.autonomous! * 1000).toBeLessThanOrEqual(OBSERVE_MS * 3);
   });
 });
+
+describe('the scanner heartbeats while it is actually scanning', () => {
+  function captureBeats() {
+    const beats: Array<{ componentId: string; status: string; detail?: string; meta?: Record<string, unknown> }> = [];
+    setTelemetrySink({
+      recordApiCall: () => {},
+      aiCall: () => {},
+      agentActivity: () => {},
+      runStart: () => {},
+      runEnd: () => {},
+      heartbeat: (e: never) => beats.push(e),
+    } as never);
+    return beats;
+  }
+
+  it('beats ok with real counts in the active path, not only from the dormant branch', async () => {
+    const beats = captureBeats();
+    const h = harness({
+      scanned: [
+        { symbol: 'NIFTY', status: 'scanned', candidates: [candidate()] },
+        { symbol: 'BANKNIFTY', status: 'scanned', candidates: [] },
+      ],
+    });
+    await h.service.observeTick(NOW);
+    const scanner = beats.filter((b) => b.componentId === 'api.autonomous-setup-scanner');
+    expect(scanner).toHaveLength(1);
+    expect(scanner[0]!.status).toBe('ok');
+    expect(scanner[0]!.meta).toMatchObject({ scanned: 2, accepted: 1, dataUnavailable: [] });
+  });
+
+  it('beats degraded and names the symbols it could not get data for', async () => {
+    const beats = captureBeats();
+    const h = harness({
+      scanned: [
+        { symbol: 'NIFTY', status: 'scanned', candidates: [] },
+        { symbol: 'BANKNIFTY', status: 'data-unavailable', detail: 'no response within 8000 ms', candidates: [] },
+      ],
+    });
+    await h.service.observeTick(NOW);
+    const scanner = beats.find((b) => b.componentId === 'api.autonomous-setup-scanner')!;
+    expect(scanner.status).toBe('degraded');
+    expect(scanner.detail).toContain('no data for BANKNIFTY');
+  });
+});
