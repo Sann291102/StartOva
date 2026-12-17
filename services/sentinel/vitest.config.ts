@@ -32,6 +32,8 @@ export default defineConfig({
       'src/sentinel-intelligence/knowledge/knowledge-index.spec.ts',
       // The continuous watch loop: cost controls and base-rate integrity.
       'src/sentinel-intelligence/watch/market-watch.spec.ts',
+      // NestJS DI wiring for PatternRecognitionService (prevents Object metadata regression).
+      'src/sentinel-intelligence/watch/di-wiring.spec.ts',
       // Chart geometry — the maths behind every drawn annotation.
       'src/sentinel-intelligence/visual/geometry.spec.ts',
       // Learned TradingView specs: validation, matching, and drawing replay.

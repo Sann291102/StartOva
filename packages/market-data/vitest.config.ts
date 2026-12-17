@@ -54,6 +54,7 @@ export default defineConfig({
       // requests may result in the user being blocked. Clock-injected, so the
       // backoff and its cap are asserted without waiting.
       'src/providers/dhan/rate-limit-breaker.spec.ts',
+      'src/providers/dhan/dhan-coordinator.spec.ts',
       // The 2026-12-08 rejected order: the breaker above shed a five-minute
       // expiry-list read, and the chain route answered "no strikes" without
       // consulting the warm chain it was holding — so a paper order was

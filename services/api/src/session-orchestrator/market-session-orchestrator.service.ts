@@ -20,6 +20,7 @@ import { NotebookService, istDateKey } from '../notebook/notebook.service';
 import { NotificationService } from '../notification/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ServiceProbeService } from '../registry/service-probe.service';
+import { CandleIngestionService } from '../market-data/candle-ingestion.service';
 import { TelemetryService } from '../telemetry/telemetry.service';
 
 export const SESSION_ORCHESTRATOR_COMPONENT = 'api.session-orchestrator';
@@ -135,6 +136,7 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
     @Optional() private readonly dhanAuth?: DhanAuthService,
     @Optional() private readonly nse?: NseService,
     @Optional() private readonly telemetry?: TelemetryService,
+    @Optional() private readonly candleIngestion?: CandleIngestionService,
   ) {}
 
   onModuleInit(): void {
@@ -227,6 +229,7 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
 
     if (venue === 'NSE') {
       if (targetPhase === 'PRE_MARKET' && !row.preMarketAt) {
+        await this.candleIngestion?.syncAll({ now }).catch(() => undefined);
         const readiness = await this.runPreMarketReadiness(sessionDate, now);
         await this.prisma.marketSessionRun.update({
           where: { id: row.id },
@@ -301,6 +304,7 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
       }
 
       if (targetPhase === 'POST_CLOSE' && !row.learningDoneAt) {
+        await this.candleIngestion?.syncAll({ now }).catch(() => undefined);
         await this.prisma.marketSessionRun.update({
           where: { id: row.id },
           data: { phase: 'POST_CLOSE', ...(row.postCloseAt ? {} : { postCloseAt: now }) },
@@ -589,6 +593,7 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
       },
       runs,
       latestBrief,
+      candleIngestion: this.candleIngestion?.status() ?? null,
     };
   }
 }

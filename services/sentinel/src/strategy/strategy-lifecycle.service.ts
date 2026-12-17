@@ -1,4 +1,4 @@
-import { Injectable, Logger, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { PatternRecognitionService } from '../brain/pattern-recognition.service';
 import type { Signal } from '../domain';
 import type { StrategyDetection } from '../intelligence/strategy-engine.service';
@@ -58,7 +58,9 @@ export class StrategyLifecycleService {
      * lifecycle still runs and still reports, it simply records nothing — and
      * says so, rather than looking healthy while writing no track record.
      */
-    @Optional() private readonly patterns: PatternRecognitionService | null,
+    @Optional()
+    @Inject(PatternRecognitionService)
+    private readonly patterns: PatternRecognitionService | null = null,
   ) {}
 
   /**

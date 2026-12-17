@@ -6,6 +6,7 @@ import { NseModule } from '../nse/nse.module';
 import { NotebookModule } from '../notebook/notebook.module';
 import { PaperExecutionModule } from '../paper-execution/paper-execution.module';
 import { ConnectionsModule } from '../connections/connections.module';
+import { MarketDataModule } from '../market-data/market-data.module';
 import { RegistryModule } from '../registry/registry.module';
 import { MarketSessionOrchestratorService } from './market-session-orchestrator.service';
 
@@ -18,6 +19,7 @@ import { MarketSessionOrchestratorService } from './market-session-orchestrator.
     NotebookModule,
     PaperExecutionModule,
     ConnectionsModule,
+    MarketDataModule,
     RegistryModule,
   ],
   providers: [MarketSessionOrchestratorService],

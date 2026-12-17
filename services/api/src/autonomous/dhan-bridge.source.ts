@@ -135,7 +135,10 @@ export class DhanBridgeSource implements MarketDataSource {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'x-tradew-caller': 'api' },
+      });
       if (!res.ok) {
         throw new MarketDataUnavailable(symbol, this.id, `bridge returned HTTP ${res.status}`);
       }
