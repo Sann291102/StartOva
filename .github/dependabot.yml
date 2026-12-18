@@ -19,6 +19,7 @@ updates:
     open-pull-requests-limit: 10
     groups:
       npm-minor-and-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   # services/sentinel-py declares its dependencies in pyproject.toml.
@@ -29,6 +30,7 @@ updates:
       day: monday
     groups:
       pip-minor-and-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   # Pins in .github/workflows/*.yml.
@@ -39,6 +41,7 @@ updates:
       day: monday
     groups:
       actions-minor-and-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
 
   # Base images. The docker ecosystem does not search subdirectories, so every
@@ -56,4 +59,5 @@ updates:
       day: monday
     groups:
       docker-minor-and-patch:
+        patterns: ["*"]
         update-types: [minor, patch]
