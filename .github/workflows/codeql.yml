@@ -1,0 +1,48 @@
+name: CodeQL
+
+# Static analysis for security bugs: injection, path traversal, SSRF, unsafe
+# deserialization, missing auth checks on data flows, and so on.
+#
+#   javascript-typescript  apps/web, apps/admin, services/*, packages/*
+#   python                 services/sentinel-py, scripts/
+#   actions                the workflows themselves (script injection from
+#                          PR titles or branch names, over-broad tokens)
+#
+# Findings land in the repository's Security tab and as annotations on the PR.
+# `build-mode: none` reads source directly: no npm ci, no build, so this job
+# does not break when a build does.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Weekly, so new CodeQL queries also run against code nobody touched.
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, python, actions]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}

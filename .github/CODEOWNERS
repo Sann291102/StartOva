@@ -1,0 +1,22 @@
+# Paths where a mistake is a security incident, not a bug.
+#
+# GitHub requests the owner's review automatically on any PR that touches
+# these. It only *blocks* a merge once a branch ruleset on main turns on
+# "Require review from Code Owners".
+
+# Authentication, sessions, roles
+/services/api/src/auth/          @Sann291102
+# Payments and entitlements
+/services/api/src/billing/       @Sann291102
+# Operator-only endpoints
+/services/api/src/admin/         @Sann291102
+/services/api/src/control/       @Sann291102
+# Which upstream feeds the web proxy forwards to
+/apps/web/feed-proxy-routes.mjs  @Sann291102
+# Terraform, Bicep, compose, Caddy, backup script
+/infra/                          @Sann291102
+# Workflows, Dependabot config, and this file itself
+/.github/                        @Sann291102
+# Secret-scan config: adding one can switch a rule off
+/.gitleaks.toml                  @Sann291102
+/.gitleaksignore                 @Sann291102
