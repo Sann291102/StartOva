@@ -300,7 +300,7 @@ function matchDetect(text: string): AssistantPlan | null {
  *  · A bare "level" would take "open learning level 3" and answer it by
  *    drawing on a chart.
  *  · A bare "support" is worse, because the other meaning is the one a user
- *    reaches for when something is wrong: "contact support", "does TradeW
+ *    reaches for when something is wrong: "contact support", "does StartOva
  *    support crypto". Drawing levels at someone asking for help is not a
  *    near miss, it is the opposite of an answer.
  *
