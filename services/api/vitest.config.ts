@@ -177,6 +177,19 @@ export default defineConfig({
       // rows that could not see all of the day's fills. These drive the real
       // services against a stub Prisma and assert the `where` clauses.
       'src/sim/daily-pnl-wiring.spec.ts',
+      // The IST day boundary Today's P&L is measured over — it has to be the
+      // same instant for both of summary()'s window queries.
+      'src/sim/ist-time.spec.ts',
+      // Where a settled holding's day change gets its session-open mark,
+      // now that Today's P&L is summed from it.
+      'src/sim/holdings-day-change.spec.ts',
+      // Overall P&L against Available Balance. The same class of defect one
+      // tile along: `PaperWallet.realizedPnl` is GROSS of charges while
+      // `cashBalance` has them taken out, so `realized + unrealized` printed a
+      // P&L the balance beside it contradicted — by exactly the charges the
+      // account had paid, a figure shown nowhere on the page. Pins the
+      // identity `netWorth === startingBalance + overallPnl`.
+      'src/sim/portfolio-reconciliation.spec.ts',
       // …and WHICH PRICE that figure measures today's move against. The
       // session-open mark used to be the price of the day's first fill, which
       // is not a session-open price: a position carried in and closed by one
@@ -187,6 +200,13 @@ export default defineConfig({
       // from a quote that has not ticked today, and the rule that every
       // fallback contributes exactly 0 rather than a guess.
       'src/sim/session-mark.spec.ts',
+      // WHICH SERIES a paper fill was priced from. The bridge serves the
+      // earliest live expiry when the one asked for has expired, and says so;
+      // nothing in the API read it, so the morning after an expiry a resting
+      // order was filled at next week's premium for the same strike. Silent
+      // by construction — the chain was healthy, the strike was present and
+      // the premium was real, it just belonged to another contract.
+      'src/sim/option-series.spec.ts',
       'src/sim/order-attribution.spec.ts',
       'src/sim/square-off-policy.spec.ts',
       // Telling the three look-alike feed faults apart. The bridge is down, the
