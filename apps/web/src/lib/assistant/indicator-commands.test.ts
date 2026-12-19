@@ -110,7 +110,7 @@ describe('indicator commands', () => {
    */
   it.each([
     'contact support',
-    'does TradeW support crypto',
+    'does StartOva support crypto',
     'how do I reach support',
     'which brokers do you support',
   ])('leaves %j alone — "support" needs a pairing', (text) => {
