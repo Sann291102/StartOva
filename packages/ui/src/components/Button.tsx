@@ -45,9 +45,9 @@ export function buttonClasses(opts?: {
 }
 
 /**
- * Button — the design-system button primitive. Faithful to the canonical
- * terminal's button styling (radius 8, teal actions) with proper keyboard
- * focus states (accessibility §5). forwardRef so it composes with menus/tooltips.
+ * Button — the design-system button primitive. Uses brand purple for primary
+ * actions, with proper keyboard focus states (accessibility §5). forwardRef so
+ * it composes with menus/tooltips.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'primary', size = 'md', className, type, ...props },
