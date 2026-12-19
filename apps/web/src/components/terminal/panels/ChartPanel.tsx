@@ -278,7 +278,7 @@ export default function ChartPanel({
    * it. This sets the side and drops back to the ticket, where quantity,
    * product and order type are visible before anything is sent. A single
    * mis-click on a full-screen chart should never be able to place a lot.
-   * `?action=` is the mechanism TradeWorkspace already uses to preselect a
+   * `?action=` is the mechanism TradingWorkspace already uses to preselect a
    * side, so this reuses it rather than adding a parallel path.
    */
   function tradeFromChart(side: 'buy' | 'sell') {

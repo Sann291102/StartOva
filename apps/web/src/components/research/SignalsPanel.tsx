@@ -7,9 +7,7 @@ import { DataUnavailable } from './DataUnavailable';
 
 /**
  * Fundamentals read: a deterministic bias computed from the ratios already on
- * the Research page. It was labelled "Signals / trade ideas" until the StartOva
- * rebrand; it never produced entries, stops or targets, so the old label
- * overstated it. The component name and the `signals` section key are kept so
+ * the Research page. It never produces entries, stops or targets. The component name and the `signals` section key are kept so
  * saved URLs (`?section=signals`) keep working.
  */
 export function SignalsPanel({ snapshot }: { snapshot: ResearchSnapshot }) {

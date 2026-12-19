@@ -52,19 +52,6 @@ describe('telemetry batch sanitising', () => {
     expect(batch.source).toBe('sentinel');
   });
 
-  it('files a pre-StartOva sender (tradew-ai) under the current ids', () => {
-    const { batch, rejected } = sanitizeBatch('tradew-ai', {
-      source: 'tradew-ai',
-      runStarts: [{ runId: 'r1', system: 'tradew-ai', trigger: 'interpret', at: 1 }],
-      activity: [{ runId: 'r1', system: 'tradew-ai', agent: 'assistant-planner', state: 'done', at: 1 }],
-      heartbeats: [{ componentId: 'tradew-ai.assistant-planner', status: 'ok', at: 1 }],
-    });
-    expect(rejected).toBe(0);
-    expect(batch.source).toBe('startova-ai');
-    expect(batch.runStarts[0]?.system).toBe('startova-ai');
-    expect(batch.activity[0]?.system).toBe('startova-ai');
-    expect(batch.heartbeats[0]?.componentId).toBe('startova-ai.assistant-planner');
-  });
 
   it('tolerates garbage without throwing', () => {
     const { batch } = sanitizeBatch('startova-ai', { runStarts: 'nope' as never, heartbeats: [null, 3] as never });

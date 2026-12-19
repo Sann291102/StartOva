@@ -4,7 +4,7 @@ import { StripeGateway } from './stripe.gateway';
 import { BILLING_PRODUCTS, RECURRING_ITEMS, type BillingItem, type BillingProduct, type BillingProductKey } from './billing.catalog';
 import { describeStripeError } from './stripe-errors';
 
-/** Product metadata key used before the StartOva rename. It is Stripe-side data, read so existing products are adopted, not duplicated. */
+/** Product metadata key on products created earlier. Stripe-side data, read so existing products are adopted, not duplicated. */
 const LEGACY_PRODUCT_META = 'tradew_product';
 
 export interface SyncReport {
@@ -118,8 +118,7 @@ export class StripePriceService {
       return p;
     }
     const active = await stripe.products.list({ active: true, limit: 100 });
-    // Products created before the StartOva rename carry the key under its old
-    // metadata name; they are matched too, and re-tagged below, so a sync never
+    // Products created earlier carry the key under the old metadata name; they are matched too, and re-tagged below, so a sync never
     // duplicates a product that already exists in Stripe.
     const byMeta = active.data.find((p) => (p.metadata?.startova_product ?? p.metadata?.[LEGACY_PRODUCT_META]) === product.key);
     if (byMeta) {

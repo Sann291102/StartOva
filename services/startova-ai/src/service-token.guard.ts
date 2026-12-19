@@ -22,7 +22,6 @@ const WEAK_SERVICE_TOKENS = new Set([
   'changeme',
   'secret',
   'service-token',
-  'tradew',
   'test',
 ]);
 

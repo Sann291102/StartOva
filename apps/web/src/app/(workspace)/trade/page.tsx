@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { CandleLoader } from '@startova/ui';
-import { TradeWorkspace } from '@/components/trade/TradeWorkspace';
+import { TradingWorkspace } from '@/components/trade/TradingWorkspace';
 import { getStrategies } from '@/lib/learning/catalog';
 
 export const metadata = { title: 'Trade — StartOva Terminal' };
@@ -23,7 +23,7 @@ export default function TradePage() {
   // resolves without a client fetch. See lib/learning/catalog.ts.
   return (
     <Suspense fallback={<CandleLoader size="sm" className="m-4" label="Loading page" />}>
-      <TradeWorkspace strategies={getStrategies()} />
+      <TradingWorkspace strategies={getStrategies()} />
     </Suspense>
   );
 }

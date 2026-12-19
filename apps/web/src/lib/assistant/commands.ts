@@ -30,12 +30,12 @@ const EXPLAIN_RE = /\b(explain|analys[ei]s?|analyz[ei]|tell me about|walk me thr
 
 /**
  * Instrument-panel TABS, addressed via `/trade?view=` (see ChartPanel's
- * `initialView` and TradeWorkspace's `view` param).
+ * `initialView` and TradingWorkspace's `view` param).
  *
  * These are NOT dock panels. Option Chain / Depth / Technicals were folded
  * into ChartPanel as tabs (see ChartPanel's doc comment), and the legacy
  * `optionChain`/`depth` PanelKinds are hidden by default AND not rendered by
- * TradeWorkspace at all. An earlier version of this file resolved "show the
+ * TradingWorkspace at all. An earlier version of this file resolved "show the
  * option chain" to `restorePanel('optionChain')`, which flipped a store flag
  * nothing reads — the assistant reported success and the screen didn't change.
  * Routing to the tab is the only thing that actually shows the chain.
@@ -60,7 +60,7 @@ const VIEW_ALIASES: ReadonlyArray<{ view: string; label: string; aliases: string
 
 /**
  * Dock panels the assistant can genuinely toggle — deliberately ONLY the three
- * that TradeWorkspace actually renders (`blotter`, `sentinel`, `news`). The
+ * that TradingWorkspace actually renders (`blotter`, `sentinel`, `news`). The
  * other PanelKinds still exist in the store for saved layouts, but nothing on
  * /trade renders them, so a command to show one would be a lie.
  */

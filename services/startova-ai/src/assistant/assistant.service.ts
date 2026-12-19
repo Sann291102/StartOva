@@ -7,7 +7,6 @@ import {
   DefaultToolRegistry,
   InMemoryPromptLibrary,
   SimpleContextManager,
-  canonicalSystemId,
   createProviderManager,
   loadProvidersConfigFromEnv,
   emitHeartbeat,
@@ -158,9 +157,5 @@ function loadDefinitions(): AgentDefinition[] {
   }
   // This runtime loads ONLY its own system's definitions (ARCHITECTURE.md §4) —
   // a stray sentinel agent in this file must not become invocable here.
-  // The file predates the StartOva rename, so its entries may still say
-  // `tradew-ai`; they are filed under the current id.
-  return raw.agents
-    .filter((a) => canonicalSystemId(a.system) === 'startova-ai')
-    .map((a) => ({ ...a, system: 'startova-ai' }));
+  return raw.agents.filter((a) => a.system === 'startova-ai');
 }

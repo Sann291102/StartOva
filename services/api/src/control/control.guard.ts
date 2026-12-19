@@ -38,7 +38,7 @@ import { securityLog } from '../common/security-log';
  *     AT ALL — an independent allowlist, not a mirror of the admin API's RBAC.
  */
 
-const PROTOCOL = 'TRADEW-CONTROL-v1';
+const PROTOCOL = 'STARTOVA-CONTROL-v1';
 const MAX_CLOCK_SKEW_MS = 30_000;
 
 /**

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * One-time move of a local pre-StartOva Postgres into the StartOva names.
+ * One-time move of a local Postgres stored under the old names into the StartOva names.
  *
  *   npm run db:migrate-local-to-startova            (stop the app first)
  *

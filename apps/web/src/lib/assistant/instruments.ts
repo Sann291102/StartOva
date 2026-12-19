@@ -9,7 +9,7 @@ import type { InstrumentRef } from '@/lib/instruments/types';
  *   "open NIFTY 50 24300 call of 21st July"
  * which has to become the deep link the Trade workspace already understands:
  *   /trade?symbol=NIFTY&strike=24300&type=CE&expiry=2026-07-21
- * (see components/trade/TradeWorkspace.tsx — it already reads symbol/strike/
+ * (see components/trade/TradingWorkspace.tsx — it already reads symbol/strike/
  * type/expiry off the query string and renders that contract's own chart, so
  * the assistant needs no new rendering path, only resolution.)
  *
@@ -320,7 +320,7 @@ export function contractHref(c: ParsedContract): string {
     strike: String(c.strike),
     type: c.optionType,
   });
-  // Omitted when the user named no date — TradeWorkspace/the Option Chain tab
+  // Omitted when the user named no date — TradingWorkspace/the Option Chain tab
   // then fall back to the chain's own near expiry rather than the assistant
   // inventing a date the contract may not even expire on.
   if (c.expiryIso) params.set('expiry', c.expiryIso);

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  One-time switch of this Windows machine from the pre-StartOva names to StartOva.
+  One-time switch of this Windows machine from the old folder, database and container names to StartOva.
 
 .DESCRIPTION
   Run it ONCE, from a normal PowerShell window, with the app stopped and the
@@ -21,7 +21,8 @@
      in the live checkout's .env files. The old container and volume are
      stopped and kept, not deleted.
   2. Folders: D:\TradeW LLC -> D:\StartOva LLC (and the TradeW items inside it),
-     D:\TradeW Main Branch -> D:\StartOva Main Branch,
+     D:\TradeW Main Branch (+ .worktrees) -> D:\StartOva Main Branch (+ .worktrees),
+     D:\TradeW-REA -> D:\StartOva-REA,
      D:\TradeW Private Content (+ Backups) -> D:\StartOva Private Content (+ Backups).
   3. Git: repairs every worktree link of both repositories after the move.
   4. Python: re-registers sentinel-py's editable install at its new path.
@@ -68,11 +69,15 @@ $LiveOld = "$Root\TradeW LLC\TradeW"
 $LiveNew = "$Root\StartOva LLC\StartOva"
 $PrivOld = "$Root\TradeW Private Content";      $PrivNew = "$Root\StartOva Private Content"
 $BackOld = "$Root\TradeW Private Content Backups"; $BackNew = "$Root\StartOva Private Content Backups"
+$WtOld = "$Root\TradeW Main Branch.worktrees";   $WtNew = "$Root\StartOva Main Branch.worktrees"
+$ReaOld = "$Root\TradeW-REA";                    $ReaNew = "$Root\StartOva-REA"
 
 # Longest first, so a path is mapped by its most specific prefix.
 $PathMap = [ordered]@{
   $LiveOld = $LiveNew
   $BackOld = $BackNew
+  $WtOld   = $WtNew
+  $ReaOld  = $ReaNew
   $PrivOld = $PrivNew
   $MainOld = $MainNew
   $LlcOld  = $LlcNew
@@ -155,6 +160,8 @@ $renames = @(
   @("$LlcOld\TradeW.zip", 'StartOva.zip'),
   @($LlcOld, 'StartOva LLC'),
   @($MainOld, 'StartOva Main Branch'),
+  @($WtOld, 'StartOva Main Branch.worktrees'),
+  @($ReaOld, 'StartOva-REA'),
   @($BackOld, 'StartOva Private Content Backups'),
   @($PrivOld, 'StartOva Private Content')
 )
@@ -169,12 +176,31 @@ foreach ($r in $renames) {
 }
 
 # -- 3. git worktrees ---------------------------------------------------------
-foreach ($repo in @($MainNew, $LiveNew)) {
+foreach ($repo in @($MainNew, $LiveNew, $ReaNew)) {
   if (-not (Test-Path -LiteralPath (Join-Path $repo '.git'))) { continue }
   # @() keeps a single result an array; a lone string would be splatted wrongly.
   [string[]]$trees = @(Worktrees $repo)
   Act "repair $($trees.Count) worktree links of $repo" {
     if ($trees.Count) { & git -C $repo worktree repair $trees } else { & git -C $repo worktree repair }
+  }
+}
+
+# -- 3b. agent definitions -----------------------------------------------------
+# The AI service reads agents\startova-ai\definitions.json (private, git-ignored).
+$agentsSrc = Join-Path $PrivNew 'agents\startova-ai'
+$agentsDir = Join-Path $LiveNew 'agents'
+$agentsOld = Join-Path $agentsDir 'tradew-ai'
+if ((Test-Path -LiteralPath $agentsSrc) -and (Test-Path -LiteralPath $agentsDir)) {
+  if (-not (Test-Path -LiteralPath (Join-Path $agentsDir 'startova-ai'))) {
+    Act "copy agent definitions into $agentsDir\startova-ai" { Copy-Item -LiteralPath $agentsSrc -Destination $agentsDir -Recurse -ErrorAction Stop }
+  }
+  if (Test-Path -LiteralPath $agentsOld) {
+    # Moved, not deleted, in case the live copy had edits of its own.
+    $keep = Join-Path $BackNew ('live-agents-old-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
+    Act "move the old agent definitions folder to $keep" {
+      New-Item -ItemType Directory -Force -Path $keep -ErrorAction Stop | Out-Null
+      Move-Item -LiteralPath $agentsOld -Destination $keep -ErrorAction Stop
+    }
   }
 }
 

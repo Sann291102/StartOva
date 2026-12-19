@@ -82,7 +82,6 @@ function readRootEnv() {
 const fileEnv = readRootEnv();
 const setting = (key, fallback) => process.env[key] || fileEnv[key] || fallback;
 const port = (key, fallback) => Number(setting(key, String(fallback)));
-/** A port read under its current name, then its pre-StartOva name. */
 
 const NODE = process.execPath;
 const TS_NODE = join(ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');

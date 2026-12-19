@@ -34,7 +34,7 @@ const BRAND = {
   // Where "not you? / manage" links point. Overridable so staging emails don't
   // send people to production.
   webUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
-  supportEmail: process.env.SUPPORT_EMAIL || 'admin@tradew-setup.com',
+  supportEmail: process.env.SUPPORT_EMAIL || 'support@startova.example',
 };
 
 export interface BuiltEmail {

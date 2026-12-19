@@ -63,11 +63,9 @@ function makeService(opts: { plans?: unknown[]; subscriptions?: Record<string, u
 
 describe('code normalisation', () => {
   it.each([
-    'HashtagTradeWSetup100',
-    '#HashtagTradeWSetup100',
-    '  hashtagtradewsetup100  ',
-    'HASHTAGTRADEWSETUP100',
     'HashtagStartOvaSetup100',
+    '  hashtagstartovasetup100  ',
+    'HASHTAGSTARTOVASETUP100',
     '#hashtagstartovasetup100',
     'StartOvaSetup100',
   ])('accepts %j — people paste the hash, the spaces and any casing', (raw) => {
@@ -88,7 +86,7 @@ describe('code normalisation', () => {
 describe('redeem', () => {
   it('creates a real subscription, not a message', async () => {
     const { service, subscriptions } = makeService();
-    await service.redeem('user-1', 'HashtagTradeWSetup100');
+    await service.redeem('user-1', 'HashtagStartOvaSetup100');
 
     expect(subscriptions).toHaveLength(1);
     expect(subscriptions[0]).toMatchObject({ userId: 'user-1', planId: 'plan-sentinel' });
@@ -102,7 +100,7 @@ describe('redeem', () => {
     const { service } = makeService();
     expect(await service.capabilitiesOf('user-1')).not.toContain('sentinel');
 
-    const res = await service.redeem('user-1', 'HashtagTradeWSetup100');
+    const res = await service.redeem('user-1', 'HashtagStartOvaSetup100');
 
     expect(res.capabilities).toContain('sentinel');
     expect(await service.capabilitiesOf('user-1')).toContain('sentinel');
@@ -111,7 +109,7 @@ describe('redeem', () => {
 
   it('sets an expiry a month out rather than granting forever', async () => {
     const { service } = makeService();
-    const res = await service.redeem('user-1', 'HashtagTradeWSetup100');
+    const res = await service.redeem('user-1', 'HashtagStartOvaSetup100');
 
     expect(res.expiresAt).toBeInstanceOf(Date);
     const days = (res.expiresAt!.getTime() - Date.now()) / 86_400_000;
@@ -131,8 +129,8 @@ describe('redeem', () => {
    */
   it('is idempotent — a second redemption does not stack a second subscription', async () => {
     const { service, subscriptions } = makeService();
-    await service.redeem('user-1', 'HashtagTradeWSetup100');
-    const again = await service.redeem('user-1', 'HashtagTradeWSetup100');
+    await service.redeem('user-1', 'HashtagStartOvaSetup100');
+    const again = await service.redeem('user-1', 'HashtagStartOvaSetup100');
 
     expect(again.alreadyActive).toBe(true);
     expect(again.capabilities).toContain('sentinel');
@@ -150,7 +148,7 @@ describe('redeem', () => {
     };
     const { service, subscriptions } = makeService({ subscriptions: [expired] });
 
-    const res = await service.redeem('user-1', 'HashtagTradeWSetup100');
+    const res = await service.redeem('user-1', 'HashtagStartOvaSetup100');
     expect(res.alreadyActive).toBe(false);
     expect(subscriptions).toHaveLength(2);
     expect(res.capabilities).toContain('sentinel');
@@ -158,7 +156,7 @@ describe('redeem', () => {
 
   it('keeps one user\'s redemption off another user\'s account', async () => {
     const { service } = makeService();
-    await service.redeem('user-1', 'HashtagTradeWSetup100');
+    await service.redeem('user-1', 'HashtagStartOvaSetup100');
 
     expect(await service.capabilitiesOf('user-2')).not.toContain('sentinel');
     expect((await service.check('user-2', 'sentinel')).allowed).toBe(false);
@@ -171,6 +169,6 @@ describe('redeem', () => {
    */
   it('does not blame the user when the catalogue names a missing plan', async () => {
     const { service } = makeService({ plans: [] });
-    await expect(service.redeem('user-1', 'HashtagTradeWSetup100')).rejects.toThrow(/unknown or inactive plan/i);
+    await expect(service.redeem('user-1', 'HashtagStartOvaSetup100')).rejects.toThrow(/unknown or inactive plan/i);
   });
 });

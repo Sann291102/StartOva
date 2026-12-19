@@ -5,13 +5,10 @@ import {
   COMPONENTS,
   PROCESSES,
   ROSTER_DISPLAY,
-  canonicalComponentId,
-  canonicalSystemId,
   componentById,
   componentForAgent,
   connectionById,
   gateIsOn,
-  systemIdAliases,
 } from '@startova/ai-core';
 
 /**
@@ -151,16 +148,3 @@ describe('component registry ↔ code', () => {
   });
 });
 
-describe('pre-StartOva ids', () => {
-  it('resolve to the current ids, so rows written before the rename still find their component', () => {
-    expect(canonicalSystemId('tradew-ai')).toBe('startova-ai');
-    expect(canonicalSystemId('sentinel')).toBe('sentinel');
-    expect(systemIdAliases('startova-ai')).toEqual(['startova-ai', 'tradew-ai']);
-    expect(systemIdAliases('tradew-ai')).toEqual(['startova-ai', 'tradew-ai']);
-    expect(systemIdAliases('sentinel')).toEqual(['sentinel']);
-    expect(canonicalComponentId('tradew-ai.assistant-planner')).toBe('startova-ai.assistant-planner');
-    expect(canonicalComponentId('process.tradew-ai')).toBe('process.startova-ai');
-    expect(componentById('tradew-ai.assistant-planner')?.id).toBe('startova-ai.assistant-planner');
-    expect(componentForAgent('tradew-ai', 'assistant-planner')?.id).toBe('startova-ai.assistant-planner');
-  });
-});

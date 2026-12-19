@@ -117,14 +117,14 @@ if (!info.ok) {
 }
 
 // A machine that has not run the one-time StartOva database move still has the
-// pre-StartOva container, and its .env still points at it. Starting the compose
+// container under the old name, and its .env still points at it. Starting the compose
 // service here would create a NEW, EMPTY database beside it, so start the old
 // container instead and say how to move it.
 const LEGACY_CONTAINER = 'tradew-postgres';
 if (docker(['inspect', LEGACY_CONTAINER]).ok && !docker(['inspect', CONTAINER]).ok) {
   const started = docker(['start', LEGACY_CONTAINER]);
   if (!started.ok) fail(`could not start ${LEGACY_CONTAINER}:\n${started.out}`);
-  log(`started the pre-StartOva container ${LEGACY_CONTAINER}. Move it to the StartOva names with: npm run db:migrate-local-to-startova`);
+  log(`started the old-name container ${LEGACY_CONTAINER}. Move it to the StartOva names with: npm run db:migrate-local-to-startova`);
   const until = Date.now() + WAIT_MS;
   while (Date.now() < until) {
     if (await canConnect(host, port)) {
