@@ -5792,7 +5792,10 @@ model MarketSessionRun {
   diagnostics      Json?
   lastError        String?
   createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  // The migration that created this table (20261215000000) gave the column a
+  // DEFAULT CURRENT_TIMESTAMP; declaring it here keeps schema and database in
+  // step without a migration that would change every deployed database.
+  updatedAt        DateTime  @default(now()) @updatedAt
 
   @@unique([sessionDate, venue])
   @@index([sessionDate])
