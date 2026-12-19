@@ -29,6 +29,11 @@ updates:
       # nests a second rxjs beside the one @nestjs/common resolves and the api
       # typecheck fails (seen in #119 and #133). Lift this with NestJS 12.
       - dependency-name: "rxjs"
+      # @nestjs/mapped-types 2.x (pulled in by @nestjs/swagger) accepts only
+      # class-validator ^0.13 || ^0.14, so 0.15 is nested under services/api
+      # where @nestjs/common can't load it and the api never starts (#133).
+      # Lift this with NestJS 12.
+      - dependency-name: "class-validator"
     groups:
       npm-minor-and-patch:
         patterns: ["*"]
