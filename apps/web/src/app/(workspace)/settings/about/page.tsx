@@ -40,9 +40,10 @@ export default function AboutPage() {
     <SettingsSection title="About" description="What this build is, and what it is made of.">
       <Card title="StartOva">
         <p className="max-w-prose text-xs leading-relaxed text-muted">
-          An AI trading workspace: live Indian market data, a paper-trading order engine, and AI
-          Sentinel — an observer that watches strategies and describes what it sees. Every order in
-          StartOva is paper. Nothing here is investment advice.
+          Autonomous market research and paper execution for Indian markets: live market data, a
+          paper-trading order engine, AI Sentinel, and agents that evaluate strategies and place
+          simulated orders with every decision recorded. Every order in StartOva is paper. Nothing
+          here is investment advice.
         </p>
       </Card>
 

@@ -658,7 +658,7 @@ const security: LegalDocument = {
   navLabel: 'Security',
   description:
     'What StartOva has in place to protect your account and your data — and what it does not yet have.',
-  effectiveDate: '2026-08-20',
+  effectiveDate: '2026-12-19',
   summary:
     'What is actually implemented, stated without embellishment, followed by the gaps. A security page that overstates is the one page where overstating is unforgivable, so this one names what is missing.',
   pendingReview:
@@ -679,7 +679,7 @@ const security: LegalDocument = {
             'Per-tab session isolation, so two accounts signed in on one device cannot displace each other.',
             'Google sign-in, for accounts that prefer it.',
             'A separate operator boundary. The administrative console is a different application with its own session and is not reachable from the trading workspace.',
-            'No AI service can reach the order path — a security property as much as a product one.',
+            'No broker order path exists. Every order — manual or placed by an autonomous agent — is simulated, and the assistant cannot place, modify or cancel orders at all.',
           ],
         },
       ],
