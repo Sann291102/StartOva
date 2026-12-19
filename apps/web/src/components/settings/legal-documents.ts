@@ -40,7 +40,7 @@ export interface LegalDocument {
 }
 
 const OBSERVATION_ONLY =
-  'StartOva is an observation and education product. Nothing it produces — including AI Sentinel output, research, learning material or any figure on any screen — is investment advice, a recommendation, or a solicitation to buy or sell any security.';
+  'StartOva is a market research, education and paper-trading product. Nothing it produces — including AI Sentinel output, research, learning material or any figure on any screen — is investment advice, a recommendation, or a solicitation to buy or sell any security.';
 
 export const LEGAL_DOCUMENTS: LegalDocument[] = [
   {

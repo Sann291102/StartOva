@@ -153,7 +153,8 @@ for (const app of ['apps/web/src/app', 'apps/admin/src/app']) {
   writeFileSync(join(ROOT, app, 'icon.svg'), icon);
   await png(iconSquare, 180, join(ROOT, app, 'apple-icon.png'));
 }
-await ogImage(join(ROOT, 'apps/web/src/app/opengraph-image.png'));
+mkdirSync(join(ROOT, 'apps/web/public/brand'), { recursive: true });
+await ogImage(join(ROOT, 'apps/web/public/brand/startova-social-banner-1200x630.png'));
 
 // TypeScript geometry for the React logo component
 const ts = `/**

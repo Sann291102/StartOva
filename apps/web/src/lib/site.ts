@@ -1,11 +1,9 @@
 /**
  * The application's public origin — if one is configured.
  *
- * StartOva has NO verified canonical domain yet. startova.com belongs to
- * someone else; startova.net (recommended) and startova.co were unregistered
- * when checked on 2026-12-18, but neither has been bought, so no host is
- * written into this repository. Example hosts use example.com, and deploy
- * addresses its target by an IP/secret and builds the web image with
+ * StartOva has NO established canonical domain yet, so no host is written
+ * into this repository: example hosts use example.com, and deploy addresses
+ * its target by an IP/secret and builds the web image with
  * `NEXT_PUBLIC_API_URL=/api`.
  *
  * So this reads an env var and returns `null` when it is unset, and every

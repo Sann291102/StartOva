@@ -20,7 +20,7 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
   const [mounted, setMounted] = useState(false);
   const hasSentinel = useSessionStore((s) => s.hasCapability('sentinel'));
   const redeemCoupon = useSessionStore((s) => s.redeemCoupon);
-  const [couponCode, setCouponCode] = useState('HashtagTradeWSetup100');
+  const [couponCode, setCouponCode] = useState('HashtagStartOvaSetup100');
   const [couponMsg, setCouponMsg] = useState<{ success?: boolean; text: string } | null>(null);
   const [redeeming, setRedeeming] = useState(false);
 
@@ -140,7 +140,7 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
           </form>
 
           <p className="text-[10px] bg-hover px-2 py-1 rounded text-faint border border-border">
-            Use code <span className="font-mono text-teal font-semibold">HashtagTradeWSetup100</span> for 1 Month 100% Free PRO
+            Use code <span className="font-mono text-teal font-semibold">HashtagStartOvaSetup100</span> for 1 Month 100% Free PRO
           </p>
 
           <p className="text-[10px] text-faint">Observation only — never investment advice.</p>

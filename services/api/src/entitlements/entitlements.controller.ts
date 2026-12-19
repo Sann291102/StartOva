@@ -43,7 +43,7 @@ class ActivateSubscriptionBody {
 class RedeemCodeBody {
   @ApiProperty({
     description: 'The access code. Case-insensitive; a leading # is ignored.',
-    example: 'HashtagTradeWSetup100',
+    example: 'HashtagStartOvaSetup100',
   })
   code!: string;
 }

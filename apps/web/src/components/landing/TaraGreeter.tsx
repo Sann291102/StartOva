@@ -73,7 +73,7 @@ const EXCHANGES: Exchange[] = [
   },
   {
     q: 'Do I need a broker to start?',
-    a: 'No. You start on paper trading against live prices, and connecting a broker is a separate step you take when you decide to. Until then nothing you do can move real money.',
+    a: 'No. Everything here is paper trading against live prices. Connecting a broker only lets StartOva read market data through it — no order is ever sent to a broker, so nothing you do here can move real money.',
   },
 ];
 

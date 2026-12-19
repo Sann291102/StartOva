@@ -221,7 +221,7 @@ const BRIEF = [
   },
   {
     title: 'Paper trading from the first minute',
-    body: 'Accounts start on simulated execution. Nothing you do moves real money until you connect a broker yourself, deliberately — so you can learn the platform on live prices at zero risk.',
+    body: 'Every account runs on simulated execution. No order — yours or an agent’s — is ever sent to a broker, so you can learn the platform on live prices without moving real money.',
   },
   {
     title: 'An assistant that operates the app',
@@ -364,7 +364,7 @@ const FAQ = [
   },
   {
     q: 'Can the AI place trades?',
-    a: 'Only simulated ones. StartOva’s autonomous agents place paper orders through the same order engine and validation as a manual order, after data-quality, strategy and risk checks, and every decision — taken or refused — is recorded with its reasoning. On your own paper account an agent trades only once your consent is recorded. Tara and Sentinel’s observation surfaces cannot place orders at all, and nothing on the platform can move real money.',
+    a: 'Only simulated ones. StartOva’s autonomous agents place paper orders through the same order engine and validation as a manual order, after data-quality, strategy and risk checks, and every decision — taken or refused — is recorded with its evidence. Agent trading is off by default: an agent trades your own paper account only once consent has been recorded on your account, and its orders are labelled as agent orders. Tara and Sentinel’s observation surfaces cannot place orders at all, and nothing on the platform can move real money.',
   },
   {
     q: 'Do I need a broker account to start?',
@@ -515,9 +515,9 @@ export function LandingPage() {
               <ul className="mx-auto mt-7 flex max-w-4xl flex-wrap items-center justify-center gap-x-2 gap-y-2 text-fs2xs text-muted">
                 {[
                   'Four workspaces, one login',
-                  'Paper trading by default',
+                  'Paper trading only',
                   'An assistant that runs the app',
-                  'No AI can place an order',
+                  'Agents trade on paper, never real money',
                 ].map((f) => (
                   <li
                     key={f}
@@ -565,7 +565,7 @@ export function LandingPage() {
 
             <Reveal delay={0.3}>
               <p className="mt-6 text-fs2xs text-faint">
-                No card required. Paper trading by default.
+                No card required. Paper trading only.
               </p>
             </Reveal>
           </div>

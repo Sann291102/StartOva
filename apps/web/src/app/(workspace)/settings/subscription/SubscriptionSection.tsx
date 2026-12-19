@@ -47,7 +47,7 @@ export function SubscriptionSection() {
   const hasSentinel = useSessionStore((s) => s.hasCapability('sentinel'));
   const redeemCoupon = useSessionStore((s) => s.redeemCoupon);
 
-  const [couponCode, setCouponCode] = useState('HashtagTradeWSetup100');
+  const [couponCode, setCouponCode] = useState('HashtagStartOvaSetup100');
   const [couponMsg, setCouponMsg] = useState<{ success?: boolean; text: string } | null>(null);
   const [redeeming, setRedeeming] = useState(false);
 

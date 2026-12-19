@@ -12,7 +12,18 @@ import { siteUrl } from '@/lib/site';
  * lives somewhere StartOva does not control.
  */
 export const metadata = {
-  ...(siteUrl() ? { metadataBase: siteUrl()! } : {}),
+  // The social banner is declared only alongside metadataBase: an og:image must
+  // be an absolute URL, and without a configured origin Next would resolve it
+  // against http://localhost:3000 — a guessed host, exactly what site.ts forbids.
+  ...(siteUrl()
+    ? {
+        metadataBase: siteUrl()!,
+        openGraph: {
+          siteName: 'StartOva',
+          images: [{ url: '/brand/startova-social-banner-1200x630.png', width: 1200, height: 630, alt: 'StartOva' }],
+        },
+      }
+    : {}),
   title: 'StartOva — Autonomous market research and paper execution',
   description:
     'Market analysis, strategy research, risk controls and autonomous paper trading for Indian markets. Simulated execution only — never investment advice.',

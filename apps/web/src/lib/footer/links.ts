@@ -148,4 +148,4 @@ export const FOOTER_RISK_NOTICE =
   'Markets carry risk, and derivatives can lose more than the amount you commit to them.';
 
 /** Sits beside the copyright — a fact about the default, not a marketing line. */
-export const FOOTER_TRUST_NOTE = 'Paper trading by default. Nothing moves real money until you connect a broker yourself.';
+export const FOOTER_TRUST_NOTE = 'Paper trading only. No order is ever sent to a broker, and nothing moves real money.';

@@ -1,5 +1,6 @@
 'use client';
 
+import { StartOvaLogo } from '@tradew/ui';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -325,6 +326,9 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
 
   return (
     <div className="glass mx-auto w-full max-w-md rounded-3xl border border-glassBorder p-7 shadow-elev2 sm:p-8">
+      <div className="mb-6 flex justify-center">
+        <StartOvaLogo variant="stacked" height={76} />
+      </div>
       <div
         role="tablist"
         aria-label="Sign-in method"

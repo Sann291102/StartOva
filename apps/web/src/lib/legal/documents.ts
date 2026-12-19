@@ -98,7 +98,7 @@ const disclaimer: LegalDocument = {
   summary:
     'StartOva is a market research and paper-execution platform for Indian markets. It is not an adviser, not a broker, and not a signal service. This page states that boundary in full, because every other page depends on it.',
   pendingReview:
-    'Requires review by a SEBI-qualified adviser, specifically on whether the observation-only framing holds once observations are paid for.',
+    'Requires review by a SEBI-qualified adviser, specifically on whether the research and paper-execution framing holds once observations and agent features are paid for.',
   sections: [
     {
       id: 'what-startova-is',
@@ -107,7 +107,7 @@ const disclaimer: LegalDocument = {
         { kind: 'p', text: OBSERVATION_ONLY },
         {
           kind: 'p',
-          text: 'StartOva is a research and practice workspace for Indian markets. It brings market data, charts, research, a learning curriculum, AI-generated observations and a paper-trading engine into one place, and it runs autonomous agents that analyse market conditions, evaluate strategies against risk limits and place simulated paper orders. Every conclusion and every agent decision is recorded with the evidence behind it, so that you can inspect it and disagree with it.',
+          text: 'StartOva is a research and practice workspace for Indian markets. It brings market data, charts, research, a learning curriculum, AI-generated observations and a paper-trading engine into one place, and it runs autonomous agents that analyse market conditions, evaluate strategies against risk limits and place simulated paper orders. Observations are shown with the evidence behind them, so that you can disagree with them, and every agent decision is recorded with its evidence. In your own order book an agent\'s paper orders are labelled as agent orders, with the agent and the reason for each exit.',
         },
       ],
     },
@@ -121,7 +121,7 @@ const disclaimer: LegalDocument = {
         },
         {
           kind: 'p',
-          text: 'This is an architectural rule rather than a setting, and it is asserted by the test suite: the components that render Sentinel\'s readings are tested to fail if they name a recommendation. When an autonomous agent places a paper order, you see the record of a simulated decision and its reasoning — not an instruction for you to copy. If you want a signal service, StartOva is not one.',
+          text: 'This is an architectural rule rather than a setting, and it is asserted by the test suite: the components that render Sentinel\'s readings are tested to fail if they name a recommendation. An autonomous agent\'s paper order appears as a labelled simulated order — a record of what the agent did, not an instruction for you to copy. If you want a signal service, StartOva is not one.',
         },
         {
           kind: 'p',
@@ -766,7 +766,7 @@ const responsibleTrading: LegalDocument = {
         },
         {
           kind: 'p',
-          text: 'These limits are yours. StartOva does not enforce them against your will, does not trade for you, and cannot stop you overriding them. What it can do is make sure the override is a decision rather than a reflex.',
+          text: 'These limits are yours. StartOva does not enforce them against your will, never trades real money for you, and cannot stop you overriding them. What it can do is make sure the override is a decision rather than a reflex.',
         },
       ],
     },
@@ -776,7 +776,7 @@ const responsibleTrading: LegalDocument = {
       blocks: [
         {
           kind: 'p',
-          text: 'You start on paper against live prices, and nothing you do can move real money until you connect a broker yourself. Use that. Read the Risk Disclosure on why paper results do not transfer cleanly — the difference is mostly psychological, and that is exactly the part worth learning about yourself.',
+          text: 'Everything on StartOva runs on paper against live prices, and nothing you do here can move real money. Use that. Read the Risk Disclosure on why paper results do not transfer cleanly — the difference is mostly psychological, and that is exactly the part worth learning about yourself.',
         },
       ],
     },

@@ -1,6 +1,11 @@
 # StartOva
 
-<p align="center"><img src="packages/ui/brand/startova-logo-horizontal.svg" alt="StartOva" height="56"></p>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="packages/ui/brand/startova-logo-horizontal-on-dark.svg">
+    <img src="packages/ui/brand/startova-logo-horizontal.svg" alt="StartOva" height="56">
+  </picture>
+</p>
 
 Autonomous market research and paper execution for Indian markets: live market data, strategy research, risk controls, a paper-trading order engine, and AI agents that analyse, decide and place **simulated** orders with every decision recorded. This repository holds the program only — documentation, notes and agent definitions are kept outside it.
 

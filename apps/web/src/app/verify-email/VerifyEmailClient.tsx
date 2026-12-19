@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Card, CandleLoader, buttonClasses } from '@tradew/ui';
+import { Card, CandleLoader, StartOvaLogo, buttonClasses } from '@tradew/ui';
 import { ApiError, api, getToken } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
 
@@ -123,7 +123,8 @@ export function VerifyEmailClient() {
     <main className="flex min-h-screen items-center justify-center bg-bg px-4 py-10">
       <Card className="w-full max-w-md">
         <div className="p-2">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-teal">StartOva account</p>
+          <StartOvaLogo height={26} />
+          <p className="mt-3 text-[11px] font-bold uppercase tracking-wide text-teal">Account</p>
 
           {state.kind === 'verifying' && (
             <div className="mt-4 flex items-center gap-3" role="status" aria-live="polite">

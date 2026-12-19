@@ -43,7 +43,7 @@ export function SentinelPricingView({ onActivated }: { onActivated: () => void }
   const [busyItem, setBusyItem] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
 
-  const [couponCode, setCouponCode] = useState('HashtagTradeWSetup100');
+  const [couponCode, setCouponCode] = useState('HashtagStartOvaSetup100');
   const [couponMsg, setCouponMsg] = useState<{ success?: boolean; text: string } | null>(null);
   const [redeeming, setRedeeming] = useState(false);
 

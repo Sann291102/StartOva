@@ -503,7 +503,7 @@ async function main() {
   writeFileSync(join(LOGS_DIR, 'tunnels.json'), JSON.stringify(tunnelUrls, null, 2));
 
   console.log('\n====================================================');
-  console.log('           TRADEW SERVER & TUNNEL STATUS            ');
+  console.log('           STARTOVA SERVER & TUNNEL STATUS            ');
   console.log('====================================================');
   for (const svc of SERVICES) {
     const state = serviceState.get(svc.id);

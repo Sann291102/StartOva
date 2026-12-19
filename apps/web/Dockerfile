@@ -48,9 +48,10 @@ COPY --from=build /repo/apps/web/next.config.mjs ./next.config.mjs
 # next.config.mjs `import`s this at server start to build the /feed allowlist.
 # It was previously not copied, so the production image's Next server would fail
 # to load its own config — a bug that no local run could surface, because
-# locally the file is simply there. (There is no apps/web/public directory
-# today; add a COPY for it here the moment one appears.)
+# locally the file is simply there.
 COPY --from=build /repo/apps/web/feed-proxy-routes.mjs ./feed-proxy-routes.mjs
+# Static files served from the site root (the StartOva social banner).
+COPY --from=build /repo/apps/web/public ./public
 
 # Unprivileged runtime user — see services/api/Dockerfile. Next writes its
 # build cache under .next at runtime, so that path has to be owned by the user
