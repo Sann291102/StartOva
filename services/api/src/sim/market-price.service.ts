@@ -544,8 +544,13 @@ export class MarketPriceService {
     if (wanted.size === 0) return [];
     const snapshot = await this.getSnapshot();
     const all = [...snapshot.indices, ...snapshot.stocks, ...snapshot.etfs, ...snapshot.commodities];
+    // `ltp` is null for a subscribed instrument that has not ticked yet; such
+    // a row has no price to quote, the same as one the bridge does not carry.
     return all
-      .filter((q) => wanted.has(q.symbol) && Number.isFinite(q.ltp) && q.ltp > 0)
+      .filter(
+        (q): q is typeof q & { ltp: number } =>
+          wanted.has(q.symbol) && q.ltp != null && Number.isFinite(q.ltp) && q.ltp > 0,
+      )
       .map((q) => ({
         symbol: q.symbol,
         ltp: q.ltp,
