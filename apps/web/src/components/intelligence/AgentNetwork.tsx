@@ -1,0 +1,212 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import type { WorkstationAgent } from '@/lib/intelligence/api';
+import { PROPOSED_AGENTS, agentCode, type ProposedAgent } from '@/lib/intelligence/model';
+import { Badge, INTEL, Panel, Unavailable, fmtAge, fmtTimeIst } from './ui';
+
+type Filter = 'all' | 'built' | 'proposed' | 'errors';
+
+/**
+ * Every agent on the server roster (from the component registry, via
+ * `GET /workstation/agents`), plus the roles the design asks for that do not
+ * exist yet, drawn dashed. Clicking a card opens the drawer.
+ */
+export function AgentNetwork({
+  agents,
+  failed,
+  loading,
+  openAgent,
+  onOpenAgent,
+  onClose,
+}: {
+  agents: WorkstationAgent[] | undefined;
+  failed: boolean;
+  loading: boolean;
+  openAgent: string | null;
+  onOpenAgent: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [filter, setFilter] = useState<Filter>('all');
+  const list = agents ?? [];
+  const errors = list.filter((a) => a.state === 'error');
+  const showBuilt = filter === 'all' || filter === 'built' ? list : filter === 'errors' ? errors : [];
+  const showProposed = filter === 'all' || filter === 'proposed' ? PROPOSED_AGENTS : [];
+
+  const selectedBuilt = openAgent ? list.find((a) => a.name === openAgent) : undefined;
+  const selectedProposed = openAgent ? PROPOSED_AGENTS.find((p) => p.code === openAgent) : undefined;
+
+  return (
+    <Panel
+      testId="intel-agent-network"
+      title={
+        <span>
+          Agent network{' '}
+          <span className="ml-1 font-normal normal-case tracking-normal text-slate-500">
+            Built agents come from the server roster. Dashed cards are proposed: they do not exist in the repository yet.
+          </span>
+        </span>
+      }
+      aside={
+        <div className="flex gap-1" role="group" aria-label="Filter agents">
+          {(
+            [
+              ['all', `All ${list.length + PROPOSED_AGENTS.length}`],
+              ['built', `Built ${list.length}`],
+              ['proposed', `Proposed ${PROPOSED_AGENTS.length}`],
+              ['errors', `Errors ${errors.length}`],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={filter === id}
+              onClick={() => setFilter(id)}
+              className={`rounded-full border px-2.5 py-0.5 text-[11px] ${
+                filter === id ? 'border-[#9A86FF]/60 bg-[#9A86FF]/15 text-[#C9BEFF]' : 'border-white/10 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {failed && <Unavailable what="The agent roster" />}
+      {loading && <div className="h-32 animate-pulse rounded-xl bg-white/[0.04]" />}
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        {showBuilt.map((a) => (
+          <BuiltCard key={`${a.system}|${a.name}`} agent={a} onOpen={onOpenAgent} />
+        ))}
+        {showProposed.map((p) => (
+          <ProposedCard key={p.code} agent={p} onOpen={onOpenAgent} />
+        ))}
+      </div>
+      {(selectedBuilt || selectedProposed) && (
+        <AgentDrawer built={selectedBuilt} proposed={selectedProposed} onClose={onClose} />
+      )}
+    </Panel>
+  );
+}
+
+function stateBadge(a: WorkstationAgent) {
+  if (a.state === 'running') return <Badge tone="cyan">Running</Badge>;
+  if (a.state === 'error') return <Badge tone="bear">Error</Badge>;
+  if (a.lastSeen === null) return <Badge tone="muted">Quiet 24 h</Badge>;
+  return <Badge tone="bull">Online · idle</Badge>;
+}
+
+function BuiltCard({ agent, onOpen }: { agent: WorkstationAgent; onOpen: (n: string) => void }) {
+  return (
+    <button
+      type="button"
+      data-testid={`intel-agent-card-${agent.name}`}
+      onClick={() => onOpen(agent.name)}
+      className={`flex min-h-[150px] flex-col rounded-xl border p-3 text-left transition-colors hover:border-white/25 ${
+        agent.state === 'error' ? 'border-[#FF5470]/40 bg-[#FF5470]/[0.03]' : agent.system === 'autonomous' ? 'border-[#39DCEB]/25 bg-[#0A1022]' : 'border-white/[0.07] bg-[#0A1022]'
+      }`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-[#9A86FF]/40 text-[9px] font-bold text-[#C9BEFF]">{agentCode(agent.name)}</span>
+          <div>
+            <div className="text-[13px] font-semibold leading-tight text-slate-100">{agent.label}</div>
+            <div className={`text-[10px] text-slate-500 ${INTEL.mono}`}>{agent.name}</div>
+          </div>
+        </div>
+        {stateBadge(agent)}
+      </div>
+      <p className="mt-2 line-clamp-2 text-[11.5px] text-slate-400">{agent.role}</p>
+      <p className="mt-1 text-[11px] text-slate-500">{agent.system === 'autonomous' ? 'Autonomous paper loop' : 'Sentinel'}</p>
+      {agent.detail && <p className="mt-1 line-clamp-2 text-[11.5px] text-slate-200">{agent.detail}</p>}
+      <p className={`mt-auto pt-2 text-[10px] text-slate-500 ${INTEL.mono}`}>
+        last seen {agent.lastSeen ? `${fmtTimeIst(agent.lastSeen)} (${fmtAge(agent.lastSeen)} ago)` : '—'} · {agent.transitions24h} transitions / 24 h
+      </p>
+    </button>
+  );
+}
+
+function ProposedCard({ agent, onOpen }: { agent: ProposedAgent; onOpen: (n: string) => void }) {
+  return (
+    <button
+      type="button"
+      data-testid={`intel-proposed-card-${agent.code}`}
+      onClick={() => onOpen(agent.code)}
+      className="flex min-h-[150px] flex-col rounded-xl border border-dashed border-white/15 bg-white/[0.01] p-3 text-left hover:border-white/25"
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-dashed border-white/20 text-[9px] font-bold text-slate-500">{agent.code}</span>
+          <div>
+            <div className="text-[13px] font-semibold leading-tight text-slate-300">{agent.label}</div>
+            <div className={`text-[10px] text-slate-600 ${INTEL.mono}`}>{agent.id}</div>
+          </div>
+        </div>
+        <Badge tone="violet">Proposed</Badge>
+      </div>
+      <p className="mt-2 text-[11.5px] text-slate-400">Proposed for {agent.stage.toLowerCase()}</p>
+      <p className="mt-1 text-[11px] text-slate-500">Inputs: {agent.inputs}</p>
+      <p className={`mt-auto pt-2 text-[10px] text-slate-600 ${INTEL.mono}`}>not in repository</p>
+    </button>
+  );
+}
+
+function AgentDrawer({ built, proposed, onClose }: { built?: WorkstationAgent; proposed?: ProposedAgent; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/50" onClick={onClose} role="presentation">
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Agent details"
+        data-testid="intel-agent-drawer"
+        onClick={(e) => e.stopPropagation()}
+        className="h-full w-full max-w-md overflow-y-auto border-l border-white/10 bg-[#0A1022] p-5"
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <h3 className={`text-[15px] ${INTEL.heading}`}>{built?.label ?? proposed?.label}</h3>
+          <button type="button" onClick={onClose} className="rounded-md border border-white/10 px-2 py-0.5 text-[12px] text-slate-300" aria-label="Close">
+            Close
+          </button>
+        </div>
+        {built && (
+          <dl className="space-y-3 text-[12.5px]">
+            <Row k="Agent id" v={built.name} mono />
+            <Row k="System" v={built.system === 'autonomous' ? 'Autonomous paper loop' : 'Sentinel'} />
+            <Row k="Role" v={built.role} />
+            <Row k="State now" v={built.state} />
+            <Row k="Last seen" v={built.lastSeen ? `${fmtTimeIst(built.lastSeen)} IST (${fmtAge(built.lastSeen)} ago)` : 'No transition in the last 24 h'} />
+            <Row k="Last detail" v={built.detail ?? '—'} />
+            <Row k="Transitions, 24 h" v={`${built.transitions24h}`} mono />
+            <p className="rounded-lg border border-white/[0.06] p-3 text-[11.5px] text-slate-500">
+              Run history, inputs, outputs and dependencies for this agent arrive with the agent drawer milestone. Read-only: nothing here can start, stop or steer an agent.
+            </p>
+          </dl>
+        )}
+        {proposed && (
+          <dl className="space-y-3 text-[12.5px]">
+            <Row k="Status" v="Proposed. Not in the repository." />
+            <Row k="Proposed id" v={proposed.id} mono />
+            <Row k="Pipeline stage" v={proposed.stage} />
+            <Row k="Inputs" v={proposed.inputs} />
+            <Row k="Contract" v={proposed.needs} />
+          </dl>
+        )}
+      </aside>
+    </div>
+  );
+}
+
+function Row({ k, v, mono }: { k: string; v: string; mono?: boolean }) {
+  return (
+    <div>
+      <dt className={INTEL.label}>{k}</dt>
+      <dd className={`mt-0.5 text-slate-200 ${mono ? INTEL.mono : ''}`}>{v}</dd>
+    </div>
+  );
+}

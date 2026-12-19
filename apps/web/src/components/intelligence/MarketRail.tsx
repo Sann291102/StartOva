@@ -1,0 +1,196 @@
+'use client';
+
+import type { LiveQuote } from '@/lib/marketData';
+import { HISTORY_BACKFILLED, RAIL_MARKETS, quoteFreshness, type Freshness, type RailMarket } from '@/lib/intelligence/model';
+import { Badge, INTEL, NotBuiltYet, Panel, fmtAge, fmtPct, fmtPrice, fmtTimeIst } from './ui';
+
+const FRESH_BADGE: Record<Freshness, { tone: 'cyan' | 'amber' | 'muted' | 'bear'; text: string }> = {
+  live: { tone: 'cyan', text: 'Live' },
+  stale: { tone: 'amber', text: 'Stale' },
+  simulated: { tone: 'amber', text: 'Simulated' },
+  closed: { tone: 'muted', text: 'Closed' },
+  missing: { tone: 'muted', text: 'No quote' },
+};
+
+/**
+ * Market tiles. One selection drives the brief below, and later the boards,
+ * chart and agent labels. Prices come from `GET /market-data/quotes`; a symbol
+ * the route does not return shows "No quote", never a number.
+ */
+export function MarketRail({
+  quotes,
+  loading,
+  failed,
+  selected,
+  onSelect,
+  now,
+}: {
+  quotes: Map<string, LiveQuote>;
+  loading: boolean;
+  failed: boolean;
+  selected: string;
+  onSelect: (symbol: string) => void;
+  now: number;
+}) {
+  return (
+    <section data-testid="intel-market-rail" aria-label="Markets">
+      <div className="mb-2 flex flex-wrap items-baseline gap-2">
+        <h2 className={`text-[13px] uppercase tracking-[0.1em] ${INTEL.heading}`}>Markets</h2>
+        <p className="text-[11px] text-slate-500">
+          Indices · NSE / BSE | Commodities · MCX front month. Pick one: the brief follows it.
+        </p>
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 2xl:grid-cols-11">
+        {RAIL_MARKETS.map((m) => (
+          <MarketTile
+            key={m.symbol}
+            market={m}
+            quote={quotes.get(m.symbol)}
+            loading={loading}
+            failed={failed}
+            selected={selected === m.symbol}
+            onSelect={onSelect}
+            now={now}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function MarketTile({
+  market,
+  quote,
+  loading,
+  failed,
+  selected,
+  onSelect,
+  now,
+}: {
+  market: RailMarket;
+  quote: LiveQuote | undefined;
+  loading: boolean;
+  failed: boolean;
+  selected: boolean;
+  onSelect: (s: string) => void;
+  now: number;
+}) {
+  const kindBadge = (
+    <span className={`rounded border px-1 text-[9px] font-bold ${market.kind === 'MCX' ? 'border-amber-400/40 text-amber-300' : 'border-[#39DCEB]/40 text-[#9EF2F9]'}`}>
+      {market.kind}
+    </span>
+  );
+
+  if (market.disabledReason) {
+    return (
+      <div
+        data-testid={`intel-tile-${market.symbol}`}
+        aria-disabled
+        className="rounded-xl border border-dashed border-white/10 bg-white/[0.015] p-3 opacity-70"
+      >
+        <div className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-400">
+          {kindBadge}
+          {market.label}
+        </div>
+        <p className="mt-1.5 text-[10.5px] leading-snug text-slate-500">{market.disabledReason}</p>
+      </div>
+    );
+  }
+
+  const fresh = quoteFreshness(quote, now);
+  const up = (quote?.changePct ?? 0) >= 0;
+  const badge = FRESH_BADGE[fresh];
+
+  return (
+    <button
+      type="button"
+      data-testid={`intel-tile-${market.symbol}`}
+      aria-pressed={selected}
+      onClick={() => onSelect(market.symbol)}
+      className={`rounded-xl border p-3 text-left transition-colors ${
+        selected ? 'border-[#39DCEB]/60 bg-[#39DCEB]/[0.06]' : 'border-white/[0.07] bg-[#0A1022] hover:border-white/20'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-1">
+        <span className="flex min-w-0 items-center gap-1.5 text-[12px] font-semibold text-slate-200">
+          {kindBadge}
+          <span className="truncate" title={market.label}>{market.label}</span>
+        </span>
+        <span title={badge.text} className={`h-1.5 w-1.5 shrink-0 rounded-full ${fresh === 'live' ? 'bg-[#39DCEB]' : fresh === 'missing' ? 'bg-slate-600' : 'bg-amber-400'}`} />
+      </div>
+      {loading && !quote ? (
+        <div className="mt-2 h-5 w-20 animate-pulse rounded bg-white/[0.06]" />
+      ) : quote ? (
+        <>
+          <div className={`mt-1.5 text-[15px] text-slate-100 ${INTEL.mono}`}>{fmtPrice(quote.ltp)}</div>
+          <div className={`text-[11px] ${INTEL.mono} ${up ? 'text-[#7CF0B8]' : 'text-[#FF9AAB]'}`}>
+            {fmtPct(quote.changePct)} {up ? '▲' : '▼'}
+          </div>
+          <div className="mt-1">
+            <Badge tone={badge.tone}>{badge.text}</Badge>
+          </div>
+        </>
+      ) : (
+        <p className="mt-2 text-[11px] text-slate-500">{failed ? 'Prices unavailable' : 'No quote for this symbol'}</p>
+      )}
+    </button>
+  );
+}
+
+/**
+ * The selected market's brief. Price facts are real today. The Sentinel read,
+ * levels, structure, order blocks and liquidity need the closed-candle
+ * structure engine, so they say so instead of showing sample values.
+ */
+export function MarketBrief({ market, quote, now }: { market: RailMarket; quote: LiveQuote | undefined; now: number }) {
+  const fresh = quoteFreshness(quote, now);
+  const up = (quote?.changePct ?? 0) >= 0;
+  return (
+    <Panel testId="intel-market-brief">
+      <div className="grid gap-4 lg:grid-cols-[minmax(260px,1fr)_2fr]">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className={`text-[15px] ${INTEL.heading}`}>{market.label}</h2>
+            <Badge tone={FRESH_BADGE[fresh].tone}>{FRESH_BADGE[fresh].text}</Badge>
+            {!HISTORY_BACKFILLED.has(market.symbol) && (
+              <Badge tone="amber">History not backfilled</Badge>
+            )}
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className={`text-[26px] text-slate-50 ${INTEL.mono}`} data-testid="intel-brief-ltp">
+              {fmtPrice(quote?.ltp)}
+            </span>
+            <span className={`text-[13px] ${INTEL.mono} ${up ? 'text-[#7CF0B8]' : 'text-[#FF9AAB]'}`}>{fmtPct(quote?.changePct)}</span>
+          </div>
+          <p className="mt-2 text-[11px] text-slate-500">
+            {quote
+              ? `Source ${quote.source} · updated ${fmtTimeIst(quote.updatedAt)} IST (${fmtAge(quote.updatedAt, now)} ago)`
+              : 'No quote for this market right now.'}
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <Fact label="Open" value={fmtPrice(quote?.open)} />
+          <Fact label="Day high" value={fmtPrice(quote?.high)} />
+          <Fact label="Day low" value={fmtPrice(quote?.low)} />
+          <Fact label="Prev close" value={fmtPrice(quote?.close)} />
+          <div className="col-span-2 sm:col-span-4">
+            <NotBuiltYet
+              what="Sentinel read, VWAP side, breadth, support / resistance, structure, order blocks and liquidity for this market."
+              needs="the closed-candle structure engine and the breadth snapshot service."
+              milestone="Milestones 2–3"
+            />
+          </div>
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] p-2">
+      <div className={INTEL.label}>{label}</div>
+      <div className={`mt-0.5 text-[13px] text-slate-200 ${INTEL.mono}`}>{value}</div>
+    </div>
+  );
+}

@@ -487,6 +487,9 @@ export default defineConfig({
       'src/connections/connections.db.spec.ts',
       'src/session-orchestrator/session-lifecycle.spec.ts',
       'src/telemetry/observability.service.spec.ts',
+      // StartOva Intelligence customer projection: never another user's run,
+      // detail line or raw error; bounded pages; IST "today".
+      'src/workstation/workstation.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real

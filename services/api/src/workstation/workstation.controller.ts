@@ -1,0 +1,77 @@
+import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { AuthGuard } from '../auth/auth.guard';
+import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
+import { SECURITY } from '../swagger/swagger.setup';
+import { WORKSTATION_SYSTEMS, WorkstationService, type WorkstationSystem } from './workstation.service';
+
+type AuthedRequest = { user: { sub: string } };
+
+export class ActivityQuery {
+  @ApiProperty({ required: false, minimum: 1, maximum: 100, default: 30 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit?: number;
+
+  @ApiProperty({ required: false, description: 'Opaque cursor from the previous page.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  cursor?: string;
+
+  @ApiProperty({ required: false, enum: WORKSTATION_SYSTEMS })
+  @IsOptional()
+  @IsIn([...WORKSTATION_SYSTEMS])
+  system?: WorkstationSystem;
+}
+
+/**
+ * Customer API for the StartOva Intelligence screen.
+ *
+ * Prefix `workstation`, not `intelligence`: that prefix already belongs to the
+ * Sentinel service's internal controller, and `sentinel-intelligence` /
+ * `admin/intelligence` exist on this API (blueprint §4).
+ *
+ * Access: a signed-in user with the existing `sentinel` capability. The
+ * blueprint's own `intelligence` capability needs the INR pass catalogue
+ * (P2, blocked on the seller-entity decision D0); until then the screen is a
+ * preview for Sentinel subscribers. The user id always comes from the
+ * verified JWT, never from a query parameter.
+ *
+ * Read-only. No route here writes, and no route can start, stop or steer an
+ * agent, or place, prepare or prefill an order.
+ */
+@ApiTags('Intelligence (workstation)')
+@ApiBearerAuth(SECURITY.bearer)
+@ApiResponse({ status: 401, description: 'No valid access token.' })
+@ApiResponse({ status: 403, description: 'Missing the `sentinel` entitlement.' })
+@UseGuards(AuthGuard, CapabilityGuard)
+@RequiresCapability('sentinel')
+@Controller('workstation')
+export class WorkstationController {
+  constructor(private readonly workstation: WorkstationService) {}
+
+  /** Every agent on the roster with its current state. Polled by the screen. */
+  @Get('agents')
+  agents(@Req() req: AuthedRequest) {
+    return this.workstation.agents(req.user.sub);
+  }
+
+  /** Agent runs, newest first, cursor-paginated. Market-wide runs plus the caller's own. */
+  @Get('activity')
+  activity(@Req() req: AuthedRequest, @Query() query: ActivityQuery) {
+    return this.workstation.activity(req.user.sub, query);
+  }
+
+  /** Today's run counts and the last good run, for the Sentinel Core panel. */
+  @Get('core')
+  core() {
+    return this.workstation.core();
+  }
+}

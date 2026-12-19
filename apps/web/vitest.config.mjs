@@ -146,6 +146,10 @@ export default defineConfig({
       // cross-origin iframe there is nothing that can detect the mismatch at
       // runtime. It draws a plausible chart of the wrong market.
       'src/lib/markets/tradingViewSymbols.test.ts',
+      // StartOva Intelligence: quote freshness, IST session phase, the rail and
+      // agent maps. A wrong freshness rule would label a stale or simulated
+      // price as live, which is the one thing that screen promises not to do.
+      'src/lib/intelligence/model.test.ts',
       // The last leg of the market-data path: a bridge quote -> the strings a
       // card renders. Cover for the reported defect where a closed market
       // showed every index at 0.00, and for the `?? 0` reflex that caused it —
