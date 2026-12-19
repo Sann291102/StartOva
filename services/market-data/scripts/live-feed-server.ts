@@ -1508,7 +1508,7 @@ const expiryGuard = new UpstreamGuard<string[]>({
  * and market cap / EPS move no faster than a session. So the cheapest correct
  * refresh interval is "much longer than anything a user will sit through", and
  * the thing worth protecting is the shared 5 req/sec Data-API budget this
- * process spends on candles and option chains for every TradeW user at once
+ * process spends on candles and option chains for every StartOva user at once
  * (one designated Dhan account — see `dhan-credential.ts`).
  *
  * One security per upstream call is the API's own limit, so the guard is keyed

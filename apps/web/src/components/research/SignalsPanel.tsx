@@ -5,9 +5,16 @@ import type { ResearchSnapshot } from '@/lib/research/types';
 import { asOf, percent, ratio } from '@/lib/research/format';
 import { DataUnavailable } from './DataUnavailable';
 
+/**
+ * Fundamentals read: a deterministic bias computed from the ratios already on
+ * the Research page. It was labelled "Signals / trade ideas" until the StartOva
+ * rebrand; it never produced entries, stops or targets, so the old label
+ * overstated it. The component name and the `signals` section key are kept so
+ * saved URLs (`?section=signals`) keep working.
+ */
 export function SignalsPanel({ snapshot }: { snapshot: ResearchSnapshot }) {
   if (!snapshot.ratios.available) {
-    return <DataUnavailable title="Signals unavailable" reason={`Signals require ratio inputs that are currently unavailable (${snapshot.ratios.reason}).`} />;
+    return <DataUnavailable title="Fundamentals read unavailable" reason={`This read needs ratio inputs that are currently unavailable (${snapshot.ratios.reason}).`} />;
   }
 
   const lookup = new Map(snapshot.ratios.data.ratios.map((ratioItem) => [ratioItem.key, ratioItem.value]));
@@ -60,14 +67,14 @@ export function SignalsPanel({ snapshot }: { snapshot: ResearchSnapshot }) {
   if (reasons.length === 0) {
     return (
       <DataUnavailable
-        title="Signals unavailable"
-        reason="The available research data did not provide enough grounded inputs to produce a research signal without inventing assumptions."
+        title="Fundamentals read unavailable"
+        reason="The available research data did not provide enough grounded inputs to produce a fundamentals read without inventing assumptions."
       />
     );
   }
 
   return (
-    <Card title="Signals / trade ideas" subtitle="· deterministic, evidence-backed and non-guaranteed">
+    <Card title="Fundamentals read" subtitle="· rules-based, from the ratios on this page">
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge tone={direction === 'bullish' ? 'positive' : direction === 'bearish' ? 'negative' : 'neutral'}>{signal}</Badge>
@@ -106,7 +113,7 @@ export function SignalsPanel({ snapshot }: { snapshot: ResearchSnapshot }) {
         </section>
 
         <p className="text-[10.5px] leading-relaxed text-faint">
-          This is a rules-based research signal derived from the financial data on this page. It is not a forecast, not an execution instruction, and not investment advice.
+          This is a rules-based reading of the company&apos;s reported ratios (growth, margins, return on equity, leverage). It describes fundamentals only: it is not a forecast, not a trade idea, and not investment advice.
         </p>
       </div>
     </Card>

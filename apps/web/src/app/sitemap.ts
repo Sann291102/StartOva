@@ -8,8 +8,8 @@ import { PUBLIC_CRAWLABLE_PATHS, siteUrl } from '@/lib/site';
  * Returns an EMPTY list when no public origin is configured, which is the state
  * today. A sitemap entry must be an absolute URL, and the only absolute URL
  * available without a configured domain is a guessed one. An empty sitemap is
- * honest; a sitemap full of `https://tradew.io/...` when nothing is served
- * there would point every crawler at a host TradeW does not control.
+ * honest; a sitemap full of `https://startova.example.com/...` when nothing is served
+ * there would point every crawler at a host StartOva does not control.
  *
  * Legal routes come from `LEGAL_DOCUMENTS` rather than a second list, so a new
  * legal document is in the sitemap the moment it exists.

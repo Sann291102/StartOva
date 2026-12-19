@@ -4,7 +4,7 @@
  * This lives outside the components because TWO of them have to agree on it:
  * the section heading on the landing page and the form inside `AuthPanel`. It
  * used to be a `useState` private to the panel, with the heading hardcoded to
- * "Create your TradeW account." — so the page confidently offered to make an
+ * "Create your StartOva account." — so the page confidently offered to make an
  * account above a form whose button said "Sign in", pre-filled with an
  * existing address. Two different answers to "what am I doing here?" on one
  * screen. One owner of the state, one source of copy, fixes that by
@@ -16,11 +16,11 @@ export type AuthMode = 'login' | 'signup';
 /** The heading and sub-copy for each mode. Kept together so they can't drift. */
 export const AUTH_COPY: Record<AuthMode, { heading: string; sub: string }> = {
   signup: {
-    heading: 'Create your TradeW account.',
+    heading: 'Create your StartOva account.',
     sub: "Choose how you'd like to begin. Paper trading by default — nothing moves real money until you connect a broker yourself.",
   },
   login: {
-    heading: 'Sign in to TradeW.',
+    heading: 'Sign in to StartOva.',
     sub: "Welcome back. Choose how you'd like to continue — paper trading stays the default until you connect a broker yourself.",
   },
 };

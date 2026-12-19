@@ -1,11 +1,11 @@
 /**
- * TradeW's legal and policy documents.
+ * StartOva's legal and policy documents.
  *
  * ── READ THIS BEFORE EDITING ───────────────────────────────────────────────
  *
  * None of the text below has been reviewed by a lawyer. It exists so the
  * product has the right STRUCTURE — a document per policy, each at its own
- * URL, each linked from Settings — and so a reader can see what TradeW's
+ * URL, each linked from Settings — and so a reader can see what StartOva's
  * position on a topic will be. Every document therefore renders with an
  * "awaiting legal review" banner, and that banner is not decoration: it is the
  * accurate status.
@@ -17,7 +17,7 @@
  *     it has to be verified by someone qualified, and none of these have been.
  *     Where a regulation is relevant, the text says the question is open.
  *  2. Do NOT describe behaviour the software does not have. These documents
- *     describe TradeW as it actually is — a paper-trading and market-
+ *     describe StartOva as it actually is — a paper-trading and market-
  *     observation product — and the risk and AI disclosures in particular are
  *     the ones a user is most likely to rely on.
  *
@@ -40,28 +40,28 @@ export interface LegalDocument {
 }
 
 const OBSERVATION_ONLY =
-  'TradeW is an observation and education product. Nothing it produces — including AI Sentinel output, research, learning material or any figure on any screen — is investment advice, a recommendation, or a solicitation to buy or sell any security.';
+  'StartOva is an observation and education product. Nothing it produces — including AI Sentinel output, research, learning material or any figure on any screen — is investment advice, a recommendation, or a solicitation to buy or sell any security.';
 
 export const LEGAL_DOCUMENTS: LegalDocument[] = [
   {
     slug: 'user-agreement',
     title: 'User Agreement',
-    summary: 'The terms that govern your use of TradeW.',
+    summary: 'The terms that govern your use of StartOva.',
     reviewed: false,
     body: [
       {
         heading: 'What this agreement covers',
         paragraphs: [
-          'This agreement governs your access to and use of TradeW: the web application, its APIs, and the intelligence products offered within it.',
+          'This agreement governs your access to and use of StartOva: the web application, its APIs, and the intelligence products offered within it.',
           'By creating an account you accept these terms. If you do not accept them, do not use the service.',
         ],
       },
       {
-        heading: 'What TradeW is',
+        heading: 'What StartOva is',
         paragraphs: [
           OBSERVATION_ONLY,
-          'Order placement in TradeW is PAPER trading. Orders are matched by a simulated engine against market data; they are not routed to an exchange, no money changes hands, and no position you hold in TradeW is a position in any real market.',
-          'Where TradeW connects to a broker, that connection is used to read market data and account information. Any change to that scope would be a material change to this agreement.',
+          'Order placement in StartOva is PAPER trading. Orders are matched by a simulated engine against market data; they are not routed to an exchange, no money changes hands, and no position you hold in StartOva is a position in any real market.',
+          'Where StartOva connects to a broker, that connection is used to read market data and account information. Any change to that scope would be a material change to this agreement.',
         ],
       },
       {
@@ -80,7 +80,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: 'Termination',
         paragraphs: [
-          'You may stop using TradeW at any time. We may suspend or terminate access where these terms are broken or where continuing to serve an account would be unlawful or unsafe.',
+          'You may stop using StartOva at any time. We may suspend or terminate access where these terms are broken or where continuing to serve an account would be unlawful or unsafe.',
         ],
       },
       {
@@ -94,7 +94,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
   {
     slug: 'privacy-policy',
     title: 'Privacy Policy',
-    summary: 'What TradeW collects about you, and why.',
+    summary: 'What StartOva collects about you, and why.',
     reviewed: false,
     body: [
       {
@@ -115,7 +115,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: 'Third parties',
         paragraphs: [
-          'Market data, news and broker connectivity are provided by third parties. Requests TradeW makes on your behalf reach those providers.',
+          'Market data, news and broker connectivity are provided by third parties. Requests StartOva makes on your behalf reach those providers.',
           'The exact list of processors, what each receives, and where each stores it has not been compiled for publication. That work is outstanding and this document does not claim otherwise.',
         ],
       },
@@ -155,14 +155,14 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: 'Paper results are not real results',
         paragraphs: [
-          'TradeW fills orders in a simulated engine. Simulated fills do not include the queue position, partial fills, slippage, latency, liquidity constraints and rejections that a live order encounters. A strategy that is profitable on paper may not be profitable live.',
+          'StartOva fills orders in a simulated engine. Simulated fills do not include the queue position, partial fills, slippage, latency, liquidity constraints and rejections that a live order encounters. A strategy that is profitable on paper may not be profitable live.',
         ],
       },
       {
         heading: 'Nothing here is advice',
         paragraphs: [
           OBSERVATION_ONLY,
-          'TradeW does not know your financial position, obligations or objectives, and nothing it shows is tailored to them. Decisions you take are yours. Consider taking advice from someone qualified and regulated to give it.',
+          'StartOva does not know your financial position, obligations or objectives, and nothing it shows is tailored to them. Decisions you take are yours. Consider taking advice from someone qualified and regulated to give it.',
         ],
       },
     ],
@@ -208,7 +208,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: 'Fair use',
         paragraphs: [
-          'TradeW is rate-limited per account and per IP. Automating the interface to exceed those limits, or scraping market data through it for redistribution, is not permitted — the data is licensed to TradeW, not to you.',
+          'StartOva is rate-limited per account and per IP. Automating the interface to exceed those limits, or scraping market data through it for redistribution, is not permitted — the data is licensed to StartOva, not to you.',
         ],
       },
       {
@@ -220,7 +220,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: 'Content and conduct',
         paragraphs: [
-          'Content you create in TradeW — journal entries, strategy descriptions, feedback — must be lawful. Do not use the service to harass anyone or to distribute malware.',
+          'Content you create in StartOva — journal entries, strategy descriptions, feedback — must be lawful. Do not use the service to harass anyone or to distribute malware.',
           'Community features are not built yet. When they exist, this policy will need moderation rules that it does not currently contain.',
         ],
       },
@@ -241,7 +241,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: 'Where data lives',
         paragraphs: [
-          'Account, trading and preference data is stored in TradeW’s primary database. Market data is fetched from providers and cached for short periods so that a provider outage does not blank a screen that was correct moments earlier.',
+          'Account, trading and preference data is stored in StartOva’s primary database. Market data is fetched from providers and cached for short periods so that a provider outage does not blank a screen that was correct moments earlier.',
         ],
       },
       {
@@ -269,13 +269,13 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
   {
     slug: 'cookie-policy',
     title: 'Cookie Policy',
-    summary: 'The one cookie TradeW sets, and what it is for.',
+    summary: 'The one cookie StartOva sets, and what it is for.',
     reviewed: false,
     body: [
       {
-        heading: 'What TradeW sets',
+        heading: 'What StartOva sets',
         paragraphs: [
-          'TradeW sets a single cookie, `tw_auth`. It holds no value beyond its own presence: it exists so the server can decide, before rendering, whether to show the workspace or the landing page. It is not an identifier, it proves nothing, and forging it grants no access — every real authorisation decision is made against the bearer token.',
+          'StartOva sets a single cookie, `tw_auth`. It holds no value beyond its own presence: it exists so the server can decide, before rendering, whether to show the workspace or the landing page. It is not an identifier, it proves nothing, and forging it grants no access — every real authorisation decision is made against the bearer token.',
           'The Google sign-in flow sets a short-lived state cookie for the duration of that round trip.',
         ],
       },
@@ -288,7 +288,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
       {
         heading: 'Third-party cookies',
         paragraphs: [
-          'TradeW does not set advertising or cross-site tracking cookies. Whether embedded third-party content sets any has not been audited, and this document does not claim it has.',
+          'StartOva does not set advertising or cross-site tracking cookies. Whether embedded third-party content sets any has not been audited, and this document does not claim it has.',
         ],
       },
     ],

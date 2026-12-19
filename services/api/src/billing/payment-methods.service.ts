@@ -25,7 +25,7 @@ export function cardLabel(brand: string, last4: string): string {
 }
 
 /**
- * Saved cards. Stripe holds the card data; TradeW holds only the Stripe id,
+ * Saved cards. Stripe holds the card data; StartOva holds only the Stripe id,
  * brand, last4 and expiry (the same fields Stripe returns to any caller with
  * the secret key), mirrored in `SavedPaymentMethod` for ownership checks and
  * the audit trail.

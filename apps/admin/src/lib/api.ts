@@ -185,7 +185,7 @@ export interface OrderExitOfIntent { id: string; agent: string; symbol: string; 
 export type ExecutionAccountScope = 'SYSTEM_PAPER' | 'USER_PAPER';
 export interface ExecutionProfileAccount { id: string; email: string; agentPaperTradingEnabled: boolean; agentPaperTradingEnabledAt: string | null; agentPaperTradingGrantedBy: string | null; }
 export interface ExecutionProfileRow { id: string; name: string; agent: string; symbol: string; strategyId: string | null; strategyName: string | null; environment: string; accountScope: ExecutionAccountScope; enabled: boolean; account: ExecutionProfileAccount; wallet: { startingBalance: number; cashBalance: number; marginUsed: number; realizedPnl: number } | null; policy: { lots: number; productType: string; orderType: string; minConfidence: number; maxOpenPositions: number; maxOrdersPerDay: number; maxLossPerDay: number; squareOffMinute: number }; openPositions: number; intentsToday: number; intentsTotal: number; }
-/** A TradeW account a USER_PAPER profile may target. Carries no credential. */
+/** A StartOva account a USER_PAPER profile may target. Carries no credential. */
 export interface ExecutionAccountRow { id: string; email: string; country: string; createdAt: string; agentPaperTradingEnabled: boolean; agentPaperTradingEnabledAt: string | null; agentPaperTradingGrantedBy: string | null; wallet: { startingBalance: number; cashBalance: number; marginUsed: number; realizedPnl: number } | null; orders: number; positions: number; boundProfiles: number; }
 export interface AccountCheck { id: string; label: string; passed: boolean; detail: string; }
 export interface ExecutionAuthorization { profileId: string; profileName: string; authorized: boolean; checks: AccountCheck[]; reason: string | null; }

@@ -210,7 +210,7 @@ export class MarketContextService {
         quotes.length === 0
           ? undefined
           : simulated.length > 0
-            ? `These figures come from TradeW's ${simulated.join('/')} feed, not a live exchange feed. Treat the levels as illustrative — the structure of the analysis is real, the prices are not.`
+            ? `These figures come from StartOva's ${simulated.join('/')} feed, not a live exchange feed. Treat the levels as illustrative — the structure of the analysis is real, the prices are not.`
             : stale
               ? `These figures were last updated ${oldest!.toISOString()} (${humanAge(staleSeconds!)} ago) because the live feed is not available. They are NOT current prices — do not present them as today's levels.`
               : undefined,

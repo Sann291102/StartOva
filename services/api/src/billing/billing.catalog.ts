@@ -1,7 +1,7 @@
 import { LEARNING_MONTHLY, LEARNING_MONTHLY_INR, SENTINEL_TERMS, SENTINEL_TRIAL, usd } from '@tradew/types';
 
 /**
- * What TradeW sells through Stripe, and what each purchase grants.
+ * What StartOva sells through Stripe, and what each purchase grants.
  *
  * Prices come from `@tradew/types/pricing` (US cents), the single source of
  * truth both the UI and this catalog read, so what is displayed and what is

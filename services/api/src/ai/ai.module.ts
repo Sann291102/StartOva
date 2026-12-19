@@ -10,7 +10,7 @@ import { OrchestratorService } from './orchestrator/orchestrator.service';
 import { PersonaService } from './persona/persona.service';
 
 /**
- * TradeW AI — the assistant's runtime inside `services/api`.
+ * StartOva AI — the assistant's runtime inside `services/api`.
  *
  * Not `services/tradew-ai`: that folder is still a README, and the doc
  * (`services/tradew-ai/README.md`) already says to treat `packages/ai-core` as

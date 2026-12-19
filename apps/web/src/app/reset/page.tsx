@@ -67,7 +67,7 @@ export default function ResetPage() {
   return (
     <main className="flex min-h-screen items-center justify-center p-6">
       <Card className="w-full max-w-md p-8">
-        <Badge tone="brand" className="mb-1">TradeW · AI Trading OS</Badge>
+        <Badge tone="brand" className="mb-1">StartOva · AI Trading OS</Badge>
         <h1 className="mt-2 text-3xl font-bold">Reset password</h1>
 
         {step === 'request' ? (

@@ -85,7 +85,7 @@ export function AdminFrame({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-3">
               <span className="admin-orb admin-orb--thinking block h-3 w-3" aria-hidden />
               <div>
-                <div className="text-[13px] font-semibold tracking-wide">TradeW Admin</div>
+                <div className="text-[13px] font-semibold tracking-wide">StartOva Admin</div>
                 <div className="text-[10.5px] uppercase tracking-[0.14em] text-muted">Operator console</div>
               </div>
             </div>

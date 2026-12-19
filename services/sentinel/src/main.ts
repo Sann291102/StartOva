@@ -36,7 +36,7 @@ function installTelemetryForwarding() {
   }
   setTelemetrySink(sink);
   sink.start();
-  // Its outbound calls to other TradeW processes, as connection metrics.
+  // Its outbound calls to other StartOva processes, as connection metrics.
   installFetchObserver('sentinel');
   return sink;
 }

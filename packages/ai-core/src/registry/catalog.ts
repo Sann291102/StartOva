@@ -1,6 +1,6 @@
 /**
  * The component registry — every agent, intelligence engine, orchestrator,
- * worker and data provider that exists in the TradeW code, and where it runs.
+ * worker and data provider that exists in the StartOva code, and where it runs.
  *
  * ## What this file is, and what it is not
  *
@@ -135,7 +135,7 @@ export const PROCESSES: ProcessSpec[] = [
   { id: 'api', name: 'API backend', portEnv: 'API_PORT', defaultPort: 4000, healthPath: '/health', urlEnv: null, startedBy: 'start:all', description: 'NestJS API: OMS, Path A + Path B execution, telemetry sink, admin reads.' },
   { id: 'sentinel', name: 'Sentinel', portEnv: 'SENTINEL_PORT', defaultPort: 4010, healthPath: '/health', urlEnv: 'SENTINEL_SERVICE_URL', startedBy: 'start:all', description: 'Layer B observe engines, Layer A 10-agent desk, execution evaluation, neural brain.' },
   { id: 'sentinel-py', name: 'Sentinel Python', portEnv: 'SENTINEL_PY_PORT', defaultPort: 4011, healthPath: '/health', urlEnv: 'SENTINEL_PY_SERVICE_URL', startedBy: 'start:all', description: 'Natural-language strategy parser and the 15 s watch poller.' },
-  { id: 'tradew-ai', name: 'TradeW AI assistant', portEnv: 'TRADEW_AI_PORT', defaultPort: 4020, healthPath: '/health', urlEnv: 'TRADEW_AI_SERVICE_URL', startedBy: 'start:all', description: 'LLM planner that turns an utterance into workspace actions.' },
+  { id: 'tradew-ai', name: 'StartOva AI assistant', portEnv: 'TRADEW_AI_PORT', defaultPort: 4020, healthPath: '/health', urlEnv: 'TRADEW_AI_SERVICE_URL', startedBy: 'start:all', description: 'LLM planner that turns an utterance into workspace actions.' },
   { id: 'live-feed', name: 'Dhan live-feed bridge', portEnv: 'DHAN_LIVE_PORT', defaultPort: 4600, healthPath: '/health', urlEnv: 'DHAN_LIVE_URL', startedBy: 'start:all', description: 'Dhan WebSocket + REST bridge: quotes, candles, option chains.' },
   { id: 'market-data-ingestor', name: 'Market-data ingestor', portEnv: 'MARKET_DATA_PORT', defaultPort: 4021, healthPath: '/health', urlEnv: 'MARKET_DATA_URL', startedBy: 'manual', description: 'NestJS ingestor that writes Quote ticks and syncs the instrument universe.' },
   { id: 'company-data', name: 'Company-data worker', portEnv: 'COMPANY_DATA_PORT', defaultPort: 4030, healthPath: '/health', urlEnv: 'COMPANY_DATA_URL', startedBy: 'manual', description: 'NSE filings ingestion into Company / FinancialStatement.' },
@@ -613,7 +613,7 @@ const RAW_COMPONENTS: ComponentSpec[] = [
   },
   {
     id: 'api.tara-orchestrator',
-    name: 'TradeW AI chat (Tara)',
+    name: 'StartOva AI chat (Tara)',
     kind: 'ai-agent',
     layer: 'intelligence',
     process: 'api',

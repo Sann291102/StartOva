@@ -5,7 +5,7 @@ import { LEARNING_CATEGORIES as CATEGORIES, LEARNING_PATHS as PATHS } from '@/li
 import { getLessons, getStrategies } from '@/lib/learning/catalog';
 import { StrategyBrowser } from '@/components/learning/StrategyBrowser';
 
-export const metadata = { title: 'Strategies — TradeW Learning' };
+export const metadata = { title: 'Strategies — StartOva Learning' };
 
 /**
  * Relocated 2026-08-04 from apps/web/src/app/learning/page.tsx (unchanged)

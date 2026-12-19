@@ -1,6 +1,6 @@
 import { NewsClient } from './NewsClient';
 
-export const metadata = { title: 'Market News — TradeW' };
+export const metadata = { title: 'Market News — StartOva' };
 
 /**
  * Market News — its own sidebar destination.

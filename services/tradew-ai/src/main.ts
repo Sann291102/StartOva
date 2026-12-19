@@ -27,14 +27,14 @@ function installTelemetryForwarding() {
   }
   setTelemetrySink(sink);
   sink.start();
-  // Its outbound calls to other TradeW processes, as connection metrics.
+  // Its outbound calls to other StartOva processes, as connection metrics.
   installFetchObserver('tradew-ai');
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void sink.stop());
   return sink;
 }
 
 /**
- * TradeW AI (Research) runtime — AI-OPERATING-SYSTEM.md §3, layer 1.
+ * StartOva AI (Research) runtime — AI-OPERATING-SYSTEM.md §3, layer 1.
  *
  * The conversation brain. `apps/web` never calls this: the only caller is
  * `services/api`, which holds the user session, checks entitlement and writes
@@ -62,7 +62,7 @@ async function bootstrap() {
   // container deployments override with HOST=0.0.0.0 behind a private network.
   const host = process.env.HOST || '127.0.0.1';
   await app.listen(port, host);
-  console.log(`TradeW AI (internal) listening on ${host}:${port}`);
+  console.log(`StartOva AI (internal) listening on ${host}:${port}`);
 }
 
 void bootstrap();

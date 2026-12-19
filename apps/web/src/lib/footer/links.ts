@@ -15,12 +15,12 @@
  * cheapest way to make them is to type a plausible URL — which is exactly why
  * the audit that produced this file (docs/footer/FOOTER_RESEARCH_REPORT.md)
  * found a real, active, 18k-follower Instagram account at the handle a
- * reasonable person would assume is TradeW's. It belongs to TradeWill Global, a
+ * reasonable person would assume is StartOva's. It belongs to TradeWill Global, a
  * different financial services company. Published, it would have looked correct
- * in review and sent TradeW's users to a competitor.
+ * in review and sent StartOva's users to a competitor.
  *
  * So: no entry here has a URL that was not opened. There are currently no
- * external entries at all, because TradeW controls no verified public
+ * external entries at all, because StartOva controls no verified public
  * destination — no domain, no social account, no status page, no tracker. The
  * `external` flag exists so that adding the first one is a deliberate,
  * reviewable act rather than a string edit.
@@ -139,12 +139,12 @@ export const FOOTER_GROUPS: FooterGroup[] = [
  * The risk band above the copyright.
  *
  * Two sentences, not one. The first is the platform-boundary line the landing
- * page already carried. The second exists because F&O is TradeW's focus and
+ * page already carried. The second exists because F&O is StartOva's focus and
  * "markets carry risk" understates a product where a position can lose more
  * than the amount committed to it.
  */
 export const FOOTER_RISK_NOTICE =
-  'TradeW does not provide investment advice and does not place trades on your behalf. ' +
+  'StartOva does not provide investment advice and does not place trades on your behalf. ' +
   'Markets carry risk, and derivatives can lose more than the amount you commit to them.';
 
 /** Sits beside the copyright — a fact about the default, not a marketing line. */

@@ -54,7 +54,7 @@ describe('MailService', () => {
   describe('sendgrid mode', () => {
     beforeEach(() => {
       process.env.SENDGRID_API_KEY = 'SG.test-key';
-      process.env.MAIL_FROM = 'TradeW · Setup <admin@tradew-setup.com>';
+      process.env.MAIL_FROM = 'StartOva · Setup <admin@tradew-setup.com>';
     });
 
     it('POSTs to the v3 API with a bearer key and the parsed sender', async () => {
@@ -70,7 +70,7 @@ describe('MailService', () => {
 
       const body = JSON.parse(init.body);
       expect(body.personalizations).toEqual([{ to: [{ email: 'u@example.com' }] }]);
-      expect(body.from).toEqual({ email: 'admin@tradew-setup.com', name: 'TradeW · Setup' });
+      expect(body.from).toEqual({ email: 'admin@tradew-setup.com', name: 'StartOva · Setup' });
       // SendGrid requires ascending MIME preference — plain text first.
       expect(body.content.map((c: { type: string }) => c.type)).toEqual(['text/plain', 'text/html']);
     });
@@ -132,8 +132,8 @@ describe('MailService', () => {
 
 describe('parseMailFrom', () => {
   it('splits RFC 5322 form into name and address', () => {
-    expect(parseMailFrom('TradeW · Setup <admin@tradew-setup.com>')).toEqual({
-      name: 'TradeW · Setup',
+    expect(parseMailFrom('StartOva · Setup <admin@tradew-setup.com>')).toEqual({
+      name: 'StartOva · Setup',
       email: 'admin@tradew-setup.com',
     });
   });
@@ -143,7 +143,7 @@ describe('parseMailFrom', () => {
   });
 
   it('strips surrounding quotes from a display name', () => {
-    expect(parseMailFrom('"TradeW, Setup" <a@b.com>')).toEqual({ name: 'TradeW, Setup', email: 'a@b.com' });
+    expect(parseMailFrom('"StartOva, Setup" <a@b.com>')).toEqual({ name: 'StartOva, Setup', email: 'a@b.com' });
   });
 
   it('omits the name rather than sending an empty one', () => {
@@ -151,6 +151,6 @@ describe('parseMailFrom', () => {
   });
 
   it('trims incidental whitespace', () => {
-    expect(parseMailFrom('  TradeW  <  a@b.com  >  ')).toEqual({ name: 'TradeW', email: 'a@b.com' });
+    expect(parseMailFrom('  StartOva  <  a@b.com  >  ')).toEqual({ name: 'StartOva', email: 'a@b.com' });
   });
 });

@@ -13,7 +13,7 @@ import { downloadFile, toCsv, todayStamp } from '@/lib/settings/export';
  * browser from the same authenticated endpoints the Portfolio workspace
  * reads. Every row in a downloaded file is a row the API returned for this
  * account; nothing is synthesised. The rest of that page — a list of the
- * reporting features TradeW does NOT have — went with the page, because a
+ * reporting features StartOva does NOT have — went with the page, because a
  * list of absent features is only worth a screen when it has a screen.
  *
  * It lives in Settings → Privacy → Export your data, beside the JSON account
@@ -86,7 +86,7 @@ export function CsvExports() {
         return;
       }
       downloadFile(
-        `tradew-${entry.id}-${todayStamp()}.csv`,
+        `startova-${entry.id}-${todayStamp()}.csv`,
         toCsv(rows, entry.columns),
         'text/csv;charset=utf-8',
       );

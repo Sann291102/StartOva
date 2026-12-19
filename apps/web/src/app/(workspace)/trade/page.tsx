@@ -3,7 +3,7 @@ import { CandleLoader } from '@tradew/ui';
 import { TradeWorkspace } from '@/components/trade/TradeWorkspace';
 import { getStrategies } from '@/lib/learning/catalog';
 
-export const metadata = { title: 'Trade — TradeW Terminal' };
+export const metadata = { title: 'Trade — StartOva Terminal' };
 
 /**
  * Trade page — a single integrated instrument workspace (Phase 1 redesign),

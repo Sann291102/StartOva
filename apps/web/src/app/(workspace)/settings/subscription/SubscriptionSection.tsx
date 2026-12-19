@@ -216,7 +216,7 @@ export function SubscriptionSection() {
             .
           </li>
           <li>
-            <span className="font-semibold text-text">Saved payment methods.</span> TradeW does not
+            <span className="font-semibold text-text">Saved payment methods.</span> StartOva does not
             store cards; checkout is handled by the payment provider.
           </li>
           <li>

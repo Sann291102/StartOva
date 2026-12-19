@@ -17,7 +17,7 @@ import { MascotMark } from '@/components/brand/MascotMark';
 import { MicIcon, SpeakerIcon, SpeakerOffIcon } from './icons';
 
 /**
- * TradeW AI floating assistant (shell chrome) — the permanent bottom-right dock
+ * StartOva AI floating assistant (shell chrome) — the permanent bottom-right dock
  * from the canonical terminal (#aiFab + #aiDock) and TRADEW-ASSISTANT.md.
  *
  * Phase 1 (2026-07-26) makes this a WORKING command surface: the dock now
@@ -39,7 +39,7 @@ import { MicIcon, SpeakerIcon, SpeakerOffIcon } from './icons';
  * Open state lives in the workspace store so Escape/the command palette can
  * close it centrally alongside every other overlay.
  *
- * The trigger and dock header wear the TradeW AI mascot (`MascotMark`) rather
+ * The trigger and dock header wear the StartOva AI mascot (`MascotMark`) rather
  * than the generic SparkleIcon they used to. A sparkle is what every product's
  * AI button looks like; the robot is the agent identity a visitor already met
  * on the landing page, so the same character greets them once they're inside.

@@ -154,7 +154,7 @@ const IN_DOMAIN = new RegExp(`\\b(?:${DOMAIN_VOCAB.join('|')})\\b`, 'i');
 
 /** The app itself is in domain too — "how do I change the theme". */
 const APP_DOMAIN =
-  /\b(tradew|this app|the app|dashboard|watchlist|workspace|panel|layout|sidebar|theme|settings|shortcut|command palette|learning|research|discipline|notification)\b/i;
+  /\b(startova|tradew|this app|the app|dashboard|watchlist|workspace|panel|layout|sidebar|theme|settings|shortcut|command palette|learning|research|discipline|notification)\b/i;
 
 /** Deictic references that only make sense against the active screen. */
 const DEICTIC =
@@ -227,7 +227,7 @@ export function classify(raw: string): Classification {
 
   const inDomain = IN_DOMAIN.test(text) || APP_DOMAIN.test(text) || mentionsTicker(text);
   // A deictic question ("explain this") is in-domain by construction: it
-  // refers to a TradeW surface the user is looking at.
+  // refers to a StartOva surface the user is looking at.
   if (!inDomain && !base.needsPageContext) {
     return { intent: 'refusal', specialist: 'general', refusalReason: 'out-of-domain', ...base };
   }

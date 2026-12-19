@@ -5,7 +5,7 @@ import type { QuoteAsk } from './quotes';
 import type { FlowAsk } from './flows';
 
 /**
- * TradeW AI assistant — control-layer types (Phase 1).
+ * StartOva AI assistant — control-layer types (Phase 1).
  *
  * Implements the Navigation-intent half of `docs/product-architecture/
  * TRADEW-ASSISTANT.md` §2/§3/§5: the assistant resolves an utterance to

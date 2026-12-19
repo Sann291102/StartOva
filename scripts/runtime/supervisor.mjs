@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TradeW runtime supervisor — the production way to run the trading stack.
+ * StartOva runtime supervisor — the production way to run the trading stack.
  *
  *   npm run prod:build     build once (packages, then services)
  *   npm run prod:start     this file: start and supervise the stack
@@ -140,7 +140,7 @@ const SERVICES = [
   },
   {
     id: 'tradew-ai',
-    name: 'TradeW AI assistant',
+    name: 'StartOva AI assistant',
     cwd: 'services/tradew-ai',
     cmd: NODE,
     args: ['dist/main.js'],
@@ -252,7 +252,7 @@ function acquireLock() {
         // Unreadable lock: treat as stale.
       }
       if (held?.pid && held.boot === BOOT && pidAlive(held.pid)) {
-        console.error(`TradeW runtime is already running (supervisor pid ${held.pid}, started ${held.startedAt}). Use npm run prod:status.`);
+        console.error(`StartOva runtime is already running (supervisor pid ${held.pid}, started ${held.startedAt}). Use npm run prod:status.`);
         return false;
       }
       unlinkSync(LOCK); // stale: its supervisor is gone

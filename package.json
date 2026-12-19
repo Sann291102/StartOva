@@ -2,7 +2,7 @@
   "name": "tradew",
   "version": "0.1.0",
   "private": true,
-  "description": "TradeW monorepo — trading platform, AI foundation (ai-core), and premium intelligence products",
+  "description": "StartOva monorepo — autonomous market research and paper-execution platform for Indian markets: web and admin apps, API, AI services and shared packages",
   "workspaces": [
     "apps/*",
     "services/*",

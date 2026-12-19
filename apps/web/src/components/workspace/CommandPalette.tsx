@@ -13,7 +13,7 @@ import { SearchIcon } from '../shell/icons';
  * CommandPalette — Ctrl/⌘+K (Milestone 3 §5), and doubles as Global Search
  * (§6): one overlay, modular providers grouped by domain (navigation, stocks,
  * learning, commands, plus stub providers for Portfolio/Research/Sentinel/
- * Knowledge/TradeW AI — real backend search replaces a provider's `search()`
+ * Knowledge/StartOva AI — real backend search replaces a provider's `search()`
  * body without touching this component).
  */
 export function CommandPalette() {

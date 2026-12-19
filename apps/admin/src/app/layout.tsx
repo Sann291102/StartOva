@@ -2,7 +2,7 @@ import '@tradew/ui/styles.css';
 import './globals.css';
 
 export const metadata = {
-  title: 'TradeW Admin — Operator Console',
+  title: 'StartOva Admin — Operator Console',
   description: 'Internal ops/support/compliance console for the SentinelIntelligence engine and platform services.',
   // Never indexed — an internal operator console has no reason to appear in
   // search results, and accidentally leaking its existence is a cost with no

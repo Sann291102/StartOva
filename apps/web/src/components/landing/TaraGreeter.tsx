@@ -52,7 +52,7 @@ interface Exchange {
  */
 const EXCHANGES: Exchange[] = [
   {
-    q: 'What is TradeW?',
+    q: 'What is StartOva?',
     a: "One workspace for markets, research, risk and learning. Charts, option chains, your portfolio and order entry sit in the same place as the research and the lessons — so moving between analysing something and acting on it isn't a context switch.",
   },
   {
@@ -77,7 +77,7 @@ const EXCHANGES: Exchange[] = [
   },
 ];
 
-const GREETING = `Hi, I'm ${ASSISTANT_NAME} — TradeW's AI. I run this platform for the people who use it. Ask me anything about it.`;
+const GREETING = `Hi, I'm ${ASSISTANT_NAME} — StartOva's AI. I run this platform for the people who use it. Ask me anything about it.`;
 
 /** See `LandingHeaderProps.onAuthIntent` — this CTA offers account creation. */
 export type TaraGreeterProps = { onAuthIntent?: (mode: AuthMode) => void };
@@ -131,7 +131,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
           She runs the platform. Ask her about it.
         </h2>
         <p className="mt-4 text-fsXs leading-normal2 text-muted">
-          {ASSISTANT_NAME} is the same assistant you get inside TradeW — in the corner of every
+          {ASSISTANT_NAME} is the same assistant you get inside StartOva — in the corner of every
           screen, by text or by voice.
         </p>
       </div>

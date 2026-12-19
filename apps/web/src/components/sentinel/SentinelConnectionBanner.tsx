@@ -59,7 +59,7 @@ export function SentinelConnectionBanner({
 function reason(fault: SentinelUnavailable): string {
   switch (fault.kind) {
     case 'api-unreachable':
-      return 'The TradeW API is not answering. Retrying automatically.';
+      return 'The StartOva API is not answering. Retrying automatically.';
     case 'service-error':
       if (fault.status === 429) return 'Rate limited — backing off and retrying automatically.';
       // The inline banner has a working screen behind it, so it stays to one

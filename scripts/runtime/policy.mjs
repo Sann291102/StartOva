@@ -1,5 +1,5 @@
 /**
- * The TradeW runtime supervisor's decisions, as pure functions.
+ * The StartOva runtime supervisor's decisions, as pure functions.
  *
  * Kept apart from the process plumbing in `supervisor.mjs` so every rule that
  * decides whether a trading process is restarted can be tested without

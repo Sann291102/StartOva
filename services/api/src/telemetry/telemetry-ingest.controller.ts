@@ -110,7 +110,7 @@ export function sanitizeBatch(source: string, batch: Partial<TelemetryBatch>): {
 }
 
 /**
- * Ingress for telemetry forwarded by Sentinel, the TradeW AI assistant and
+ * Ingress for telemetry forwarded by Sentinel, the StartOva AI assistant and
  * sentinel-py. Not a public route: service-token authenticated, excluded from
  * Swagger and from the request log (telemetry about telemetry would amplify
  * itself every two seconds per process).

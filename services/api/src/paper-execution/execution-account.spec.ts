@@ -26,7 +26,7 @@ const SYSTEM_ACCOUNT = {
   agentPaperTradingEnabledAt: null,
 };
 
-/** A real TradeW user who has granted agent paper trading. */
+/** A real StartOva user who has granted agent paper trading. */
 const USER_ACCOUNT = {
   id: 'user-1',
   email: 'vivek.sannidhi29@gmail.com',
@@ -84,7 +84,7 @@ describe('authorizeAccount — SYSTEM_PAPER (the pre-existing mode)', () => {
   });
 });
 
-describe('authorizeAccount — USER_PAPER (real TradeW accounts)', () => {
+describe('authorizeAccount — USER_PAPER (real StartOva accounts)', () => {
   it('authorizes a real account that granted agent paper trading', () => {
     const r = auth({ declaredScope: 'USER_PAPER', account: USER_ACCOUNT });
     expect(r.authorized).toBe(true);

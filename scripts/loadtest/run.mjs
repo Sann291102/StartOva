@@ -1,5 +1,5 @@
 /**
- * TradeW load test runner.
+ * StartOva load test runner.
  *
  *   node scripts/loadtest/run.mjs --vus 500 --ramp 60 --hold 180
  *
@@ -55,7 +55,7 @@ main().catch((err) => {
 });
 
 async function main() {
-  console.log(`TradeW load test — ${VUS} VUs, ramp ${RAMP}s, hold ${HOLD}s, mix "${MIX}"`);
+  console.log(`StartOva load test — ${VUS} VUs, ramp ${RAMP}s, hold ${HOLD}s, mix "${MIX}"`);
   console.log(`  api ${API}\n  web ${WEB}\n`);
 
   await assertUp();

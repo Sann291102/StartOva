@@ -189,7 +189,7 @@ const MARKET_ACRONYMS = ['IV', 'OI', 'FX', 'BTC', 'ETH', 'P&L', 'CE', 'PE'] as c
 
 /** App-domain terms — surfaces, features, settings, how-to. */
 const APP_TERMS = [
-  'tradew', 'app', 'application', 'platform', 'dashboard', 'workspace', 'panel', 'panels',
+  'startova', 'tradew', 'app', 'application', 'platform', 'dashboard', 'workspace', 'panel', 'panels',
   'layout', 'preset', 'watchlist', 'blotter', 'order ticket', 'option chain', 'terminal',
   'trade', 'trading', 'research', 'learning', 'knowledge', 'notification', 'notifications',
   'settings', 'profile', 'theme', 'dark mode', 'light mode', 'sidebar', 'shortcut',
@@ -220,7 +220,7 @@ export function isInDomain(text: string): boolean {
 // ---------------------------------------------------------------------------
 
 const CAPABILITY_HINT =
-  'I can open any screen, chart or contract for you ("open NIFTY 24300 call of 21st July"), rearrange your workspace, and answer questions about the markets or about TradeW.';
+  'I can open any screen, chart or contract for you ("open NIFTY 24300 call of 21st July"), rearrange your workspace, and answer questions about the markets or about StartOva.';
 
 /**
  * Boundaries that must hold no matter how the request is phrased. Runs BEFORE

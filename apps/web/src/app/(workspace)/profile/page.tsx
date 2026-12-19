@@ -70,7 +70,7 @@ export default function ProfilePage() {
       <h1 className="text-3xl font-bold">Profile & Preferences</h1>
       <div className="mt-8 bg-slate-900 border border-slate-700 rounded-2xl p-6">
         {sessionOffline ? (
-          <p className="text-amber-400">Couldn&apos;t reach the TradeW server — try again in a moment.</p>
+          <p className="text-amber-400">Couldn&apos;t reach the StartOva server — try again in a moment.</p>
         ) : (
           <>
             <p className="text-slate-300">Sign in to manage your profile and preferences.</p>
@@ -83,7 +83,7 @@ export default function ProfilePage() {
 
   return <main className="min-h-screen p-6 max-w-3xl mx-auto">
     <header className="flex justify-between items-center">
-      <div><p className="text-emerald-400 text-sm font-semibold">TradeW</p><h1 className="text-3xl font-bold">Profile & Preferences</h1></div>
+      <div><p className="text-emerald-400 text-sm font-semibold">StartOva</p><h1 className="text-3xl font-bold">Profile & Preferences</h1></div>
       <div className="flex gap-2">
         <button onClick={() => router.push('/trade')} className="px-3 py-2 rounded bg-slate-800 border border-slate-700">Back to trade</button>
         <button onClick={handleLogout} disabled={loggingOut} className="flex items-center gap-2 px-3 py-2 rounded bg-slate-800 border border-slate-700 text-red-400 disabled:opacity-50">

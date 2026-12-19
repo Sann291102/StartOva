@@ -76,7 +76,7 @@ export function AppearanceSection() {
   return (
     <SettingsSection
       title="Appearance"
-      description="How TradeW looks, and how your charts are painted."
+      description="How StartOva looks, and how your charts are painted."
     >
       <Card title="Theme" subtitle="· applies immediately" actions={signedIn ? <SaveStatus section="appearance" /> : undefined}>
         <div className="grid gap-2 sm:grid-cols-4">

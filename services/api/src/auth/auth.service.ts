@@ -302,7 +302,7 @@ export class AuthService {
    *
    * Case 2 is why `emailVerified` is required: linking on an unverified
    * address would let anyone who can set a Google profile email to yours take
-   * over your TradeW account.
+   * over your StartOva account.
    */
   async loginWithGoogle(
     profile: { googleId: string; email: string; emailVerified: boolean },

@@ -39,7 +39,7 @@ export function cryptoTradingViewSymbol(binanceSymbol: string): string {
  * will not tick together.
  *
  * `FX_IDC` rather than `FX`: it carries USD/INR, which is on the default board
- * as the home-currency pair (`DEFAULT_FX_PAIRS`) and is the one pair a TradeW
+ * as the home-currency pair (`DEFAULT_FX_PAIRS`) and is the one pair a StartOva
  * user is most likely to look up. Splitting the prefix per-pair to chase a
  * marginally tighter feed on the majors would mean two sources of truth on one
  * board for no real gain.

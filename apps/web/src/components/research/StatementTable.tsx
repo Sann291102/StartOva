@@ -204,7 +204,7 @@ export function StatementTable({
                               <span
                                 title={
                                   fact.basis === 'derived'
-                                    ? 'Derived by TradeW from other reported lines — not a figure the filing states directly.'
+                                    ? 'Derived by StartOva from other reported lines — not a figure the filing states directly.'
                                     : `Reported by ${fact.provenance.source}`
                                 }
                               >
@@ -242,7 +242,7 @@ export function StatementTable({
           <Badge tone="warning" className="px-1 py-0 text-[8px]">
             d
           </Badge>
-          derived by TradeW, not stated in the filing
+          derived by StartOva, not stated in the filing
         </span>
         <span className="italic">&ldquo;not reported&rdquo; means the provider published no value for that period.</span>
       </p>

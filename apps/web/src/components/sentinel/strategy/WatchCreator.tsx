@@ -502,5 +502,5 @@ function describe(err: unknown): string {
     if (err.status === 404) return 'That strategy no longer exists. Refresh and pick another.';
     return err.message || 'The watch could not be started.';
   }
-  return 'The watch could not be started — the TradeW API could not be reached.';
+  return 'The watch could not be started — the StartOva API could not be reached.';
 }

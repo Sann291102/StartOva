@@ -11,7 +11,7 @@ import { useNseContext } from '@/lib/sentinel/useNseContext';
  *
  * ── WHAT CHANGED, AND WHAT DID NOT ─────────────────────────────────────────
  * This panel previously carried a footer stating that FII/DII flow and market
- * breadth had no data source in TradeW. Two of the three are now real, from
+ * breadth had no data source in StartOva. Two of the three are now real, from
  * NSE's own public publications (`services/api/src/nse`):
  *
  *   · FII/DII cash flow      → /nse/fii-dii       (end of day)
@@ -140,7 +140,7 @@ export function MarketContextRail({
       {/*
         Still named rather than silently dropped. The rule from the first pass
         holds: a reader should be able to tell "Sentinel measured this" from
-        "nothing in TradeW can see this".
+        "nothing in StartOva can see this".
       */}
       <p className="mt-auto pt-3 text-[10px] leading-relaxed text-faint">
         Cash and derivatives figures are NSE end-of-day publications for the session shown — there is no intraday

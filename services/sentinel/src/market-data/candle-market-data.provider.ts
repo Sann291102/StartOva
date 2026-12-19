@@ -491,7 +491,7 @@ export class CandleMarketDataProvider implements MarketDataProvider {
   // the live-feed bridge has served `/optionchain` and
   // `/optionchain/expirylist` the whole time — the web workspace's option
   // chain panel, its CE/PE charts and its strike pickers all read them. So the
-  // ENGINE was the only part of TradeW that could not see the option market,
+  // ENGINE was the only part of StartOva that could not see the option market,
   // while the screen beside it showed a full chain.
   //
   // Consequences of that gap, all now closed: `snapshot.optionChain` was

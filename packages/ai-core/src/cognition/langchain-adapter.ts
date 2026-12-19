@@ -8,7 +8,7 @@ import { NewPercept } from './percept';
  * WHY THERE IS NO `import { BaseRetriever } from '@langchain/core'` HERE
  *
  * The requirement was that LangChain chains can read this brain. The
- * requirement was *not* that TradeW take on LangChain's abstraction stack, and
+ * requirement was *not* that StartOva take on LangChain's abstraction stack, and
  * the difference matters because `@tradew/ai-core` already owns the same
  * concerns LangChain would bring: providers, embeddings, memory, retrieval,
  * tools, and an agent runtime (ARCHITECTURE Rule 2 — products depend on ai-core
@@ -68,7 +68,7 @@ export interface RetrieverOptions {
  *
  * Retrieval goes through `MemoryStore.search`, so a LangChain chain gets the
  * same ranking, the same staleness handling and the same namespace isolation as
- * a native TradeW agent. A second retrieval path with its own scoring would
+ * a native StartOva agent. A second retrieval path with its own scoring would
  * mean two answers to "what does the system know about X", and the one nobody
  * is watching would be the one that drifts.
  */

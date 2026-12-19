@@ -25,7 +25,7 @@ import {
  * explicitly forbids).
  *
  * Deliberately does NOT redirect on unauthenticated — per prior direction,
- * TradeW has no login wall; guest-capable pages render a signed-out state
+ * StartOva has no login wall; guest-capable pages render a signed-out state
  * instead of bouncing to /login. Pages that need identity read `user`/
  * `status` from this store and decide their own UI, they never call
  * `router.push('/login')` from here.

@@ -382,7 +382,7 @@ export function CheckoutClient() {
                 </p>
               )}
               <p className="mt-3 text-[11px] text-faint">
-                Payments are processed by Stripe. TradeW never sees or stores your card number. Educational paper-trading software; not investment advice.
+                Payments are processed by Stripe. StartOva never sees or stores your card number. Educational paper-trading software; not investment advice.
               </p>
             </Card>
           )}
@@ -396,7 +396,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-5xl px-1 py-2">
       <p className="text-[11px] font-bold uppercase tracking-wide text-teal">Checkout</p>
-      <h1 className="mb-5 mt-1 text-2xl font-extrabold text-text">Upgrade your TradeW workspace</h1>
+      <h1 className="mb-5 mt-1 text-2xl font-extrabold text-text">Upgrade your StartOva workspace</h1>
       {children}
     </div>
   );

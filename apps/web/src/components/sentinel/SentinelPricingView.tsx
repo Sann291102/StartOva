@@ -200,7 +200,7 @@ export function SentinelPricingView({ onActivated }: { onActivated: () => void }
 
         <p className="mt-5 text-[11.5px] leading-relaxed text-faint">
           Prices are in US dollars, before sales tax, which is calculated from your billing address at checkout.
-          Payments are processed securely by Stripe. TradeW never sees your card details. Sentinel is observation and education only: it does not place orders, and paying for it does
+          Payments are processed securely by Stripe. StartOva never sees your card details. Sentinel is observation and education only: it does not place orders, and paying for it does
           not change how or whether your orders execute.
         </p>
       </Reveal>

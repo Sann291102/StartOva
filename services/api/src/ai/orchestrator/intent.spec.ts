@@ -123,7 +123,7 @@ describe('analysis', () => {
   });
 
   it('treats a bare deictic question as in-domain rather than out-of-remit', () => {
-    // "explain this" has no market vocabulary at all, but refers to a TradeW
+    // "explain this" has no market vocabulary at all, but refers to a StartOva
     // surface. Refusing it would break the headline context-awareness feature.
     expect(intentOf('explain this')).toBe('analysis');
   });
@@ -138,7 +138,7 @@ describe('remit fence', () => {
   });
 
   it('allows questions about the application itself', () => {
-    expect(intentOf('how do I change the theme in TradeW')).toBe('analysis');
+    expect(intentOf('how do I change the theme in StartOva')).toBe('analysis');
   });
 });
 

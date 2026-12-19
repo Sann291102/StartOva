@@ -16,7 +16,7 @@ import { ASSISTANT_TRIGGER_LABEL } from '@/lib/assistant/identity';
 
 function pageTitle(pathname: string): string {
   const match = NAV_ITEMS.find((i) => pathname === i.href || pathname.startsWith(i.href + '/'));
-  return match?.label ?? 'TradeW';
+  return match?.label ?? 'StartOva';
 }
 
 /** Paper/Live toggle — Live is entitlement/broker-gated; M2 renders the control,
@@ -176,7 +176,7 @@ export function TopBar() {
       <div className="ml-auto flex items-center gap-1.5 md:ml-0">
         <PaperLiveToggle />
 
-        {/* Placeholder entrypoints (Step 3): TradeW AI, Sentinel, Subscriptions.
+        {/* Placeholder entrypoints (Step 3): StartOva AI, Sentinel, Subscriptions.
             Visually present; wired in later milestones. */}
         {/* Same assistant, same mascot as the floating trigger — this opens the
             identical dock, so it must not wear a different icon. */}

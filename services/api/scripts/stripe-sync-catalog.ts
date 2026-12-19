@@ -22,7 +22,7 @@ async function main() {
     console.error(`Stripe is not configured: ${gateway.config.problems.join('; ')}`);
     process.exit(1);
   }
-  console.log(`Syncing the TradeW catalog to Stripe (${gateway.mode.toUpperCase()} mode)…`);
+  console.log(`Syncing the StartOva catalog to Stripe (${gateway.mode.toUpperCase()} mode)…`);
   const report = await new StripePriceService(gateway).syncCatalog();
   for (const p of report.products) console.log(`product ${p.key}: ${p.id} (${p.action})`);
   for (const p of report.prices) console.log(`price   ${p.itemId}: ${p.id} lookup_key=${p.lookupKey} (${p.action})`);

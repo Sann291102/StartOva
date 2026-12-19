@@ -421,7 +421,7 @@ export class ResearchService {
         `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=en-IN&gl=IN&ceid=IN:en`,
         {
           signal: controller.signal,
-          headers: { 'user-agent': 'TradeW/1.0 (+company research news reader)' },
+          headers: { 'user-agent': 'StartOva/1.0 (+company research news reader)' },
         },
       );
       if (!res.ok) {
@@ -433,7 +433,7 @@ export class ResearchService {
         .slice(0, 12);
       if (items.length === 0) {
         return unavailable(
-          `No recent company-specific news articles were found for ${companyName ?? symbol}. TradeW does not substitute generic market headlines here.`,
+          `No recent company-specific news articles were found for ${companyName ?? symbol}. StartOva does not substitute generic market headlines here.`,
         );
       }
       return available(
@@ -506,7 +506,7 @@ export class ResearchService {
       {
         symbol,
         coverageNote:
-          'These items are parsed from current company news articles that explicitly mention analyst actions. TradeW does not invent broker names, ratings or targets when the article does not state them.',
+          'These items are parsed from current company news articles that explicitly mention analyst actions. StartOva does not invent broker names, ratings or targets when the article does not state them.',
         distribution,
         targetRange,
         items,

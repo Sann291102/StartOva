@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# TradeW Postgres backup -> OCI Object Storage.
+# StartOva Postgres backup -> OCI Object Storage.
 # Nightly pg_dump (compressed), uploaded via rclone, with retention pruning.
 #
 # Setup (once on the VM):

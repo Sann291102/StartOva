@@ -28,7 +28,7 @@ function idOf(x: string | { id: string } | null | undefined): string | null {
 }
 
 /**
- * Turns VERIFIED Stripe events into TradeW state: orders marked paid or
+ * Turns VERIFIED Stripe events into StartOva state: orders marked paid or
  * failed, entitlements activated, renewed, past-due or ended, receipts sent.
  *
  * Everything here is reached only from the signature-verified webhook (or an
@@ -287,7 +287,7 @@ export class BillingFulfilmentService {
       stripeSub.metadata?.userId || (await this.customers.userIdForCustomer(idOf(stripeSub.customer)));
     const item = billingItem(stripeSub.metadata?.itemId ?? '');
     if (!userId || !item) {
-      this.logger.warn(`invoice.paid ${invoice.id}: subscription ${subId} is not a TradeW checkout; ignored`);
+      this.logger.warn(`invoice.paid ${invoice.id}: subscription ${subId} is not a StartOva checkout; ignored`);
       return;
     }
 

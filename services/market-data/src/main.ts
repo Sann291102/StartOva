@@ -24,7 +24,7 @@ async function bootstrap() {
   // down by the OS rather than closed — which, on a broker that counts live
   // connections per account, can leave the slot occupied until it times out.
   app.enableShutdownHooks();
-  // 4021, not 4020: the TradeW AI assistant (`services/tradew-ai`) has listened
+  // 4021, not 4020: the StartOva AI assistant (`services/tradew-ai`) has listened
   // on 4020 locally since it was added, and the API's assistant client defaults
   // to it, so an ingestor started alongside `start:all` died with EADDRINUSE (or
   // won the race and broke the assistant). Containers set PORT explicitly and

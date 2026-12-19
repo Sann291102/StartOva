@@ -1,4 +1,4 @@
-# TradeW production stack — single Oracle Cloud Ampere A1 VM (arm64).
+# StartOva production stack — single Oracle Cloud Ampere A1 VM (arm64).
 # One reverse proxy is the only publicly exposed service; everything else talks
 # over the internal `tradew` network. Preserves the existing app architecture:
 # web + api + internal sentinel + Postgres/pgvector, plus a provisioned-but-not-

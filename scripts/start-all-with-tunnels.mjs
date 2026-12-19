@@ -94,7 +94,7 @@ const SERVICES = [
     tunnel: false,
   },
   {
-    name: 'TradeW AI Assistant',
+    name: 'StartOva AI Assistant',
     id: 'tradew-ai',
     cmd: 'npm',
     args: ['run', 'dev:ai'],
@@ -412,7 +412,7 @@ function refuseIfRuntimeRunning() {
     if (lock.boot !== boot) return;
     process.kill(lock.pid, 0);
     console.error(
-      `[STARTUP REFUSED] The TradeW production runtime is running (supervisor pid ${lock.pid}). ` +
+      `[STARTUP REFUSED] The StartOva production runtime is running (supervisor pid ${lock.pid}). ` +
         'Check it with `npm run prod:status`; stop it with `npm run prod:stop` before using start:all.',
     );
     process.exit(1);
@@ -424,7 +424,7 @@ function refuseIfRuntimeRunning() {
 async function main() {
   refuseIfRuntimeRunning();
   console.log('====================================================');
-  console.log('       TradeW Full Stack & Cloudflare Launcher      ');
+  console.log('       StartOva Full Stack & Cloudflare Launcher      ');
   console.log('====================================================\n');
 
   // The API and Sentinel Python both need Postgres at boot and exit if it is

@@ -43,7 +43,7 @@ function LoginForm() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-bg p-4">
       <div className="w-full max-w-sm rounded-lg border border-border bg-card p-6">
-        <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-faint">TradeW · Operator Console</p>
+        <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-faint">StartOva · Operator Console</p>
         <h1 className="mb-4 text-lg font-bold text-text">Sign in</h1>
 
         <form onSubmit={onSubmit} className="space-y-3">
@@ -56,7 +56,7 @@ function LoginForm() {
               autoFocus
               autoComplete="username"
               className="w-full rounded border border-border bg-bg px-3 py-2 text-[13px] text-text"
-              placeholder="you@tradew.io"
+              placeholder="you@example.com"
             />
           </label>
 

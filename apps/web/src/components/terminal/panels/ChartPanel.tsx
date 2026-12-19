@@ -171,7 +171,7 @@ export interface ChartPanelProps extends DockPanelContentProps {
   /** Which tab to open on. Lets a caller deep-link straight to Option Chain /
    *  Technicals / Depth — these are tabs in THIS panel, not separate dock
    *  panels, so there is no other way to address them from a URL. Used by the
-   *  TradeW AI assistant's "show the option chain" command. */
+   *  StartOva AI assistant's "show the option chain" command. */
   initialView?: View;
   /** Horizontal markers drawn over the Charts tab — used by the Learning Hub's
    *  Apply action to show a strategy's strikes against the underlying. Only
@@ -539,7 +539,7 @@ export default function ChartPanel({
                 ))}
               </div>
             )}
-            <IconButton aria-label="Analyze this chart with TradeW AI" className="h-7 w-7 text-teal">
+            <IconButton aria-label="Analyze this chart with StartOva AI" className="h-7 w-7 text-teal">
               <SparkleIcon className="h-4 w-4" />
             </IconButton>
             {actions}
@@ -593,7 +593,7 @@ export default function ChartPanel({
             </div>
           )}
           {!contract && (
-            <IconButton aria-label="Analyze this chart with TradeW AI" className="h-7 w-7 text-teal">
+            <IconButton aria-label="Analyze this chart with StartOva AI" className="h-7 w-7 text-teal">
               <SparkleIcon className="h-4 w-4" />
             </IconButton>
           )}

@@ -123,7 +123,7 @@ export function VerifyEmailClient() {
     <main className="flex min-h-screen items-center justify-center bg-bg px-4 py-10">
       <Card className="w-full max-w-md">
         <div className="p-2">
-          <p className="text-[11px] font-bold uppercase tracking-wide text-teal">TradeW account</p>
+          <p className="text-[11px] font-bold uppercase tracking-wide text-teal">StartOva account</p>
 
           {state.kind === 'verifying' && (
             <div className="mt-4 flex items-center gap-3" role="status" aria-live="polite">

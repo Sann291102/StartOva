@@ -5,7 +5,7 @@ import type { NextRequest } from 'next/server';
  * The auth wall.
  *
  * A signed-out visitor can reach the landing page and the password-reset flow.
- * Everything else redirects to `/` — they read what TradeW is and create an
+ * Everything else redirects to `/` — they read what StartOva is and create an
  * account before any part of the workspace is reachable.
  *
  * THIS SUPERSEDES the previous "no login wall in front of the Phase-1

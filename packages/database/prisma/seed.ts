@@ -67,7 +67,7 @@ async function main() {
       }, ltp, (Number(ltp) * 0.96).toFixed(2));
     }
   }
-  console.log('Seeded TradeW prototype instruments and quotes');
+  console.log('Seeded StartOva prototype instruments and quotes');
 
   await seedPlans();
 }
@@ -104,7 +104,7 @@ async function seedPlans() {
     },
     {
       code: 'tradew_pro',
-      name: 'TradeW Pro',
+      name: 'StartOva Pro',
       description: 'AI Research and the Neural Brain on top of paper trading.',
       trialDays: 14,
       graceDays: 3,
@@ -129,7 +129,7 @@ async function seedPlans() {
     },
     {
       code: 'tradew_ultimate',
-      name: 'TradeW Ultimate',
+      name: 'StartOva Ultimate',
       description: 'Everything: Sentinel, AI Research, portfolio intelligence and premium agents.',
       trialDays: 7,
       graceDays: 5,
