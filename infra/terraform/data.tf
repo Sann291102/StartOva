@@ -58,8 +58,8 @@ resource "aws_db_instance" "main" {
   storage_type          = "gp3"
   storage_encrypted     = true
 
-  db_name  = "tradew"
-  username = "tradew"
+  db_name  = "startova"
+  username = "startova"
   password = random_password.db.result
 
   db_subnet_group_name   = aws_db_subnet_group.main.name
@@ -156,7 +156,7 @@ resource "aws_secretsmanager_secret_version" "app" {
   secret_id = aws_secretsmanager_secret.app.id
 
   secret_string = jsonencode({
-    DATABASE_URL = "postgresql://tradew:${random_password.db.result}@${aws_db_instance.main.endpoint}/tradew?schema=public&connection_limit=${var.prisma_connection_limit}&pool_timeout=10"
+    DATABASE_URL = "postgresql://startova:${random_password.db.result}@${aws_db_instance.main.endpoint}/startova?schema=public&connection_limit=${var.prisma_connection_limit}&pool_timeout=10"
     REDIS_URL    = "rediss://${aws_elasticache_replication_group.main.primary_endpoint_address}:6379"
 
     # Placeholders. Boot fails loudly on these rather than starting insecure:

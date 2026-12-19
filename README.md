@@ -171,7 +171,7 @@ The intelligence layer is built in-house on small primitives rather than assembl
 ### Install
 
 ```bash
-git clone https://github.com/Sann291102/TradeW.git
+git clone https://github.com/Sann291102/StartOva.git
 cd StartOva
 npm install          # postinstall builds the five dist-consumed packages in order
 ```
@@ -193,7 +193,7 @@ docker compose -f infra/docker/docker-compose.yml up -d    # pgvector/pgvector:p
 npm run db:migrate
 ```
 
-The compose file matches the default connection string: `postgresql://tradew:tradew@localhost:5433/tradew`.
+The compose file matches the default connection string: `postgresql://startova:startova@localhost:5433/startova`.
 
 ### Check before starting
 

@@ -31,7 +31,7 @@ import net from 'node:net';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const COMPOSE_FILE = join('infra', 'docker', 'docker-compose.yml');
-const CONTAINER = 'tradew-postgres';
+const CONTAINER = 'startova-postgres';
 const COMPOSE_PORT = 5433; // `ports: '5433:5432'` in the compose file
 const WAIT_MS = 90_000;
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -114,6 +114,26 @@ if (!info.ok) {
       '"Engine running", then re-run.\n  ' +
       info.out.split('\n').slice(-1)[0],
   );
+}
+
+// A machine that has not run the one-time StartOva database move still has the
+// pre-StartOva container, and its .env still points at it. Starting the compose
+// service here would create a NEW, EMPTY database beside it, so start the old
+// container instead and say how to move it.
+const LEGACY_CONTAINER = 'tradew-postgres';
+if (docker(['inspect', LEGACY_CONTAINER]).ok && !docker(['inspect', CONTAINER]).ok) {
+  const started = docker(['start', LEGACY_CONTAINER]);
+  if (!started.ok) fail(`could not start ${LEGACY_CONTAINER}:\n${started.out}`);
+  log(`started the pre-StartOva container ${LEGACY_CONTAINER}. Move it to the StartOva names with: npm run db:migrate-local-to-startova`);
+  const until = Date.now() + WAIT_MS;
+  while (Date.now() < until) {
+    if (await canConnect(host, port)) {
+      log(`ready on ${host}:${port}`);
+      process.exit(0);
+    }
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  fail(`${LEGACY_CONTAINER} did not accept connections within ${WAIT_MS / 1000}s.`);
 }
 
 const up = docker(['compose', '-f', COMPOSE_FILE, 'up', '-d', 'postgres']);

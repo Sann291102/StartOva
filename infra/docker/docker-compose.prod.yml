@@ -1,6 +1,6 @@
 # StartOva production stack — single Oracle Cloud Ampere A1 VM (arm64).
 # One reverse proxy is the only publicly exposed service; everything else talks
-# over the internal `tradew` network. Preserves the existing app architecture:
+# over the internal `startova` network. Preserves the existing app architecture:
 # web + api + internal sentinel + Postgres/pgvector, plus a provisioned-but-not-
 # yet-consumed Redis and a one-shot migration runner.
 #
@@ -9,7 +9,7 @@
 # Images are pulled from a registry in production (set IMAGE_* in .env.prod via
 # CI); `build:` is provided so the same file also builds locally on the VM.
 
-name: tradew
+name: startova
 
 x-restart: &restart
   restart: unless-stopped
@@ -29,10 +29,10 @@ services:
       DOMAIN: ${DOMAIN}
       ACME_EMAIL: ${ACME_EMAIL}
     depends_on: [web, api]
-    networks: [tradew]
+    networks: [startova]
 
   web:
-    image: ${IMAGE_WEB:-tradew-web:local}
+    image: ${IMAGE_WEB:-startova-web:local}
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile
@@ -54,10 +54,10 @@ services:
     expose: ['3000']
     depends_on:
       live-feed: { condition: service_started }
-    networks: [tradew]
+    networks: [startova]
 
   api:
-    image: ${IMAGE_API:-tradew-api:local}
+    image: ${IMAGE_API:-startova-api:local}
     build:
       context: ../..
       dockerfile: services/api/Dockerfile
@@ -82,10 +82,10 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-    networks: [tradew]
+    networks: [startova]
 
   sentinel:
-    image: ${IMAGE_SENTINEL:-tradew-sentinel:local}
+    image: ${IMAGE_SENTINEL:-startova-sentinel:local}
     build:
       context: ../..
       dockerfile: services/sentinel/Dockerfile
@@ -109,12 +109,12 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-    networks: [tradew]
+    networks: [startova]
 
   # New Python rebuild of Sentinel (see SENTINEL_MASTER_PLAN.md) — additive
   # alongside the TS `sentinel` service above, not yet a replacement.
   sentinel-py:
-    image: ${IMAGE_SENTINEL_PY:-tradew-sentinel-py:local}
+    image: ${IMAGE_SENTINEL_PY:-startova-sentinel-py:local}
     build:
       context: ../..
       dockerfile: services/sentinel-py/Dockerfile
@@ -131,7 +131,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-    networks: [tradew]
+    networks: [startova]
 
   # Added 2026-08-04 — previously built (real NestJS service, port 4020) but
   # absent from this file entirely. SINGLETON: never set replicas > 1 — the
@@ -139,7 +139,7 @@ services:
   # Off (INGESTION_ENABLED can disable the feed) doesn't mean unneeded: this
   # is the sole writer of Quote and of Instrument's broker-metadata columns.
   market-data:
-    image: ${IMAGE_MARKET_DATA:-tradew-market-data:local}
+    image: ${IMAGE_MARKET_DATA:-startova-market-data:local}
     build:
       context: ../..
       dockerfile: services/market-data/Dockerfile
@@ -161,7 +161,7 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-    networks: [tradew]
+    networks: [startova]
 
   # The Dhan live-feed bridge. Added 2026-08-10 (readiness audit).
   #
@@ -179,7 +179,7 @@ services:
   # It has NO AUTHENTICATION of its own — that is why it is only ever reachable
   # through the web origin's allowlist, and why it must not be published here.
   live-feed:
-    image: ${IMAGE_MARKET_DATA:-tradew-market-data:local}
+    image: ${IMAGE_MARKET_DATA:-startova-market-data:local}
     build:
       context: ../..
       dockerfile: services/market-data/Dockerfile
@@ -199,11 +199,11 @@ services:
       interval: 20s
       timeout: 5s
       retries: 5
-    networks: [tradew]
+    networks: [startova]
 
   # One-shot: applies Prisma migrations, then exits. Reuses the api image.
   migrate:
-    image: ${IMAGE_API:-tradew-api:local}
+    image: ${IMAGE_API:-startova-api:local}
     build:
       context: ../..
       dockerfile: services/api/Dockerfile
@@ -212,7 +212,7 @@ services:
     restart: 'no'
     depends_on:
       postgres: { condition: service_healthy }
-    networks: [tradew]
+    networks: [startova]
 
   postgres:
     image: pgvector/pgvector:pg16
@@ -237,7 +237,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-    networks: [tradew]
+    networks: [startova]
 
   # Provisioned and ready, but NOT yet consumed by application code (no Redis
   # client is wired in the app today). Here for when sessions/caching/queues
@@ -253,14 +253,19 @@ services:
       interval: 15s
       timeout: 5s
       retries: 5
-    networks: [tradew]
+    networks: [startova]
 
 volumes:
+  # Pinned, so renaming the compose project can never point Postgres at a new,
+  # empty volume. A server that already ran this stack under an earlier project
+  # name keeps its data in `<old project>_pgdata` (see `docker volume ls`): set
+  # PGDATA_VOLUME to that name in .env.prod before the first deploy.
   pgdata:
+    name: ${PGDATA_VOLUME:-startova_pgdata}
   redisdata:
   caddy-data:
   caddy-config:
 
 networks:
-  tradew:
+  startova:
     driver: bridge

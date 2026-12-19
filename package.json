@@ -26,6 +26,7 @@
     "dev:api": "npm run start:dev -w @startova/api",
     "dev:web": "npm run dev -w @startova/web",
     "db:generate": "npm run generate -w @startova/database",
+    "db:migrate-local-to-startova": "node scripts/migrate-local-postgres-to-startova.mjs",
     "db:migrate": "npm run migrate -w @startova/database",
     "dev:sentinel": "npm run start:dev -w @startova/sentinel",
     "dev:sentinel-py": "cd services/sentinel-py && python -m uvicorn app.main:app --reload --port 4011",

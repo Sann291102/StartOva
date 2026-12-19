@@ -112,7 +112,7 @@ const REQUIRED = [
   {
     name: 'DATABASE_URL',
     why: 'every persistent read and write, sign-in included',
-    remedy: 'postgresql://tradew:tradew@localhost:5433/tradew  (matches infra/docker/docker-compose.yml)',
+    remedy: 'postgresql://startova:startova@localhost:5433/startova  (matches infra/docker/docker-compose.yml)',
   },
 ];
 
