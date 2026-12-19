@@ -25,6 +25,10 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # @nestjs/cli's @angular-devkit pins rxjs to exactly 7.8.1, so a bump
+      # nests a second rxjs beside the one @nestjs/common resolves and the api
+      # typecheck fails (seen in #119 and #133). Lift this with NestJS 12.
+      - dependency-name: "rxjs"
     groups:
       npm-minor-and-patch:
         patterns: ["*"]

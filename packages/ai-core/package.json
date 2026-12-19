@@ -13,8 +13,8 @@
     "build:if-stale": "node scripts/build-if-stale.mjs"
   },
   "devDependencies": {
-    "typescript": "^5.7.2",
-    "@types/node": "^22.10.2",
+    "typescript": "^5.9.3",
+    "@types/node": "^22.20.8",
     "vitest": "^2.1.9"
   }
 }
