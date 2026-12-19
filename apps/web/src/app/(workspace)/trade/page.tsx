@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { CandleLoader } from '@tradew/ui';
+import { CandleLoader } from '@startova/ui';
 import { TradeWorkspace } from '@/components/trade/TradeWorkspace';
 import { getStrategies } from '@/lib/learning/catalog';
 

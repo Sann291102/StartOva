@@ -19,7 +19,8 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const RUNTIME_DIR = process.env.TRADEW_RUNTIME_DIR || join(ROOT, '.runtime');
+// STARTOVA_RUNTIME_DIR first; the pre-StartOva TRADEW_RUNTIME_DIR is still honoured.
+const RUNTIME_DIR = process.env.STARTOVA_RUNTIME_DIR || process.env.TRADEW_RUNTIME_DIR || join(ROOT, '.runtime');
 const LOCK = join(RUNTIME_DIR, 'supervisor.lock');
 const STATUS = join(RUNTIME_DIR, 'status.json');
 const CONTROL = join(RUNTIME_DIR, 'control.json');

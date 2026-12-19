@@ -1,8 +1,8 @@
 'use client';
 
 import { Fragment, useState } from 'react';
-import { Badge, cn } from '@tradew/ui';
-import { linesFor, type StatementLineSpec } from '@tradew/market-data';
+import { Badge, cn } from '@startova/ui';
+import { linesFor, type StatementLineSpec } from '@startova/market-data';
 import type { FinancialStatement, StatementType } from '@/lib/research/types';
 import { defaultScale, periodLabel, scaledAccountingValue, scalesFor } from '@/lib/research/format';
 import { NotReported } from './DataUnavailable';

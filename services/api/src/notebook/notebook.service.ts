@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { emitHeartbeat, recordEdge } from '@tradew/ai-core';
-import { isTradingDay } from '@tradew/market-data';
+import { emitHeartbeat, recordEdge } from '@startova/ai-core';
+import { isTradingDay } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import type { CeoDecisionDraft } from '../trader-ceo/ceo-synthesis';
 

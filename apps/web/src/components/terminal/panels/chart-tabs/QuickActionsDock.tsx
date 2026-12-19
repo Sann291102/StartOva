@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, type Variants } from 'framer-motion';
-import { cn, Surface, magneticHover, magneticTap } from '@tradew/ui';
+import { cn, Surface, magneticHover, magneticTap } from '@startova/ui';
 
 export interface QuickAction {
   key: string;

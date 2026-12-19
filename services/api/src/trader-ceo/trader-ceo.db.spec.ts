@@ -7,7 +7,7 @@
  * example.com account below, and is removed before and after.
  */
 import { PrismaClient } from '@prisma/client';
-import type { TradeCandidate } from '@tradew/strategy-core';
+import type { TradeCandidate } from '@startova/strategy-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExecutionControlService } from '../paper-execution/execution-control.service';

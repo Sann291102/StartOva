@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { api } from '@/lib/api';
 import type { RegistryStrategy, StrategyAdvice, StrategyMode } from '@/lib/sentinel/types';
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Skeleton, cn } from '@tradew/ui';
+import { Badge, Skeleton, cn } from '@startova/ui';
 import { searchCompanies } from '@/lib/research/api';
 import type { SymbolSearchHit } from '@/lib/research/types';
 

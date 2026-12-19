@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import type { SafetyCardData } from '@/lib/sentinel/deriveContext';
 import type { TimelineEntry, TimelineLevel } from '@/lib/sentinel/types';
 import { DownloadIcon, FilterIcon } from './sentinel-icons';

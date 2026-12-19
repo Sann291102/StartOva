@@ -1,5 +1,5 @@
 /**
- * NSE trading-day calendar — now a re-export of `@tradew/market-data`.
+ * NSE trading-day calendar — now a re-export of `@startova/market-data`.
  *
  * ## What moved, and why
  *
@@ -44,4 +44,4 @@ export {
   istWeekday,
   nextTradingDay,
   nonTradingReason,
-} from '@tradew/market-data';
+} from '@startova/market-data';

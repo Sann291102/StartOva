@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { emitHeartbeat } from '@tradew/ai-core';
+import { emitHeartbeat } from '@startova/ai-core';
 import { PrismaService } from '../prisma/prisma.service';
 
 export const QUALITY_COMPONENT_ID = 'api.quality-analytics';

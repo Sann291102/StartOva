@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Badge, Card, CandleLoader, buttonClasses } from '@tradew/ui';
+import { Badge, Card, CandleLoader, buttonClasses } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { confirmOrder, fetchOrder, money, type Order } from '@/lib/payments';
 import { QuoteTable } from '../../CheckoutClient';

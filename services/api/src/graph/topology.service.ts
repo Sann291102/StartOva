@@ -83,7 +83,7 @@ export interface WorkspaceUnit {
   /** `web`, `api`, `ai-core` … the directory name. */
   name: string;
   kind: 'app' | 'service' | 'package';
-  /** Declared package name, e.g. `@tradew/api`. */
+  /** Declared package name, e.g. `@startova/api`. */
   packageName: string;
   description?: string;
   /** Workspace siblings this unit depends on — a real `depends_on` edge. */
@@ -318,8 +318,8 @@ export class TopologyService {
             packageName: pkg.name ?? name,
             description: pkg.description,
             dependsOn: Object.keys(pkg.dependencies ?? {})
-              .filter((dep) => dep.startsWith('@tradew/'))
-              .map((dep) => dep.replace('@tradew/', '')),
+              .filter((dep) => dep.startsWith('@startova/'))
+              .map((dep) => dep.replace('@startova/', '')),
           });
         } catch {
           /* a directory without a package.json is not a workspace unit */

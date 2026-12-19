@@ -1,4 +1,4 @@
-import { Badge } from '@tradew/ui';
+import { Badge } from '@startova/ui';
 import { AGENT_EXIT_REASON_LABELS, type OrderAttribution } from '@/lib/oms';
 
 /**

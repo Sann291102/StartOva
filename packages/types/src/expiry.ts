@@ -19,7 +19,7 @@
  *
  * Every rule for choosing an expiry now lives here, and both runtimes import
  * it: `apps/web` (the workspace) and `services/market-data`'s bridge (the
- * `/optionchain` routes), via `@tradew/types`, which both already depend on.
+ * `/optionchain` routes), via `@startova/types`, which both already depend on.
  * A second opinion about "nearest", "expired" or "valid" cannot be added
  * without adding a second module, which is the point.
  *

@@ -13,7 +13,7 @@ import {
   staggerContainerSlow,
   cardEntrance,
   withReducedMotion,
-} from '@tradew/ui';
+} from '@startova/ui';
 import { SearchIcon, CheckIcon, TradeIcon } from '@/components/shell/icons';
 import { useCourses } from '@/lib/query/useLearning';
 import type { CourseCard } from '@/lib/learning-platform/types';

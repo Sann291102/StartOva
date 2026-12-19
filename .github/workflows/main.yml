@@ -23,7 +23,7 @@ name: Build and deploy Node.js app to Azure Web App - tradew
 # `main`, so merging is still verified — it just no longer deploys.
 #
 # To deploy: run this workflow from the Actions tab (Run workflow), AFTER
-# applying migrations with `npm run migrate:deploy -w @tradew/database` against
+# applying migrations with `npm run migrate:deploy -w @startova/database` against
 # the target database.
 on:
   workflow_dispatch:

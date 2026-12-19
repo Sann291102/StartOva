@@ -118,7 +118,7 @@ model User {
   // enum: there is exactly one privileged surface (`/admin`) and one level of
   // privilege on it, so a role table would model a distinction that does not
   // exist. Defaults false — access is granted explicitly by an operator
-  // (`npm run admin:grant -w @tradew/database -- <email>`), never by signup.
+  // (`npm run admin:grant -w @startova/database -- <email>`), never by signup.
   //
   // This is a SECOND, independent factor on top of the shared-secret
   // `ADMIN_API_TOKEN` that `AdminTokenGuard` already checks. The admin API
@@ -339,7 +339,7 @@ model Quote {
 model Candle {
   id           String     @id @default(uuid())
   instrumentId String
-  // Bar timeframe — mirrors CandleInterval in @tradew/types: 1m | 5m | 15m | 1h | 1d.
+  // Bar timeframe — mirrors CandleInterval in @startova/types: 1m | 5m | 15m | 1h | 1d.
   timeframe    String
   // Bar open time in UTC; bars are addressed by their opening instant.
   bucketStart  DateTime
@@ -1293,7 +1293,7 @@ model BrokerCredential {
   // that. Reads still accept a plaintext value (and log loudly), so deploying
   // the encrypting build disconnects nobody; the backfill is a separate,
   // explicit, dry-run-by-default command:
-  //   npm run credential:migrate -w @tradew/database
+  //   npm run credential:migrate -w @startova/database
   //
   // NO SCHEMA MIGRATION accompanies this change, deliberately. The column type
   // is unchanged, so there is no SQL to write — and therefore no migration that
@@ -1507,7 +1507,7 @@ model ApiCallLog {
 }
 
 // One call to an LLM provider. Written by the provider wrapper in
-// `@tradew/ai-core`, so it captures calls from every system — Sentinel's
+// `@startova/ai-core`, so it captures calls from every system — Sentinel's
 // agents, the StartOva AI assistant, research, and the learning pipeline —
 // rather than only the ones someone remembered to instrument.
 /// The latest unit of work each registered component reported, per process
@@ -1522,7 +1522,7 @@ model ComponentHeartbeat {
   componentId  String
   // Random per process boot, so two replicas (or a restart) are two rows.
   instanceId   String
-  // `api` | `sentinel` | `sentinel-py` | `tradew-ai` | `live-feed` | ...
+  // `api` | `sentinel` | `sentinel-py` | `startova-ai` | `live-feed` | ...
   process      String
   // `ok` | `degraded` | `error` | `disabled`
   status       String
@@ -1644,7 +1644,7 @@ model AiCallLog {
   // Correlates back to the ApiCallLog that triggered it, when there was one.
   // Null for scheduled/background work (market-close review, book ingestion).
   requestId        String?
-  // Which product surface made the call: `sentinel`, `tradew-ai`, `research`,
+  // Which product surface made the call: `sentinel`, `startova-ai`, `research`,
   // `learning`.
   system           String
   // Agent name from `agents/*/definitions.json` — e.g. `market-technical`,
@@ -4776,7 +4776,7 @@ enum AiInputMode {
 /// archived and the next message opens a new one
 /// (AI-CONVERSATION-LIFECYCLE.md §2–§4).
 ///
-/// Owned by `services/api`, not `services/tradew-ai`: the reasoning runtime is
+/// Owned by `services/api`, not `services/startova-ai`: the reasoning runtime is
 /// stateless and holds no user-scoped tables, and a second schema owner for
 /// user data would violate TRADEW-OS.md §2.5. See that doc's §6 for the full
 /// reasoning and for why this refines WORKSPACE-CONTINUITY.md §2.

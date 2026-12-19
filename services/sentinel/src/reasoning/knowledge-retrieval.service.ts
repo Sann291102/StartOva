@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { MemorySearchHit, MemoryStore } from '@tradew/ai-core';
+import { MemorySearchHit, MemoryStore } from '@startova/ai-core';
 import { MEMORY_STORE } from '../brain/tokens';
 import { KnowledgeCacheService } from './knowledge-cache.service';
 import { KnowledgeRankingService } from './knowledge-ranking.service';

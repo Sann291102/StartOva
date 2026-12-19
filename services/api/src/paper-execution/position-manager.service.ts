@@ -1,4 +1,4 @@
-import { withEdge } from '@tradew/ai-core';
+import { withEdge } from '@startova/ai-core';
 import { omsLinkFailure } from '../connections/link-failure';
 import { Injectable, Logger } from '@nestjs/common';
 import { ExecutionIntentStatus, ExecutionPositionState, Prisma } from '@prisma/client';

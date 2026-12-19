@@ -17,7 +17,7 @@ import { ChatMessage } from '../providers/types';
 
 export interface AgentDefinition {
   name: string;
-  /** which product system owns it: 'sentinel' | 'tradew-ai' | future systems */
+  /** which product system owns it: 'sentinel' | 'startova-ai' | future systems */
   system: string;
   description: string;
   /** prompt template id in the Prompt Library */

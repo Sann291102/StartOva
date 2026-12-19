@@ -15,7 +15,7 @@
  * `services/api/src/discipline/market-calendar.ts` carried the
  * `TODO(clock-unification)` naming this exact module.
  *
- * It is fixed here. The calendar itself moved to `@tradew/market-data` so this
+ * It is fixed here. The calendar itself moved to `@startova/market-data` so this
  * service and `services/api` read ONE list — see that module's docstring for
  * why it is not copied. What stays local is the SESSION WINDOW: which days the
  * exchange trades is an exchange-wide fact, 09:15–15:30 is a segment fact.
@@ -34,7 +34,7 @@ import {
   nonTradingReason,
   preOpenSubPhaseAt,
   specialSessionFor,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import { SessionPhase } from './domain';
 
 export { indianMarketState, istClockParts, nonTradingReason, preOpenSubPhaseAt, specialSessionFor };
@@ -77,7 +77,7 @@ export function istMinutesOfDay(at: Date = new Date()): number {
 /**
  * True when `at` is an NSE trading day (weekday, not a published holiday).
  *
- * Re-exported from `@tradew/market-data` under this module's name so Sentinel
+ * Re-exported from `@startova/market-data` under this module's name so Sentinel
  * code has a single clock import rather than two, and so a future segment with
  * its own calendar has one place to diverge.
  */

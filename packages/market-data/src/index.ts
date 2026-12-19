@@ -1,5 +1,5 @@
 /**
- * @tradew/market-data — the shared market-data engine.
+ * @startova/market-data — the shared market-data engine.
  *
  * One place for provider/feed contracts, the single simulated market, the Dhan
  * adapter and the ingestion primitives, consumed by:

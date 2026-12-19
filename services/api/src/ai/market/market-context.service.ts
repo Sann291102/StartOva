@@ -1,5 +1,5 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { marketStatusAt, type MarketStatus } from '@tradew/market-data';
+import { marketStatusAt, type MarketStatus } from '@startova/market-data';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MarketDataService, type QuoteDto } from '../../market-data/market-data.service';
 import { MarketPriceService } from '../../sim/market-price.service';

@@ -56,10 +56,10 @@
  */
 
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { autonomousIndianSpecs, indianMarketState, tradableSpec } from '@tradew/market-data';
+import { autonomousIndianSpecs, indianMarketState, tradableSpec } from '@startova/market-data';
 // The in-process telemetry bus, and nothing else from ai-core: no model, no
 // provider, no prompt. See `observeTick`.
-import { emitAgentActivity, emitHeartbeat, recordEdge, runAgentRun, withEdge } from '@tradew/ai-core';
+import { emitAgentActivity, emitHeartbeat, recordEdge, runAgentRun, withEdge } from '@startova/ai-core';
 import { LeaderElectionService } from '../common/leader-election';
 import { BrainJournalService } from './brain-journal.service';
 import { OutcomeResolverService } from './outcome-resolver.service';
@@ -237,7 +237,7 @@ export class BrainObserverService implements OnModuleInit, OnModuleDestroy {
    * never run.
    *
    * The instrumentation is `runAgentRun` and `emitAgentActivity` from
-   * `@tradew/ai-core`. What is imported is the in-process TELEMETRY BUS and
+   * `@startova/ai-core`. What is imported is the in-process TELEMETRY BUS and
    * nothing else — no model, no provider, no prompt. No agent on this path
    * uses an LLM and this does not change that; writing the lifecycle by hand
    * instead would only duplicate the run's error path and duration accounting,

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Skeleton } from '@tradew/ui';
+import { Skeleton } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { SentinelPricingView } from '@/components/sentinel/SentinelPricingView';
 import { SentinelWorkspace } from '@/components/sentinel/SentinelWorkspace';

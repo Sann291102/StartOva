@@ -1,4 +1,4 @@
-import type { CandleInterval } from '@tradew/types';
+import type { CandleInterval } from '@startova/types';
 
 /**
  * The canonical instrument reference — one shape for every venue StartOva knows.

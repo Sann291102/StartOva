@@ -7,7 +7,7 @@
 # domain: the admin console is operator-only and the compose override that runs
 # it binds it to loopback (reachable via an SSH tunnel), never through Caddy.
 #
-# NEXT_PUBLIC_TRADEW_WEB_URL is baked into the client bundle at build time (it is
+# NEXT_PUBLIC_STARTOVA_WEB_URL is baked into the client bundle at build time (it is
 # only a link target for "View as Trader", not a credential). ADMIN_API_URL and
 # ADMIN_API_TOKEN are read at server start from the environment, so they are
 # runtime config and need no rebuild to change.
@@ -16,13 +16,16 @@ FROM node:20-bookworm-slim AS build
 WORKDIR /repo
 COPY . .
 RUN npm ci
-# Same as web: @tradew/types resolves through its built dist and nothing builds
-# it automatically, so `next build` fails without this. @tradew/ui is consumed
+# Same as web: @startova/types resolves through its built dist and nothing builds
+# it automatically, so `next build` fails without this. @startova/ui is consumed
 # source-only via transpilePackages and is deliberately not built here.
-RUN npm run build -w @tradew/types
-ARG NEXT_PUBLIC_TRADEW_WEB_URL=/
-ENV NEXT_PUBLIC_TRADEW_WEB_URL=$NEXT_PUBLIC_TRADEW_WEB_URL
-RUN npm run build -w @tradew/admin
+RUN npm run build -w @startova/types
+# The build arg's pre-StartOva name, NEXT_PUBLIC_TRADEW_WEB_URL, is still
+# accepted so an older build command keeps working.
+ARG NEXT_PUBLIC_TRADEW_WEB_URL=
+ARG NEXT_PUBLIC_STARTOVA_WEB_URL=${NEXT_PUBLIC_TRADEW_WEB_URL:-/}
+ENV NEXT_PUBLIC_STARTOVA_WEB_URL=$NEXT_PUBLIC_STARTOVA_WEB_URL
+RUN npm run build -w @startova/admin
 
 FROM node:20-bookworm-slim AS runtime
 WORKDIR /repo/apps/admin

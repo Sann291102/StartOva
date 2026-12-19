@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { useWorkspaceStore, type ThemeName } from '@/lib/store/workspaceStore';
 import { Popover } from '../workspace/Popover';
 import { SunIcon, MoonIcon, ContrastIcon, CheckIcon, DeviceIcon } from './icons';

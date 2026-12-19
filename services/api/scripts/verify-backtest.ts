@@ -1,8 +1,8 @@
 /**
  * Runtime verification for the backtesting platform.
  *
- *   npm run verify:backtest -w @tradew/api
- *   npm run verify:backtest -w @tradew/api -- --keep   (skip the cleanup)
+ *   npm run verify:backtest -w @startova/api
+ *   npm run verify:backtest -w @startova/api -- --keep   (skip the cleanup)
  *
  * ## What this proves
  *

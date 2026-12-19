@@ -1,4 +1,4 @@
-import type { ConnectionSpec } from '@tradew/ai-core';
+import type { ConnectionSpec } from '@startova/ai-core';
 
 /**
  * How a connection's status is decided — from observed traffic only. Pure, so

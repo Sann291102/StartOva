@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import {
   fetchSuggestions,
   readLocalPersonaName,

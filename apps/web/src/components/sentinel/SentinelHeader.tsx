@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { CrownIcon, ShieldCheckIcon } from './sentinel-icons';
 
 /**

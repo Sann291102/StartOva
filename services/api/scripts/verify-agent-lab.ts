@@ -1,8 +1,8 @@
 /**
  * Runtime verification for the Agent Trading Laboratory — Phase 0.
  *
- *   npm run verify:agent-lab -w @tradew/api
- *   npm run verify:agent-lab -w @tradew/api -- --keep
+ *   npm run verify:agent-lab -w @startova/api
+ *   npm run verify:agent-lab -w @startova/api -- --keep
  *
  * ## What this proves
  *

@@ -2,7 +2,7 @@
  * Proof that the COMPLETE autonomous paper-trading lifecycle works, end to end,
  * against the running application.
  *
- *   npm run verify:trade-lifecycle -w @tradew/api
+ *   npm run verify:trade-lifecycle -w @startova/api
  *
  *     candidate → risk gate → contract → sizing → PAPER ORDER → FILL
  *               → POSITION → trailing → EXIT → realised R → journal
@@ -41,7 +41,7 @@ import { DisciplineService } from '../src/discipline/discipline.service';
 import { PositionService } from '../src/sim/position.service';
 import { SettlementService } from '../src/sim/settlement.service';
 import { LeaderElectionService } from '../src/common/leader-election';
-import { AGENT_SETUPS, deriveLevels, updateTrailingStop } from '@tradew/strategy-core';
+import { AGENT_SETUPS, deriveLevels, updateTrailingStop } from '@startova/strategy-core';
 import { DhanBridgeSource } from '../src/autonomous/dhan-bridge.source';
 import { BinanceSource } from '../src/autonomous/binance.source';
 import { SetupScannerService } from '../src/autonomous/setup-scanner.service';

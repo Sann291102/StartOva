@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
-import { cn, Badge, StartOvaLogo } from '@tradew/ui';
+import { cn, Badge, StartOvaLogo } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { initials } from '@/lib/format';

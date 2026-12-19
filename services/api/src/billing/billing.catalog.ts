@@ -1,9 +1,9 @@
-import { LEARNING_MONTHLY, LEARNING_MONTHLY_INR, SENTINEL_TERMS, SENTINEL_TRIAL, usd } from '@tradew/types';
+import { LEARNING_MONTHLY, LEARNING_MONTHLY_INR, SENTINEL_TERMS, SENTINEL_TRIAL, usd } from '@startova/types';
 
 /**
  * What StartOva sells through Stripe, and what each purchase grants.
  *
- * Prices come from `@tradew/types/pricing` (US cents), the single source of
+ * Prices come from `@startova/types/pricing` (US cents), the single source of
  * truth both the UI and this catalog read, so what is displayed and what is
  * charged cannot drift. The Stripe Price behind each recurring item is found
  * by `lookupKey` and its amount is checked against this catalog before every

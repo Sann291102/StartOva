@@ -2,8 +2,8 @@
 
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { SENTINEL_TERMS, SENTINEL_TRIAL, sentinelSaving, usd } from '@tradew/types';
-import { buttonClasses, cn } from '@tradew/ui';
+import { SENTINEL_TERMS, SENTINEL_TRIAL, sentinelSaving, usd } from '@startova/types';
+import { buttonClasses, cn } from '@startova/ui';
 import { Reveal } from '@/components/common/Reveal';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useCatalog, useTrialStatus } from '@/lib/query/useBilling';
@@ -27,7 +27,7 @@ import { FeatureList } from './pricing/FeatureList';
  * here. Activation is reported UP via `onActivated`; this component never
  * navigates and never reloads.
  *
- * Prices render from `@tradew/types` immediately and are overwritten by
+ * Prices render from `@startova/types` immediately and are overwritten by
  * `/payments/catalog` when it lands — the server is authoritative, but the page
  * must never show a priceless card while waiting for it.
  */

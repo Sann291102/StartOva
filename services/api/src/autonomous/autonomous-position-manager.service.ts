@@ -1,4 +1,4 @@
-import { withEdge } from '@tradew/ai-core';
+import { withEdge } from '@startova/ai-core';
 import { omsLinkFailure } from '../connections/link-failure';
 /**
  * Managing an open autonomous paper position — and nothing else.
@@ -38,8 +38,8 @@ import { omsLinkFailure } from '../connections/link-failure';
 
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { DEFAULT_TRAILING, advanceHighWater, updateTrailingStop } from '@tradew/strategy-core';
-import { isVenueOpen, tradableSpec, venueMinutesToClose } from '@tradew/market-data';
+import { DEFAULT_TRAILING, advanceHighWater, updateTrailingStop } from '@startova/strategy-core';
+import { isVenueOpen, tradableSpec, venueMinutesToClose } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrderService } from '../sim/order.service';
 import { MarketPriceService } from '../sim/market-price.service';

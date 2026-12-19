@@ -1,7 +1,7 @@
 /**
  * How an instrument is addressed across provider boundaries.
  *
- * The existing `MarketDataProvider` in `@tradew/types` addresses instruments by
+ * The existing `MarketDataProvider` in `@startova/types` addresses instruments by
  * `symbol`, which was correct while simulation was the only source. Every real
  * broker addresses them by an exchange-scoped id instead — Dhan requires
  * `(exchangeSegment, securityId)` on every REST call and WebSocket

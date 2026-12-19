@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { CONNECTIONS, connectionById, emitHeartbeat, gateIsOn, type ConnectionSpec } from '@tradew/ai-core';
-import { isVenueOpen } from '@tradew/market-data';
+import { CONNECTIONS, connectionById, emitHeartbeat, gateIsOn, type ConnectionSpec } from '@startova/ai-core';
+import { isVenueOpen } from '@startova/market-data';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
 import { TelemetryService } from '../telemetry/telemetry.service';

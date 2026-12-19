@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
 COPY . .
 RUN npm ci
 RUN npx prisma generate --schema packages/database/prisma/schema.prisma
-RUN npm run build -w @tradew/types -w @tradew/market-data -w @tradew/market-data-service
+RUN npm run build -w @startova/types -w @startova/market-data -w @startova/market-data-service
 
 FROM node:20-bookworm-slim AS runtime
 WORKDIR /repo/services/market-data

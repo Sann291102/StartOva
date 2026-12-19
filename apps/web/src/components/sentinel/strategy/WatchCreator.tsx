@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Badge, Button, cn } from '@tradew/ui';
+import { Badge, Button, cn } from '@startova/ui';
 import { ApiError } from '@/lib/api';
 import { MarketSelector } from '@/components/sentinel/MarketSelector';
 import { useSentinelWatch } from '@/lib/sentinel/WatchContext';

@@ -73,7 +73,7 @@ async function main() {
 }
 
 // Subscription plans + capability grants (entitlement architecture, Q7).
-// Grants use the capability keys from @tradew/types (Capability enum).
+// Grants use the capability keys from @startova/types (Capability enum).
 async function seedPlans() {
   const plans: {
     code: string;

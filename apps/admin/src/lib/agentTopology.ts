@@ -389,13 +389,13 @@ const AUTONOMOUS: SystemTopology = {
   runTriggers: { observe: 'observer-loop' },
 };
 
-const TRADEW_AI: SystemTopology = {
+const STARTOVA_AI: SystemTopology = {
   centre: null,
   lanes: [],
   agents: {
     'assistant-planner': {
       lane: 'none', x: 420, y: 260,
-      source: 'services/tradew-ai/src',
+      source: 'services/startova-ai/src',
       trigger: 'POST /assistant/interpret, on demand',
       cadenceMs: null,
       consumes: ['Utterance', 'workspace context'],
@@ -406,22 +406,22 @@ const TRADEW_AI: SystemTopology = {
   endpoints: [
     {
       id: 'assistant-route', label: 'POST /assistant/interpret', kind: 'trigger', x: 100, y: 260,
-      description: 'The one live route of services/tradew-ai.', health: null,
+      description: 'The one live route of services/startova-ai.', health: null,
     },
   ],
   edges: [
-    { from: 'assistant-route', to: 'assistant-planner', kind: 'trigger', label: 'request', evidence: 'services/tradew-ai/src' },
+    { from: 'assistant-route', to: 'assistant-planner', kind: 'trigger', label: 'request', evidence: 'services/startova-ai/src' },
   ],
   runTriggers: {},
   silentCause:
-    'No AgentRun or AgentActivity events reached services/api from services/tradew-ai in this window. ' +
+    'No AgentRun or AgentActivity events reached services/api from services/startova-ai in this window. ' +
     'Ensure TELEMETRY_INGEST_URL=http://127.0.0.1:4000 and SERVICE_TOKEN are set before sending an assistant prompt.',
 };
 
 export const TOPOLOGY: Record<string, SystemTopology> = {
   sentinel: SENTINEL,
   autonomous: AUTONOMOUS,
-  'tradew-ai': TRADEW_AI,
+  'startova-ai': STARTOVA_AI,
 };
 
 /** Agent names the roster returned that this file has no placement for. */

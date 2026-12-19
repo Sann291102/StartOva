@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { buttonClasses, cn } from '@tradew/ui';
+import { buttonClasses, cn } from '@startova/ui';
 import { fetchHoldings, fetchOrders, fetchPositions, fetchTrades } from '@/lib/oms';
 import { downloadFile, toCsv, todayStamp } from '@/lib/settings/export';
 

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Card, Badge, cn } from '@tradew/ui';
+import { Card, Badge, cn } from '@startova/ui';
 import { COMMODITIES } from '@/lib/mock/market';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { fmt, pct } from '@/lib/format';

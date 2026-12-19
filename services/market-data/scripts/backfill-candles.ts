@@ -2,10 +2,10 @@ import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
 loadEnv({ path: resolve(__dirname, '../../../.env') }); // root .env — see .env.example
 import { PrismaClient } from '@prisma/client';
-import type { CandleInterval } from '@tradew/types';
+import type { CandleInterval } from '@startova/types';
 // Daily bars are calendar buckets, not instants — see the helper for the
 // Sunday-sessions defect this prevents.
-import { dhanBucketStart } from '@tradew/market-data';
+import { dhanBucketStart } from '@startova/market-data';
 
 /**
  * Historical candle backfill — Dhan REST → Postgres `Candle` (Migration 2).
@@ -33,7 +33,7 @@ const ACCESS_TOKEN = process.env.DHAN_ACCESS_TOKEN;
 const CLIENT_ID = process.env.DHAN_CLIENT_ID;
 
 // Dhan addresses intraday and daily through two different endpoints. Map each
-// @tradew/types CandleInterval to the endpoint + the minute-interval Dhan wants.
+// @startova/types CandleInterval to the endpoint + the minute-interval Dhan wants.
 const INTRADAY_INTERVAL: Partial<Record<CandleInterval, string>> = {
   '1m': '1',
   '5m': '5',

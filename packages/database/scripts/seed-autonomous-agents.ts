@@ -1,9 +1,9 @@
 /**
  * Create the two autonomous paper agents — NIFTY and SENSEX — DISARMED.
  *
- *   npm run agents:seed -w @tradew/database
- *   npm run agents:seed -w @tradew/database -- --list
- *   npm run agents:seed -w @tradew/database -- --user someone@example.com
+ *   npm run agents:seed -w @startova/database
+ *   npm run agents:seed -w @startova/database -- --list
+ *   npm run agents:seed -w @startova/database -- --user someone@example.com
  *
  * ## What this creates, and what it deliberately does not
  *

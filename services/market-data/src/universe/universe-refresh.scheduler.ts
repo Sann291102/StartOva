@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import type { UniverseMarket } from '@tradew/market-data';
+import type { UniverseMarket } from '@startova/market-data';
 import { UniverseSyncService } from './universe-sync.service';
 
 /**

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Badge, CandleLoader, buttonClasses } from '@tradew/ui';
+import { Badge, CandleLoader, buttonClasses } from '@startova/ui';
 import { ApiError, api } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { SettingsGroup, SettingsSection } from '@/components/settings/SettingsSection';

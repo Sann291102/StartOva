@@ -4,7 +4,7 @@ import { PromptLibrary, PromptTemplate } from './interfaces';
  * ⚠️ INSTANTIATED, NEVER POPULATED.
  *
  * The single construction site —
- * `services/tradew-ai/src/assistant/assistant.service.ts` — creates an
+ * `services/startova-ai/src/assistant/assistant.service.ts` — creates an
  * `InMemoryPromptLibrary` and registers no templates in it. Nothing in
  * `services/`, `apps/` or `scripts/` calls `register()` with a
  * `PromptTemplate`, so `get()` always returns null, every `systemPromptId` in

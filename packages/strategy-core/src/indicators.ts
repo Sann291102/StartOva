@@ -1,4 +1,4 @@
-import { Candle } from '@tradew/types';
+import { Candle } from '@startova/types';
 
 /** Pure indicator math — deterministic, dependency-free, unit-testable. */
 

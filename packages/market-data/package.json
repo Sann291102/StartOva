@@ -1,5 +1,5 @@
 {
-  "name": "@tradew/market-data",
+  "name": "@startova/market-data",
   "version": "0.1.0",
   "private": true,
   "description": "Shared market-data engine — provider/feed contracts, the single simulated market, the Dhan adapter, and the ingestion primitives. Consumed by services/market-data (ingestor), services/api (reads) and services/sentinel.",
@@ -16,7 +16,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@tradew/types": "*"
+    "@startova/types": "*"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

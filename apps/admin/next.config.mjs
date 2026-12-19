@@ -15,8 +15,8 @@
  */
 const nextConfig = {
   reactStrictMode: true,
-  // The StartOva logo component ships as TypeScript source from @tradew/ui/brand.
-  transpilePackages: ['@tradew/ui'],
+  // The StartOva logo component ships as TypeScript source from @startova/ui/brand.
+  transpilePackages: ['@startova/ui'],
   allowedDevOrigins: ['*.trycloudflare.com'],
 };
 

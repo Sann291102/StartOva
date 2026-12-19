@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
-import { emitHeartbeat } from '@tradew/ai-core';
+import { emitHeartbeat } from '@startova/ai-core';
 import { LeaderElectionService } from '../common/leader-election';
 import { NotificationService } from '../notification/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -143,7 +143,7 @@ export class DhanCredentialMonitorService implements OnModuleInit, OnModuleDestr
   private async readBridge(): Promise<BridgeCredentialRead> {
     const base = (process.env.DHAN_LIVE_URL || 'http://127.0.0.1:4600').replace(/\/$/, '');
     try {
-      const res = await fetch(`${base}/health`, { headers: { 'x-tradew-caller': 'api' }, signal: AbortSignal.timeout(4_000) });
+      const res = await fetch(`${base}/health`, { headers: { 'x-startova-caller': 'api' }, signal: AbortSignal.timeout(4_000) });
       if (!res.ok) return { reachable: false, healthy: null, source: null, lastFault: null, tokenExpiresAt: null, fingerprint: null };
       const body = (await res.json()) as { credential?: Partial<BridgeCredentialRead> & { healthy?: boolean } };
       const c = body.credential ?? {};

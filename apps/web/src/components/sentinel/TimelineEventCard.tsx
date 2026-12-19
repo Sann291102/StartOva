@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import type { Direction, TimelineEvent, TimelineWatch } from '@/lib/sentinel/sentinelPy';
 import { formatExpiry } from '@/lib/sentinel/watchModel';
 import { watchPairLabel } from '@/lib/sentinel/watchState';

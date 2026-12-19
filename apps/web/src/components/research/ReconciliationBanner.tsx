@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import type { ReconciliationCheck } from '@/lib/research/types';
 import { statementValue } from '@/lib/research/format';
 

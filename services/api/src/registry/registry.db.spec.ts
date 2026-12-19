@@ -126,12 +126,12 @@ describe.skipIf(!hasDatabase)('registry (real Postgres)', () => {
     await prisma.agentRun.create({
       data: { runId: `${MARK}-api-run`, system: 'autonomous', trigger: 'observe', agentsRan: [], status: 'running' },
     });
-    const { batch } = sanitizeBatch('tradew-ai', {
-      source: 'tradew-ai',
+    const { batch } = sanitizeBatch('startova-ai', {
+      source: 'startova-ai',
       instanceId: `${MARK}-ai`,
       runEnds: [{ runId: `${MARK}-api-run`, status: 'error', agentsRan: [], surfaced: false, error: 'spoofed', durationMs: 1, at: Date.now() }],
     });
-    telemetry.ingest('tradew-ai', batch, ['tradew-ai']);
+    telemetry.ingest('startova-ai', batch, ['startova-ai']);
     await telemetry.flush();
     const row = await prisma.agentRun.findUnique({ where: { runId: `${MARK}-api-run` } });
     expect(row?.status).toBe('running');

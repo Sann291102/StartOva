@@ -1,6 +1,6 @@
 import dynamic from 'next/dynamic';
 import type { ComponentType, SVGProps } from 'react';
-import { Panel } from '@tradew/ui';
+import { Panel } from '@startova/ui';
 import type { PanelKind } from '@/lib/store/workspaceStore';
 import type { DockPanelContentProps } from '../terminal/panels/types';
 import { WatchlistPanel } from '../terminal/panels/WatchlistPanel';

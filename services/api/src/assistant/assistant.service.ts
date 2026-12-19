@@ -2,7 +2,7 @@ import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } 
 
 /**
  * services/api side of the StartOva AI conversation brain — the ONLY caller of
- * the internal `services/tradew-ai` runtime (single public ingress,
+ * the internal `services/startova-ai` runtime (single public ingress,
  * ARCHITECTURE.md §1), exactly as `SentinelApiService` is for Sentinel.
  *
  * What this layer owns and the runtime deliberately does not:
@@ -24,7 +24,8 @@ export class AssistantApiService {
   private readonly log = new Logger(AssistantApiService.name);
 
   private get baseUrl(): string {
-    return (process.env.TRADEW_AI_SERVICE_URL ?? 'http://127.0.0.1:4020').replace(/\/$/, '');
+    // STARTOVA_AI_SERVICE_URL first; the pre-StartOva TRADEW_AI_SERVICE_URL is still honoured.
+    return (process.env.STARTOVA_AI_SERVICE_URL || process.env.TRADEW_AI_SERVICE_URL || 'http://127.0.0.1:4020').replace(/\/$/, '');
   }
 
   private get headers(): Record<string, string> {
@@ -62,7 +63,7 @@ export class AssistantApiService {
         clearTimeout(timer);
       }
     } catch (err) {
-      this.log.warn(`tradew-ai unreachable: ${err instanceof Error ? err.message : String(err)}`);
+      this.log.warn(`startova-ai unreachable: ${err instanceof Error ? err.message : String(err)}`);
       throw new ServiceUnavailableException('assistant is unavailable');
     }
 
@@ -72,7 +73,7 @@ export class AssistantApiService {
     }
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      this.log.warn(`tradew-ai returned ${res.status}: ${body.slice(0, 200)}`);
+      this.log.warn(`startova-ai returned ${res.status}: ${body.slice(0, 200)}`);
       throw new BadGatewayException('assistant returned an error');
     }
 

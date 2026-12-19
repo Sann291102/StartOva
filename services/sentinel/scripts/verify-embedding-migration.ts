@@ -21,7 +21,7 @@
  *      degrades to text search instead of throwing.
  */
 import { Prisma, PrismaClient } from '@prisma/client';
-import { createProviderManager, loadProvidersConfigFromEnv } from '@tradew/ai-core';
+import { createProviderManager, loadProvidersConfigFromEnv } from '@startova/ai-core';
 import { PrismaMemoryStore } from '../src/brain/prisma-memory-store';
 
 const NS = 'embedding-migration-check';

@@ -311,7 +311,7 @@ export class UniverseService {
 /**
  * The paper-account currency per market, restated for read paths.
  *
- * Mirrors `ACCOUNT_CURRENCY_BY_MARKET` in @tradew/market-data, which is the
+ * Mirrors `ACCOUNT_CURRENCY_BY_MARKET` in @startova/market-data, which is the
  * owner. It is duplicated here only as a Prisma-enum-keyed lookup so the facet
  * and stats responses can label markets without importing the whole catalogue
  * library into a read path; the values must not drift.

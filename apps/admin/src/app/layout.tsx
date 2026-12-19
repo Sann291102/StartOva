@@ -1,4 +1,4 @@
-import '@tradew/ui/styles.css';
+import '@startova/ui/styles.css';
 import './globals.css';
 
 export const metadata = {

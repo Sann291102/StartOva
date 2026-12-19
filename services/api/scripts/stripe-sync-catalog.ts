@@ -1,7 +1,7 @@
 /**
  * Make Stripe's Products and Prices match `src/billing/billing.catalog.ts`.
  *
- *   npm run billing:sync -w @tradew/api
+ *   npm run billing:sync -w @startova/api
  *
  * Reads the root .env. Safe to run repeatedly: existing products are adopted
  * (by STRIPE_PRODUCT_* id, metadata, or exact name), matching prices get their

@@ -1,4 +1,4 @@
-import { MARKET_VENUES, isVenueOpen, venueForExchangeSegment, type MarketVenue } from '@tradew/market-data';
+import { MARKET_VENUES, isVenueOpen, venueForExchangeSegment, type MarketVenue } from '@startova/market-data';
 
 /**
  * Stored-quote freshness per venue: did live prices reach the database the

@@ -24,7 +24,7 @@ export class AssistantController {
   health() {
     return {
       ok: true,
-      service: 'tradew-ai',
+      service: 'startova-ai',
       // Reported so `services/api` can degrade gracefully rather than
       // discovering an unconfigured brain one 503 at a time.
       brain: this.assistant.isAvailable() ? 'ready' : 'unconfigured',

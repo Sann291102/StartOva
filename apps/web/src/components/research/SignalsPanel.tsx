@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge, Card } from '@tradew/ui';
+import { Badge, Card } from '@startova/ui';
 import type { ResearchSnapshot } from '@/lib/research/types';
 import { asOf, percent, ratio } from '@/lib/research/format';
 import { DataUnavailable } from './DataUnavailable';

@@ -95,7 +95,7 @@ const SERVICES = [
   },
   {
     name: 'StartOva AI Assistant',
-    id: 'tradew-ai',
+    id: 'startova-ai',
     cmd: 'npm',
     args: ['run', 'dev:ai'],
     port: 4020,
@@ -438,7 +438,7 @@ async function main() {
 
   if (isLocalDatabaseUrl()) {
     console.log('[DB] Applying pending Prisma migrations to local database...');
-    const mig = spawnSync('npm', ['run', 'migrate:deploy', '-w', '@tradew/database'], {
+    const mig = spawnSync('npm', ['run', 'migrate:deploy', '-w', '@startova/database'], {
       cwd: ROOT,
       stdio: 'inherit',
       shell: true,
@@ -449,8 +449,8 @@ async function main() {
     }
   }
 
-  // Rebuild any workspace package (@tradew/types, @tradew/database,
-  // @tradew/ai-core, @tradew/market-data) whose dist/ is behind its src/,
+  // Rebuild any workspace package (@startova/types, @startova/database,
+  // @startova/ai-core, @startova/market-data) whose dist/ is behind its src/,
   // BEFORE any service starts — see scripts/ensure-fresh-packages.mjs for why
   // this exists. Running it here, ahead of killExistingProcesses/spawn, means
   // a rebuild never races a sibling service that already loaded the Prisma

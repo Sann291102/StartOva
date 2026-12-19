@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import type { MarketContextDimension } from '@/lib/sentinel/deriveContext';
 import { formatCrore, netStance } from '@/lib/sentinel/nse';
 import { useNseContext } from '@/lib/sentinel/useNseContext';

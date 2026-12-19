@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { StartOvaLogo } from '@tradew/ui';
+import { StartOvaLogo } from '@startova/ui';
 import { ASSISTANT_NAME } from '@/lib/assistant/identity';
 import type { AuthMode } from '@/lib/auth-mode';
 

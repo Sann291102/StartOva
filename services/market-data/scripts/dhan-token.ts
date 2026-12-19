@@ -192,7 +192,7 @@ interface BridgeHealth {
 
 async function bridgeHealth(bridgeUrl: string): Promise<BridgeHealth | null> {
   try {
-    const res = await fetch(`${bridgeUrl}/health`, { headers: { 'x-tradew-caller': 'dhan-cli' }, signal: AbortSignal.timeout(4_000) });
+    const res = await fetch(`${bridgeUrl}/health`, { headers: { 'x-startova-caller': 'dhan-cli' }, signal: AbortSignal.timeout(4_000) });
     if (!res.ok) return null;
     return (await res.json()) as BridgeHealth;
   } catch {

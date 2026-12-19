@@ -17,7 +17,7 @@ export interface SyncReport {
  * currency and interval are compared with the catalog. A mismatch refuses the
  * charge rather than billing a number the UI never showed.
  *
- * `syncCatalog()` (run by `npm run billing:sync -w @tradew/api`, and on
+ * `syncCatalog()` (run by `npm run billing:sync -w @startova/api`, and on
  * demand in TEST mode only) makes Stripe match:
  *   · Products: pinned by STRIPE_PRODUCT_* env, else found by metadata or by
  *     exact name (adopting Dashboard-created products such as "Learning" and

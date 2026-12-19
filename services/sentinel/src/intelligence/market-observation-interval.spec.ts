@@ -1,4 +1,4 @@
-import type { Candle, MarketDataProvider } from '@tradew/types';
+import type { Candle, MarketDataProvider } from '@startova/types';
 import { describe, expect, it } from 'vitest';
 import { MarketIntelligenceService } from './market-intelligence.service';
 

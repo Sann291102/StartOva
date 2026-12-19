@@ -396,7 +396,7 @@ export class GraphProjectionService {
           costUsd24h: 0,
         },
       });
-      // `sentinel` and `tradew-ai` are real services in the workspace, so the
+      // `sentinel` and `startova-ai` are real services in the workspace, so the
       // agent's home is a link and not a label.
       ctx.link(nodeId('agent', agent.name), 'part_of', nodeId('service', agent.system), {
         strength: 0.8,

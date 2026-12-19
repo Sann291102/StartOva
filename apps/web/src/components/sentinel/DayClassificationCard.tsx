@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { cn, fadeInUp } from '@tradew/ui';
+import { cn, fadeInUp } from '@startova/ui';
 import { DAY_TYPES, type DayClassification, type DayLabel } from '@/lib/sentinel/deriveContext';
 import type { ConfidenceExplanation } from '@/lib/sentinel/types';
 import { ChevronDownIcon } from '../shell/icons';

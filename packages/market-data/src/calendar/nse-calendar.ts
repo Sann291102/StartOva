@@ -15,7 +15,7 @@
  * `market-clock.spec.ts` pinned deliberately rather than fixed. Copying the
  * list into Sentinel would have made three copies of a table that changes once
  * a year, which is how two runtimes start disagreeing about whether today is a
- * trading day at all. `@tradew/market-data` is already a dependency of
+ * trading day at all. `@startova/market-data` is already a dependency of
  * `services/api`, `services/market-data` and `services/sentinel`, so it is the
  * only place all three can read one list from.
  *
@@ -51,7 +51,7 @@
  * Asserted by `services/api/src/discipline/market-calendar.spec.ts` (which now
  * runs against the re-exports of this module) and, for the Python port, by
  * `services/sentinel-py/tests/test_calendar.py`. This package has no test
- * runner of its own — `npm test -w @tradew/market-data` runs the binary-parser
+ * runner of its own — `npm test -w @startova/market-data` runs the binary-parser
  * verifier — so those two are where the list is actually guarded.
  *
  * !! UNVERIFIED AGAINST THE OFFICIAL CIRCULAR !!

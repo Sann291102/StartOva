@@ -1,5 +1,5 @@
 /**
- * Rebuild `@tradew/market-data`'s `dist/` only when `src/` has changed.
+ * Rebuild `@startova/market-data`'s `dist/` only when `src/` has changed.
  *
  * ── WHY THIS EXISTS ───────────────────────────────────────────────────────
  *
@@ -24,7 +24,7 @@
  * leaving the request hanging: strictly worse than the bug being fixed.
  *
  * `services/api` and `services/sentinel` already learned this lesson, through
- * `@tradew/database` and `@tradew/strategy-core` respectively. This mirrors
+ * `@startova/database` and `@startova/strategy-core` respectively. This mirrors
  * `packages/strategy-core/scripts/build-if-stale.mjs` deliberately, down to
  * the mtime comparison, so there is one pattern to recognise rather than
  * three.
@@ -67,10 +67,10 @@ const inputTime = newestMtime(inputs);
 const outputTime = existsSync(output) ? statSync(output).mtimeMs : 0;
 
 if (outputTime > 0 && outputTime >= inputTime) {
-  console.log('[@tradew/market-data] build up to date, skipping.');
+  console.log('[@startova/market-data] build up to date, skipping.');
   process.exit(0);
 }
 
-console.log('[@tradew/market-data] src/ changed since last build — rebuilding dist/.');
+console.log('[@startova/market-data] src/ changed since last build — rebuilding dist/.');
 const result = spawnSync('npm', ['run', 'build'], { cwd: PKG_ROOT, stdio: 'inherit', shell: true });
 process.exit(result.status ?? 1);

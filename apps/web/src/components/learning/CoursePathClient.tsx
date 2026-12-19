@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Card, Badge, cn, CandleLoader } from '@tradew/ui';
+import { Card, Badge, cn, CandleLoader } from '@startova/ui';
 import { useCourses, useRefreshKnowledge } from '@/lib/query/useLearning';
 import type { CourseCard } from '@/lib/learning-platform/types';
 

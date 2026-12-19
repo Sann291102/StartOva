@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { indianMarketState } from '@tradew/market-data';
+import { indianMarketState } from '@startova/market-data';
 import {
   emitHeartbeat,
   CognitiveNetwork,
@@ -11,7 +11,7 @@ import {
   PerceptDomain,
   Percept,
   SynapseChange,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { Prisma } from '@prisma/client';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
@@ -34,7 +34,7 @@ import { platformPerceptors } from './perceptors/platform.perceptors';
  * to observe than the thing being observed.
  *
  * The direction of the dependency is also right: this network watches the
- * platform, and the API *is* the platform's centre. Sentinel and tradew-ai push
+ * platform, and the API *is* the platform's centre. Sentinel and startova-ai push
  * percepts in through `ingest()` when they know something the database does not.
  *
  * THREE GATES BEFORE ANY OF IT RUNS

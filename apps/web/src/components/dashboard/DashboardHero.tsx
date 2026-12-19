@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Sparkline, Surface, AnimatedNumber, cn } from '@tradew/ui';
+import { Sparkline, Surface, AnimatedNumber, cn } from '@startova/ui';
 import { INDEX_QUOTES } from '@/lib/mock/market';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useCandles } from '@/lib/hooks/useCandles';

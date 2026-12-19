@@ -1,6 +1,6 @@
 """Heartbeats from sentinel-py to the API's telemetry ingress.
 
-The Python port of `createForwardingSink` in `@tradew/ai-core`, reduced to
+The Python port of `createForwardingSink` in `@startova/ai-core`, reduced to
 the one thing this service reports: that a unit of work (a watch sweep)
 finished, and how it went. Posted to `POST /internal/telemetry/ingest`, where
 the API files it under component `sentinel-py.watch-poller`.
@@ -42,7 +42,7 @@ def _token() -> str:
 # ── connection metrics ──────────────────────────────────────────────────────
 # Outbound calls to other StartOva processes, aggregated per one-minute window
 # and delivered with the next heartbeat (the sweep beats every 15 s). Same
-# semantics as `recordEdge` in @tradew/ai-core: success means the other side
+# semantics as `recordEdge` in @startova/ai-core: success means the other side
 # answered usefully — any status below 500 except 401/403/407/408/429.
 
 _WINDOW_MS = 60_000

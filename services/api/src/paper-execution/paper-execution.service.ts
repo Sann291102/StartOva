@@ -1,4 +1,4 @@
-import { withEdge } from '@tradew/ai-core';
+import { withEdge } from '@startova/ai-core';
 import { omsLinkFailure } from '../connections/link-failure';
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { TraderCeoService } from '../trader-ceo/trader-ceo.service';

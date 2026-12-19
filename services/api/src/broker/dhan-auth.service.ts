@@ -10,7 +10,7 @@ import {
 } from '@nestjs/common';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
-import { readEnvFile } from '@tradew/market-data';
+import { readEnvFile } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { securityLog } from '../common/security-log';
@@ -28,7 +28,7 @@ import {
   encryptCredential,
   isCredentialEncryptionConfigured,
   KEYRING_ENV,
-} from '@tradew/database';
+} from '@startova/database';
 
 /**
  * Dhan app-key authentication (the "consent" flow).
@@ -89,7 +89,7 @@ import {
  *
  *     Reads accept legacy plaintext, so shipping this disconnects nobody. The
  *     backfill is a separate explicit command
- *     (`npm run credential:migrate -w @tradew/database`), because an automatic
+ *     (`npm run credential:migrate -w @startova/database`), because an automatic
  *     migration over live credentials is how credentials get destroyed.
  *
  * See docs/security/BROKER_CREDENTIAL_SECURITY_DESIGN.md.
@@ -832,7 +832,7 @@ export class DhanAuthService {
         detail: {
           provider: PROVIDER,
           reason: 'unencrypted_at_rest',
-          remedy: 'npm run credential:migrate -w @tradew/database',
+          remedy: 'npm run credential:migrate -w @startova/database',
         },
       });
       return result.accessToken;

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { runSearch } from '@/lib/search/providers';
 import type { SearchContext, SearchResult } from '@/lib/search/types';

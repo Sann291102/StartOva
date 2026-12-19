@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { emitHeartbeat, MemoryStore } from '@tradew/ai-core';
-import { MarketDataProvider } from '@tradew/types';
+import { emitHeartbeat, MemoryStore } from '@startova/ai-core';
+import { MarketDataProvider } from '@startova/types';
 import { PrismaService } from '../prisma.service';
 import { MARKET_DATA } from '../intelligence/market-intelligence.service';
 import { indianMarketState, isMarketOpen } from '../market-clock';

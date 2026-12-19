@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Card, CandleLoader, StartOvaLogo, buttonClasses } from '@tradew/ui';
+import { Card, CandleLoader, StartOvaLogo, buttonClasses } from '@startova/ui';
 import { ApiError, api, getToken } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
 

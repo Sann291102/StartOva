@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 loadEnv({ path: resolve(__dirname, '../../../.env'), override: true });
 
 import { NestFactory } from '@nestjs/core';
-import { forwardingSinkFromEnv, installFetchObserver, setTelemetrySink } from '@tradew/ai-core';
+import { forwardingSinkFromEnv, installFetchObserver, setTelemetrySink } from '@startova/ai-core';
 import { AppModule } from './app.module';
 
 /**

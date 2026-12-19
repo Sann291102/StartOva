@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { cn, Badge } from '@tradew/ui';
+import { cn, Badge } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useAssistant, type AssistantTurn } from '@/lib/assistant/useAssistant';
 import { useVoiceInput } from '@/lib/assistant/useVoiceInput';

@@ -5,7 +5,7 @@ import { RegisteredTool, ToolContext, ToolRegistry } from './interfaces';
  * ⚠️ INSTANTIATED, NEVER POPULATED.
  *
  * The single construction site —
- * `services/tradew-ai/src/assistant/assistant.service.ts` — creates a
+ * `services/startova-ai/src/assistant/assistant.service.ts` — creates a
  * `DefaultToolRegistry` and registers nothing in it. No `register()` call for
  * a tool exists anywhere in `services/`, `apps/` or `scripts/`, so
  * `specsFor()` always returns `[]` and every `allowedTools` array in

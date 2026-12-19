@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Badge, panelSlide } from '@tradew/ui';
+import { Badge, panelSlide } from '@startova/ui';
 import { useWorkspaceStore, NOTIFICATION_CATEGORY_TONE } from '@/lib/store/workspaceStore';
 import { useMarkAllNotificationsRead, useMarkNotificationRead } from '@/lib/query/useNotifications';
 import { alertRMultiple, alertTier } from '@/lib/sentinel/alertTier';

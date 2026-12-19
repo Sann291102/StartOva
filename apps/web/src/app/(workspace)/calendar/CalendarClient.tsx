@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Badge, Card, CandleLoader, EmptyState } from '@tradew/ui';
+import { Badge, Card, CandleLoader, EmptyState } from '@startova/ui';
 import { api } from '@/lib/api';
 
 /**

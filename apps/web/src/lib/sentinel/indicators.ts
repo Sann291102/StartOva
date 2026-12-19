@@ -9,7 +9,7 @@
  * no-fabricated-data rule (see lib/hooks/useCandles.ts) on the client side.
  */
 
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 
 export interface IndicatorStrip {
   /** last close, for the "Above / Below Price" EMA tag */

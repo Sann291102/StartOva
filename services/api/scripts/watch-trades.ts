@@ -2,7 +2,7 @@
  * Unattended watcher: capture the first genuine autonomous paper trade the
  * moment it happens, and every one after it.
  *
- *   npm run watch:trades -w @tradew/api
+ *   npm run watch:trades -w @startova/api
  *
  * ## Why this exists
  *
@@ -124,7 +124,7 @@ async function main(): Promise<void> {
           const sec = i.order.instrument?.securityId ?? '';
           emit(`    ORDER     ${i.order.id}  ${i.order.status}  avg ${num(i.order.avgFillPrice)}  filled ${i.order.filledQuantity}`);
           emit(`    PROVENANCE  executionIntentId linked=${i.order.executionIntentId === i.id}  sentinelRunId=${!!i.sentinelRunId}  securityId=${sec}${sec.startsWith('stub-') ? '  *** FIXTURE ***' : '  (real scrip master)'}`);
-          emit(`    → run: npm run verify:trade -w @tradew/api -- ${i.id}`);
+          emit(`    → run: npm run verify:trade -w @startova/api -- ${i.id}`);
         }
       }
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Badge, EmptyState, Skeleton, buttonClasses, cn } from '@tradew/ui';
+import { Badge, EmptyState, Skeleton, buttonClasses, cn } from '@startova/ui';
 import { NO_VALUE, fmt, inr, sign } from '@/lib/format';
 import { OrderSourceBadge } from '../OrderSourceBadge';
 import { PRODUCT_TYPE_LABELS, type OrderDto, type OrderStatus, cancelOrder, modifyOrder } from '@/lib/oms';

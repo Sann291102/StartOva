@@ -1,4 +1,4 @@
-import type { OptionChainEntry } from '@tradew/types';
+import type { OptionChainEntry } from '@startova/types';
 import { inferStrikeStep, nearestListedStrike } from './strike-candidates';
 
 /**

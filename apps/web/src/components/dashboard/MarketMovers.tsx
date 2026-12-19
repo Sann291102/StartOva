@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Card, cn } from '@tradew/ui';
+import { Card, cn } from '@startova/ui';
 import { TOP_GAINERS, TOP_LOSERS } from '@/lib/mock/market';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { directionClass, directionOf } from '@/lib/markets/quoteDisplay';

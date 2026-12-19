@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Badge, cn } from '@tradew/ui';
+import { Badge, cn } from '@startova/ui';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import type { PreferenceKey } from '@/lib/settings/preferences';
 

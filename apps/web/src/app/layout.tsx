@@ -1,5 +1,5 @@
 // Design tokens first (defines the CSS vars), then app globals that consume them.
-import '@tradew/ui/styles.css';
+import '@startova/ui/styles.css';
 import './globals.css';
 import { QueryProvider } from '@/components/providers/QueryProvider';
 import { siteUrl } from '@/lib/site';

@@ -99,7 +99,7 @@ services/
   market-data/    NestJS quote ingestor plus the standalone live feed bridge (:4600)
   sentinel/       NestJS — intelligence agents, knowledge index, backtest engine, ontology (:4010)
   sentinel-py/    FastAPI — personal strategy watcher, alert-only, places no orders (:4011)
-  tradew-ai/      NestJS — the conversation brain behind the assistant, called only by services/api
+  startova-ai/      NestJS — the conversation brain behind the assistant, called only by services/api
   company-data/   NestJS — exchange-filing ingestion, claimed per job row, never reached by apps/*
 packages/
   types/          shared TypeScript contracts
@@ -116,7 +116,7 @@ scripts/          preflight, dev helpers, load tests
 tests/            cross-service end-to-end suites
 ```
 
-Five workspaces are consumed through their built `dist/`, so a clean checkout builds them in dependency order from the root `postinstall`: `@tradew/types`, `@tradew/database`, `@tradew/ai-core`, `@tradew/market-data`, `@tradew/strategy-core`.
+Five workspaces are consumed through their built `dist/`, so a clean checkout builds them in dependency order from the root `postinstall`: `@startova/types`, `@startova/database`, `@startova/ai-core`, `@startova/market-data`, `@startova/strategy-core`.
 
 ---
 
@@ -133,7 +133,7 @@ Five workspaces are consumed through their built `dist/`, so a clean checkout bu
 | ORM | Prisma 5 |
 | Vector store | pgvector on the same Postgres — no external vector database |
 | Keyword search | in-process BM25 over the learned corpus |
-| LLM providers | pluggable through `@tradew/ai-core`: Anthropic, plus any OpenAI-compatible endpoint (OpenAI, NVIDIA NIM, Ollama) |
+| LLM providers | pluggable through `@startova/ai-core`: Anthropic, plus any OpenAI-compatible endpoint (OpenAI, NVIDIA NIM, Ollama) |
 | Embeddings | Voyage, or an OpenAI-compatible embedding endpoint |
 | Web research | Tavily (primary), Brave, Anthropic web search, Firecrawl |
 | Market data | Dhan — real quotes, chart history, option chains |
@@ -216,7 +216,7 @@ npm run dev:market-data    # live feed bridge      :4600
 npm run dev:sentinel       # services/sentinel     :4010
 npm run dev:sentinel-py    # services/sentinel-py  :4011
 npm run dev:admin          # apps/admin            :3001
-npm run dev:ai             # services/tradew-ai
+npm run dev:ai             # services/startova-ai
 ```
 
 | Endpoint | URL |
@@ -249,7 +249,7 @@ npm run db:migrate     # apply migrations
 
 ```bash
 npm test                          # every workspace that defines a test script
-npm run test -w @tradew/api       # one workspace
+npm run test -w @startova/api       # one workspace
 cd services/sentinel-py && pytest # the Python service
 ```
 

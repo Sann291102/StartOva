@@ -13,7 +13,7 @@
  */
 import { Prisma } from '@prisma/client';
 import { describe, expect, it, vi } from 'vitest';
-import { ProviderNotAvailableError } from '@tradew/ai-core';
+import { ProviderNotAvailableError } from '@startova/ai-core';
 import { PrismaMemoryStore, embeddingTag } from './prisma-memory-store';
 
 const NEW_MODEL = 'nvidia/nemotron-3.5-embed-1b';

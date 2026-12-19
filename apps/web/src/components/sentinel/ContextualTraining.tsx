@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { buttonClasses } from '@tradew/ui';
+import { buttonClasses } from '@startova/ui';
 import { TrainingRadarArt } from './SentinelArt';
 
 /**

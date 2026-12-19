@@ -34,7 +34,7 @@
  * statistic, never a live instruction (CLAUDE.md Rule 2).
  */
 
-import type { CandleInterval } from '@tradew/types';
+import type { CandleInterval } from '@startova/types';
 
 export interface BacktestScanRequest {
   symbol: string;

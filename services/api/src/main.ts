@@ -1,4 +1,4 @@
-import { installFetchObserver } from '@tradew/ai-core';
+import { installFetchObserver } from '@startova/ai-core';
 import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
 

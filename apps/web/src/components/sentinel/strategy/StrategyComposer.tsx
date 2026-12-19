@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button } from '@tradew/ui';
+import { Button } from '@startova/ui';
 import { ApiError } from '@/lib/api';
 import { parseStrategyText, type ParsedStrategy, type UserStrategy } from '@/lib/sentinel/strategyApi';
 import { suggestStrategyName } from '@/lib/sentinel/watchModel';
