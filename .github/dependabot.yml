@@ -1,0 +1,63 @@
+# Dependabot version updates.
+#
+# Weekly, and minor + patch bumps grouped into one PR per ecosystem, so the
+# queue stays small enough that someone actually reads it. Major bumps still
+# arrive one PR each: they are the ones that need a human to read a changelog.
+#
+# Security updates (PRs for a published advisory) are a separate repository
+# setting, not this file. Grouping here does not hold those back.
+
+version: 2
+updates:
+  # The root package-lock.json covers every npm workspace
+  # (apps/*, services/*, packages/*), so one entry at / is enough.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    groups:
+      npm-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # services/sentinel-py declares its dependencies in pyproject.toml.
+  - package-ecosystem: pip
+    directory: /services/sentinel-py
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      pip-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Pins in .github/workflows/*.yml.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  # Base images. The docker ecosystem does not search subdirectories, so every
+  # directory that holds a Dockerfile is listed.
+  - package-ecosystem: docker
+    directories:
+      - /apps/web
+      - /apps/admin
+      - /services/api
+      - /services/sentinel
+      - /services/sentinel-py
+      - /services/market-data
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      docker-minor-and-patch:
+        patterns: ["*"]
+        update-types: [minor, patch]
