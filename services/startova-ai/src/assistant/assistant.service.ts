@@ -22,7 +22,7 @@ import { parsePlan, type PlanDto } from './plan-schema';
  * Composes `@startova/ai-core` primitives — it implements no provider call,
  * prompt assembly or agent loop of its own, per that package's own contract
  * ("no product implements its own provider calls… they compose these
- * contracts"). The agent roster is loaded from `agents/tradew-ai/definitions.json`,
+ * contracts"). The agent roster is loaded from `agents/startova-ai/definitions.json`,
  * which is version-controlled and reviewed like code (ARCHITECTURE.md §4).
  *
  * ── FAILS SOFT, ON PURPOSE ─────────────────────────────────────────────────
@@ -147,13 +147,11 @@ export class AssistantService {
  * `start:prod` (dist/) and the definitions live in neither.
  */
 function loadDefinitions(): AgentDefinition[] {
-  // STARTOVA_AI_DEFINITIONS first, then its pre-StartOva name. The default
-  // path keeps the `agents/tradew-ai/` folder name: the file lives outside
-  // the repository under that name.
+  // STARTOVA_AI_DEFINITIONS overrides the default path. The file lives outside
+  // the repository, in the private `agents/startova-ai/` folder.
   const path =
     process.env.STARTOVA_AI_DEFINITIONS ||
-    process.env.TRADEW_AI_DEFINITIONS ||
-    resolve(__dirname, '../../../../agents/tradew-ai/definitions.json');
+    resolve(__dirname, '../../../../agents/startova-ai/definitions.json');
   const raw = JSON.parse(readFileSync(path, 'utf8')) as { agents: AgentDefinition[] };
   if (!Array.isArray(raw.agents) || raw.agents.length === 0) {
     throw new Error(`no agents in ${path}`);

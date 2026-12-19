@@ -220,7 +220,7 @@ export function buildSwaggerDocument(app: INestApplication): OpenAPIObject {
  */
 const LOGIN_HELPER_JS = `
 (function () {
-  var BAR_ID = 'tradew-auth-bar';
+  var BAR_ID = 'startova-auth-bar';
 
   function ready(cb) {
     var tries = 0;

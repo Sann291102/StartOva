@@ -100,7 +100,7 @@ import {
  * reads.
  */
 
-const STORAGE_KEY = 'tradew-sentinel-watch-v1';
+const STORAGE_KEY = 'startova-sentinel-watch-v1';
 
 export interface SentinelWatchContextValue {
   /** The canonical selection. Read-only to consumers; write via the setters. */

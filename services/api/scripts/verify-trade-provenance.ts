@@ -31,7 +31,7 @@
  *     fixture and its absence is the fingerprint of the scrip master.
  *   · An `ExecutionEvaluationLog` row exists for the same profile at the same
  *     moment, carrying a live spot — the pass that produced it is on record.
- *   · The database is the production one, not `tradew_lifecycle_test`.
+ *   · The database is the production one, not the lifecycle test database.
  *   · `environment` is PAPER on the intent — the only representable value.
  *
  * Read-only.

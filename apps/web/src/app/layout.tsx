@@ -3,6 +3,7 @@ import '@startova/ui/styles.css';
 import './globals.css';
 import { QueryProvider } from '@/components/providers/QueryProvider';
 import { siteUrl } from '@/lib/site';
+import { STORAGE_MIGRATION_SCRIPT } from '@/lib/storage-migration';
 
 /**
  * `metadataBase` resolves the relative canonicals the legal pages declare. It
@@ -48,9 +49,9 @@ export const metadata = {
 // (see SettingsEffects) for exactly this reason: the chart mounts long before
 // GET /auth/preferences resolves, and repainting every candle a second later
 // is worse than the one-frame-late colours it replaces.
-const THEME_INIT_SCRIPT = `(function(){try{var r=localStorage.getItem('tradew-workspace-v1');var t='dark';if(r){var p=JSON.parse(r);if(p&&p.state&&p.state.theme)t=p.state.theme;}if(t==='system'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.setAttribute('data-theme',t);var c=localStorage.getItem('tradew-candle-colors-v1');if(c){var d=JSON.parse(c);if(d&&/^#[0-9a-fA-F]{3,6}$/.test(d.up||'')){document.documentElement.style.setProperty('--candle-up',d.up);document.documentElement.setAttribute('data-candle-up',d.up);}if(d&&/^#[0-9a-fA-F]{3,6}$/.test(d.down||'')){document.documentElement.style.setProperty('--candle-down',d.down);document.documentElement.setAttribute('data-candle-down',d.down);}}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var r=localStorage.getItem('startova-workspace-v1');var t='dark';if(r){var p=JSON.parse(r);if(p&&p.state&&p.state.theme)t=p.state.theme;}if(t==='system'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.setAttribute('data-theme',t);var c=localStorage.getItem('startova-candle-colors-v1');if(c){var d=JSON.parse(c);if(d&&/^#[0-9a-fA-F]{3,6}$/.test(d.up||'')){document.documentElement.style.setProperty('--candle-up',d.up);document.documentElement.setAttribute('data-candle-up',d.up);}if(d&&/^#[0-9a-fA-F]{3,6}$/.test(d.down||'')){document.documentElement.style.setProperty('--candle-down',d.down);document.documentElement.setAttribute('data-candle-down',d.down);}}}catch(e){}})();`;
 
-const SESSION_REDIRECT_SCRIPT = `(function(){try{var p=location.pathname;if(p!=='/'&&p!=='')return;var t=sessionStorage.getItem('tradew_token');if(!t&&!sessionStorage.getItem('tradew_tab_claimed')){t=localStorage.getItem('tradew_token');}var c=document.cookie.indexOf('tw_auth=')!==-1;if(t&&!c){sessionStorage.removeItem('tradew_token');sessionStorage.removeItem('tradew_refresh_token');localStorage.removeItem('tradew_token');localStorage.removeItem('tradew_refresh_token');return;}if(t&&c&&location.search.indexOf('next=')===-1){location.replace('/dashboard');}}catch(e){}})();`;
+const SESSION_REDIRECT_SCRIPT = `(function(){try{var p=location.pathname;if(p!=='/'&&p!=='')return;var t=sessionStorage.getItem('startova_token');if(!t&&!sessionStorage.getItem('startova_tab_claimed')){t=localStorage.getItem('startova_token');}var c=document.cookie.indexOf('tw_auth=')!==-1;if(t&&!c){sessionStorage.removeItem('startova_token');sessionStorage.removeItem('startova_refresh_token');localStorage.removeItem('startova_token');localStorage.removeItem('startova_refresh_token');return;}if(t&&c&&location.search.indexOf('next=')===-1){location.replace('/dashboard');}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   // Dark-first default (Genesis brief) via the static attribute below; the
@@ -61,6 +62,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
+        {/* First: moves pre-StartOva storage keys to their new names before anything reads them. */}
+        <script dangerouslySetInnerHTML={{ __html: STORAGE_MIGRATION_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: SESSION_REDIRECT_SCRIPT }} />
       </head>

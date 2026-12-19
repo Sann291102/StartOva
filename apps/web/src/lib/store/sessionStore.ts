@@ -71,7 +71,7 @@ function isOfflineError(err: unknown): boolean {
 /**
  * ── LOCALLY-GRANTED CAPABILITIES ARE GONE (2026-08-12) ────────────────────
  *
- * There used to be a `tradew_unlocked_caps` array in localStorage, merged into
+ * There used to be an unlocked-capabilities array in localStorage, merged into
  * `capabilities` on every load. `redeemCoupon` compared the code in the
  * browser, pushed `'sentinel'` into that array, and told the user their plan
  * was active. Nothing was ever sent to the server.

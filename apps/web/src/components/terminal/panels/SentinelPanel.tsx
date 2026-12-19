@@ -13,7 +13,7 @@ import type { DockPanelContentProps } from './types';
 
 /**
  * Sentinel slot in the terminal — always visible, but premium reasoning is
- * entitlement-gated (SUBSCRIPTIONS.md §4, TRADEW-OS.md §5). Shows live safety
+ * entitlement-gated (SUBSCRIPTIONS.md §4, STARTOVA-OS.md §5). Shows live safety
  * feed when entitled, or coupon upgrade form when locked.
  */
 export function SentinelPanel({ className, actions, collapsed }: DockPanelContentProps) {

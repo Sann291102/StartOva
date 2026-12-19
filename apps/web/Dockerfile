@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build context is the repo ROOT:
-#   docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL=/api -t tradew-web .
+#   docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL=/api -t startova-web .
 # NEXT_PUBLIC_API_URL is baked into the client bundle at build time. Default
 # "/api" keeps the browser same-origin (Caddy proxies /api/* to the API), which
 # avoids CORS entirely.

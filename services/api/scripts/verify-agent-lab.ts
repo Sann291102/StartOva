@@ -44,7 +44,7 @@ import { LabRunnerService } from '../src/lab/lab-runner.service';
 import { deriveDedupeKey } from '../src/lab/lab-events';
 
 const KEEP = process.argv.includes('--keep');
-const SCRATCH_EMAIL = 'verify-agent-lab-scratch@tradew.local';
+const SCRATCH_EMAIL = 'verify-agent-lab-scratch@startova.local';
 const SCRATCH_PROFILE = 'verify-agent-lab-scratch';
 /** Only symbols with real stored bars — see the backtest audit. */
 const SYMBOL = 'NIFTY';

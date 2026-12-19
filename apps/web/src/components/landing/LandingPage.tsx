@@ -31,7 +31,7 @@ import {
  * The StartOva marketing landing page — the first surface a visitor who is not
  * yet a user sees.
  *
- * Scope is set by TRADEW-OS.md §1: a marketing surface is "fine and expected"
+ * Scope is set by STARTOVA-OS.md §1: a marketing surface is "fine and expected"
  * because it reaches people who are not yet users, but the rule binds from
  * sign-in onward — so this page never wears the workspace chrome, and anyone
  * already signed in is sent straight to `/dashboard` by the route (page.tsx)
@@ -147,9 +147,9 @@ function Reveal({
  * can tell whether StartOva is for them before creating an account.
  *
  * Every claim is traceable to a binding document, so this copy can be checked
- * rather than trusted: surfaces and workspace behaviour to `TRADEW-OS.md` and
+ * rather than trusted: surfaces and workspace behaviour to `STARTOVA-OS.md` and
  * `docs/product-architecture/WORKSPACE-SHELL.md`; the assistant to
- * `TRADEW-ASSISTANT.md` and `TRADEW-AI.md` §3; Sentinel to `SENTINEL.md`
+ * `STARTOVA-ASSISTANT.md` and `STARTOVA-AI.md` §3; Sentinel to `SENTINEL.md`
  * §§2–5; the curriculum to `LEARNING-HUB.md` §2; onboarding to
  * `ONBOARDING.md` §2; plans to `SUBSCRIPTIONS.md` §§1–3.
  *
@@ -241,7 +241,7 @@ const BRIEF = [
   },
 ];
 
-/** StartOva AI's specialist roster — `TRADEW-AI.md` §3, verbatim in scope. */
+/** StartOva AI's specialist roster — `STARTOVA-AI.md` §3, verbatim in scope. */
 const AI_AGENTS = [
   ['AI Researcher', 'Routes what you ask to the right specialist and holds the thread'],
   ['Technical Analysis', 'Reads chart structure — EMA, VWAP, observed support and resistance'],

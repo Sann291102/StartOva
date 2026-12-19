@@ -69,7 +69,7 @@ const REFUSALS: Record<string, string> = {
 };
 
 /**
- * The request pipeline (`TRADEW-ASSISTANT.md` §9).
+ * The request pipeline (`STARTOVA-ASSISTANT.md` §9).
  *
  *   1 understand → 2 route → 3 gather → 4 reason → 5 comply → 6 respond
  *

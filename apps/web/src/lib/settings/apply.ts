@@ -12,7 +12,7 @@ import { HEX_COLOR } from './preferences';
  * every candle a second after load is a worse experience than the colours
  * arriving with the page. It is cleared on sign-out.
  */
-export const CANDLE_COLOR_CACHE_KEY = 'tradew-candle-colors-v1';
+export const CANDLE_COLOR_CACHE_KEY = 'startova-candle-colors-v1';
 
 /**
  * Put the user's candle colours where the charts can see them.

@@ -103,7 +103,7 @@ async function seedPlans() {
       grants: [{ capability: 'learning_pro' }],
     },
     {
-      code: 'tradew_pro',
+      code: 'startova_pro',
       name: 'StartOva Pro',
       description: 'AI Research and the Neural Brain on top of paper trading.',
       trialDays: 14,
@@ -128,7 +128,7 @@ async function seedPlans() {
       ],
     },
     {
-      code: 'tradew_ultimate',
+      code: 'startova_ultimate',
       name: 'StartOva Ultimate',
       description: 'Everything: Sentinel, AI Research, portfolio intelligence and premium agents.',
       trialDays: 7,
@@ -188,7 +188,7 @@ async function seedPlans() {
  * architecture — this account is the one exception, seeded deliberately.
  */
 async function seedDemoAccount() {
-  const email = 'founder@tradew.local';
+  const email = 'founder@startova.local';
   const passwordHash = await bcrypt.hash('sentinel-demo', 10);
   const user = await prisma.user.upsert({
     where: { email },

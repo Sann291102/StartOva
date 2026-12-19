@@ -11,7 +11,7 @@ export const metadata = {
 };
 
 // Same no-FOUC pattern as apps/web's root layout, dark-first default.
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('tradew-admin-theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('startova-admin-theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

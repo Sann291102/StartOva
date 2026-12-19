@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # The operator console. Build context is the repo ROOT:
-#   docker build -f apps/admin/Dockerfile -t tradew-admin .
+#   docker build -f apps/admin/Dockerfile -t startova-admin .
 #
 # This image mirrors apps/web/Dockerfile deliberately — same monorepo build
 # gotchas, same runtime shape. It is NOT meant to be published on the public
@@ -20,10 +20,7 @@ RUN npm ci
 # it automatically, so `next build` fails without this. @startova/ui is consumed
 # source-only via transpilePackages and is deliberately not built here.
 RUN npm run build -w @startova/types
-# The build arg's pre-StartOva name, NEXT_PUBLIC_TRADEW_WEB_URL, is still
-# accepted so an older build command keeps working.
-ARG NEXT_PUBLIC_TRADEW_WEB_URL=
-ARG NEXT_PUBLIC_STARTOVA_WEB_URL=${NEXT_PUBLIC_TRADEW_WEB_URL:-/}
+ARG NEXT_PUBLIC_STARTOVA_WEB_URL=/
 ENV NEXT_PUBLIC_STARTOVA_WEB_URL=$NEXT_PUBLIC_STARTOVA_WEB_URL
 RUN npm run build -w @startova/admin
 

@@ -462,7 +462,7 @@ export class CheckoutService {
         ...(input.savePaymentMethod ? { setup_future_usage: 'off_session' as const } : {}),
         ...(input.paymentMethodId ? { payment_method: input.paymentMethodId } : {}),
       },
-      { idempotencyKey: `tradew-pi-${order.id}` },
+      { idempotencyKey: `startova-pi-${order.id}` },
     );
     const taxLines = calc ? await this.taxLinesFromCalculation(calc) : [];
     const updated = await this.prisma.billingOrder.update({
@@ -503,7 +503,7 @@ export class CheckoutService {
           metadata: { orderId: order.id, userId: order.userId, itemId: item.id },
           expand: ['latest_invoice.confirmation_secret', 'latest_invoice.payments'],
         },
-        { idempotencyKey: automaticTax ? `tradew-sub-${order.id}` : `tradew-sub-${order.id}-notax` },
+        { idempotencyKey: automaticTax ? `startova-sub-${order.id}` : `startova-sub-${order.id}-notax` },
       );
 
     let sub: Stripe.Subscription;

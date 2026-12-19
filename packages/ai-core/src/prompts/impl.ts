@@ -8,7 +8,7 @@ import { PromptLibrary, PromptTemplate } from './interfaces';
  * `InMemoryPromptLibrary` and registers no templates in it. Nothing in
  * `services/`, `apps/` or `scripts/` calls `register()` with a
  * `PromptTemplate`, so `get()` always returns null, every `systemPromptId` in
- * `agents/sentinel/definitions.json` and `agents/tradew-ai/definitions.json` is inert, and `DefaultAgentRuntime` falls back to
+ * `agents/sentinel/definitions.json` and `agents/startova-ai/definitions.json` is inert, and `DefaultAgentRuntime` falls back to
  * a system prompt synthesized from the definition's `name` and `description`.
  *
  * There are consequently no prompts to version, despite the admin portal

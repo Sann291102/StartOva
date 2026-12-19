@@ -100,7 +100,7 @@ export function asLangChainRetriever(memory: MemoryStore, options: RetrieverOpti
   };
 
   return {
-    lc_namespace: ['tradew', 'cognition', 'retriever'],
+    lc_namespace: ['startova', 'cognition', 'retriever'],
     getRelevantDocuments: search,
     invoke: search,
   };

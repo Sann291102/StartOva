@@ -258,7 +258,7 @@ function ConfidenceExplainer({ explanation: e }: { explanation: ConfidenceExplan
  * A label like "Selective Day" only carries meaning once the trader can see
  * the range it sits within, so this lists every classification Sentinel can
  * reach and marks today's. Descriptions state what conditions look like, not
- * what to do about them (TRADEW-OS.md §1).
+ * what to do about them (STARTOVA-OS.md §1).
  *
  * Expands inline rather than floating: the panel is wide enough that an
  * absolutely-positioned popover clips off-viewport on narrow screens, and

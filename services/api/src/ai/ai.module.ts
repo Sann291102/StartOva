@@ -16,7 +16,7 @@ import { PersonaService } from './persona/persona.service';
  * (`services/startova-ai/README.md`) already says to treat `packages/ai-core` as
  * the real implementation location until it is extracted. This module composes
  * ai-core's primitives with the api layer's user identity, conversation store
- * and market reads — which is exactly where `TRADEW-OS.md` §2.4 puts
+ * and market reads — which is exactly where `STARTOVA-OS.md` §2.4 puts
  * orchestration. Extracting the reasoning half into its own service later is a
  * transport change, not a redesign: `OrchestratorService` is the seam.
  *

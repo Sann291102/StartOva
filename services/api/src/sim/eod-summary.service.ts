@@ -29,7 +29,7 @@ import { isTradingDay, istDateKey, istMidnightUtc } from '../discipline/market-c
  * Off by default: sending real mail to every user is opt-in via
  * `EOD_EMAIL_ENABLED=true`, and a user can opt out with the
  * `eod_email_enabled=false` preference. Synthetic phone placeholders
- * (`…@phone.tradew.local`) are always skipped.
+ * (`…@phone.startova.local`) are always skipped.
  */
 const CHECK_MS = 10 * 60_000; // coarse — this is a once-a-day event, not a price loop
 const EOD_JOB = 'eod-summary-email';
@@ -92,7 +92,7 @@ export class EodSummaryService implements OnModuleInit, OnModuleDestroy {
    *  out, or the address isn't a real mailbox. */
   private async sendFor(userId: string, todayKey: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
-    if (!user?.email || user.email.endsWith('@phone.tradew.local')) return;
+    if (!user?.email || user.email.endsWith('@phone.startova.local')) return;
 
     const prefs = await this.prisma.userPreference.findMany({
       where: { userId, key: { in: [LAST_SENT_PREF, OPT_OUT_PREF, 'notifications'] } },

@@ -6,7 +6,7 @@ import { MarketPriceService } from '../../sim/market-price.service';
 
 /**
  * Evidence assembly for the analysis path — stage 3 of the request pipeline
- * (`TRADEW-ASSISTANT.md` §9).
+ * (`STARTOVA-ASSISTANT.md` §9).
  *
  * ## The rule this service exists to enforce
  *

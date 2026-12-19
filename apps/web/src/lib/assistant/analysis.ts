@@ -232,7 +232,7 @@ function istTime(isoString: string | null): string | null {
  * no "looks constructive", no "approaching resistance", no "watch for" — those
  * are readings of the data rather than the data, and the line between the two
  * is what keeps this an observation surface rather than an advice surface
- * (`TRADEW-AI.md` §4).
+ * (`STARTOVA-AI.md` §4).
  *
  * The classifications that DO appear (trend direction, market profile, market
  * structure state, index direction) are not this function's opinions: each is a

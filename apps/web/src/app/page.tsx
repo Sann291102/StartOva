@@ -17,7 +17,7 @@ export const metadata = {
  *    StartOva opens into a workspace rather than a broker marketing site. That
  *    still holds for people who are already users and is preserved exactly —
  *    the script below sends anyone holding a session to the workspace before
- *    this page paints. TRADEW-OS.md §1 permits the marketing surface itself,
+ *    this page paints. STARTOVA-OS.md §1 permits the marketing surface itself,
  *    since "marketing reaches people who are not yet users".
  *
  * 2. The comment that used to live here also said there was "no login wall in
@@ -37,7 +37,7 @@ export const metadata = {
 /**
  * ── THE REDIRECT LOOP THIS SCRIPT USED TO CAUSE (fixed 2026-08-11) ─────────
  *
- * This previously read `if (localStorage.getItem('tradew_token')) redirect`.
+ * This previously read `if (localStorage.getItem('startova_token')) redirect`.
  * `proxy.ts` gates the workspace on the `tw_auth` COOKIE. Two components,
  * two different definitions of "signed in", and they can disagree — the
  * localStorage token outlives the cookie whenever the cookie is cleared,

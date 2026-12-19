@@ -25,7 +25,7 @@ const NAV = [
  *
  * Deliberately NOT the workspace TopBar: `/` is a bare route (nav-config
  * BARE_ROUTES) precisely so the marketing surface never wears the application
- * chrome — TRADEW-OS.md §1, "never let a marketing decision propagate into the
+ * chrome — STARTOVA-OS.md §1, "never let a marketing decision propagate into the
  * application's navigation, shell, or identity". The reverse holds too, which
  * is why this is a separate, much lighter component.
  *

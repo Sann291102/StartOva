@@ -26,7 +26,7 @@ export function DockSlot({ slot, panels, className, emptyHint = 'Drop a panel he
   const visible = panels.filter((p) => p.slot === slot && p.visible).sort((a, b) => a.order - b.order);
 
   function onDragOver(e: React.DragEvent) {
-    if (!e.dataTransfer.types.includes('text/tradew-panel')) return;
+    if (!e.dataTransfer.types.includes('text/startova-panel')) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
     if (!dropHover) setDropHover(true);
@@ -34,7 +34,7 @@ export function DockSlot({ slot, panels, className, emptyHint = 'Drop a panel he
   function onDrop(e: React.DragEvent) {
     e.preventDefault();
     setDropHover(false);
-    const id = e.dataTransfer.getData('text/tradew-panel');
+    const id = e.dataTransfer.getData('text/startova-panel');
     if (id) movePanelToSlot(id as PanelState['id'], slot);
   }
 

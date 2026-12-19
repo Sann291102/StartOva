@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build context is the repo ROOT (needs packages/ + workspace lockfile):
-#   docker build -f services/market-data/Dockerfile -t tradew-market-data .
+#   docker build -f services/market-data/Dockerfile -t startova-market-data .
 #
 # Added 2026-08-04 — this service previously had no Dockerfile, no compose
 # entry, and no CI job despite being real, built code (see audit notes in

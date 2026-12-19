@@ -4,6 +4,9 @@ import { StripeGateway } from './stripe.gateway';
 import { BILLING_PRODUCTS, RECURRING_ITEMS, type BillingItem, type BillingProduct, type BillingProductKey } from './billing.catalog';
 import { describeStripeError } from './stripe-errors';
 
+/** Product metadata key used before the StartOva rename. It is Stripe-side data, read so existing products are adopted, not duplicated. */
+const LEGACY_PRODUCT_META = 'tradew_product';
+
 export interface SyncReport {
   products: Array<{ key: BillingProductKey; id: string; action: 'found' | 'adopted' | 'created' }>;
   prices: Array<{ itemId: string; id: string; lookupKey: string; action: 'found' | 'adopted' | 'created' | 'replaced' }>;
@@ -115,23 +118,29 @@ export class StripePriceService {
       return p;
     }
     const active = await stripe.products.list({ active: true, limit: 100 });
-    const byMeta = active.data.find((p) => p.metadata?.tradew_product === product.key);
+    // Products created before the StartOva rename carry the key under its old
+    // metadata name; they are matched too, and re-tagged below, so a sync never
+    // duplicates a product that already exists in Stripe.
+    const byMeta = active.data.find((p) => (p.metadata?.startova_product ?? p.metadata?.[LEGACY_PRODUCT_META]) === product.key);
     if (byMeta) {
+      if (byMeta.metadata?.startova_product !== product.key) {
+        await stripe.products.update(byMeta.id, { metadata: { startova_product: product.key, [LEGACY_PRODUCT_META]: '' } });
+      }
       report?.products.push({ key: product.key, id: byMeta.id, action: 'found' });
       return byMeta;
     }
     const byName = active.data.find((p) => p.name.trim().toLowerCase() === product.name.toLowerCase());
     if (byName) {
       const adopted = await stripe.products.update(byName.id, {
-        metadata: { ...byName.metadata, tradew_product: product.key },
+        metadata: { ...byName.metadata, startova_product: product.key },
         ...(byName.tax_code ? {} : { tax_code: product.taxCode }),
       });
       report?.products.push({ key: product.key, id: adopted.id, action: 'adopted' });
       return adopted;
     }
     const created = await stripe.products.create(
-      { name: product.name, tax_code: product.taxCode, metadata: { tradew_product: product.key } },
-      { idempotencyKey: `tradew-product-${product.key}-${this.gateway.mode}` },
+      { name: product.name, tax_code: product.taxCode, metadata: { startova_product: product.key } },
+      { idempotencyKey: `startova-product-${product.key}-${this.gateway.mode}` },
     );
     report?.products.push({ key: product.key, id: created.id, action: 'created' });
     return created;
@@ -162,7 +171,7 @@ export class StripePriceService {
         await stripe.prices.update(reusable.id, {
           lookup_key: item.lookupKey!,
           ...(reusable.tax_behavior === 'unspecified' || !reusable.tax_behavior ? { tax_behavior: 'exclusive' as const } : {}),
-          metadata: { ...reusable.metadata, tradew_item: item.id },
+          metadata: { ...reusable.metadata, startova_item: item.id },
         });
         await this.ensureLocalPrices(reusable, item);
         report.prices.push({ itemId: item.id, id: reusable.id, lookupKey: item.lookupKey!, action: 'adopted' });
@@ -179,9 +188,9 @@ export class StripePriceService {
           lookup_key: item.lookupKey!,
           transfer_lookup_key: Boolean(byKey),
           nickname: item.label,
-          metadata: { tradew_item: item.id },
+          metadata: { startova_item: item.id },
         },
-        { idempotencyKey: `tradew-price-${item.lookupKey}-${item.amountMinor}${(item.localPrices ?? []).map((l) => `-${l.currency}${l.amountMinor}`).join('')}-${this.gateway.mode}` },
+        { idempotencyKey: `startova-price-${item.lookupKey}-${item.amountMinor}${(item.localPrices ?? []).map((l) => `-${l.currency}${l.amountMinor}`).join('')}-${this.gateway.mode}` },
       );
       report.prices.push({ itemId: item.id, id: created.id, lookupKey: item.lookupKey!, action: byKey ? 'replaced' : 'created' });
     }

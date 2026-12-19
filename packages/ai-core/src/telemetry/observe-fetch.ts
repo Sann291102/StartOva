@@ -51,7 +51,7 @@ function withCaller(self: string, input: Parameters<typeof fetch>[0], init: Para
 const URL_ENVS: Partial<Record<ProcessId, string[]>> = {
   sentinel: ['SENTINEL_SERVICE_URL', 'SENTINEL_URL'],
   'sentinel-py': ['SENTINEL_PY_SERVICE_URL'],
-  'startova-ai': ['STARTOVA_AI_SERVICE_URL', 'TRADEW_AI_SERVICE_URL'],
+  'startova-ai': ['STARTOVA_AI_SERVICE_URL'],
   'live-feed': ['DHAN_LIVE_URL', 'SENTINEL_LIVE_FEED_URL'],
   api: ['TELEMETRY_INGEST_URL', 'SENTINEL_PY_API_URL', 'API_URL'],
   'market-data-ingestor': ['MARKET_DATA_URL'],

@@ -33,7 +33,7 @@ export const ASSISTANT_FULL = `${ASSISTANT_NAME}, StartOva's AI`;
 
 /**
  * The observation-only line. Required on anything that touches trading data
- * (`TRADEW-AI.md` §4), so it is built from the name rather than retyped.
+ * (`STARTOVA-AI.md` §4), so it is built from the name rather than retyped.
  */
 export const ASSISTANT_DISCLAIMER = `${ASSISTANT_NAME} shares observations only — never investment advice.`;
 

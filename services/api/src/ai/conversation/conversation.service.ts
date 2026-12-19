@@ -88,7 +88,7 @@ export class ConversationService {
   /**
    * Archive any active thread from an earlier trading day.
    *
-   * Archive, never delete (`TRADEW-OS.md` §2.7): the row stays readable and
+   * Archive, never delete (`STARTOVA-OS.md` §2.7): the row stays readable and
    * searchable, it just stops accepting writes.
    */
   private async archiveStale(userId: string, today: Date, now: Date): Promise<void> {

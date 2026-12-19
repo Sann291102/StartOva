@@ -338,7 +338,7 @@ export default defineConfig({
       // The sentinel-py ingress allowlist: the alert tier the notification bell
       // styles from must cross into the row, and nothing unreviewed may.
       'src/sentinel/sentinel-py-notify.spec.ts',
-      // The advice boundary. TRADEW-OS.md §1 requires "observation, never
+      // The advice boundary. STARTOVA-OS.md §1 requires "observation, never
       // advice" to hold architecturally, so these suites are the evidence that
       // it does — both that advice is blocked and that ordinary market
       // commentary is not.

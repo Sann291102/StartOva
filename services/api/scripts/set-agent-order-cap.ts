@@ -112,7 +112,7 @@ async function main(): Promise<void> {
       squareOffMinute: true,
       // Printed because "I see no trades in any account" is usually this:
       // `placeOrder` books to the profile's `accountUserId`, and
-      // `seed-autonomous-agents.ts` binds synthetic `*@agents.tradew.local`
+      // `seed-autonomous-agents.ts` binds synthetic `*@agents.startova.local`
       // accounts (SYSTEM_PAPER) unless it was run with an email, which binds a
       // real person instead (USER_PAPER). A SYSTEM_PAPER trade will never
       // appear on the operator's own portfolio page — only in the admin

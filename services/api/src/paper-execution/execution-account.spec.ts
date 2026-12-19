@@ -20,7 +20,7 @@ const GRANTED = new Date('2026-08-18T04:00:00Z');
 /** A dedicated machine account: no password, no Google identity, nobody owns it. */
 const SYSTEM_ACCOUNT = {
   id: 'sys-1',
-  email: 'sentinel-alpha-nifty@paper.sentinel.tradew.internal',
+  email: 'sentinel-alpha-nifty@paper.sentinel.startova.internal',
   hasPasswordCredential: false,
   hasGoogleIdentity: false,
   agentPaperTradingEnabledAt: null,

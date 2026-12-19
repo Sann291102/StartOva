@@ -126,7 +126,7 @@ export class StripeCustomerService implements OnModuleInit, OnModuleDestroy {
         const name = [user.firstName, user.lastName].filter(Boolean).join(' ') || undefined;
         customer = await stripe.customers.create(
           {
-            email: user.email.endsWith('@phone.tradew.local') ? undefined : user.email,
+            email: user.email.endsWith('@phone.startova.local') ? undefined : user.email,
             name,
             phone: billing?.phone ?? undefined,
             address: billing ? toStripeAddress(billing) : undefined,
@@ -134,7 +134,7 @@ export class StripeCustomerService implements OnModuleInit, OnModuleDestroy {
             metadata: { applicationUserId: user.id },
             preferred_locales: ['en'],
           },
-          { idempotencyKey: `tradew-customer-create-${user.id}` },
+          { idempotencyKey: `startova-customer-create-${user.id}` },
         );
       }
 
@@ -178,7 +178,7 @@ export class StripeCustomerService implements OnModuleInit, OnModuleDestroy {
     const shipping = addresses.find((a) => a.kind === 'shipping');
     const params: Stripe.CustomerUpdateParams = {
       name: [user?.firstName, user?.lastName].filter(Boolean).join(' ') || undefined,
-      email: user?.email && !user.email.endsWith('@phone.tradew.local') ? user.email : undefined,
+      email: user?.email && !user.email.endsWith('@phone.startova.local') ? user.email : undefined,
       ...(billing ? { address: toStripeAddress(billing), phone: billing.phone ?? '' } : {}),
       shipping: shipping ? { name: shipping.name, phone: shipping.phone ?? undefined, address: toStripeAddress(shipping) } : '',
     };

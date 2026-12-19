@@ -126,12 +126,6 @@ export interface ProcessSpec {
   healthPath: string | null;
   /** URL env var the API uses to reach it. */
   urlEnv: string | null;
-  /**
-   * Pre-StartOva names of `portEnv` / `urlEnv`, still read when the new name
-   * is unset so a `.env` written before the rename keeps working.
-   */
-  legacyPortEnv?: string;
-  legacyUrlEnv?: string;
   /** How the owner's local stack starts it. */
   startedBy: 'start:all' | 'manual' | 'docker';
   description: string;
@@ -141,7 +135,7 @@ export const PROCESSES: ProcessSpec[] = [
   { id: 'api', name: 'API backend', portEnv: 'API_PORT', defaultPort: 4000, healthPath: '/health', urlEnv: null, startedBy: 'start:all', description: 'NestJS API: OMS, Path A + Path B execution, telemetry sink, admin reads.' },
   { id: 'sentinel', name: 'Sentinel', portEnv: 'SENTINEL_PORT', defaultPort: 4010, healthPath: '/health', urlEnv: 'SENTINEL_SERVICE_URL', startedBy: 'start:all', description: 'Layer B observe engines, Layer A 10-agent desk, execution evaluation, neural brain.' },
   { id: 'sentinel-py', name: 'Sentinel Python', portEnv: 'SENTINEL_PY_PORT', defaultPort: 4011, healthPath: '/health', urlEnv: 'SENTINEL_PY_SERVICE_URL', startedBy: 'start:all', description: 'Natural-language strategy parser and the 15 s watch poller.' },
-  { id: 'startova-ai', name: 'StartOva AI assistant', portEnv: 'STARTOVA_AI_PORT', legacyPortEnv: 'TRADEW_AI_PORT', defaultPort: 4020, healthPath: '/health', urlEnv: 'STARTOVA_AI_SERVICE_URL', legacyUrlEnv: 'TRADEW_AI_SERVICE_URL', startedBy: 'start:all', description: 'LLM planner that turns an utterance into workspace actions.' },
+  { id: 'startova-ai', name: 'StartOva AI assistant', portEnv: 'STARTOVA_AI_PORT', defaultPort: 4020, healthPath: '/health', urlEnv: 'STARTOVA_AI_SERVICE_URL', startedBy: 'start:all', description: 'LLM planner that turns an utterance into workspace actions.' },
   { id: 'live-feed', name: 'Dhan live-feed bridge', portEnv: 'DHAN_LIVE_PORT', defaultPort: 4600, healthPath: '/health', urlEnv: 'DHAN_LIVE_URL', startedBy: 'start:all', description: 'Dhan WebSocket + REST bridge: quotes, candles, option chains.' },
   { id: 'market-data-ingestor', name: 'Market-data ingestor', portEnv: 'MARKET_DATA_PORT', defaultPort: 4021, healthPath: '/health', urlEnv: 'MARKET_DATA_URL', startedBy: 'manual', description: 'NestJS ingestor that writes Quote ticks and syncs the instrument universe.' },
   { id: 'company-data', name: 'Company-data worker', portEnv: 'COMPANY_DATA_PORT', defaultPort: 4030, healthPath: '/health', urlEnv: 'COMPANY_DATA_URL', startedBy: 'manual', description: 'NSE filings ingestion into Company / FinancialStatement.' },
@@ -1159,16 +1153,14 @@ export function canonicalComponentId(id: string): string {
   return id;
 }
 
-/** A process's port from the environment: the current name, then the legacy one. */
+/** A process's port from the environment. */
 export function processPortFromEnv(p: ProcessSpec, env: NodeJS.ProcessEnv | Record<string, string | undefined>): string | undefined {
-  return (p.portEnv ? env[p.portEnv] : undefined) ?? (p.legacyPortEnv ? env[p.legacyPortEnv] : undefined);
+  return p.portEnv ? env[p.portEnv] : undefined;
 }
 
-/** A process's configured URL from the environment (trimmed, '' when unset): the current name, then the legacy one. */
+/** A process's configured URL from the environment (trimmed, '' when unset). */
 export function processUrlFromEnv(p: ProcessSpec, env: NodeJS.ProcessEnv | Record<string, string | undefined>): string {
-  const current = p.urlEnv ? (env[p.urlEnv] ?? '').trim() : '';
-  if (current) return current;
-  return p.legacyUrlEnv ? (env[p.legacyUrlEnv] ?? '').trim() : '';
+  return p.urlEnv ? (env[p.urlEnv] ?? '').trim() : '';
 }
 
 export function componentById(id: string): ComponentSpec | undefined {

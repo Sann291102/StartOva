@@ -7,7 +7,7 @@ import { clauses, evaluateCompliance, isExempt, normalize } from './compliance.r
  * Both directions are load-bearing and neither is optional:
  *
  *   MUST BLOCK — a leak here is a compliance failure (SEBI posture,
- *                TRADEW-OS.md §1).
+ *                STARTOVA-OS.md §1).
  *   MUST ALLOW — a false positive here makes the product unable to describe
  *                the market, which is the entire feature. A gate that blocks
  *                "long buildup in RELIANCE" has not been made safe, it has
