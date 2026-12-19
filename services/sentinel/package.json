@@ -28,7 +28,7 @@
   "dependencies": {
     "dotenv": "^16.4.5",
     "js-yaml": "^4.1.0",
-    "mammoth": "^1.8.0",
+    "mammoth": "^1.13.1",
     "pdf-parse": "^1.1.1",
     "@nestjs/common": "^10.4.15",
     "@nestjs/core": "^10.4.15",
@@ -37,7 +37,7 @@
     "@startova/ai-core": "*",
     "@startova/types": "*",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1",
+    "rxjs": "^7.8.2",
     "@startova/market-data": "*",
     "@startova/strategy-core": "*"
   },
