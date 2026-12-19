@@ -76,6 +76,18 @@ export interface DhanCredentialState {
   resolutions: number;
   /** Non-null while a re-resolution is deliberately being withheld. */
   retryingInMs: number | null;
+  /**
+   * When the held token itself says it expires (JWT `exp`). ADVISORY: used for
+   * alerts and to stop presenting a lapsed token, never to call a token good.
+   * Kept apart from `expiresAt` on purpose — `expiresAt` drives `isStale()`,
+   * and an env token past its advisory expiry would otherwise be re-resolved
+   * from disk on every single request.
+   */
+  tokenExpiresAt: string | null;
+  /** Short non-reversible fingerprint of the held token, so a tool can confirm
+   *  WHICH token is in use without the token ever being printed. Null when no
+   *  fingerprint function was supplied or no token is held. */
+  fingerprint: string | null;
 }
 
 /** What a resolver hands back. `null` means "no credential available at all". */
@@ -86,6 +98,8 @@ export interface ResolvedCredential {
   expiresAt?: Date | null;
   /** Free-text provenance for the log line, e.g. `db:consent-flow`. */
   detail?: string;
+  /** What the token itself claims about its expiry (JWT `exp`). Advisory only. */
+  tokenExpiresAt?: Date | null;
 }
 
 export interface DhanCredentialOptions {
@@ -108,12 +122,17 @@ export interface DhanCredentialOptions {
   retryFloorMs?: number;
   now?: () => number;
   log?: (message: string) => void;
+  /** Non-reversible short fingerprint of a token (e.g. a sha256 prefix). The
+   *  caller supplies it so this package stays free of node-only modules. */
+  fingerprint?: (token: string) => string;
 }
 
 export class DhanCredential {
   private token: string | null = null;
   private source: CredentialSource = 'none';
   private expiresAt: Date | null = null;
+  /** Advisory expiry the token itself states. See `DhanCredentialState.tokenExpiresAt`. */
+  private tokenExpiresAt: Date | null = null;
   private resolvedAt = 0;
   private invalidatedAt = 0;
   private lastFault: string | null = null;
@@ -182,6 +201,7 @@ export class DhanCredential {
     this.rejectedToken = this.token;
     this.token = null;
     this.expiresAt = null;
+    this.tokenExpiresAt = null;
     this.lastFault = reason;
     this.invalidatedAt = this.now();
     // Clear the floor: a rejection is NEW information, so the next read must be
@@ -198,6 +218,30 @@ export class DhanCredential {
     return this.token !== null;
   }
 
+  /**
+   * True when the held token's own stated expiry has passed.
+   *
+   * A lapsed token is still "held" (Dhan has not refused it yet, because
+   * nothing has asked), but presenting it is a guaranteed refusal. Callers use
+   * this to fail fast and say WHY, instead of quietly carrying on with a token
+   * that is known to be dead.
+   */
+  get lapsed(): boolean {
+    return this.token !== null && this.tokenExpiresAt !== null && this.tokenExpiresAt.getTime() <= this.now();
+  }
+
+  /**
+   * Re-read the source now, even if the held token is not stale.
+   *
+   * For the moment an operator has just installed a renewed token: waiting up
+   * to `refreshAfterMs` for the proactive refresh would leave the bridge on the
+   * old (possibly expired) token for minutes. Shares the in-flight resolution
+   * like every other read, so it cannot stampede.
+   */
+  async refresh(): Promise<string | null> {
+    return this.resolveOnce();
+  }
+
   state(): DhanCredentialState {
     const floorLeft = this.withinRetryFloor() ? this.lastFailedAttemptAt + this.retryFloorMs - this.now() : null;
     return {
@@ -209,6 +253,8 @@ export class DhanCredential {
       expiresAt: this.expiresAt ? this.expiresAt.toISOString() : null,
       resolutions: this.resolutions,
       retryingInMs: floorLeft !== null && floorLeft > 0 ? floorLeft : null,
+      tokenExpiresAt: this.tokenExpiresAt ? this.tokenExpiresAt.toISOString() : null,
+      fingerprint: this.token && this.options.fingerprint ? this.options.fingerprint(this.token) : null,
     };
   }
 
@@ -260,6 +306,7 @@ export class DhanCredential {
         this.token = resolved.accessToken;
         this.source = resolved.source;
         this.expiresAt = resolved.expiresAt ?? null;
+        this.tokenExpiresAt = resolved.tokenExpiresAt ?? null;
         this.resolvedAt = this.now();
         this.lastFailedAttemptAt = 0;
         this.rejectedToken = null;

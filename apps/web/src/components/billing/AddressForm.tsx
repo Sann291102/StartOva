@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { buttonClasses, cn } from '@tradew/ui';
+import { buttonClasses, cn } from '@startova/ui';
 import { ApiError } from '@/lib/api';
 import type { Address, AddressView } from '@/lib/payments';
 

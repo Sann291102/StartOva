@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { cn, fadeInUp } from '@tradew/ui';
+import { cn, fadeInUp } from '@startova/ui';
 import { DAY_TYPES, type DayClassification, type DayLabel } from '@/lib/sentinel/deriveContext';
 import type { ConfidenceExplanation } from '@/lib/sentinel/types';
 import { ChevronDownIcon } from '../shell/icons';
@@ -258,7 +258,7 @@ function ConfidenceExplainer({ explanation: e }: { explanation: ConfidenceExplan
  * A label like "Selective Day" only carries meaning once the trader can see
  * the range it sits within, so this lists every classification Sentinel can
  * reach and marks today's. Descriptions state what conditions look like, not
- * what to do about them (TRADEW-OS.md §1).
+ * what to do about them (STARTOVA-OS.md §1).
  *
  * Expands inline rather than floating: the panel is wide enough that an
  * absolutely-positioned popover clips off-viewport on narrow screens, and

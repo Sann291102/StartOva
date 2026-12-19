@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Surface, Badge } from '@tradew/ui';
+import { Surface, Badge } from '@startova/ui';
 import { SENTINEL_BRIEFING } from '@/lib/mock/market';
 import { SentinelIcon } from '@/components/shell/icons';
 

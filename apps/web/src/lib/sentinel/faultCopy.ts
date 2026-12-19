@@ -51,7 +51,7 @@ export function describeFault(fault: SentinelUnavailable, marketName: string): F
     case 'api-unreachable':
       return {
         title: 'API not connected',
-        detail: `The TradeW API could not be reached, so no observation could be run for ${marketName}. Sentinel keeps retrying in the background and will pick up on its own once services/api (port 4000) is answering.`,
+        detail: `The StartOva API could not be reached, so no observation could be run for ${marketName}. Sentinel keeps retrying in the background and will pick up on its own once services/api (port 4000) is answering.`,
       };
     case 'service-error': {
       if (fault.status === 429) {

@@ -2,7 +2,7 @@
 
 import { useId, useMemo } from 'react';
 import Link from 'next/link';
-import { Badge, Panel, cn } from '@tradew/ui';
+import { Badge, Panel, cn } from '@startova/ui';
 import { buildPayoffProfile, payoffZones } from '@/lib/learning/payoff';
 import { centredOn, formatPrice, legFunction, legRole, zoneBehaviour, zoneRange } from '@/lib/learning/describe';
 import type { Strategy } from '@/lib/learning/types';

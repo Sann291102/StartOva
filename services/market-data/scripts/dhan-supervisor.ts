@@ -30,7 +30,7 @@ import { config as loadEnv } from 'dotenv';
  *      so this automates everything around that single step rather than
  *      pretending it can be removed.
  *
- * Run:  npm run dhan:supervise -w @tradew/market-data-service
+ * Run:  npm run dhan:supervise -w @startova/market-data-service
  * Env:  DHAN_ACCESS_TOKEN, DHAN_CLIENT_ID, DHAN_APP_ID/DHAN_API_KEY,
  *       DHAN_APP_SECRET/DHAN_API_SECRET  (all already in the root .env)
  * Tunables (optional):
@@ -116,7 +116,7 @@ async function printRenewalUrl(env: Record<string, string>): Promise<void> {
     console.log(' 1. Open and log in to Dhan:');
     console.log(`      ${DHAN_AUTH}/login/consentApp-login?consentAppId=${body.consentAppId}`);
     console.log(' 2. Paste the ?tokenId=… redirect URL into:');
-    console.log('      npm run dhan:token -- "<redirect-url>" -w @tradew/market-data-service');
+    console.log('      npm run dhan:token -- "<redirect-url>" -w @startova/market-data-service');
     console.log(' The supervisor keeps serving persisted real candles until then.');
     console.log('════════════════════════════════════════════════════════════════\n');
   } catch (err) {

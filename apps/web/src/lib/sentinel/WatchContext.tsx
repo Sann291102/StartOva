@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { isValidFutureExpiry } from '@tradew/types';
+import { isValidFutureExpiry } from '@startova/types';
 import type { OptionType, WatchSession } from './strategyApi';
 import { useExpiries, type ExpiriesResult } from './useExpiries';
 import { useOptionChainStrikes, type OptionChainStrikes } from './useOptionChainStrikes';
@@ -100,7 +100,7 @@ import {
  * reads.
  */
 
-const STORAGE_KEY = 'tradew-sentinel-watch-v1';
+const STORAGE_KEY = 'startova-sentinel-watch-v1';
 
 export interface SentinelWatchContextValue {
   /** The canonical selection. Read-only to consumers; write via the setters. */
@@ -275,7 +275,7 @@ export function SentinelWatchProvider({
    * started watches on the index without saying so, 2026-08-17).
    *
    * A separate, shared `resolveActiveExpiry`/`describeExpiryResolution` utility
-   * (`@tradew/types`) also exists — it is the canonical cross-runtime resolver
+   * (`@startova/types`) also exists — it is the canonical cross-runtime resolver
    * `services/sentinel`, `services/market-data` and other frontend call sites
    * use. `reconcileExpiry` is this component's own, more recently hardened fix
    * for the specific persisted-stale-expiry symptom described above; the two

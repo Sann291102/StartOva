@@ -12,7 +12,7 @@
  * live feed, a backtest replay and Sentinel's analysis without branching.
  */
 
-import type { Candle, OptionChainEntry } from '@tradew/types';
+import type { Candle, OptionChainEntry } from '@startova/types';
 
 
 // ---------------------------------------------------------------- Module 1

@@ -86,7 +86,7 @@ export interface DegradedChainInput {
    * normalise.
    *
    * Normalisation is the caller's job, through `normaliseExpiry` in
-   * `@tradew/types` — deliberately not repeated here. That module is the one
+   * `@startova/types` — deliberately not repeated here. That module is the one
    * place allowed to decide what a valid expiry is, and a second opinion about
    * it is the exact failure it was written to prevent. (It is also type-only
    * from this package: nothing in `packages/market-data/src` imports it as a

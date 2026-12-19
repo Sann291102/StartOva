@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Panel } from '@tradew/ui';
+import { Panel } from '@startova/ui';
 import { LEARNING_PATHS } from '@/lib/mock/learning';
 import type { DockPanelContentProps } from './types';
 

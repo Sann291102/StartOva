@@ -23,7 +23,7 @@
  * derived from a rule, not as an instruction to act.
  */
 
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 
 // ---------------------------------------------------------------------------
 // 1. Knowledge citations — the spine of the whole module

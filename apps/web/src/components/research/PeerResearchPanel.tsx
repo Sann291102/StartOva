@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Card, CandleLoader } from '@tradew/ui';
+import { Card, CandleLoader } from '@startova/ui';
 import { fetchPeerResearch } from '@/lib/research/api';
 import type { PeriodType } from '@/lib/research/types';
 import { percent, ratio } from '@/lib/research/format';

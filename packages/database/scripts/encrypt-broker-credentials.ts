@@ -28,10 +28,10 @@
  *
  * ── USAGE ──────────────────────────────────────────────────────────────────
  *
- *   npm run credential:migrate -w @tradew/database              # dry run
- *   npm run credential:migrate -w @tradew/database -- --apply   # seal
- *   npm run credential:migrate -w @tradew/database -- --rekey --apply
- *   npm run credential:migrate -w @tradew/database -- --decrypt --apply
+ *   npm run credential:migrate -w @startova/database              # dry run
+ *   npm run credential:migrate -w @startova/database -- --apply   # seal
+ *   npm run credential:migrate -w @startova/database -- --rekey --apply
+ *   npm run credential:migrate -w @startova/database -- --decrypt --apply
  *
  * Requires DATABASE_URL and BROKER_CREDENTIAL_ENC_KEYS.
  *

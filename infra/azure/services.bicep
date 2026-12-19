@@ -3,7 +3,7 @@ targetScope = 'resourceGroup'
 @description('Region of the existing Container Apps environment.')
 param location string = resourceGroup().location
 
-@description('Prefix for Container App resource names, for example tradew-staging.')
+@description('Prefix for Container App resource names, for example startova-staging.')
 param namePrefix string
 
 @description('Resource ID of the Container Apps environment created by main.bicep.')
@@ -12,7 +12,7 @@ param managedEnvironmentId string
 @description('User-assigned identity with AcrPull and Key Vault Secrets User roles.')
 param containerAppsIdentityResourceId string
 
-@description('ACR login server, for example tradewstagingacr.azurecr.io.')
+@description('ACR login server, for example startovastagingacr.azurecr.io.')
 param containerRegistryLoginServer string
 
 @description('Immutable image tag, normally the Git commit SHA. Do not use latest.')
@@ -80,7 +80,7 @@ resource web 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'web'
-          image: '${containerRegistryLoginServer}/tradew-web:${imageTag}'
+          image: '${containerRegistryLoginServer}/startova-web:${imageTag}'
           resources: {
             cpu: json('0.5')
             memory: '1Gi'
@@ -171,7 +171,7 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'api'
-          image: '${containerRegistryLoginServer}/tradew-api:${imageTag}'
+          image: '${containerRegistryLoginServer}/startova-api:${imageTag}'
           resources: {
             cpu: json('0.5')
             memory: '1Gi'
@@ -285,7 +285,7 @@ resource sentinel 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'sentinel'
-          image: '${containerRegistryLoginServer}/tradew-sentinel:${imageTag}'
+          image: '${containerRegistryLoginServer}/startova-sentinel:${imageTag}'
           resources: {
             cpu: json('1.0')
             memory: '2Gi'
@@ -373,7 +373,7 @@ resource marketData 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'market-data'
-          image: '${containerRegistryLoginServer}/tradew-market-data:${imageTag}'
+          image: '${containerRegistryLoginServer}/startova-market-data:${imageTag}'
           resources: {
             cpu: json('0.5')
             memory: '1Gi'
@@ -451,7 +451,7 @@ resource liveFeed 'Microsoft.App/containerApps@2024-03-01' = {
       containers: [
         {
           name: 'live-feed'
-          image: '${containerRegistryLoginServer}/tradew-market-data:${imageTag}'
+          image: '${containerRegistryLoginServer}/startova-market-data:${imageTag}'
           command: [
             '/usr/bin/tini'
             '--'

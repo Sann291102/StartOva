@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Card } from '@tradew/ui';
+import { Card } from '@startova/ui';
 
 /** Page header for one Settings subsection. Keeps every section's title,
  *  description and body spacing identical without each page re-deciding. */

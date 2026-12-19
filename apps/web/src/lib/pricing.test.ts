@@ -9,7 +9,7 @@ import {
   inr,
   usd,
   sentinelSaving,
-} from '@tradew/types';
+} from '@startova/types';
 
 /**
  * Active pricing, pinned.

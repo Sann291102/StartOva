@@ -1,5 +1,5 @@
 {
-  "name": "@tradew/types",
+  "name": "@startova/types",
   "version": "0.1.0",
   "private": true,
   "description": "Shared TypeScript domain types & contracts — entitlements/subscriptions, market data provider abstraction, API DTOs",

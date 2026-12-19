@@ -1,8 +1,8 @@
 /**
  * Record the provenance of trade rows written before `origin` existed.
  *
- *   npm run trades:label-origins -w @tradew/api              # dry run
- *   npm run trades:label-origins -w @tradew/api -- --apply
+ *   npm run trades:label-origins -w @startova/api              # dry run
+ *   npm run trades:label-origins -w @startova/api -- --apply
  *
  * ## Why this is a script and not a default in the migration
  *

@@ -80,7 +80,7 @@ function Block({ block }: { block: LegalBlock }) {
       );
 
     case 'note':
-      // `outstanding` is TradeW admitting a gap. It is given the amber
+      // `outstanding` is StartOva admitting a gap. It is given the amber
       // treatment rather than being tucked into body copy, because the whole
       // value of these notes is that a reader can find them.
       return (
@@ -112,7 +112,7 @@ export function LegalDocumentView({ doc }: { doc: LegalDocument }) {
           href="/"
           className="rounded-sm text-fs2xs uppercase tracking-wideTrack text-muted transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
-          ← Back to TradeW
+          ← Back to StartOva
         </Link>
 
         <h1 className="mt-6 text-balance text-fs2xl font-bold tracking-tightTrack text-navy sm:text-fs3xl">

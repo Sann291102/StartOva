@@ -36,7 +36,7 @@ param privateEndpointsSubnetPrefix string = '10.60.2.0/24'
 @maxValue(730)
 param logRetentionDays int = 30
 
-var namePrefix = 'tradew-${environment}'
+var namePrefix = 'startova-${environment}'
 var logAnalyticsName = '${namePrefix}-logs'
 var containerAppsIdentityName = '${namePrefix}-containers'
 

@@ -1,4 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { emitHeartbeat } from '@startova/ai-core';
+import { indianMarketState } from '@startova/market-data';
 import { BookScannerService } from './book-scanner.service';
 import { IngestionStateStore } from './ingestion-state.store';
 import { KnowledgeImportService } from './knowledge-import.service';
@@ -96,8 +98,27 @@ export class IngestionQueueService implements OnModuleInit, OnModuleDestroy {
     return { queued: this.queue.length, running: this.inFlight.size };
   }
 
-  private tick(): void {
+  private tick(at: Date = new Date()): void {
     if (this.stopping) return;
+    if (this.queue.length === 0) {
+      if (this.inFlight.size === 0) {
+        const session = indianMarketState(at);
+        emitHeartbeat('sentinel.ingestion-queue', 'dormant', {
+          detail: session.isDormant
+            ? 'DORMANT — INDIAN MARKETS CLOSED (learning queue idle)'
+            : 'Idle — no books queued for LLM ingestion',
+        });
+      }
+      return;
+    }
+    const session = indianMarketState(at);
+    const allowDuringMarket = process.env.SENTINEL_LEARNING_ALLOW_DURING_MARKET === 'true';
+    if (!allowDuringMarket && (session.state === 'OPENING' || session.state === 'ACTIVE_MARKET')) {
+      emitHeartbeat('sentinel.ingestion-queue', 'dormant', {
+        detail: 'Paused during active Indian market session to conserve LLM/API budget',
+      });
+      return;
+    }
     while (this.inFlight.size < this.config.maxConcurrentJobs && this.queue.length > 0) {
       const jobId = this.queue.shift()!;
       const job = this.state.get(jobId);

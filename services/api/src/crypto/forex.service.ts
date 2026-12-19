@@ -1,6 +1,6 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import type { CandleInterval } from '@tradew/types';
-import { FxDataUnavailableError, FxQuote, fetchFxCandles, fetchFxQuotes } from '@tradew/market-data';
+import type { CandleInterval } from '@startova/types';
+import { FxDataUnavailableError, FxQuote, fetchFxCandles, fetchFxQuotes } from '@startova/market-data';
 
 /**
  * Foreign exchange — real interbank spot from Twelve Data.

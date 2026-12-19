@@ -6,7 +6,7 @@
  * cost, and what were the agents doing while they ran.
  *
  * ai-core defines the SHAPE and emits the events; it deliberately does not
- * know where they go. `@tradew/ai-core` has no database dependency and must
+ * know where they go. `@startova/ai-core` has no database dependency and must
  * not acquire one — persistence is a `TelemetrySink` installed by the host
  * process (`services/api` writes to Postgres; a test installs a collector; a
  * CLI installs nothing and the events are dropped). This is the same
@@ -18,7 +18,7 @@
 export interface AiCallEvent {
   /** Correlates to the HTTP request that triggered this, when there was one. */
   requestId?: string;
-  /** Product surface: 'sentinel' | 'tradew-ai' | 'research' | 'learning'. */
+  /** Product surface: 'sentinel' | 'startova-ai' | 'research' | 'learning'. */
   system: string;
   /** Agent name from the system's `definitions.json`. 'unattributed' when a call is made outside an agent. */
   agent: string;
@@ -55,7 +55,50 @@ export interface AiCallEvent {
  */
 export type AgentState = 'queued' | 'thinking' | 'sending' | 'receiving' | 'done' | 'error' | 'idle';
 
+export type DomainEventType =
+  | 'AGENT_STARTED'
+  | 'AGENT_STOPPED'
+  | 'AGENT_HEARTBEAT'
+  | 'MARKET_DATA_RECEIVED'
+  | 'CANDLE_UPDATED'
+  | 'ANALYSIS_STARTED'
+  | 'ANALYSIS_COMPLETED'
+  | 'STRATEGY_EVALUATED'
+  | 'SETUP_DETECTED'
+  | 'SETUP_REJECTED'
+  | 'DECISION_MADE'
+  | 'RISK_CHECK_STARTED'
+  | 'RISK_CHECK_PASSED'
+  | 'RISK_CHECK_FAILED'
+  | 'PAPER_ORDER_CREATED'
+  | 'PAPER_ORDER_FILLED'
+  | 'POSITION_OPENED'
+  | 'POSITION_UPDATED'
+  | 'POSITION_CLOSED'
+  | 'AGENT_ERROR'
+  | 'DATA_STALE'
+  | 'SERVICE_DISCONNECTED'
+  | 'SERVICE_RECOVERED';
+
+export interface DomainTelemetryEvent {
+  id: string;
+  timestamp: string;
+  agentId: string;
+  serviceId: string;
+  eventType: DomainEventType;
+  market: string | null;
+  instrument: string | null;
+  timeframe: string | null;
+  correlationId: string | null;
+  status: 'ok' | 'degraded' | 'error' | 'blocked';
+  detail: string;
+  error?: string | null;
+  payload?: Record<string, unknown>;
+}
+
 export interface AgentActivityEvent {
+  /** Canonical emission ID (UUID), shared between live SSE frames and persisted rows. */
+  id?: string;
   runId: string;
   requestId?: string;
   system: string;
@@ -68,6 +111,12 @@ export interface AgentActivityEvent {
   durationMs?: number;
   /** Epoch ms. Set by the emitter so ordering survives a buffered write. */
   at: number;
+  /** Optional structured domain event metadata for correlation views. */
+  eventType?: DomainEventType;
+  market?: string;
+  instrument?: string;
+  timeframe?: string;
+  correlationId?: string;
 }
 
 /** A run opening. */
@@ -107,4 +156,68 @@ export interface TelemetrySink {
   agentActivity(event: AgentActivityEvent): void;
   runStart(event: AgentRunStartEvent): void;
   runEnd(event: AgentRunEndEvent): void;
+  /** Optional so every sink written before the registry existed stays valid. */
+  heartbeat?(event: ComponentHeartbeatEvent): void;
+  /** Optional for the same reason. See `ConnectionEdgeEvent`. */
+  edge?(event: ConnectionEdgeEvent): void;
+}
+
+/**
+ * One registered component saying "I just did my work, and this is how it went".
+ *
+ * A heartbeat is emitted by the component's OWN code at the end of a unit of
+ * work (a sweep, a pass, a request), never by a timer that runs regardless of
+ * whether the work happened. That is the whole difference between a heartbeat
+ * that proves something and a green dot that proves the process has a clock.
+ *
+ * `componentId` is a registry id (`packages/ai-core/src/registry/catalog.ts`).
+ */
+export interface ComponentHeartbeatEvent {
+  componentId: string;
+  /** `ok` — the unit of work completed; `degraded` — completed on a fallback or
+   *  partial input; `error` — it failed; `disabled` — the component checked
+   *  its gate and is switched off; `dormant` — the component checked the Indian
+   *  exchange clock and is sleeping because Indian markets are closed. */
+  status: 'ok' | 'degraded' | 'error' | 'disabled' | 'dormant';
+  /** What was measured: one completed `cycle`, process `boot`, or an external `probe`. */
+  kind?: 'cycle' | 'boot' | 'probe';
+  /** One short, browser-safe line: "4/5 symbols scanned, 2 candidates". */
+  detail?: string;
+  /** Message only — never a stack, never a prompt. */
+  error?: string;
+  /** Small structured facts (counts, ages). Must not carry secrets or PII. */
+  meta?: Record<string, unknown>;
+  /** Set by the host (the forwarding sink or the API) — callers leave it out. */
+  instanceId?: string;
+  /** Set by the host from the authenticated sender — callers leave it out. */
+  process?: string;
+  at: number;
+}
+
+/**
+ * One transmission across a registered connection (`registry/connections.ts`),
+ * as observed by the side that made it (or, for an ingress, the side that
+ * received it). Aggregated per minute before it leaves the process.
+ */
+export interface ConnectionEdgeEvent {
+  edgeId: string;
+  /** Start of the one-minute window, epoch ms. */
+  windowStart: number;
+  attempts: number;
+  successes: number;
+  failures: number;
+  /** Sum and max so the receiver can compute a mean and keep a ceiling. */
+  latencyMsSum: number;
+  latencyMsMax: number;
+  /** Up to 50 latency samples from the window, for a p95. */
+  latencySamples: number[];
+  lastSuccessAt: number | null;
+  lastErrorAt: number | null;
+  lastError: string | null;
+  /** Age of the newest payload carried (e.g. quote age), when the edge knows it. */
+  freshnessMs: number | null;
+  /** Which side recorded it: the caller (`out`) or the receiver (`in`). */
+  observedFrom: 'out' | 'in';
+  instanceId?: string;
+  process?: string;
 }

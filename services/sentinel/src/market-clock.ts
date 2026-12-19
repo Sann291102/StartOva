@@ -15,7 +15,7 @@
  * `services/api/src/discipline/market-calendar.ts` carried the
  * `TODO(clock-unification)` naming this exact module.
  *
- * It is fixed here. The calendar itself moved to `@tradew/market-data` so this
+ * It is fixed here. The calendar itself moved to `@startova/market-data` so this
  * service and `services/api` read ONE list — see that module's docstring for
  * why it is not copied. What stays local is the SESSION WINDOW: which days the
  * exchange trades is an exchange-wide fact, 09:15–15:30 is a segment fact.
@@ -27,10 +27,17 @@
  * `isMarketOpen` or `sessionPhaseAt`, both of which now honour the calendar.
  */
 
-import { isTradingDay as isNseTradingDay, nonTradingReason } from '@tradew/market-data';
+import {
+  indianMarketState,
+  istClockParts,
+  isTradingDay as isNseTradingDay,
+  nonTradingReason,
+  preOpenSubPhaseAt,
+  specialSessionFor,
+} from '@startova/market-data';
 import { SessionPhase } from './domain';
 
-export { nonTradingReason };
+export { indianMarketState, istClockParts, nonTradingReason, preOpenSubPhaseAt, specialSessionFor };
 
 export const MARKET_OPEN_MIN = 9 * 60 + 15; // 09:15 IST
 export const MARKET_CLOSE_MIN = 15 * 60 + 30; // 15:30 IST
@@ -70,7 +77,7 @@ export function istMinutesOfDay(at: Date = new Date()): number {
 /**
  * True when `at` is an NSE trading day (weekday, not a published holiday).
  *
- * Re-exported from `@tradew/market-data` under this module's name so Sentinel
+ * Re-exported from `@startova/market-data` under this module's name so Sentinel
  * code has a single clock import rather than two, and so a future segment with
  * its own calendar has one place to diverge.
  */
@@ -86,6 +93,11 @@ export function isTradingDay(at: Date = new Date()): boolean {
  * conclude the market is open on a day the exchange never opened.
  */
 export function isMarketOpen(at: Date = new Date()): boolean {
+  const special = specialSessionFor(at);
+  if (special) {
+    const mins = istMinutesOfDay(at);
+    return mins >= special.openMinute && mins <= special.closeMinute;
+  }
   if (!isNseTradingDay(at)) return false;
   const mins = istMinutesOfDay(at);
   return mins >= MARKET_OPEN_MIN && mins <= MARKET_CLOSE_MIN;
@@ -114,6 +126,13 @@ export function sessionProgress(at: Date = new Date()): number {
  * ring.
  */
 export function sessionPhaseAt(at: Date = new Date()): SessionPhase {
+  const special = specialSessionFor(at);
+  if (special) {
+    const mins = istMinutesOfDay(at);
+    if (mins < special.openMinute) return 'pre-market';
+    if (mins > special.closeMinute) return 'closed';
+    return mins >= special.closeMinute - 15 ? 'closing' : 'active';
+  }
   if (!isNseTradingDay(at)) return 'closed';
   const mins = istMinutesOfDay(at);
   if (mins < MARKET_OPEN_MIN) return 'pre-market';

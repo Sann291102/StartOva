@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Instrument, Quote } from '@prisma/client';
-import { marketStatusAt, type MarketStatus } from '@tradew/market-data';
+import { marketStatusAt, type MarketStatus } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 
 /** The 5 canonical indices the Index Dashboard / ticker show (Milestone 4, Step 2). */

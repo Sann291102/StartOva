@@ -1,9 +1,9 @@
 /**
  * "Was this a losing trade, or did the order never happen?"
  *
- *   npm run trades:forensics -w @tradew/api            # every non-terminal row
- *   npm run trades:forensics -w @tradew/api -- --today # today (IST) only
- *   npm run trades:forensics -w @tradew/api -- --all   # every row, any status
+ *   npm run trades:forensics -w @startova/api            # every non-terminal row
+ *   npm run trades:forensics -w @startova/api -- --today # today (IST) only
+ *   npm run trades:forensics -w @startova/api -- --all   # every row, any status
  *
  * ## Why this exists
  *

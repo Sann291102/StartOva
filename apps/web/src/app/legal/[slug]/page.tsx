@@ -24,11 +24,11 @@ export async function generateMetadata({ params: paramsPromise }: { params: Prom
   const doc = getLegalDocument(params.slug);
   if (!doc) return {};
   return {
-    title: `${doc.title} — TradeW`,
+    title: `${doc.title} — StartOva`,
     description: doc.description,
     // Relative canonical. `metadataBase` in the root layout resolves it against
     // NEXT_PUBLIC_SITE_URL when one is configured; unset — which is the state
-    // today, since TradeW has no established public domain — Next emits the
+    // today, since StartOva has no established public domain — Next emits the
     // path and nothing is invented. See docs/footer/FOOTER_RESEARCH_REPORT.md §1.
     alternates: { canonical: `/legal/${doc.slug}` },
   };

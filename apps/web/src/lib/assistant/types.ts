@@ -5,21 +5,21 @@ import type { QuoteAsk } from './quotes';
 import type { FlowAsk } from './flows';
 
 /**
- * TradeW AI assistant — control-layer types (Phase 1).
+ * StartOva AI assistant — control-layer types (Phase 1).
  *
  * Implements the Navigation-intent half of `docs/product-architecture/
- * TRADEW-ASSISTANT.md` §2/§3/§5: the assistant resolves an utterance to
+ * STARTOVA-ASSISTANT.md` §2/§3/§5: the assistant resolves an utterance to
  * concrete app actions and executes them, rather than answering with prose.
  * The product reference is Perplexity's Comet — the agent takes control of
  * the surface on command and shows what it did.
  *
  * Everything in this module is DETERMINISTIC — no LLM call, no network. That
- * is deliberate (TRADEW-ASSISTANT.md §2: "Resolved to a route/action without
+ * is deliberate (STARTOVA-ASSISTANT.md §2: "Resolved to a route/action without
  * invoking an LLM analysis agent at all… navigation shouldn't cost a full
  * agent round-trip"), and it means the control layer is fully testable and
  * works with no API key configured.
  *
- * Hard boundaries preserved from ARCHITECTURE.md §3/§4 and TRADEW-AI.md §4:
+ * Hard boundaries preserved from ARCHITECTURE.md §3/§4 and STARTOVA-AI.md §4:
  * no action here places, modifies, or cancels an order; the widest
  * order-related capability is opening the order-entry surface, which the user
  * must then drive themselves.
@@ -161,7 +161,7 @@ export interface AssistantPlan {
   steps: string[];
   refusalReason?: RefusalReason;
   /** Analysis intents carry the observation-only disclaimer; commands don't
-   *  (TRADEW-ASSISTANT.md §7 — a navigation ack is not an analytical claim). */
+   *  (STARTOVA-ASSISTANT.md §7 — a navigation ack is not an analytical claim). */
   disclaimer?: boolean;
   /**
    * This answer is settled — do NOT send the utterance to the conversation
@@ -199,7 +199,7 @@ export function analysisPlan(
 
 /**
  * A quote lookup. Carries the disclaimer even though a last price is a fact
- * rather than an opinion — `TRADEW-AI.md` §4 attaches it to every response that
+ * rather than an opinion — `STARTOVA-AI.md` §4 attaches it to every response that
  * touches trading data, and a number is exactly the kind of response someone
  * might act on.
  */

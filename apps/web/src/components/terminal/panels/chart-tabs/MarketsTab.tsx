@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import { fmt } from '@/lib/format';
 
 function Stat({ label, value }: { label: string; value: string }) {

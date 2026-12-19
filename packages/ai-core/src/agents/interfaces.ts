@@ -10,14 +10,14 @@ import { ChatMessage } from '../providers/types';
  * TypeScript classes that implement a different contract entirely
  * (`services/sentinel/src/sentinel-intelligence/agents/agent.contract.ts`).
  *
- * Definitions are version-controlled files (agents/sentinel/, agents/tradew-ai/)
+ * Definitions are version-controlled files (agents/sentinel/, agents/startova-ai/)
  * reviewed like code (ARCHITECTURE.md §4). A runtime service would load only its
  * own system's definitions and execute them against ai-core primitives.
  */
 
 export interface AgentDefinition {
   name: string;
-  /** which product system owns it: 'sentinel' | 'tradew-ai' | future systems */
+  /** which product system owns it: 'sentinel' | 'startova-ai' | future systems */
   system: string;
   description: string;
   /** prompt template id in the Prompt Library */

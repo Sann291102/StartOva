@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Card, Sparkline, cn } from '@tradew/ui';
+import { Card, Sparkline, cn } from '@startova/ui';
 import { WATCHLIST } from '@/lib/mock/market';
 import { fetchResearchPreferences } from '@/lib/research/storage';
 import { useSignedIn } from '@/lib/query/usePortfolio';

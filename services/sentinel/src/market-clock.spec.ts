@@ -192,7 +192,7 @@ describe('isWithinSession — strategy time windows', () => {
  * the inversion would be the signal the fix worked rather than a regression.
  *
  * That is what happened. `market-clock.ts` now reads the NSE calendar in
- * `@tradew/market-data` (one list, shared with `services/api`), so both
+ * `@startova/market-data` (one list, shared with `services/api`), so both
  * `isMarketOpen` and `sessionPhaseAt` honour weekends and holidays. The block
  * is kept — inverted — because the direction of these particular assertions is
  * the whole point, and a deleted test cannot fail if someone reverts the gate.

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Badge, Card, Skeleton, cn } from '@tradew/ui';
+import { Badge, Card, Skeleton, cn } from '@startova/ui';
 import { newsTime } from '@/lib/news';
 import { useNews } from '@/lib/query/useNews';
 
@@ -11,7 +11,7 @@ import { useNews } from '@/lib/query/useNews';
  * Previously six hardcoded strings in lib/mock/market.ts with frozen
  * timestamps, rendered on the dashboard as though it were a live feed.
  *
- * Headlines only: each item links out to the publisher. TradeW deliberately
+ * Headlines only: each item links out to the publisher. StartOva deliberately
  * does not summarise, score or interpret them — saying what a headline MEANS
  * for an instrument is a short step from a recommendation, and this product
  * observes rather than instructs. Reporting what was published is not that.

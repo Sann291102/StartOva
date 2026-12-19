@@ -13,7 +13,9 @@
  * admin's best guess at it.
  */
 export function ViewAsTraderButton() {
-  const webUrl = process.env.NEXT_PUBLIC_TRADEW_WEB_URL || 'http://localhost:3000';
+  // Written out in full (not looked up by a computed name) so Next inlines
+  // it at build time.
+  const webUrl = process.env.NEXT_PUBLIC_STARTOVA_WEB_URL || 'http://localhost:3000';
 
   return (
     <a

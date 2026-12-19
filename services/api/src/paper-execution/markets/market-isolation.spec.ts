@@ -18,7 +18,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { tradableSpec } from '@tradew/market-data';
+import { tradableSpec } from '@startova/market-data';
 import { resolveAdapter, type ExecutionAdapter } from './execution-adapter';
 import { SpotExecutionAdapter } from './spot-adapter';
 import { FuturesExecutionAdapter } from './futures-adapter';

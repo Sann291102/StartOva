@@ -1,8 +1,8 @@
 /**
  * Turn on the give-back and concentration bounds for every armed profile.
  *
- *   npm run agents:risk-bounds -w @tradew/api            # show current values
- *   npm run agents:risk-bounds -w @tradew/api -- --apply # write the defaults
+ *   npm run agents:risk-bounds -w @startova/api            # show current values
+ *   npm run agents:risk-bounds -w @startova/api -- --apply # write the defaults
  *
  * Both bounds ship NULL (= disabled) so that adding them changed no existing
  * profile's behaviour. This turns them on with conservative defaults.

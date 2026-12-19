@@ -1,6 +1,6 @@
 import { NotBuiltYet } from '@/components/workspace-shells/NotBuiltYet';
 
-export const metadata = { title: 'Community — TradeW' };
+export const metadata = { title: 'Community — StartOva' };
 
 /**
  * Community is a NEW product area. Nothing in this repository implements it:
@@ -17,10 +17,10 @@ export default function CommunityPage() {
   return (
     <NotBuiltYet
       title="Community"
-      intent="Where TradeW traders will compare notes — on strategies, on what the Sentinel flagged, and on what they are learning."
+      intent="Where StartOva traders will compare notes — on strategies, on what the Sentinel flagged, and on what they are learning."
       status={
         <>
-          There is no community backend in TradeW today. No posts, threads, replies, profiles,
+          There is no community backend in StartOva today. No posts, threads, replies, profiles,
           follows or moderation exist in the database or in any service, so this page has nothing to
           read from. It is deliberately empty rather than populated with example discussions.
         </>

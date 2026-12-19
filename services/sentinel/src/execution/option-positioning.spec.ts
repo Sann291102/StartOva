@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { OptionChainEntry } from '@tradew/types';
+import type { OptionChainEntry } from '@startova/types';
 import { hasDirectiveLanguage } from '../vocabulary/vocabulary';
 import {
   DEFAULT_POSITIONING_POLICY,

@@ -87,30 +87,89 @@ function refusalTone(refusal: string | null): 'good' | 'warn' | 'bad' | 'info' |
 
 export default function ExecutionPage() {
   const [hours, setHours] = useState(24);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [actionMsg, setActionMsg] = useState<string | null>(null);
 
   const status = usePolling(() => admin.execution.status(), [], 10_000);
+  const control = usePolling(() => admin.execution.control(), [], 10_000);
   const brain = usePolling(() => admin.execution.brainRefusals(hours), [hours], 15_000);
   const pathA = usePolling(() => admin.execution.rejections(hours), [hours], 30_000);
   const profiles = usePolling(() => admin.execution.profiles(), [], 30_000);
   const positions = usePolling(() => admin.execution.positions(), [], 10_000);
   const feed = usePolling(() => admin.execution.feedHealth(), [], 15_000);
   const runtime = usePolling(() => admin.execution.runtime(), [], 60_000);
+  const improvements = usePolling(() => admin.execution.learningImprovements(25), [], 20_000);
+  const learningCycles = usePolling(() => admin.execution.learningCycles(10), [], 30_000);
 
   const s = status.data;
+  const ctrl = control.data;
   const b = brain.data;
   const f = feed.data;
   const rt = runtime.data;
 
+  async function runOp(key: string, confirmMsg: string | null, fn: () => Promise<unknown>) {
+    if (confirmMsg && typeof window !== 'undefined' && !window.confirm(confirmMsg)) return;
+    setActionBusy(key);
+    setActionMsg(null);
+    try {
+      await fn();
+      await Promise.all([control.refresh(), positions.refresh(), improvements.refresh(), learningCycles.refresh()]);
+      setActionMsg(`${key} completed.`);
+    } catch (e) {
+      setActionMsg(e instanceof Error ? e.message : `${key} failed`);
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
   return (
     <div className="space-y-6">
       {/* ---------------------------------------------------------- header */}
-      <div>
-        <h1 className="text-lg font-semibold">Execution &amp; Why Not Trading</h1>
-        <p className="mt-1 max-w-3xl text-sm text-faint">
-          Two independent executors run against the same profiles with different gate sets. Both are
-          shown separately below, because a busy rejection list on one says nothing about the other.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold">Execution &amp; Why Not Trading</h1>
+          <p className="mt-1 max-w-3xl text-sm text-faint">
+            Two independent executors run against the same profiles with different gate sets. Both are
+            shown separately below, because a busy rejection list on one says nothing about the other.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Pill tone={ctrl?.halted ? 'bad' : 'good'}>
+            {ctrl?.halted ? `HALTED${ctrl.reason ? `: ${ctrl.reason}` : ''}` : 'Entries Armed (Paper-only)'}
+          </Pill>
+          <button
+            type="button"
+            disabled={actionBusy != null || !ctrl}
+            onClick={() =>
+              runOp(
+                ctrl?.halted ? 'Resume entries' : 'Halt new entries',
+                ctrl?.halted ? 'Resume autonomous paper entries?' : 'Halt all new paper entries across executors?',
+                () => admin.execution.setHalt(!ctrl?.halted, ctrl?.halted ? 'Operator resumed from console' : 'Operator emergency halt'),
+              )
+            }
+            className="rounded border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] hover:border-teal disabled:opacity-50"
+          >
+            {ctrl?.halted ? 'Resume entries' : 'Halt entries'}
+          </button>
+          <button
+            type="button"
+            disabled={actionBusy != null}
+            onClick={() =>
+              runOp(
+                'Flatten all positions',
+                'Flatten ALL open paper positions immediately (Path A + Autonomous Brain)?',
+                () => admin.execution.flatten('Operator emergency flatten from console'),
+              )
+            }
+            className="rounded border border-down/50 bg-down-bg px-2.5 py-1 text-[11px] text-down hover:bg-down/20 disabled:opacity-50"
+          >
+            Flatten all positions
+          </button>
+        </div>
       </div>
+      {actionMsg && (
+        <div className="rounded border border-teal/30 bg-teal/10 px-3 py-1.5 text-[11px] text-teal">{actionMsg}</div>
+      )}
 
       {/* --------------------------------------------------- runtime history */}
       {/*
@@ -178,7 +237,7 @@ export default function ExecutionPage() {
             title="Every run, and how it ended"
             subtitle="A gap between two runs explains itself: nothing was running, so no scan, no trade and no evaluation is the correct result and not an outage. NOTE: `no stop recorded` is NOT a crash — the launcher stops the API with `taskkill /F`, which delivers no signal, so this is what an ordinary restart looks like here; the last-alive instant comes from the job heartbeat the NEXT run read at its own boot. NOTE: no run shows an uptime, deliberately. A sleep or hibernate in the middle of a run is invisible to this design, so the difference between two wall-clock stamps is not time spent running — only the instants below were actually observed."
           >
-            <Table head={<tr><Th>Started</Th><Th>How it ended</Th><Th>Off before it</Th><Th>Loops armed</Th></tr>}>
+            <Table head={<><Th>Started</Th><Th>How it ended</Th><Th>Off before it</Th><Th>Loops armed</Th></>}>
               {rt.runs.map((run) => {
                 const armed = Object.entries(run.loops).filter(([, on]) => on).map(([name]) => name);
                 return (
@@ -355,7 +414,7 @@ export default function ExecutionPage() {
         <Panel>
           <Empty>
             Could not read the brain&apos;s refusals: {brain.error}. If this says a column does not exist, the
-            migration has not been applied — run <code>npm run migrate:deploy -w @tradew/database</code>.
+            migration has not been applied — run <code>npm run migrate:deploy -w @startova/database</code>.
           </Empty>
         </Panel>
       ) : b == null ? (
@@ -534,6 +593,98 @@ export default function ExecutionPage() {
           </Table>
         </Panel>
       )}
+
+      {/* -------------------------------------- Learning pipeline & promotion */}
+      <SectionTitle
+        right={
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={actionBusy != null}
+              onClick={() => runOp('Run learning pass', null, () => admin.execution.learningRun())}
+              className="rounded border border-white/15 bg-white/[0.04] px-2.5 py-0.5 text-[11px] hover:border-teal disabled:opacity-50"
+            >
+              Run learning cycle
+            </button>
+            <button
+              type="button"
+              disabled={actionBusy != null}
+              onClick={() => runOp('Validate shadow rules', null, () => admin.execution.learningValidate())}
+              className="rounded border border-white/15 bg-white/[0.04] px-2.5 py-0.5 text-[11px] hover:border-teal disabled:opacity-50"
+            >
+              Validate proposals
+            </button>
+          </div>
+        }
+      >
+        Execution Learning &amp; Improvement Promotion
+      </SectionTitle>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <Panel title={`Improvement Proposals (${improvements.data?.length ?? 0})`} subtitle="Shadow-tested parameter adjustments awaiting operator promotion">
+          {improvements.data && improvements.data.length > 0 ? (
+            <Table head={<><Th>Status</Th><Th>Summary / Rationale</Th><Th className="text-right">Action</Th></>}>
+              {improvements.data.map((imp) => {
+                const label = String((imp.parameter as string | undefined) ?? (imp.summary as string | undefined) ?? imp.id.slice(0, 8));
+                const detail = String((imp.rationale as string | undefined) ?? (imp.description as string | undefined) ?? '');
+                const pending = imp.status === 'shadow' || imp.status === 'validated' || imp.status === 'proposed';
+                return (
+                  <tr key={imp.id} className="border-t border-white/[0.04]">
+                    <Td><Pill tone={imp.status === 'promoted' ? 'good' : imp.status === 'rejected' ? 'bad' : 'warn'}>{imp.status}</Pill></Td>
+                    <Td>
+                      <div className="font-medium">{label}</div>
+                      {detail && <div className="max-w-md truncate text-[10.5px] text-faint">{detail}</div>}
+                    </Td>
+                    <Td className="text-right">
+                      {pending ? (
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            disabled={actionBusy != null}
+                            onClick={() => runOp(`Promote ${label}`, `Promote ${label} into active execution policy?`, () => admin.execution.promoteImprovement(imp.id))}
+                            className="rounded border border-teal/40 bg-teal/10 px-2 py-0.5 text-[10px] text-teal hover:bg-teal/20"
+                          >
+                            Promote
+                          </button>
+                          <button
+                            type="button"
+                            disabled={actionBusy != null}
+                            onClick={() => runOp(`Reject ${label}`, null, () => admin.execution.rejectImprovement(imp.id, 'Rejected by operator'))}
+                            className="rounded border border-white/15 px-2 py-0.5 text-[10px] text-muted hover:border-down hover:text-down"
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-[10px] text-faint">{fmtTime(imp.createdAt)}</span>
+                      )}
+                    </Td>
+                  </tr>
+                );
+              })}
+            </Table>
+          ) : (
+            <Empty>{improvements.loading ? 'Loading proposals…' : 'No learning improvement proposals yet.'}</Empty>
+          )}
+        </Panel>
+
+        <Panel title={`Recent Learning Cycles (${learningCycles.data?.length ?? 0})`} subtitle="End-of-session trade analyses">
+          {learningCycles.data && learningCycles.data.length > 0 ? (
+            <Table head={<><Th>Date</Th><Th>Agent</Th><Th className="text-right">Analysed</Th><Th className="text-right">Wins / Losses</Th><Th className="text-right">Rejected Setups</Th></>}>
+              {learningCycles.data.map((c) => (
+                <tr key={c.id} className="border-t border-white/[0.04]">
+                  <Td className="num">{c.sessionDate}</Td>
+                  <Td>{c.agent}</Td>
+                  <Td className="num text-right">{fmtNum(c.tradesAnalysed)}</Td>
+                  <Td className="num text-right">{c.wins}W / {c.losses}L</Td>
+                  <Td className="num text-right">{fmtNum(c.rejectedSetups)}</Td>
+                </tr>
+              ))}
+            </Table>
+          ) : (
+            <Empty>{learningCycles.loading ? 'Loading cycles…' : 'No learning cycles recorded yet.'}</Empty>
+          )}
+        </Panel>
+      </div>
     </div>
   );
 }

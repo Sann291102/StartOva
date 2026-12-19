@@ -9,7 +9,7 @@
  *
  * — no `where`. Every row in `User`, present and past, became an application
  * administrator. Not an administrator OF THEIR OWN ACCOUNT, which every user
- * already is; an administrator of TradeW, the flag `AdminGuard` reads to decide
+ * already is; an administrator of StartOva, the flag `AdminGuard` reads to decide
  * who may see every user's orders, trades and audit trail.
  *
  * Deleting the script stops it happening again. It does not un-grant anything:
