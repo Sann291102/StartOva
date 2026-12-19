@@ -81,6 +81,16 @@ describe('LearningProgressService', () => {
     expect(summary.continueLearning?.courseId).toBe('psychology');
   });
 
+  it('a new user does not inherit an earlier new user\'s progress', async () => {
+    const { prisma } = stubPrisma();
+    const svc = new LearningProgressService(prisma);
+    await svc.completeLesson('u1', 'price-action::breakout');
+    await svc.recordQuiz('u1', 'price-action::breakout', 2, 3);
+    const fresh = await svc.raw('u2');
+    expect(fresh.completedLessons).toEqual([]);
+    expect(fresh.quizScores).toEqual({});
+  });
+
   it('streak starts at 1 on first activity', async () => {
     const { prisma } = stubPrisma();
     const svc = new LearningProgressService(prisma);
