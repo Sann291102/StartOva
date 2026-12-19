@@ -12,7 +12,7 @@
 # ADMIN_API_TOKEN are read at server start from the environment, so they are
 # runtime config and need no rebuild to change.
 
-FROM node:20-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 WORKDIR /repo
 COPY . .
 RUN npm ci
@@ -24,7 +24,7 @@ ARG NEXT_PUBLIC_STARTOVA_WEB_URL=/
 ENV NEXT_PUBLIC_STARTOVA_WEB_URL=$NEXT_PUBLIC_STARTOVA_WEB_URL
 RUN npm run build -w @startova/admin
 
-FROM node:20-bookworm-slim AS runtime
+FROM node:25-bookworm-slim AS runtime
 WORKDIR /repo/apps/admin
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ca-certificates tini \
