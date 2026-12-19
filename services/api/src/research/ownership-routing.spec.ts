@@ -13,7 +13,7 @@
  */
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FundamentalsUnavailableError, type OwnershipBreakdown } from '@tradew/market-data';
+import { FundamentalsUnavailableError, type OwnershipBreakdown } from '@startova/market-data';
 import { ResearchService } from './research.service';
 
 /** Only the methods these tests reach. The rest of the port is unused here. */

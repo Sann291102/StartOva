@@ -340,7 +340,7 @@ function round(value: number): number {
  * than a style choice. Every spec that builds `ResearchService` with a fake
  * fundamentals provider would otherwise reach for `localhost:4600`, which on
  * the owner's machine is the live bridge and therefore a real Dhan call against
- * a quota shared by every TradeW user. Opt-in keeps the test suite off the wire.
+ * a quota shared by every StartOva user. Opt-in keeps the test suite off the wire.
  */
 export function resolveOwnershipProvider(
   name: string | undefined = process.env.RESEARCH_OWNERSHIP_PROVIDER,
