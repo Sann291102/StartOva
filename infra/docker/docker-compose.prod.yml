@@ -256,7 +256,12 @@ services:
     networks: [startova]
 
 volumes:
+  # Pinned, so renaming the compose project can never point Postgres at a new,
+  # empty volume. A server that already ran this stack under an earlier project
+  # name keeps its data in `<old project>_pgdata` (see `docker volume ls`): set
+  # PGDATA_VOLUME to that name in .env.prod before the first deploy.
   pgdata:
+    name: ${PGDATA_VOLUME:-startova_pgdata}
   redisdata:
   caddy-data:
   caddy-config:

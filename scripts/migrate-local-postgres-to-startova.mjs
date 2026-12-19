@@ -162,7 +162,8 @@ log(`counted rows in ${before.length} tables`);
 
 // ── 3. copy ──────────────────────────────────────────────────────────────────
 log(`stopping ${CONFIG.oldContainer} (kept, not removed)`);
-docker('stop', CONFIG.oldContainer);
+// A generous timeout: the default 10 s can kill a busy server mid-shutdown.
+docker('stop', '-t', '120', CONFIG.oldContainer);
 log(`copying ${oldVolume} -> ${CONFIG.newVolume}`);
 copyVolume(oldVolume, CONFIG.newVolume);
 
@@ -206,7 +207,7 @@ let pgadminMoved = false;
 if (CONFIG.oldPgadmin && exists('container', CONFIG.oldPgadmin) && !exists('volume', CONFIG.newPgadminVolume)) {
   const v = mountedVolume(CONFIG.oldPgadmin, '/var/lib/pgadmin');
   log(`copying pgAdmin ${v} -> ${CONFIG.newPgadminVolume}`);
-  dockerTry('stop', CONFIG.oldPgadmin);
+  dockerTry('stop', '-t', '60', CONFIG.oldPgadmin);
   copyVolume(v, CONFIG.newPgadminVolume);
   pgadminMoved = true;
 }

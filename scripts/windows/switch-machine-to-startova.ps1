@@ -31,9 +31,20 @@
      at a TradeW path.
 #>
 [CmdletBinding()]
-param([switch]$WhatIf)
+param(
+  [switch]$WhatIf,
+  # The drive (or, for testing, a scratch folder) that holds the TradeW folders.
+  [string]$Root = 'D:\',
+  # Claude's per-folder data. Overridable for testing.
+  [string]$ClaudeProjects = (Join-Path $env:USERPROFILE '.claude\projects'),
+  # Testing only: skip the running-app / open-Claude checks and the database step.
+  [switch]$SkipChecks,
+  [switch]$SkipDatabase
+)
 
-$ErrorActionPreference = 'Stop'
+# 'Continue', not 'Stop': under Windows PowerShell 5.1 any stderr line from git or
+# docker would otherwise become a terminating error. Failures are checked explicitly.
+$ErrorActionPreference = 'Continue'
 
 # Run from a copy in %TEMP%: the original lives inside a folder this script renames.
 $self = $MyInvocation.MyCommand.Path
@@ -41,19 +52,22 @@ if ($self -and -not $self.StartsWith($env:TEMP, [StringComparison]::OrdinalIgnor
   $copy = Join-Path $env:TEMP 'switch-machine-to-startova.ps1'
   Copy-Item -LiteralPath $self -Destination $copy -Force
   Set-Location $env:TEMP
-  $argsList = @('-ExecutionPolicy', 'Bypass', '-File', $copy)
+  $argsList = @('-ExecutionPolicy', 'Bypass', '-File', $copy, '-Root', $Root, '-ClaudeProjects', $ClaudeProjects)
   if ($WhatIf) { $argsList += '-WhatIf' }
+  if ($SkipChecks) { $argsList += '-SkipChecks' }
+  if ($SkipDatabase) { $argsList += '-SkipDatabase' }
   & powershell.exe @argsList
   exit $LASTEXITCODE
 }
 Set-Location $env:TEMP
 
-$MainOld = 'D:\TradeW Main Branch';          $MainNew = 'D:\StartOva Main Branch'
-$LlcOld = 'D:\TradeW LLC';                   $LlcNew = 'D:\StartOva LLC'
-$LiveOld = 'D:\TradeW LLC\TradeW'
-$LiveNew = 'D:\StartOva LLC\StartOva'
-$PrivOld = 'D:\TradeW Private Content';      $PrivNew = 'D:\StartOva Private Content'
-$BackOld = 'D:\TradeW Private Content Backups'; $BackNew = 'D:\StartOva Private Content Backups'
+$Root = $Root.TrimEnd('\')
+$MainOld = "$Root\TradeW Main Branch";          $MainNew = "$Root\StartOva Main Branch"
+$LlcOld = "$Root\TradeW LLC";                   $LlcNew = "$Root\StartOva LLC"
+$LiveOld = "$Root\TradeW LLC\TradeW"
+$LiveNew = "$Root\StartOva LLC\StartOva"
+$PrivOld = "$Root\TradeW Private Content";      $PrivNew = "$Root\StartOva Private Content"
+$BackOld = "$Root\TradeW Private Content Backups"; $BackNew = "$Root\StartOva Private Content Backups"
 
 # Longest first, so a path is mapped by its most specific prefix.
 $PathMap = [ordered]@{
@@ -76,13 +90,23 @@ function Map-Path([string]$p) {
   }
   return $p
 }
+# Every linked worktree of a repository, at its CURRENT location: read from the
+# repo's own .git\worktrees\*\gitdir records (which still hold the old paths after
+# a move) and mapped to the new names. Works the same on a first run and a re-run.
 function Worktrees([string]$repo) {
-  if (-not (Test-Path -LiteralPath (Join-Path $repo '.git'))) { return @() }
-  $out = & git -C $repo worktree list --porcelain 2>$null
-  return @($out | Where-Object { $_ -like 'worktree *' } | ForEach-Object { ($_.Substring(9)) -replace '/', '\' } | Select-Object -Skip 1)
+  $admin = Join-Path $repo '.git\worktrees'
+  if (-not (Test-Path -LiteralPath $admin)) { return @() }
+  return @(Get-ChildItem -LiteralPath $admin -Directory | ForEach-Object {
+    $gd = Join-Path $_.FullName 'gitdir'
+    if (Test-Path -LiteralPath $gd) {
+      $wt = ((Get-Content -LiteralPath $gd -TotalCount 1).Trim() -replace '/', '\') -replace '\\\.git$', ''
+      Map-Path $wt
+    }
+  } | Where-Object { $_ -and (Test-Path -LiteralPath $_) })
 }
 
 # -- 0. preconditions ---------------------------------------------------------
+if (-not $SkipChecks) {
 $busy = @(3000, 3001, 4000, 4010, 4011, 4020, 4600) | Where-Object {
   Get-NetTCPConnection -LocalPort $_ -State Listen -ErrorAction SilentlyContinue
 }
@@ -94,13 +118,16 @@ if (Get-Process -Name 'Claude' -ErrorAction SilentlyContinue) {
   Write-Host '[startova] The Claude desktop app is open. Close it fully (also from the tray), then run this again.' -ForegroundColor Red
   exit 1
 }
+}
 
-$mainWorktrees = Worktrees $MainOld
-$liveWorktrees = Worktrees $LiveOld
 
 # -- 1. database --------------------------------------------------------------
-$oldPg = & docker ps -a --filter 'name=^/tradew-postgres$' --format '{{.Names}}' 2>$null
-if ($oldPg -eq 'tradew-postgres') {
+$names = if ($SkipDatabase) { @() } else { @(& docker ps -a --format '{{.Names}}' 2>$null) }
+if ($SkipDatabase) {
+  Say 'database: skipped (-SkipDatabase)'
+} elseif ($names -contains 'startova-postgres') {
+  Say 'database: startova-postgres already exists - already moved'
+} elseif ($names -contains 'tradew-postgres') {
   $repo = if (Test-Path -LiteralPath $MainOld) { $MainOld } else { $MainNew }
   $work = Join-Path $env:TEMP 'startova-db-move'
   New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -136,17 +163,18 @@ foreach ($r in $renames) {
   if (-not (Test-Path -LiteralPath $from)) { continue }
   if (Test-Path -LiteralPath $to) { Write-Host "[startova] SKIP: $to already exists, so $from was left alone" -ForegroundColor Yellow; continue }
   Act "rename $from -> $to" {
-    try { Rename-Item -LiteralPath $from -NewName $r[1] }
+    try { Rename-Item -LiteralPath $from -NewName $r[1] -ErrorAction Stop }
     catch { throw "could not rename $from (a program still has a file open in it): $($_.Exception.Message)" }
   }
 }
 
 # -- 3. git worktrees ---------------------------------------------------------
-foreach ($pair in @(@($MainNew, $mainWorktrees), @($LiveNew, $liveWorktrees))) {
-  $repo = $pair[0]; $trees = @($pair[1] | ForEach-Object { Map-Path $_ } | Where-Object { Test-Path -LiteralPath $_ })
+foreach ($repo in @($MainNew, $LiveNew)) {
   if (-not (Test-Path -LiteralPath (Join-Path $repo '.git'))) { continue }
+  # @() keeps a single result an array; a lone string would be splatted wrongly.
+  [string[]]$trees = @(Worktrees $repo)
   Act "repair $($trees.Count) worktree links of $repo" {
-    if ($trees.Count) { & git -C $repo worktree repair @trees } else { & git -C $repo worktree repair }
+    if ($trees.Count) { & git -C $repo worktree repair $trees } else { & git -C $repo worktree repair }
   }
 }
 
@@ -161,7 +189,7 @@ if (Test-Path -LiteralPath $py) {
 
 # -- 5. Claude memory ---------------------------------------------------------
 function Claude-Key([string]$path) { return ($path -replace '[^A-Za-z0-9]', '-') }
-$projects = Join-Path $env:USERPROFILE '.claude\projects'
+$projects = $ClaudeProjects
 if (Test-Path -LiteralPath $projects) {
   $keyMap = [ordered]@{}
   foreach ($k in $PathMap.Keys) { $keyMap[(Claude-Key $k)] = (Claude-Key $PathMap[$k]) }
@@ -173,8 +201,8 @@ if (Test-Path -LiteralPath $projects) {
     if (Test-Path -LiteralPath $dest) { return }
     $src = Join-Path $_.FullName 'memory'
     Act "copy Claude memory $name -> $newName" {
-      New-Item -ItemType Directory -Force -Path $dest | Out-Null
-      Copy-Item -Path (Join-Path $src '*') -Destination $dest -Recurse -Force
+      New-Item -ItemType Directory -Force -Path $dest -ErrorAction Stop | Out-Null
+      Copy-Item -Path (Join-Path $src '*') -Destination $dest -Recurse -Force -ErrorAction Stop
       Get-ChildItem -LiteralPath $dest -Filter *.md -Recurse | ForEach-Object {
         $t = [IO.File]::ReadAllText($_.FullName)
         $n = $t
