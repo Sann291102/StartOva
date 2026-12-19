@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@tradew/ui';
+import { Card } from '@startova/ui';
 import type { OwnershipBreakdown, ResearchSection, SegmentBreakdown } from '@/lib/research/types';
 import { asOf, asOfDate, compactMoney, percent } from '@/lib/research/format';
 import { DataUnavailable, SourceLine } from './DataUnavailable';

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build context is the repo ROOT (needs packages/ + workspace lockfile):
-#   docker build -f services/market-data/Dockerfile -t tradew-market-data .
+#   docker build -f services/market-data/Dockerfile -t startova-market-data .
 #
 # Added 2026-08-04 — this service previously had no Dockerfile, no compose
 # entry, and no CI job despite being real, built code (see audit notes in
@@ -15,7 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
 COPY . .
 RUN npm ci
 RUN npx prisma generate --schema packages/database/prisma/schema.prisma
-RUN npm run build -w @tradew/types -w @tradew/market-data -w @tradew/market-data-service
+RUN npm run build -w @startova/types -w @startova/market-data -w @startova/market-data-service
 
 FROM node:20-bookworm-slim AS runtime
 WORKDIR /repo/services/market-data
@@ -56,7 +56,7 @@ USER node
 
 EXPOSE 4020
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||4020)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.MARKET_DATA_PORT||process.env.PORT||4021)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "dist/main.js"]

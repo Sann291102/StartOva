@@ -30,7 +30,7 @@ import { SentinelEventDispatcher } from './sentinel-event-dispatcher.service';
  * Mirrored by `SENTINEL_FAULT_CODES` in
  * `apps/web/src/lib/sentinel/faults.ts`, which is the only consumer. They are
  * plain string literals on both sides because services/api does not depend on
- * `@tradew/types`, and adding a package dependency to share four words would
+ * `@startova/types`, and adding a package dependency to share four words would
  * cost more than it saves.
  */
 

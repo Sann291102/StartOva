@@ -9,7 +9,7 @@ import { analysisPlan, commandPlan, quotePlan, type AssistantPlan } from './type
 /**
  * The assistant's single entry point: utterance in, plan out.
  *
- * Pipeline order is the contract (TRADEW-ASSISTANT.md §2 adds one routing
+ * Pipeline order is the contract (STARTOVA-ASSISTANT.md §2 adds one routing
  * branch upstream of the analysis agents):
  *
  *   1. capability question   — "what can you do"

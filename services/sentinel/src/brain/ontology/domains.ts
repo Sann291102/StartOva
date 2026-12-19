@@ -8,7 +8,7 @@
  * consumer (reasoning, Learning Hub, the graph UI) groups by it.
  *
  * This is the *concept* ontology for Sentinel's runtime Brain. It is not
- * `TradeW/knowledge/` — that is the Obsidian engineering vault for coding
+ * `knowledge/` — that is the Obsidian engineering vault for coding
  * agents (CLAUDE.md Rule 4), holds files rather than concepts, and is never
  * wired into the production runtime. See docs/product-architecture/
  * SENTINEL-KNOWLEDGE-GRAPH.md §1.

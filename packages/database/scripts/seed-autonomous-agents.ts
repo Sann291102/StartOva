@@ -1,9 +1,9 @@
 /**
  * Create the two autonomous paper agents — NIFTY and SENSEX — DISARMED.
  *
- *   npm run agents:seed -w @tradew/database
- *   npm run agents:seed -w @tradew/database -- --list
- *   npm run agents:seed -w @tradew/database -- --user someone@example.com
+ *   npm run agents:seed -w @startova/database
+ *   npm run agents:seed -w @startova/database -- --list
+ *   npm run agents:seed -w @startova/database -- --user someone@example.com
  *
  * ## What this creates, and what it deliberately does not
  *
@@ -68,7 +68,7 @@ const AGENTS = [
     name: 'sentinel-alpha-nifty',
     agent: 'sentinel-alpha',
     symbol: 'NIFTY',
-    accountEmail: 'sentinel-alpha@agents.tradew.local',
+    accountEmail: 'sentinel-alpha@agents.startova.local',
     strategyIds: ['agent-smc-structure-shift', 'agent-trend-momentum'],
     lots: 1,
     minConfidence: 70,
@@ -85,7 +85,7 @@ const AGENTS = [
     name: 'sentinel-beta-sensex',
     agent: 'sentinel-beta',
     symbol: 'SENSEX',
-    accountEmail: 'sentinel-beta@agents.tradew.local',
+    accountEmail: 'sentinel-beta@agents.startova.local',
     strategyIds: ['agent-opening-range-expansion', 'agent-exhaustion-reversal'],
     lots: 1,
     minConfidence: 70,
@@ -130,7 +130,7 @@ async function main() {
   if (userEmail) {
     const user = await prisma.user.findUnique({ where: { email: userEmail }, select: { id: true, passwordHash: true, googleId: true } });
     if (!user) {
-      console.error(`No user ${userEmail}. Bind to an existing TradeW account, or omit --user for machine accounts.`);
+      console.error(`No user ${userEmail}. Bind to an existing StartOva account, or omit --user for machine accounts.`);
       process.exit(1);
     }
     if (!user.passwordHash && !user.googleId) {

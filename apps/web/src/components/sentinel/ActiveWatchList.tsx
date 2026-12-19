@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { watchPairLabel } from '@/lib/sentinel/watchState';
 import type { ContractWatch } from '@/lib/sentinel/strategyContract';
 

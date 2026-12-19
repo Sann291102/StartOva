@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { Popover } from './Popover';
 import { PANEL_REGISTRY } from './panel-registry';

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { cn, Skeleton } from '@tradew/ui';
+import { cn, Skeleton } from '@startova/ui';
 import { useWorkspaceStore, resolveTheme } from '@/lib/store/workspaceStore';
 
 /**

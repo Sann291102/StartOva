@@ -150,7 +150,7 @@ describe('the fabricated research values cannot reappear', () => {
     // The old page was a 'use client' component that held all of the above
     // inline. The route is now a server component delegating to a client.
     expect(page).not.toContain('POPULAR_STOCKS');
-    expect(page).not.toContain('TradeW AI Summary');
+    expect(page).not.toContain('StartOva AI Summary');
     expect(page).not.toMatch(/activeTab/);
   });
 });

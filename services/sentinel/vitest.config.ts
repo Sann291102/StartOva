@@ -19,6 +19,9 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     include: [
+      // Memory store under an embedding-model change: model-tagged vectors,
+      // same-model search only, text fallback when the embedder fails.
+      'src/brain/prisma-memory-store.spec.ts',
       // The compliance enforcer: rewrite directives, leave analysis alone.
       'src/vocabulary/vocabulary.spec.ts',
       // The surfacing gate: what must be said, and what must stay silent.
@@ -29,6 +32,8 @@ export default defineConfig({
       'src/sentinel-intelligence/knowledge/knowledge-index.spec.ts',
       // The continuous watch loop: cost controls and base-rate integrity.
       'src/sentinel-intelligence/watch/market-watch.spec.ts',
+      // NestJS DI wiring for PatternRecognitionService (prevents Object metadata regression).
+      'src/sentinel-intelligence/watch/di-wiring.spec.ts',
       // Chart geometry — the maths behind every drawn annotation.
       'src/sentinel-intelligence/visual/geometry.spec.ts',
       // Learned TradingView specs: validation, matching, and drawing replay.
@@ -80,7 +85,7 @@ export default defineConfig({
       // every setup with the time of the browser poll that noticed it.
       'src/intelligence/strategy-engine.spec.ts',
       // The anti-drift check between these definitions and the autonomous
-      // engine's `AGENT_SETUPS` in `@tradew/strategy-core`. Four ids live in
+      // engine's `AGENT_SETUPS` in `@startova/strategy-core`. Four ids live in
       // both lists; this fails if their rules, invalidations, bias source,
       // regimes or session window ever stop agreeing — which would mean
       // Sentinel explaining one setup while the engine trades another under
@@ -90,6 +95,7 @@ export default defineConfig({
       // and the deferred, idempotent corpus warm-up that lets the background
       // watch reason without a human calling `/intelligence/reason` first.
       'src/sentinel-intelligence/sentinel-intelligence.spec.ts',
+      'src/sentinel-intelligence/latest-run-summary.spec.ts',
       // The three-strike evaluation behind the paper-execution loop. Pure over
       // an option chain — no Nest, no network. Pins the two properties whose
       // absence would be silently expensive: a CALL's in-the-money strike sits

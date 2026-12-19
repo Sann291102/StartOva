@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { OutcomeLearningService } from './outcome-learning.service';
-import type { MemoryStore } from '@tradew/ai-core';
-import type { MarketDataProvider } from '@tradew/types';
+import type { MemoryStore } from '@startova/ai-core';
+import type { MarketDataProvider } from '@startova/types';
 import type { PrismaService } from '../prisma.service';
 
 /**

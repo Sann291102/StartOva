@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { InMemoryQuoteCache, MarketTick, isValidPrice, refKey } from '@tradew/market-data';
+import { InMemoryQuoteCache, MarketTick, isValidPrice, refKey } from '@startova/market-data';
 import { InstrumentRegistryService } from '../instruments/instrument-registry.service';
 import { PrismaService } from '../prisma.service';
 

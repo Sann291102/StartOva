@@ -2,7 +2,7 @@
  * "If Sentinel published a side RIGHT NOW, would the trade actually reach the
  * paper OMS — or is something downstream silently blocking it?"
  *
- *   npm run verify:execution-path -w @tradew/api
+ *   npm run verify:execution-path -w @startova/api
  *
  * ## The question this exists to answer
  *

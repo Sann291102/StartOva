@@ -6,7 +6,7 @@
  * or one that trades when its exchange is shut.
  *
  * Lives in `services/api` for the same reason `market-calendar.spec.ts` does:
- * `@tradew/market-data` has no test runner of its own, and this config's
+ * `@startova/market-data` has no test runner of its own, and this config's
  * `include` is an allowlist, so the suite is registered there deliberately.
  */
 
@@ -21,7 +21,7 @@ import {
   venueMinutesToClose,
   venueRequiresEodFlatten,
   venueSession,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 
 /** A UTC instant for the given IST wall-clock time. IST is UTC+5:30, no DST. */
 function ist(dateKey: string, hh: number, mm: number): Date {

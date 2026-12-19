@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Instrument, Order, OrderSide, OrderStatus, OrderType, OrderValidity, PaperWallet, Position, ProductType } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { computeOrderIntent } from '../discipline/discipline-limits';
 import { DisciplineService } from '../discipline/discipline.service';
 import { nextTradingDay } from '../discipline/market-calendar';
+import { NotificationService } from '../notification/notification.service';
 import { MarketPriceService } from './market-price.service';
 import { istDayKey, todayIstSessionEnd } from './ist-time.util';
 import { ATTRIBUTION_INCLUDE, attributionOf } from './order-attribution';
@@ -213,6 +214,7 @@ export class OrderService {
     private readonly prisma: PrismaService,
     private readonly marketPrice: MarketPriceService,
     private readonly discipline: DisciplineService,
+    @Optional() private readonly notifications?: NotificationService,
   ) {}
 
   /** Every user gets one lazily-created paper wallet, seeded on first order
@@ -303,6 +305,9 @@ export class OrderService {
         // DisciplineOverride.tokenNonce and rolls this order back with it.
         await this.discipline.recordPlacement(tx, disciplinePlan);
         return this.executeFill(tx, order, instrument, fillPrice, input.quantity, price.ltp, price.previousClose);
+      }).then((filled) => {
+        this.notifyOrderFilled(filled, instrument.symbol);
+        return filled;
       });
     }
 
@@ -368,7 +373,7 @@ export class OrderService {
     validity: OrderValidity,
     reason: string,
   ): Promise<Order> {
-    return this.prisma.order.create({
+    const rejected = await this.prisma.order.create({
       data: {
         userId,
         instrumentId: instrument.id,
@@ -387,6 +392,33 @@ export class OrderService {
         placedByAgent: input.placedByAgent ?? null,
       },
     });
+    if (!input.placedByAgent) {
+      void this.notifications
+        ?.create(userId, {
+          category: 'trade',
+          title: 'Order rejected',
+          body: `${input.side} ${instrument.symbol} × ${input.quantity} was rejected: ${reason}.`,
+          dedupeKey: `trade:order:${rejected.id}:rejected`,
+          metadata: { orderId: rejected.id, symbol: instrument.symbol, side: input.side, quantity: input.quantity, status: 'REJECTED', link: '/orders' },
+        })
+        .catch(() => undefined);
+    }
+    return rejected;
+  }
+
+  /** Emit a `'trade'` in-app notification when a human trader's paper order fills. */
+  notifyOrderFilled(order: Order, symbol: string): void {
+    if (order.placedByAgent || !this.notifications) return;
+    const price = order.avgFillPrice != null ? ` at ₹${Number(order.avgFillPrice).toFixed(2)}` : '';
+    void this.notifications
+      .create(order.userId, {
+        category: 'trade',
+        title: 'Order filled',
+        body: `${order.side} ${symbol} × ${order.filledQuantity} filled${price}.`,
+        dedupeKey: `trade:order:${order.id}:filled`,
+        metadata: { orderId: order.id, symbol, side: order.side, quantity: order.filledQuantity, status: order.status, link: '/orders' },
+      })
+      .catch(() => undefined);
   }
 
   /**
@@ -707,19 +739,64 @@ export class OrderService {
       orderBy: { placedAt: 'desc' },
       take: 200,
     });
-    return orders.map(({ executionIntent, exitOfIntent, trades, ...order }) => ({
-      ...order,
-      ...attributionOf({ ...order, executionIntent, exitOfIntent }),
-      ...summarizeFills(
-        trades.map((t) => ({
-          side: t.side,
-          quantity: t.quantity,
-          fillPrice: Number(t.fillPrice),
-          realizedPnl: t.realizedPnl == null ? null : Number(t.realizedPnl),
-          closedQuantity: t.closedQuantity,
-        })),
-      ),
-    }));
+    const orderIds = orders.map((o) => o.id);
+    const intentIds = orders.flatMap((o) => [o.executionIntentId, o.exitOfIntentId].filter((x): x is string => Boolean(x)));
+    const [autoTrades, ceoDecisions] = await Promise.all([
+      orderIds.length
+        ? this.prisma.autonomousTrade.findMany({
+            where: { OR: [{ entryOrderId: { in: orderIds } }, { exitOrderId: { in: orderIds } }] },
+            select: {
+              id: true,
+              candidateId: true,
+              entryOrderId: true,
+              exitOrderId: true,
+              exitReason: true,
+              candidate: { select: { setupName: true, setupId: true, scanId: true } },
+            },
+          }).catch(() => [])
+        : [],
+      intentIds.length
+        ? this.prisma.traderCeoDecision.findMany({
+            where: { intentId: { in: intentIds } },
+            select: { id: true, intentId: true },
+          }).catch(() => [])
+        : [],
+    ]);
+    const autoByOrderId = new Map<string, (typeof autoTrades)[number]>();
+    for (const t of autoTrades) {
+      if (t.entryOrderId) autoByOrderId.set(t.entryOrderId, t);
+      if (t.exitOrderId) autoByOrderId.set(t.exitOrderId, t);
+    }
+    const decByIntentId = new Map<string, string>();
+    for (const d of ceoDecisions) if (d.intentId) decByIntentId.set(d.intentId, d.id);
+
+    return orders.map(({ executionIntent, exitOfIntent, trades, ...order }) => {
+      const attr = attributionOf({ ...order, executionIntent, exitOfIntent });
+      const auto = autoByOrderId.get(order.id);
+      const isAutoExit = Boolean(auto && auto.exitOrderId === order.id);
+      const intentKey = order.executionIntentId ?? order.exitOfIntentId ?? null;
+      return {
+        ...order,
+        ...attr,
+        ...(auto ? {
+          role: isAutoExit ? ('EXIT' as const) : ('ENTRY' as const),
+          exitReason: isAutoExit ? (auto.exitReason ?? null) : null,
+          profileName: attr.profileName ?? `autonomous-${auto.candidate?.setupId ?? 'brain'}`,
+        } : {}),
+        correlationId: intentKey ?? auto?.candidateId ?? null,
+        decisionId: (intentKey ? decByIntentId.get(intentKey) : null) ?? auto?.candidateId ?? intentKey,
+        strategyName: auto?.candidate?.setupName ?? null,
+        ...summarizeFills(
+          trades.map((t) => ({
+            side: t.side,
+            quantity: t.quantity,
+            fillPrice: Number(t.fillPrice),
+            realizedPnl: t.realizedPnl == null ? null : Number(t.realizedPnl),
+            closedQuantity: t.closedQuantity,
+          })),
+        ),
+      };
+    });
   }
 
   /** The trade book. A trade inherits its attribution from the order that

@@ -8,9 +8,9 @@ import type {
   OptionChainEntry,
   OptionContractRef,
   Quote,
-} from '@tradew/types';
-import { liveExpiries, normaliseExpiryList, tradingDateIso } from '@tradew/types';
-import { istDateKey } from '@tradew/market-data';
+} from '@startova/types';
+import { liveExpiries, normaliseExpiryList, tradingDateIso } from '@startova/types';
+import { istDateKey } from '@startova/market-data';
 import { PrismaService } from '../prisma.service';
 
 /**
@@ -171,6 +171,10 @@ interface FeedOptionChain {
  * sweep), so 30s means neither is ever served a chain it has already seen
  * twice.
  */
+/** How long a read candle series or snapshot is shared in-process across concurrent Sentinel loops. */
+const CANDLE_CACHE_TTL_MS = 30_000;
+const QUOTE_SNAP_TTL_MS = 2_000;
+
 const OPTION_CACHE_TTL_MS = 30_000;
 /** Expiry lists change on expiry, not on ticks. See `getOptionExpiries`. */
 const EXPIRY_CACHE_TTL_MS = 15 * 60_000;
@@ -188,6 +192,11 @@ export class CandleMarketDataProvider implements MarketDataProvider {
   private readonly chainCache = new Map<string, { at: number; entries: OptionChainEntry[] }>();
   /** symbol → traded expiries, nearest first. See EXPIRY_CACHE_TTL_MS. */
   private readonly expiryCache = new Map<string, { at: number; expiries: string[] }>();
+  /** symbol:interval:days → short-TTL in-process candle cache + in-flight dedup across Path A / watch / observe. */
+  private readonly candleCache = new Map<string, { at: number; read: FeedRead<Candle[]> }>();
+  private readonly candleInFlight = new Map<string, Promise<FeedRead<Candle[]>>>();
+  private quoteSnapCache: { at: number; data: FeedSnapshot } | null = null;
+  private quoteSnapInFlight: Promise<FeedSnapshot | null> | null = null;
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -225,40 +234,54 @@ export class CandleMarketDataProvider implements MarketDataProvider {
       return { ok: false, reason: 'not configured (SENTINEL_LIVE_FEED_URL is unset)', needsOperator: true };
     }
     const days = Math.max(1, Math.ceil((to.getTime() - from.getTime()) / 86_400_000));
+    const key = `${symbol.toUpperCase()}:${interval}:${days}`;
+    const cached = this.candleCache.get(key);
+    if (cached && Date.now() - cached.at < CANDLE_CACHE_TTL_MS) {
+      return cached.read;
+    }
+    const existing = this.candleInFlight.get(key);
+    if (existing) return existing;
+
     const url = `${LIVE_FEED_URL}/candles?symbol=${encodeURIComponent(symbol)}&interval=${interval}&days=${days}`;
-    const read = await this.readFeed<{ candles?: FeedCandle[]; source?: string } & FeedFault>(url);
-    if (!read.ok) return read;
+    const req = (async (): Promise<FeedRead<Candle[]>> => {
+      const read = await this.readFeed<{ candles?: FeedCandle[]; source?: string } & FeedFault>(url);
+      if (!read.ok) return read;
 
-    const json = read.data;
-    // The bridge answers HTTP 200 for an upstream fault and names it in the body.
-    // Reading only `source !== 'dhan'` is what turned "your Dhan token was
-    // refused" into "no market data exists" — the fault text is the single most
-    // useful string in the whole failure and it was being thrown away here.
-    const fault = faultText(json);
-    if (fault) {
-      return { ok: false, reason: `bridge reported ${fault}`, needsOperator: json.needsOperator === true };
-    }
-    if (json.source === 'none') {
-      return { ok: false, reason: 'bridge does not cover this symbol', needsOperator: false };
-    }
-    if (json.source !== 'dhan' || !Array.isArray(json.candles)) {
-      return { ok: false, reason: `bridge returned an unusable body (source=${String(json.source)})`, needsOperator: false };
-    }
+      const json = read.data;
+      const fault = faultText(json);
+      if (fault) {
+        return { ok: false, reason: `bridge reported ${fault}`, needsOperator: json.needsOperator === true };
+      }
+      if (json.source === 'none') {
+        return { ok: false, reason: 'bridge does not cover this symbol', needsOperator: false };
+      }
+      if (json.source !== 'dhan' || !Array.isArray(json.candles)) {
+        return { ok: false, reason: `bridge returned an unusable body (source=${String(json.source)})`, needsOperator: false };
+      }
 
-    const fromMs = from.getTime();
-    const toMs = to.getTime();
-    const candles = json.candles
-      .filter((c) => c.timestamp >= fromMs && c.timestamp <= toMs)
-      .map((c) => ({
-        timestamp: new Date(c.timestamp),
-        open: c.open,
-        high: c.high,
-        low: c.low,
-        close: c.close,
-        volume: c.volume,
-        openInterest: c.openInterest,
-      }));
-    return { ok: true, data: candles };
+      const fromMs = from.getTime();
+      const toMs = to.getTime();
+      const candles = json.candles
+        .filter((c) => c.timestamp >= fromMs && c.timestamp <= toMs)
+        .map((c) => ({
+          timestamp: new Date(c.timestamp),
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+          volume: c.volume,
+          openInterest: c.openInterest,
+        }));
+      const okRead: FeedRead<Candle[]> = { ok: true, data: candles };
+      if (candles.length > 0) {
+        this.candleCache.set(key, { at: Date.now(), read: okRead });
+      }
+      return okRead;
+    })().finally(() => {
+      this.candleInFlight.delete(key);
+    });
+    this.candleInFlight.set(key, req);
+    return req;
   }
 
   /**
@@ -297,6 +320,16 @@ export class CandleMarketDataProvider implements MarketDataProvider {
             ? `${interval} rows exist but none inside the requested window ` +
               `(${from.toISOString()}..${to.toISOString()}); newest stored bar is ${newest.bucketStart.toISOString()} — the backfill is stale`
             : `no ${interval} rows backfilled for ${symbol}`,
+          needsOperator: false,
+        };
+      }
+      // Explicitly reject stale stored fallback if the caller is asking up to `now`
+      // on an intraday series whose newest stored bar is older than 4 hours during session window.
+      const newestInRows = rows[rows.length - 1].bucketStart;
+      if (interval !== '1d' && Math.abs(Date.now() - to.getTime()) < 60_000 && to.getTime() - newestInRows.getTime() > 4 * 3_600_000) {
+        return {
+          ok: false,
+          reason: `stored ${interval} fallback for ${symbol} is stale (newest bar ${newestInRows.toISOString()} vs ${to.toISOString()}) — rejected`,
           needsOperator: false,
         };
       }
@@ -373,7 +406,10 @@ export class CandleMarketDataProvider implements MarketDataProvider {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), LIVE_FEED_TIMEOUT_MS);
     try {
-      const res = await fetch(url, { signal: controller.signal });
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { 'x-startova-caller': 'sentinel' },
+      });
       if (!res.ok) return { ok: false, reason: `bridge answered HTTP ${res.status}`, needsOperator: false };
       return { ok: true, data: (await res.json()) as T };
     } catch (err) {
@@ -411,7 +447,23 @@ export class CandleMarketDataProvider implements MarketDataProvider {
 
   private async quoteFromLiveFeed(symbol: string): Promise<Quote | null> {
     if (!LIVE_FEED_URL) return null;
-    const snap = await this.fetchJson<FeedSnapshot>(`${LIVE_FEED_URL}/quotes`);
+    let snap: FeedSnapshot | null = null;
+    if (this.quoteSnapCache && Date.now() - this.quoteSnapCache.at < QUOTE_SNAP_TTL_MS) {
+      snap = this.quoteSnapCache.data;
+    } else if (this.quoteSnapInFlight) {
+      snap = await this.quoteSnapInFlight;
+    } else {
+      const p = this.fetchJson<FeedSnapshot>(`${LIVE_FEED_URL}/quotes`)
+        .then((s) => {
+          if (s) this.quoteSnapCache = { at: Date.now(), data: s };
+          return s;
+        })
+        .finally(() => {
+          this.quoteSnapInFlight = null;
+        });
+      this.quoteSnapInFlight = p;
+      snap = await p;
+    }
     if (!snap) return null;
     const target = symbol.toUpperCase();
     const row = [
@@ -439,7 +491,7 @@ export class CandleMarketDataProvider implements MarketDataProvider {
   // the live-feed bridge has served `/optionchain` and
   // `/optionchain/expirylist` the whole time — the web workspace's option
   // chain panel, its CE/PE charts and its strike pickers all read them. So the
-  // ENGINE was the only part of TradeW that could not see the option market,
+  // ENGINE was the only part of StartOva that could not see the option market,
   // while the screen beside it showed a full chain.
   //
   // Consequences of that gap, all now closed: `snapshot.optionChain` was

@@ -14,12 +14,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setTelemetrySink } from '@tradew/ai-core';
+import { setTelemetrySink } from '@startova/ai-core';
 import type {
   AgentActivityEvent,
   AgentRunEndEvent,
   AgentRunStartEvent,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { BrainObserverService, OBSERVE_MS } from './brain-observer.service';
 import { RECENCY_SECONDS } from '../admin/admin.service';
 
@@ -88,6 +88,9 @@ function harness(over: {
     execution as never,
     positions as never,
     leader as never,
+    // Shadow (the default mode): records, changes nothing — so every
+    // assertion below is also a check that shadow mode is the baseline.
+    { mode: () => 'shadow', deliberate: vi.fn(async () => new Map()) } as never,
   );
   Object.defineProperty(service, 'logger', {
     value: { log: () => {}, warn: () => {}, error: () => {} },
@@ -298,5 +301,49 @@ describe('the console can actually see a polled loop', () => {
     // A window so wide that a dead loop looks alive is no better than one so
     // narrow that a live one looks dead.
     expect(RECENCY_SECONDS.autonomous! * 1000).toBeLessThanOrEqual(OBSERVE_MS * 3);
+  });
+});
+
+describe('the scanner heartbeats while it is actually scanning', () => {
+  function captureBeats() {
+    const beats: Array<{ componentId: string; status: string; detail?: string; meta?: Record<string, unknown> }> = [];
+    setTelemetrySink({
+      recordApiCall: () => {},
+      aiCall: () => {},
+      agentActivity: () => {},
+      runStart: () => {},
+      runEnd: () => {},
+      heartbeat: (e: never) => beats.push(e),
+    } as never);
+    return beats;
+  }
+
+  it('beats ok with real counts in the active path, not only from the dormant branch', async () => {
+    const beats = captureBeats();
+    const h = harness({
+      scanned: [
+        { symbol: 'NIFTY', status: 'scanned', candidates: [candidate()] },
+        { symbol: 'BANKNIFTY', status: 'scanned', candidates: [] },
+      ],
+    });
+    await h.service.observeTick(NOW);
+    const scanner = beats.filter((b) => b.componentId === 'api.autonomous-setup-scanner');
+    expect(scanner).toHaveLength(1);
+    expect(scanner[0]!.status).toBe('ok');
+    expect(scanner[0]!.meta).toMatchObject({ scanned: 2, accepted: 1, dataUnavailable: [] });
+  });
+
+  it('beats degraded and names the symbols it could not get data for', async () => {
+    const beats = captureBeats();
+    const h = harness({
+      scanned: [
+        { symbol: 'NIFTY', status: 'scanned', candidates: [] },
+        { symbol: 'BANKNIFTY', status: 'data-unavailable', detail: 'no response within 8000 ms', candidates: [] },
+      ],
+    });
+    await h.service.observeTick(NOW);
+    const scanner = beats.find((b) => b.componentId === 'api.autonomous-setup-scanner')!;
+    expect(scanner.status).toBe('degraded');
+    expect(scanner.detail).toContain('no data for BANKNIFTY');
   });
 });

@@ -1,6 +1,6 @@
 'use client';
 
-import { Panel } from '@tradew/ui';
+import { Panel } from '@startova/ui';
 import { OptionChainTab } from './chart-tabs/OptionChainTab';
 import type { DockPanelContentProps } from './types';
 

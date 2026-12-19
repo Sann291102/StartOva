@@ -52,7 +52,7 @@ function serviceWith(mail: SendResult, sms: SendResult): OtpService {
   return new OtpService(prisma, mailer, stubSms(sms), new EmailService(prisma, mailer));
 }
 
-const NEVER_SENT: SendResult = { delivered: false, preview: 'Your TradeW code is 123456.' };
+const NEVER_SENT: SendResult = { delivered: false, preview: 'Your StartOva code is 123456.' };
 const ACCEPTED: SendResult = { delivered: true };
 const PROVIDER_FAILED: SendResult = { delivered: false };
 

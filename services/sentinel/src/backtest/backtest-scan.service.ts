@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import type { Candle, CandleInterval } from '@tradew/types';
+import type { Candle, CandleInterval } from '@startova/types';
 import { PrismaService } from '../prisma.service';
 import { TIMEFRAME_MINUTES, type StoredBar, analyseCoverage } from './historical-bars';
 import type { BacktestScanRequest, BacktestScanResponse, ReplayBar } from './replay-contract';

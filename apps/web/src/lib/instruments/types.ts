@@ -1,11 +1,11 @@
-import type { CandleInterval } from '@tradew/types';
+import type { CandleInterval } from '@startova/types';
 
 /**
- * The canonical instrument reference — one shape for every venue TradeW knows.
+ * The canonical instrument reference — one shape for every venue StartOva knows.
  *
  * ── WHY THIS TYPE EXISTS ───────────────────────────────────────────────────
  *
- * Before this file, TradeW had four independent ideas of "what instruments
+ * Before this file, StartOva had four independent ideas of "what instruments
  * exist", none of which agreed and none of which covered crypto:
  *
  *   1. `lib/assistant/instruments.ts` — SYMBOL_UNIVERSE, assembled from the NSE
@@ -43,7 +43,7 @@ export type AssetClass =
   | 'commodity';
 
 /** Where it trades. `BINANCE` and `TWELVEDATA` are data venues rather than
- *  exchanges TradeW routes to — which is exactly why `tradeable` is separate. */
+ *  exchanges StartOva routes to — which is exactly why `tradeable` is separate. */
 export type Venue = 'NSE' | 'BSE' | 'MCX' | 'BINANCE' | 'TWELVEDATA';
 
 /** Which backend serves a last price for this instrument. */

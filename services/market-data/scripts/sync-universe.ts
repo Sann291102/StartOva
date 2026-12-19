@@ -1,12 +1,12 @@
 /**
  * Tradable-universe synchronisation CLI.
  *
- *   npm run universe:sync -w @tradew/market-data-service
- *   npm run universe:sync -w @tradew/market-data-service -- --dry
- *   npm run universe:sync -w @tradew/market-data-service -- --markets=INDIA,CRYPTO
- *   npm run universe:sync -w @tradew/market-data-service -- --limit=500
- *   npm run universe:sync -w @tradew/market-data-service -- --delist-missing
- *   npm run universe:sync -w @tradew/market-data-service -- --derivatives
+ *   npm run universe:sync -w @startova/market-data-service
+ *   npm run universe:sync -w @startova/market-data-service -- --dry
+ *   npm run universe:sync -w @startova/market-data-service -- --markets=INDIA,CRYPTO
+ *   npm run universe:sync -w @startova/market-data-service -- --limit=500
+ *   npm run universe:sync -w @startova/market-data-service -- --delist-missing
+ *   npm run universe:sync -w @startova/market-data-service -- --derivatives
  *
  * A CLI, like the scrip-master sync beside it and for the same reasons: the
  * catalogues change about once a day, downloading them on every restart would
@@ -22,7 +22,7 @@ import { resolve } from 'node:path';
 loadEnv({ path: resolve(__dirname, '../../../.env') }); // root .env — see .env.example
 
 import { PrismaClient } from '@prisma/client';
-import { UNIVERSE_MARKETS, type UniverseMarket } from '@tradew/market-data';
+import { UNIVERSE_MARKETS, type UniverseMarket } from '@startova/market-data';
 import { UniverseSyncService } from '../src/universe/universe-sync.service';
 
 function arg(name: string): string | undefined {

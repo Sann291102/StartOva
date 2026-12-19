@@ -6,7 +6,7 @@ import type { ReasonRequest } from '../types';
 /**
  * The parser's job is to be boringly correct. Four of these cases are
  * regressions for bugs the assistant control layer actually shipped
- * (`knowledge/Patterns/2026-07-26 - TradeW AI assistant control layer`) — they
+ * (`knowledge/Patterns/2026-07-26 - StartOva AI assistant control layer`) — they
  * read fine on the page and only surfaced against real utterances, which is
  * exactly why they are pinned here.
  */

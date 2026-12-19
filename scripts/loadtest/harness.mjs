@@ -1,5 +1,5 @@
 /**
- * A small closed-loop load generator for the TradeW stack.
+ * A small closed-loop load generator for the StartOva stack.
  *
  * WHY THIS EXISTS RATHER THAN k6/artillery
  *

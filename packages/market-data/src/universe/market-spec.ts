@@ -119,6 +119,14 @@ export interface TradableSpec {
 
   /** Can an order be placed at all, or is this display/analysis only. */
   tradeable: boolean;
+  /**
+   * Whether the autonomous observation/setup loop may scan this instrument
+   * automatically. When `false`, the instrument remains in the registry strictly
+   * as contextual global/commodity reference (`role: 'context-only'`) and never
+   * independently triggers scans, strategies, or paper orders.
+   */
+  autonomousEnabled?: boolean;
+  role?: 'primary-indian' | 'context-only';
   /** Spoken/typed forms, for the assistant and the command palette. */
   aliases: string[];
 }
@@ -151,6 +159,8 @@ const SPECS: readonly TradableSpec[] = [
     fractionalQuantity: false,
     lotSize: null, // resolved per-contract from the scrip master, not fixed here
     tradeable: true,
+    autonomousEnabled: true,
+    role: 'primary-indian',
     aliases: ['nifty', 'nifty 50', 'nifty50'],
   },
   {
@@ -166,9 +176,44 @@ const SPECS: readonly TradableSpec[] = [
     fractionalQuantity: false,
     lotSize: null,
     tradeable: true,
+    autonomousEnabled: true,
+    role: 'primary-indian',
     aliases: ['bank nifty', 'banknifty', 'nifty bank'],
   },
-
+  {
+    symbol: 'FINNIFTY',
+    displayName: 'NIFTY Financial Services',
+    market: 'INDIA',
+    venue: 'NSE',
+    kind: 'index',
+    executionStyle: 'long-option',
+    quoteCurrency: 'INR',
+    quoteSource: 'dhan',
+    candleSource: 'dhan',
+    fractionalQuantity: false,
+    lotSize: null,
+    tradeable: true,
+    autonomousEnabled: true,
+    role: 'primary-indian',
+    aliases: ['finnifty', 'fin nifty', 'nifty fin service'],
+  },
+  {
+    symbol: 'MIDCPNIFTY',
+    displayName: 'NIFTY Midcap Select',
+    market: 'INDIA',
+    venue: 'NSE',
+    kind: 'index',
+    executionStyle: 'long-option',
+    quoteCurrency: 'INR',
+    quoteSource: 'dhan',
+    candleSource: 'dhan',
+    fractionalQuantity: false,
+    lotSize: null,
+    tradeable: true,
+    autonomousEnabled: true,
+    role: 'primary-indian',
+    aliases: ['midcpnifty', 'midcap nifty', 'nifty midcap select'],
+  },
   {
     symbol: 'SENSEX',
     displayName: 'BSE SENSEX',
@@ -191,6 +236,8 @@ const SPECS: readonly TradableSpec[] = [
     // bridge already handles and which had previously dropped every SENSEX
     // option tick when only NSE_FNO was matched.
     tradeable: true,
+    autonomousEnabled: true,
+    role: 'primary-indian',
     aliases: ['sensex', 'bse sensex', 'bse30', 's&p bse sensex'],
   },
 
@@ -214,6 +261,8 @@ const SPECS: readonly TradableSpec[] = [
     fractionalQuantity: true,
     lotSize: null,
     tradeable: true,
+    autonomousEnabled: false,
+    role: 'context-only',
     aliases: ['btc', 'bitcoin', 'btc usdt', 'btc/usdt', 'btc usd'],
   },
 
@@ -270,6 +319,8 @@ const SPECS: readonly TradableSpec[] = [
     fractionalQuantity: false,
     lotSize: 100,
     tradeable: true,
+    autonomousEnabled: false,
+    role: 'context-only',
     aliases: ['gold', 'mcx gold', 'gold futures'],
   },
   {
@@ -291,6 +342,8 @@ const SPECS: readonly TradableSpec[] = [
     // discipline `InstrumentRef.tradeable` already applies to crypto in the
     // web catalog. Flip this together with adding it to the bridge.
     tradeable: false,
+    autonomousEnabled: false,
+    role: 'context-only',
     aliases: ['gold mini', 'goldm', 'mcx gold mini'],
   },
   {
@@ -331,6 +384,8 @@ const SPECS: readonly TradableSpec[] = [
     // GOLDM above: never point an agent at a symbol with no feed, because a
     // missing feed and a quiet market look identical from the agent's side.
     tradeable: false,
+    autonomousEnabled: false,
+    role: 'context-only',
     aliases: ['gold ten', 'goldten', 'mcx gold ten'],
   },
 ];
@@ -341,6 +396,16 @@ export const TRADABLE_SPECS: readonly TradableSpec[] = SPECS;
 export function tradableSpec(symbol: string): TradableSpec | null {
   const want = symbol.trim().toUpperCase();
   return SPECS.find((s) => s.symbol === want) ?? null;
+}
+
+/** Primary Indian instruments eligible for autonomous session observation. */
+export function autonomousIndianSpecs(): TradableSpec[] {
+  return SPECS.filter((s) => s.market === 'INDIA' && s.tradeable && s.autonomousEnabled !== false);
+}
+
+/** Non-autonomous global/commodity context instruments (never scanned or traded autonomously). */
+export function contextOnlySpecs(): TradableSpec[] {
+  return SPECS.filter((s) => s.autonomousEnabled === false || s.role === 'context-only');
 }
 
 /** Every spec in one experiment market. */

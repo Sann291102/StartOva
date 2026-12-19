@@ -57,7 +57,7 @@ describe('EmailService.sendTemplate', () => {
 
   it('never sends to synthetic phone-signup addresses', async () => {
     const { svc, send } = harness([]);
-    await svc.sendTemplate('welcome', '919876543210@phone.tradew.local', VARS);
+    await svc.sendTemplate('welcome', '919876543210@phone.startova.local', VARS);
     expect(send).not.toHaveBeenCalled();
   });
 

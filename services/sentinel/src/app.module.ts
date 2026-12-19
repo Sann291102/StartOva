@@ -13,7 +13,7 @@ import {
   SimpleContextManager,
   createProviderManager,
   loadProvidersConfigFromEnv,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { AppController, ServiceTokenGuard } from './app.controller';
 import { ConceptLearningEngine } from './brain/concept-learning.service';
 import { HistoricalSimilarityService } from './brain/historical-similarity.service';
@@ -116,7 +116,7 @@ import { SentinelIntelligenceController } from './sentinel-intelligence/sentinel
 import { SENTINEL_INTELLIGENCE_PROVIDERS } from './sentinel-intelligence/sentinel-intelligence.module';
 
 const SENTINEL_BRAIN_SYSTEM_PROMPT =
-  'You are the TradeW Sentinel Neural Brain — persistent market intelligence and trading-psychology memory. ' +
+  'You are the StartOva Sentinel Neural Brain — persistent market intelligence and trading-psychology memory. ' +
   'Answer from accumulated knowledge and say plainly when knowledge is missing or stale. ' +
   'Never give Buy, Sell, Entry, Exit, or Target advice — observations and education only.';
 

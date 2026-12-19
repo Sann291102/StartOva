@@ -20,6 +20,7 @@ export default defineConfig({
       // naive conversion filed every session one calendar day early and put
       // trading sessions on Sundays. Found by auditing the table, not by a
       // test — these are the assertions that would have caught it.
+      'src/distribution/distribution.spec.ts',
       'src/providers/dhan/dhan-bar-bucket.spec.ts',
       // The 2026-08-17 Sentinel outage, as executable regressions: credential
       // lifecycle under Dhan's 24h regulatory cap, fault-vs-absence
@@ -53,6 +54,7 @@ export default defineConfig({
       // requests may result in the user being blocked. Clock-injected, so the
       // backoff and its cap are asserted without waiting.
       'src/providers/dhan/rate-limit-breaker.spec.ts',
+      'src/providers/dhan/dhan-coordinator.spec.ts',
       // The 2026-12-08 rejected order: the breaker above shed a five-minute
       // expiry-list read, and the chain route answered "no strikes" without
       // consulting the warm chain it was holding — so a paper order was
@@ -67,6 +69,12 @@ export default defineConfig({
       // the bridge is a stubbed fetch, and the fixture is Dhan's own
       // documented sample — which sums to 91.30, not 100.
       'src/providers/fundamentals/dhan.ownership.spec.ts',
+      // Session lifecycle clock + Indian scope + WS reconnect zero-duplicate verification
+      'src/calendar/indian-session.spec.ts',
+      'src/providers/dhan/dhan-feed-reconnect.spec.ts',
+      // Token lifecycle: advisory expiry, forced refresh, and swapping a renewed
+      // token into the running WebSocket without a process restart.
+      'src/providers/dhan/dhan-token-lifecycle.spec.ts',
     ],
     environment: 'node',
     testTimeout: 5_000,

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Card, AnimatedNumber, EmptyState, Skeleton, cn } from '@tradew/ui';
+import { Card, AnimatedNumber, EmptyState, Skeleton, cn } from '@startova/ui';
 import { usePortfolioSummary, useSignedIn } from '@/lib/query/usePortfolio';
 import { inr, sign } from '@/lib/format';
 

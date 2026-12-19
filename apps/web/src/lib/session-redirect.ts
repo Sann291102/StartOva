@@ -13,7 +13,7 @@
  * ── WHY THE GUARDS EXIST ──────────────────────────────────────────────────
  *
  * `proxy.ts` gates the workspace on the `tw_auth` cookie. This script used
- * to gate on the `tradew_token` in localStorage. Those two disagree whenever
+ * to gate on the `startova_token` in localStorage. Those two disagree whenever
  * the cookie is dropped and localStorage survives — which is exactly what a
  * browser or dev-server restart does — and the disagreement was an infinite
  * loop: middleware bounced /dashboard to /?next=%2Fdashboard, the script sent
@@ -21,7 +21,7 @@
  */
 
 export interface SessionState {
-  /** localStorage `tradew_token` is present. */
+  /** localStorage `startova_token` is present. */
   hasToken: boolean;
   /** The `tw_auth` cookie is present — what the middleware actually checks. */
   hasCookie: boolean;

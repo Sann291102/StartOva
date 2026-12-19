@@ -13,7 +13,7 @@ import {
  *
  * ── WHY THIS EXISTS ────────────────────────────────────────────────────────
  * The Sentinel dashboard reported FII/DII, global breadth and the event
- * calendar as "no data source in TradeW". For FII/DII that was assumed to be a
+ * calendar as "no data source in StartOva". For FII/DII that was assumed to be a
  * Dhan gap to be closed with the broker token — it is not. DhanHQ v2's data
  * surface is quotes, `/charts/historical`, `/charts/intraday`, `/optionchain`
  * and the scrip masters; there is no participant-wise or cash-flow endpoint

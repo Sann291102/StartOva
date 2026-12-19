@@ -3,7 +3,7 @@
  *
  * Default implementations: simulation, paper-trading feed, historical replay.
  * Future: free NSE/BSE/screener sources, then Dhan — added behind this same
- * contract. Consumers (Sentinel's Market Intelligence, TradeW AI, charts)
+ * contract. Consumers (Sentinel's Market Intelligence, StartOva AI, charts)
  * never know which provider is behind it.
  */
 

@@ -52,7 +52,7 @@
  * job is what stops that subtlety from leaking into strategy code.
  */
 
-import type { ExperimentMarket, ExecutionStyle } from '@tradew/market-data';
+import type { ExperimentMarket, ExecutionStyle } from '@startova/market-data';
 
 /** The direction the evidence supports. `neutral` never becomes a trade. */
 export type SignalBias = 'bullish' | 'bearish' | 'neutral';

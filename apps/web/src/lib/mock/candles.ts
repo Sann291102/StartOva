@@ -1,4 +1,4 @@
-import type { Candle, CandleInterval, MarketDataProvider } from '@tradew/types';
+import type { Candle, CandleInterval, MarketDataProvider } from '@startova/types';
 
 /** IST is a fixed +05:30 with no DST, so a constant offset is exact for NSE. */
 const IST_OFFSET_MS = 5.5 * 3_600_000;

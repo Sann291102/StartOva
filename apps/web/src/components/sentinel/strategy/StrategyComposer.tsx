@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button } from '@tradew/ui';
+import { Button } from '@startova/ui';
 import { ApiError } from '@/lib/api';
 import { parseStrategyText, type ParsedStrategy, type UserStrategy } from '@/lib/sentinel/strategyApi';
 import { suggestStrategyName } from '@/lib/sentinel/watchModel';
@@ -158,5 +158,5 @@ function describe(err: unknown, fallback: string): string {
     if (err.status === 403) return 'This account does not have Sentinel Pro active.';
     return err.message || fallback;
   }
-  return `${fallback} The TradeW API could not be reached.`;
+  return `${fallback} The StartOva API could not be reached.`;
 }

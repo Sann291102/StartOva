@@ -107,8 +107,13 @@ export class ExecutionLearningService {
     // `AutonomousTrade` records no `profileId` (adding one needs a migration),
     // so the symbol is the link, and `runDailyCycle` refuses to analyse a
     // symbol that has more than one armed brain profile rather than guess.
+    // Exclude synthetic verification trades (`origin = 'verification'`) so test
+    // runs never contaminate daily learning cycles or calibration holdouts.
     const rows = await this.prisma.autonomousTrade.findMany({
-      where: { symbol: profile.symbol },
+      where: {
+        symbol: profile.symbol,
+        OR: [{ origin: null }, { origin: { not: 'verification' } }],
+      },
       orderBy: { entryAt: 'asc' },
       include: {
         candidate: {

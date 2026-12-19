@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Panel, Badge, EmptyState, Skeleton, cn } from '@tradew/ui';
+import { Panel, Badge, EmptyState, Skeleton, cn } from '@startova/ui';
 import { fmt, inr, sign } from '@/lib/format';
 import {
   cancelOrder,

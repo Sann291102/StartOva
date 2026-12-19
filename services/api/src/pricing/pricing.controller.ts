@@ -7,7 +7,7 @@ import {
   LEARNING_MONTHLY,
   SENTINEL_TERMS,
   sentinelSaving,
-} from '@tradew/types';
+} from '@startova/types';
 import { StripeGateway } from '../billing/stripe.gateway';
 
 /**
@@ -27,7 +27,7 @@ import { StripeGateway } from '../billing/stripe.gateway';
  *
  * Prices previously lived in two hardcoded frontend copies with no server
  * involvement. This is the "backend pricing configuration" that was missing:
- * one list, in `@tradew/types`, served here, consumed by every surface.
+ * one list, in `@startova/types`, served here, consumed by every surface.
  *
  * ── WHY `billingEnabled` IS ASKED, NOT ASSERTED ────────────────────────────
  *

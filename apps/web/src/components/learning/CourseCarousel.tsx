@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
-import { IconButton, cn } from '@tradew/ui';
+import { IconButton, cn } from '@startova/ui';
 
 function ChevronIcon(p: { className?: string }) {
   return (
