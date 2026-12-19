@@ -8,7 +8,7 @@
 # a SINGLETON by design (see src/main.ts) — never scale this beyond one
 # replica; the broker feed connection set is a per-account resource.
 
-FROM node:20-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 WORKDIR /repo
 # openssl is required by Prisma's query engine at generate + runtime.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
@@ -17,7 +17,7 @@ RUN npm ci
 RUN npx prisma generate --schema packages/database/prisma/schema.prisma
 RUN npm run build -w @startova/types -w @startova/market-data -w @startova/market-data-service
 
-FROM node:20-bookworm-slim AS runtime
+FROM node:25-bookworm-slim AS runtime
 WORKDIR /repo/services/market-data
 # tini so SIGTERM reaches Node as PID 1 — see services/api/Dockerfile. It
 # matters more here than anywhere else: an unclean exit leaves a broker feed
