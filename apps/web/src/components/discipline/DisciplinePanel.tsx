@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { buttonClasses, cn } from '@tradew/ui';
+import { buttonClasses, cn } from '@startova/ui';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
 
 /**

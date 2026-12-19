@@ -17,7 +17,7 @@ import { findSymbol } from './instruments';
  * So this module handles FACT RETRIEVAL only. It reports last price, change,
  * the day's range and the market phase. It does not interpret them — no trend
  * call, no support/resistance, no "looks strong". That line is what keeps this
- * inside `TRADEW-AI.md` §4: reporting a number the exchange (or our own engine)
+ * inside `STARTOVA-AI.md` §4: reporting a number the exchange (or our own engine)
  * produced is an observation; saying what the number means is the analysis
  * agents' job, and saying what to do about it is nobody's.
  *

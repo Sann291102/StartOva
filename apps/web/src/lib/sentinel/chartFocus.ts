@@ -1,4 +1,4 @@
-import type { CandleInterval } from '@tradew/types';
+import type { CandleInterval } from '@startova/types';
 import type { ContractWatch } from './types';
 import type { Timeline, WatchState } from './sentinelPy';
 import { watchLegs } from './watchState';

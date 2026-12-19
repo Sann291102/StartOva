@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Card, Badge, Skeleton, EmptyState } from '@tradew/ui';
+import { Card, Badge, Skeleton, EmptyState } from '@startova/ui';
 import { newsTime } from '@/lib/news';
 import { useNews } from '@/lib/query/useNews';
 import { HeadlineLink } from '@/components/news/HeadlineLink';

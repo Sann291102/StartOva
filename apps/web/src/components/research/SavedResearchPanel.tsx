@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Badge, Card, buttonClasses } from '@tradew/ui';
+import { Badge, Card, buttonClasses } from '@startova/ui';
 import { fetchResearchPreferences, saveResearchPreferences, type SavedResearchKind } from '@/lib/research/storage';
 import type { PeriodType, ResearchAnalysis } from '@/lib/research/types';
 import { asOf } from '@/lib/research/format';

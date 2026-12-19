@@ -1,7 +1,7 @@
 variable "project" {
   description = "Name prefix for every resource. Keep it short — ALB target group names are capped at 32 characters."
   type        = string
-  default     = "tradew"
+  default     = "startova"
 }
 
 variable "environment" {
@@ -17,7 +17,7 @@ variable "region" {
 }
 
 variable "domain_name" {
-  description = "Apex domain served by the ALB, e.g. tradew.in. An ACM certificate is requested for this name and www."
+  description = "Apex domain served by the ALB, e.g. example.com. An ACM certificate is requested for this name and www."
   type        = string
 }
 

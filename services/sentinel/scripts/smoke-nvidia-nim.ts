@@ -20,7 +20,7 @@ import {
   loadProvidersConfigFromEnv,
   NewsEventClassifier,
   ProviderNotAvailableError,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 
 const TIERS = ['fast', 'balanced', 'deep'] as const;
 

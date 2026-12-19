@@ -6,7 +6,7 @@ import { useWorkspaceStore } from '../store/workspaceStore';
 
 /**
  * What the user is looking at, sent with every analysis request
- * (`TRADEW-ASSISTANT.md` §4, `AI-CONVERSATION-LIFECYCLE.md` §5).
+ * (`STARTOVA-ASSISTANT.md` §4, `AI-CONVERSATION-LIFECYCLE.md` §5).
  *
  * This is what makes "explain this" mean something. Without it the assistant
  * has to ask "explain what?", which is exactly the interaction the feature

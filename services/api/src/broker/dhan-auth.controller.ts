@@ -24,7 +24,7 @@ interface AuthedRequest {
 }
 
 /** Second binding factor for the OAuth flow — see the `callback` docstring. */
-const STATE_COOKIE = 'tradew_broker_state';
+const STATE_COOKIE = 'startova_broker_state';
 
 /**
  * Scoped to `/`, not to `/broker/dhan`, and the reason is not cosmetic.
@@ -147,6 +147,17 @@ export class DhanAuthController {
     const subject = subjectOf(req);
     if (userId && userId !== subject) denyCrossUserAccess(subject, userId, metaOf(req));
     return this.dhan.status(subject);
+  }
+
+  /**
+   * Read-only authentication & Data API entitlement readiness check. Never
+   * returns tokens, API secrets, or client IDs.
+   */
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Get('readiness')
+  readiness() {
+    return this.dhan.verifyProfileAndEntitlements();
   }
 
   /** Revoke the caller's own stored credential. Scoped to the token's subject —

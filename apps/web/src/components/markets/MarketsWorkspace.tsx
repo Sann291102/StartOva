@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Card, Badge, cn } from '@tradew/ui';
+import { Card, Badge, cn } from '@startova/ui';
 import { TradeIcon } from '@/components/shell/icons';
 import { SECTORS, SECTOR_STOCKS, COMMODITIES } from '@/lib/mock/market';
 import { ALL_NSE_INDICES } from '@/lib/mock/indices';

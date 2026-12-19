@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { Badge, Card, CandleLoader, buttonClasses, cn } from '@tradew/ui';
+import { Badge, Card, CandleLoader, buttonClasses, cn } from '@startova/ui';
 import { ApiError } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useCatalog } from '@/lib/query/useBilling';
@@ -58,6 +58,8 @@ export function CheckoutClient() {
   const [cards, setCards] = useState<SavedCard[]>([]);
   const [payWith, setPayWith] = useState<string>('new');
   const [saveCard, setSaveCard] = useState(false);
+  const [promoInput, setPromoInput] = useState('');
+  const [appliedPromo, setAppliedPromo] = useState<string | undefined>(undefined);
   const [session, setSession] = useState<CheckoutSession | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -80,7 +82,7 @@ export function CheckoutClient() {
       .catch((e) => setProfileError({ code: e instanceof ApiError ? e.code : null, text: e instanceof Error ? e.message : 'Could not load billing details.' }));
   }, [status]);
 
-  // Quote whenever the item or the billing address changes (tax recalculation).
+  // Quote whenever the item, billing address, or promo code changes.
   const billingKey = profile?.billingAddress ? `${profile.billingAddress.updatedAt}` : '';
   useEffect(() => {
     if (!item || !profile?.billingAddress || !catalog?.billingEnabled) {
@@ -90,20 +92,20 @@ export function CheckoutClient() {
     let live = true;
     setQuoteError(null);
     setQuote(null);
-    fetchQuote(item.id)
+    fetchQuote(item.id, appliedPromo)
       .then((q) => live && setQuote(q))
       .catch((e) => live && setQuoteError(e instanceof Error ? e.message : 'Could not calculate the total.'));
     return () => {
       live = false;
     };
-  }, [item, billingKey, profile?.billingAddress, catalog?.billingEnabled]);
+  }, [item, billingKey, profile?.billingAddress, catalog?.billingEnabled, appliedPromo]);
 
-  // Changing the plan or payment method starts a fresh attempt.
+  // Changing the plan, promo, or payment method starts a fresh attempt.
   useEffect(() => {
     attemptKey.current = newAttemptKey();
     setSession(null);
     setError(null);
-  }, [itemId, payWith, saveCard]);
+  }, [itemId, payWith, saveCard, appliedPromo]);
 
   const choose = (id: string) => {
     setItemId(id);
@@ -120,6 +122,7 @@ export function CheckoutClient() {
         idempotencyKey: attemptKey.current,
         savePaymentMethod: item.kind === 'one_time' ? saveCard : undefined,
         paymentMethodId: payWith !== 'new' ? payWith : undefined,
+        promotionCode: appliedPromo,
       });
       setSession(s);
       // Saved card: confirm straight away (Stripe.js runs 3-D Secure if asked).
@@ -138,7 +141,7 @@ export function CheckoutClient() {
     } finally {
       setBusy(false);
     }
-  }, [item, saveCard, payWith, router]);
+  }, [item, saveCard, payWith, appliedPromo, router]);
 
   if (status !== 'authenticated') {
     return (
@@ -255,15 +258,62 @@ export function CheckoutClient() {
                 {item.priceLabel}, plus sales tax. Tax is calculated once payments are enabled on this server.
               </p>
             ) : quoteError ? (
-              <p role="alert" className="text-sm text-down">
-                {quoteError}
-              </p>
+              <div className="space-y-2">
+                <p role="alert" className="text-sm text-down">
+                  {quoteError}
+                </p>
+                {appliedPromo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPromoInput('');
+                      setAppliedPromo(undefined);
+                    }}
+                    className={buttonClasses({ size: 'sm', variant: 'ghost' })}
+                  >
+                    Remove promo code
+                  </button>
+                )}
+              </div>
             ) : !quote ? (
               <div className="flex items-center gap-2 text-sm text-muted" role="status">
                 <CandleLoader size="sm" decorative /> Calculating tax…
               </div>
             ) : (
-              <QuoteTable quote={quote} />
+              <div className="space-y-3">
+                <QuoteTable quote={quote} />
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    setAppliedPromo(promoInput.trim() || undefined);
+                  }}
+                  className="flex items-center gap-2 border-t border-border pt-3"
+                >
+                  <input
+                    type="text"
+                    value={promoInput}
+                    onChange={(e) => setPromoInput(e.target.value)}
+                    placeholder="Promotion code"
+                    aria-label="Promotion code"
+                    className="w-full rounded-lg border border-border2 bg-bg px-2.5 py-1.5 text-xs text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
+                  />
+                  <button type="submit" className={buttonClasses({ size: 'sm', variant: 'outline' })}>
+                    Apply
+                  </button>
+                  {appliedPromo && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPromoInput('');
+                        setAppliedPromo(undefined);
+                      }}
+                      className={buttonClasses({ size: 'sm', variant: 'ghost' })}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </form>
+              </div>
             )}
           </Card>
 
@@ -332,7 +382,7 @@ export function CheckoutClient() {
                 </p>
               )}
               <p className="mt-3 text-[11px] text-faint">
-                Payments are processed by Stripe. TradeW never sees or stores your card number. Educational paper-trading software; not investment advice.
+                Payments are processed by Stripe. StartOva never sees or stores your card number. Educational paper-trading software; not investment advice.
               </p>
             </Card>
           )}
@@ -346,7 +396,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-5xl px-1 py-2">
       <p className="text-[11px] font-bold uppercase tracking-wide text-teal">Checkout</p>
-      <h1 className="mb-5 mt-1 text-2xl font-extrabold text-text">Upgrade your TradeW workspace</h1>
+      <h1 className="mb-5 mt-1 text-2xl font-extrabold text-text">Upgrade your StartOva workspace</h1>
       {children}
     </div>
   );
@@ -383,7 +433,14 @@ function BillingAddressSummary({ profile, onSaved }: { profile: BillingProfile; 
   );
 }
 
-export function QuoteTable({ quote }: { quote: Pick<Quote, 'label' | 'subtotalMinor' | 'taxMinor' | 'totalMinor' | 'taxLines' | 'taxNote' | 'currency'> }) {
+export function QuoteTable({
+  quote,
+}: {
+  quote: Pick<Quote, 'label' | 'subtotalMinor' | 'taxMinor' | 'totalMinor' | 'taxLines' | 'taxNote' | 'currency'> & {
+    discountMinor?: number;
+    promotionCode?: string | null;
+  };
+}) {
   return (
     <table className="w-full text-sm" aria-label="Order summary">
       <tbody>
@@ -391,6 +448,12 @@ export function QuoteTable({ quote }: { quote: Pick<Quote, 'label' | 'subtotalMi
           <td className="py-1 text-muted">{quote.label}</td>
           <td className="py-1 text-right text-text">{money(quote.subtotalMinor, quote.currency)}</td>
         </tr>
+        {(quote.discountMinor ?? 0) > 0 && (
+          <tr>
+            <td className="py-1 text-up">Discount{quote.promotionCode ? ` (${quote.promotionCode})` : ''}</td>
+            <td className="py-1 text-right text-up">-{money(quote.discountMinor!, quote.currency)}</td>
+          </tr>
+        )}
         {quote.taxLines
           .filter((t) => t.amountMinor > 0)
           .map((t, i) => (

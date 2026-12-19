@@ -6,7 +6,7 @@ import { isTransientMailError } from './mail.service';
 const KEYS = Object.keys(EMAIL_TEMPLATES) as EmailTemplateKey[];
 
 describe('email template registry', () => {
-  it('has exactly the 15 required templates', () => {
+  it('has all expected templates', () => {
     expect(KEYS.sort()).toEqual(
       [
         'account_info_updated',
@@ -20,8 +20,14 @@ describe('email template registry', () => {
         'payment_method_added',
         'payment_method_removed',
         'payment_successful',
+        'plan_changed',
         'refund_confirmation',
         'resend_verification',
+        'subscription_canceled',
+        'subscription_expired',
+        'subscription_past_due',
+        'subscription_resumed',
+        'system_announcement',
         'verify_email',
         'welcome',
       ].sort(),
@@ -36,7 +42,7 @@ describe('email template registry', () => {
     expect(out.html).not.toMatch(/\{\{/);
     expect(out.text).not.toMatch(/\{\{/);
     // Branded shell: wordmark header + footer line, inline CSS only.
-    expect(out.html).toContain('TradeW');
+    expect(out.html).toContain('StartOva');
     expect(out.html).toContain('Not investment advice');
     expect(out.html).not.toMatch(/<style|<link/i);
     expect(out.html).toContain('max-width:520px');
@@ -102,12 +108,12 @@ describe('mail provider config', () => {
       EMAIL_USERNAME: 'u',
       EMAIL_PASSWORD: 'p',
       EMAIL_FROM_ADDRESS: 'no-reply@example.com',
-      EMAIL_FROM_NAME: 'TradeW',
+      EMAIL_FROM_NAME: 'StartOva',
       SMTP_HOST: 'legacy.example.com',
     });
     expect(cfg.provider).toBe('smtp');
     expect(cfg.smtp).toEqual({ host: 'smtp.example.com', port: 465, user: 'u', pass: 'p' });
-    expect(cfg.from).toBe('TradeW <no-reply@example.com>');
+    expect(cfg.from).toBe('StartOva <no-reply@example.com>');
   });
 
   it('falls back to the legacy SMTP_* and MAIL_FROM keys', () => {

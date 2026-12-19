@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Retriever } from '@tradew/ai-core';
+import { Retriever } from '@startova/ai-core';
 import { MarketSnapshot } from '../intelligence/market-intelligence.service';
 import { HistoricalSimilarityService } from './historical-similarity.service';
 import { RETRIEVER } from './tokens';

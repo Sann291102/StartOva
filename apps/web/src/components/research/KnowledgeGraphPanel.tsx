@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Card, CandleLoader } from '@tradew/ui';
+import { Badge, Card, CandleLoader } from '@startova/ui';
 import { fetchKnowledgeGraph } from '@/lib/research/api';
 import { DataUnavailable } from './DataUnavailable';
 

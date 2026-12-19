@@ -8,7 +8,7 @@ import {
   type CatalogueSource,
   type NormalisedRecord,
   type UniverseMarket,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import { PrismaService } from '../prisma.service';
 
 /**

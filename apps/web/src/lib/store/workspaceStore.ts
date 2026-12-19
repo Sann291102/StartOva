@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, type StorageValue } from 'zustand/middleware';
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import type { NarrationMode } from '../assistant/narration';
 import {
   clearDrawingsByTag,
@@ -10,7 +10,7 @@ import {
 } from '../charts/drawings';
 
 /**
- * TradeW workspace store (Phase 1, Milestone 3).
+ * StartOva workspace store (Phase 1, Milestone 3).
  *
  * This is the CLIENT-SIDE implementation of `WORKSPACE-CONTINUITY.md` for the
  * current, backend-free phase of the build ("do NOT begin backend integration
@@ -52,7 +52,7 @@ export interface PanelState {
   /** Pinned panels are skipped by "close all" / survive layout switches' visibility reset. */
   pinned: boolean;
   visible: boolean;
-  /** Multi-monitor architecture flag (TRADEW-OS.md, §8 of the M3 brief — no pop-out
+  /** Multi-monitor architecture flag (STARTOVA-OS.md, §8 of the M3 brief — no pop-out
    *  implementation yet, this only marks which panels WOULD be eligible). */
   detachable: boolean;
 }
@@ -268,6 +268,7 @@ export type NotificationCategory =
   | 'research'
   | 'portfolio'
   | 'broker'
+  | 'billing'
   | 'announcement';
 
 export interface NotificationItem {
@@ -290,18 +291,9 @@ export const NOTIFICATION_CATEGORY_TONE: Record<NotificationCategory, 'neutral' 
   research: 'neutral',
   portfolio: 'warning',
   broker: 'neutral',
+  billing: 'brand',
   announcement: 'brand',
 };
-
-function seedNotifications(): NotificationItem[] {
-  return [
-    { id: 'n1', category: 'sentinel', title: 'Sentinel observation', body: 'India VIX at 10.0 — elevated within 15 minutes of a losing exit.', time: '2m ago', read: false },
-    { id: 'n2', category: 'trade', title: 'Order filled', body: 'BUY NIFTY 23900 CE × 75 filled at ₹142.30.', time: '18m ago', read: false },
-    { id: 'n3', category: 'portfolio', title: 'Portfolio alert', body: "Today's P&L crossed +₹4,800.", time: '41m ago', read: true },
-    { id: 'n4', category: 'learning', title: 'Continue learning', body: '"New Trader Foundations" — 3 lessons left in this path.', time: '2h ago', read: true },
-    { id: 'n5', category: 'announcement', title: 'TradeW update', body: 'Workspace layouts, command palette and themes are now available.', time: '1d ago', read: true },
-  ];
-}
 
 // ---------------------------------------------------------------------------
 // Theme
@@ -361,7 +353,7 @@ export type ResolvedTheme = 'dark' | 'light' | 'high-contrast';
  * Resolve a theme preference to the palette to paint.
  *
  * Defaults to `dark` when the OS preference cannot be read (SSR, or a browser
- * that does not answer the query) because TradeW is dark-first — the same
+ * that does not answer the query) because StartOva is dark-first — the same
  * default the pre-hydration script in app/layout.tsx uses, so the two never
  * disagree and cause a flash.
  */
@@ -494,13 +486,13 @@ interface WorkspaceStore {
   /** Replace the whole list — used by NotificationSync when it pulls the real
    *  feed from services/api. The single writer for server-sourced state. */
   setNotifications: (items: NotificationItem[]) => void;
-  /** When true, new notifications arrive silently (no TradeW chime). Persisted
+  /** When true, new notifications arrive silently (no StartOva chime). Persisted
    *  so a muted operator stays muted across reloads. */
   notificationsMuted: boolean;
   toggleNotificationsMuted: () => void;
 }
 
-const STORAGE_KEY = 'tradew-workspace-v1';
+const STORAGE_KEY = 'startova-workspace-v1';
 
 export const useWorkspaceStore = create<WorkspaceStore>()(
   persist(
@@ -511,7 +503,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       theme: 'dark',
       setTheme: (t) => set({ theme: t }),
 
-      // INR default: TradeW's home market is Indian, and the rupee venues are
+      // INR default: StartOva's home market is Indian, and the rupee venues are
       // the only ones that are actually placeable today.
       marketCurrency: 'INR',
       setMarketCurrency: (c) => set({ marketCurrency: c }),
@@ -743,7 +735,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           workspaceTabs: s.workspaceTabs.map((t2) => (t2.id === s.activeTabId ? { ...t2, watchlistTab: tab } : t2)),
         })),
 
-      notifications: seedNotifications(),
+      notifications: [],
       unreadCount: () => get().notifications.filter((n) => !n.read).length,
       markNotificationRead: (id) =>
         set((s) => ({ notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) })),

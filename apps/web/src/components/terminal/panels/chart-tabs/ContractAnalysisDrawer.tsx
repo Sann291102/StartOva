@@ -1,7 +1,7 @@
 'use client';
 
 import { AnimatePresence, motion } from 'framer-motion';
-import { fade, panelSlide, Surface, Badge } from '@tradew/ui';
+import { fade, panelSlide, Surface, Badge } from '@startova/ui';
 import { fmt, pct } from '@/lib/format';
 import { CloseIcon } from '@/components/shell/icons';
 import type { Greeks } from '@/lib/black-scholes';

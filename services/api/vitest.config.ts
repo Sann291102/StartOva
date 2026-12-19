@@ -21,6 +21,12 @@ import { defineConfig } from 'vitest/config';
  */
 export default defineConfig({
   test: {
+    // The real-database specs share one Postgres and some state in it is global
+    // by design (the `ExecutionControl` halt row). Run in parallel, the Path B
+    // safety spec's halt made the Path A lifecycle spec's entries refuse. With a
+    // TEST_DATABASE_URL, files therefore run one at a time; without one (CI, the
+    // default) every DB spec skips and files stay parallel.
+    fileParallelism: !process.env.TEST_DATABASE_URL,
     include: [
       // The autonomous scanner: the master switch defaulting OFF, the
       // market-data port routing each market to its own source and its own
@@ -28,6 +34,12 @@ export default defineConfig({
       // to find out rather than as a market with no setups. Also asserts
       // structurally that nothing in the module imports Sentinel.
       'src/autonomous/setup-scanner.spec.ts',
+      'src/market-data/candle-ingestion.spec.ts',
+      // Dhan token expiry: thresholds, admin-only deduplicated alerts.
+      'src/session-orchestrator/dhan-credential-monitor.spec.ts',
+      // Pre-market alert routing and the post-close sequence. Existed but was
+      // never in this allowlist, so it never ran.
+      'src/session-orchestrator/market-session-orchestrator.spec.ts',
       // The bridge source: quotes are bucketed by asset class, so every
       // array is searched — reading only `indices` cost GOLD its entire
       // freshness signal, and the miss looked exactly like a missing quote.
@@ -70,6 +82,9 @@ export default defineConfig({
       // database rather than from memory. Also asserts structurally that the
       // manager cannot re-derive a setup mid-trade.
       'src/autonomous/autonomous-position-manager.spec.ts',
+      // Path B obeys the halt, account authorization, flatten and wallet-reset
+      // guard — against a real database. Skips without TEST_DATABASE_URL.
+      'src/autonomous/autonomous-safety.db.spec.ts',
       // Backtesting. The money suite pins the identity that makes a result
       // trustworthy — gross - fees - slippage = net, on every trade — plus the
       // pessimistic fill rules (stop before target within a bar, a gap fills at
@@ -149,6 +164,29 @@ export default defineConfig({
       'src/sim/trade-history.spec.ts',
       // Performance's percent-return arithmetic.
       'src/sim/performance.spec.ts',
+      // "Today's P&L" on the Portfolio overview. Both failures it guards put a
+      // plausible wrong number on the Portfolio tab while the Orders tab — one
+      // click away in the same workspace — showed the right P&L on the very
+      // same fills: an intraday round trip contributed nothing (it leaves no
+      // open position row to be summed from), and a symbol held as both MIS and
+      // NRML contributed its realised P&L once per row.
+      'src/sim/daily-pnl.spec.ts',
+      // …and its wiring: WHICH rows each query reads. The arithmetic suite
+      // above passes against the broken services, because the arithmetic was
+      // never the broken part — the account total was assembled from position
+      // rows that could not see all of the day's fills. These drive the real
+      // services against a stub Prisma and assert the `where` clauses.
+      'src/sim/daily-pnl-wiring.spec.ts',
+      // …and WHICH PRICE that figure measures today's move against. The
+      // session-open mark used to be the price of the day's first fill, which
+      // is not a session-open price: a position carried in and closed by one
+      // fill today showed ₹0.00 on Portfolio while the order book showed the
+      // whole P&L, and a row no fill touched today was measured against a
+      // snapshot from whatever day it last traded. Pins the exchange's
+      // previous close as the mark, the session test that refuses a close
+      // from a quote that has not ticked today, and the rule that every
+      // fallback contributes exactly 0 rather than a guess.
+      'src/sim/session-mark.spec.ts',
       'src/sim/order-attribution.spec.ts',
       'src/sim/square-off-policy.spec.ts',
       // Telling the three look-alike feed faults apart. The bridge is down, the
@@ -180,8 +218,24 @@ export default defineConfig({
       // The 503 contract the Sentinel empty state reads.
       'src/sentinel/sentinel-fault-relay.spec.ts',
       'src/sim/wallet-reset.spec.ts',
+      'src/sim/market-price-venue.spec.ts',
+      // Network ceilings: a silent bridge or Sentinel fails fast instead of hanging.
+      'src/sim/network-timeouts.spec.ts',
+      // AI chat prices: live bridge overlay; stored rows flagged stale.
+      'src/ai/market/market-context-live.spec.ts',
       // Position Management "Convert product type" merge math.
       'src/sim/position-convert.spec.ts',
+      // …and the session-open baseline that conversion used to throw away.
+      // A relabelling moves exposure between two rows with no trade and no
+      // price, and the baseline that converts lifetime P&L into today's moved
+      // with neither of them: the create path stamped "opened the session
+      // flat", so a position carried in from an earlier day reported its
+      // whole carried-in gain as today's, and on the merge path the target
+      // kept a snapshot of what it alone had held while its quantity and cost
+      // now included the source's. Pins the combined basis, the mark read
+      // before the transaction opens, and the two ways it degrades to 0
+      // rather than guessing.
+      'src/sim/convert-session-basis.spec.ts',
       // Sentinel paper execution. Two pure modules, both load-bearing:
       //
       //  · identity — the idempotency guarantee. One Sentinel decision must
@@ -284,7 +338,7 @@ export default defineConfig({
       // The sentinel-py ingress allowlist: the alert tier the notification bell
       // styles from must cross into the row, and nothing unreviewed may.
       'src/sentinel/sentinel-py-notify.spec.ts',
-      // The advice boundary. TRADEW-OS.md §1 requires "observation, never
+      // The advice boundary. STARTOVA-OS.md §1 requires "observation, never
       // advice" to hold architecturally, so these suites are the evidence that
       // it does — both that advice is blocked and that ordinary market
       // commentary is not.
@@ -381,6 +435,31 @@ export default defineConfig({
       //    confound — spot crypto cannot short — left to be inferred from the
       //    numbers rather than stated beside them.
       'src/paper-execution/cross-market-performance.spec.ts',
+      // ---- AI organization, Phase 2: registry and runtime telemetry -------
+      //  · status is derived from measurements only, and "no measurement" is
+      //    never drawn as idle or healthy
+      'src/registry/component-status.spec.ts',
+      //  · the registry is pinned to the code: an unregistered lease job,
+      //    agent name, perceptor or heartbeat id fails here
+      'src/registry/registry-catalog.spec.ts',
+      //  · the ingress only accepts what a token may speak for
+      'src/telemetry/telemetry-ingest.spec.ts',
+      //  · the probe never guesses loopback inside a container
+      'src/registry/service-probe.spec.ts',
+      //  · the same against real Postgres (skips without TEST_DATABASE_URL)
+      'src/registry/registry.db.spec.ts',
+      // ---- AI organization, Phase 3: connection monitoring -----------------
+      //  · status from observed traffic only; "no traffic" is never green
+      'src/connections/connection-status.spec.ts',
+      'src/connections/market-distribution.spec.ts',
+      'src/trader-ceo/ceo-synthesis.spec.ts',
+      'src/trader-ceo/trader-ceo-observer.spec.ts',
+      'src/trader-ceo/trader-ceo.db.spec.ts',
+      //  · deltas add up, the ingress confines edges to their caller, and
+      //    only the lease holder records a transition (real Postgres)
+      'src/connections/connections.db.spec.ts',
+      'src/session-orchestrator/session-lifecycle.spec.ts',
+      'src/telemetry/observability.service.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real

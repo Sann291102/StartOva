@@ -1,7 +1,7 @@
 /**
  * Runtime verification for the operator kill switch.
  *
- *   npm run verify:kill-switch -w @tradew/api
+ *   npm run verify:kill-switch -w @startova/api
  *
  * ## What this proves, and why unit tests could not
  *

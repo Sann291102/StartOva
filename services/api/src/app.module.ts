@@ -4,7 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { resolveSecret } from './common/secret-validation';
 import { CommonModule } from './common/common.module';
-import { GLOBAL_PER_MIN, ROUTE_DEFAULT_PER_MIN, TradewThrottlerGuard } from './common/throttling';
+import { GLOBAL_PER_MIN, ROUTE_DEFAULT_PER_MIN, StartovaThrottlerGuard } from './common/throttling';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { EntitlementsModule } from './entitlements/entitlements.module';
@@ -32,6 +32,8 @@ import { KnowledgeModule } from './knowledge/knowledge.module';
 import { NotificationModule } from './notification/notification.module';
 import { TelemetryModule } from './telemetry/telemetry.module';
 import { AdminModule } from './admin/admin.module';
+import { NotebookModule } from './notebook/notebook.module';
+import { SessionOrchestratorModule } from './session-orchestrator/session-orchestrator.module';
 import { BacktestModule } from './backtest/backtest.module';
 import { LabModule } from './lab/lab.module';
 import { AutonomousModule } from './autonomous/autonomous.module';
@@ -103,7 +105,7 @@ import { HealthController } from './health.controller';
     LearningModule,
     KnowledgeModule,
     NotificationModule,
-    // TradeW AI. After MarketDataModule (it reads quotes through that service)
+    // StartOva AI. After MarketDataModule (it reads quotes through that service)
     // and after AuthModule (its routes are bearer-guarded).
     AiModule,
     // The four-layer perceptor network. Registers its sensors at init but runs
@@ -130,6 +132,8 @@ import { HealthController } from './health.controller';
     // Agent Trading Laboratory. Phase 0 observes and records; it imports no
     // OMS service, so it cannot place an order.
     LabModule,
+    NotebookModule,
+    SessionOrchestratorModule,
     AdminModule,
     // The Admin Control Plane boundary. Signed, replay-protected, narrow.
     // Remove this line to disable remote control of this deployment entirely.
@@ -147,7 +151,7 @@ import { HealthController } from './health.controller';
     // limiting is the opposite case: a route that is accidentally left off the
     // list should still be metered, so this one is registered globally and
     // opted *out* of, not into.
-    { provide: APP_GUARD, useClass: TradewThrottlerGuard },
+    { provide: APP_GUARD, useClass: StartovaThrottlerGuard },
   ],
 })
 export class AppModule {}

@@ -1,8 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { cn, Badge } from '@tradew/ui';
-import type { BadgeTone } from '@tradew/ui';
+import { cn, Badge } from '@startova/ui';
+import type { BadgeTone } from '@startova/ui';
 import { contractBadge, type SafetyCardData } from '@/lib/sentinel/deriveContext';
 import { ChevronDownIcon } from '../shell/icons';
 

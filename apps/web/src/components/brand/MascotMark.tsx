@@ -1,5 +1,5 @@
 /**
- * MascotMark — the TradeW AI robot reduced to an icon.
+ * MascotMark — the StartOva AI robot reduced to an icon.
  *
  * The full mascot (`components/landing/Mascot.tsx`) is a 160×160 illustration:
  * chassis, terminal, hands, a rotating candlestick brain. None of that survives

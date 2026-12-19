@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import type { Candle, CandleInterval } from '@tradew/types';
-import { cn } from '@tradew/ui';
+import type { Candle, CandleInterval } from '@startova/types';
+import { cn } from '@startova/ui';
 import { TradeChart } from '@/components/charts/TradeChart';
 import { ExitFullScreenIcon, FullScreenIcon } from './sentinel-icons';
 import { useCandles } from '@/lib/hooks/useCandles';

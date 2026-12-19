@@ -1,9 +1,9 @@
 import { NotBuiltYet } from '@/components/workspace-shells/NotBuiltYet';
 
-export const metadata = { title: 'Backtesting — TradeW' };
+export const metadata = { title: 'Backtesting — StartOva' };
 
 /**
- * There is no backtesting engine in TradeW.
+ * There is no backtesting engine in StartOva.
  *
  * What exists and is easy to mistake for one: `Candle` history and the
  * `/market-data` routes that serve it, the strategy definitions in

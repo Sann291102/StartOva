@@ -5,7 +5,7 @@ import * as path from 'node:path';
 
 /**
  * Knowledge Workspace — a read-only window over the git-tracked Obsidian vault
- * at TradeW/knowledge/. Markdown files on disk are the single source of truth;
+ * at knowledge/. Markdown files on disk are the single source of truth;
  * this service never writes to the vault and keeps no database. A derived
  * in-memory index (rebuilt by a 2s snapshot-diff poller) backs tree/search/
  * graph/recent so requests don't re-walk the filesystem, and the same poll

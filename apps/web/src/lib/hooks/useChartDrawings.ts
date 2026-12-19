@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import type { ChartDrawing } from '../charts/drawings';
 

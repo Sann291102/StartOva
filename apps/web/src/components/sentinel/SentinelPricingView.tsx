@@ -2,8 +2,8 @@
 
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { SENTINEL_TERMS, SENTINEL_TRIAL, sentinelSaving, usd } from '@tradew/types';
-import { buttonClasses, cn } from '@tradew/ui';
+import { SENTINEL_TERMS, SENTINEL_TRIAL, sentinelSaving, usd } from '@startova/types';
+import { buttonClasses, cn } from '@startova/ui';
 import { Reveal } from '@/components/common/Reveal';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useCatalog, useTrialStatus } from '@/lib/query/useBilling';
@@ -27,7 +27,7 @@ import { FeatureList } from './pricing/FeatureList';
  * here. Activation is reported UP via `onActivated`; this component never
  * navigates and never reloads.
  *
- * Prices render from `@tradew/types` immediately and are overwritten by
+ * Prices render from `@startova/types` immediately and are overwritten by
  * `/payments/catalog` when it lands — the server is authoritative, but the page
  * must never show a priceless card while waiting for it.
  */
@@ -43,7 +43,7 @@ export function SentinelPricingView({ onActivated }: { onActivated: () => void }
   const [busyItem, setBusyItem] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
 
-  const [couponCode, setCouponCode] = useState('HashtagTradeWSetup100');
+  const [couponCode, setCouponCode] = useState('HashtagStartOvaSetup100');
   const [couponMsg, setCouponMsg] = useState<{ success?: boolean; text: string } | null>(null);
   const [redeeming, setRedeeming] = useState(false);
 
@@ -200,7 +200,7 @@ export function SentinelPricingView({ onActivated }: { onActivated: () => void }
 
         <p className="mt-5 text-[11.5px] leading-relaxed text-faint">
           Prices are in US dollars, before sales tax, which is calculated from your billing address at checkout.
-          Payments are processed securely by Stripe. TradeW never sees your card details. Sentinel is observation and education only: it does not place orders, and paying for it does
+          Payments are processed securely by Stripe. StartOva never sees your card details. Sentinel is observation and education only: it does not place orders, and paying for it does
           not change how or whether your orders execute.
         </p>
       </Reveal>

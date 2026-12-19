@@ -2,10 +2,10 @@ import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
 loadEnv({ path: resolve(__dirname, '../../../.env') }); // root .env — see .env.example
 import { PrismaClient } from '@prisma/client';
-import type { CandleInterval } from '@tradew/types';
+import type { CandleInterval } from '@startova/types';
 // Daily bars are calendar buckets, not instants — see the helper for the
 // Sunday-sessions defect this prevents.
-import { dhanBucketStart } from '@tradew/market-data';
+import { dhanBucketStart } from '@startova/market-data';
 
 /**
  * Historical candle backfill — Dhan REST → Postgres `Candle` (Migration 2).
@@ -33,7 +33,7 @@ const ACCESS_TOKEN = process.env.DHAN_ACCESS_TOKEN;
 const CLIENT_ID = process.env.DHAN_CLIENT_ID;
 
 // Dhan addresses intraday and daily through two different endpoints. Map each
-// @tradew/types CandleInterval to the endpoint + the minute-interval Dhan wants.
+// @startova/types CandleInterval to the endpoint + the minute-interval Dhan wants.
 const INTRADAY_INTERVAL: Partial<Record<CandleInterval, string>> = {
   '1m': '1',
   '5m': '5',
@@ -63,7 +63,7 @@ function parseArgs(argv: string[]): { symbols: string[]; timeframes: CandleInter
     const i = argv.indexOf(flag);
     return i >= 0 ? argv[i + 1] : undefined;
   };
-  const symbols = (get('--symbols') ?? 'NIFTY,BANKNIFTY,FINNIFTY,RELIANCE,COALINDIA')
+  const symbols = (get('--symbols') ?? 'NIFTY,BANKNIFTY,FINNIFTY,MIDCPNIFTY,SENSEX,BANKEX,RELIANCE')
     .split(',')
     .map((s) => s.trim().toUpperCase())
     .filter(Boolean);
@@ -71,7 +71,13 @@ function parseArgs(argv: string[]): { symbols: string[]; timeframes: CandleInter
     .split(',')
     .map((s) => s.trim() as CandleInterval)
     .filter(Boolean);
-  const days = Number.parseInt(get('--days') ?? '90', 10);
+  const rawDays = Number.parseInt(get('--days') ?? '30', 10);
+  const hasIntraday = timeframes.some((t) => t !== '1d');
+  const maxAllowed = hasIntraday ? 90 : 365;
+  const days = Math.max(1, Math.min(maxAllowed, Number.isFinite(rawDays) ? rawDays : 30));
+  if (rawDays > maxAllowed) {
+    console.warn(`Requested --days ${rawDays} exceeds Dhan ${hasIntraday ? 'intraday' : 'daily'} ceiling (${maxAllowed}d) — clamped to ${days}d.`);
+  }
   return { symbols, timeframes, days };
 }
 

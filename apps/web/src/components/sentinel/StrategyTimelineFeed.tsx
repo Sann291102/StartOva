@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { CandleLoader } from '@tradew/ui';
+import { CandleLoader } from '@startova/ui';
 import { ApiError, fetchTimeline } from '@/lib/sentinel/sentinelPy';
 import type { Timeline, TimelineEvent, TimelineReading, WatchState } from '@/lib/sentinel/sentinelPy';
 import { focusFromTimeline, type ChartFocus } from '@/lib/sentinel/chartFocus';

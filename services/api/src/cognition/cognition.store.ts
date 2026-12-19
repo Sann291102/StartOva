@@ -9,7 +9,7 @@ import {
   NewMemoryRecord,
   Synapse,
   SynapseStore,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 

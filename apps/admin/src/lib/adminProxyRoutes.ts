@@ -105,7 +105,7 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   // wildcard. Neither route can place an order directly; there is no such route.
   { method: 'POST', segments: ['execution', 'profiles', '*', 'enabled'] },
   { method: 'POST', segments: ['execution', 'profiles', '*', 'run'] },
-  // Account binding. `accounts` returns TradeW accounts a USER_PAPER profile
+  // Account binding. `accounts` returns StartOva accounts a USER_PAPER profile
   // may target and carries no credential field — the upstream handler does not
   // even select passwordHash/googleId. The two writes are the consent grant and
   // the profile binding itself; both are audited upstream with the acting
@@ -194,6 +194,41 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'GET', segments: ['email-templates', 'deliveries', 'recent'] },
   { method: 'POST', segments: ['email-templates', '*', 'preview'] },
   { method: 'POST', segments: ['email-templates', '*', 'test-send'] },
+
+  // Billing & operator notification broadcasts.
+  { method: 'GET', segments: ['billing', 'orders'] },
+  { method: 'POST', segments: ['billing', 'orders', '*', 'refund'] },
+  { method: 'GET', segments: ['billing', 'webhooks'] },
+  { method: 'POST', segments: ['billing', 'webhooks', '*', 'retry'] },
+  { method: 'POST', segments: ['notifications', 'broadcast'] },
+  { method: 'POST', segments: ['notifications', 'cleanup'] },
+
+  // Phases 2-8: Agent Registry, Connection Monitoring, Market Distribution,
+  // Trader CEO, Intelligence Notebook, Quality Attribution & Session Lifecycle.
+  { method: 'GET', segments: ['registry'] },
+  { method: 'GET', segments: ['registry', 'components', '*'] },
+  { method: 'GET', segments: ['connections'] },
+  { method: 'GET', segments: ['connections', '*'] },
+  { method: 'GET', segments: ['market-data', 'distribution'] },
+  { method: 'GET', segments: ['trader-ceo', 'status'] },
+  { method: 'GET', segments: ['trader-ceo', 'decisions'] },
+  { method: 'GET', segments: ['trader-ceo', 'decisions', '*'] },
+  { method: 'GET', segments: ['notebook', 'today'] },
+  { method: 'GET', segments: ['notebook', 'briefs'] },
+  { method: 'GET', segments: ['notebook', 'briefs', '*'] },
+  { method: 'GET', segments: ['notebook', 'entries'] },
+  { method: 'GET', segments: ['notebook', 'memories'] },
+  { method: 'POST', segments: ['notebook', 'refresh'] },
+  { method: 'POST', segments: ['notebook', 'reconcile'] },
+  { method: 'GET', segments: ['intelligence', 'quality'] },
+  { method: 'GET', segments: ['session', 'status'] },
+  { method: 'POST', segments: ['session', 'run'] },
+
+  // Phase 0 Read-only Ecosystem Observability & Cross-System Traceability.
+  { method: 'GET', segments: ['observability', 'agents'] },
+  { method: 'GET', segments: ['observability', 'events'] },
+  { method: 'GET', segments: ['observability', 'agents', '*', 'timeline'] },
+  { method: 'GET', segments: ['observability', 'trace', '*'] },
 ];
 
 /**

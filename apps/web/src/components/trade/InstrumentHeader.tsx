@@ -1,7 +1,7 @@
 'use client';
 
-import type { Candle } from '@tradew/types';
-import { Badge, cn } from '@tradew/ui';
+import type { Candle } from '@startova/types';
+import { Badge, cn } from '@startova/ui';
 import { fmt, pct, sign } from '@/lib/format';
 import { getDayStats } from '@/lib/trade/dayStats';
 import type { DhanFeedStatus } from '@/lib/hooks/useDhanLiveFeed';

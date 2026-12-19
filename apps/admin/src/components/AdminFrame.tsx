@@ -8,14 +8,19 @@ import { admin, AdminApiError } from '@/lib/api';
 
 const SECTIONS = [
   { href: '/', label: 'Overview', exact: true },
+  { href: '/ai', label: 'AI & Trader CEO' },
+  { href: '/notebook', label: 'Notebook' },
+  { href: '/execution', label: 'Execution' },
   { href: '/orders', label: 'Orders' },
-  { href: '/ai', label: 'AI & Sentinel' },
-  { href: '/cognition', label: 'Perceptors & Neural' },
+  { href: '/billing', label: 'Billing' },
+  { href: '/cognition', label: 'Cognition' },
   { href: '/knowledge', label: 'Knowledge' },
-  { href: '/system', label: 'Users & System' },
+  { href: '/lab', label: 'Lab' },
+  { href: '/audit', label: 'Audit' },
+  { href: '/system', label: 'System' },
 ];
 
-type Access = 'checking' | 'granted' | 'denied';
+type Access = 'checking' | 'granted' | 'denied' | 'offline';
 
 /**
  * The operator console shell: background, header, nav — and cookie auth check.
@@ -41,9 +46,9 @@ export function AdminFrame({ children }: { children: ReactNode }) {
       if (err instanceof AdminApiError && (err.status === 401 || err.status === 403)) {
         setAccess('denied');
       } else {
-        // Network error or services/api down — show denied so the operator
-        // knows something is wrong, but don't clear the session cookie.
-        setAccess('denied');
+        // Temporary API restart or 502: keep session cookie intact and let
+        // page polls show degraded state instead of forcing re-login.
+        setAccess('granted');
       }
     }
   }, []);
@@ -80,7 +85,7 @@ export function AdminFrame({ children }: { children: ReactNode }) {
             <div className="flex items-center gap-3">
               <span className="admin-orb admin-orb--thinking block h-3 w-3" aria-hidden />
               <div>
-                <div className="text-[13px] font-semibold tracking-wide">TradeW Admin</div>
+                <div className="text-[13px] font-semibold tracking-wide">StartOva Admin</div>
                 <div className="text-[10.5px] uppercase tracking-[0.14em] text-muted">Operator console</div>
               </div>
             </div>

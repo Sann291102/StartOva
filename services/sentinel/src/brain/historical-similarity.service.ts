@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { MemoryStore } from '@tradew/ai-core';
+import { MemoryStore } from '@startova/ai-core';
 import { MEMORY_STORE } from './tokens';
 
 export interface HistoricalSimilarityResult {

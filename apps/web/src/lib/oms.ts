@@ -33,11 +33,17 @@ export type OrderStatus =
  */
 export interface OrderAttribution {
   source: 'AGENT' | 'MANUAL';
-  /** Sentinel agent identity, e.g. `sentinel-alpha`. Null for a manual order. */
+  /** Sentinel agent identity, e.g. `sentinel-alpha` or `autonomous-brain`. Null for a manual order. */
   agent?: string | null;
+  profileName?: string | null;
   role?: 'ENTRY' | 'EXIT' | null;
   /** Why the agent exited (STOP, TARGET, TRAIL, SQUARE_OFF, EXPIRY…). Null for an entry. */
   exitReason?: string | null;
+  /** Non-invasive observability & traceability links back to the orchestrator decision/intent. */
+  correlationId?: string | null;
+  decisionId?: string | null;
+  strategyName?: string | null;
+  placedByAgent?: string | null;
 }
 
 /** Wording for `exitReason`; unknown values are shown as sent, never hidden. */
@@ -132,6 +138,10 @@ export interface PositionDto {
   unrealizedPnl: number;
   realizedPnl: number;
   dailyPnl: number;
+  /** `dailyPnl` without the realized term — how far this position's mark has
+   *  moved since the session open. The portfolio summary sums this, never
+   *  `dailyPnl`; see services/api/src/sim/daily-pnl.ts. */
+  mtmChangeToday: number;
   mtm: number;
   positionValue: number;
   marginUsed: number;

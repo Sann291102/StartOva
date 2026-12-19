@@ -2,7 +2,7 @@
  * Proof that the COMPLETE autonomous paper-trading lifecycle works, end to end,
  * against the running application.
  *
- *   npm run verify:trade-lifecycle -w @tradew/api
+ *   npm run verify:trade-lifecycle -w @startova/api
  *
  *     candidate → risk gate → contract → sizing → PAPER ORDER → FILL
  *               → POSITION → trailing → EXIT → realised R → journal
@@ -41,11 +41,13 @@ import { DisciplineService } from '../src/discipline/discipline.service';
 import { PositionService } from '../src/sim/position.service';
 import { SettlementService } from '../src/sim/settlement.service';
 import { LeaderElectionService } from '../src/common/leader-election';
-import { AGENT_SETUPS, deriveLevels, updateTrailingStop } from '@tradew/strategy-core';
+import { AGENT_SETUPS, deriveLevels, updateTrailingStop } from '@startova/strategy-core';
 import { DhanBridgeSource } from '../src/autonomous/dhan-bridge.source';
 import { BinanceSource } from '../src/autonomous/binance.source';
 import { SetupScannerService } from '../src/autonomous/setup-scanner.service';
 import { ContractSelectorService } from '../src/autonomous/contract-selector.service';
+import { ExecutionControlService } from '../src/paper-execution/execution-control.service';
+import { ExecutionAccountService } from '../src/paper-execution/execution-account.service';
 import { AutonomousExecutionService } from '../src/autonomous/autonomous-execution.service';
 import { AutonomousPositionManagerService } from '../src/autonomous/autonomous-position-manager.service';
 import { OrderService } from '../src/sim/order.service';
@@ -102,6 +104,10 @@ async function main(): Promise<void> {
     orders as never,
     marketPrice as never,
     selector,
+    // The real operator controls, against the real database: this script must
+    // go through the halt and the account authorization exactly as the brain does.
+    new ExecutionControlService(prisma as never),
+    new ExecutionAccountService(prisma as never),
   );
   const manager = new AutonomousPositionManagerService(prisma as never, orders as never, marketPrice as never);
 

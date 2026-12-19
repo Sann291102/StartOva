@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LEARNING_MONTHLY, LEARNING_MONTHLY_INR } from '@tradew/types';
+import { LEARNING_MONTHLY, LEARNING_MONTHLY_INR } from '@startova/types';
 import { BILLING_ITEMS, LEARNING_ITEM, TRIAL_ITEM, billingItem, chargeFor } from './billing.catalog';
 
 describe('billing catalog', () => {

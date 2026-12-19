@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Panel, Badge, cn } from '@tradew/ui';
+import { Panel, Badge, cn } from '@startova/ui';
 import { fmt } from '@/lib/format';
 import { useInstrumentMeta } from '@/lib/hooks/useInstrumentMeta';
 import { isSignedIn, type OrderSide, type OrderType, type ProductType } from '@/lib/oms';

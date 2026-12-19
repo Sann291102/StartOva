@@ -1,4 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { agentConnectionFor } from '../registry/connections';
+import { recordEdge } from './edges';
 import { randomUUID } from 'node:crypto';
 import type {
   AgentActivityEvent,
@@ -6,6 +8,7 @@ import type {
   AgentRunStartEvent,
   AgentState,
   AiCallEvent,
+  ComponentHeartbeatEvent,
   TelemetrySink,
 } from './interfaces';
 
@@ -106,6 +109,7 @@ export function emitAgentActivity(
   ctx.agentsRan?.add(agent);
   safely(() =>
     sink?.agentActivity({
+      id: randomUUID(),
       runId,
       requestId: ctx.requestId,
       system: extra.system ?? ctx.system ?? 'unknown',
@@ -196,6 +200,9 @@ export async function trackAgent<T>(
   options: { peer?: string; detail?: string } = {},
 ): Promise<T> {
   const startedAt = Date.now();
+  // A tracked call that IS a registered connection (an engine reporting to
+  // its orchestrator, a desk agent to the desk) is also measured as one.
+  const edgeId = agentConnectionFor(currentTelemetryContext().system, agent);
   emitAgentActivity(agent, 'thinking', { detail: options.detail });
   try {
     const result = await fn();
@@ -203,12 +210,38 @@ export async function trackAgent<T>(
       peer: options.peer ?? 'orchestrator',
       durationMs: Date.now() - startedAt,
     });
+    if (edgeId) recordEdge(edgeId, { ok: true, latencyMs: Date.now() - startedAt });
     return result;
   } catch (err) {
     emitAgentActivity(agent, 'error', {
       detail: err instanceof Error ? err.message : String(err),
       durationMs: Date.now() - startedAt,
     });
+    if (edgeId) recordEdge(edgeId, { ok: false, latencyMs: Date.now() - startedAt, error: err instanceof Error ? err.message : String(err) });
     throw err;
   }
+}
+
+/**
+ * Report that a registered component completed (or failed) one unit of work.
+ *
+ * Call it where the work ends — after the sweep, after the pass — so the beat
+ * means the work happened. Never call it from a free-running timer.
+ */
+export function emitHeartbeat(
+  componentId: string,
+  status: ComponentHeartbeatEvent['status'],
+  extra: { detail?: string; error?: string; kind?: ComponentHeartbeatEvent['kind']; meta?: Record<string, unknown> } = {},
+): void {
+  safely(() =>
+    sink?.heartbeat?.({
+      componentId,
+      status,
+      kind: extra.kind ?? 'cycle',
+      detail: extra.detail?.slice(0, 300),
+      error: extra.error?.slice(0, 500),
+      meta: extra.meta,
+      at: Date.now(),
+    }),
+  );
 }

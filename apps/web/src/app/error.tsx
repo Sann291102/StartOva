@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { Button, buttonClasses } from '@tradew/ui';
+import { Button, buttonClasses } from '@startova/ui';
 
 /**
  * The error boundary for the chrome-free routes — `/`, `/login`, `/signup`,

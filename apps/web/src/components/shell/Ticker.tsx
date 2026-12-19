@@ -1,7 +1,7 @@
 'use client';
 
 import { useReducedMotion } from 'framer-motion';
-import { cn, Badge } from '@tradew/ui';
+import { cn, Badge } from '@startova/ui';
 import { INDEX_QUOTES, TICKER_EXTRA } from '@/lib/mock/market';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { toDisplayRow, directionClass, directionOf, type QuoteDisplayRow } from '@/lib/markets/quoteDisplay';

@@ -54,7 +54,7 @@ export async function fetchResearchAnalysis(
       return {
         available: false,
         reason:
-          'AI research synthesis is part of TradeW Pro. Every financial statement, ratio and chart on this page is available on your current plan.',
+          'AI research synthesis is part of StartOva Pro. Every financial statement, ratio and chart on this page is available on your current plan.',
         entitlementRequired: true,
       };
     }

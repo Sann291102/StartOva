@@ -1,5 +1,5 @@
 {
-  "name": "@tradew/sentinel",
+  "name": "@startova/sentinel",
   "version": "0.1.0",
   "private": true,
   "description": "Sentinel AI — observation-only trading intelligence desk. Internal service, called exclusively by services/api. Never places, blocks, or delays orders.",
@@ -34,12 +34,12 @@
     "@nestjs/core": "^10.4.15",
     "@nestjs/platform-express": "^10.4.15",
     "@prisma/client": "^5.22.0",
-    "@tradew/ai-core": "*",
-    "@tradew/types": "*",
+    "@startova/ai-core": "*",
+    "@startova/types": "*",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "@tradew/market-data": "*",
-    "@tradew/strategy-core": "*"
+    "@startova/market-data": "*",
+    "@startova/strategy-core": "*"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.4.8",

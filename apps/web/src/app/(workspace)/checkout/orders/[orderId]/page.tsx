@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import { OrderStatusClient } from './OrderStatusClient';
 
-export const metadata = { title: 'Order · TradeW' };
+export const metadata = { title: 'Order · StartOva' };
 
 export default async function OrderPage({ params: paramsPromise }: { params: Promise<{ orderId: string }> }) {
   // Next 15+ passes route params as a Promise.

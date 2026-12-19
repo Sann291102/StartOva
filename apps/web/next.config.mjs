@@ -173,8 +173,8 @@ if (isProd) {
 
 const nextConfig = {
   // Consume the shared design-system package directly from TS source — no
-  // separate build step for @tradew/ui (ARCHITECTURE.md packages/ui).
-  transpilePackages: ['@tradew/ui'],
+  // separate build step for @startova/ui (ARCHITECTURE.md packages/ui).
+  transpilePackages: ['@startova/ui'],
 
   // Do not advertise the framework version to scanners.
   poweredByHeader: false,

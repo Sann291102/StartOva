@@ -1,4 +1,4 @@
-import type { MarketDataProvider } from '@tradew/types';
+import type { MarketDataProvider } from '@startova/types';
 import { MarketFeed } from './contracts/feed';
 import { DhanMarketFeed, WebSocketFactory } from './providers/dhan/dhan.feed';
 import { SimulatedMarketFeed } from './providers/simulated/simulated.feed';

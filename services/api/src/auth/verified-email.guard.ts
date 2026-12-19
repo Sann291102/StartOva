@@ -26,11 +26,11 @@ export class VerifiedEmailGuard implements CanActivate {
       select: { emailVerifiedAt: true, email: true, phoneVerifiedAt: true },
     });
     if (!user) throw new UnauthorizedException('User not found');
-    // Phone-signup accounts carry a synthetic `…@phone.tradew.local` address
+    // Phone-signup accounts carry a synthetic `…@phone.startova.local` address
     // that can never receive a link. Their proven factor is the phone number
     // (verified by SMS code), which is accepted here so they keep the access to
     // billing they had before email verification existed.
-    const phoneOnly = user.email.endsWith('@phone.tradew.local') && Boolean(user.phoneVerifiedAt);
+    const phoneOnly = user.email.endsWith('@phone.startova.local') && Boolean(user.phoneVerifiedAt);
     if (!user.emailVerifiedAt && !phoneOnly) {
       throw new ForbiddenException({
         statusCode: 403,

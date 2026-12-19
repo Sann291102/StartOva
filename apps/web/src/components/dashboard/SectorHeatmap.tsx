@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
-import { Card, Surface, cn } from '@tradew/ui';
+import { Card, Surface, cn } from '@startova/ui';
 import { SECTORS, SECTOR_STOCKS, type SectorTile } from '@/lib/mock/market';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { pct } from '@/lib/format';

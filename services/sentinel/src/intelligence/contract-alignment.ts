@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 
 /**
  * Contract alignment — reading the CE and PE legs, not just the index.

@@ -196,7 +196,7 @@ export class NewsService {
       const res = await fetch(feed.url, {
         signal: controller.signal,
         // Some publishers 403 a bare fetch with no UA.
-        headers: { 'user-agent': 'TradeW/1.0 (+market news reader)' },
+        headers: { 'user-agent': 'StartOva/1.0 (+market news reader)' },
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return parseRss(await res.text(), feed);

@@ -1,4 +1,4 @@
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import type { MarketContextDimension } from '@/lib/sentinel/deriveContext';
 import { dimensionIcon } from './sentinel-icons';
 

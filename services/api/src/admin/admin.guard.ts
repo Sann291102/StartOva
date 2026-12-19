@@ -30,7 +30,7 @@ import { PrismaService } from '../prisma/prisma.service';
  * Fails closed on an unset `ADMIN_API_TOKEN` — an unconfigured deployment has
  * no admin API at all, rather than an open one.
  *
- * This is the PRODUCT-ADMIN path: a signed-in TradeW user who is also an
+ * This is the PRODUCT-ADMIN path: a signed-in StartOva user who is also an
  * operator, which is how `apps/web`'s in-product console authenticates. It is
  * no longer wired to `AdminController` directly — `AdminAccessGuard` is, and it
  * delegates here unchanged whenever no operator assertion is presented. Keep

@@ -1,5 +1,5 @@
 /**
- * Rebuild `@tradew/database` (Prisma Client + tsc dist/) only when its inputs
+ * Rebuild `@startova/database` (Prisma Client + tsc dist/) only when its inputs
  * have actually changed since the last build.
  *
  * ── WHY THIS EXISTS INSTEAD OF ALWAYS REBUILDING ──────────────────────────
@@ -12,7 +12,7 @@
  *
  * But `npm run start:all` launches every service concurrently, and several
  * of them (services/api, services/sentinel, services/market-data,
- * services/tradew-ai) instantiate PrismaClient at boot, which memory-maps
+ * services/startova-ai) instantiate PrismaClient at boot, which memory-maps
  * `node_modules/.prisma/client/query_engine-windows.dll.node` into their own
  * process. On Windows that file cannot be renamed/overwritten while another
  * process holds it open — `prisma generate` then fails with EPERM. An
@@ -73,10 +73,10 @@ const inputTime = newestMtime(inputs);
 const outputTime = oldestMtimeOrMissing(outputs);
 
 if (outputTime > 0 && outputTime >= inputTime) {
-  console.log('[@tradew/database] build up to date, skipping regenerate.');
+  console.log('[@startova/database] build up to date, skipping regenerate.');
   process.exit(0);
 }
 
-console.log('[@tradew/database] schema.prisma or src/ changed since last build — regenerating Prisma Client and dist/.');
+console.log('[@startova/database] schema.prisma or src/ changed since last build — regenerating Prisma Client and dist/.');
 const result = spawnSync('npm', ['run', 'build'], { cwd: PKG_ROOT, stdio: 'inherit', shell: true });
 process.exit(result.status ?? 1);

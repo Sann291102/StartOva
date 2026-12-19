@@ -1,3 +1,5 @@
+import { emitHeartbeat } from '@startova/ai-core';
+import { indianMarketState } from '@startova/market-data';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
 import { isTradingDay } from '../discipline/market-calendar';
@@ -239,6 +241,9 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
         inconclusive: validation.inconclusive,
         durationMs: Date.now() - startedAt,
       });
+      emitHeartbeat('api.execution-learning', 'ok', {
+        detail: `${dayKey}: ${cycle.cycles.length} profile(s) reviewed, ${validation.validated} supported / ${validation.rejected} refuted`,
+      });
       this.logger.log(
         `daily learning cycle ${dayKey}: ${cycle.cycles.length} profile(s) reviewed; ` +
           `validation ${validation.validated} supported / ${validation.rejected} refuted / ${validation.inconclusive} inconclusive. ` +
@@ -246,6 +251,7 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
       );
     } catch (err) {
       this.logger.error('daily learning cycle failed', err as Error);
+      emitHeartbeat('api.execution-learning', 'error', { error: err instanceof Error ? err.message : String(err) });
       // After the log, and it cannot change control flow: `lastLearnedDate` is
       // already left unstamped above, so the next tick retries the day either
       // way. The write itself can never throw — see `LearningEventService`.
@@ -259,8 +265,16 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
     }
   }
 
-  private async evaluateTick(): Promise<void> {
+  private async evaluateTick(now: Date = new Date()): Promise<void> {
     if (!this.leader.isLeader(EVALUATE_JOB)) return;
+    const session = indianMarketState(now);
+    if (!session.isContinuousScanAllowed) {
+      emitHeartbeat('api.paper-execution', 'dormant', {
+        detail: session.reason,
+        meta: { sessionState: session.state, nextTransitionIst: session.nextTransitionIst },
+      });
+      return;
+    }
     // A Sentinel evaluation can outlast the tick interval. Without this guard
     // the passes would overlap and the second would duplicate the first's work
     // — the idempotency key would collapse the result, but only after both had
@@ -269,25 +283,35 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
     this.evaluating = true;
     // Stamped before the work, not after: the console's question is "is this
     // loop alive", and a tick that started and then threw is still a live loop.
-    this.lastEvaluateAt = new Date();
+    this.lastEvaluateAt = now;
     try {
       const results = await this.execution.runAllEnabled();
       const acted = results.filter((r) => r.outcome === 'executed' || r.outcome === 'rejected' || r.outcome === 'failed');
       if (acted.length) {
         for (const r of acted) this.logger.log(`${r.profileName}: ${r.outcome} — ${r.reason}`);
       }
+      emitHeartbeat('api.paper-execution', 'ok', {
+        detail: `${results.length} profile(s) evaluated, ${acted.length} acted`,
+        meta: { profiles: results.length, acted: acted.length },
+      });
     } catch (err) {
       this.logger.error('evaluate tick failed', err as Error);
+      emitHeartbeat('api.paper-execution', 'error', { error: err instanceof Error ? err.message : String(err) });
     } finally {
       this.evaluating = false;
     }
   }
 
-  private async reconcileTick(): Promise<void> {
+  private async reconcileTick(now: Date = new Date()): Promise<void> {
     if (!this.leader.isLeader(RECONCILE_JOB)) return;
+    const session = indianMarketState(now);
+    if (session.isDormant) {
+      emitHeartbeat('api.paper-reconciler', 'dormant', { detail: session.reason });
+      return;
+    }
     if (this.reconciling) return;
     this.reconciling = true;
-    this.lastReconcileAt = new Date();
+    this.lastReconcileAt = now;
     try {
       // Square-off runs FIRST. Both passes read the same positions, and running
       // reconcile first would see a position still open, skip it, and leave the
@@ -297,8 +321,10 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
       if (result.filled || result.failed || result.closed) {
         this.logger.log(`reconcile: ${result.filled} filled, ${result.closed} closed, ${result.failed} failed.`);
       }
+      emitHeartbeat('api.paper-reconciler', 'ok', { detail: `${result.filled} filled, ${result.closed} closed, ${result.failed} failed` });
     } catch (err) {
       this.logger.error('reconcile tick failed', err as Error);
+      emitHeartbeat('api.paper-reconciler', 'error', { error: err instanceof Error ? err.message : String(err) });
     } finally {
       this.reconciling = false;
     }
@@ -312,8 +338,13 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
    * DISARMED profile's open position keeps its stop, its target and its trail.
    * Disarming stops entries; it has never meant abandoning a live position.
    */
-  private async manageTick(): Promise<void> {
+  private async manageTick(now: Date = new Date()): Promise<void> {
     if (!this.leader.isLeader(MANAGE_JOB)) return;
+    const session = indianMarketState(now);
+    if (session.isDormant) {
+      emitHeartbeat('api.paper-position-manager', 'dormant', { detail: session.reason });
+      return;
+    }
     // At a 2-second cadence an overlapping pass is a real possibility whenever
     // the bridge is slow, and two passes over the same position would each
     // read it as OPEN. The atomic claim in `exit()` would still stop the
@@ -336,8 +367,12 @@ export class ExecutionSchedulerService implements OnModuleInit, OnModuleDestroy 
       for (const exit of summary.exits) {
         this.logger.log(`exit ${exit.reason} — ${exit.contract}: ${exit.detail}`);
       }
+      emitHeartbeat('api.paper-position-manager', summary.errors > 0 ? 'degraded' : 'ok', {
+        detail: `${summary.evaluated} open: ${summary.exited} exited, ${summary.held} held, ${summary.errors} errored`,
+      });
     } catch (err) {
       this.logger.error('manage tick failed', err as Error);
+      emitHeartbeat('api.paper-position-manager', 'error', { error: err instanceof Error ? err.message : String(err) });
     } finally {
       this.managing = false;
     }

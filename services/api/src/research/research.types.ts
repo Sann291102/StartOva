@@ -29,7 +29,7 @@ import type {
   SkippedRatio,
   StatementType,
   SymbolSearchHit,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 
 export type ResearchSection<T> =
   | { available: true; data: T; provenance: Provenance }
