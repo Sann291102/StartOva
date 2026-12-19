@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useSentinelWatch } from '@/lib/sentinel/WatchContext';
 import { findMarket } from '@/lib/sentinel/markets';

@@ -27,7 +27,7 @@ import { NeuralLayerId, OutcomeSignal, SynapseChange, SynapseStore, SynapseStats
  * This class touches no database, no HTTP, no clock it was not handed, and no
  * global. Everything it needs arrives through `CognitionPorts`. That is what
  * lets the whole four-layer loop run in a unit test in milliseconds, and it is
- * why the file has no imports outside `@tradew/ai-core` — the network is a
+ * why the file has no imports outside `@startova/ai-core` — the network is a
  * primitive, and primitives that reach for infrastructure stop being reusable
  * the first time a second service needs them.
  */

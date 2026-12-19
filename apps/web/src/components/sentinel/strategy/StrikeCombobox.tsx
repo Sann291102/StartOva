@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import {
   filterStrikes,
   formatLtp,

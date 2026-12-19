@@ -25,7 +25,7 @@ import {
  * explicitly forbids).
  *
  * Deliberately does NOT redirect on unauthenticated — per prior direction,
- * TradeW has no login wall; guest-capable pages render a signed-out state
+ * StartOva has no login wall; guest-capable pages render a signed-out state
  * instead of bouncing to /login. Pages that need identity read `user`/
  * `status` from this store and decide their own UI, they never call
  * `router.push('/login')` from here.
@@ -71,7 +71,7 @@ function isOfflineError(err: unknown): boolean {
 /**
  * ── LOCALLY-GRANTED CAPABILITIES ARE GONE (2026-08-12) ────────────────────
  *
- * There used to be a `tradew_unlocked_caps` array in localStorage, merged into
+ * There used to be an unlocked-capabilities array in localStorage, merged into
  * `capabilities` on every load. `redeemCoupon` compared the code in the
  * browser, pushed `'sentinel'` into that array, and told the user their plan
  * was active. Nothing was ever sent to the server.

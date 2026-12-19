@@ -8,6 +8,9 @@ import {
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve as resolvePath } from 'node:path';
+import { readEnvFile } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { securityLog } from '../common/security-log';
@@ -25,7 +28,7 @@ import {
   encryptCredential,
   isCredentialEncryptionConfigured,
   KEYRING_ENV,
-} from '@tradew/database';
+} from '@startova/database';
 
 /**
  * Dhan app-key authentication (the "consent" flow).
@@ -86,15 +89,31 @@ import {
  *
  *     Reads accept legacy plaintext, so shipping this disconnects nobody. The
  *     backfill is a separate explicit command
- *     (`npm run credential:migrate -w @tradew/database`), because an automatic
+ *     (`npm run credential:migrate -w @startova/database`), because an automatic
  *     migration over live credentials is how credentials get destroyed.
  *
  * See docs/security/BROKER_CREDENTIAL_SECURITY_DESIGN.md.
  */
 
 const DHAN_AUTH = process.env.DHAN_AUTH_URL || 'https://auth.dhan.co';
+const DHAN_API = process.env.DHAN_API_URL || 'https://api.dhan.co/v2';
 const PROVIDER = 'dhan';
 const TIMEOUT_MS = 15_000;
+
+export interface DhanEntitlementReadiness {
+  checkedAt: string;
+  authenticated: boolean;
+  dataEntitled: boolean;
+  dataPlan: string | null;
+  dataValidity: string | null;
+  activeSegments: string[];
+  tokenExpiresAtIso: string | null;
+  remainingMinutes: number | null;
+  renewed: boolean;
+  needsConsentLogin: boolean;
+  source: string | null;
+  reason: string;
+}
 
 /**
  * When true, a callback with no `state` parameter is refused outright.
@@ -550,9 +569,198 @@ export class DhanAuthService {
       // guaranteed to fail against Dhan — and rather than throwing, because the
       // caller is a long-running feed process.
     }
-    const fromEnv = process.env.DHAN_ACCESS_TOKEN;
+    // The root .env FILE first, then process.env. `process.env` is a snapshot
+    // taken when this process booted, so after the daily renewal it still holds
+    // yesterday's token: pre-market readiness then called a working bridge
+    // "authentication failed" until the API was restarted. The live-feed bridge
+    // reads the file for exactly this reason (see `readEnvFile`); reading it
+    // here too means every process agrees on ONE token source.
+    const fromFile = rootEnvPath() ? readEnvFile(rootEnvPath() as string, readFileSync)['DHAN_ACCESS_TOKEN'] : undefined;
+    const fromEnv = fromFile || process.env.DHAN_ACCESS_TOKEN;
     if (fromEnv) return { accessToken: fromEnv, source: 'env' };
     return null;
+  }
+
+  /**
+   * Non-destructive server-side validation of Dhan token validity and Data API
+   * subscription entitlement using `GET /v2/profile` (plus optional `RenewToken`
+   * when an active token is close to expiry). Never logs or returns raw secrets.
+   */
+  async verifyProfileAndEntitlements(
+    opts: { renewWithinMinutes?: number; fetcher?: typeof fetch } = {},
+  ): Promise<DhanEntitlementReadiness> {
+    const now = new Date();
+    const checkedAt = now.toISOString();
+    const fetchFn = opts.fetcher ?? fetch;
+    const clientId = (process.env.DHAN_CLIENT_ID ?? '').trim();
+    const cred = await this.currentAccessToken().catch(() => null);
+
+    if (!cred?.accessToken || !clientId) {
+      return {
+        checkedAt,
+        authenticated: false,
+        dataEntitled: false,
+        dataPlan: null,
+        dataValidity: null,
+        activeSegments: [],
+        tokenExpiresAtIso: null,
+        remainingMinutes: null,
+        renewed: false,
+        needsConsentLogin: true,
+        source: cred?.source ?? null,
+        reason: !clientId ? 'DHAN_CLIENT_ID missing' : 'No active Dhan access token configured',
+      };
+    }
+
+    try {
+      const res = await fetchFn(`${DHAN_API}/profile`, {
+        method: 'GET',
+        headers: {
+          'access-token': cred.accessToken,
+          'client-id': clientId,
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(8_000),
+      });
+
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({})) as Record<string, unknown>;
+        const msg = String(body.errorMessage ?? body.errorCode ?? `HTTP ${res.status}`);
+        return {
+          checkedAt,
+          authenticated: false,
+          dataEntitled: false,
+          dataPlan: null,
+          dataValidity: null,
+          activeSegments: [],
+          tokenExpiresAtIso: null,
+          remainingMinutes: 0,
+          renewed: false,
+          needsConsentLogin: res.status === 401 || res.status === 403,
+          source: cred.source,
+          reason: `Dhan authentication failed (${res.status}): ${msg}`,
+        };
+      }
+
+      const profile = (await res.json()) as {
+        tokenValidity?: string;
+        activeSegment?: string;
+        dataPlan?: string;
+        dataValidity?: string;
+      };
+
+      const tokenExpiresAt = parseDhanIstStamp(profile.tokenValidity);
+      const tokenExpiresAtIso = tokenExpiresAt ? tokenExpiresAt.toISOString() : null;
+      const remainingMinutes = tokenExpiresAt
+        ? Math.round((tokenExpiresAt.getTime() - now.getTime()) / 60_000)
+        : null;
+      const activeSegments = String(profile.activeSegment ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const dataPlan = profile.dataPlan ?? null;
+      const dataValidity = profile.dataValidity ?? null;
+      const dataExpiry = parseDhanIstStamp(dataValidity);
+      const dataEntitled =
+        dataPlan === 'Active' && (!dataExpiry || dataExpiry.getTime() > now.getTime());
+
+      let renewed = false;
+      const renewThreshold = opts.renewWithinMinutes ?? 0;
+      if (renewThreshold > 0 && remainingMinutes !== null && remainingMinutes > 0 && remainingMinutes <= renewThreshold) {
+        renewed = await this.tryRenewActiveToken(cred.accessToken, clientId, cred.source, fetchFn);
+      }
+
+      const reason = !dataEntitled
+        ? `Authenticated, but Dhan Data API plan is "${dataPlan ?? 'Inactive'}"`
+        : remainingMinutes !== null
+          ? `Authenticated (${cred.source}); token valid ~${remainingMinutes}m, Data API ${dataPlan}`
+          : `Authenticated (${cred.source}); Data API ${dataPlan}`;
+
+      return {
+        checkedAt,
+        authenticated: true,
+        dataEntitled,
+        dataPlan,
+        dataValidity,
+        activeSegments,
+        tokenExpiresAtIso,
+        remainingMinutes,
+        renewed,
+        needsConsentLogin: false,
+        source: cred.source,
+        reason,
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        checkedAt,
+        authenticated: false,
+        dataEntitled: false,
+        dataPlan: null,
+        dataValidity: null,
+        activeSegments: [],
+        tokenExpiresAtIso: null,
+        remainingMinutes: null,
+        renewed: false,
+        needsConsentLogin: false,
+        source: cred.source,
+        reason: `Dhan profile check error: ${msg}`,
+      };
+    }
+  }
+
+  private async tryRenewActiveToken(
+    accessToken: string,
+    clientId: string,
+    source: string,
+    fetchFn: typeof fetch,
+  ): Promise<boolean> {
+    // NOT for the env token. A renewal here could only be kept in this
+    // process's memory (nothing writes the file back), so the API would hold
+    // the new token while the live-feed bridge kept the old one - and if Dhan
+    // retires the old token on renewal, the bridge would lose the feed with
+    // no warning. Dhan's documentation on whether RenewToken accepts
+    // consent-flow tokens, and whether it revokes the old one, could not be
+    // confirmed (2026-12-17), so the env token is renewed only through the
+    // operator's daily login (`npm run dhan:login`). The persisted DB path
+    // below is unchanged.
+    if (source === 'env') {
+      this.logger.log('Dhan token renewal skipped for the env token - renew it with `npm run dhan:login`.');
+      return false;
+    }
+    try {
+      const res = await fetchFn(`${DHAN_API}/RenewToken`, {
+        method: 'GET',
+        headers: {
+          'access-token': accessToken,
+          dhanClientId: clientId,
+          Accept: 'application/json',
+        },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!res.ok) return false;
+      const data = (await res.json().catch(() => ({}))) as { accessToken?: string; expiryTime?: string };
+      if (!data.accessToken) return false;
+
+      // Persist rotated token if encrypted DB storage powers the feed default.
+      if (source !== 'env' && isCredentialEncryptionConfigured()) {
+        const defaultRow = await this.prisma.brokerCredential.findFirst({
+          where: { provider: PROVIDER, isFeedDefault: true },
+        });
+        if (defaultRow) {
+          const sealed = this.seal(data.accessToken, defaultRow.userId, {});
+          const nextExp = parseDhanIstStamp(data.expiryTime) ?? new Date(Date.now() + 24 * 3_600_000);
+          await this.prisma.brokerCredential.update({
+            where: { id: defaultRow.id },
+            data: { accessToken: sealed.value, expiresAt: nextExp, source: 'renew-token' },
+          });
+        }
+      }
+      this.logger.log('Dhan active access token extended via /v2/RenewToken');
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   // --------------------------------------------------------- crypto boundary
@@ -624,7 +832,7 @@ export class DhanAuthService {
         detail: {
           provider: PROVIDER,
           reason: 'unencrypted_at_rest',
-          remedy: 'npm run credential:migrate -w @tradew/database',
+          remedy: 'npm run credential:migrate -w @startova/database',
         },
       });
       return result.accessToken;
@@ -678,4 +886,48 @@ export function denyCrossUserAccess(actingUserId: string, targetUserId: string, 
     detail: { provider: PROVIDER, targetUserId },
   });
   throw new ForbiddenException('You may only manage your own broker connection.');
+}
+
+/** Parse Dhan's IST stamps (`"16/12/2026 01:53"` or `"2027-01-08 23:59:59.0"`). */
+export function parseDhanIstStamp(raw: string | null | undefined): Date | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  const dmy = /^(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
+  if (dmy) {
+    const [, dd, mm, yyyy, hh, min, ss = '0'] = dmy;
+    return new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh) - 5, Number(min) - 30, Number(ss)));
+  }
+  const ymd = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2}):(\d{2}))?/.exec(trimmed);
+  if (ymd) {
+    const [, yyyy, mm, dd, hh = '23', min = '59', ss = '59'] = ymd;
+    return new Date(Date.UTC(Number(yyyy), Number(mm) - 1, Number(dd), Number(hh) - 5, Number(min) - 30, Number(ss)));
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? new Date(parsed) : null;
+}
+
+/**
+ * The repository root's `.env`, found by walking up from this file (src/ or
+ * dist/ alike) to the directory that holds both `services` and `packages`.
+ * Null when it cannot be found, e.g. a container that sets env vars directly.
+ */
+let cachedRootEnv: string | null | undefined;
+function rootEnvPath(): string | null {
+  // Tests stub DHAN_ACCESS_TOKEN in process.env and must never read the
+  // developer's real token file.
+  if (process.env.VITEST) return null;
+  if (cachedRootEnv !== undefined) return cachedRootEnv;
+  let dir = __dirname;
+  for (let i = 0; i < 8; i++) {
+    if (existsSync(resolvePath(dir, 'services')) && existsSync(resolvePath(dir, 'packages'))) {
+      const candidate = resolvePath(dir, '.env');
+      cachedRootEnv = existsSync(candidate) ? candidate : null;
+      return cachedRootEnv;
+    }
+    const parent = resolvePath(dir, '..');
+    if (parent === dir) break;
+    dir = parent;
+  }
+  cachedRootEnv = null;
+  return cachedRootEnv;
 }

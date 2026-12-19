@@ -256,7 +256,7 @@ export class CheckoutController {
 // ---------------------------------------------------------------- /stripe/webhook
 
 /**
- * Stripe → TradeW events. Unguarded by JWT and exempt from the per-IP
+ * Stripe → StartOva events. Unguarded by JWT and exempt from the per-IP
  * throttle (Stripe delivers from a small set of IPs in bursts); authenticated
  * solely by the signature over the raw body.
  */

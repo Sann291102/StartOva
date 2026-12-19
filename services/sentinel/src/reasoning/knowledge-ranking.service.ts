@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { MemoryRecord, MemorySearchHit } from '@tradew/ai-core';
+import { MemoryRecord, MemorySearchHit } from '@startova/ai-core';
 import { REASONING_CONFIG, ReasoningConfig } from './reasoning.config';
 import { RankBreakdown, RankedKnowledge, RankingHints } from './types';
 

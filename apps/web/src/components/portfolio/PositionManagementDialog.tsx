@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Badge, buttonClasses, cn } from '@tradew/ui';
+import { Badge, buttonClasses, cn } from '@startova/ui';
 import { fmt, inr, sign } from '@/lib/format';
 import {
   PRODUCT_TYPE_LABELS,

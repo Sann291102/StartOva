@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import { candleTime, type ZoneDrawing } from './drawings';
 
 /**
@@ -29,7 +29,7 @@ import { candleTime, type ZoneDrawing } from './drawings';
  * ── NOT ADVICE ─────────────────────────────────────────────────────────────
  *
  * A gap is a description of where price moved quickly, nothing more. Nothing
- * here ranks, scores, or suggests a direction to trade (`TRADEW-AI.md` §4);
+ * here ranks, scores, or suggests a direction to trade (`STARTOVA-AI.md` §4);
  * `direction` names which way the gap opened, not which way to lean.
  */
 

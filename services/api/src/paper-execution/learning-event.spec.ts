@@ -8,7 +8,7 @@ import { ExecutionSchedulerService } from './execution-scheduler.service';
  * open — `market-calendar.spec.ts` owns that, and pinning a real date here
  * would make this suite fail on a holiday for a reason unrelated to events.
  * It also keeps the suite hermetic: the calendar is re-exported from
- * `@tradew/market-data`, a workspace package that need not be built for this.
+ * `@startova/market-data`, a workspace package that need not be built for this.
  */
 vi.mock('../discipline/market-calendar', () => ({ isTradingDay: () => true }));
 import { LearningEventService } from './learning-event.service';

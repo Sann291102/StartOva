@@ -2,7 +2,7 @@ import { Suspense } from 'react';
 import { CheckoutClient } from './CheckoutClient';
 
 export const metadata = {
-  title: 'Checkout · TradeW',
+  title: 'Checkout · StartOva',
   description: 'Subscribe to Learning Pro or Sentinel Pro.',
 };
 

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { runSearch } from '@/lib/search/providers';
 import type { SearchContext, SearchResult } from '@/lib/search/types';
@@ -13,7 +13,7 @@ import { SearchIcon } from '../shell/icons';
  * CommandPalette — Ctrl/⌘+K (Milestone 3 §5), and doubles as Global Search
  * (§6): one overlay, modular providers grouped by domain (navigation, stocks,
  * learning, commands, plus stub providers for Portfolio/Research/Sentinel/
- * Knowledge/TradeW AI — real backend search replaces a provider's `search()`
+ * Knowledge/StartOva AI — real backend search replaces a provider's `search()`
  * body without touching this component).
  */
 export function CommandPalette() {

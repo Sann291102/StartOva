@@ -23,7 +23,7 @@ import type { LegAction, LegExpiry, LegKind, Lesson, NetFlow, Strategy, Strategy
 
 /** `docs/learning`, resolved from the Next.js app root (`apps/web`). */
 // LEARNING_DOCS_DIR points at the lessons when they are kept outside the repo
-// (private content, e.g. D:\TradeW Private Content\docs\learning).
+// (private content, e.g. D:\StartOva Private Content\docs\learning).
 const LEARNING_ROOT = process.env.LEARNING_DOCS_DIR || join(process.cwd(), '..', '..', 'docs', 'learning');
 
 /** Index/meta documents that carry no frontmatter and are not lessons. */

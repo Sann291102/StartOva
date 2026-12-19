@@ -35,7 +35,7 @@
 
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { marketForSymbol } from '@tradew/market-data';
+import { marketForSymbol } from '@startova/market-data';
 import { rejectCheckLabel } from './execution-policy';
 
 /** A point-in-time event on the chart. */

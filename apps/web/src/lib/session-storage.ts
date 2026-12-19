@@ -9,7 +9,7 @@
  *
  * The cause is not a bug in the usual sense; it is what `localStorage` is.
  * localStorage is scoped to the ORIGIN, shared by every tab in the browser
- * profile. `setItem('tradew_token', …)` in tab 3 overwrites the one byte of
+ * profile. `setItem('startova_token', …)` in tab 3 overwrites the one byte of
  * state tabs 1 and 2 read from, so on reload they read user3's token and are
  * correctly served user3's account by an API that is behaving perfectly.
  *
@@ -57,10 +57,10 @@
  * never carries identity instead.
  */
 
-const ACCESS_KEY = 'tradew_token';
-const REFRESH_KEY = 'tradew_refresh_token';
+const ACCESS_KEY = 'startova_token';
+const REFRESH_KEY = 'startova_refresh_token';
 /** Set once a tab owns a session, so it stops reading the device mirror. */
-const CLAIMED_KEY = 'tradew_tab_claimed';
+const CLAIMED_KEY = 'startova_tab_claimed';
 
 /**
  * Storage access that cannot throw.

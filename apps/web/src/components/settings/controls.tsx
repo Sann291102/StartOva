@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { Badge, cn } from '@tradew/ui';
+import { Badge, cn } from '@startova/ui';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import type { PreferenceKey } from '@/lib/settings/preferences';
 
@@ -198,7 +198,7 @@ export function SignInRequired({ what }: { what: string }) {
   return (
     <div className="rounded-lg border border-border2 bg-bg p-4">
       <p className="text-sm text-muted">
-        Sign in to {what}. Settings are stored on your TradeW account, not in this browser — there is
+        Sign in to {what}. Settings are stored on your StartOva account, not in this browser — there is
         nothing to read or write for a signed-out visitor.
       </p>
     </div>

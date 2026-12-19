@@ -83,7 +83,7 @@ export interface WorkspaceUnit {
   /** `web`, `api`, `ai-core` … the directory name. */
   name: string;
   kind: 'app' | 'service' | 'package';
-  /** Declared package name, e.g. `@tradew/api`. */
+  /** Declared package name, e.g. `@startova/api`. */
   packageName: string;
   description?: string;
   /** Workspace siblings this unit depends on — a real `depends_on` edge. */
@@ -93,6 +93,8 @@ export interface WorkspaceUnit {
 export interface AgentInfo {
   name: string;
   system: string;
+  /** The `agents/<dir>/` folder the definition was read from. */
+  definitionsDir?: string;
   description: string;
   tier?: string;
   guardrails: string[];
@@ -318,8 +320,8 @@ export class TopologyService {
             packageName: pkg.name ?? name,
             description: pkg.description,
             dependsOn: Object.keys(pkg.dependencies ?? {})
-              .filter((dep) => dep.startsWith('@tradew/'))
-              .map((dep) => dep.replace('@tradew/', '')),
+              .filter((dep) => dep.startsWith('@startova/'))
+              .map((dep) => dep.replace('@startova/', '')),
           });
         } catch {
           /* a directory without a package.json is not a workspace unit */
@@ -359,6 +361,7 @@ export class TopologyService {
           out.push({
             name,
             system: typeof agent.system === 'string' ? agent.system : system,
+            definitionsDir: system,
             description: typeof agent.description === 'string' ? agent.description : '',
             tier: typeof agent.tier === 'string' ? agent.tier : undefined,
             guardrails: Array.isArray(agent.guardrails) ? agent.guardrails.filter(isString) : [],

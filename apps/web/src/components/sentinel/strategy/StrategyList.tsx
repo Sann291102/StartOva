@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Badge, cn } from '@tradew/ui';
+import { Badge, cn } from '@startova/ui';
 import type { UserStrategy } from '@/lib/sentinel/strategyApi';
 import { isWatchable, ruleCounts } from '@/lib/sentinel/watchModel';
 

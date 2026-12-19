@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { ALL_MARKETS, findMarket, searchMarkets, type Market, type MarketKind } from '@/lib/sentinel/markets';
 import { ChevronDownIcon } from '../shell/icons';
 

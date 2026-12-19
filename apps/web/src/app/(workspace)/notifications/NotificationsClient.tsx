@@ -1,7 +1,7 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { Card, EmptyState, Badge, Button, Skeleton } from '@tradew/ui';
+import { Card, EmptyState, Badge, Button, Skeleton } from '@startova/ui';
 import { BellIcon } from '@/components/shell/icons';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { NOTIFICATION_CATEGORY_TONE } from '@/lib/store/workspaceStore';

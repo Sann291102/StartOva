@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import type { Candle, CandleInterval } from '@tradew/types';
+import type { Candle, CandleInterval } from '@startova/types';
 import { fetchDhanCandles } from '../dhanLiveFeed';
 import { fetchCryptoCandles } from '../externalMarkets';
 import { instrumentBySymbol } from '../instruments/catalog';

@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import Link from 'next/link';
-import { Button, buttonClasses } from '@tradew/ui';
+import { Button, buttonClasses } from '@startova/ui';
 
 /**
  * The workspace error boundary — the fix for "the page is blank until I reload".

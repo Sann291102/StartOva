@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   admin,
   type CalibrationRow,
@@ -182,24 +183,23 @@ export default function AdminOrdersPage() {
               // reading only the entry is what made the loop look as though it
               // opened positions and never closed them.
               const exitOf = order.exitOfIntent;
-              const agentOrder = intent ?? exitOf;
+              const agentOrder = intent ?? exitOf ?? (order.placedByAgent ? order : null);
+              const corrId = order.correlationId ?? order.executionIntentId ?? order.exitOfIntentId ?? (order.placedByAgent ? order.id : null);
               return (
                 <tr
                   key={order.id}
-                  onClick={() => agentOrder && setTraceOrderId(order.id)}
-                  className={`transition-colors hover:bg-white/[0.03] ${agentOrder ? 'cursor-pointer' : ''}`}
-                  title={agentOrder ? 'Open the execution trace' : undefined}
+                  onClick={() => (intent || exitOf) && setTraceOrderId(order.id)}
+                  className={`transition-colors hover:bg-white/[0.03] ${(intent || exitOf) ? 'cursor-pointer' : ''}`}
+                  title={(intent || exitOf) ? 'Open the execution trace' : undefined}
                 >
                   <Td className="num text-muted">{fmtTime(order.placedAt)}</Td>
                   <Td>
                     {intent ? (
                       <Pill tone="info">{intent.environment} · {intent.agent}</Pill>
                     ) : exitOf ? (
-                      // Same agent, different act. Told apart rather than
-                      // merged: an operator reading this column is asking what
-                      // the loop DID, and "closed a position" is not "opened
-                      // one".
                       <Pill tone="neutral">{exitOf.environment} · {exitOf.agent} exit</Pill>
+                    ) : order.placedByAgent ? (
+                      <Pill tone="info">PAPER · {order.placedByAgent}</Pill>
                     ) : (
                       <span className="text-faint">Manual</span>
                     )}
@@ -217,7 +217,16 @@ export default function AdminOrdersPage() {
                       ? `${intent.bias} ${intent.optionType} ${Number(intent.strike).toFixed(0)} · ${intent.confidence}%${intent.strategyName ? ` · ${intent.strategyName}` : ''}`
                       : exitOf
                         ? `square-off of ${exitOf.optionType} ${Number(exitOf.strike).toFixed(0)} · ${exitOf.profile.name}`
-                        : ''}
+                        : order.autonomousSetupName ?? (agentOrder ? 'Autonomous brain order' : '')}
+                    {corrId && (
+                      <Link
+                        href={`/ai?trace=${encodeURIComponent(corrId)}`}
+                        onClick={(e) => e.stopPropagation()}
+                        className="ml-2 font-mono text-[10px] text-teal hover:underline"
+                      >
+                        Trace →
+                      </Link>
+                    )}
                   </Td>
                   <Td className="max-w-[220px] truncate text-down">{order.rejectReason ?? ''}</Td>
                 </tr>
@@ -770,7 +779,7 @@ function ExecutionProfiles({
       {profiles && profiles.length > 0 ? (
         <>
           <Table head={<>
-            <Th>Profile</Th><Th>Agent</Th><Th>Market</Th><Th>Env</Th><Th>Scope</Th><Th>TradeW account</Th>
+            <Th>Profile</Th><Th>Agent</Th><Th>Market</Th><Th>Env</Th><Th>Scope</Th><Th>StartOva account</Th>
             <Th className="text-right">Cash</Th><Th className="text-right">Realized</Th>
             <Th className="text-right">Open</Th><Th className="text-right">Today</Th><Th>Policy</Th><Th /></>}>
             {profiles.map((p) => (
@@ -837,7 +846,7 @@ function ExecutionProfiles({
             <code className="text-muted">PAPER_EXECUTION_ENABLED=true</code> before the loop ticks on its own —
             the indicator beside &ldquo;Sentinel paper execution&rdquo; above reports which state it is actually in.
             &ldquo;Run pass&rdquo; works either way and applies every policy gate. A{' '}
-            <strong className="text-muted">USER</strong> profile trades a real TradeW account: its orders,
+            <strong className="text-muted">USER</strong> profile trades a real StartOva account: its orders,
             positions and P&amp;L appear in that user&rsquo;s own app, because both read the same records.
           </p>
         </>
@@ -849,7 +858,7 @@ function ExecutionProfiles({
 }
 
 /**
- * TradeW accounts an agent may be bound to, and the consent switch.
+ * StartOva accounts an agent may be bound to, and the consent switch.
  *
  * Nothing here handles a credential. Accounts are addressed by internal id, the
  * API does not select `passwordHash`/`googleId` at all, and there is no password
@@ -881,7 +890,7 @@ function ExecutionAccounts({ onChanged }: { onChanged: () => void }) {
 
   return (
     <Panel
-      title="TradeW accounts"
+      title="StartOva accounts"
       subtitle="Bind an agent to a real user's paper account"
       right={
         <button
@@ -894,7 +903,7 @@ function ExecutionAccounts({ onChanged }: { onChanged: () => void }) {
     >
       {!open ? (
         <p className="px-4 py-3 text-[11.5px] text-faint">
-          Grant a TradeW user agent paper trading, then bind an execution profile to their account. The resulting
+          Grant a StartOva user agent paper trading, then bind an execution profile to their account. The resulting
           orders belong to that user and appear in their own app — there is no second account and no copy.
         </p>
       ) : (
@@ -909,7 +918,7 @@ function ExecutionAccounts({ onChanged }: { onChanged: () => void }) {
           </div>
           {accounts.data && accounts.data.length > 0 ? (
             <Table head={<>
-              <Th>TradeW account</Th><Th>Agent trading</Th>
+              <Th>StartOva account</Th><Th>Agent trading</Th>
               <Th className="text-right">Cash</Th><Th className="text-right">Realized</Th>
               <Th className="text-right">Orders</Th><Th className="text-right">Positions</Th>
               <Th className="text-right">Profiles</Th><Th /></>}>
@@ -954,7 +963,7 @@ function ExecutionAccounts({ onChanged }: { onChanged: () => void }) {
               ))}
             </Table>
           ) : (
-            <Empty>{accounts.loading ? 'Loading…' : 'No matching TradeW accounts.'}</Empty>
+            <Empty>{accounts.loading ? 'Loading…' : 'No matching StartOva accounts.'}</Empty>
           )}
           {note && <p className="border-t border-white/[0.06] px-4 py-2 text-[11.5px] text-muted">{note}</p>}
         </>
@@ -997,7 +1006,7 @@ function BindProfileDialog({
         name, agent, symbol,
         accountUserId: account.id,
         // Always USER_PAPER from this dialog — it is reached from a real
-        // TradeW account. Environment is not sent at all: the server writes
+        // StartOva account. Environment is not sent at all: the server writes
         // PAPER and the enum has no other member.
         accountScope: 'USER_PAPER',
         lots, minConfidence,
@@ -1016,7 +1025,7 @@ function BindProfileDialog({
         <h3 className="text-[14px] font-semibold">Bind execution profile</h3>
         <p className="mt-1 text-[11.5px] text-muted">
           Orders will belong to <span className="text-white">{account.email}</span> and appear in that user&rsquo;s
-          own TradeW app. Environment is <Pill tone="info">PAPER</Pill> and cannot be changed.
+          own StartOva app. Environment is <Pill tone="info">PAPER</Pill> and cannot be changed.
         </p>
         {!account.agentPaperTradingEnabled && (
           <p className="mt-2 rounded-md border border-down/30 bg-down/10 px-3 py-2 text-[11.5px] text-down">

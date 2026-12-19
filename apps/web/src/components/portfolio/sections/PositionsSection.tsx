@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Badge, EmptyState, Skeleton, buttonClasses, cn } from '@tradew/ui';
+import { Badge, EmptyState, Skeleton, buttonClasses, cn } from '@startova/ui';
 import { fmt, inr, sign } from '@/lib/format';
 import { PRODUCT_TYPE_LABELS, type PositionDto, exitPosition } from '@/lib/oms';
 import { PositionManagementDialog } from '../PositionManagementDialog';

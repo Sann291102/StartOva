@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge, cn } from '@tradew/ui';
+import { Badge, cn } from '@startova/ui';
 import type { UserStrategy, WatchSession } from '@/lib/sentinel/strategyApi';
 import {
   formatExpiry,

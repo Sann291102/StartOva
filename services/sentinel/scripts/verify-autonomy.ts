@@ -32,8 +32,8 @@
  * (`MarketWatchService.claimCooldown`); a verification run must not be able to
  * add evidence to the sample the live-performance gate reads.
  *
- *   npm run autonomy:verify -w @tradew/sentinel
- *   npm run autonomy:verify -w @tradew/sentinel -- BANKNIFTY
+ *   npm run autonomy:verify -w @startova/sentinel
+ *   npm run autonomy:verify -w @startova/sentinel -- BANKNIFTY
  */
 import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';

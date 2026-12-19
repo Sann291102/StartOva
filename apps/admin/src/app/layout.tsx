@@ -1,8 +1,8 @@
-import '@tradew/ui/styles.css';
+import '@startova/ui/styles.css';
 import './globals.css';
 
 export const metadata = {
-  title: 'TradeW Admin — Operator Console',
+  title: 'StartOva Admin — Operator Console',
   description: 'Internal ops/support/compliance console for the SentinelIntelligence engine and platform services.',
   // Never indexed — an internal operator console has no reason to appear in
   // search results, and accidentally leaking its existence is a cost with no
@@ -11,7 +11,7 @@ export const metadata = {
 };
 
 // Same no-FOUC pattern as apps/web's root layout, dark-first default.
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('tradew-admin-theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('startova-admin-theme')||'dark';document.documentElement.setAttribute('data-theme',t);}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

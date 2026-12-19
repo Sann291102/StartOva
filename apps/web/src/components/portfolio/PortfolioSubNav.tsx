@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 
 export type PortfolioSection = 'overview' | 'holdings' | 'positions' | 'orders' | 'trade-history' | 'performance';
 

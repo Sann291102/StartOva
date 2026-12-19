@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { InstrumentRef, isExchangeSegment } from '@tradew/market-data';
-import type { ExchangeSegment, InstrumentAnchor } from '@tradew/market-data';
+import { InstrumentRef, isExchangeSegment } from '@startova/market-data';
+import type { ExchangeSegment, InstrumentAnchor } from '@startova/market-data';
 import { PrismaService } from '../prisma.service';
 
 /**

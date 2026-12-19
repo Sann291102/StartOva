@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Panel, Badge, buttonClasses } from '@tradew/ui';
+import { Panel, Badge, buttonClasses } from '@startova/ui';
 import { OBSERVATION_ONLY_DISCLAIMER } from '@/lib/sentinel/types';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSentinel } from '@/lib/sentinel/useSentinel';
@@ -13,14 +13,14 @@ import type { DockPanelContentProps } from './types';
 
 /**
  * Sentinel slot in the terminal — always visible, but premium reasoning is
- * entitlement-gated (SUBSCRIPTIONS.md §4, TRADEW-OS.md §5). Shows live safety
+ * entitlement-gated (SUBSCRIPTIONS.md §4, STARTOVA-OS.md §5). Shows live safety
  * feed when entitled, or coupon upgrade form when locked.
  */
 export function SentinelPanel({ className, actions, collapsed }: DockPanelContentProps) {
   const [mounted, setMounted] = useState(false);
   const hasSentinel = useSessionStore((s) => s.hasCapability('sentinel'));
   const redeemCoupon = useSessionStore((s) => s.redeemCoupon);
-  const [couponCode, setCouponCode] = useState('HashtagTradeWSetup100');
+  const [couponCode, setCouponCode] = useState('HashtagStartOvaSetup100');
   const [couponMsg, setCouponMsg] = useState<{ success?: boolean; text: string } | null>(null);
   const [redeeming, setRedeeming] = useState(false);
 
@@ -140,7 +140,7 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
           </form>
 
           <p className="text-[10px] bg-hover px-2 py-1 rounded text-faint border border-border">
-            Use code <span className="font-mono text-teal font-semibold">HashtagTradeWSetup100</span> for 1 Month 100% Free PRO
+            Use code <span className="font-mono text-teal font-semibold">HashtagStartOvaSetup100</span> for 1 Month 100% Free PRO
           </p>
 
           <p className="text-[10px] text-faint">Observation only — never investment advice.</p>

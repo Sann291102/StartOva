@@ -11,7 +11,7 @@
  *
  * Exits non-zero on any assertion failure so CI can gate on it.
  */
-import { MemoryRecord, MemorySearchHit, MemorySearchQuery, MemoryStore, NewMemoryRecord } from '@tradew/ai-core';
+import { MemoryRecord, MemorySearchHit, MemorySearchQuery, MemoryStore, NewMemoryRecord } from '@startova/ai-core';
 import { ReasoningContextBuilderService } from '../src/reasoning/context-builder.service';
 import { ExplanationEngineService } from '../src/reasoning/explanation-engine.service';
 import { KnowledgeCacheService } from '../src/reasoning/knowledge-cache.service';

@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { MemoryStore, Retriever } from '@tradew/ai-core';
+import { MemoryStore, Retriever } from '@startova/ai-core';
 import { MEMORY_STORE, RETRIEVER } from './tokens';
 
 /**

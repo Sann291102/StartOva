@@ -1,7 +1,7 @@
 import { BadRequestException, Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
-import type { PeriodType, StatementType } from '@tradew/market-data';
+import type { PeriodType, StatementType } from '@startova/market-data';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { PUBLIC_PROXY_LIMIT } from '../common/throttling';
@@ -20,8 +20,8 @@ import { ResearchAnalysisService } from './research-analysis.service';
  * do fundamental research at all, so the statements, the ratios computed from
  * them, the history, ownership and segments are available on every plan
  * including free. Only the AI synthesis — which costs a model call per request
- * — requires the `ai_research` capability, which `tradew_pro`,
- * `tradew_ultimate` and `enterprise` already grant.
+ * — requires the `ai_research` capability, which `startova_pro`,
+ * `startova_ultimate` and `enterprise` already grant.
  *
  * ── RATE LIMIT ─────────────────────────────────────────────────────────────
  *

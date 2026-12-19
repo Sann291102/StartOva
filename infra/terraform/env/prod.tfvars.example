@@ -2,7 +2,7 @@
 #
 #   terraform plan -var-file=env/prod.tfvars
 
-domain_name     = "tradew.example.in"
+domain_name     = "startova.example.com"
 route53_zone_id = "Z0123456789ABCDEFGHIJ"
 
 # CI sets this to the commit SHA. There is deliberately no default: a task

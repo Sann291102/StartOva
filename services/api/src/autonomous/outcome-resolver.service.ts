@@ -42,8 +42,8 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, type AutonomousOutcomeStatus } from '@prisma/client';
-import type { Candle } from '@tradew/types';
-import { tradableSpec } from '@tradew/market-data';
+import type { Candle } from '@startova/types';
+import { tradableSpec } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketDataUnavailable, type MarketDataSource } from './market-data.port';
 import { DhanBridgeSource } from './dhan-bridge.source';

@@ -17,7 +17,7 @@ export type MailProvider = 'smtp' | 'sendgrid' | 'console';
 
 export interface MailConfig {
   provider: MailProvider;
-  /** RFC 5322 From header, e.g. `TradeW <no-reply@example.com>`. */
+  /** RFC 5322 From header, e.g. `StartOva <no-reply@example.com>`. */
   from: string;
   smtp?: { host: string; port: number; user?: string; pass?: string };
   sendgridKey?: string;
@@ -25,7 +25,7 @@ export interface MailConfig {
   warning?: string;
 }
 
-const DEFAULT_FROM = 'TradeW <admin@tradew-setup.com>';
+const DEFAULT_FROM = 'StartOva <support@startova.example>';
 const LOCAL_SMTP_HOSTS = new Set(['localhost', '127.0.0.1', '::1', 'mailpit']);
 
 export function resolveMailConfig(env: NodeJS.ProcessEnv = process.env): MailConfig {

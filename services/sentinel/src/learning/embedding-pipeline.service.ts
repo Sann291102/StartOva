@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { LearnInput, MemoryRecord } from '@tradew/ai-core';
+import { LearnInput, MemoryRecord } from '@startova/ai-core';
 import { ConceptLearningEngine } from '../brain/concept-learning.service';
 import { LEARNING_CONFIG, LearningConfig } from './learning.config';
 import { Chunk, ExtractedConcept } from './types';

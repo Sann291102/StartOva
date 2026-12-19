@@ -1,10 +1,10 @@
 /**
- * Runtime verification that a Sentinel paper execution lands in a REAL TradeW
+ * Runtime verification that a Sentinel paper execution lands in a REAL StartOva
  * user's own account, and is visible identically from the Admin Portal and
- * from that user's own TradeW Web application.
+ * from that user's own StartOva Web application.
  *
- *   npm run verify:user-binding -w @tradew/api
- *   npm run verify:user-binding -w @tradew/api -- --email someone@example.com
+ *   npm run verify:user-binding -w @startova/api
+ *   npm run verify:user-binding -w @startova/api -- --email someone@example.com
  *
  * ## The claim being tested
  *
@@ -108,12 +108,12 @@ async function main() {
   const sentinel = moduleRef.get(SentinelExecutionClient);
 
   // ------------------------------------------------------------- 1. the user
-  section(`1. Target TradeW account — ${TARGET_EMAIL}`);
+  section(`1. Target StartOva account — ${TARGET_EMAIL}`);
   const user = await prisma.user.findUnique({
     where: { email: TARGET_EMAIL },
     select: { id: true, email: true, passwordHash: true, googleId: true, agentPaperTradingEnabledAt: true },
   });
-  if (!user) throw new Error(`No TradeW user ${TARGET_EMAIL}. Pass --email <an existing account>.`);
+  if (!user) throw new Error(`No StartOva user ${TARGET_EMAIL}. Pass --email <an existing account>.`);
   check('account exists', true, `${user.email} (${user.id})`);
   check(
     'it is a REAL user account, not a machine account',
@@ -301,10 +301,10 @@ async function main() {
   check('ADMIN sees its agent/strategy provenance', adminRow?.executionIntent != null,
     adminRow?.executionIntent ? `${adminRow.executionIntent.agent} · ${adminRow.executionIntent.bias} ${adminRow.executionIntent.optionType} ${adminRow.executionIntent.strike} · ${adminRow.executionIntent.confidence}%` : '');
 
-  // TradeW Web path — exactly what GET /sim/orders returns for this user.
+  // StartOva Web path — exactly what GET /sim/orders returns for this user.
   const userOrders = await orders.orderBook(user.id);
   const userRow = userOrders.find((o) => o.id === orderId);
-  check('TradeW WEB (GET /sim/orders) sees the order', userRow != null, userRow ? `id=${userRow.id}` : 'not found');
+  check('StartOva WEB (GET /sim/orders) sees the order', userRow != null, userRow ? `id=${userRow.id}` : 'not found');
 
   check('SAME ORDER ID in both applications', adminRow?.id === userRow?.id && userRow?.id === orderId,
     `admin=${adminRow?.id} web=${userRow?.id}`);
@@ -320,7 +320,7 @@ async function main() {
   const held = userPositions.find((p) => p.instrumentId === order!.instrumentId);
   const closedHeld = userClosed.find((p) => p.instrumentId === order!.instrumentId);
   check(
-    'TradeW WEB (GET /sim/positions) shows the position',
+    'StartOva WEB (GET /sim/positions) shows the position',
     held != null || closedHeld != null,
     held ? `open: qty=${held.quantity} avg=${held.avgPrice} mtm=${held.mtm}`
          : closedHeld ? `closed: realized=${closedHeld.realizedPnl}` : 'not found on either view',
@@ -394,7 +394,7 @@ async function main() {
   const t = await trace.byOrderId(orderId);
   check('admin can trace the order back to the decision', t.intentId === run.intentId, `${t.stages.length} stages`);
   const profileStage = t.stages.find((s) => s.id === 'profile');
-  check('the trace names the owning TradeW account', profileStage?.summary.includes(TARGET_EMAIL) === true, profileStage?.summary ?? '');
+  check('the trace names the owning StartOva account', profileStage?.summary.includes(TARGET_EMAIL) === true, profileStage?.summary ?? '');
   for (const s of t.stages) console.log(`        ${s.present ? '●' : '○'} ${s.label}: ${s.summary.slice(0, 92)}`);
 
   // -------------------------------------------------------- 11. paper only

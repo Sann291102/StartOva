@@ -1,6 +1,6 @@
 import { MarketWorkspace } from '@/components/dashboard/MarketWorkspace';
 
-export const metadata = { title: 'Market Workspace — TradeW' };
+export const metadata = { title: 'Market Workspace — StartOva' };
 
 /**
  * Dashboard route — evolved in place (Phase 1 redesign) from the Milestone 2

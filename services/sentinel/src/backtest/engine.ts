@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import { ema } from '../intelligence/indicators';
 import { isEmaCrossLong } from './ema-cross-strategy';
 import type { BacktestResult, BacktestStats, BacktestTrade, EmaCrossConfig } from './types';

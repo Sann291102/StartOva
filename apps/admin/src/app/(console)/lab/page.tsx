@@ -134,7 +134,7 @@ export default function AgentLabPage() {
           {!h ? (
             <Empty>Checking…</Empty>
           ) : (
-            <Table head={<tr><Th>Dependency</Th><Th>Status</Th><Th>What was observed</Th><Th>Probe</Th></tr>}>
+            <Table head={<><Th>Dependency</Th><Th>Status</Th><Th>What was observed</Th><Th>Probe</Th></>}>
               {h.dependencies.map((d) => (
                 <tr key={d.name} className="border-t border-white/5">
                   <Td>{d.name}</Td>
@@ -190,7 +190,7 @@ export default function AgentLabPage() {
           </Empty>
         ) : (
           <Table
-            head={<tr><Th>Profile</Th><Th>Symbol</Th><Th>Strategy</Th><Th>Min confidence</Th><Th>Timeframe</Th><Th>Armed</Th></tr>}
+            head={<><Th>Profile</Th><Th>Symbol</Th><Th>Strategy</Th><Th>Min confidence</Th><Th>Timeframe</Th><Th>Armed</Th></>}
           >
             {profiles.data.map((p) => (
               <tr key={p.id} className="border-t border-white/5">

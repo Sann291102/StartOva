@@ -44,8 +44,8 @@ __pycache__/
 *.bak
 
 # Tailscale funnel cert/key (never commit the private key)
-tradew-demo.*.ts.net.crt
-tradew-demo.*.ts.net.key
+*.ts.net.crt
+*.ts.net.key
 # SentinelIntelligence generated corpus cache — rebuilt from the repo by
 # `npm run si:test` / POST /intelligence/reindex, so it is disposable by
 # design. The learned-rules file beside it IS user data, but it is per-install
@@ -80,17 +80,19 @@ crash.log
 # Azure deployment bundles — build artifacts, not sources. The deploy zip runs
 # to hundreds of MB (past GitHub's 100MB hard limit), so it can never be
 # committed; regenerate it from the build rather than tracking it.
-tradew-azure-*.zip
+*-azure-*.zip
 
 # ── Private content: never on GitHub (owner decision 2026-11-14, extended 2026-11-16)
 # The repository holds the program only. Documentation, notes, plans, reports
-# and agent definitions live on the owner's machine in "D:\TradeW Private
+# and agent definitions live on the owner's machine in "D:\StartOva Private
 # Content" at these same paths. Copy them back into a checkout to restore the
 # features that read them (Learning lessons, Sentinel's corpus and ontology, the
-# admin Knowledge workspace, TradeW AI agent definitions). The code runs without
-# them. Every Markdown file is local-only.
+# admin Knowledge workspace, StartOva AI agent definitions). The code runs without
+# them. Every Markdown file is local-only, with one exception: the root
+# README.md is the repository's front door and is tracked deliberately.
 *.md
 *.MD
+!/README.md
 /docs/
 /knowledge/
 /knowledge-base/
@@ -104,3 +106,5 @@ tradew-azure-*.zip
 /api-call-inventory.json
 /scripts/cutting-room/
 /scripts/explainer/
+# StartOva production runtime state (supervisor lock, status, build stamp)
+.runtime/

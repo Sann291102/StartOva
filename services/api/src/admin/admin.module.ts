@@ -1,6 +1,18 @@
 import { AdminEmailTemplatesController } from './email-templates.controller';
 import { AdminBillingController } from './admin-billing.controller';
 import { AdminNotificationsController } from './admin-notifications.controller';
+import { AdminRegistryController } from './admin-registry.controller';
+import { RegistryModule } from '../registry/registry.module';
+import { AdminConnectionsController, AdminMarketDistributionController } from './admin-connections.controller';
+import { ConnectionsModule } from '../connections/connections.module';
+import { AdminTraderCeoController } from './admin-trader-ceo.controller';
+import { TraderCeoModule } from '../trader-ceo/trader-ceo.module';
+import { AdminNotebookController, AdminQualityController } from './admin-notebook.controller';
+import { AdminSessionController } from './admin-session.controller';
+import { AdminObservabilityController } from './admin-observability.controller';
+import { ObservabilityService } from '../telemetry/observability.service';
+import { NotebookModule } from '../notebook/notebook.module';
+import { SessionOrchestratorModule } from '../session-orchestrator/session-orchestrator.module';
 import { Module } from '@nestjs/common';
 import { AdminController } from './admin.controller';
 import { AdminGuard } from './admin.guard';
@@ -9,6 +21,7 @@ import { AdminService } from './admin.service';
 import { OperatorController } from './operator/operator.controller';
 import { OperatorService } from './operator/operator.service';
 import { AutonomousModule } from '../autonomous/autonomous.module';
+import { BrokerModule } from '../broker/broker.module';
 import { BillingModule } from '../billing/billing.module';
 import { SimModule } from '../sim/sim.module';
 import { CognitionModule } from '../cognition/cognition.module';
@@ -34,7 +47,7 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
  * instead of being ambient everywhere.
  *
  * Two guards are provided because there are two admin identities. `AdminGuard`
- * is the product-admin path (a signed-in TradeW user with `isAdmin`);
+ * is the product-admin path (a signed-in StartOva user with `isAdmin`);
  * `AdminAccessGuard` is what `AdminController` actually uses, and it delegates
  * to `AdminGuard` unchanged when no operator assertion is present. `AdminGuard`
  * MUST stay in `providers` even though the controller no longer names it — Nest
@@ -55,8 +68,34 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
   // if not, why" is the question that sits underneath most of this console,
   // and until now no API surface could tell a dead bridge from a dead broker
   // socket from a silent one.
-  imports: [CognitionModule, PaperExecutionModule, AutonomousModule, SimModule, BillingModule],
-  controllers: [AdminController, OperatorController, AdminEmailTemplatesController, AdminBillingController, AdminNotificationsController],
-  providers: [AdminService, AdminGuard, AdminAccessGuard, OperatorService],
+  imports: [
+    CognitionModule,
+    PaperExecutionModule,
+    AutonomousModule,
+    BrokerModule,
+    SimModule,
+    BillingModule,
+    RegistryModule,
+    ConnectionsModule,
+    TraderCeoModule,
+    NotebookModule,
+    SessionOrchestratorModule,
+  ],
+  controllers: [
+    AdminController,
+    OperatorController,
+    AdminEmailTemplatesController,
+    AdminBillingController,
+    AdminNotificationsController,
+    AdminRegistryController,
+    AdminConnectionsController,
+    AdminMarketDistributionController,
+    AdminTraderCeoController,
+    AdminNotebookController,
+    AdminQualityController,
+    AdminSessionController,
+    AdminObservabilityController,
+  ],
+  providers: [AdminService, AdminGuard, AdminAccessGuard, OperatorService, ObservabilityService],
 })
 export class AdminModule {}

@@ -26,7 +26,7 @@ import { Confidence, EntityRef } from '../domain/knowledge';
 /**
  * The domains the platform perceives.
  *
- * These are deliberately whole-application, not market-only. TradeW's operators
+ * These are deliberately whole-application, not market-only. StartOva's operators
  * asked the same question of four different surfaces — "is this behaving, and is
  * it getting better?" — and answering it with four unrelated dashboards is what
  * produced the blind spots this network exists to close.

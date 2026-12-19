@@ -1,3 +1,4 @@
+import { emitHeartbeat } from '@startova/ai-core';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
@@ -133,8 +134,12 @@ export class SquareOffService implements OnModuleInit, OnModuleDestroy {
             `${s.blocked} awaiting a real settlement price (of ${s.examined}).`,
         );
       }
+      emitHeartbeat('api.square-off', s.errors ? 'degraded' : 'ok', {
+        detail: `${s.examined} examined, ${s.squaredOff} squared off, ${s.settled} settled, ${s.errors} errors`,
+      });
     } catch (err) {
       this.logger.error('square-off sweep failed', err as Error);
+      emitHeartbeat('api.square-off', 'error', { error: (err as Error).message });
     } finally {
       this.running = false;
     }

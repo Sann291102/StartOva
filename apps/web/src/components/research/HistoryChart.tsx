@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Card, cn } from '@tradew/ui';
+import { Card, cn } from '@startova/ui';
 import type { ResearchHistory, ResearchHistorySeries, ResearchSection } from '@/lib/research/types';
 import { asOf, compactMoney, percent } from '@/lib/research/format';
 import { DataUnavailable, SourceLine } from './DataUnavailable';

@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@tradew/ui';
+import { Card } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { LANDING_ROUTES } from '@/lib/settings/preferences';
@@ -14,7 +14,7 @@ import { SaveStatus, Select, SettingRow, SignInRequired, Toggle } from '@/compon
  * account. Where a preference has a reader, the comment on the field in
  * `lib/settings/preferences.ts` names it.
  *
- * Language and currency are shown as unavailable rather than offered. TradeW
+ * Language and currency are shown as unavailable rather than offered. StartOva
  * ships no translations — there is no i18n framework, no message catalogue and
  * no locale routing — and every figure in the product is rupee-denominated all
  * the way down to the OMS, which stores integer quantities against INR prices.
@@ -30,14 +30,14 @@ export function PreferencesSection() {
 
   if (!signedIn) {
     return (
-      <SettingsSection title="Preferences" description="How TradeW behaves and what it opens on.">
+      <SettingsSection title="Preferences" description="How StartOva behaves and what it opens on.">
         <SignInRequired what="set your preferences" />
       </SettingsSection>
     );
   }
 
   return (
-    <SettingsSection title="Preferences" description="How TradeW behaves and what it opens on.">
+    <SettingsSection title="Preferences" description="How StartOva behaves and what it opens on.">
       <Card title="Application" actions={<SaveStatus section="general" />}>
         <SettingRow
           label="Landing page"
@@ -75,7 +75,7 @@ export function PreferencesSection() {
         <SettingRow
           label="Date format"
           htmlFor="date-format"
-          hint="Used where TradeW renders a date through the preference-aware formatter."
+          hint="Used where StartOva renders a date through the preference-aware formatter."
           control={
             <Select
               id="date-format"
@@ -110,13 +110,13 @@ export function PreferencesSection() {
       <Card title="Not available">
         <SettingRow
           label="Language"
-          hint="TradeW is English-only."
+          hint="StartOva is English-only."
           unavailable="No translations exist — there is no i18n framework or message catalogue in the app, so there is nothing to switch between."
           control={<span className="text-sm text-muted">English</span>}
         />
         <SettingRow
           label="Currency"
-          hint="Every price, charge and P&L figure in TradeW is in Indian rupees."
+          hint="Every price, charge and P&L figure in StartOva is in Indian rupees."
           unavailable="The order engine is rupee-denominated end to end. A currency selector would change a symbol without converting a number, which would misstate your account."
           control={<span className="text-sm text-muted">INR (₹)</span>}
         />

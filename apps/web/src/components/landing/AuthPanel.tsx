@@ -1,5 +1,6 @@
 'use client';
 
+import { StartOvaLogo } from '@startova/ui';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -8,7 +9,7 @@ import type { AuthMode } from '@/lib/auth-mode';
 import { readLocalPersonaName } from '@/lib/assistant/persona';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
-import { CandleLoader } from '@tradew/ui';
+import { CandleLoader } from '@startova/ui';
 
 /**
  * Sign-in / sign-up, embedded in the landing page.
@@ -50,7 +51,7 @@ function friendlyError(err: unknown, context: ErrorContext): string {
 
   if (!(err instanceof ApiError)) {
     if (/fetch|network|load failed/i.test(message)) {
-      return `Couldn't reach the TradeW server at ${API_URL}. Check that the API is running and NEXT_PUBLIC_API_URL is set correctly.`;
+      return `Couldn't reach the StartOva server at ${API_URL}. Check that the API is running and NEXT_PUBLIC_API_URL is set correctly.`;
     }
     return message || 'Something went wrong. Please try again.';
   }
@@ -66,7 +67,7 @@ function friendlyError(err: unknown, context: ErrorContext): string {
     case 403:
       return message || 'This account is not permitted to sign in.';
     case 404:
-      return `The API at ${API_URL} has no route for this request. Check NEXT_PUBLIC_API_URL points at the TradeW API.`;
+      return `The API at ${API_URL} has no route for this request. Check NEXT_PUBLIC_API_URL points at the StartOva API.`;
     case 409:
       return message || 'An account with that email already exists. Sign in instead.';
     case 429: {
@@ -82,14 +83,14 @@ function friendlyError(err: unknown, context: ErrorContext): string {
       // it. Say which dependency is down and how to start it.
       if (err.upstreamUnreachable) {
         return (
-          `Could not reach the TradeW API through ${API_URL} — nothing answered, so the API server is ` +
+          `Could not reach the StartOva API through ${API_URL} — nothing answered, so the API server is ` +
           `almost certainly not running. Start it with \`npm run dev:api\`; if it exits immediately it is ` +
           `reporting a configuration fault, and \`npm run preflight\` names it.`
         );
       }
       if (err.status >= 500) {
         const reference = err.requestId ? ` Reference ${err.requestId}.` : '';
-        return `The TradeW server failed to handle that (${err.status}). It is not your credentials — try again shortly.${reference}`;
+        return `The StartOva server failed to handle that (${err.status}). It is not your credentials — try again shortly.${reference}`;
       }
       return message || 'Something went wrong. Please try again.';
     }
@@ -325,6 +326,9 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
 
   return (
     <div className="glass mx-auto w-full max-w-md rounded-3xl border border-glassBorder p-7 shadow-elev2 sm:p-8">
+      <div className="mb-6 flex justify-center">
+        <StartOvaLogo variant="stacked" height={76} />
+      </div>
       <div
         role="tablist"
         aria-label="Sign-in method"

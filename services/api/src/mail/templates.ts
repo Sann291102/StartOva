@@ -21,7 +21,7 @@
 
 /** The one place the product's outward identity is spelled. */
 const BRAND = {
-  name: 'TradeW',
+  name: 'StartOva',
   tagline: 'Setup',
   // App teal. Kept as a hex literal (not a CSS var) — email clients have no
   // access to the app's stylesheet.
@@ -34,7 +34,7 @@ const BRAND = {
   // Where "not you? / manage" links point. Overridable so staging emails don't
   // send people to production.
   webUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
-  supportEmail: process.env.SUPPORT_EMAIL || 'admin@tradew-setup.com',
+  supportEmail: process.env.SUPPORT_EMAIL || 'support@startova.example',
 };
 
 export interface BuiltEmail {
@@ -122,9 +122,9 @@ export function otpCode(opts: {
   minutes: number;
 }): BuiltEmail {
   const intent = {
-    login: { subject: 'Your TradeW sign-in code', heading: 'Your sign-in code' },
-    password_reset: { subject: 'Your TradeW password reset code', heading: 'Reset your password' },
-    email_verify: { subject: 'Verify your TradeW email', heading: 'Confirm your email' },
+    login: { subject: 'Your StartOva sign-in code', heading: 'Your sign-in code' },
+    password_reset: { subject: 'Your StartOva password reset code', heading: 'Reset your password' },
+    email_verify: { subject: 'Verify your StartOva email', heading: 'Confirm your email' },
   }[opts.purpose];
 
   const body =

@@ -1,7 +1,7 @@
 /**
  * Enumerate the routes `AdminController` declares.
  *
- *   npm run verify:admin-routes -w @tradew/api
+ *   npm run verify:admin-routes -w @startova/api
  *
  * Exists because "is the endpoint live?" is otherwise only answerable against a
  * running server, and a dev server that has not hot-reloaded returns 404 for a

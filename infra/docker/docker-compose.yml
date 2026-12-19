@@ -1,36 +1,44 @@
+# Project and volume names are pinned so the data volumes are always
+# `startova-postgres-data` / `startova-pgadmin-data`, whatever folder this
+# file is run from. scripts/migrate-local-postgres-to-startova.mjs moves an
+# existing database stored under the old names into them.
+name: startova
+
 services:
   postgres:
     image: pgvector/pgvector:pg16
-    container_name: tradew-postgres
+    container_name: startova-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: tradew
-      POSTGRES_PASSWORD: tradew
-      POSTGRES_DB: tradew
+      POSTGRES_USER: startova
+      POSTGRES_PASSWORD: startova
+      POSTGRES_DB: startova
     ports:
       - '5433:5432'
     volumes:
-      - tradew-postgres-data:/var/lib/postgresql/data
+      - startova-postgres-data:/var/lib/postgresql/data
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U tradew -d tradew']
+      test: ['CMD-SHELL', 'pg_isready -U startova -d startova']
       interval: 5s
       timeout: 5s
       retries: 10
 
   pgadmin:
     image: dpage/pgadmin4:latest
-    container_name: tradew-pgadmin
+    container_name: startova-pgadmin
     restart: unless-stopped
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@tradew-setup.com
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
       PGADMIN_DEFAULT_PASSWORD: admin
     ports:
       - '5050:80'
     depends_on:
       - postgres
     volumes:
-      - tradew-pgadmin-data:/var/lib/pgadmin
+      - startova-pgadmin-data:/var/lib/pgadmin
 
 volumes:
-  tradew-postgres-data:
-  tradew-pgadmin-data:
+  startova-postgres-data:
+    name: startova-postgres-data
+  startova-pgadmin-data:
+    name: startova-pgadmin-data

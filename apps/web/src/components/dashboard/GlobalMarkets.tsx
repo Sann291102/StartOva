@@ -1,4 +1,4 @@
-import { Card, cn } from '@tradew/ui';
+import { Card, cn } from '@startova/ui';
 import { GLOBAL_MARKETS } from '@/lib/mock/market';
 import { fmt, pct } from '@/lib/format';
 

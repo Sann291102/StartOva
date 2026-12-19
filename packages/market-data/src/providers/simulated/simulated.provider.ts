@@ -6,7 +6,7 @@ import type {
   NewsItem,
   OptionChainEntry,
   Quote,
-} from '@tradew/types';
+} from '@startova/types';
 import { simulateCandles, simulateQuoteAt } from './ou-engine';
 
 /**
@@ -14,7 +14,7 @@ import { simulateCandles, simulateQuoteAt } from './ou-engine';
  * service.
  *
  * Replaces the two divergent simulators described in MARKET-DATA-BASELINE.md
- * §5/§7. It keeps the exact `MarketDataProvider` contract from `@tradew/types`
+ * §5/§7. It keeps the exact `MarketDataProvider` contract from `@startova/types`
  * (locked decision Q6), so Sentinel — the existing consumer — needs no
  * behavioural change beyond which class it injects.
  *

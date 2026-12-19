@@ -29,6 +29,6 @@ export const config = {
      *  - /api/auth (login/logout itself — must be reachable unauthenticated)
      *  - Next internals and static assets
      */
-    '/((?!login|api/auth|_next/static|_next/image|favicon.ico).*)',
+    '/((?!login|api/auth|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png).*)',
   ],
 };

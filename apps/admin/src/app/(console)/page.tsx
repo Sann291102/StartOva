@@ -10,7 +10,7 @@ import {
 } from '@/components/ui';
 
 /**
- * The TradeW Operator Command Center.
+ * The StartOva Operator Command Center.
  *
  * Every number on this page is a real read from the admin API through the
  * standalone proxy. Stages of the pipeline the backend does not yet expose are
@@ -25,6 +25,11 @@ export default function DashboardPage() {
   const cognition = usePolling(() => admin.cognition.overview(), [], 15_000);
   const agents = usePolling(() => admin.agentStates('sentinel'), [], 12_000);
   const runs = usePolling(() => admin.runs({ hours, limit: 8 }), [hours], 12_000);
+  const registry = usePolling(() => admin.registry.snapshot(), [], 15_000);
+  const connections = usePolling(() => admin.connections.list(), [], 15_000);
+  const distribution = usePolling(() => admin.connections.distribution(), [], 15_000);
+  const traderCeo = usePolling(() => admin.traderCeo.status(), [], 15_000);
+  const session = usePolling(() => admin.session.status(), [], 20_000);
 
   const o = overview.data;
   const errorRate = o ? o.api.errorRate * 100 : 0;
@@ -38,19 +43,47 @@ export default function DashboardPage() {
   const liveAgents = (agents.data ?? []).filter((a) => a.state !== 'idle').length;
   const healthyPerceptors = (cog?.perceptors ?? []).filter((p) => p.status === 'healthy').length;
 
-  // Real data merged onto the canonical pipeline. metric === null renders "—".
+  const reg = registry.data;
+  const conn = connections.data;
+  const dist = distribution.data;
+  const ceo = traderCeo.data;
+  const sess = session.data;
+
+  const procs = reg?.processes ?? [];
+  const procsOk = procs.filter((p) => p.probeStatus === 'ok').length;
+  const compCounts = reg?.counts ?? {};
+  const edgeCounts = conn?.counts ?? {};
+  const totalComps = reg?.components.length ?? 0;
+  const operationalComps = (compCounts.operational ?? 0) + (compCounts.processing ?? 0) + (compCounts.waiting ?? 0);
+  const healthyEdges = (edgeCounts.healthy ?? 0) + (edgeCounts.active ?? 0);
+  const failedEdges = (edgeCounts.failing ?? 0) + (edgeCounts.degraded ?? 0) + (edgeCounts.stale ?? 0);
+  const ceo24hTotal = Object.values(ceo?.last24h ?? {}).reduce((a, b) => a + b, 0);
+
+  const bridgeReport = dist?.bridge?.reported;
+  const bridgeStatus: PipelineStage['status'] = dist?.bridge
+    ? (dist.bridge.status === 'ok' ? (bridgeReport?.ticksLastMinute ? 'live' : 'idle') : 'offline')
+    : 'unavailable';
+
   const cogStatus: PipelineStage['status'] = cog ? (cogRunning ? 'live' : 'idle') : 'unavailable';
+  const ceoStageStatus: PipelineStage['status'] = ceo ? (ceo24hTotal > 0 ? 'live' : 'idle') : 'unavailable';
   const stages: PipelineStage[] = [
-    { id: 'inputs', label: 'Market / Data', status: 'unavailable', group: 'input', metric: null, detail: 'Market, news, sentiment and economic feeds. No ingestion metric is exposed to the console yet.' },
-    { id: 'perceptors', label: 'Perceptors', status: cogStatus, group: 'cognition', metric: cog ? { value: fmtNum(cog.perceptors.length), unit: 'sensors' } : null, detail: `${healthyPerceptors} healthy of ${cog?.perceptors.length ?? 0}. ${cogRunning ? 'Running.' : 'Registered but the network is not running (COGNITION_ENABLED).'}` },
-    { id: 'features', label: 'Context / Features', status: cogStatus, group: 'cognition', metric: null, detail: 'Encoded features/context. Percept counts are on the Perceptors & Neural page, not summarised here.' },
+    {
+      id: 'inputs',
+      label: 'Market / Data',
+      status: bridgeStatus,
+      group: 'input',
+      metric: bridgeReport?.ticksLastMinute != null ? { value: fmtNum(bridgeReport.ticksLastMinute), unit: 'ticks/m' } : null,
+      detail: dist?.bridge ? `${dist.bridge.detail}${bridgeReport?.feedStatus ? ` · feed: ${bridgeReport.feedStatus}` : ''}` : 'Checking market-data bridge probe.',
+    },
+    { id: 'perceptors', label: 'Perceptors', status: cogStatus, group: 'cognition', metric: cog ? { value: fmtNum(cog.perceptors.length), unit: 'sensors' } : null, detail: `${healthyPerceptors} healthy of ${cog?.perceptors.length ?? 0}. ${cogRunning ? 'Running.' : 'Registered but not leading.'}` },
+    { id: 'features', label: 'Context / Features', status: cogStatus, group: 'cognition', metric: cog ? { value: fmtNum(cog.synapses.totalActivations), unit: 'acts' } : null, detail: 'Feature activations across cognition perceptors and layers.' },
     { id: 'neural', label: 'Neural Layers', status: cogStatus, group: 'cognition', metric: cog ? { value: fmtNum(cog.synapses.total), unit: 'syn' } : null, detail: `${cog?.layers.length ?? 4} layers, ${cog?.synapses.proven ?? 0} proven of ${cog?.synapses.total ?? 0} synapses.` },
-    { id: 'brain', label: 'AI Brain / Sentinel', status: o ? (o.agents.runs > 0 ? 'live' : 'idle') : 'unavailable', group: 'ai', metric: o ? { value: fmtNum(o.agents.runs), unit: 'runs' } : null, detail: `${o?.agents.surfaced ?? 0} runs surfaced a message in this window.` },
-    { id: 'agents', label: 'Agents', status: agents.data ? (liveAgents > 0 ? 'live' : 'idle') : 'unavailable', group: 'ai', metric: agents.data ? { value: fmtNum(agents.data.length), unit: 'agents' } : null, detail: `${liveAgents} currently active.` },
-    { id: 'reasoning', label: 'Reasoning', status: 'unavailable', group: 'ai', metric: null, detail: 'Per-run reasoning traces exist per agent run, but no aggregate metric is exposed. The Reasoning Inspector module is scaffolded.' },
-    { id: 'risk', label: 'Risk / Safety', status: 'unavailable', group: 'oversight', metric: null, detail: 'Observation-only. Sentinel never gates the order flow (ARCHITECTURE Rule 2); there is intentionally no live risk-gate metric.' },
-    { id: 'oms', label: 'OMS / Trading', status: o ? (o.orders.total > 0 ? 'live' : 'idle') : 'unavailable', group: 'exec', metric: o ? { value: fmtNum(o.orders.total), unit: 'orders' } : null, detail: `${o?.orders.trades ?? 0} fills, ${o?.orders.rejected ?? 0} rejected.` },
-    { id: 'audit', label: 'Audit / Learning', status: 'idle', group: 'oversight', metric: null, detail: 'The audit trail and learning loop are live on the Users / System and Perceptors pages; no summary count is fetched here.' },
+    { id: 'brain', label: 'AI Brain / Sentinel', status: o ? (o.agents.runs > 0 ? 'live' : 'idle') : 'unavailable', group: 'ai', metric: o ? { value: fmtNum(o.agents.runs), unit: 'runs' } : null, detail: `${o?.agents.surfaced ?? 0} runs surfaced in this window.` },
+    { id: 'agents', label: 'Agents', status: reg ? (operationalComps > 0 ? 'live' : 'idle') : (agents.data ? (liveAgents > 0 ? 'live' : 'idle') : 'unavailable'), group: 'ai', metric: reg ? { value: `${operationalComps}/${totalComps}`, unit: 'active' } : (agents.data ? { value: fmtNum(agents.data.length), unit: 'agents' } : null), detail: `${operationalComps} operational/processing/waiting components out of ${totalComps} discovered.` },
+    { id: 'reasoning', label: 'Trader CEO', status: ceoStageStatus, group: 'ai', metric: ceo ? { value: fmtNum(ceo24hTotal), unit: 'verdicts' } : null, detail: ceo ? `Mode: ${ceo.mode}. ${ceo.last24h?.GO ?? 0} GO · ${ceo.last24h?.WAIT ?? 0} WAIT · ${ceo.last24h?.REJECT ?? 0} REJECT.` : 'Loading Trader CEO status.' },
+    { id: 'risk', label: 'Risk & Safety', status: ceoStageStatus, group: 'oversight', metric: ceo?.last24h?.REJECT != null ? { value: fmtNum(ceo.last24h.REJECT), unit: 'vetoes' } : null, detail: 'Paper-only invariant enforced; Trader CEO & Risk gate never bypass hard risk controls.' },
+    { id: 'oms', label: 'OMS / Paper Exec', status: o ? (o.orders.total > 0 ? 'live' : 'idle') : 'unavailable', group: 'exec', metric: o ? { value: fmtNum(o.orders.total), unit: 'orders' } : null, detail: `${o?.orders.trades ?? 0} fills, ${o?.orders.rejected ?? 0} rejected.` },
+    { id: 'audit', label: 'Notebook / Learning', status: sess ? 'live' : 'idle', group: 'oversight', metric: reg ? { value: `${healthyEdges}/${conn?.items.length ?? 0}`, unit: 'links' } : null, detail: sess ? `Session ${sess.sessionDate}: NSE ${sess.expected?.NSE ?? '—'} · MCX ${sess.expected?.MCX ?? '—'}` : 'Notebook, outcomes & learning.' },
   ];
 
   return (
@@ -70,6 +103,28 @@ export default function DashboardPage() {
         <div className="rounded-lg border border-down/40 bg-down-bg px-4 py-2.5 text-[12px] text-down">{overview.error}</div>
       )}
 
+      {/* Three-Layer Architecture Proof Banner (Infrastructure | Intelligence | Decision) */}
+      <div className="grid gap-3 md:grid-cols-3">
+        <Panel title="Layer 1 · Infrastructure" subtitle={procs.length ? `${procsOk}/${procs.length} runtime processes responding` : 'Checking runtime processes'}>
+          <div className="grid grid-cols-2 gap-px bg-white/[0.04]">
+            <MiniStat label="Processes" value={procs.length ? `${procsOk}/${procs.length}` : '—'} sub={dist?.bridge ? `Bridge: ${dist.bridge.status}` : undefined} />
+            <MiniStat label="Live feed" value={bridgeReport?.ticksLastMinute != null ? `${fmtNum(bridgeReport.ticksLastMinute)}/m` : '—'} sub={bridgeReport?.feedStatus ?? 'offline/idle'} />
+          </div>
+        </Panel>
+        <Panel title="Layer 2 · Intelligence" subtitle={`${operationalComps} operational of ${totalComps} discovered`} right={<Link href="/ai" className="text-[11px] text-teal hover:underline">Network →</Link>}>
+          <div className="grid grid-cols-2 gap-px bg-white/[0.04]">
+            <MiniStat label="Components" value={totalComps ? `${operationalComps}/${totalComps}` : '—'} sub={`${compCounts.failed ?? 0} failed · ${compCounts.stale ?? 0} stale`} />
+            <MiniStat label="Edge Links" value={conn ? `${healthyEdges}/${conn.items.length}` : '—'} sub={`${failedEdges} degraded/stale`} />
+          </div>
+        </Panel>
+        <Panel title="Layer 3 · Decision & Session" subtitle={ceo ? `Trader CEO · ${ceo.mode.toUpperCase()}` : 'Checking Trader CEO'} right={<Link href="/notebook" className="text-[11px] text-teal hover:underline">Notebook →</Link>}>
+          <div className="grid grid-cols-2 gap-px bg-white/[0.04]">
+            <MiniStat label="CEO 24h" value={ceo ? fmtNum(ceo24hTotal) : '—'} sub={ceo ? `${ceo.last24h?.GO ?? 0} GO · ${ceo.last24h?.WAIT ?? 0} WAIT · ${ceo.last24h?.REJECT ?? 0} REJ` : undefined} />
+            <MiniStat label="Session" value={sess?.expected?.NSE ?? '—'} sub={sess ? `MCX ${sess.expected?.MCX ?? '—'} · ${sess.sessionDate}` : undefined} />
+          </div>
+        </Panel>
+      </div>
+
       {/* Top — global KPIs. Real values, no fabricated deltas. */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <MetricCard label="API calls" accent="teal" live value={o ? fmtNum(o.api.total) : '—'} sub={o ? `${fmtMs(o.api.avgLatencyMs)} avg` : undefined} tone={errorRate > 5 ? 'bad' : errorRate > 1 ? 'warn' : 'neutral'} />
@@ -81,7 +136,7 @@ export default function DashboardPage() {
       </div>
 
       {/* Middle — the cognition/system pipeline. */}
-      <SystemPipeline stages={stages} title="Cognition & System Signal Flow" subtitle="Data → perceptors → neural layers → Sentinel → agents → OMS → audit" />
+      <SystemPipeline stages={stages} title="Cognition & System Signal Flow" subtitle="Data → perceptors → neural layers → Sentinel → Trader CEO → OMS → notebook" />
 
       {/* Middle-lower — traffic + health + cognition summary. */}
       <div className="grid gap-3 lg:grid-cols-3">
@@ -104,7 +159,7 @@ export default function DashboardPage() {
 
       {/* Lower — cognition status + recent agent activity. */}
       <div className="grid gap-3 lg:grid-cols-3">
-        <Panel title="Perceptors & Neural" subtitle={cog ? (cogRunning ? 'network running' : 'registered — not running') : 'loading…'} right={<Link href="/cognition" className="text-[11px] text-teal hover:underline">Open →</Link>}>
+        <Panel title="Perceptors & Neural" subtitle={cog ? (cogRunning ? 'network running' : 'registered — not leading') : 'loading…'} right={<Link href="/cognition" className="text-[11px] text-teal hover:underline">Open →</Link>}>
           <div className="grid grid-cols-2 gap-px bg-white/[0.04]">
             <MiniStat label="Perceptors" value={cog ? fmtNum(cog.perceptors.length) : '—'} sub={cog ? `${healthyPerceptors} healthy` : undefined} />
             <MiniStat label="Synapses" value={cog ? fmtNum(cog.synapses.total) : '—'} sub={cog ? `${fmtNum(cog.synapses.proven)} proven` : undefined} />
@@ -116,13 +171,16 @@ export default function DashboardPage() {
         <Panel title="Recent Sentinel runs" subtitle="Live agent activity" className="lg:col-span-2" right={<Link href="/ai" className="text-[11px] text-teal hover:underline">AI room →</Link>}>
           <ActivityFeed
             emptyLabel="No Sentinel runs in this window."
-            items={(runs.data ?? []).map((r) => ({
-              id: r.runId,
-              title: <><span className="font-medium">{r.symbol ?? r.system}</span> <span className="text-faint">· {r.trigger}</span></>,
-              meta: `${r.status}${r.surfaced ? ' · surfaced' : ''}${r.confidence != null ? ` · ${(r.confidence * 100).toFixed(0)}% conf` : ''}`,
-              at: r.startedAt,
-              tone: r.status === 'error' ? 'bad' : r.surfaced ? 'good' : 'idle',
-            }))}
+            items={(runs.data ?? []).map((r) => {
+              const pct = r.confidence == null ? null : (r.confidence <= 1 ? r.confidence * 100 : r.confidence);
+              return {
+                id: r.runId,
+                title: <><span className="font-medium">{r.symbol ?? r.system}</span> <span className="text-faint">· {r.trigger}</span></>,
+                meta: `${r.status}${r.surfaced ? ' · surfaced' : ''}${pct != null ? ` · ${pct.toFixed(0)}% conf` : ''}`,
+                at: r.startedAt,
+                tone: r.status === 'error' ? 'bad' : r.surfaced ? 'good' : 'idle',
+              };
+            })}
           />
         </Panel>
       </div>
@@ -130,10 +188,12 @@ export default function DashboardPage() {
       {/* Quick access to the working surfaces. */}
       <div>
         <SectionTitle>Consoles</SectionTitle>
-        <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          <Tile href="/ai" title="AI & Sentinel" blurb="Agent orbit, live traces, model spend and latency." metric={o ? `${fmtNum(o.ai.calls)} AI calls` : '—'} />
+        <div className="mt-2 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <Tile href="/ai" title="AI & Live Network" blurb="Component registry, edge telemetry, Trader CEO verdicts and LLM calls." metric={totalComps ? `${operationalComps}/${totalComps} operational` : '—'} />
+          <Tile href="/notebook" title="Intelligence Notebook" blurb="Daily consolidated brief, post-hoc outcomes and confidence calibration." metric={ceo ? `${fmtNum(ceo24hTotal)} CEO verdicts (24h)` : '—'} />
+          <Tile href="/execution" title="Paper Execution & Learning" blurb="Autonomous scans, open paper positions, halt/flatten & learning promotions." metric={o ? `${fmtNum(o.orders.total)} orders` : '—'} />
           <Tile href="/cognition" title="Perceptors & Neural" blurb="The four-layer cognition network and its learned weights." metric={cog ? `${fmtNum(cog.perceptors.length)} perceptors` : '—'} />
-          <Tile href="/orders" title="Orders / OMS" blurb="Order flow, fills and rejections across the platform." metric={o ? `${fmtNum(o.orders.total)} orders` : '—'} />
+          <Tile href="/orders" title="Orders / OMS" blurb="Order flow, fills and rejections across the platform." metric={o ? `${fmtNum(o.orders.trades)} fills` : '—'} />
           <Tile href="/system" title="Users / System" blurb="Accounts, the auth audit trail and service health." metric={o ? `${fmtNum(o.users.total)} users` : '—'} />
         </div>
       </div>

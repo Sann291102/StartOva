@@ -74,21 +74,21 @@ describe('decideSessionRedirect', () => {
 });
 
 /**
- * The shipped code is an inline `<script>` string in `app/page.tsx` — it cannot
+ * The shipped code is an inline `<script>` string in `app/layout.tsx` — it cannot
  * import the function above, because it must run before first paint. These
  * assertions are the tripwire for the two drifting apart.
  */
 describe('the inline pre-paint script keeps its guards', () => {
-  const src = readFileSync(resolve(__dirname, '../app/page.tsx'), 'utf8');
-  const script = src.slice(src.indexOf('SESSION_REDIRECT_SCRIPT'));
+  const src = readFileSync(resolve(__dirname, '../app/layout.tsx'), 'utf8');
+  const script = src.slice(src.indexOf('const SESSION_REDIRECT_SCRIPT'));
 
   it('checks the tw_auth cookie, not just the token', () => {
     expect(script).toContain("document.cookie.indexOf('tw_auth=')");
   });
 
   it('clears both stored tokens when the cookie is gone', () => {
-    expect(script).toContain("localStorage.removeItem('tradew_token')");
-    expect(script).toContain("localStorage.removeItem('tradew_refresh_token')");
+    expect(script).toContain("localStorage.removeItem('startova_token')");
+    expect(script).toContain("localStorage.removeItem('startova_refresh_token')");
   });
 
   it('refuses to bounce back when the URL carries next=', () => {
@@ -97,5 +97,12 @@ describe('the inline pre-paint script keeps its guards', () => {
 
   it('still redirects somewhere, i.e. was not simply disabled', () => {
     expect(script).toContain("location.replace('/dashboard')");
+  });
+
+  it('runs after the storage-key migration, so it reads the moved token', () => {
+    const head = src.slice(src.indexOf('<head>'));
+    expect(head.indexOf('STORAGE_MIGRATION_SCRIPT')).toBeGreaterThan(-1);
+    expect(head.indexOf('STORAGE_MIGRATION_SCRIPT')).toBeLessThan(head.indexOf('SESSION_REDIRECT_SCRIPT'));
+    expect(head.indexOf('STORAGE_MIGRATION_SCRIPT')).toBeLessThan(head.indexOf('THEME_INIT_SCRIPT'));
   });
 });

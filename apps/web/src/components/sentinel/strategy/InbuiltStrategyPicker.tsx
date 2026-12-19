@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Button } from '@tradew/ui';
+import { Button } from '@startova/ui';
 import { adoptTemplate, listTemplates } from '@/lib/sentinel/strategyContract';
 import type { TemplateSummary } from '@/lib/sentinel/strategyContract';
 

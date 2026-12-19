@@ -25,7 +25,7 @@
  * live signal and is never wired into the order flow (CLAUDE.md Rule 2).
  */
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { Candle, MarketDataProvider } from '@tradew/types';
+import { Candle, MarketDataProvider } from '@startova/types';
 import { OntologyLoaderService } from '../brain/ontology/ontology-loader.service';
 import { ConfidenceEngine, ConfidenceFactorName } from '../confidence/confidence.engine';
 import { MarketProfileType } from '../domain';

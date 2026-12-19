@@ -6,7 +6,7 @@ timezone, and a network hop to learn "is the market open" would be a worse
 trade than the duplication.
 
 Session HOURS live here; which days the exchange trades lives in
-``calendar.py`` (the port of ``@tradew/market-data``'s ``nse-calendar.ts``),
+``calendar.py`` (the port of ``@startova/market-data``'s ``nse-calendar.ts``),
 mirroring the same split on the TypeScript side. ``is_market_open`` was already
 weekday-aware but holiday-blind, so the sweep loop ran all through an NSE
 holiday and found nothing — fixed 2026-08-16 by reading the calendar.

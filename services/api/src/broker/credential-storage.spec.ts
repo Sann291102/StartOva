@@ -3,12 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { DhanAuthService } from './dhan-auth.service';
 import { STATE_TTL_MS } from './oauth-state';
-import { decryptCredential, KEYRING_ENV, ACTIVE_KEY_ENV } from '@tradew/database';
+import { decryptCredential, KEYRING_ENV, ACTIVE_KEY_ENV } from '@startova/database';
 
 /**
  * Broker credentials at rest, end to end through the service.
  *
- * `credential-crypto.spec.ts` in @tradew/database proves the format. This suite
+ * `credential-crypto.spec.ts` in @startova/database proves the format. This suite
  * proves the SERVICE uses it — which is the part that can regress silently, and
  * the part that was actually wrong:
  *
