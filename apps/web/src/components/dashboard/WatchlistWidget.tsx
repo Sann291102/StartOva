@@ -75,8 +75,13 @@ export function WatchlistWidget() {
       <ul className="divide-y divide-border">
         {entries.map((w) => {
           const liveMatch = liveBySymbol?.get(w.symbol);
-          const ltp = liveMatch?.ltp ?? w.ltp;
-          const changePct = liveMatch?.changePct ?? w.changePct;
+          // A live row is the whole answer, its nulls included. `?? w.changePct`
+          // put the preview list's made-up -0.37% beside a real NIFTY BANK price
+          // whenever the feed knew the price but not yet the previous close —
+          // a fabricated move painted red. The preview values are only for a
+          // symbol the feed does not carry at all.
+          const ltp = liveMatch ? liveMatch.ltp : w.ltp;
+          const changePct = liveMatch ? liveMatch.changePct : w.changePct;
           const direction = directionOf(changePct);
           return (
             <li key={w.symbol}>
