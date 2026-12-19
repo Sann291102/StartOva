@@ -70,7 +70,15 @@ export interface LiveQuoteRead {
 
 interface BridgeQuote {
   symbol: string;
-  ltp: number;
+  /**
+   * NULL until the bridge has actually received a tick for this instrument —
+   * the feed's own invariant is that an unobserved price is never 0. This was
+   * typed `number` here, which TypeScript could not catch because the object
+   * comes straight off `res.json()`, so `quote.ltp * 0.9995` quietly produced
+   * a bid and ask of 0 for any instrument in the window between subscription
+   * and its first tick. `getPrice` now refuses instead (see there).
+   */
+  ltp: number | null;
   bid: number;
   ask: number;
   marketStatus: 'open' | 'closed';
@@ -506,6 +514,12 @@ export class MarketPriceService {
     const all = [...snapshot.indices, ...snapshot.stocks, ...snapshot.etfs, ...snapshot.commodities];
     const quote = all.find((q) => q.symbol === instrument.symbol);
     if (!quote) throw new NotFoundException(`No live quote for "${instrument.symbol}" right now`);
+    // A subscribed instrument that has not ticked yet carries ltp: null, which
+    // is NOT a price — treated as one it becomes 0, and the synthetic spread
+    // below turns that into a crossable bid and ask of 0. "Unpriceable right
+    // now" is a state the callers already handle: matching-engine leaves the
+    // order resting and retries next tick.
+    if (quote.ltp == null) throw new NotFoundException(`No live quote for "${instrument.symbol}" right now`);
     return {
       ltp: quote.ltp,
       // Dhan's quote-mode ticks frequently carry bid=ask=0 (no depth in this
@@ -538,8 +552,13 @@ export class MarketPriceService {
     if (wanted.size === 0) return [];
     const snapshot = await this.getSnapshot();
     const all = [...snapshot.indices, ...snapshot.stocks, ...snapshot.etfs, ...snapshot.commodities];
+    // `ltp` is null for a subscribed instrument that has not ticked yet; such
+    // a row has no price to quote, the same as one the bridge does not carry.
     return all
-      .filter((q) => wanted.has(q.symbol) && Number.isFinite(q.ltp) && q.ltp > 0)
+      .filter(
+        (q): q is typeof q & { ltp: number } =>
+          wanted.has(q.symbol) && q.ltp != null && Number.isFinite(q.ltp) && q.ltp > 0,
+      )
       .map((q) => ({
         symbol: q.symbol,
         ltp: q.ltp,
