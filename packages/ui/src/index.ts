@@ -7,5 +7,6 @@
  * motion variants, and the cn() helper.
  */
 export * from './components';
+export * from './brand';
 export * from './motion/variants';
 export { cn } from './lib/cn';

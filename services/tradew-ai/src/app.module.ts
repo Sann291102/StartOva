@@ -3,7 +3,7 @@ import { AssistantController } from './assistant/assistant.controller';
 import { AssistantService } from './assistant/assistant.service';
 
 /**
- * TradeW AI (Research) runtime.
+ * StartOva AI (Research) runtime.
  *
  * Deliberately small: this service owns no database, no user session and no
  * scheduled work. It composes `@tradew/ai-core` and answers one question —

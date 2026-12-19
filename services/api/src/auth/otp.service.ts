@@ -35,10 +35,10 @@ const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 
 const SUBJECTS: Record<OtpPurpose, string> = {
-  login: 'Your TradeW sign-in code',
-  password_reset: 'Your TradeW password reset code',
-  email_verify: 'Verify your TradeW email',
-  phone_verify: 'Your TradeW sign-in code',
+  login: 'Your StartOva sign-in code',
+  password_reset: 'Your StartOva password reset code',
+  email_verify: 'Verify your StartOva email',
+  phone_verify: 'Your StartOva sign-in code',
 };
 
 /** SMS-delivered purposes. Everything not listed here goes over mail. */
@@ -112,7 +112,7 @@ export class OtpService {
     if (SMS_PURPOSES.has(purpose)) {
       const result = await this.sms.send(
         destination,
-        `Your TradeW code is ${code}. It expires in ${minutes} minutes.`,
+        `Your StartOva code is ${code}. It expires in ${minutes} minutes.`,
       );
       return result.preview ? { devCode: code } : {};
     }

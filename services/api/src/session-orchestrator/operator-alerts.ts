@@ -3,7 +3,7 @@ import type { NotificationService } from '../notification/notification.service';
 import type { PrismaService } from '../prisma/prisma.service';
 
 /**
- * Operational alerts go to the people who run TradeW, never to customers.
+ * Operational alerts go to the people who run StartOva, never to customers.
  *
  * The pre-market readiness alert used `broadcastAnnouncement`, which notifies
  * EVERY user — so a dead Dhan token at 08:30 told every trader on the platform.

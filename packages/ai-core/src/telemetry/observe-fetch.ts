@@ -4,11 +4,11 @@ import { recordEdge } from './edges';
 import { TELEMETRY_INGEST_PATH } from './forwarder';
 
 /**
- * Observe every HTTP call this process makes to another TradeW process.
+ * Observe every HTTP call this process makes to another StartOva process.
  *
- * Wraps `globalThis.fetch` once. A call whose destination is not a TradeW
+ * Wraps `globalThis.fetch` once. A call whose destination is not a StartOva
  * process (Stripe, an LLM provider, NSE) passes through untouched and
- * unrecorded. A call to a TradeW process is timed and recorded against the
+ * unrecorded. A call to a StartOva process is timed and recorded against the
  * connection it belongs to — or, when it matches none, against
  * `<from>-><to>:unlisted`, so an undocumented dependency is visible.
  *
@@ -25,7 +25,7 @@ import { TELEMETRY_INGEST_PATH } from './forwarder';
 const LINK_FAILURE_STATUSES = new Set([401, 403, 407, 408, 429]);
 
 /**
- * Names the calling process on every TradeW-bound request, so the receiver can
+ * Names the calling process on every StartOva-bound request, so the receiver can
  * account for who it served (the live-feed bridge's per-consumer distribution
  * counters). Same value as `CALLER_HEADER` in @tradew/market-data.
  */

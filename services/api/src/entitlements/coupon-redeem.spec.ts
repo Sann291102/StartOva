@@ -67,6 +67,9 @@ describe('code normalisation', () => {
     '#HashtagTradeWSetup100',
     '  hashtagtradewsetup100  ',
     'HASHTAGTRADEWSETUP100',
+    'HashtagStartOvaSetup100',
+    '#hashtagstartovasetup100',
+    'StartOvaSetup100',
   ])('accepts %j — people paste the hash, the spaces and any casing', (raw) => {
     expect(findCoupon(raw)?.planCode).toBe('sentinel_pro');
   });

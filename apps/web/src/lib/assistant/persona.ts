@@ -12,13 +12,13 @@ import { API_URL, api, getToken } from '../api';
  *              collection with no purpose (§2).
  *   POST-AUTH  the user row, read through the API. localStorage becomes a
  *              cache so the dock can render a name before the first fetch
- *              lands rather than flashing "TradeW AI".
+ *              lands rather than flashing "StartOva AI".
  */
 
 const LOCAL_KEY = 'tradew_ai_persona_name';
 
 /** What the assistant is called before anyone has named it. */
-export const DEFAULT_PERSONA_NAME = 'TradeW AI';
+export const DEFAULT_PERSONA_NAME = 'StartOva AI';
 
 export function readLocalPersonaName(): string | null {
   if (typeof window === 'undefined') return null;

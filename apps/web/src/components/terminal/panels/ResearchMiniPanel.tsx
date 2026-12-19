@@ -11,7 +11,7 @@ export function ResearchMiniPanel({ className, actions, collapsed }: DockPanelCo
       <EmptyState
         icon={<ResearchIcon className="h-6 w-6" />}
         title="Deep research, on-demand"
-        description="Per-symbol company, fundamentals, and technicals analysis — TradeW AI's Research workspace."
+        description="Per-symbol company, fundamentals, and technicals analysis — StartOva AI's Research workspace."
       />
       <div className="mt-2 flex flex-wrap gap-1">
         {RESEARCH_SECTIONS.slice(0, 6).map((section) => (

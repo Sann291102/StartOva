@@ -224,7 +224,7 @@ export function ResearchClient() {
 
       <p className="px-1 text-[10.5px] text-faint">
         Fundamental data provided by <span className="font-semibold">{snapshot.provider}</span>. Retrieved{' '}
-        {asOf(snapshot.generatedAt)}. TradeW does not adjust, estimate or interpolate reported figures — anything a
+        {asOf(snapshot.generatedAt)}. StartOva does not adjust, estimate or interpolate reported figures — anything a
         provider did not publish is shown as not reported.
       </p>
     </Shell>
@@ -392,7 +392,7 @@ function ExportButton({ snapshot, statement }: { snapshot: ResearchSnapshot; sta
       type="button"
       onClick={() =>
         downloadFile(
-          `tradew-${snapshot.symbol}-${statement}-${snapshot.periodType}-${todayStamp()}.csv`,
+          `startova-${snapshot.symbol}-${statement}-${snapshot.periodType}-${todayStamp()}.csv`,
           toCsv(rows, columns),
           'text/csv;charset=utf-8',
         )

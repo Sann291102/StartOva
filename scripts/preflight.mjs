@@ -200,7 +200,7 @@ if (problems.length === 0) {
 }
 
 console.error('');
-console.error(`${RED}✗ TradeW preflight failed — ${problems.length} problem(s).${RESET}`);
+console.error(`${RED}✗ StartOva preflight failed — ${problems.length} problem(s).${RESET}`);
 console.error(
   `${DIM}Fixing these now avoids an unexplained HTTP 500 on every /api/* call later.${RESET}`,
 );

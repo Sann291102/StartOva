@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Build TradeW once, for the production runtime (`npm run prod:start`).
+ * Build StartOva once, for the production runtime (`npm run prod:start`).
  *
  * Packages first, in dependency order (services import their built `dist/`),
  * then the Nest services. `--with-ui` also builds the web and admin apps for

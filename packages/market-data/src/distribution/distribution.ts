@@ -3,7 +3,7 @@
  * bridge served, which routes, how fast, and how often it failed them; plus
  * the bridge's own health verdict from its feed state and tick freshness.
  *
- * The consumer is named by the `x-tradew-caller` header, which every TradeW
+ * The consumer is named by the `x-tradew-caller` header, which every StartOva
  * process's fetch observer adds to its calls (see
  * packages/ai-core/src/telemetry/observe-fetch.ts) and sentinel-py adds to its
  * own. A browser (an Origin header, through the web app's /feed proxy) is

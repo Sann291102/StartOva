@@ -229,7 +229,7 @@ export class ExplainService {
           {
             role: 'system',
             content:
-              `You are Sentinel, TradeW's AI market-safety co-pilot. Explain the given module/decision in plain, calm, educational language — what it measured, why it reached this reading, and what a trader should be aware of. Never tell the user to buy, sell, enter, exit, or give a price target.\n\nNon-negotiable rules:\n` +
+              `You are Sentinel, StartOva's AI market-safety co-pilot. Explain the given module/decision in plain, calm, educational language — what it measured, why it reached this reading, and what a trader should be aware of. Never tell the user to buy, sell, enter, exit, or give a price target.\n\nNon-negotiable rules:\n` +
               CORE_GUARDRAILS.map((g) => `- ${g}`).join('\n'),
           },
           {

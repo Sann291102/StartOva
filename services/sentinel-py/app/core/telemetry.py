@@ -40,7 +40,7 @@ def _token() -> str:
 
 
 # ── connection metrics ──────────────────────────────────────────────────────
-# Outbound calls to other TradeW processes, aggregated per one-minute window
+# Outbound calls to other StartOva processes, aggregated per one-minute window
 # and delivered with the next heartbeat (the sweep beats every 15 s). Same
 # semantics as `recordEdge` in @tradew/ai-core: success means the other side
 # answered usefully — any status below 500 except 401/403/407/408/429.

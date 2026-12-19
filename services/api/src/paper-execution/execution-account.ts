@@ -150,10 +150,10 @@ export function authorizeAccount(input: AccountAuthorizationInput): AccountAutho
     // Bypass #2. A real account must have said yes, and still be saying yes.
     push(
       'scope-matches-account',
-      'USER_PAPER account is a real TradeW account',
+      'USER_PAPER account is a real StartOva account',
       loginable,
       loginable
-        ? `${account.email} is a real TradeW account.`
+        ? `${account.email} is a real StartOva account.`
         : `Refused: ${account.email} has no sign-in credential, so no person owns it. ` +
           'Bind it as SYSTEM_PAPER instead.',
     );

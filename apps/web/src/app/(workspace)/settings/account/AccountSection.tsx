@@ -161,7 +161,7 @@ export function AccountSection() {
 
   if (!signedIn) {
     return (
-      <SettingsSection title="Account" description="Your profile and the security of your TradeW account.">
+      <SettingsSection title="Account" description="Your profile and the security of your StartOva account.">
         <SignInRequired what="manage your account" />
       </SettingsSection>
     );
@@ -170,7 +170,7 @@ export function AccountSection() {
   const otherSessions = (sessions ?? []).filter((s) => !s.current).length;
 
   return (
-    <SettingsSection title="Account" description="Your profile and the security of your TradeW account.">
+    <SettingsSection title="Account" description="Your profile and the security of your StartOva account.">
       <Card title="Profile">
         <div className="mb-4 flex items-center gap-3">
           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-teal text-sm font-bold text-white">
@@ -194,7 +194,7 @@ export function AccountSection() {
         />
         <SettingRow
           label="Profile photo"
-          hint="TradeW does not store avatars. Your initials are derived from your email address."
+          hint="StartOva does not store avatars. Your initials are derived from your email address."
           unavailable="No avatar storage exists — there is no upload endpoint and no field on the account."
           control={
             <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-teal text-xs font-bold text-white">
@@ -240,7 +240,7 @@ export function AccountSection() {
         />
         <SettingRow
           label="Account type"
-          hint="Every TradeW account is a paper-trading account. Orders are matched by a simulated engine and never routed to an exchange."
+          hint="Every StartOva account is a paper-trading account. Orders are matched by a simulated engine and never routed to an exchange."
           control={
             <Badge tone="warning" className="px-1.5 py-0 text-[9px]">
               PAPER
@@ -339,10 +339,10 @@ export function AccountSection() {
       <Card title="Two-factor authentication">
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">NOT AVAILABLE</Badge>
-          <span className="text-sm font-semibold text-text">No second factor is enforced on TradeW accounts.</span>
+          <span className="text-sm font-semibold text-text">No second factor is enforced on StartOva accounts.</span>
         </div>
         <p className="mt-2 max-w-prose text-xs leading-relaxed text-muted">
-          TradeW can send a one-time code to a verified phone, but only as a way to sign IN on its
+          StartOva can send a one-time code to a verified phone, but only as a way to sign IN on its
           own — not as a second step after a password. There is no enrolment state on the account,
           no authenticator-app support and no recovery codes, so there is nothing here to switch on.
           This card exists so the gap is visible rather than being discovered later.
@@ -397,7 +397,7 @@ export function AccountSection() {
           </ul>
         )}
         <p className="mt-3 max-w-prose text-[11px] leading-relaxed text-faint">
-          A session is a sign-in that is still valid. TradeW does not record the device or location
+          A session is a sign-in that is still valid. StartOva does not record the device or location
           a session was created from — those columns do not exist — so no row here claims to name a
           device. Signing the others out revokes their refresh tokens immediately.
         </p>

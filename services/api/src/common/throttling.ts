@@ -18,7 +18,7 @@ import { Reflector } from '@nestjs/core';
  *     Unmetered, they are a billing and deliverability incident waiting for
  *     someone to notice they exist.
  *  3. The unauthenticated market proxies (`/crypto/*`, `/forex/*`, `/us-stocks/*`,
- *     `/news`) forward to third-party APIs on TradeW's key and quota. Anyone
+ *     `/news`) forward to third-party APIs on StartOva's key and quota. Anyone
  *     could drain that quota for every real user with a `while true` loop.
  *
  * TWO BUCKETS, ON PURPOSE

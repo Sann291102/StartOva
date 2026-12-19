@@ -25,7 +25,7 @@ import {
  *
  * ── THE DEFECT THIS REPLACES ───────────────────────────────────────────────
  *
- * The previous `/research` printed "🤖 TradeW AI Summary — Overall Outlook
+ * The previous `/research` printed "🤖 StartOva AI Summary — Overall Outlook
  * Bullish, Confidence 87%, Business Quality 9.2/10, Financial Health 8.8/10"
  * as hardcoded JSX. No model was called. The scores had no methodology, no
  * inputs and no meaning, and they were identical for every symbol.

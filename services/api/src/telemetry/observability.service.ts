@@ -884,7 +884,7 @@ export class ObservabilityService {
         data: intent ?? null,
       },
       {
-        stage: '5. TradeW Paper Order & Fill',
+        stage: '5. StartOva Paper Order & Fill',
         present: Boolean(order),
         at: order?.placedAt.toISOString() ?? null,
         summary: order ? `Order ${order.id.slice(0, 8)}: ${order.side} ${order.quantity} ${order.instrument?.symbol ?? ''} [${order.status}]${order.avgFillPrice ? ` @ ${order.avgFillPrice}` : ''}` : 'No OMS order placed',

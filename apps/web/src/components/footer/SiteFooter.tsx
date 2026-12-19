@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { StartOvaLogo } from '@tradew/ui';
 import {
   FOOTER_GROUPS,
   FOOTER_RISK_NOTICE,
@@ -22,15 +23,15 @@ import {
  *
  * No social row. No status indicator. No Community, Company or Resources
  * column. None of those was cut for space: every candidate destination in them
- * was researched and none could be verified. TradeW controls no evidenced
+ * was researched and none could be verified. StartOva controls no evidenced
  * public account, has no published contact address, and has no public status
  * mechanism — the health endpoints that exist are operator-gated, so a green
  * "all systems operational" dot would be a claim backed by nothing.
  *
  * The Instagram case is the one worth remembering when someone proposes adding
- * a social row: the handle a reasonable person would assume is TradeW's belongs
+ * a social row: the handle a reasonable person would assume is StartOva's belongs
  * to TradeWill Global, an unrelated broker with 18k followers. It would have
- * passed review and sent TradeW's users to a different financial company.
+ * passed review and sent StartOva's users to a different financial company.
  *
  * Full audit: docs/footer/FOOTER_RESEARCH_REPORT.md.
  * The links themselves: lib/footer/links.ts — the only place a footer URL is
@@ -176,11 +177,9 @@ export function SiteFooter() {
     <footer role="contentinfo" className="border-t border-border px-6 py-14">
       <div className="mx-auto flex max-w-6xl flex-col gap-10 lg:flex-row lg:justify-between">
         <div className="max-w-xs">
-          <span className="text-lg font-extrabold text-navy">
-            Trade<span className="text-teal">W</span>
-          </span>
+          <StartOvaLogo height={26} />
           <p className="mt-3 text-fs2xs leading-normal2 text-muted">
-            An AI trading operating system. Observations only — never investment advice.
+            Autonomous market research and paper execution for Indian markets. Simulated trading only — never investment advice.
           </p>
           <p className="mt-3 text-fs2xs leading-normal2 text-faint">{FOOTER_TRUST_NOTE}</p>
         </div>
@@ -212,7 +211,7 @@ export function SiteFooter() {
           </Link>
           .
         </p>
-        <p className="mt-4 text-fs2xs text-faint">© {year} TradeW. All rights reserved.</p>
+        <p className="mt-4 text-fs2xs text-faint">© {year} StartOva. All rights reserved.</p>
       </div>
     </footer>
   );

@@ -22,7 +22,7 @@ export async function generateMetadata({ params: paramsPromise }: { params: Prom
   // Next 15+ passes route params as a Promise.
   const params = await paramsPromise;
   const entry = getEntry(params.id);
-  return { title: entry ? `${entry.name} — TradeW Learning` : 'Learning — TradeW' };
+  return { title: entry ? `${entry.name} — StartOva Learning` : 'Learning — StartOva' };
 }
 
 function isStrategy(entry: NonNullable<ReturnType<typeof getEntry>>): entry is Strategy {

@@ -9,7 +9,7 @@ interface InterpretBody {
 }
 
 /**
- * The internal surface of the TradeW AI runtime.
+ * The internal surface of the StartOva AI runtime.
  *
  * Every route is behind `ServiceTokenGuard` except `/health`, which exists for
  * container probes and deliberately reveals nothing beyond liveness and whether

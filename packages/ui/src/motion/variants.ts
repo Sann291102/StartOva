@@ -48,7 +48,7 @@ export const fade: Variants = {
   exit: { opacity: 0, transition: { duration: motionTokens.duration.micro, ease: motionTokens.ease.standard } },
 };
 
-/** Docked right-side panel (TradeW AI dock) / drawer slide-in. */
+/** Docked right-side panel (StartOva AI dock) / drawer slide-in. */
 export const panelSlide: Variants = {
   hidden: { opacity: 0, x: 24 },
   visible: { opacity: 1, x: 0, transition: standard },

@@ -19,7 +19,7 @@ import { SignInRequired } from '@/components/settings/controls';
  * All three are scoped to the caller's own subject; there is no route that
  * touches another user's credential.
  *
- * The other providers TradeW talks to — NSE, the newswires, Binance, Twelve
+ * The other providers StartOva talks to — NSE, the newswires, Binance, Twelve
  * Data, the model providers — are OPERATOR-level: configured by environment
  * variables on the server, shared by every account, with no per-user
  * credential and nothing for a user to connect or disconnect. They are listed
@@ -46,7 +46,7 @@ const TONE: Record<State, { tone: 'positive' | 'warning' | 'neutral'; label: str
   disconnected: { tone: 'neutral', label: 'NOT CONNECTED' },
 };
 
-/** Providers TradeW uses server-side. Listed for transparency; none of them is
+/** Providers StartOva uses server-side. Listed for transparency; none of them is
  *  a per-user connection, so none of them has a control. */
 const PLATFORM_PROVIDERS = [
   { name: 'NSE', purpose: 'Index constituents, market status, breadth, FII/DII flows, the corporate event calendar.' },
@@ -116,7 +116,7 @@ export function IntegrationsSection() {
 
   if (!signedIn) {
     return (
-      <SettingsSection title="Integrations" description="Services connected to your TradeW account.">
+      <SettingsSection title="Integrations" description="Services connected to your StartOva account.">
         <SignInRequired what="manage your connections" />
       </SettingsSection>
     );
@@ -126,7 +126,7 @@ export function IntegrationsSection() {
   const badge = TONE[state];
 
   return (
-    <SettingsSection title="Integrations" description="Services connected to your TradeW account.">
+    <SettingsSection title="Integrations" description="Services connected to your StartOva account.">
       <Card title="Broker">
         {error ? (
           <p className="text-xs font-semibold text-down">{error}</p>
@@ -149,9 +149,9 @@ export function IntegrationsSection() {
             </div>
 
             <p className="mt-1.5 max-w-prose text-xs leading-relaxed text-muted">
-              Links your Dhan account so TradeW can read live market data and your broker account
-              details. TradeW does not place orders with your broker — order placement is paper
-              trading, matched by TradeW&apos;s own engine.
+              Links your Dhan account so StartOva can read live market data and your broker account
+              details. StartOva does not place orders with your broker — order placement is paper
+              trading, matched by StartOva&apos;s own engine.
             </p>
 
             {status.connected && (
@@ -211,7 +211,7 @@ export function IntegrationsSection() {
             {notice && <p className="mt-2 text-xs font-semibold text-muted">{notice}</p>}
 
             <p className="mt-3 text-[11px] leading-relaxed text-faint">
-              Connecting sends you to Dhan to authorise TradeW. The connection is only recorded once
+              Connecting sends you to Dhan to authorise StartOva. The connection is only recorded once
               Dhan redirects back and the token exchange succeeds — this page reports whatever the
               server says afterwards, never an assumption. Your access token is stored against your
               account and is never displayed here.
@@ -220,9 +220,9 @@ export function IntegrationsSection() {
         )}
       </Card>
 
-      <Card title="Platform data providers" subtitle="· configured by TradeW, not by you">
+      <Card title="Platform data providers" subtitle="· configured by StartOva, not by you">
         <p className="mb-3 max-w-prose text-xs leading-relaxed text-muted">
-          These are the services TradeW itself talks to. They are configured on the server and
+          These are the services StartOva itself talks to. They are configured on the server and
           shared across the platform — there is no per-account credential, so there is nothing here
           to connect or disconnect.
         </p>
@@ -241,7 +241,7 @@ export function IntegrationsSection() {
 
       <Card title="Not available">
         <p className="max-w-prose text-xs leading-relaxed text-muted">
-          TradeW issues no personal API keys and registers no outbound webhooks. There is no
+          StartOva issues no personal API keys and registers no outbound webhooks. There is no
           developer API, no OAuth provider and no webhook subscription model in the platform, so
           none of them appears here as an empty list waiting to be filled.
         </p>

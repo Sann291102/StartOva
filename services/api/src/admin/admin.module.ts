@@ -47,7 +47,7 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
  * instead of being ambient everywhere.
  *
  * Two guards are provided because there are two admin identities. `AdminGuard`
- * is the product-admin path (a signed-in TradeW user with `isAdmin`);
+ * is the product-admin path (a signed-in StartOva user with `isAdmin`);
  * `AdminAccessGuard` is what `AdminController` actually uses, and it delegates
  * to `AdminGuard` unchanged when no operator assertion is present. `AdminGuard`
  * MUST stay in `providers` even though the controller no longer names it — Nest

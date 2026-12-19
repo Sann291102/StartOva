@@ -9,7 +9,7 @@
  * tune it like a neural net.
  *
  * The reason it is the right choice is the shape of the data. Backprop needs a
- * large, stationary, labelled dataset. TradeW has the opposite: a slow trickle
+ * large, stationary, labelled dataset. StartOva has the opposite: a slow trickle
  * of weakly-labelled outcomes (did the observation Sentinel published actually
  * play out? did the bug the network flagged turn out to be real?), arriving over
  * days, from a distribution that changes with the market regime. Under those
@@ -18,7 +18,7 @@
  * a named pair with a visible history, so an operator can look at the console
  * and see exactly why the network started paying attention to something.
  *
- * A dense model trained on this data would be unauditable and, at TradeW's
+ * A dense model trained on this data would be unauditable and, at StartOva's
  * volumes, worse.
  *
  * THE RULE
@@ -99,7 +99,7 @@ export const WEIGHT_MAX = 0.99;
 /** New associations start slightly below neutral: unproven, but not ignored. */
 export const WEIGHT_INITIAL = 0.35;
 
-/** Learning rate. Deliberately small — TradeW sees a handful of scored outcomes
+/** Learning rate. Deliberately small — StartOva sees a handful of scored outcomes
  *  a day, and a rate that lets one bad day rewrite the network is not learning. */
 export const LEARNING_RATE = 0.12;
 

@@ -3,7 +3,7 @@ import { createHash, createPublicKey, verify as edVerify, type KeyObject } from 
 import { securityLog } from '../common/security-log';
 
 /**
- * The TradeW Core side of the Admin Control Plane boundary.
+ * The StartOva Core side of the Admin Control Plane boundary.
  *
  * This guard protects `/control/*` — a NARROW administrative surface that is
  * deliberately separate from both the customer API and the existing `/admin/*`
@@ -12,15 +12,15 @@ import { securityLog } from '../common/security-log';
  *
  * ── THE TRUST DIRECTION ────────────────────────────────────────────────────
  *
- * TradeW Core holds ONLY a public key. It can verify that the control plane
+ * StartOva Core holds ONLY a public key. It can verify that the control plane
  * asked for something; it cannot itself produce a request that would verify.
  * That is intentional and is the whole point of the two-repository split: an
- * attacker who fully owns TradeW Core still cannot forge an administrative
+ * attacker who fully owns StartOva Core still cannot forge an administrative
  * action, cannot arm live trading, and cannot fabricate entries in the admin
  * plane's audit trail.
  *
  * The corollary is that this guard must never grow a "trusted internal caller"
- * bypass. If something inside TradeW needs to perform a control action, it must
+ * bypass. If something inside StartOva needs to perform a control action, it must
  * ask the control plane, not skip the signature.
  *
  * ── WHAT IS CHECKED ────────────────────────────────────────────────────────
@@ -42,7 +42,7 @@ const PROTOCOL = 'TRADEW-CONTROL-v1';
 const MAX_CLOCK_SKEW_MS = 30_000;
 
 /**
- * Capabilities TradeW Core will honour over the control channel, regardless of
+ * Capabilities StartOva Core will honour over the control channel, regardless of
  * what the admin plane believes its operator is entitled to.
  *
  * This is the second, independent authorization layer. It is intentionally

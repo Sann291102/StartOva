@@ -48,7 +48,7 @@ export interface NavItem {
  * a session that passes the server-side admin check.
  */
 export const NAV_ITEMS: NavItem[] = [
-  // ── PRIMARY: the canonical TradeW product areas, in the canonical order ──
+  // ── PRIMARY: the canonical StartOva product areas, in the canonical order ──
   //
   // "Home" is a LABEL, not a new page. The route is still `/dashboard` and the
   // component behind it is the same Market Workspace it always was — see
@@ -61,7 +61,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/portfolio', label: 'Portfolio', icon: PortfolioIcon, group: 'primary' },
   { href: '/trade', label: 'Trade', icon: TradeIcon, group: 'primary' },
   // Named "AI Sentinel" here; the route, the service and every internal symbol
-  // stay `sentinel`. Deliberately NOT a Watchlist: TradeW has no watchlist
+  // stay `sentinel`. Deliberately NOT a Watchlist: StartOva has no watchlist
   // feature, and inventing one to fill a slot would be a lie in the nav.
   { href: '/sentinel', label: 'AI Sentinel', icon: SentinelIcon, premium: true, group: 'primary' },
   { href: '/learning', label: 'Learning', icon: LearningIcon, group: 'primary' },

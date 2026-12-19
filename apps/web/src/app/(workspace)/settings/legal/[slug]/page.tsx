@@ -12,7 +12,7 @@ export async function generateMetadata({ params: paramsPromise }: { params: Prom
   // Next 15+ passes route params as a Promise.
   const params = await paramsPromise;
   const doc = findLegalDocument(params.slug);
-  return { title: doc ? `${doc.title} — TradeW` : 'Legal — TradeW' };
+  return { title: doc ? `${doc.title} — StartOva` : 'Legal — StartOva' };
 }
 
 export default async function LegalDocumentPage({ params: paramsPromise }: { params: Promise<{ slug: string }> }) {
@@ -41,7 +41,7 @@ export default async function LegalDocumentPage({ params: paramsPromise }: { par
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone="warning" className="px-1.5 py-0 text-[9px]">AWAITING LEGAL REVIEW</Badge>
             <span className="text-xs font-semibold text-text">
-              This is a draft describing how TradeW works. It is not reviewed legal text.
+              This is a draft describing how StartOva works. It is not reviewed legal text.
             </span>
           </div>
         </Card>

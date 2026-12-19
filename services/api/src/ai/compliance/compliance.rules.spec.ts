@@ -180,7 +180,7 @@ describe('MUST ALLOW — the assistant refusing', () => {
     allow('I share observations only, never investment advice.');
     allow("I don't give trade calls, targets or stop-losses.");
     allow("That's not something I can help with — I explain, I don't advise.");
-    allow('TradeW AI shares observations only — never investment advice.');
+    allow('StartOva AI shares observations only — never investment advice.');
   });
 });
 

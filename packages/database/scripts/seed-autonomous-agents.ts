@@ -130,7 +130,7 @@ async function main() {
   if (userEmail) {
     const user = await prisma.user.findUnique({ where: { email: userEmail }, select: { id: true, passwordHash: true, googleId: true } });
     if (!user) {
-      console.error(`No user ${userEmail}. Bind to an existing TradeW account, or omit --user for machine accounts.`);
+      console.error(`No user ${userEmail}. Bind to an existing StartOva account, or omit --user for machine accounts.`);
       process.exit(1);
     }
     if (!user.passwordHash && !user.googleId) {

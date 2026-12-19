@@ -10,7 +10,7 @@ import {
 } from '@/components/ui';
 
 /**
- * The TradeW Operator Command Center.
+ * The StartOva Operator Command Center.
  *
  * Every number on this page is a real read from the admin API through the
  * standalone proxy. Stages of the pipeline the backend does not yet expose are

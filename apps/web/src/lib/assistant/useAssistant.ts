@@ -182,7 +182,7 @@ function formatQuotes(quotes: LiveQuote[], ask: QuoteAsk): string {
     });
     const provenance =
       q.source === 'simulated'
-        ? "TradeW's simulated market engine — not a live exchange feed"
+        ? "StartOva's simulated market engine — not a live exchange feed"
         : `live feed (${q.source})`;
     lines.push(`${MARKET_PHASE[q.marketStatus]} · ${provenance} · as of ${when}`);
     lines.push('');
@@ -287,7 +287,7 @@ const GREETING: AssistantTurn = {
   id: 'greeting',
   role: 'assistant',
   text:
-    `Hi, I'm ${ASSISTANT_NAME} — TradeW's AI. Ask me a price — “what is NIFTY 50 trading at” — or tell me where to go: “open NIFTY 24300 call of 21st July”. Tap the mic to speak to me, and the speaker if you'd like me to talk back. Say “what can you do” for the full list.`,
+    `Hi, I'm ${ASSISTANT_NAME} — StartOva's AI. Ask me a price — “what is NIFTY 50 trading at” — or tell me where to go: “open NIFTY 24300 call of 21st July”. Tap the mic to speak to me, and the speaker if you'd like me to talk back. Say “what can you do” for the full list.`,
 };
 
 export function useAssistant() {

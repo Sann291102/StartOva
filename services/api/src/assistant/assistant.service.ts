@@ -1,7 +1,7 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 
 /**
- * services/api side of the TradeW AI conversation brain — the ONLY caller of
+ * services/api side of the StartOva AI conversation brain — the ONLY caller of
  * the internal `services/tradew-ai` runtime (single public ingress,
  * ARCHITECTURE.md §1), exactly as `SentinelApiService` is for Sentinel.
  *

@@ -27,7 +27,7 @@ import { speak, speechSynthesisSupported } from '@/lib/voice/speech';
  * open item in `AI-PERSONA.md` §9, resolved as text-first.
  */
 
-const GREETING = 'Welcome to TradeW. What would you like to call me?';
+const GREETING = 'Welcome to StartOva. What would you like to call me?';
 
 export function NameYourAI({ onNamed }: { onNamed?: (name: string) => void }) {
   const [name, setName] = useState('');

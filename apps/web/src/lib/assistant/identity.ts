@@ -3,7 +3,7 @@
  *
  * ── WHY A NAME AT ALL ──────────────────────────────────────────────────────
  *
- * "TradeW AI" is a label, not a name: it describes which company's AI you are
+ * "StartOva AI" is a label, not a name: it describes which company's AI you are
  * talking to, the way "Acme Support Bot" does. Named 2026-08-11 at product
  * direction. A named assistant that greets you and speaks is a different
  * product from a chat box with a company logo on it, and every surface has to
@@ -13,23 +13,23 @@
  *
  * The name appears in the dock header, the greeting, the capability reply, the
  * landing page, aria-labels and the observation-only disclaimer that legally
- * has to accompany anything she says. Seventeen files referenced "TradeW AI"
+ * has to accompany anything she says. Seventeen files referenced "StartOva AI"
  * before this existed. Renaming her should be one edit here, not a search and
  * replace across the app, so import from this module rather than typing the
  * name — including inside strings.
  *
  * ── PRODUCT NAME vs ASSISTANT NAME ─────────────────────────────────────────
  *
- * `TradeW` remains the product. `Tara` is the assistant inside it. Surfaces
+ * `StartOva` remains the product. `Tara` is the assistant inside it. Surfaces
  * that mean the platform (the sidebar logo, the page title, the marketing
- * headline) keep saying TradeW; surfaces that mean the agent say Tara. Where
- * both are needed, `ASSISTANT_FULL` reads naturally: "Tara, TradeW's AI".
+ * headline) keep saying StartOva; surfaces that mean the agent say Tara. Where
+ * both are needed, `ASSISTANT_FULL` reads naturally: "Tara, StartOva's AI".
  */
 
 export const ASSISTANT_NAME = 'Tara';
 
 /** For the first introduction, where the reader does not yet know who she is. */
-export const ASSISTANT_FULL = `${ASSISTANT_NAME}, TradeW's AI`;
+export const ASSISTANT_FULL = `${ASSISTANT_NAME}, StartOva's AI`;
 
 /**
  * The observation-only line. Required on anything that touches trading data

@@ -5,7 +5,7 @@
 # ARCHITECTURE.md §2, and ADR-045: migration awaits explicit approval).
 #
 # Purpose: the official DhanHQ SDK is the reference implementation for the
-# market-data integration. TradeW's own runtime is TypeScript and parses the
+# market-data integration. StartOva's own runtime is TypeScript and parses the
 # Dhan binary feed itself (packages/market-data/src/providers/dhan/), so this
 # library is used for verification and API discovery, not in the request path.
 #

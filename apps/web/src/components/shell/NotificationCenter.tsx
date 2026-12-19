@@ -23,7 +23,7 @@ function notificationLink(metadata: unknown): string | null {
  * real backend (services/api `/notifications`) — the bell badge, this drawer
  * and the `/notifications` page are all one store slice, never three copies.
  * Read actions update the store optimistically AND persist to the API so a
- * mark-read survives reload; the mute toggle silences the TradeW arrival chime.
+ * mark-read survives reload; the mute toggle silences the StartOva arrival chime.
  */
 export function NotificationCenter() {
   const router = useRouter();

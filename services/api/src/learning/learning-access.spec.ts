@@ -63,7 +63,7 @@ describe('LearningApiService — access control', () => {
   });
 
   it('admin (email allowlist) unlocks everything, no subscription needed', async () => {
-    process.env.LEARNING_ADMIN_EMAILS = 'boss@tradew.com, admin@tradew-setup.com';
+    process.env.LEARNING_ADMIN_EMAILS = 'boss@example.com, admin@tradew-setup.com';
     const svc = new LearningApiService(stubEntitlements({}));
     expect((await svc.access('u1', 'admin@tradew-setup.com', PREMIUM_COURSE)).reason).toBe('admin');
     // case-insensitive

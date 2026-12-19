@@ -127,7 +127,7 @@ export function BillingSection() {
   return (
     <SettingsSection
       title="Billing"
-      description="Your billing profile, saved cards, subscriptions and receipts. Card details are held by Stripe, not TradeW."
+      description="Your billing profile, saved cards, subscriptions and receipts. Card details are held by Stripe, not StartOva."
     >
       {catalog?.mode === 'test' && catalog.billingEnabled && (
         <p className="rounded-lg border border-amber/40 bg-amber-bg px-3 py-2 text-xs text-amber">
@@ -219,7 +219,7 @@ export function BillingSection() {
 
           <SettingsGroup
             title="Shipping address"
-            subtitle="Optional. TradeW sells digital access only, so nothing is shipped."
+            subtitle="Optional. StartOva sells digital access only, so nothing is shipped."
             actions={
               editing !== 'shipping' && (
                 <div className="flex gap-1">

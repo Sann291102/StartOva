@@ -1,5 +1,5 @@
 /**
- * Canonical TradeW pricing — the single source of truth.
+ * Canonical StartOva pricing — the single source of truth.
  *
  * ── WHY THIS IS IN packages/types ──────────────────────────────────────────
  *
@@ -43,7 +43,7 @@
  * `usd()`.
  *
  * Trading values elsewhere in the app (Indian-market prices, P&L) are still
- * rupees and still use `inr()`. Only what TradeW sells is in dollars.
+ * rupees and still use `inr()`. Only what StartOva sells is in dollars.
  */
 export const CURRENCY = 'USD' as const;
 

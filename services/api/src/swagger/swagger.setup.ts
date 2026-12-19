@@ -2,7 +2,7 @@ import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule, type OpenAPIObject } from '@nestjs/swagger';
 
 /**
- * The interactive API reference — Swagger UI over the whole TradeW surface.
+ * The interactive API reference — Swagger UI over the whole StartOva surface.
  *
  * ── WHY THIS EXISTS ────────────────────────────────────────────────────────
  *
@@ -79,7 +79,7 @@ export function isSwaggerEnabled(): boolean {
 }
 
 const DESCRIPTION = `
-Interactive reference for the TradeW backend. Every route below is generated
+Interactive reference for the StartOva backend. Every route below is generated
 from the running code, so what you see is what the server actually serves.
 
 ## Getting a bearer token
@@ -132,7 +132,7 @@ not render usefully in Swagger UI; reach for \`curl\` or \`EventSource\`.
 
 export function buildSwaggerDocument(app: INestApplication): OpenAPIObject {
   const builder = new DocumentBuilder()
-    .setTitle('TradeW API')
+    .setTitle('StartOva API')
     .setDescription(DESCRIPTION)
     .setVersion(process.env.npm_package_version || '0.1.0')
 
@@ -169,7 +169,7 @@ export function buildSwaggerDocument(app: INestApplication): OpenAPIObject {
         description:
           'Ed25519 signature from the Admin Control Plane, accompanied by the other ' +
           'X-Control-* headers. Documented for completeness — it cannot be produced ' +
-          'here, because TradeW Core holds only the public key.',
+          'here, because StartOva Core holds only the public key.',
       },
       SECURITY.controlSignature,
     )
@@ -311,7 +311,7 @@ const LOGIN_HELPER_JS = `
         bar.querySelector('#tw-pass').value = '';
         say('Authorized as ' + email + '. Every request on this page now carries the token.', '#0f5132');
         if (body.refreshToken) {
-          console.info('[TradeW] refreshToken for POST /auth/refresh:', body.refreshToken);
+          console.info('[StartOva] refreshToken for POST /auth/refresh:', body.refreshToken);
         }
       } catch (err) {
         say('Could not reach the API: ' + err, '#b02a37');
@@ -331,7 +331,7 @@ export function setupSwagger(app: INestApplication): void {
     // The raw document, for client generators and for diffing the surface in CI.
     jsonDocumentUrl: `${SWAGGER_PATH}-json`,
     yamlDocumentUrl: `${SWAGGER_PATH}-yaml`,
-    customSiteTitle: 'TradeW API',
+    customSiteTitle: 'StartOva API',
     customJsStr: LOGIN_HELPER_JS,
     swaggerOptions: {
       // Without this the token is lost on every reload, which makes the page

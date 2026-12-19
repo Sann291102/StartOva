@@ -19,7 +19,7 @@ describe('consumerOf', () => {
     expect(consumerOf({ 'x-tradew-caller': 'sentinel-py' })).toBe('sentinel-py');
     expect(consumerOf({ 'x-tradew-caller': ['api', 'x'] })).toBe('api');
     expect(consumerOf({ 'x-tradew-caller': 'Robert"); DROP' })).toBe('unknown');
-    expect(consumerOf({ origin: 'https://tradew.example.com' })).toBe('web');
+    expect(consumerOf({ origin: 'https://startova.example.com' })).toBe('web');
     expect(consumerOf({})).toBe('unknown');
   });
 });

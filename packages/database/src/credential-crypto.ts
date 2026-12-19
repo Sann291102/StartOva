@@ -17,7 +17,7 @@ import { createCipheriv, createDecipheriv, randomBytes, timingSafeEqual } from '
  * ── WHY ENCRYPTION AND NOT HASHING ─────────────────────────────────────────
  *
  * Every other secret in this schema is hashed, correctly: `RefreshToken`,
- * `Otp.codeHash`, `BrokerOAuthState.stateHash`. Those are credentials TradeW
+ * `Otp.codeHash`, `BrokerOAuthState.stateHash`. Those are credentials StartOva
  * only ever needs to VERIFY. A broker token has to be REPLAYED to Dhan, so it
  * must be recoverable. Reversible encryption is the only option here, not a
  * weaker choice made for convenience.

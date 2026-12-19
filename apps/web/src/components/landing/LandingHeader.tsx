@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { StartOvaLogo } from '@tradew/ui';
 import { ASSISTANT_NAME } from '@/lib/assistant/identity';
 import type { AuthMode } from '@/lib/auth-mode';
 
@@ -73,9 +74,10 @@ export function LandingHeader({ onAuthIntent }: LandingHeaderProps = {}) {
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-6">
           <Link
             href="/"
-            className="text-lg font-extrabold text-navy transition-opacity hover:opacity-80"
+            aria-label="StartOva home"
+            className="flex items-center transition-opacity hover:opacity-80"
           >
-            Trade<span className="text-teal">W</span>
+            <StartOvaLogo height={28} title="" />
           </Link>
 
           <nav aria-label="Landing" className="ml-2 hidden items-center gap-1 md:flex">

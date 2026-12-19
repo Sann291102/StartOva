@@ -148,7 +148,7 @@ resource "aws_elasticache_replication_group" "main" {
 
 resource "aws_secretsmanager_secret" "app" {
   name                    = "${local.name}/app"
-  description             = "TradeW runtime secrets. Values are set out of band, not by Terraform."
+  description             = "StartOva runtime secrets. Values are set out of band, not by Terraform."
   recovery_window_in_days = 7
 }
 

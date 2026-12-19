@@ -205,5 +205,5 @@ function describe(err: unknown): string {
     if (err.status === 404) return 'This watch no longer exists.';
     return err.message || 'The position could not be recorded.';
   }
-  return 'The position could not be recorded — the TradeW API could not be reached.';
+  return 'The position could not be recorded — the StartOva API could not be reached.';
 }

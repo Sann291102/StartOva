@@ -1,7 +1,7 @@
 /**
- * @tradew/ai-core — the shared AI foundation of TradeW.
+ * @tradew/ai-core — the shared AI foundation of StartOva.
  *
- * Every TradeW AI product (Sentinel, TradeW AI Research, Portfolio Intelligence,
+ * Every StartOva AI product (Sentinel, StartOva AI Research, Portfolio Intelligence,
  * Education AI, future agents) depends on this package for intelligence
  * primitives. No product implements its own provider calls, memory, retrieval
  * or agent runtime — they compose these contracts.

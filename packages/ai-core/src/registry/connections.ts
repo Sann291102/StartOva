@@ -1,7 +1,7 @@
 import type { ComponentGate, ProcessId } from './catalog';
 
 /**
- * Every connection between TradeW's agents and processes that carries real
+ * Every connection between StartOva's agents and processes that carries real
  * work, and how each one is measured.
  *
  * A connection is drawn green only when traffic was OBSERVED on it: an HTTP

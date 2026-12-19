@@ -2,8 +2,8 @@ import { Suspense } from 'react';
 import { VerifyEmailClient } from './VerifyEmailClient';
 
 export const metadata = {
-  title: 'Verify your email · TradeW',
-  description: 'Confirm your email address to finish setting up your TradeW account.',
+  title: 'Verify your email · StartOva',
+  description: 'Confirm your email address to finish setting up your StartOva account.',
 };
 
 export default function VerifyEmailPage() {

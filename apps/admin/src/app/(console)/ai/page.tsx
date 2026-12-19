@@ -242,7 +242,7 @@ export default function AdminAiPage() {
               nothing to draw for them.
             */}
             <option value="autonomous">Autonomous Brain</option>
-            <option value="tradew-ai">TradeW AI</option>
+            <option value="tradew-ai">StartOva AI</option>
           </select>
           <WindowPicker hours={hours} onChange={setHours} />
         </div>
@@ -794,7 +794,7 @@ export default function AdminAiPage() {
               </div>
             ) : (
               <div className="text-muted text-[10.5px]">
-                Click any correlation ID in the Domain Events stream or paste an ID from TradeW Orders (`/portfolio`) or Trader CEO to trace the full end-to-end lifecycle.
+                Click any correlation ID in the Domain Events stream or paste an ID from StartOva Orders (`/portfolio`) or Trader CEO to trace the full end-to-end lifecycle.
               </div>
             )}
           </div>

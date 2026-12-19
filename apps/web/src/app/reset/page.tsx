@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Card, Button, Badge } from '@tradew/ui';
+import { Card, Button, StartOvaLogo } from '@tradew/ui';
 import { api } from '@/lib/api';
 
 /**
@@ -67,7 +67,7 @@ export default function ResetPage() {
   return (
     <main className="flex min-h-screen items-center justify-center p-6">
       <Card className="w-full max-w-md p-8">
-        <Badge tone="brand" className="mb-1">TradeW · AI Trading OS</Badge>
+        <StartOvaLogo height={28} className="mb-2" />
         <h1 className="mt-2 text-3xl font-bold">Reset password</h1>
 
         {step === 'request' ? (

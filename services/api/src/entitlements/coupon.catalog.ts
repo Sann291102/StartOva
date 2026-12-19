@@ -45,7 +45,7 @@ export interface Coupon {
 /**
  * Codes are matched case-insensitively, with a leading `#` and surrounding
  * whitespace ignored — the code is presented in marketing as
- * "#HashtagTradeWSetup100", and people paste it with the hash, with trailing
+ * "#HashtagStartOvaSetup100" (formerly "#HashtagTradeWSetup100"), and people paste it with the hash, with trailing
  * spaces, and in every capitalisation. Rejecting those is a support ticket, not
  * a security control.
  */
@@ -68,6 +68,21 @@ const COUPONS: readonly Coupon[] = [
   // removing it would break codes already handed out.
   {
     code: 'tradewsetup100',
+    planCode: 'sentinel_pro',
+    months: 1,
+    label: '1 Month Sentinel PRO Access',
+  },
+  // The same promotion under the StartOva name. The TradeW codes above stay
+  // valid because they have already been handed out; redemption is idempotent
+  // per user and plan, so an alias cannot stack a second month.
+  {
+    code: 'hashtagstartovasetup100',
+    planCode: 'sentinel_pro',
+    months: 1,
+    label: '1 Month Sentinel PRO Access',
+  },
+  {
+    code: 'startovasetup100',
     planCode: 'sentinel_pro',
     months: 1,
     label: '1 Month Sentinel PRO Access',

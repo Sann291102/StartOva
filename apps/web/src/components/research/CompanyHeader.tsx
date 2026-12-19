@@ -87,7 +87,7 @@ export function CompanyHeader({ overview }: { overview: ResearchSection<Research
         <PlainCell
           label={`P/E (${statistics.provenance.source})`}
           value={statistics.vendorTrailingPe !== undefined ? `${statistics.vendorTrailingPe.toFixed(2)}×` : null}
-          hint="As published by the data provider. TradeW's own P/E, computed from the statements below, is in the Ratios section."
+          hint="As published by the data provider. StartOva's own P/E, computed from the statements below, is in the Ratios section."
         />
       </div>
 

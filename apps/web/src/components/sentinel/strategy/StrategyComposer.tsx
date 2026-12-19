@@ -158,5 +158,5 @@ function describe(err: unknown, fallback: string): string {
     if (err.status === 403) return 'This account does not have Sentinel Pro active.';
     return err.message || fallback;
   }
-  return `${fallback} The TradeW API could not be reached.`;
+  return `${fallback} The StartOva API could not be reached.`;
 }

@@ -209,7 +209,7 @@ export class CheckoutService {
   private taxNote(taxMinor: number, lines: TaxLine[]): string | null {
     if (taxMinor > 0) return null;
     const reason = lines[0]?.taxabilityReason;
-    if (reason === 'not_collecting') return 'No sales tax: TradeW is not registered to collect tax in your location.';
+    if (reason === 'not_collecting') return 'No sales tax: StartOva is not registered to collect tax in your location.';
     if (reason === 'product_exempt' || reason === 'not_subject_to_tax') return 'No sales tax applies to this purchase in your location.';
     return 'No sales tax was calculated for your location.';
   }

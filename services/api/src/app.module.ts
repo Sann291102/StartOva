@@ -105,7 +105,7 @@ import { HealthController } from './health.controller';
     LearningModule,
     KnowledgeModule,
     NotificationModule,
-    // TradeW AI. After MarketDataModule (it reads quotes through that service)
+    // StartOva AI. After MarketDataModule (it reads quotes through that service)
     // and after AuthModule (its routes are bearer-guarded).
     AiModule,
     // The four-layer perceptor network. Registers its sensors at init but runs

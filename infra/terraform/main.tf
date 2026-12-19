@@ -38,7 +38,7 @@ provider "aws" {
         Project     = var.project
         Environment = var.environment
         ManagedBy   = "terraform"
-        Repo        = "TradeW"
+        Repo        = "StartOva"
       },
       var.tags,
     )

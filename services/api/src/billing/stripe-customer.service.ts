@@ -34,7 +34,7 @@ function toStripeAddress(a: AddressRow): Stripe.AddressParam {
 }
 
 /**
- * The ONE Stripe Customer per TradeW user.
+ * The ONE Stripe Customer per StartOva user.
  *
  *  · Created with `metadata.applicationUserId` and an idempotency key derived
  *    from the user id, so concurrent or repeated attempts within Stripe's
@@ -164,7 +164,7 @@ export class StripeCustomerService implements OnModuleInit, OnModuleDestroy {
   /**
    * Push name, email, phone and addresses to the Stripe Customer. Records the
    * outcome per address row (`stripeSyncedAt` / `stripeSyncError`) so a
-   * mismatch between TradeW and Stripe is visible, never silent.
+   * mismatch between StartOva and Stripe is visible, never silent.
    * Returns true when Stripe accepted the update.
    */
   async syncCustomer(userId: string): Promise<boolean> {
