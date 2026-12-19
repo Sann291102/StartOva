@@ -5,13 +5,13 @@ import type { NextRequest } from 'next/server';
  * The auth wall.
  *
  * A signed-out visitor can reach the landing page and the password-reset flow.
- * Everything else redirects to `/` — they read what TradeW is and create an
+ * Everything else redirects to `/` — they read what StartOva is and create an
  * account before any part of the workspace is reachable.
  *
  * THIS SUPERSEDES the previous "no login wall in front of the Phase-1
  * workspace" decision recorded in `app/page.tsx`. That was written when the
  * workspace ran on mock data and letting people wander in cost nothing.
- * TRADEW-OS.md §1 still holds either way: it permits a marketing surface for
+ * STARTOVA-OS.md §1 still holds either way: it permits a marketing surface for
  * "people who are not yet users" and binds the one-workspace rule from
  * sign-in onward — it never required the workspace itself to be public.
  *
@@ -22,7 +22,7 @@ import type { NextRequest } from 'next/server';
  * because middleware cannot read localStorage where the bearer token lives.
  * Anyone can forge that cookie and get an empty workspace shell whose every
  * API call 401s. The actual boundary is, and remains, `services/api` checking
- * the bearer token — one public ingress, per TRADEW-OS.md §2.2.
+ * the bearer token — one public ingress, per STARTOVA-OS.md §2.2.
  *
  * So: do not add anything here that assumes the cookie proves identity.
  */

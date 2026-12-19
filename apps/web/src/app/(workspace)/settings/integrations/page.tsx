@@ -1,6 +1,6 @@
 import { IntegrationsSection } from './IntegrationsSection';
 
-export const metadata = { title: 'Integrations — TradeW Settings' };
+export const metadata = { title: 'Integrations — StartOva Settings' };
 
 export default function IntegrationsSettingsPage() {
   return <IntegrationsSection />;

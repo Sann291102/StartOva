@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import type { Direction, TimelineEvent, TimelineWatch } from '@/lib/sentinel/sentinelPy';
 import { formatExpiry } from '@/lib/sentinel/watchModel';
 import { watchPairLabel } from '@/lib/sentinel/watchState';
@@ -11,7 +11,7 @@ import { watchPairLabel } from '@/lib/sentinel/watchState';
  * ## Copy
  *
  * The badge labels and messages below are compliant rewrites of the ones in
- * the feed spec. TradeW's product constitution (docs/handbook/00-front-matter
+ * the feed spec. StartOva's product constitution (docs/handbook/00-front-matter
  * ARCH-4, 26-decision-records, root CLAUDE.md Rule 2) forbids
  * Buy/Sell/Entry/Target/Stop language on every surface and names notifications
  * and cards explicitly; `services/sentinel/src/vocabulary/vocabulary.ts`

@@ -153,7 +153,7 @@ describe('hasStoredSession', () => {
 
     // The peek must not have marked the tab claimed — asking a question about
     // the session cannot be what adopts it.
-    expect(freshTab.getItem('tradew_tab_claimed')).toBeNull();
+    expect(freshTab.getItem('startova_tab_claimed')).toBeNull();
   });
 
   it('reports nothing during SSR rather than reaching for storage', () => {

@@ -34,7 +34,7 @@ export interface PanelProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'
  * Panel — a terminal workspace slot (chart, orders, positions, depth, news…).
  * Distinct from Card: full-height flex column with a pinned header bar and an
  * independently-scrolling body, so the terminal grid can pack many panels
- * (DESIGN-SYSTEM.md §3–4; the trading-workspace slots in TRADEW-OS.md §5).
+ * (DESIGN-SYSTEM.md §3–4; the trading-workspace slots in STARTOVA-OS.md §5).
  * Business logic is NOT implemented here — a panel renders whatever body it's
  * given, or its loading/empty states.
  */

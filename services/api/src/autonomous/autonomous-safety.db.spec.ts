@@ -18,7 +18,7 @@
  */
 import { ConflictException } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
-import type { TradeCandidate } from '@tradew/strategy-core';
+import type { TradeCandidate } from '@startova/strategy-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdminController } from '../admin/admin.controller';
 import { DisciplineService } from '../discipline/discipline.service';

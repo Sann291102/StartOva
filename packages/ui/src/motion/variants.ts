@@ -2,7 +2,7 @@ import type { Transition, Variants } from 'framer-motion';
 
 /**
  * Shared Framer Motion tokens & variants — the single source of motion timing
- * for the whole platform (GENESIS-V2-BLUEPRINT.md §3, TRADEW-OS.md §8).
+ * for the whole platform (GENESIS-V2-BLUEPRINT.md §3, STARTOVA-OS.md §8).
  *
  * Durations are in SECONDS (framer-motion's unit), mirroring the CSS ms tokens
  * in tokens.css: micro ≤150ms, panel 200–300ms, route ≤350ms. Motion
@@ -48,7 +48,7 @@ export const fade: Variants = {
   exit: { opacity: 0, transition: { duration: motionTokens.duration.micro, ease: motionTokens.ease.standard } },
 };
 
-/** Docked right-side panel (TradeW AI dock) / drawer slide-in. */
+/** Docked right-side panel (StartOva AI dock) / drawer slide-in. */
 export const panelSlide: Variants = {
   hidden: { opacity: 0, x: 24 },
   visible: { opacity: 1, x: 0, transition: standard },
@@ -72,7 +72,7 @@ export const modalPop: Variants = {
 /**
  * Staggered list container + item — for watchlists, feeds, tables appearing.
  * Row-level updates (live ticks) do NOT use this; ticks update in place with no
- * animated count-up (TRADEW-OS.md §8).
+ * animated count-up (STARTOVA-OS.md §8).
  */
 export const staggerContainer: Variants = {
   hidden: {},
@@ -143,7 +143,7 @@ export const toastChoreography: Variants = {
 
 /**
  * Background-tint pulse for a live value change — the flash IS the animation;
- * the number itself updates in place with no digit count-up (TRADEW-OS.md §8:
+ * the number itself updates in place with no digit count-up (STARTOVA-OS.md §8:
  * "speed-to-information is the product's core metric"). `tone` picks the
  * flash color; consumers (e.g. `AnimatedNumber`) trigger this via `animate`
  * keyed on the value, not via `whileHover`/mount.

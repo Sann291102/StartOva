@@ -28,8 +28,8 @@
  * here and the scanner reports them differently.
  */
 
-import type { Candle, CandleInterval } from '@tradew/types';
-import type { ExperimentMarket } from '@tradew/market-data';
+import type { Candle, CandleInterval } from '@startova/types';
+import type { ExperimentMarket } from '@startova/market-data';
 
 /** What one source returns for one instrument. */
 export interface MarketDataRead {

@@ -11,7 +11,7 @@ import type {
 
 /**
  * A telemetry sink for a process that has no database of its own to write to:
- * `services/sentinel`, `services/tradew-ai`. It buffers events in memory and
+ * `services/sentinel`, `services/startova-ai`. It buffers events in memory and
  * posts them in batches to the API's `POST /internal/telemetry/ingest`, which
  * hands them to the same `TelemetryService` the API's own agents write through.
  *

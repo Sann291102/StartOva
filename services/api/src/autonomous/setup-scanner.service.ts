@@ -5,7 +5,7 @@
  *
  * The service that lets the bot find its own setups. It picks a data source by
  * market, builds a `MarketSnapshot` with the shared feature core, and hands it
- * to `scanForCandidates` from `@tradew/strategy-core`.
+ * to `scanForCandidates` from `@startova/strategy-core`.
  *
  * **It does not import Sentinel, and it never asks Sentinel anything.** That is
  * the architectural requirement, and it is satisfied structurally rather than
@@ -34,20 +34,20 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { CandleInterval } from '@tradew/types';
+import type { CandleInterval } from '@startova/types';
 import {
   isVenueOpen,
   tradableSpec,
   venueMinuteOfDay,
   type ExperimentMarket,
   type TradableSpec,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import {
   composeSnapshot,
   scanForCandidates,
   type MarketSnapshot,
   type TradeCandidate,
-} from '@tradew/strategy-core';
+} from '@startova/strategy-core';
 import { MarketDataUnavailable, type MarketDataRead, type MarketDataSource } from './market-data.port';
 import { DhanBridgeSource } from './dhan-bridge.source';
 import { BinanceSource } from './binance.source';

@@ -1,4 +1,4 @@
-import { installFetchObserver } from '@tradew/ai-core';
+import { installFetchObserver } from '@startova/ai-core';
 import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
 
@@ -21,7 +21,7 @@ async function bootstrap() {
   // signature covers the exact bytes sent, and re-serializing the parsed body
   // would not reproduce them (key order, unicode escaping, duplicate keys).
   // Nest keeps the parsed `req.body` behaviour unchanged for every other route.
-  // Observe every HTTP call this process makes to another TradeW process, so
+  // Observe every HTTP call this process makes to another StartOva process, so
   // the connection monitor reads real traffic (see packages/ai-core
   // registry/connections.ts). Before the app exists, so no client is missed.
   installFetchObserver('api');
@@ -185,7 +185,7 @@ async function bootstrap() {
   // explicitly, behind the private-network boundary. Mirrors services/sentinel.
   const host = process.env.HOST || '127.0.0.1';
   await app.listen(port, host);
-  console.log(`TradeW backend listening on ${host}:${port}`);
+  console.log(`StartOva backend listening on ${host}:${port}`);
 
   /**
    * Record that this run started — here, and not from a lifecycle hook.

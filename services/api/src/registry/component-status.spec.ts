@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { componentById, type ComponentSpec } from '@tradew/ai-core';
+import { componentById, type ComponentSpec } from '@startova/ai-core';
 import { deriveStatus, type ComponentEvidence, type HeartbeatEvidence } from './component-status';
 
 const NOW = new Date('2026-12-14T06:00:00Z');
@@ -128,4 +128,5 @@ describe('currentInstanceBeats', () => {
     const out = currentInstanceBeats(rows);
     expect(out.map((r) => r.instanceId)).toEqual(['api-2', 's-1']);
   });
+
 });

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { inr, sign } from '@/lib/format';
 
 export interface BarChartPoint {

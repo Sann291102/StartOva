@@ -1,7 +1,7 @@
 import type { ComponentGate, ProcessId } from './catalog';
 
 /**
- * Every connection between TradeW's agents and processes that carries real
+ * Every connection between StartOva's agents and processes that carries real
  * work, and how each one is measured.
  *
  * A connection is drawn green only when traffic was OBSERVED on it: an HTTP
@@ -119,7 +119,7 @@ function telemetryLink(from: Exclude<ProcessId, 'api'>): ConnectionSpec {
     carries: 'Agent runs, transitions, LLM calls, heartbeats and connection metrics',
     // Senders flush every 2 s when they have anything; their loops beat at
     // least once a minute, so a live sender delivers at least that often.
-    expectedIntervalMs: from === 'tradew-ai' ? null : 60_000,
+    expectedIntervalMs: from === 'startova-ai' ? null : 60_000,
     gate: { env: 'TELEMETRY_INGEST_URL', defaultOn: false },
   };
 }
@@ -167,7 +167,7 @@ export const CONNECTIONS: ConnectionSpec[] = [
 
   // ───────────── API → other services (HTTP) ─────────────
   http('api', 'sentinel-py', 'strategies', 'Natural-language strategy parsing and watch management', ['/'], { callers: ['api.tara-orchestrator'], notFoundIsAnswer: true }),
-  http('api', 'tradew-ai', 'assistant', 'Utterances for the assistant planner; plans back', ['/assistant'], { callers: ['api.tara-orchestrator'], latencyBudgetMs: 20_000 }),
+  http('api', 'startova-ai', 'assistant', 'Utterances for the assistant planner; plans back', ['/assistant'], { callers: ['api.tara-orchestrator'], latencyBudgetMs: 20_000 }),
 
   // ───────────── API → live-feed bridge (HTTP) ─────────────
   http('api', 'live-feed', 'quotes', 'Live LTP / bid / ask for fills, marks and position management', ['/quotes'], {
@@ -217,7 +217,7 @@ export const CONNECTIONS: ConnectionSpec[] = [
   // ───────────── telemetry forwarding (recorded at the API) ─────────────
   telemetryLink('sentinel'),
   telemetryLink('sentinel-py'),
-  telemetryLink('tradew-ai'),
+  telemetryLink('startova-ai'),
 
   // ───────────── database hand-off ─────────────
   {

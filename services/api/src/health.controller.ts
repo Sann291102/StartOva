@@ -70,7 +70,7 @@ export class HealthController {
     if (!database.ok) res.status(503);
     return {
       ok: database.ok,
-      service: 'tradew-backend',
+      service: 'startova-backend',
       checks: { database },
       timestamp: new Date().toISOString(),
     };
@@ -79,7 +79,7 @@ export class HealthController {
   private liveness() {
     return {
       ok: true,
-      service: 'tradew-backend',
+      service: 'startova-backend',
       uptimeSeconds: Math.round(process.uptime()),
       timestamp: new Date().toISOString(),
     };

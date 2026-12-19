@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, type StorageValue } from 'zustand/middleware';
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import type { NarrationMode } from '../assistant/narration';
 import {
   clearDrawingsByTag,
@@ -10,7 +10,7 @@ import {
 } from '../charts/drawings';
 
 /**
- * TradeW workspace store (Phase 1, Milestone 3).
+ * StartOva workspace store (Phase 1, Milestone 3).
  *
  * This is the CLIENT-SIDE implementation of `WORKSPACE-CONTINUITY.md` for the
  * current, backend-free phase of the build ("do NOT begin backend integration
@@ -52,7 +52,7 @@ export interface PanelState {
   /** Pinned panels are skipped by "close all" / survive layout switches' visibility reset. */
   pinned: boolean;
   visible: boolean;
-  /** Multi-monitor architecture flag (TRADEW-OS.md, §8 of the M3 brief — no pop-out
+  /** Multi-monitor architecture flag (STARTOVA-OS.md, §8 of the M3 brief — no pop-out
    *  implementation yet, this only marks which panels WOULD be eligible). */
   detachable: boolean;
 }
@@ -353,7 +353,7 @@ export type ResolvedTheme = 'dark' | 'light' | 'high-contrast';
  * Resolve a theme preference to the palette to paint.
  *
  * Defaults to `dark` when the OS preference cannot be read (SSR, or a browser
- * that does not answer the query) because TradeW is dark-first — the same
+ * that does not answer the query) because StartOva is dark-first — the same
  * default the pre-hydration script in app/layout.tsx uses, so the two never
  * disagree and cause a flash.
  */
@@ -486,13 +486,13 @@ interface WorkspaceStore {
   /** Replace the whole list — used by NotificationSync when it pulls the real
    *  feed from services/api. The single writer for server-sourced state. */
   setNotifications: (items: NotificationItem[]) => void;
-  /** When true, new notifications arrive silently (no TradeW chime). Persisted
+  /** When true, new notifications arrive silently (no StartOva chime). Persisted
    *  so a muted operator stays muted across reloads. */
   notificationsMuted: boolean;
   toggleNotificationsMuted: () => void;
 }
 
-const STORAGE_KEY = 'tradew-workspace-v1';
+const STORAGE_KEY = 'startova-workspace-v1';
 
 export const useWorkspaceStore = create<WorkspaceStore>()(
   persist(
@@ -503,7 +503,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       theme: 'dark',
       setTheme: (t) => set({ theme: t }),
 
-      // INR default: TradeW's home market is Indian, and the rupee venues are
+      // INR default: StartOva's home market is Indian, and the rupee venues are
       // the only ones that are actually placeable today.
       marketCurrency: 'INR',
       setMarketCurrency: (c) => set({ marketCurrency: c }),

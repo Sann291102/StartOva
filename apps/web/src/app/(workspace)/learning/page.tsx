@@ -1,6 +1,6 @@
 import { LearningClient } from '@/components/learning/LearningClient';
 
-export const metadata = { title: 'Learning — TradeW' };
+export const metadata = { title: 'Learning — StartOva' };
 
 /**
  * Restored 2026-08-04 as the Learning Hub homepage — the original

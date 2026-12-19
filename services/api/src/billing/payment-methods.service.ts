@@ -25,7 +25,7 @@ export function cardLabel(brand: string, last4: string): string {
 }
 
 /**
- * Saved cards. Stripe holds the card data; TradeW holds only the Stripe id,
+ * Saved cards. Stripe holds the card data; StartOva holds only the Stripe id,
  * brand, last4 and expiry (the same fields Stripe returns to any caller with
  * the secret key), mirrored in `SavedPaymentMethod` for ownership checks and
  * the audit trail.
@@ -111,7 +111,7 @@ export class PaymentMethodsService {
           allowed_payment_method_types: ['card'],
           metadata: { applicationUserId: userId },
         },
-        { idempotencyKey: `tradew-setup-${userId}-${randomUUID()}` },
+        { idempotencyKey: `startova-setup-${userId}-${randomUUID()}` },
       );
       await billingAudit(this.prisma, 'setup_intent.created', userId, { setupIntentId: si.id });
       return { clientSecret: si.client_secret!, setupIntentId: si.id };

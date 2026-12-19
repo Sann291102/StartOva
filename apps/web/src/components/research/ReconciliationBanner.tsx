@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import type { ReconciliationCheck } from '@/lib/research/types';
 import { statementValue } from '@/lib/research/format';
 
@@ -61,7 +61,7 @@ export function ReconciliationBanner({ check }: { check: ReconciliationCheck }) 
       <span className="font-mono font-bold">
         {statementValue(check.difference, check.currency)} {check.currency}
       </span>
-      {check.differenceBps !== null && <> — {check.differenceBps.toFixed(1)}bp of total assets</>}. TradeW does not
+      {check.differenceBps !== null && <> — {check.differenceBps.toFixed(1)}bp of total assets</>}. StartOva does not
       adjust reported figures to close a gap; every number above is the provider&apos;s own, and the difference is
       shown so you can judge whether the data is fit for your purpose.
     </Banner>

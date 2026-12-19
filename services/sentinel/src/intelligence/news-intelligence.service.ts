@@ -5,8 +5,8 @@ import {
   ProviderNotAvailableError,
   createProviderManager,
   loadProvidersConfigFromEnv,
-} from '@tradew/ai-core';
-import { MarketDataProvider, NewsItem } from '@tradew/types';
+} from '@startova/ai-core';
+import { MarketDataProvider, NewsItem } from '@startova/types';
 import { PrismaService } from '../prisma.service';
 import { Signal } from '../domain';
 import { MARKET_DATA } from './market-intelligence.service';

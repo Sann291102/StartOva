@@ -2,7 +2,13 @@ import { Body, Controller, Headers, HttpCode, Logger, Post, UnauthorizedExceptio
 import { ApiExcludeEndpoint } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { timingSafeEqual } from 'node:crypto';
-import { COMPONENTS, TELEMETRY_INGEST_PATH, connectionById, recordEdge, type TelemetryBatch } from '@tradew/ai-core';
+import {
+  COMPONENTS,
+  TELEMETRY_INGEST_PATH,
+  connectionById,
+  recordEdge,
+  type TelemetryBatch,
+} from '@startova/ai-core';
 import { TelemetryService } from './telemetry.service';
 
 const MIN_TOKEN_LENGTH = 24;
@@ -22,16 +28,19 @@ const MAX_PER_KIND = 5_000;
  */
 const TOKEN_SOURCES: Array<{ env: string; sources: string[] }> = [
   { env: 'SENTINEL_SERVICE_TOKEN', sources: ['sentinel'] },
-  // services/sentinel and services/tradew-ai both validate inbound calls
+  // services/sentinel and services/startova-ai both validate inbound calls
   // against SERVICE_TOKEN, so that is the secret each of them holds.
-  { env: 'SERVICE_TOKEN', sources: ['sentinel', 'tradew-ai'] },
+  { env: 'SERVICE_TOKEN', sources: ['sentinel', 'startova-ai'] },
   { env: 'SENTINEL_PY_SERVICE_TOKEN', sources: ['sentinel-py'] },
 ];
 
-/** The `system` each sender may write AgentRun / AgentActivity / AiCallLog rows under. */
+/**
+ * The `system` each sender may write AgentRun / AgentActivity / AiCallLog rows
+ * under.
+ */
 const SYSTEMS_BY_SOURCE: Record<string, string[]> = {
   sentinel: ['sentinel'],
-  'tradew-ai': ['tradew-ai'],
+  'startova-ai': ['startova-ai'],
   'sentinel-py': ['sentinel-py'],
 };
 
@@ -69,7 +78,9 @@ export function edgeBelongsTo(edgeId: string, source: string): boolean {
   return edgeId.startsWith(`${source}->`) && edgeId.endsWith(':unlisted');
 }
 
-export function sanitizeBatch(source: string, batch: Partial<TelemetryBatch>): { batch: TelemetryBatch; rejected: number } {
+export function sanitizeBatch(claimedSource: string, rawBatch: Partial<TelemetryBatch>): { batch: TelemetryBatch; rejected: number } {
+  const source = claimedSource;
+  const batch = rawBatch;
   const systems = new Set(SYSTEMS_BY_SOURCE[source] ?? []);
   const components = new Set(COMPONENTS.filter((c) => c.process === source).map((c) => c.id));
   let rejected = 0;
@@ -110,7 +121,7 @@ export function sanitizeBatch(source: string, batch: Partial<TelemetryBatch>): {
 }
 
 /**
- * Ingress for telemetry forwarded by Sentinel, the TradeW AI assistant and
+ * Ingress for telemetry forwarded by Sentinel, the StartOva AI assistant and
  * sentinel-py. Not a public route: service-token authenticated, excluded from
  * Swagger and from the request log (telemetry about telemetry would amplify
  * itself every two seconds per process).

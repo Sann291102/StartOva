@@ -19,7 +19,7 @@ import { loadSentinelIntelligenceConfig } from '../src/sentinel-intelligence/si.
  * the half that must work on a laptop with nothing running, and this script
  * proves it does against the real repository corpus.
  *
- *   npm run si:test          -w @tradew/sentinel
+ *   npm run si:test          -w @startova/sentinel
  *   npm run si:test -- --full   (re-parse every document, ignoring checksums)
  *
  * Runtime is dominated by PDF parsing on a cold index — expect a minute or two

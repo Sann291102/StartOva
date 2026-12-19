@@ -1,4 +1,4 @@
-import { Card, Badge, type BadgeTone } from '@tradew/ui';
+import { Card, Badge, type BadgeTone } from '@startova/ui';
 import { ECONOMIC_EVENTS } from '@/lib/mock/market';
 
 const IMPACT_TONE: Record<string, BadgeTone> = { high: 'negative', medium: 'warning', low: 'neutral' };

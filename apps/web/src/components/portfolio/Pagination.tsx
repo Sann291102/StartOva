@@ -1,6 +1,6 @@
 'use client';
 
-import { buttonClasses, cn } from '@tradew/ui';
+import { buttonClasses, cn } from '@startova/ui';
 
 /** Shared page-forward/back control — Orders, Trade History, and the
  *  Performance Diary all paginate, so this is built once rather than three

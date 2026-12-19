@@ -45,7 +45,7 @@ export interface Coupon {
 /**
  * Codes are matched case-insensitively, with a leading `#` and surrounding
  * whitespace ignored — the code is presented in marketing as
- * "#HashtagTradeWSetup100", and people paste it with the hash, with trailing
+ * "#HashtagStartOvaSetup100", and people paste it with the hash, with trailing
  * spaces, and in every capitalisation. Rejecting those is a support ticket, not
  * a security control.
  */
@@ -57,17 +57,16 @@ export function normalizeCode(raw: string): string {
 }
 
 const COUPONS: readonly Coupon[] = [
+  // Redemption is idempotent per user and plan, so the two spellings cannot
+  // stack a second month.
   {
-    code: 'hashtagtradewsetup100',
+    code: 'hashtagstartovasetup100',
     planCode: 'sentinel_pro',
     months: 1,
     label: '1 Month Sentinel PRO Access',
   },
-  // The same promotion, without the "hashtag" prefix people drop when typing.
-  // Accepted by the previous client-side check, so it stays accepted here —
-  // removing it would break codes already handed out.
   {
-    code: 'tradewsetup100',
+    code: 'startovasetup100',
     planCode: 'sentinel_pro',
     months: 1,
     label: '1 Month Sentinel PRO Access',

@@ -94,8 +94,8 @@ const SERVICES = [
     tunnel: false,
   },
   {
-    name: 'TradeW AI Assistant',
-    id: 'tradew-ai',
+    name: 'StartOva AI Assistant',
+    id: 'startova-ai',
     cmd: 'npm',
     args: ['run', 'dev:ai'],
     port: 4020,
@@ -412,7 +412,7 @@ function refuseIfRuntimeRunning() {
     if (lock.boot !== boot) return;
     process.kill(lock.pid, 0);
     console.error(
-      `[STARTUP REFUSED] The TradeW production runtime is running (supervisor pid ${lock.pid}). ` +
+      `[STARTUP REFUSED] The StartOva production runtime is running (supervisor pid ${lock.pid}). ` +
         'Check it with `npm run prod:status`; stop it with `npm run prod:stop` before using start:all.',
     );
     process.exit(1);
@@ -424,7 +424,7 @@ function refuseIfRuntimeRunning() {
 async function main() {
   refuseIfRuntimeRunning();
   console.log('====================================================');
-  console.log('       TradeW Full Stack & Cloudflare Launcher      ');
+  console.log('       StartOva Full Stack & Cloudflare Launcher      ');
   console.log('====================================================\n');
 
   // The API and Sentinel Python both need Postgres at boot and exit if it is
@@ -438,7 +438,7 @@ async function main() {
 
   if (isLocalDatabaseUrl()) {
     console.log('[DB] Applying pending Prisma migrations to local database...');
-    const mig = spawnSync('npm', ['run', 'migrate:deploy', '-w', '@tradew/database'], {
+    const mig = spawnSync('npm', ['run', 'migrate:deploy', '-w', '@startova/database'], {
       cwd: ROOT,
       stdio: 'inherit',
       shell: true,
@@ -449,8 +449,8 @@ async function main() {
     }
   }
 
-  // Rebuild any workspace package (@tradew/types, @tradew/database,
-  // @tradew/ai-core, @tradew/market-data) whose dist/ is behind its src/,
+  // Rebuild any workspace package (@startova/types, @startova/database,
+  // @startova/ai-core, @startova/market-data) whose dist/ is behind its src/,
   // BEFORE any service starts — see scripts/ensure-fresh-packages.mjs for why
   // this exists. Running it here, ahead of killExistingProcesses/spawn, means
   // a rebuild never races a sibling service that already loaded the Prisma
@@ -503,7 +503,7 @@ async function main() {
   writeFileSync(join(LOGS_DIR, 'tunnels.json'), JSON.stringify(tunnelUrls, null, 2));
 
   console.log('\n====================================================');
-  console.log('           TRADEW SERVER & TUNNEL STATUS            ');
+  console.log('           STARTOVA SERVER & TUNNEL STATUS            ');
   console.log('====================================================');
   for (const svc of SERVICES) {
     const state = serviceState.get(svc.id);

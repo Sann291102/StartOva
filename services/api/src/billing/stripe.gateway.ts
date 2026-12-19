@@ -67,7 +67,7 @@ export class StripeGateway {
       // the same idempotency key, so a retry can never double-charge.
       maxNetworkRetries: 2,
       timeout: 20_000,
-      appInfo: { name: 'TradeW' },
+      appInfo: { name: 'StartOva' },
     });
     this.logger.log(`Stripe ready in ${this.config.mode.toUpperCase()} mode`);
   }

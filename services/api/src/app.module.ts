@@ -4,7 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { resolveSecret } from './common/secret-validation';
 import { CommonModule } from './common/common.module';
-import { GLOBAL_PER_MIN, ROUTE_DEFAULT_PER_MIN, TradewThrottlerGuard } from './common/throttling';
+import { GLOBAL_PER_MIN, ROUTE_DEFAULT_PER_MIN, StartovaThrottlerGuard } from './common/throttling';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { EntitlementsModule } from './entitlements/entitlements.module';
@@ -105,7 +105,7 @@ import { HealthController } from './health.controller';
     LearningModule,
     KnowledgeModule,
     NotificationModule,
-    // TradeW AI. After MarketDataModule (it reads quotes through that service)
+    // StartOva AI. After MarketDataModule (it reads quotes through that service)
     // and after AuthModule (its routes are bearer-guarded).
     AiModule,
     // The four-layer perceptor network. Registers its sensors at init but runs
@@ -151,7 +151,7 @@ import { HealthController } from './health.controller';
     // limiting is the opposite case: a route that is accidentally left off the
     // list should still be metered, so this one is registered globally and
     // opted *out* of, not into.
-    { provide: APP_GUARD, useClass: TradewThrottlerGuard },
+    { provide: APP_GUARD, useClass: StartovaThrottlerGuard },
   ],
 })
 export class AppModule {}

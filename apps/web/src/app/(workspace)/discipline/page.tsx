@@ -1,6 +1,6 @@
 import { SessionBudgetCard } from '@/components/discipline/SessionBudgetCard';
 
-export const metadata = { title: "Today's limits — TradeW" };
+export const metadata = { title: "Today's limits — StartOva" };
 
 /**
  * Discipline session — the read-only view of the limits the trader set for
@@ -20,7 +20,7 @@ export default function DisciplinePage() {
     <div className="mx-auto max-w-[560px] space-y-4 p-4">
       <SessionBudgetCard />
       <p className="px-1 text-[11px] leading-relaxed text-faint">
-        These are limits you set for yourself at the start of the session. TradeW records them and shows them back to
+        These are limits you set for yourself at the start of the session. StartOva records them and shows them back to
         you — it never sets them for you, and never suggests what to trade.
       </p>
     </div>

@@ -11,7 +11,7 @@ export const RESEARCH_SECTIONS = [
   { key: 'valuation', label: 'Valuation' },
   { key: 'peers', label: 'Peers' },
   { key: 'graph', label: 'Knowledge Graph' },
-  { key: 'signals', label: 'Signals' },
+  { key: 'signals', label: 'Fundamentals read' },
   { key: 'saved', label: 'Saved Research' },
   { key: 'ai', label: 'AI research' },
 ] as const;

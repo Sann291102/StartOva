@@ -12,16 +12,16 @@ import {
   emitHeartbeat,
   runAgentRun,
   trackAgent,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { parsePlan, type PlanDto } from './plan-schema';
 
 /**
  * The conversation brain (AI-OPERATING-SYSTEM.md §3).
  *
- * Composes `@tradew/ai-core` primitives — it implements no provider call,
+ * Composes `@startova/ai-core` primitives — it implements no provider call,
  * prompt assembly or agent loop of its own, per that package's own contract
  * ("no product implements its own provider calls… they compose these
- * contracts"). The agent roster is loaded from `agents/tradew-ai/definitions.json`,
+ * contracts"). The agent roster is loaded from `agents/startova-ai/definitions.json`,
  * which is version-controlled and reviewed like code (ARCHITECTURE.md §4).
  *
  * ── FAILS SOFT, ON PURPOSE ─────────────────────────────────────────────────
@@ -90,7 +90,7 @@ export class AssistantService {
     // console can show this agent's real runs instead of a permanently grey node.
     const runtime = this.runtime;
     let result!: Awaited<ReturnType<typeof runtime.invoke>>;
-    await runAgentRun({ system: 'tradew-ai', trigger: 'interpret', userId: input.userId ?? undefined }, async () => {
+    await runAgentRun({ system: 'startova-ai', trigger: 'interpret', userId: input.userId ?? undefined }, async () => {
       result = await trackAgent(
         'assistant-planner',
         () =>
@@ -104,12 +104,12 @@ export class AssistantService {
       );
       return { surfaced: true };
     }).catch((err: unknown) => {
-      emitHeartbeat('tradew-ai.assistant-planner', 'error', { error: err instanceof Error ? err.message : String(err) });
+      emitHeartbeat('startova-ai.assistant-planner', 'error', { error: err instanceof Error ? err.message : String(err) });
       throw err;
     });
 
     const plan = parsePlan(result.output);
-    emitHeartbeat('tradew-ai.assistant-planner', plan.dropped > 0 ? 'degraded' : 'ok', {
+    emitHeartbeat('startova-ai.assistant-planner', plan.dropped > 0 ? 'degraded' : 'ok', {
       detail: plan.dropped > 0 ? `${plan.dropped} invalid action(s) dropped` : `${plan.steps.length} step(s) planned`,
     });
 
@@ -146,14 +146,16 @@ export class AssistantService {
  * `start:prod` (dist/) and the definitions live in neither.
  */
 function loadDefinitions(): AgentDefinition[] {
+  // STARTOVA_AI_DEFINITIONS overrides the default path. The file lives outside
+  // the repository, in the private `agents/startova-ai/` folder.
   const path =
-    process.env.TRADEW_AI_DEFINITIONS ??
-    resolve(__dirname, '../../../../agents/tradew-ai/definitions.json');
+    process.env.STARTOVA_AI_DEFINITIONS ||
+    resolve(__dirname, '../../../../agents/startova-ai/definitions.json');
   const raw = JSON.parse(readFileSync(path, 'utf8')) as { agents: AgentDefinition[] };
   if (!Array.isArray(raw.agents) || raw.agents.length === 0) {
     throw new Error(`no agents in ${path}`);
   }
   // This runtime loads ONLY its own system's definitions (ARCHITECTURE.md §4) —
   // a stray sentinel agent in this file must not become invocable here.
-  return raw.agents.filter((a) => a.system === 'tradew-ai');
+  return raw.agents.filter((a) => a.system === 'startova-ai');
 }

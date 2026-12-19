@@ -414,7 +414,7 @@ export default function ExecutionPage() {
         <Panel>
           <Empty>
             Could not read the brain&apos;s refusals: {brain.error}. If this says a column does not exist, the
-            migration has not been applied — run <code>npm run migrate:deploy -w @tradew/database</code>.
+            migration has not been applied — run <code>npm run migrate:deploy -w @startova/database</code>.
           </Empty>
         </Panel>
       ) : b == null ? (

@@ -157,14 +157,14 @@ class UpsertExecutionProfileDto {
   @IsString()
   symbol!: string;
 
-  @ApiProperty({ description: 'The TradeW user whose PAPER account this profile trades. Internal id, never an email/password.' })
+  @ApiProperty({ description: 'The StartOva user whose PAPER account this profile trades. Internal id, never an email/password.' })
   @IsString()
   accountUserId!: string;
 
   @ApiProperty({
     enum: ['SYSTEM_PAPER', 'USER_PAPER'],
     description:
-      'SYSTEM_PAPER = a dedicated non-loginable machine account. USER_PAPER = a real TradeW user’s own paper account, ' +
+      'SYSTEM_PAPER = a dedicated non-loginable machine account. USER_PAPER = a real StartOva user’s own paper account, ' +
       'which additionally requires that user’s recorded consent.',
   })
   @IsIn(['SYSTEM_PAPER', 'USER_PAPER'])
@@ -909,12 +909,12 @@ export class AdminController {
 
   // ---- Account binding ----------------------------------------------------
   //
-  // The workflow §14 describes: pick a real TradeW account, grant it agent
+  // The workflow §14 describes: pick a real StartOva account, grant it agent
   // paper trading, bind a profile to it, arm, run. No endpoint here accepts or
   // returns a credential — accounts are addressed by internal id throughout,
   // and `eligibleAccounts` does not even SELECT `passwordHash`/`googleId`.
 
-  /** TradeW accounts a USER_PAPER profile may be bound to. No credentials. */
+  /** StartOva accounts a USER_PAPER profile may be bound to. No credentials. */
   @Get('execution/accounts')
   listExecutionAccounts(@Query('q') q?: string, @Query('limit') limit?: string) {
     return this.executionAccounts.eligibleAccounts({ q, limit: Number(limit) || 50 });

@@ -1,11 +1,11 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import type { CandleInterval } from '@tradew/types';
+import type { CandleInterval } from '@startova/types';
 import {
   CryptoDataUnavailableError,
   CryptoQuote,
   fetchCryptoCandles,
   fetchCryptoQuotes,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 
 /**
  * Crypto market data — real Binance prices, read-only.

@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { Candle, CandleInterval, MarketDataProvider, OptionChainEntry } from '@tradew/types';
+import type { Candle, CandleInterval, MarketDataProvider, OptionChainEntry } from '@startova/types';
 import { MARKET_DATA } from '../../intelligence/market-intelligence.service';
 import { SentinelIntelligenceService } from '../sentinel-intelligence.service';
 import { AnnotationEngineService } from './annotation-engine.service';

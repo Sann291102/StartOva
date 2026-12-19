@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Instrument, InstrumentType } from '@prisma/client';
-import { isVenueOpen, type MarketVenue } from '@tradew/market-data';
+import { isVenueOpen, type MarketVenue } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { classifyFeedHealth, type FeedHealthRead } from './feed-health';
 import { istDayKey } from './ist-time.util';

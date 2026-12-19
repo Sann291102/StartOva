@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { EntityRef, KnowledgeGraph, LearnInput, LearningEngine, MemoryRecord, MemoryStore } from '@tradew/ai-core';
+import { EntityRef, KnowledgeGraph, LearnInput, LearningEngine, MemoryRecord, MemoryStore } from '@startova/ai-core';
 import { BASE_LEARNING_ENGINE, KNOWLEDGE_GRAPH, MEMORY_STORE } from './tokens';
 
 const SECTOR_KEYWORDS = ['BANKING', 'IT', 'PHARMA', 'AUTO', 'ENERGY', 'FMCG', 'METALS', 'REALTY', 'INFRA', 'PSU'];

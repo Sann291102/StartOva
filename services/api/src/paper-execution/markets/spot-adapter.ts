@@ -35,8 +35,8 @@
  * not discovered later.
  */
 
-import type { MarketVenue } from '@tradew/market-data';
-import { tradableSpec } from '@tradew/market-data';
+import type { MarketVenue } from '@startova/market-data';
+import { tradableSpec } from '@startova/market-data';
 import type {
   ExecutionAdapter,
   MaterialisationContext,

@@ -105,7 +105,7 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   // wildcard. Neither route can place an order directly; there is no such route.
   { method: 'POST', segments: ['execution', 'profiles', '*', 'enabled'] },
   { method: 'POST', segments: ['execution', 'profiles', '*', 'run'] },
-  // Account binding. `accounts` returns TradeW accounts a USER_PAPER profile
+  // Account binding. `accounts` returns StartOva accounts a USER_PAPER profile
   // may target and carries no credential field — the upstream handler does not
   // even select passwordHash/googleId. The two writes are the consent grant and
   // the profile binding itself; both are audited upstream with the acting

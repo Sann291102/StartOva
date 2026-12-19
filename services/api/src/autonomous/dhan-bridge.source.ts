@@ -9,8 +9,8 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { Candle, CandleInterval } from '@tradew/types';
-import type { ExperimentMarket } from '@tradew/market-data';
+import type { Candle, CandleInterval } from '@startova/types';
+import type { ExperimentMarket } from '@startova/market-data';
 import { MarketDataUnavailable, type MarketDataRead, type MarketDataSource } from './market-data.port';
 
 const BRIDGE_URL = (process.env.DHAN_LIVE_URL || 'http://localhost:4600').replace(/\/$/, '');
@@ -137,7 +137,7 @@ export class DhanBridgeSource implements MarketDataSource {
     try {
       const res = await fetch(url, {
         signal: controller.signal,
-        headers: { 'x-tradew-caller': 'api' },
+        headers: { 'x-startova-caller': 'api' },
       });
       if (!res.ok) {
         throw new MarketDataUnavailable(symbol, this.id, `bridge returned HTTP ${res.status}`);

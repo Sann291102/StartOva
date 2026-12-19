@@ -1,5 +1,5 @@
-import { emitHeartbeat } from '@tradew/ai-core';
-import { indianMarketState } from '@tradew/market-data';
+import { emitHeartbeat } from '@startova/ai-core';
+import { indianMarketState } from '@startova/market-data';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
 import { isTradingDay } from '../discipline/market-calendar';

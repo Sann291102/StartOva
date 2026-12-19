@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Badge, Card, Skeleton, cn } from '@tradew/ui';
+import { Badge, Card, Skeleton, cn } from '@startova/ui';
 import { pct, sign } from '@/lib/format';
 
 /**

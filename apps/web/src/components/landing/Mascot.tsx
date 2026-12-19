@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from 'framer-motion';
 
 /**
- * The TradeW AI mascot — the platform's agent identity.
+ * The StartOva AI mascot — the platform's agent identity.
  *
  * Rounded-cube head with a rotating candlestick "brain", glowing eyes, and
  * minimal hands working a small terminal. Drawn entirely from design tokens

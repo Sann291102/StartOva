@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ExecutionContext } from '@nestjs/common';
-import { TradewThrottlerGuard } from './throttling';
+import { StartovaThrottlerGuard } from './throttling';
 
 /**
  * The two properties that make this rate limiter a limit rather than a
@@ -30,7 +30,7 @@ type ThrowFn = (context: ExecutionContext, detail: { timeToBlockExpire?: number 
 /** A guard instance with the DI arguments the base constructor never touches
  *  on these two code paths. */
 function guard() {
-  const g = new TradewThrottlerGuard({ throttlers: [] } as never, {} as never, {} as never);
+  const g = new StartovaThrottlerGuard({ throttlers: [] } as never, {} as never, {} as never);
   return g as unknown as { generateKey: KeyFn; shouldSkip: SkipFn; throwThrottlingException: ThrowFn };
 }
 
@@ -59,7 +59,7 @@ function ctxWithResponse(): { context: ExecutionContext; headers: Record<string,
   return { context, headers };
 }
 
-describe('TradewThrottlerGuard — bucket identity', () => {
+describe('StartovaThrottlerGuard — bucket identity', () => {
   it('keys the global bucket by caller alone, so it spans every route', () => {
     const g = guard();
     const fromLogin = g.generateKey(ctx('/auth/login', 'AuthController', 'login'), '1.2.3.4', 'global');
@@ -96,7 +96,7 @@ describe('TradewThrottlerGuard — bucket identity', () => {
   });
 });
 
-describe('TradewThrottlerGuard — unmetered probes', () => {
+describe('StartovaThrottlerGuard — unmetered probes', () => {
   it.each(['/health', '/ready', '/live'])('never throttles %s', async (path) => {
     expect(await guard().shouldSkip(ctx(path))).toBe(true);
   });
@@ -137,7 +137,7 @@ describe('TradewThrottlerGuard — unmetered probes', () => {
  * already knows exactly. Guessing short earns another 429; guessing long keeps
  * the Sentinel workspace showing "reconnecting" after the window has lifted.
  */
-describe('TradewThrottlerGuard — Retry-After', () => {
+describe('StartovaThrottlerGuard — Retry-After', () => {
   const detail = (timeToBlockExpire: number) => ({ timeToBlockExpire });
 
   async function retryAfter(timeToBlockExpire: number): Promise<string | undefined> {

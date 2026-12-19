@@ -50,7 +50,7 @@ class PersonaBody {
  * (`AI-PERSONA.md` §2) — they read nothing and write nothing, so being
  * unauthenticated costs no user data.
  */
-@ApiTags('TradeW AI')
+@ApiTags('StartOva AI')
 @Controller('ai')
 export class AiController {
   constructor(

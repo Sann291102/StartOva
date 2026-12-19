@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import { Panel } from '@tradew/ui';
+import { Panel } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useOptionQuote } from '@/lib/hooks/useOptionQuote';
@@ -26,7 +26,7 @@ const ChartPanel = dynamic(() => import('../terminal/panels/ChartPanel'), {
 });
 
 /**
- * TradeWorkspace — the Trade page's content, as one integrated page rather
+ * TradingWorkspace — the Trade page's content, as one integrated page rather
  * than a dock of movable/pinnable/pop-out-able panels. Per the redesign
  * feedback: no multi-workspace-tab switcher, no drag/resize/collapse/pop-out
  * chrome, no empty "drop a panel here" zones — sections render only when
@@ -37,7 +37,7 @@ const ChartPanel = dynamic(() => import('../terminal/panels/ChartPanel'), {
  * route anymore — they're untouched and still available, just unused here
  * (never deleted, per repo rule).
  */
-export function TradeWorkspace({ strategies = [] }: { strategies?: Strategy[] }) {
+export function TradingWorkspace({ strategies = [] }: { strategies?: Strategy[] }) {
   const searchParams = useSearchParams();
   const symbol = searchParams.get('symbol') ?? undefined;
 
@@ -47,7 +47,7 @@ export function TradeWorkspace({ strategies = [] }: { strategies?: Strategy[] })
   const actionParam = searchParams.get('action');
   // Which ChartPanel tab to land on. Option Chain / Technicals / Depth are tabs
   // inside ChartPanel rather than separate dock panels, so a URL param is the
-  // only way to address them — used by the TradeW AI assistant ("show the
+  // only way to address them — used by the StartOva AI assistant ("show the
   // option chain"). Validated against the known set so a bad param can't put
   // the panel into an unrenderable view.
   const viewParam = searchParams.get('view');

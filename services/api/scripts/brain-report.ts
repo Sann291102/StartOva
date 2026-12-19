@@ -1,7 +1,7 @@
 /**
  * "What has the autonomous brain learned so far?"
  *
- *   npm run brain:report -w @tradew/api
+ *   npm run brain:report -w @startova/api
  *
  * Reads the learning dataset and answers the questions it was built for:
  * which setups work, in which regimes, on which markets — and, just as

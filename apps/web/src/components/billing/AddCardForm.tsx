@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { buttonClasses, CandleLoader } from '@tradew/ui';
+import { buttonClasses, CandleLoader } from '@startova/ui';
 import { createSetupIntent, type Address } from '@/lib/payments';
 import { StripeElements } from './StripeElements';
 
@@ -10,7 +10,7 @@ import { StripeElements } from './StripeElements';
  * Add a card: the server creates a SetupIntent for the caller's Stripe
  * Customer, Stripe's Payment Element collects the card (and runs 3-D Secure
  * when the bank asks), and `confirmSetup` attaches it. The card never passes
- * through TradeW. The card list refreshes from Stripe afterwards; the
+ * through StartOva. The card list refreshes from Stripe afterwards; the
  * `setup_intent.succeeded` webhook makes it the default if there was none.
  */
 export function AddCardForm({
@@ -121,7 +121,7 @@ function AddCardInner({ billing, email, onDone, onCancel }: { billing: Address |
           Cancel
         </button>
       </div>
-      <p className="text-[11px] text-faint">Card details go directly to Stripe. TradeW stores only the brand, last four digits and expiry.</p>
+      <p className="text-[11px] text-faint">Card details go directly to Stripe. StartOva stores only the brand, last four digits and expiry.</p>
     </form>
   );
 }

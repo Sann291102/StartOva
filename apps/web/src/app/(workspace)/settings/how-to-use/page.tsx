@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { Badge, Card } from '@tradew/ui';
+import { Badge, Card } from '@startova/ui';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 
-export const metadata = { title: 'How to Use — TradeW Settings' };
+export const metadata = { title: 'How to Use — StartOva Settings' };
 
 /**
  * A guide to what each workspace does — and, as importantly, what it does not.
@@ -56,7 +56,7 @@ const GUIDE: GuideEntry[] = [
     title: 'Trade',
     what: 'The dockable trading terminal: chart, option chain, depth, blotter, order ticket, news and Sentinel in one arrangeable workspace.',
     does: [
-      'Place paper orders that are matched by TradeW’s own engine',
+      'Place paper orders that are matched by StartOva’s own engine',
       'Lot-size and margin checks before an order is accepted',
       'Discipline limits that can stop an order and ask for a typed reason',
     ],
@@ -84,7 +84,7 @@ const GUIDE: GuideEntry[] = [
     title: 'Backtesting',
     what: 'Replaying a strategy over historical data.',
     does: [],
-    doesNot: 'Not built. There is no backtesting engine in TradeW, and the page says so rather than simulating one in the browser.',
+    doesNot: 'Not built. There is no backtesting engine in StartOva, and the page says so rather than simulating one in the browser.',
     state: 'not-built',
   },
   {
@@ -102,7 +102,7 @@ const GUIDE: GuideEntry[] = [
   {
     href: '/notifications',
     title: 'Alerts',
-    what: 'Everything TradeW has notified you about: order updates, Sentinel observations, broker state, announcements.',
+    what: 'Everything StartOva has notified you about: order updates, Sentinel observations, broker state, announcements.',
     does: ['Real notifications from your account', 'Per-category muting in Settings → Notifications'],
   },
   {
@@ -126,7 +126,7 @@ const GUIDE: GuideEntry[] = [
 export default function HowToUsePage() {
   return (
     <SettingsSection
-      title="How to use TradeW"
+      title="How to use StartOva"
       description="What each workspace does, what it reads from, and where it stops."
     >
       <Card title="Getting started">
@@ -137,7 +137,7 @@ export default function HowToUsePage() {
           </li>
           <li>
             <span className="font-semibold text-text">2. Connect a broker (optional).</span> Settings
-            → Integrations links Dhan for live market data. TradeW never places orders with it.
+            → Integrations links Dhan for live market data. StartOva never places orders with it.
           </li>
           <li>
             <span className="font-semibold text-text">3. Place a paper order.</span> Open Trade,

@@ -1,5 +1,11 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { COMPONENTS, PROCESSES, componentById, gateIsOn, type ComponentSpec } from '@tradew/ai-core';
+import {
+  COMPONENTS,
+  PROCESSES,
+  componentById,
+  gateIsOn,
+  type ComponentSpec,
+} from '@startova/ai-core';
 import { PrismaService } from '../prisma/prisma.service';
 import { probeUrl } from './service-probe.service';
 import { TelemetryService } from '../telemetry/telemetry.service';
@@ -52,7 +58,8 @@ export class RegistryService {
 
     const hbByComponent = new Map<string, HeartbeatEvidence[]>();
     for (const h of currentInstanceBeats(heartbeats)) {
-      const list = hbByComponent.get(h.componentId) ?? [];
+      const componentId = h.componentId;
+      const list = hbByComponent.get(componentId) ?? [];
       list.push({
         instanceId: h.instanceId,
         process: h.process,
@@ -65,7 +72,7 @@ export class RegistryService {
         lastErrorAt: h.lastErrorAt,
         lastBeatAt: h.lastBeatAt,
       });
-      hbByComponent.set(h.componentId, list);
+      hbByComponent.set(componentId, list);
     }
     const leaseByJob = new Map<string, LeaseEvidence>(leases.map((l) => [l.name, { holder: l.holder, renewedAt: l.renewedAt, expiresAt: l.expiresAt }]));
     const perceptorById = new Map<string, PerceptorEvidence>(
@@ -129,32 +136,33 @@ export class RegistryService {
     const spec = componentById(id);
     if (!spec) throw new NotFoundException(`No registered component "${id}"`);
     const snap = await this.snapshot(now);
-    const entry = snap.components.find((c) => c.id === id)!;
+    const entry = snap.components.find((c) => c.id === spec.id)!;
     const t = spec.telemetry;
+    const system = t.system || undefined;
     const [recentActivity, recentRuns, recentErrors] = await Promise.all([
       t.system && t.agent
-        ? this.prisma.agentActivity.findMany({ where: { system: t.system, agent: t.agent }, orderBy: { createdAt: 'desc' }, take: 50 })
+        ? this.prisma.agentActivity.findMany({ where: { system, agent: t.agent }, orderBy: { createdAt: 'desc' }, take: 50 })
         : Promise.resolve([]),
       t.system
         ? this.prisma.agentRun.findMany({
             // The same attribution the status uses: by trigger where the
             // catalog names one, otherwise by the agent having run in it.
             where: t.runTriggers
-              ? { system: t.system, trigger: { in: t.runTriggers } }
+              ? { system, trigger: { in: t.runTriggers } }
               : t.agent
-                ? { system: t.system, agentsRan: { has: t.agent } }
-                : { system: t.system },
+                ? { system, agentsRan: { has: t.agent } }
+                : { system },
             orderBy: { startedAt: 'desc' },
             take: 25,
           })
         : Promise.resolve([]),
       t.system && t.agent
-        ? this.prisma.agentActivity.findMany({ where: { system: t.system, agent: t.agent, state: 'error' }, orderBy: { createdAt: 'desc' }, take: 20 })
+        ? this.prisma.agentActivity.findMany({ where: { system, agent: t.agent, state: 'error' }, orderBy: { createdAt: 'desc' }, take: 20 })
         : Promise.resolve([]),
     ]);
     return {
       ...entry,
-      children: snap.components.filter((c) => c.parent === id).map((c) => ({ id: c.id, name: c.name, status: c.status })),
+      children: snap.components.filter((c) => c.parent === spec.id).map((c) => ({ id: c.id, name: c.name, status: c.status })),
       history: {
         activity: recentActivity,
         runs: recentRuns.map((r) => ({
@@ -224,12 +232,19 @@ export class RegistryService {
       )
       SELECT agg.system, agg.agent, agg.count, agg.errors, last."lastAt", last."lastState", last."lastDetail"
       FROM agg JOIN last USING (system, agent)`;
-    return new Map(
-      rows.map((r) => [
-        `${r.system}|${r.agent}`,
-        { count24h: Number(r.count), errors24h: Number(r.errors), lastAt: r.lastAt, lastState: r.lastState, lastDetail: r.lastDetail },
-      ]),
-    );
+    // Keyed by system and agent.
+    const out = new Map<string, ActivityEvidence>();
+    for (const r of rows) {
+      const key = `${r.system}|${r.agent}`;
+      const next: ActivityEvidence = { count24h: Number(r.count), errors24h: Number(r.errors), lastAt: r.lastAt, lastState: r.lastState, lastDetail: r.lastDetail };
+      const prev = out.get(key);
+      if (!prev) out.set(key, next);
+      else {
+        const latest = (next.lastAt?.getTime() ?? 0) > (prev.lastAt?.getTime() ?? 0) ? next : prev;
+        out.set(key, { ...latest, count24h: prev.count24h + next.count24h, errors24h: prev.errors24h + next.errors24h });
+      }
+    }
+    return out;
   }
 
   private async runStats(since: Date, now: Date): Promise<Map<string, RunEvidence>> {
@@ -250,19 +265,21 @@ export class RegistryService {
       )
       SELECT agg.system, agg.trigger, agg.count, agg.errors, agg.abandoned, last."lastStartedAt", last."lastStatus", last."lastError"
       FROM agg JOIN last USING (system, trigger)`;
-    return new Map(
-      rows.map((r) => [
-        `${r.system}|${r.trigger}`,
-        {
-          count24h: Number(r.count),
-          errors24h: Number(r.errors),
-          abandoned24h: Number(r.abandoned),
-          lastStartedAt: r.lastStartedAt,
-          lastStatus: r.lastStatus,
-          lastError: r.lastError,
-        },
-      ]),
-    );
+    // Keyed by system and trigger.
+    const out = new Map<string, RunEvidence>();
+    for (const r of rows) {
+      const key = `${r.system}|${r.trigger}`;
+      const parts = [out.get(key), {
+        count24h: Number(r.count),
+        errors24h: Number(r.errors),
+        abandoned24h: Number(r.abandoned),
+        lastStartedAt: r.lastStartedAt,
+        lastStatus: r.lastStatus,
+        lastError: r.lastError,
+      }];
+      out.set(key, mergeRuns(parts)!);
+    }
+    return out;
   }
 }
 

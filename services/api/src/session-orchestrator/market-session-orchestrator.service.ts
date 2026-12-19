@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PROCESSES, emitHeartbeat, recordEdge } from '@tradew/ai-core';
+import { PROCESSES, emitHeartbeat, recordEdge } from '@startova/ai-core';
 import {
   autonomousIndianSpecs,
   indianMarketState,
@@ -10,7 +10,7 @@ import {
   type IndianSessionSnapshot,
   type MarketVenue,
   type PreOpenSubPhase,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import { DhanAuthService, type DhanEntitlementReadiness } from '../broker/dhan-auth.service';
 import { LeaderElectionService } from '../common/leader-election';
 import { ConnectionMonitorService } from '../connections/connection-monitor.service';

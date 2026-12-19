@@ -22,7 +22,7 @@ import { refusalPlan, type AssistantPlan } from './types';
  * The moment the analysis agents are wired in (Phase 2), this filter stops
  * being the boundary and becomes only the cheap first pass. The real
  * enforcement then has to live server-side in `services/api` /
- * `services/tradew-ai` — system prompt, output checks, refusal handling —
+ * `services/startova-ai` — system prompt, output checks, refusal handling —
  * because anything client-side is editable by the user. Do NOT put Phase 2
  * generation behind this file alone.
  * ---------------------------------------------------------------------------
@@ -189,7 +189,7 @@ const MARKET_ACRONYMS = ['IV', 'OI', 'FX', 'BTC', 'ETH', 'P&L', 'CE', 'PE'] as c
 
 /** App-domain terms — surfaces, features, settings, how-to. */
 const APP_TERMS = [
-  'tradew', 'app', 'application', 'platform', 'dashboard', 'workspace', 'panel', 'panels',
+  'startova', 'app', 'application', 'platform', 'dashboard', 'workspace', 'panel', 'panels',
   'layout', 'preset', 'watchlist', 'blotter', 'order ticket', 'option chain', 'terminal',
   'trade', 'trading', 'research', 'learning', 'knowledge', 'notification', 'notifications',
   'settings', 'profile', 'theme', 'dark mode', 'light mode', 'sidebar', 'shortcut',
@@ -220,7 +220,7 @@ export function isInDomain(text: string): boolean {
 // ---------------------------------------------------------------------------
 
 const CAPABILITY_HINT =
-  'I can open any screen, chart or contract for you ("open NIFTY 24300 call of 21st July"), rearrange your workspace, and answer questions about the markets or about TradeW.';
+  'I can open any screen, chart or contract for you ("open NIFTY 24300 call of 21st July"), rearrange your workspace, and answer questions about the markets or about StartOva.';
 
 /**
  * Boundaries that must hold no matter how the request is phrased. Runs BEFORE
@@ -264,7 +264,7 @@ export function guardHardBoundaries(text: string): AssistantPlan | null {
      * read off a chart; "what is Sentinel's call on NIFTY" asks for the verdict
      * users pay for. Both match the two regexes above, so the pair alone cannot
      * separate them, and refusing both was the conflict recorded in
-     * `TRADEW-ASSISTANT.md` §6.
+     * `STARTOVA-ASSISTANT.md` §6.
      *
      * A request that reaches for a measurement and NOT for a conclusion falls
      * through to the ordinary resolvers, where the analysis grammar serves it

@@ -1,5 +1,5 @@
 /**
- * Rebuild `@tradew/ai-core`'s `dist/` only when `src/` has changed.
+ * Rebuild `@startova/ai-core`'s `dist/` only when `src/` has changed.
  *
  * ── WHY THIS EXISTS ───────────────────────────────────────────────────────
  *
@@ -12,13 +12,13 @@
  *
  * That is not a hypothetical: this repository has already lost a session to
  * `services/api` serving a stale `dist/main.js` while every signal was green,
- * and lost another to `@tradew/database`'s dist drifting from its schema. A
+ * and lost another to `@startova/database`'s dist drifting from its schema. A
  * stale AI foundation (providers, telemetry, registry) is worse than either, because the symptom is an engine
  * making the right decision in the tests and a different one in the market.
  *
  * ── WHY IT IS CONDITIONAL ─────────────────────────────────────────────────
  *
- * Same reasoning as `@tradew/database`'s copy, which this deliberately
+ * Same reasoning as `@startova/database`'s copy, which this deliberately
  * mirrors: `npm run start:all` boots several services at once, and an
  * unconditional build on each of their `predev` hooks means concurrent `tsc`
  * runs writing the same `dist/`. A cheap mtime comparison makes it a no-op on
@@ -55,10 +55,10 @@ const inputTime = newestMtime(inputs);
 const outputTime = existsSync(output) ? statSync(output).mtimeMs : 0;
 
 if (outputTime > 0 && outputTime >= inputTime) {
-  console.log('[@tradew/ai-core] build up to date, skipping.');
+  console.log('[@startova/ai-core] build up to date, skipping.');
   process.exit(0);
 }
 
-console.log('[@tradew/ai-core] src/ changed since last build — rebuilding dist/.');
+console.log('[@startova/ai-core] src/ changed since last build — rebuilding dist/.');
 const result = spawnSync('npm', ['run', 'build'], { cwd: PKG_ROOT, stdio: 'inherit', shell: true });
 process.exit(result.status ?? 1);

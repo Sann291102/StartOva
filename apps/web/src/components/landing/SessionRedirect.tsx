@@ -12,16 +12,16 @@ import { useEffect } from 'react';
 export function SessionRedirect() {
   useEffect(() => {
     try {
-      let token = sessionStorage.getItem('tradew_token');
-      if (!token && !sessionStorage.getItem('tradew_tab_claimed')) {
-        token = localStorage.getItem('tradew_token');
+      let token = sessionStorage.getItem('startova_token');
+      if (!token && !sessionStorage.getItem('startova_tab_claimed')) {
+        token = localStorage.getItem('startova_token');
       }
       const hasCookie = document.cookie.indexOf('tw_auth=') !== -1;
       if (token && !hasCookie) {
-        sessionStorage.removeItem('tradew_token');
-        sessionStorage.removeItem('tradew_refresh_token');
-        localStorage.removeItem('tradew_token');
-        localStorage.removeItem('tradew_refresh_token');
+        sessionStorage.removeItem('startova_token');
+        sessionStorage.removeItem('startova_refresh_token');
+        localStorage.removeItem('startova_token');
+        localStorage.removeItem('startova_refresh_token');
         return;
       }
       if (token && hasCookie && window.location.search.indexOf('next=') === -1) {

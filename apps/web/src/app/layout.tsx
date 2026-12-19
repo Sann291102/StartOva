@@ -1,20 +1,34 @@
 // Design tokens first (defines the CSS vars), then app globals that consume them.
-import '@tradew/ui/styles.css';
+import '@startova/ui/styles.css';
 import './globals.css';
 import { QueryProvider } from '@/components/providers/QueryProvider';
 import { siteUrl } from '@/lib/site';
+import { STORAGE_MIGRATION_SCRIPT } from '@/lib/storage-migration';
 
 /**
  * `metadataBase` resolves the relative canonicals the legal pages declare. It
- * is CONDITIONAL because TradeW has no established public domain — see
+ * is CONDITIONAL because StartOva has no established public domain — see
  * lib/site.ts. Unset, Next emits relative canonicals, which is correct;
  * inventing a host here would tell crawlers the canonical copy of every page
- * lives somewhere TradeW does not control.
+ * lives somewhere StartOva does not control.
  */
 export const metadata = {
-  ...(siteUrl() ? { metadataBase: siteUrl()! } : {}),
-  title: 'TradeW — AI Trading Operating System',
-  description: 'Institutional AI trading workspace. Observations only — never investment advice.',
+  // The social banner is declared only alongside metadataBase: an og:image must
+  // be an absolute URL, and without a configured origin Next would resolve it
+  // against http://localhost:3000 — a guessed host, exactly what site.ts forbids.
+  ...(siteUrl()
+    ? {
+        metadataBase: siteUrl()!,
+        openGraph: {
+          siteName: 'StartOva',
+          images: [{ url: '/brand/startova-social-banner-1200x630.png', width: 1200, height: 630, alt: 'StartOva' }],
+        },
+      }
+    : {}),
+  title: 'StartOva — Autonomous market research and paper execution',
+  description:
+    'Market analysis, strategy research, risk controls and autonomous paper trading for Indian markets. Simulated execution only — never investment advice.',
+  applicationName: 'StartOva',
 };
 
 // Runs before paint, before React hydrates — reads the persisted theme choice
@@ -35,9 +49,9 @@ export const metadata = {
 // (see SettingsEffects) for exactly this reason: the chart mounts long before
 // GET /auth/preferences resolves, and repainting every candle a second later
 // is worse than the one-frame-late colours it replaces.
-const THEME_INIT_SCRIPT = `(function(){try{var r=localStorage.getItem('tradew-workspace-v1');var t='dark';if(r){var p=JSON.parse(r);if(p&&p.state&&p.state.theme)t=p.state.theme;}if(t==='system'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.setAttribute('data-theme',t);var c=localStorage.getItem('tradew-candle-colors-v1');if(c){var d=JSON.parse(c);if(d&&/^#[0-9a-fA-F]{3,6}$/.test(d.up||'')){document.documentElement.style.setProperty('--candle-up',d.up);document.documentElement.setAttribute('data-candle-up',d.up);}if(d&&/^#[0-9a-fA-F]{3,6}$/.test(d.down||'')){document.documentElement.style.setProperty('--candle-down',d.down);document.documentElement.setAttribute('data-candle-down',d.down);}}}catch(e){}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var r=localStorage.getItem('startova-workspace-v1');var t='dark';if(r){var p=JSON.parse(r);if(p&&p.state&&p.state.theme)t=p.state.theme;}if(t==='system'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches)?'light':'dark';}document.documentElement.setAttribute('data-theme',t);var c=localStorage.getItem('startova-candle-colors-v1');if(c){var d=JSON.parse(c);if(d&&/^#[0-9a-fA-F]{3,6}$/.test(d.up||'')){document.documentElement.style.setProperty('--candle-up',d.up);document.documentElement.setAttribute('data-candle-up',d.up);}if(d&&/^#[0-9a-fA-F]{3,6}$/.test(d.down||'')){document.documentElement.style.setProperty('--candle-down',d.down);document.documentElement.setAttribute('data-candle-down',d.down);}}}catch(e){}})();`;
 
-const SESSION_REDIRECT_SCRIPT = `(function(){try{var p=location.pathname;if(p!=='/'&&p!=='')return;var t=sessionStorage.getItem('tradew_token');if(!t&&!sessionStorage.getItem('tradew_tab_claimed')){t=localStorage.getItem('tradew_token');}var c=document.cookie.indexOf('tw_auth=')!==-1;if(t&&!c){sessionStorage.removeItem('tradew_token');sessionStorage.removeItem('tradew_refresh_token');localStorage.removeItem('tradew_token');localStorage.removeItem('tradew_refresh_token');return;}if(t&&c&&location.search.indexOf('next=')===-1){location.replace('/dashboard');}}catch(e){}})();`;
+const SESSION_REDIRECT_SCRIPT = `(function(){try{var p=location.pathname;if(p!=='/'&&p!=='')return;var t=sessionStorage.getItem('startova_token');if(!t&&!sessionStorage.getItem('startova_tab_claimed')){t=localStorage.getItem('startova_token');}var c=document.cookie.indexOf('tw_auth=')!==-1;if(t&&!c){sessionStorage.removeItem('startova_token');sessionStorage.removeItem('startova_refresh_token');localStorage.removeItem('startova_token');localStorage.removeItem('startova_refresh_token');return;}if(t&&c&&location.search.indexOf('next=')===-1){location.replace('/dashboard');}}catch(e){}})();`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   // Dark-first default (Genesis brief) via the static attribute below; the
@@ -48,6 +62,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" data-theme="dark" suppressHydrationWarning>
       <head>
+        {/* First: moves storage keys saved under their old names to the current ones before anything reads them. */}
+        <script dangerouslySetInnerHTML={{ __html: STORAGE_MIGRATION_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: SESSION_REDIRECT_SCRIPT }} />
       </head>

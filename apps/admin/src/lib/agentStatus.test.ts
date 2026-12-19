@@ -75,7 +75,7 @@ describe('agent topology', () => {
         'compliance-intelligence', 'learning-intelligence',
       ],
       autonomous: ['autonomous-setup-scanner', 'autonomous-brain', 'autonomous-position-manager'],
-      'tradew-ai': ['assistant-planner'],
+      'startova-ai': ['assistant-planner'],
     };
     for (const [system, names] of Object.entries(roster)) expect(unplacedAgents(system, names)).toEqual([]);
   });

@@ -43,7 +43,7 @@ export class EmailService {
 
   /** Synthetic phone-signup addresses are nobody's mailbox. */
   static isDeliverable(address: string | null | undefined): address is string {
-    return Boolean(address) && !address!.endsWith('@phone.tradew.local');
+    return Boolean(address) && !address!.endsWith('@phone.startova.local');
   }
 
   async sendTemplate(

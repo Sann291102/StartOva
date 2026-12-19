@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { connectionById, type ConnectionSpec } from '@tradew/ai-core';
+import { connectionById, type ConnectionSpec } from '@startova/ai-core';
 import { deriveConnection, type ConnectionEvidence } from './connection-status';
 
 const NOW = new Date('2026-12-14T06:00:00Z'); // 11:30 IST, Monday

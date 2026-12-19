@@ -2,9 +2,9 @@ import { LandingPage } from '@/components/landing/LandingPage';
 import { SessionRedirect } from '@/components/landing/SessionRedirect';
 
 export const metadata = {
-  title: 'TradeW — An operating system for the way you trade',
+  title: 'StartOva — Autonomous market research and paper execution',
   description:
-    'One workspace for markets, research, risk and learning, with intelligence that explains what it sees. Observations only — never investment advice.',
+    'Market analysis, strategy research, risk controls and autonomous paper trading for Indian markets. Simulated execution only — never investment advice.',
 };
 
 /**
@@ -14,10 +14,10 @@ export const metadata = {
  * Two decisions are recorded here because both were reversed:
  *
  * 1. This once redirected straight to `/dashboard`, on the reasoning that
- *    TradeW opens into a workspace rather than a broker marketing site. That
+ *    StartOva opens into a workspace rather than a broker marketing site. That
  *    still holds for people who are already users and is preserved exactly —
  *    the script below sends anyone holding a session to the workspace before
- *    this page paints. TRADEW-OS.md §1 permits the marketing surface itself,
+ *    this page paints. STARTOVA-OS.md §1 permits the marketing surface itself,
  *    since "marketing reaches people who are not yet users".
  *
  * 2. The comment that used to live here also said there was "no login wall in
@@ -37,7 +37,7 @@ export const metadata = {
 /**
  * ── THE REDIRECT LOOP THIS SCRIPT USED TO CAUSE (fixed 2026-08-11) ─────────
  *
- * This previously read `if (localStorage.getItem('tradew_token')) redirect`.
+ * This previously read `if (localStorage.getItem('startova_token')) redirect`.
  * `proxy.ts` gates the workspace on the `tw_auth` COOKIE. Two components,
  * two different definitions of "signed in", and they can disagree — the
  * localStorage token outlives the cookie whenever the cookie is cleared,

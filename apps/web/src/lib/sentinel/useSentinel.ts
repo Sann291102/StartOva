@@ -251,7 +251,7 @@ function hasActiveWatches(queryClient: QueryClient, userId: string | null): bool
 }
 
 /**
- * Live-feed sound: ring the TradeW mark when the observation feed gains
+ * Live-feed sound: ring the StartOva mark when the observation feed gains
  * genuinely new text.
  *
  * Signature = the synthesis narrative + each observation's content, so a

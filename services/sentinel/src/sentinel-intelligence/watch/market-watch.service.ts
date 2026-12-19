@@ -1,4 +1,4 @@
-import { emitHeartbeat } from '@tradew/ai-core';
+import { emitHeartbeat } from '@startova/ai-core';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import type { Signal } from '../../domain';
 import { MarketIntelligenceService, type MarketSnapshot } from '../../intelligence/market-intelligence.service';
@@ -405,7 +405,7 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
    * time-of-day only and returned true at 11:00 on a Sunday. It was additive
    * and local, explicitly "until clock-unification lands". That landed on
    * 2026-08-16: `market-clock.ts` reads the shared NSE calendar in
-   * `@tradew/market-data`, so `isMarketOpen` is false on weekends AND on
+   * `@startova/market-data`, so `isMarketOpen` is false on weekends AND on
    * holidays, and the local `getUTCDay()` arithmetic is gone rather than left
    * as a second, weaker copy of the same rule.
    *

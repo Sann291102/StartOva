@@ -1,8 +1,8 @@
 /**
  * Raise (or lower) the per-day order cap on the paper profiles.
  *
- *   npm run agents:order-cap -w @tradew/api                        # show current values
- *   npm run agents:order-cap -w @tradew/api -- --limit 100 --apply # write it
+ *   npm run agents:order-cap -w @startova/api                        # show current values
+ *   npm run agents:order-cap -w @startova/api -- --limit 100 --apply # write it
  *
  * ── WHY THIS IS A SCRIPT AND NOT A CONSOLE FIELD ───────────────────────────
  *
@@ -112,7 +112,7 @@ async function main(): Promise<void> {
       squareOffMinute: true,
       // Printed because "I see no trades in any account" is usually this:
       // `placeOrder` books to the profile's `accountUserId`, and
-      // `seed-autonomous-agents.ts` binds synthetic `*@agents.tradew.local`
+      // `seed-autonomous-agents.ts` binds synthetic `*@agents.startova.local`
       // accounts (SYSTEM_PAPER) unless it was run with an email, which binds a
       // real person instead (USER_PAPER). A SYSTEM_PAPER trade will never
       // appear on the operator's own portfolio page — only in the admin

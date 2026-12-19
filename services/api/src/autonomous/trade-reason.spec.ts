@@ -14,7 +14,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { PREMIUM_RR_FLOOR } from '@tradew/strategy-core';
+import { PREMIUM_RR_FLOOR } from '@startova/strategy-core';
 import { composeTradeReason, type TradeReasonInput } from './trade-reason';
 
 const input = (over: Partial<TradeReasonInput> = {}): TradeReasonInput => ({

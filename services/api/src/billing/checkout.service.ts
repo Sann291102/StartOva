@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import type { BillingOrder, Prisma } from '@prisma/client';
 import Stripe = require('stripe');
-import { SENTINEL_TRIAL } from '@tradew/types';
+import { SENTINEL_TRIAL } from '@startova/types';
 import { PrismaService } from '../prisma/prisma.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { EmailService } from '../mail/email.service';
@@ -209,7 +209,7 @@ export class CheckoutService {
   private taxNote(taxMinor: number, lines: TaxLine[]): string | null {
     if (taxMinor > 0) return null;
     const reason = lines[0]?.taxabilityReason;
-    if (reason === 'not_collecting') return 'No sales tax: TradeW is not registered to collect tax in your location.';
+    if (reason === 'not_collecting') return 'No sales tax: StartOva is not registered to collect tax in your location.';
     if (reason === 'product_exempt' || reason === 'not_subject_to_tax') return 'No sales tax applies to this purchase in your location.';
     return 'No sales tax was calculated for your location.';
   }
@@ -462,7 +462,7 @@ export class CheckoutService {
         ...(input.savePaymentMethod ? { setup_future_usage: 'off_session' as const } : {}),
         ...(input.paymentMethodId ? { payment_method: input.paymentMethodId } : {}),
       },
-      { idempotencyKey: `tradew-pi-${order.id}` },
+      { idempotencyKey: `startova-pi-${order.id}` },
     );
     const taxLines = calc ? await this.taxLinesFromCalculation(calc) : [];
     const updated = await this.prisma.billingOrder.update({
@@ -503,7 +503,7 @@ export class CheckoutService {
           metadata: { orderId: order.id, userId: order.userId, itemId: item.id },
           expand: ['latest_invoice.confirmation_secret', 'latest_invoice.payments'],
         },
-        { idempotencyKey: automaticTax ? `tradew-sub-${order.id}` : `tradew-sub-${order.id}-notax` },
+        { idempotencyKey: automaticTax ? `startova-sub-${order.id}` : `startova-sub-${order.id}-notax` },
       );
 
     let sub: Stripe.Subscription;

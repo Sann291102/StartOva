@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TradeW runtime supervisor — the production way to run the trading stack.
+ * StartOva runtime supervisor — the production way to run the trading stack.
  *
  *   npm run prod:build     build once (packages, then services)
  *   npm run prod:start     this file: start and supervise the stack
@@ -41,8 +41,8 @@ import net from 'node:net';
 import { inMarketHours, restartDelay, shouldRestartForSilence } from './policy.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const RUNTIME_DIR = process.env.TRADEW_RUNTIME_DIR || join(ROOT, '.runtime');
-const LOG_DIR = process.env.TRADEW_RUNTIME_LOG_DIR || join(ROOT, '.logs', 'runtime');
+const RUNTIME_DIR = process.env.STARTOVA_RUNTIME_DIR || join(ROOT, '.runtime');
+const LOG_DIR = process.env.STARTOVA_RUNTIME_LOG_DIR || join(ROOT, '.logs', 'runtime');
 const LOCK = join(RUNTIME_DIR, 'supervisor.lock');
 const STATUS = join(RUNTIME_DIR, 'status.json');
 const CONTROL = join(RUNTIME_DIR, 'control.json');
@@ -86,10 +86,10 @@ const port = (key, fallback) => Number(setting(key, String(fallback)));
 const NODE = process.execPath;
 const TS_NODE = join(ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const NEXT = join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
-// TRADEW_PYTHON overrides the venv interpreter (e.g. a machine whose Python
-// dependencies are installed globally).
+// STARTOVA_PYTHON overrides the venv
+// interpreter (e.g. a machine whose Python dependencies are installed globally).
 const PY =
-  process.env.TRADEW_PYTHON ||
+  process.env.STARTOVA_PYTHON ||
   (process.platform === 'win32'
     ? join(ROOT, 'services', 'sentinel-py', '.venv', 'Scripts', 'python.exe')
     : join(ROOT, 'services', 'sentinel-py', '.venv', 'bin', 'python'));
@@ -139,14 +139,14 @@ const SERVICES = [
     requires: [PY],
   },
   {
-    id: 'tradew-ai',
-    name: 'TradeW AI assistant',
-    cwd: 'services/tradew-ai',
+    id: 'startova-ai',
+    name: 'StartOva AI assistant',
+    cwd: 'services/startova-ai',
     cmd: NODE,
     args: ['dist/main.js'],
-    port: port('TRADEW_AI_PORT', 4020),
+    port: Number(setting('STARTOVA_AI_PORT', '4020')),
     health: '/health',
-    requires: ['services/tradew-ai/dist/main.js'],
+    requires: ['services/startova-ai/dist/main.js'],
   },
   ...(WITH_UI
     ? [
@@ -221,7 +221,7 @@ function portTaken(p) {
 
 async function answers(url) {
   try {
-    const res = await fetch(url, { headers: { 'x-tradew-caller': 'supervisor' }, signal: AbortSignal.timeout(5_000), redirect: 'manual' });
+    const res = await fetch(url, { headers: { 'x-startova-caller': 'supervisor' }, signal: AbortSignal.timeout(5_000), redirect: 'manual' });
     let verdict = null;
     if ((res.headers.get('content-type') ?? '').includes('json')) {
       const body = await res.json().catch(() => null);
@@ -252,7 +252,7 @@ function acquireLock() {
         // Unreadable lock: treat as stale.
       }
       if (held?.pid && held.boot === BOOT && pidAlive(held.pid)) {
-        console.error(`TradeW runtime is already running (supervisor pid ${held.pid}, started ${held.startedAt}). Use npm run prod:status.`);
+        console.error(`StartOva runtime is already running (supervisor pid ${held.pid}, started ${held.startedAt}). Use npm run prod:status.`);
         return false;
       }
       unlinkSync(LOCK); // stale: its supervisor is gone
@@ -538,7 +538,7 @@ async function main() {
   // anything that reads it starts. --no-migrate skips it.
   if (!NO_MIGRATE && m && ['localhost', '127.0.0.1', '::1'].includes(m[1])) {
     log('applying pending Prisma migrations (local database)');
-    const mig = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'migrate:deploy', '-w', '@tradew/database'], {
+    const mig = spawnSync(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'migrate:deploy', '-w', '@startova/database'], {
       cwd: ROOT,
       encoding: 'utf8',
       shell: process.platform === 'win32',

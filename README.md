@@ -1,6 +1,13 @@
-# TradeW
+# StartOva
 
-A modular trading platform for Indian markets: live market data, paper-trading order management, and AI systems that explain and watch rather than act. This repository holds the program only — documentation, notes and agent definitions are kept outside it.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="packages/ui/brand/startova-logo-horizontal-on-dark.svg">
+    <img src="packages/ui/brand/startova-logo-horizontal.svg" alt="StartOva" height="56">
+  </picture>
+</p>
+
+Autonomous market research and paper execution for Indian markets: live market data, strategy research, risk controls, a paper-trading order engine, and AI agents that analyse, decide and place **simulated** orders with every decision recorded. This repository holds the program only — documentation, notes and agent definitions are kept outside it.
 
 [![Node.js](https://img.shields.io/badge/Node.js-20+-339933?logo=node.js)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript)](https://www.typescriptlang.org/)
@@ -13,7 +20,7 @@ A modular trading platform for Indian markets: live market data, paper-trading o
 
 ## Table of contents
 
-- [What TradeW is](#what-tradew-is)
+- [What StartOva is](#what-startova-is)
 - [Architecture](#architecture)
 - [Repository layout](#repository-layout)
 - [Technology stack](#technology-stack)
@@ -28,15 +35,18 @@ A modular trading platform for Indian markets: live market data, paper-trading o
 
 ---
 
-## What TradeW is
+## What StartOva is
 
-Three principles shape every part of this codebase:
+StartOva researches Indian markets (NSE, BSE, MCX) and practises on them with paper money. Its agents collect market data, read market conditions, evaluate strategies, size risk, place simulated orders, manage simulated exits, journal every trade and learn from the results.
 
-1. **Platform, not advice.** TradeW explains and surfaces; it never directs trades. The AI layers analyse, summarise and reflect — they do not initiate orders.
-2. **Evidence over assertion.** Retrieval results carry their source and confidence; the Sentinel services log what they observed and why.
-3. **Separation of concerns.** The core platform (markets, orders, portfolios) runs independently of the AI research service and of the Sentinel safety nets — separate runtimes, one product surface.
+Four principles shape every part of this codebase:
 
-Order execution is simulated. The paper-trading OMS in `services/api/src/sim` covers the full lifecycle — equities, F&O, per-strike option premiums, margin simulation (MIS/CNC/NRML), fill matching, positions and P&L — against real market data. No live broker order is placed anywhere in this repository.
+1. **Paper execution, structurally.** Every order is simulated. `ExecutionEnvironment` has exactly one member, `PAPER`, so live money is not "switched off" — it is unrepresentable without a schema migration. Autonomous agents place orders through the same `OrderService` and validation a human uses, after data-quality, strategy, index-direction and evidence gates plus the API-side risk gates (`services/api/src/paper-execution/execution-policy.ts`). No broker order is placed anywhere in this repository; the Dhan connection is read-only market data.
+2. **Research, not advice.** StartOva is not a signals or tips service. No surface tells a user to buy or sell; Tara (the assistant) and Sentinel's observation surfaces cannot place, modify or cancel orders, and the compliance gate and domain guard refuse trade calls. An agent's paper trade is shown as a recorded decision with its reasoning, not as an instruction to copy.
+3. **Evidence over assertion.** Every agent verdict — taken or refused — persists its evidence, confirmations and data-quality report; retrieval results carry their source and confidence; explanations are built from recorded facts.
+4. **Separation of concerns.** The core platform (markets, orders, portfolios) runs independently of the AI research service and the Sentinel services — separate runtimes, one product surface.
+
+The paper-trading OMS in `services/api/src/sim` covers the full lifecycle — equities, F&O, per-strike option premiums, margin simulation (MIS/CNC/NRML), fill matching, positions and P&L — against real market data. Simulated results are not real returns.
 
 ---
 
@@ -89,7 +99,7 @@ services/
   market-data/    NestJS quote ingestor plus the standalone live feed bridge (:4600)
   sentinel/       NestJS — intelligence agents, knowledge index, backtest engine, ontology (:4010)
   sentinel-py/    FastAPI — personal strategy watcher, alert-only, places no orders (:4011)
-  tradew-ai/      NestJS — the conversation brain behind the assistant, called only by services/api
+  startova-ai/      NestJS — the conversation brain behind the assistant, called only by services/api
   company-data/   NestJS — exchange-filing ingestion, claimed per job row, never reached by apps/*
 packages/
   types/          shared TypeScript contracts
@@ -106,7 +116,7 @@ scripts/          preflight, dev helpers, load tests
 tests/            cross-service end-to-end suites
 ```
 
-Five workspaces are consumed through their built `dist/`, so a clean checkout builds them in dependency order from the root `postinstall`: `@tradew/types`, `@tradew/database`, `@tradew/ai-core`, `@tradew/market-data`, `@tradew/strategy-core`.
+Five workspaces are consumed through their built `dist/`, so a clean checkout builds them in dependency order from the root `postinstall`: `@startova/types`, `@startova/database`, `@startova/ai-core`, `@startova/market-data`, `@startova/strategy-core`.
 
 ---
 
@@ -123,7 +133,7 @@ Five workspaces are consumed through their built `dist/`, so a clean checkout bu
 | ORM | Prisma 5 |
 | Vector store | pgvector on the same Postgres — no external vector database |
 | Keyword search | in-process BM25 over the learned corpus |
-| LLM providers | pluggable through `@tradew/ai-core`: Anthropic, plus any OpenAI-compatible endpoint (OpenAI, NVIDIA NIM, Ollama) |
+| LLM providers | pluggable through `@startova/ai-core`: Anthropic, plus any OpenAI-compatible endpoint (OpenAI, NVIDIA NIM, Ollama) |
 | Embeddings | Voyage, or an OpenAI-compatible embedding endpoint |
 | Web research | Tavily (primary), Brave, Anthropic web search, Firecrawl |
 | Market data | Dhan — real quotes, chart history, option chains |
@@ -161,8 +171,8 @@ The intelligence layer is built in-house on small primitives rather than assembl
 ### Install
 
 ```bash
-git clone https://github.com/Sann291102/TradeW.git
-cd TradeW
+git clone https://github.com/Sann291102/StartOva.git
+cd StartOva
 npm install          # postinstall builds the five dist-consumed packages in order
 ```
 
@@ -183,7 +193,7 @@ docker compose -f infra/docker/docker-compose.yml up -d    # pgvector/pgvector:p
 npm run db:migrate
 ```
 
-The compose file matches the default connection string: `postgresql://tradew:tradew@localhost:5433/tradew`.
+The compose file matches the default connection string: `postgresql://startova:startova@localhost:5433/startova`.
 
 ### Check before starting
 
@@ -206,7 +216,7 @@ npm run dev:market-data    # live feed bridge      :4600
 npm run dev:sentinel       # services/sentinel     :4010
 npm run dev:sentinel-py    # services/sentinel-py  :4011
 npm run dev:admin          # apps/admin            :3001
-npm run dev:ai             # services/tradew-ai
+npm run dev:ai             # services/startova-ai
 ```
 
 | Endpoint | URL |
@@ -239,7 +249,7 @@ npm run db:migrate     # apply migrations
 
 ```bash
 npm test                          # every workspace that defines a test script
-npm run test -w @tradew/api       # one workspace
+npm run test -w @startova/api       # one workspace
 cd services/sentinel-py && pytest # the Python service
 ```
 

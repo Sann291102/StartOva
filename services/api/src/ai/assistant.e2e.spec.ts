@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LlmProvider } from '@tradew/ai-core';
+import type { LlmProvider } from '@startova/ai-core';
 import { ComplianceGate } from './compliance/compliance.gate';
 import { ConversationService } from './conversation/conversation.service';
 import { MarketContextService } from './market/market-context.service';
@@ -604,7 +604,7 @@ describe('persona', () => {
   it('falls back to the product name when unnamed', async () => {
     const { orchestrator } = build({ personaName: null });
     const r = await orchestrator.ask({ userId: 'user-1', text: 'who are you' });
-    expect(r.reply).toContain('TradeW AI');
+    expect(r.reply).toContain('StartOva AI');
   });
 
   it('carries a pre-signup name onto a new account, and drops a bad one', async () => {

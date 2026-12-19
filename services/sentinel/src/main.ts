@@ -9,7 +9,7 @@ import { resolve } from 'node:path';
 loadEnv({ path: resolve(__dirname, '../../../.env'), override: true });
 
 import { NestFactory } from '@nestjs/core';
-import { forwardingSinkFromEnv, installFetchObserver, setTelemetrySink } from '@tradew/ai-core';
+import { forwardingSinkFromEnv, installFetchObserver, setTelemetrySink } from '@startova/ai-core';
 import { AppModule } from './app.module';
 
 /**
@@ -36,7 +36,7 @@ function installTelemetryForwarding() {
   }
   setTelemetrySink(sink);
   sink.start();
-  // Its outbound calls to other TradeW processes, as connection metrics.
+  // Its outbound calls to other StartOva processes, as connection metrics.
   installFetchObserver('sentinel');
   return sink;
 }

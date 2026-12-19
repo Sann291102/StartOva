@@ -9,8 +9,8 @@ name: Deploy to Oracle Cloud
 #   SSH_KEY          private key authorized on the VM
 # The default GITHUB_TOKEN is used to push to ghcr.io (no extra secret needed).
 #
-# Assumes the repo is checked out at /opt/tradew on the VM with .env.prod in
-# place (IMAGE_* pointing at ghcr.io/<owner>/tradew-*:latest).
+# Assumes the repo is checked out at /opt/startova on the VM with .env.prod in
+# place (IMAGE_* pointing at ghcr.io/<owner>/startova-*:latest).
 
 # ── DEPLOY IS MANUAL-ONLY (gated 2026-08-16) ────────────────────────────────
 #
@@ -62,7 +62,7 @@ jobs:
           # The operator console. It ships via docker-compose.admin.yml, which
           # is layered on top of the prod stack and reads ${IMAGE_ADMIN} — but
           # nothing ever built that image, so the tag fell through to its
-          # `tradew-admin:local` default and resolved to nothing on the VM.
+          # `startova-admin:local` default and resolved to nothing on the VM.
           # Loopback-bound and SSH-tunnel-only (see that file) does not mean
           # unbuilt: it still has to exist in the registry to be pulled.
           - name: admin
@@ -73,7 +73,7 @@ jobs:
             # console's own. Set the PUBLIC_WEB_URL repository variable to the
             # deployed domain; unset, the Dockerfile's `/` default applies and
             # that one link points at the console itself.
-            build_args: NEXT_PUBLIC_TRADEW_WEB_URL=${{ vars.PUBLIC_WEB_URL }}
+            build_args: NEXT_PUBLIC_STARTOVA_WEB_URL=${{ vars.PUBLIC_WEB_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3 # arm64 emulation on amd64 runners
@@ -93,8 +93,8 @@ jobs:
           platforms: ${{ env.PLATFORMS }}
           push: true
           tags: |
-            ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/tradew-${{ matrix.name }}:latest
-            ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/tradew-${{ matrix.name }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/startova-${{ matrix.name }}:latest
+            ${{ env.REGISTRY }}/${{ steps.owner.outputs.value }}/startova-${{ matrix.name }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
@@ -113,7 +113,7 @@ jobs:
           key: ${{ secrets.SSH_KEY }}
           script: |
             set -e
-            cd /opt/tradew
+            cd /opt/startova
             git pull --ff-only
             COMPOSE="docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.prod"
             $COMPOSE pull

@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * Build TradeW once, for the production runtime (`npm run prod:start`).
+ * Build StartOva once, for the production runtime (`npm run prod:start`).
  *
  * Packages first, in dependency order (services import their built `dist/`),
  * then the Nest services. `--with-ui` also builds the web and admin apps for
  * `next start`. Stops at the first failure and says which step.
  *
- * Run it while the stack is STOPPED: `@tradew/database` regenerates the
+ * Run it while the stack is STOPPED: `@startova/database` regenerates the
  * Prisma client, whose query engine file is locked by any running service on
  * Windows.
  */
@@ -18,15 +18,15 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const WITH_UI = process.argv.includes('--with-ui');
 const steps = [
-  '@tradew/types',
-  '@tradew/database',
-  '@tradew/ai-core',
-  '@tradew/market-data',
-  '@tradew/strategy-core',
-  '@tradew/api',
-  '@tradew/sentinel',
-  '@tradew/tradew-ai',
-  ...(WITH_UI ? ['@tradew/web', '@tradew/admin'] : []),
+  '@startova/types',
+  '@startova/database',
+  '@startova/ai-core',
+  '@startova/market-data',
+  '@startova/strategy-core',
+  '@startova/api',
+  '@startova/sentinel',
+  '@startova/startova-ai',
+  ...(WITH_UI ? ['@startova/web', '@startova/admin'] : []),
 ];
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';

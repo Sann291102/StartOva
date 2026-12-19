@@ -1,12 +1,12 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { marketStatusAt, type MarketStatus } from '@tradew/market-data';
+import { marketStatusAt, type MarketStatus } from '@startova/market-data';
 import { PrismaService } from '../../prisma/prisma.service';
 import { MarketDataService, type QuoteDto } from '../../market-data/market-data.service';
 import { MarketPriceService } from '../../sim/market-price.service';
 
 /**
  * Evidence assembly for the analysis path — stage 3 of the request pipeline
- * (`TRADEW-ASSISTANT.md` §9).
+ * (`STARTOVA-ASSISTANT.md` §9).
  *
  * ## The rule this service exists to enforce
  *
@@ -210,7 +210,7 @@ export class MarketContextService {
         quotes.length === 0
           ? undefined
           : simulated.length > 0
-            ? `These figures come from TradeW's ${simulated.join('/')} feed, not a live exchange feed. Treat the levels as illustrative — the structure of the analysis is real, the prices are not.`
+            ? `These figures come from StartOva's ${simulated.join('/')} feed, not a live exchange feed. Treat the levels as illustrative — the structure of the analysis is real, the prices are not.`
             : stale
               ? `These figures were last updated ${oldest!.toISOString()} (${humanAge(staleSeconds!)} ago) because the live feed is not available. They are NOT current prices — do not present them as today's levels.`
               : undefined,

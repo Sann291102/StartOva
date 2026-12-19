@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { CloseIcon, ExpandIcon } from '../shell/icons';
 
 /**

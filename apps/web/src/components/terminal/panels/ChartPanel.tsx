@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Panel, IconButton, cn } from '@tradew/ui';
-import type { CandleInterval } from '@tradew/types';
+import { Panel, IconButton, cn } from '@startova/ui';
+import type { CandleInterval } from '@startova/types';
 import { INDEX_QUOTES, TOP_GAINERS, TOP_LOSERS, COMMODITIES } from '@/lib/mock/market';
 import { fmt } from '@/lib/format';
 import { useCandles } from '@/lib/hooks/useCandles';
@@ -171,7 +171,7 @@ export interface ChartPanelProps extends DockPanelContentProps {
   /** Which tab to open on. Lets a caller deep-link straight to Option Chain /
    *  Technicals / Depth — these are tabs in THIS panel, not separate dock
    *  panels, so there is no other way to address them from a URL. Used by the
-   *  TradeW AI assistant's "show the option chain" command. */
+   *  StartOva AI assistant's "show the option chain" command. */
   initialView?: View;
   /** Horizontal markers drawn over the Charts tab — used by the Learning Hub's
    *  Apply action to show a strategy's strikes against the underlying. Only
@@ -278,7 +278,7 @@ export default function ChartPanel({
    * it. This sets the side and drops back to the ticket, where quantity,
    * product and order type are visible before anything is sent. A single
    * mis-click on a full-screen chart should never be able to place a lot.
-   * `?action=` is the mechanism TradeWorkspace already uses to preselect a
+   * `?action=` is the mechanism TradingWorkspace already uses to preselect a
    * side, so this reuses it rather than adding a parallel path.
    */
   function tradeFromChart(side: 'buy' | 'sell') {
@@ -539,7 +539,7 @@ export default function ChartPanel({
                 ))}
               </div>
             )}
-            <IconButton aria-label="Analyze this chart with TradeW AI" className="h-7 w-7 text-teal">
+            <IconButton aria-label="Analyze this chart with StartOva AI" className="h-7 w-7 text-teal">
               <SparkleIcon className="h-4 w-4" />
             </IconButton>
             {actions}
@@ -593,7 +593,7 @@ export default function ChartPanel({
             </div>
           )}
           {!contract && (
-            <IconButton aria-label="Analyze this chart with TradeW AI" className="h-7 w-7 text-teal">
+            <IconButton aria-label="Analyze this chart with StartOva AI" className="h-7 w-7 text-teal">
               <SparkleIcon className="h-4 w-4" />
             </IconButton>
           )}

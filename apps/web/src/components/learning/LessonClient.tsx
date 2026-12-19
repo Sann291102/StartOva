@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { learningApi, lessonIdOf } from '@/lib/learning-platform/api';
 import { useCompleteLesson, useRecordQuiz } from '@/lib/query/useLearning';
 import type { Flashcard, Lesson, Quiz, TeacherAnswer } from '@/lib/learning-platform/types';

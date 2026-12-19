@@ -17,7 +17,7 @@ import { AdminService } from '../admin/admin.service';
 const ApiControlEnvelope = () =>
   applyDecorators(
     ApiSecurity(SECURITY.controlSignature),
-    ApiHeader({ name: 'X-Control-Protocol', required: true, description: 'Must be `TRADEW-CONTROL-v1`.' }),
+    ApiHeader({ name: 'X-Control-Protocol', required: true, description: 'Must be `STARTOVA-CONTROL-v1`.' }),
     ApiHeader({ name: 'X-Control-Key-Id', required: true, description: 'Selects one of the configured Ed25519 public keys.' }),
     ApiHeader({ name: 'X-Control-Timestamp', required: true, description: 'Unix ms. Rejected beyond 30s of clock skew.' }),
     ApiHeader({ name: 'X-Control-Nonce', required: true, description: 'Single-use, at least 16 characters. A repeat is refused as a replay.' }),
@@ -28,7 +28,7 @@ const ApiControlEnvelope = () =>
   );
 
 /**
- * The TradeW Control API — the ONLY surface the Admin Control Plane may use.
+ * The StartOva Control API — the ONLY surface the Admin Control Plane may use.
  *
  * Deliberately narrow. This is not a proxy for the customer API and must never
  * become one: every route here is a specific, named capability that some admin
@@ -100,7 +100,7 @@ export class ControlController {
   async tradingStatus() {
     const stats = await this.admin.orderStats(24);
     return {
-      // There is no live execution path in TradeW today and no PAPER/LIVE
+      // There is no live execution path in StartOva today and no PAPER/LIVE
       // discriminator on Order. Reporting the environment as PAPER is therefore
       // a statement of fact about the system, not a default to be overridden.
       environment: 'PAPER',
@@ -117,10 +117,10 @@ export class ControlController {
   // ── Mutating control. Not yet implemented; explicitly refused. ───────────
 
   /** Stop one agent. Refused with 501 — no agent runtime is instantiated yet. */
-  @ApiResponse({ status: 501, description: 'No agent runtime is instantiated in TradeW Core yet.' })
+  @ApiResponse({ status: 501, description: 'No agent runtime is instantiated in StartOva Core yet.' })
   @Post('agents/:id/stop')
   stopAgent() {
-    return notImplemented('agent stop', 'No agent runtime is instantiated in TradeW Core yet');
+    return notImplemented('agent stop', 'No agent runtime is instantiated in StartOva Core yet');
   }
 
   /** Halt trading. Refused with 501 — the order path has no kill switch yet. */
@@ -131,10 +131,10 @@ export class ControlController {
   }
 
   /** Arm live execution. Refused with 501 — there is no live execution path. */
-  @ApiResponse({ status: 501, description: 'No live execution path exists in TradeW Core.' })
+  @ApiResponse({ status: 501, description: 'No live execution path exists in StartOva Core.' })
   @Post('trading/live/authorize')
   authorizeLive() {
-    return notImplemented('live authorization', 'No live execution path exists in TradeW Core');
+    return notImplemented('live authorization', 'No live execution path exists in StartOva Core');
   }
 }
 

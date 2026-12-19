@@ -1,11 +1,11 @@
 /**
  * Instrument master synchronisation CLI.
  *
- *   npm run scrip:sync -w @tradew/market-data-service
- *   npm run scrip:sync -w @tradew/market-data-service -- --dry
- *   npm run scrip:sync -w @tradew/market-data-service -- --segments=IDX_I,NSE_EQ,NSE_FNO
- *   npm run scrip:sync -w @tradew/market-data-service -- --deactivate-missing
- *   npm run scrip:sync -w @tradew/market-data-service -- --file=./master.csv
+ *   npm run scrip:sync -w @startova/market-data-service
+ *   npm run scrip:sync -w @startova/market-data-service -- --dry
+ *   npm run scrip:sync -w @startova/market-data-service -- --segments=IDX_I,NSE_EQ,NSE_FNO
+ *   npm run scrip:sync -w @startova/market-data-service -- --deactivate-missing
+ *   npm run scrip:sync -w @startova/market-data-service -- --file=./master.csv
  *
  * A CLI rather than a boot-time job on purpose: the master changes about once a
  * day, downloading ~10 MiB on every restart would be wasteful, and an operator
@@ -16,7 +16,7 @@ import { resolve } from 'node:path';
 loadEnv({ path: resolve(__dirname, '../../../.env') }); // root .env — see .env.example
 import { readFileSync } from 'fs';
 import { PrismaClient } from '@prisma/client';
-import { ExchangeSegment, isExchangeSegment } from '@tradew/market-data';
+import { ExchangeSegment, isExchangeSegment } from '@startova/market-data';
 import { DEFAULT_SEGMENTS, DEFAULT_SERIES, ScripMasterService } from '../src/scrip-master/scrip-master.service';
 
 function arg(name: string): string | undefined {

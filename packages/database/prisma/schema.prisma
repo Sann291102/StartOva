@@ -91,7 +91,7 @@ model User {
   // reading this must treat null as "no password credential", never as an
   // empty password — `login()` rejects null before reaching bcrypt.
   passwordHash               String?
-  // Set when the account is linked to a Google identity. Unique so two TradeW
+  // Set when the account is linked to a Google identity. Unique so two StartOva
   // users can never claim the same Google account; nullable because most
   // accounts are email+password only.
   googleId                   String?               @unique
@@ -118,7 +118,7 @@ model User {
   // enum: there is exactly one privileged surface (`/admin`) and one level of
   // privilege on it, so a role table would model a distinction that does not
   // exist. Defaults false — access is granted explicitly by an operator
-  // (`npm run admin:grant -w @tradew/database -- <email>`), never by signup.
+  // (`npm run admin:grant -w @startova/database -- <email>`), never by signup.
   //
   // This is a SECOND, independent factor on top of the shared-secret
   // `ADMIN_API_TOKEN` that `AdminTokenGuard` already checks. The admin API
@@ -339,7 +339,7 @@ model Quote {
 model Candle {
   id           String     @id @default(uuid())
   instrumentId String
-  // Bar timeframe — mirrors CandleInterval in @tradew/types: 1m | 5m | 15m | 1h | 1d.
+  // Bar timeframe — mirrors CandleInterval in @startova/types: 1m | 5m | 15m | 1h | 1d.
   timeframe    String
   // Bar open time in UTC; bars are addressed by their opening instant.
   bucketStart  DateTime
@@ -858,7 +858,7 @@ enum QuotaPeriod {
 
 model Plan {
   id            String         @id @default(uuid())
-  code          String         @unique // 'free' | 'tradew_pro' | 'sentinel_pro' | 'tradew_ultimate' | 'enterprise'
+  code          String         @unique // 'free' | 'startova_pro' | 'sentinel_pro' | 'startova_ultimate' | 'enterprise'
   name          String
   description   String         @default("")
   trialDays     Int            @default(0)
@@ -1293,7 +1293,7 @@ model BrokerCredential {
   // that. Reads still accept a plaintext value (and log loudly), so deploying
   // the encrypting build disconnects nobody; the backfill is a separate,
   // explicit, dry-run-by-default command:
-  //   npm run credential:migrate -w @tradew/database
+  //   npm run credential:migrate -w @startova/database
   //
   // NO SCHEMA MIGRATION accompanies this change, deliberately. The column type
   // is unchanged, so there is no SQL to write — and therefore no migration that
@@ -1428,7 +1428,7 @@ enum OtpPurpose {
 // PhoneOtp table added, because every hardening property below (expiry,
 // attempt cap, supersede-on-reissue, hashed storage) applies identically to
 // both channels and duplicating them would mean maintaining two copies of
-// security-critical logic. TRADEW-OS.md §2.1, "extend before you build".
+// security-critical logic. STARTOVA-OS.md §2.1, "extend before you build".
 //
 // The code is stored as a SHA-256 hash for the same reason RefreshToken is —
 // database read access must not yield a usable credential. `attempts` bounds
@@ -1507,8 +1507,8 @@ model ApiCallLog {
 }
 
 // One call to an LLM provider. Written by the provider wrapper in
-// `@tradew/ai-core`, so it captures calls from every system — Sentinel's
-// agents, the TradeW AI assistant, research, and the learning pipeline —
+// `@startova/ai-core`, so it captures calls from every system — Sentinel's
+// agents, the StartOva AI assistant, research, and the learning pipeline —
 // rather than only the ones someone remembered to instrument.
 /// The latest unit of work each registered component reported, per process
 /// instance. One row per (componentId, instanceId), upserted on every beat.
@@ -1522,7 +1522,7 @@ model ComponentHeartbeat {
   componentId  String
   // Random per process boot, so two replicas (or a restart) are two rows.
   instanceId   String
-  // `api` | `sentinel` | `sentinel-py` | `tradew-ai` | `live-feed` | ...
+  // `api` | `sentinel` | `sentinel-py` | `startova-ai` | `live-feed` | ...
   process      String
   // `ok` | `degraded` | `error` | `disabled`
   status       String
@@ -1644,7 +1644,7 @@ model AiCallLog {
   // Correlates back to the ApiCallLog that triggered it, when there was one.
   // Null for scheduled/background work (market-close review, book ingestion).
   requestId        String?
-  // Which product surface made the call: `sentinel`, `tradew-ai`, `research`,
+  // Which product surface made the call: `sentinel`, `startova-ai`, `research`,
   // `learning`.
   system           String
   // Agent name from `agents/*/definitions.json` — e.g. `market-technical`,
@@ -2040,7 +2040,7 @@ model NeuralSynapse {
 //
 // Deliberately NOT the `User` table. `User.isAdmin` answers "this trader may
 // also see the console"; that is the right model for the in-product admin pages
-// in `apps/web`, where the person is already a TradeW customer. The standalone
+// in `apps/web`, where the person is already a StartOva customer. The standalone
 // console at `apps/admin` is a control plane, and a control plane whose identity
 // store is the product's customer table inherits every signup, password-reset
 // and OAuth path the product has. An operator should not be reachable through
@@ -2252,7 +2252,7 @@ enum ExecutionEnvironment {
 //   2026-08-18 and remains the DEFAULT, which is what makes the column additive:
 //   every pre-existing profile keeps its exact behaviour without a data fix.
 //
-// USER_PAPER — an ordinary TradeW user's own paper account. The resulting
+// USER_PAPER — an ordinary StartOva user's own paper account. The resulting
 //   Order/Trade/Position rows carry that user's `userId`, so they appear in the
 //   user's own app through `/sim/orders` and `/sim/positions` with no
 //   synchronisation layer: those endpoints already scope by `req.user.sub`
@@ -4590,7 +4590,7 @@ model BacktestAnalysis {
 // AGENT TRADING LABORATORY — Phase 0 (timeline + health)
 // ═══════════════════════════════════════════════════════════════════════════
 //
-// An admin-only environment in which TradeW's agents run PAPER experiments
+// An admin-only environment in which StartOva's agents run PAPER experiments
 // against live market conditions. Phase 0 builds only the substrate everything
 // else renders from: a truthful event log, a data-availability record, and a
 // health gate that decides whether the Lab may run at all.
@@ -4751,7 +4751,7 @@ model ExperimentEvent {
 }
 
 // ---------------------------------------------------------------------------
-// TradeW AI conversations — AI-CONVERSATION-LIFECYCLE.md
+// StartOva AI conversations — AI-CONVERSATION-LIFECYCLE.md
 // ---------------------------------------------------------------------------
 
 enum AiConversationStatus {
@@ -4776,9 +4776,9 @@ enum AiInputMode {
 /// archived and the next message opens a new one
 /// (AI-CONVERSATION-LIFECYCLE.md §2–§4).
 ///
-/// Owned by `services/api`, not `services/tradew-ai`: the reasoning runtime is
+/// Owned by `services/api`, not `services/startova-ai`: the reasoning runtime is
 /// stateless and holds no user-scoped tables, and a second schema owner for
-/// user data would violate TRADEW-OS.md §2.5. See that doc's §6 for the full
+/// user data would violate STARTOVA-OS.md §2.5. See that doc's §6 for the full
 /// reasoning and for why this refines WORKSPACE-CONTINUITY.md §2.
 model AiConversation {
   id            String               @id @default(uuid())
@@ -4815,14 +4815,14 @@ model AiMessage {
   content           String
   inputMode         AiInputMode    @default(text)
   // `command` | `analysis` | `refusal` | `capability` — the stage-1
-  // classification (TRADEW-ASSISTANT.md §9), kept so routing decisions are
+  // classification (STARTOVA-ASSISTANT.md §9), kept so routing decisions are
   // auditable after the fact rather than only inferable from the reply text.
   intent            String?
   // The AssistantActions actually executed for this turn, as the user-visible
   // trace. Never contains an order action — the action type has no such
   // variant (apps/web/src/lib/assistant/types.ts).
   actions           Json?
-  // The compliance gate's verdict for an assistant turn (TRADEW-ASSISTANT.md
+  // The compliance gate's verdict for an assistant turn (STARTOVA-ASSISTANT.md
   // §11). Present on EVERY assistant message, including refusals and errors —
   // an absent verdict is itself a finding, because the gate is fail-closed and
   // a message that reached the user without one should not exist.
@@ -5522,7 +5522,7 @@ model AutonomousTrade {
 // ============================================================================
 // Email delivery + Stripe billing (2026-11-16)
 //
-// Stripe is the payment processor of record; these tables are TradeW's own
+// Stripe is the payment processor of record; these tables are StartOva's own
 // ledger of what it asked Stripe to do and what Stripe reported back. Card
 // data never appears here: only Stripe ids, brand, last4 and expiry, which
 // Stripe itself returns to any holder of the customer's secret key.
@@ -5596,7 +5596,7 @@ enum BillingOrderStatus {
   partially_refunded
 }
 
-// One charge TradeW asked for: the first invoice of a subscription, a renewal
+// One charge StartOva asked for: the first invoice of a subscription, a renewal
 // invoice, or the one-time trial pass. Amounts are integer MINOR units (cents)
 // and are always computed server-side from the catalog — the client never
 // supplies a price. An order becomes `paid` ONLY from a verified webhook.
@@ -5792,7 +5792,10 @@ model MarketSessionRun {
   diagnostics      Json?
   lastError        String?
   createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  // The migration that created this table (20261215000000) gave the column a
+  // DEFAULT CURRENT_TIMESTAMP; declaring it here keeps schema and database in
+  // step without a migration that would change every deployed database.
+  updatedAt        DateTime  @default(now()) @updatedAt
 
   @@unique([sessionDate, venue])
   @@index([sessionDate])

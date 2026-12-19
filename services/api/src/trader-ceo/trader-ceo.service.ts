@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import type { TradeCandidate } from '@tradew/strategy-core';
-import { emitAgentActivity, emitHeartbeat, recordEdge } from '@tradew/ai-core';
+import type { TradeCandidate } from '@startova/strategy-core';
+import { emitAgentActivity, emitHeartbeat, recordEdge } from '@startova/ai-core';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExecutionControlService } from '../paper-execution/execution-control.service';
 import { NotebookService } from '../notebook/notebook.service';

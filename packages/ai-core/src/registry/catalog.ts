@@ -1,6 +1,6 @@
 /**
  * The component registry — every agent, intelligence engine, orchestrator,
- * worker and data provider that exists in the TradeW code, and where it runs.
+ * worker and data provider that exists in the StartOva code, and where it runs.
  *
  * ## What this file is, and what it is not
  *
@@ -17,7 +17,7 @@
  * persisted, lease renewals, probe answers — and a component with no
  * measurement is reported as "not reporting", never as idle or healthy.
  *
- * Plain data, no imports: `services/sentinel`, `services/tradew-ai` and the
+ * Plain data, no imports: `services/sentinel`, `services/startova-ai` and the
  * admin portal read the same ids, and `services/sentinel-py` (Python) uses the
  * id strings verbatim.
  */
@@ -26,7 +26,7 @@ export type ProcessId =
   | 'api'
   | 'sentinel'
   | 'sentinel-py'
-  | 'tradew-ai'
+  | 'startova-ai'
   | 'live-feed'
   | 'market-data-ingestor'
   | 'company-data'
@@ -135,7 +135,7 @@ export const PROCESSES: ProcessSpec[] = [
   { id: 'api', name: 'API backend', portEnv: 'API_PORT', defaultPort: 4000, healthPath: '/health', urlEnv: null, startedBy: 'start:all', description: 'NestJS API: OMS, Path A + Path B execution, telemetry sink, admin reads.' },
   { id: 'sentinel', name: 'Sentinel', portEnv: 'SENTINEL_PORT', defaultPort: 4010, healthPath: '/health', urlEnv: 'SENTINEL_SERVICE_URL', startedBy: 'start:all', description: 'Layer B observe engines, Layer A 10-agent desk, execution evaluation, neural brain.' },
   { id: 'sentinel-py', name: 'Sentinel Python', portEnv: 'SENTINEL_PY_PORT', defaultPort: 4011, healthPath: '/health', urlEnv: 'SENTINEL_PY_SERVICE_URL', startedBy: 'start:all', description: 'Natural-language strategy parser and the 15 s watch poller.' },
-  { id: 'tradew-ai', name: 'TradeW AI assistant', portEnv: 'TRADEW_AI_PORT', defaultPort: 4020, healthPath: '/health', urlEnv: 'TRADEW_AI_SERVICE_URL', startedBy: 'start:all', description: 'LLM planner that turns an utterance into workspace actions.' },
+  { id: 'startova-ai', name: 'StartOva AI assistant', portEnv: 'STARTOVA_AI_PORT', defaultPort: 4020, healthPath: '/health', urlEnv: 'STARTOVA_AI_SERVICE_URL', startedBy: 'start:all', description: 'LLM planner that turns an utterance into workspace actions.' },
   { id: 'live-feed', name: 'Dhan live-feed bridge', portEnv: 'DHAN_LIVE_PORT', defaultPort: 4600, healthPath: '/health', urlEnv: 'DHAN_LIVE_URL', startedBy: 'start:all', description: 'Dhan WebSocket + REST bridge: quotes, candles, option chains.' },
   { id: 'market-data-ingestor', name: 'Market-data ingestor', portEnv: 'MARKET_DATA_PORT', defaultPort: 4021, healthPath: '/health', urlEnv: 'MARKET_DATA_URL', startedBy: 'manual', description: 'NestJS ingestor that writes Quote ticks and syncs the instrument universe.' },
   { id: 'company-data', name: 'Company-data worker', portEnv: 'COMPANY_DATA_PORT', defaultPort: 4030, healthPath: '/health', urlEnv: 'COMPANY_DATA_URL', startedBy: 'manual', description: 'NSE filings ingestion into Company / FinancialStatement.' },
@@ -613,7 +613,7 @@ const RAW_COMPONENTS: ComponentSpec[] = [
   },
   {
     id: 'api.tara-orchestrator',
-    name: 'TradeW AI chat (Tara)',
+    name: 'StartOva AI chat (Tara)',
     kind: 'ai-agent',
     layer: 'intelligence',
     process: 'api',
@@ -997,15 +997,15 @@ const RAW_COMPONENTS: ComponentSpec[] = [
     telemetry: {},
   },
 
-  // ───────────────────────── services/tradew-ai ─────────────────────────
+  // ───────────────────────── services/startova-ai ─────────────────────────
   {
-    id: 'tradew-ai.assistant-planner',
+    id: 'startova-ai.assistant-planner',
     name: 'Assistant planner',
     kind: 'ai-agent',
     layer: 'intelligence',
-    process: 'tradew-ai',
+    process: 'startova-ai',
     responsibilities: ['Turns an utterance plus workspace context into a validated navigation plan'],
-    source: 'services/tradew-ai/src/assistant/assistant.service.ts',
+    source: 'services/startova-ai/src/assistant/assistant.service.ts',
     trigger: 'POST /assistant/interpret',
     cadenceMs: null,
     inputs: ['utterance', 'workspace context'],
@@ -1015,7 +1015,7 @@ const RAW_COMPONENTS: ComponentSpec[] = [
     analysesMarket: false,
     findings: null,
     decisionPath: null,
-    telemetry: { system: 'tradew-ai', agent: 'assistant-planner', heartbeat: true, probed: true },
+    telemetry: { system: 'startova-ai', agent: 'assistant-planner', heartbeat: true, probed: true },
   },
 
   // ───────────────────────── market data processes ─────────────────────────
@@ -1124,6 +1124,16 @@ export const COMPONENTS: ComponentSpec[] = RAW_COMPONENTS.map((c) => {
   return meta ? { ...c, ...meta } : c;
 });
 
+/** A process's port from the environment. */
+export function processPortFromEnv(p: ProcessSpec, env: NodeJS.ProcessEnv | Record<string, string | undefined>): string | undefined {
+  return p.portEnv ? env[p.portEnv] : undefined;
+}
+
+/** A process's configured URL from the environment (trimmed, '' when unset). */
+export function processUrlFromEnv(p: ProcessSpec, env: NodeJS.ProcessEnv | Record<string, string | undefined>): string {
+  return p.urlEnv ? (env[p.urlEnv] ?? '').trim() : '';
+}
+
 export function componentById(id: string): ComponentSpec | undefined {
   return COMPONENTS.find((c) => c.id === id);
 }
@@ -1168,7 +1178,7 @@ export const ROSTER_DISPLAY: Record<string, { label: string; role: string }> = {
   'sentinel|historical-pattern-intelligence': { label: 'Historical Pattern', role: "What happened last time this shape appeared, by self-similarity and live base rate." },
   'sentinel|compliance-intelligence': { label: 'Compliance Intelligence', role: "Audits every agent’s output for directive language. Can veto a run outright." },
   'sentinel|learning-intelligence': { label: 'Learning Intelligence', role: "The concepts and corpus passages that explain what is happening." },
-  'tradew-ai|assistant-planner': { label: 'Assistant Planner', role: "Turns an utterance plus workspace context into a validated navigation plan." },
+  'startova-ai|assistant-planner': { label: 'Assistant Planner', role: "Turns an utterance plus workspace context into a validated navigation plan." },
   'autonomous|autonomous-setup-scanner': { label: 'Setup Scanner', role: "Scans every watched index for a named setup confirming on 15m structure." },
   'autonomous|autonomous-brain': { label: 'Autonomous Brain', role: "Runs the execution gates on an accepted candidate and places the paper order. The identity on Order.placedByAgent." },
   'autonomous|trader-ceo': { label: 'Trader CEO', role: 'Weighs StrategyCore, Sentinel Layer A and Layer B, history and calibration into one recorded verdict per opportunity. Shadow by default.' },

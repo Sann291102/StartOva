@@ -2,7 +2,7 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { timingSafeEqual } from 'node:crypto';
 
 /**
- * The api→tradew-ai hop guard.
+ * The api→startova-ai hop guard.
  *
  * Deliberately identical in behaviour to `services/sentinel`'s ServiceTokenGuard
  * (app.controller.ts) rather than a looser variant: two internal services with
@@ -22,7 +22,6 @@ const WEAK_SERVICE_TOKENS = new Set([
   'changeme',
   'secret',
   'service-token',
-  'tradew',
   'test',
 ]);
 

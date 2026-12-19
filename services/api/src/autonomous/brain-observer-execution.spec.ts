@@ -23,7 +23,7 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setTelemetrySink } from '@tradew/ai-core';
+import { setTelemetrySink } from '@startova/ai-core';
 import { BrainObserverService } from './brain-observer.service';
 
 const NOW = new Date('2026-12-04T05:00:00.000Z');

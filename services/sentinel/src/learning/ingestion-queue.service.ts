@@ -1,6 +1,6 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { emitHeartbeat } from '@tradew/ai-core';
-import { indianMarketState } from '@tradew/market-data';
+import { emitHeartbeat } from '@startova/ai-core';
+import { indianMarketState } from '@startova/market-data';
 import { BookScannerService } from './book-scanner.service';
 import { IngestionStateStore } from './ingestion-state.store';
 import { KnowledgeImportService } from './knowledge-import.service';

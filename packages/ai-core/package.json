@@ -1,8 +1,8 @@
 {
-  "name": "@tradew/ai-core",
+  "name": "@startova/ai-core",
   "version": "0.1.0",
   "private": true,
-  "description": "TradeW shared AI foundation — Neural Brain, Memory, Knowledge Graph, RAG, Research, Providers, Prompts, Tools, Agent SDK. Every TradeW AI product (Sentinel, TradeW AI Research, future agents) depends on this package and only this package for intelligence primitives.",
+  "description": "StartOva shared AI foundation — Neural Brain, Memory, Knowledge Graph, RAG, Research, Providers, Prompts, Tools, Agent SDK. Every StartOva AI product (Sentinel, StartOva AI Research, future agents) depends on this package and only this package for intelligence primitives.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {

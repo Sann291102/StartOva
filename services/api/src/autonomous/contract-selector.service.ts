@@ -40,8 +40,8 @@ import {
   type OptionQuote,
   type PremiumPlan,
   type PremiumRefusalReason,
-} from '@tradew/strategy-core';
-import { tradableSpec, type TradableSpec } from '@tradew/market-data';
+} from '@startova/strategy-core';
+import { tradableSpec, type TradableSpec } from '@startova/market-data';
 import { contractSymbol } from '../paper-execution/execution-identity';
 
 const BRIDGE_URL = (process.env.DHAN_LIVE_URL || 'http://localhost:4600').replace(/\/$/, '');

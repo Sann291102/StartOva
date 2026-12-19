@@ -6,7 +6,7 @@ import {
   loadMarketDataConfigFromEnv,
   MarketFeed,
   MarketDataConfig,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import { InstrumentRegistryService } from '../instruments/instrument-registry.service';
 import { TickPipelineService } from './tick-pipeline.service';
 import { dhanWebSocketFactory } from './dhan-websocket-factory';

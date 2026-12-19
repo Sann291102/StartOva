@@ -9,7 +9,7 @@ import { redirect } from 'next/navigation';
  * `components/markets/ExternalBoards.tsx`).
  *
  * This route is kept and redirects rather than being deleted: it is a public
- * URL that has been linked and bookmarked, the TradeW assistant's route list
+ * URL that has been linked and bookmarked, the StartOva assistant's route list
  * still contains it, and repo Rule 1 is never-delete. `CryptoClient.tsx` next
  * to this file is likewise untouched and still renders correctly if mounted —
  * it is simply no longer what this route serves.

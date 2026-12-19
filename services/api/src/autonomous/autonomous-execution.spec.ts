@@ -10,7 +10,7 @@
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutonomousExecutionService, MAX_ENTRY_DRIFT_R, AUTONOMOUS_AGENT } from './autonomous-execution.service';
-import type { TradeCandidate } from '@tradew/strategy-core';
+import type { TradeCandidate } from '@startova/strategy-core';
 
 const NOW = new Date('2026-09-10T05:00:00.000Z'); // 10:30 IST — session open
 

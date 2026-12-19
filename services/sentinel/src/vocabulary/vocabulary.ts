@@ -2,7 +2,7 @@
  * Module 10 — User Messages & Vocabulary Rules.
  *
  * Sentinel never tells a trader what to do; it describes what the market is
- * doing. `@tradew/ai-core`'s CORE_GUARDRAILS constrain the *prompt*; this
+ * doing. `@startova/ai-core`'s CORE_GUARDRAILS constrain the *prompt*; this
  * module constrains the *output*, so a model that ignores its instructions
  * still cannot emit a directive through Sentinel. Deterministic composition
  * paths run through the same enforcer, so both halves obey one rule set.

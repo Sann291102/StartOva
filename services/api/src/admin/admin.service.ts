@@ -1,4 +1,4 @@
-import { COMPONENTS, ROSTER_DISPLAY } from '@tradew/ai-core';
+import { COMPONENTS, ROSTER_DISPLAY } from '@startova/ai-core';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 

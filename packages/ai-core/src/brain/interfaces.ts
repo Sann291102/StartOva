@@ -2,7 +2,7 @@ import { MemoryRecord } from '../domain/knowledge';
 import { RetrievalResult } from '../rag/interfaces';
 
 /**
- * Neural Brain — the shared intelligence pipeline every TradeW AI consumes.
+ * Neural Brain — the shared intelligence pipeline every StartOva AI consumes.
  *
  * Locked pipeline (Q2 / user spec):
  *   search memory → if found, use it

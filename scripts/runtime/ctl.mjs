@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Talk to the running TradeW supervisor from any terminal.
+ * Talk to the running StartOva supervisor from any terminal.
  *
  *   node scripts/runtime/ctl.mjs status
  *   node scripts/runtime/ctl.mjs stop
@@ -19,7 +19,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-const RUNTIME_DIR = process.env.TRADEW_RUNTIME_DIR || join(ROOT, '.runtime');
+const RUNTIME_DIR = process.env.STARTOVA_RUNTIME_DIR || join(ROOT, '.runtime');
 const LOCK = join(RUNTIME_DIR, 'supervisor.lock');
 const STATUS = join(RUNTIME_DIR, 'status.json');
 const CONTROL = join(RUNTIME_DIR, 'control.json');
@@ -58,10 +58,10 @@ function status() {
   const sup = supervisor();
   const doc = read(STATUS);
   if (!sup) {
-    console.log('TradeW runtime: NOT RUNNING' + (doc ? ` (last status written ${age(doc.writtenAt)})` : ''));
+    console.log('StartOva runtime: NOT RUNNING' + (doc ? ` (last status written ${age(doc.writtenAt)})` : ''));
     if (!doc) return 1;
   } else {
-    console.log(`TradeW runtime: running (supervisor pid ${sup.pid}, since ${sup.startedAt})${doc?.marketHours ? ' — market hours' : ''}`);
+    console.log(`StartOva runtime: running (supervisor pid ${sup.pid}, since ${sup.startedAt})${doc?.marketHours ? ' — market hours' : ''}`);
   }
   if (!doc) return 0;
   for (const s of doc.services) {
@@ -83,7 +83,7 @@ async function stop() {
     const deadline = Date.now() + 30_000;
     while (Date.now() < deadline) {
       if (!supervisor()) {
-        console.log('TradeW runtime stopped.');
+        console.log('StartOva runtime stopped.');
         return 0;
       }
       await new Promise((r) => setTimeout(r, 1_000));
@@ -97,7 +97,7 @@ async function stop() {
   // other programs.
   const orphans = doc?.boot === BOOT ? (doc.services ?? []).filter((s) => s.pid && alive(s.pid)) : [];
   if (!orphans.length) {
-    console.log('TradeW runtime is not running.');
+    console.log('StartOva runtime is not running.');
     if (existsSync(LOCK)) unlinkSync(LOCK);
     return 0;
   }
@@ -120,7 +120,7 @@ function restart(service, force) {
     return 1;
   }
   if (!supervisor()) {
-    console.error('TradeW runtime is not running.');
+    console.error('StartOva runtime is not running.');
     return 1;
   }
   writeFileSync(CONTROL, JSON.stringify({ action: 'restart', service, force, at: new Date().toISOString() }));

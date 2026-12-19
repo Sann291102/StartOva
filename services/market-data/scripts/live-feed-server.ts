@@ -38,7 +38,7 @@ import {
   bridgeHealth,
   consumerOf,
   routeOf,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import {
   describeExpiryResolution,
   liveExpiries,
@@ -46,13 +46,13 @@ import {
   resolveActiveExpiry,
   tradingDateIso,
   type ExpiryResolution,
-} from '@tradew/types';
+} from '@startova/types';
 // The at-rest format for BrokerCredential.accessToken. Owned by the package that
 // owns the schema, so this process and services/api cannot drift into
 // incompatible envelopes. Static, not dynamic like the Prisma import below: it
 // is a pure crypto module with no database dependency, so importing it costs
 // nothing on a machine that runs this bridge without Postgres.
-import { decryptCredential } from '@tradew/database';
+import { decryptCredential } from '@startova/database';
 
 /**
  * Standalone live-quote server — deliberately outside services/api and
@@ -235,7 +235,7 @@ async function resolveDhanCredential(): Promise<ResolvedCredential | null> {
           // finishes migrating.
           console.warn(
             '[dhan] SECURITY: the feed credential is stored UNENCRYPTED at rest. ' +
-            'Run `npm run credential:migrate -w @tradew/database` to seal it.',
+            'Run `npm run credential:migrate -w @startova/database` to seal it.',
           );
           return {
             accessToken: opened.accessToken,
@@ -651,7 +651,7 @@ const optionLtpBySecurityId = new Map<string, number>();
  *
  *   1. "No holiday calendar available … a trading holiday will show OPEN here
  *      when the exchange is actually closed." That gap was closed for Sentinel
- *      on 2026-08-16 by reading `@tradew/market-data`'s published list; this
+ *      on 2026-08-16 by reading `@startova/market-data`'s published list; this
  *      bridge was never converted, so the two runtimes disagreed about whether
  *      the market was open on Republic Day.
  *   2. "MCX runs a separate, longer session (until ~23:30 IST); this flag is
@@ -1508,7 +1508,7 @@ const expiryGuard = new UpstreamGuard<string[]>({
  * and market cap / EPS move no faster than a session. So the cheapest correct
  * refresh interval is "much longer than anything a user will sit through", and
  * the thing worth protecting is the shared 5 req/sec Data-API budget this
- * process spends on candles and option chains for every TradeW user at once
+ * process spends on candles and option chains for every StartOva user at once
  * (one designated Dhan account — see `dhan-credential.ts`).
  *
  * One security per upstream call is the API's own limit, so the guard is keyed

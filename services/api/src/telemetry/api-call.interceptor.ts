@@ -1,7 +1,7 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { Observable, tap } from 'rxjs';
-import { TELEMETRY_INGEST_PATH, withTelemetryContext } from '@tradew/ai-core';
+import { TELEMETRY_INGEST_PATH, withTelemetryContext } from '@startova/ai-core';
 import { TelemetryService } from './telemetry.service';
 
 /**

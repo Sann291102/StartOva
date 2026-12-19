@@ -4,8 +4,8 @@ import {
   componentById,
   type DomainEventType,
   type DomainTelemetryEvent,
-} from '@tradew/ai-core';
-import { autonomousIndianSpecs, indianMarketState } from '@tradew/market-data';
+} from '@startova/ai-core';
+import { autonomousIndianSpecs, indianMarketState } from '@startova/market-data';
 import { ConnectionMonitorService } from '../connections/connection-monitor.service';
 import { MarketDistributionService } from '../connections/market-distribution.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -884,7 +884,7 @@ export class ObservabilityService {
         data: intent ?? null,
       },
       {
-        stage: '5. TradeW Paper Order & Fill',
+        stage: '5. StartOva Paper Order & Fill',
         present: Boolean(order),
         at: order?.placedAt.toISOString() ?? null,
         summary: order ? `Order ${order.id.slice(0, 8)}: ${order.side} ${order.quantity} ${order.instrument?.symbol ?? ''} [${order.status}]${order.avgFillPrice ? ` @ ${order.avgFillPrice}` : ''}` : 'No OMS order placed',

@@ -1,4 +1,4 @@
-import { withEdge } from '@tradew/ai-core';
+import { withEdge } from '@startova/ai-core';
 import { omsLinkFailure } from '../connections/link-failure';
 /**
  * Turning an accepted candidate into a real position in the application's own
@@ -41,8 +41,8 @@ import { omsLinkFailure } from '../connections/link-failure';
 
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { PREMIUM_RR_FLOOR, type TradeCandidate } from '@tradew/strategy-core';
-import { tradableSpec } from '@tradew/market-data';
+import { PREMIUM_RR_FLOOR, type TradeCandidate } from '@startova/strategy-core';
+import { tradableSpec } from '@startova/market-data';
 import { composeTradeReason, type TradeOrigin } from './trade-reason';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrderService } from '../sim/order.service';

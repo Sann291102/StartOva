@@ -9,7 +9,7 @@ interface InterpretBody {
 }
 
 /**
- * The internal surface of the TradeW AI runtime.
+ * The internal surface of the StartOva AI runtime.
  *
  * Every route is behind `ServiceTokenGuard` except `/health`, which exists for
  * container probes and deliberately reveals nothing beyond liveness and whether
@@ -24,7 +24,7 @@ export class AssistantController {
   health() {
     return {
       ok: true,
-      service: 'tradew-ai',
+      service: 'startova-ai',
       // Reported so `services/api` can degrade gracefully rather than
       // discovering an unconfigured brain one 503 at a time.
       brain: this.assistant.isAvailable() ? 'ready' : 'unconfigured',

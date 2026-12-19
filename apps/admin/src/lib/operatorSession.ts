@@ -41,7 +41,7 @@
  * Route Handlers. This is why the original file used Web Crypto too.
  */
 
-const SESSION_COOKIE = 'tradew_admin_session';
+const SESSION_COOKIE = 'startova_admin_session';
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12h — an operator shift, matching the API assertion TTL.
 
 export interface OperatorIdentity {

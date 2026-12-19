@@ -1,6 +1,6 @@
 import { PortfolioClient } from './PortfolioClient';
 
-export const metadata = { title: 'Portfolio — TradeW' };
+export const metadata = { title: 'Portfolio — StartOva' };
 
 /**
  * Portfolio workspace — the real paper account.

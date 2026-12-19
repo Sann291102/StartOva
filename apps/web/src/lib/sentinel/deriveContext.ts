@@ -70,7 +70,7 @@ export interface DayTypeInfo {
  * This is the reference catalog behind the hero card's "what are the other
  * day types?" disclosure — a trader can only trust a label like "Selective
  * Day" if they can see the scale it sits on. Copy stays descriptive
- * ("conditions favor X") rather than directive ("do X"), per TRADEW-OS.md §1
+ * ("conditions favor X") rather than directive ("do X"), per STARTOVA-OS.md §1
  * observation-never-advice and SENTINEL.md §3's evidence → pattern-name →
  * soft-suggestion contract.
  */

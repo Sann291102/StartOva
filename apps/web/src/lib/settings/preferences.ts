@@ -86,7 +86,7 @@ export const DEFAULT_GENERAL: GeneralPreferences = {
 export type ThemePreference = 'light' | 'dark' | 'system' | 'high-contrast';
 
 /** Factory defaults for the candle colours, matching the dark theme's
- *  `--green` / `--red` tokens in `@tradew/ui`. "Reset to default" restores
+ *  `--green` / `--red` tokens in `@startova/ui`. "Reset to default" restores
  *  exactly these. */
 export const DEFAULT_CANDLE_UP = '#26a69a';
 export const DEFAULT_CANDLE_DOWN = '#ef5350';

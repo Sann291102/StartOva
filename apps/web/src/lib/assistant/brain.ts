@@ -10,13 +10,13 @@ import type { ChartTimeframe } from '../store/workspaceStore';
  *
  * This module is reached only when `resolveUtterance` could not understand the
  * request. That ordering is the most important decision in the design and is
- * inherited from TRADEW-ASSISTANT.md §2: "open the option chain" must never
+ * inherited from STARTOVA-ASSISTANT.md §2: "open the option chain" must never
  * cost a model round-trip. Navigation is the overwhelming majority of what
  * anyone says to this thing, and it stays instant, free and offline.
  *
  * ── AND EVERYTHING IT RETURNS IS RE-VALIDATED HERE ─────────────────────────
  *
- * `services/tradew-ai` already validates the model's output against the same
+ * `services/startova-ai` already validates the model's output against the same
  * closed vocabulary. This validates it again. That is not redundancy by
  * accident — a model is a text generator, "it reliably emits valid JSON" is an
  * observation about typical behaviour and not a security property, and the
