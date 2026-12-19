@@ -438,10 +438,14 @@ async function main() {
 
   if (isLocalDatabaseUrl()) {
     console.log('[DB] Applying pending Prisma migrations to local database...');
+    // npm -w runs Prisma from packages/database, where it only looks for a
+    // .env beside that package — never the root .env, which is the single
+    // source of truth. Hand it the DATABASE_URL we just read from the root.
     const mig = spawnSync('npm', ['run', 'migrate:deploy', '-w', '@startova/database'], {
       cwd: ROOT,
       stdio: 'inherit',
       shell: true,
+      env: { ...process.env, DATABASE_URL: readEnvFlag('DATABASE_URL') },
     });
     if (mig.status !== 0) {
       console.error('\n[STARTUP FAILED] Prisma migrations failed. Fix the error above and re-run.');
