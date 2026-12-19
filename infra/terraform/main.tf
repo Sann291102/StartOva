@@ -21,10 +21,10 @@ terraform {
   # two concurrent applies race on the same state file.
   #
   # backend "s3" {
-  #   bucket         = "tradew-tfstate"
+  #   bucket         = "startova-tfstate"
   #   key            = "prod/terraform.tfstate"
   #   region         = "ap-south-1"
-  #   dynamodb_table = "tradew-tfstate-lock"
+  #   dynamodb_table = "startova-tfstate-lock"
   #   encrypt        = true
   # }
 }
