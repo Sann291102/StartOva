@@ -2,7 +2,7 @@
 
 import dynamic from 'next/dynamic';
 import { useSearchParams } from 'next/navigation';
-import { Panel } from '@tradew/ui';
+import { Panel } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useOptionQuote } from '@/lib/hooks/useOptionQuote';

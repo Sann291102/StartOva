@@ -22,7 +22,7 @@ import { refusalPlan, type AssistantPlan } from './types';
  * The moment the analysis agents are wired in (Phase 2), this filter stops
  * being the boundary and becomes only the cheap first pass. The real
  * enforcement then has to live server-side in `services/api` /
- * `services/tradew-ai` — system prompt, output checks, refusal handling —
+ * `services/startova-ai` — system prompt, output checks, refusal handling —
  * because anything client-side is editable by the user. Do NOT put Phase 2
  * generation behind this file alone.
  * ---------------------------------------------------------------------------

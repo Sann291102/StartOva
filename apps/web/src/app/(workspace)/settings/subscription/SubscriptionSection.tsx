@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Badge, Card, buttonClasses, cn } from '@tradew/ui';
-import { SENTINEL_TERMS, sentinelSaving, usd } from '@tradew/types';
+import { Badge, Card, buttonClasses, cn } from '@startova/ui';
+import { SENTINEL_TERMS, sentinelSaving, usd } from '@startova/types';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { SignInRequired } from '@/components/settings/controls';
@@ -13,7 +13,7 @@ import { SignInRequired } from '@/components/settings/controls';
  *
  * This is the old `/settings` page's real content, moved rather than rewritten:
  * the entitlement state from `GET /entitlements/me`, the Sentinel term list
- * from `@tradew/types` (one source, also served by `GET /pricing`), and the
+ * from `@startova/types` (one source, also served by `GET /pricing`), and the
  * coupon redemption that goes through `POST /entitlements/redeem`. The
  * behaviour is unchanged; what changed is that it now lives on a route named
  * for what it does, instead of being what "Settings" meant.

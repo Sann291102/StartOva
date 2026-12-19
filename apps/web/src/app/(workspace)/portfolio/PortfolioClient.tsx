@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Card, EmptyState } from '@tradew/ui';
+import { Card, EmptyState } from '@startova/ui';
 
 import {
   useHoldings,

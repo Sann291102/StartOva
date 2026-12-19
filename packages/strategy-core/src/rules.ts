@@ -12,7 +12,7 @@
  * numbers rather than restating its own name.
  */
 
-import { Candle } from '@tradew/types';
+import { Candle } from '@startova/types';
 import { averageVolume, swingLevels } from './indicators';
 import { analyseStructure, detectSweep } from './market-structure';
 import { MarketSnapshot } from './snapshot';

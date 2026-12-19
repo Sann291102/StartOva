@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { Badge, Card, CandleLoader, buttonClasses, cn } from '@tradew/ui';
+import { Badge, Card, CandleLoader, buttonClasses, cn } from '@startova/ui';
 import { ApiError } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useCatalog } from '@/lib/query/useBilling';

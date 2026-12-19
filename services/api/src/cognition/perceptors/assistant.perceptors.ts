@@ -1,4 +1,7 @@
-import { NewPercept, SenseContext } from '@tradew/ai-core';
+import { NewPercept, SenseContext, systemIdAliases } from '@startova/ai-core';
+
+/** The assistant's AiCallLog rows: written as `startova-ai`, and as `tradew-ai` before the StartOva rename. */
+const ASSISTANT_SYSTEMS = { in: systemIdAliases('startova-ai') };
 import { PrismaService } from '../../prisma/prisma.service';
 import { PrismaPerceptor, clamp01, priorWindow } from './shared';
 
@@ -89,7 +92,7 @@ export class AssistantRefusalPerceptor extends PrismaPerceptor {
 
   async sense(context: SenseContext): Promise<NewPercept[]> {
     const prior = priorWindow(context);
-    const where = (from: Date, to: Date) => ({ system: 'tradew-ai', createdAt: { gte: from, lt: to } });
+    const where = (from: Date, to: Date) => ({ system: ASSISTANT_SYSTEMS, createdAt: { gte: from, lt: to } });
 
     const [nowTotal, nowBad, beforeTotal, beforeBad] = await Promise.all([
       this.prisma.aiCallLog.count({ where: where(context.since, context.until) }),
@@ -165,13 +168,13 @@ export class AssistantLatencyPerceptor extends PrismaPerceptor {
     const [now, before] = await Promise.all([
       this.prisma.aiCallLog.groupBy({
         by: ['tier'],
-        where: { system: 'tradew-ai', status: 'ok', createdAt: { gte: context.since, lt: context.until } },
+        where: { system: ASSISTANT_SYSTEMS, status: 'ok', createdAt: { gte: context.since, lt: context.until } },
         _avg: { latencyMs: true },
         _count: { _all: true },
       }),
       this.prisma.aiCallLog.groupBy({
         by: ['tier'],
-        where: { system: 'tradew-ai', status: 'ok', createdAt: { gte: prior.since, lt: prior.until } },
+        where: { system: ASSISTANT_SYSTEMS, status: 'ok', createdAt: { gte: prior.since, lt: prior.until } },
         _avg: { latencyMs: true },
         _count: { _all: true },
       }),

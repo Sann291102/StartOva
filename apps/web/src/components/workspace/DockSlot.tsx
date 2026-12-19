@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { useWorkspaceStore, type PanelState, type SlotId } from '@/lib/store/workspaceStore';
 import { PANEL_REGISTRY } from './panel-registry';
 import { DockControls } from './DockControls';

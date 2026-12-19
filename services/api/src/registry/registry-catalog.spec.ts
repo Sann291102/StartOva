@@ -1,7 +1,18 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { COMPONENTS, PROCESSES, ROSTER_DISPLAY, componentForAgent, connectionById, gateIsOn } from '@tradew/ai-core';
+import {
+  COMPONENTS,
+  PROCESSES,
+  ROSTER_DISPLAY,
+  canonicalComponentId,
+  canonicalSystemId,
+  componentById,
+  componentForAgent,
+  connectionById,
+  gateIsOn,
+  systemIdAliases,
+} from '@startova/ai-core';
 
 /**
  * Pins the component registry to the code. Each test reads the SOURCE, not a
@@ -87,7 +98,7 @@ describe('component registry ↔ code', () => {
 
   it('every emitHeartbeat id in the code is a registered component', () => {
     const ids = new Set<string>();
-    for (const dir of ['services/api/src', 'services/sentinel/src', 'services/tradew-ai/src']) {
+    for (const dir of ['services/api/src', 'services/sentinel/src', 'services/startova-ai/src']) {
       for (const file of walk(join(ROOT, dir))) {
         for (const m of readFileSync(file, 'utf8').matchAll(/emitHeartbeat\(\s*'([a-z0-9.-]+)'/g)) ids.add(m[1]);
       }
@@ -99,7 +110,7 @@ describe('component registry ↔ code', () => {
 
   it('every connection id recorded in code is a registered connection', () => {
     const ids = new Set<string>();
-    for (const dir of ['services/api/src', 'services/sentinel/src', 'services/tradew-ai/src']) {
+    for (const dir of ['services/api/src', 'services/sentinel/src', 'services/startova-ai/src']) {
       for (const file of walk(join(ROOT, dir))) {
         for (const m of readFileSync(file, 'utf8').matchAll(/(?:withEdge|recordEdge)\(\s*'([^']+)'/g)) ids.add(m[1]);
       }
@@ -137,5 +148,19 @@ describe('component registry ↔ code', () => {
     expect(gateIsOn(activeOnly, { TRADER_CEO_MODE: 'shadow' })).toBe(false);
     expect(gateIsOn(activeOnly, { TRADER_CEO_MODE: 'active' })).toBe(true);
     expect(gateIsOn({ env: 'X', defaultOn: false }, { X: 'true' })).toBe(true);
+  });
+});
+
+describe('pre-StartOva ids', () => {
+  it('resolve to the current ids, so rows written before the rename still find their component', () => {
+    expect(canonicalSystemId('tradew-ai')).toBe('startova-ai');
+    expect(canonicalSystemId('sentinel')).toBe('sentinel');
+    expect(systemIdAliases('startova-ai')).toEqual(['startova-ai', 'tradew-ai']);
+    expect(systemIdAliases('tradew-ai')).toEqual(['startova-ai', 'tradew-ai']);
+    expect(systemIdAliases('sentinel')).toEqual(['sentinel']);
+    expect(canonicalComponentId('tradew-ai.assistant-planner')).toBe('startova-ai.assistant-planner');
+    expect(canonicalComponentId('process.tradew-ai')).toBe('process.startova-ai');
+    expect(componentById('tradew-ai.assistant-planner')?.id).toBe('startova-ai.assistant-planner');
+    expect(componentForAgent('tradew-ai', 'assistant-planner')?.id).toBe('startova-ai.assistant-planner');
   });
 });

@@ -1,5 +1,5 @@
 /**
- * @tradew/ai-core — the shared AI foundation of StartOva.
+ * @startova/ai-core — the shared AI foundation of StartOva.
  *
  * Every StartOva AI product (Sentinel, StartOva AI Research, Portfolio Intelligence,
  * Education AI, future agents) depends on this package for intelligence

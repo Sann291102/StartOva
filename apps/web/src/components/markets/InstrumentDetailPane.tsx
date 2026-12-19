@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Card, Panel, IconButton, cn } from '@tradew/ui';
+import { Card, Panel, IconButton, cn } from '@startova/ui';
 import { CloseIcon } from '@/components/shell/icons';
 import { pct, sign } from '@/lib/format';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { SETTINGS_NAV } from './settings-nav';
 import { DownloadIcon, TrashIcon } from '../shell/icons';
 

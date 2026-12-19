@@ -10,7 +10,7 @@ import {
   ProviderManager,
   ProviderNotAvailableError,
   emitHeartbeat,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { PrismaService } from '../prisma.service';
 import { PROVIDER_MANAGER } from './tokens';
 

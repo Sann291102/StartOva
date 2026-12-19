@@ -118,7 +118,7 @@ export const EXPENSIVE_LIMIT = {
 const UNMETERED_PREFIXES = ['/health', '/ready', '/live'];
 
 @Injectable()
-export class TradewThrottlerGuard extends ThrottlerGuard {
+export class StartovaThrottlerGuard extends ThrottlerGuard {
   constructor(options: ThrottlerModuleOptions, storageService: ThrottlerStorage, reflector: Reflector) {
     super(options, storageService, reflector);
   }

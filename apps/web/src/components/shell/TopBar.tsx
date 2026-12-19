@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { cn, IconButton, Badge } from '@tradew/ui';
+import { cn, IconButton, Badge } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';

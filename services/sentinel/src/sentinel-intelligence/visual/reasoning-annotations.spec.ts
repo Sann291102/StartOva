@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import { buildReasoningAnnotations, type ReasoningAnnotationInput } from './reasoning-annotations';
 import type { MarketBehaviourRead } from '../../intelligence/market-behaviour.service';
 import type { LifecycleStatus } from '../../strategy/strategy-lifecycle.service';

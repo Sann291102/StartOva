@@ -242,7 +242,7 @@ export default function AdminAiPage() {
               nothing to draw for them.
             */}
             <option value="autonomous">Autonomous Brain</option>
-            <option value="tradew-ai">StartOva AI</option>
+            <option value="startova-ai">StartOva AI</option>
           </select>
           <WindowPicker hours={hours} onChange={setHours} />
         </div>

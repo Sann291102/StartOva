@@ -13,7 +13,7 @@ import type { AuthMode } from '@/lib/auth-mode';
  *
  * ── WHY THIS IS NOT THE LLM ────────────────────────────────────────────────
  *
- * The in-app assistant reaches `services/tradew-ai` through an authenticated
+ * The in-app assistant reaches `services/startova-ai` through an authenticated
  * endpoint. This surface is the opposite: every visitor is anonymous by
  * definition, so wiring it to the model would put an unauthenticated,
  * unmetered LLM endpoint on the public internet — a cost and abuse problem

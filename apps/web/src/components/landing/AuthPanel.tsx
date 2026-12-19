@@ -1,6 +1,6 @@
 'use client';
 
-import { StartOvaLogo } from '@tradew/ui';
+import { StartOvaLogo } from '@startova/ui';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -9,7 +9,7 @@ import type { AuthMode } from '@/lib/auth-mode';
 import { readLocalPersonaName } from '@/lib/assistant/persona';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
-import { CandleLoader } from '@tradew/ui';
+import { CandleLoader } from '@startova/ui';
 
 /**
  * Sign-in / sign-up, embedded in the landing page.

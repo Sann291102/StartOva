@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Badge, Card } from '@tradew/ui';
+import { Badge, Card } from '@startova/ui';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 
 export const metadata = { title: 'Help & Support — StartOva Settings' };

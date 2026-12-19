@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Badge, Card, CandleLoader, buttonClasses, cn } from '@tradew/ui';
+import { Badge, Card, CandleLoader, buttonClasses, cn } from '@startova/ui';
 import { fetchResearchAnalysis } from '@/lib/research/api';
 import type { PeriodType, ResearchAnalysis, ResearchSection } from '@/lib/research/types';
 import { asOf, asOfDate } from '@/lib/research/format';

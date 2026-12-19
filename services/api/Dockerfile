@@ -12,7 +12,7 @@ RUN npm ci
 RUN npx prisma generate --schema packages/database/prisma/schema.prisma
 # Workspace dependencies FIRST.
 #
-# `@tradew/types`, `@tradew/market-data` and `@tradew/ai-core` are published to
+# `@startova/types`, `@startova/market-data` and `@startova/ai-core` are published to
 # the workspace by their `types: dist/index.d.ts` path, not by their source, and
 # no package declares a prepare/postinstall hook that builds them. Without this
 # line `nest build` fails with 15 errors — TS2307 on all three modules, plus
@@ -26,8 +26,8 @@ RUN npx prisma generate --schema packages/database/prisma/schema.prisma
 # `services/sentinel/Dockerfile` and `services/market-data/Dockerfile` already
 # did this correctly; only this file was missing it. Found 2026-08-10 by the new
 # `docker` CI job, which exists for exactly this class of defect.
-RUN npm run build -w @tradew/types -w @tradew/market-data -w @tradew/ai-core
-RUN npm run build -w @tradew/api
+RUN npm run build -w @startova/types -w @startova/market-data -w @startova/ai-core
+RUN npm run build -w @startova/api
 
 FROM node:20-bookworm-slim AS runtime
 WORKDIR /repo/services/api
@@ -44,9 +44,9 @@ ENV NODE_ENV=production
 # node_modules carries the generated Prisma client (node_modules/.prisma).
 COPY --from=build /repo/node_modules /repo/node_modules
 # The workspace packages' built output. npm workspaces symlink
-# node_modules/@tradew/* into packages/*, so copying node_modules alone brings
+# node_modules/@startova/* into packages/*, so copying node_modules alone brings
 # the links and not what they point at — the process would start and then fail
-# on the first require of @tradew/market-data. Same COPY the sentinel and
+# on the first require of @startova/market-data. Same COPY the sentinel and
 # market-data images already had.
 COPY --from=build /repo/packages /repo/packages
 COPY --from=build /repo/services/api/dist ./dist

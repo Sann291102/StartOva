@@ -1,5 +1,5 @@
 {
-  "name": "@tradew/ui",
+  "name": "@startova/ui",
   "version": "0.1.0",
   "private": true,
   "description": "StartOva shared design-system package \u2014 tokens, motion, brand logo and UI primitives extracted from the canonical terminal (docs/design-reference/DESIGN-SYSTEM.md). Consumed by apps/web and apps/admin via Next transpilePackages; no separate build step.",

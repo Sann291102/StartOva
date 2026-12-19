@@ -3,8 +3,8 @@
  * user's own account, and is visible identically from the Admin Portal and
  * from that user's own StartOva Web application.
  *
- *   npm run verify:user-binding -w @tradew/api
- *   npm run verify:user-binding -w @tradew/api -- --email someone@example.com
+ *   npm run verify:user-binding -w @startova/api
+ *   npm run verify:user-binding -w @startova/api -- --email someone@example.com
  *
  * ## The claim being tested
  *

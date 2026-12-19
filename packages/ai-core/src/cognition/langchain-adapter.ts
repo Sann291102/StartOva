@@ -9,7 +9,7 @@ import { NewPercept } from './percept';
  *
  * The requirement was that LangChain chains can read this brain. The
  * requirement was *not* that StartOva take on LangChain's abstraction stack, and
- * the difference matters because `@tradew/ai-core` already owns the same
+ * the difference matters because `@startova/ai-core` already owns the same
  * concerns LangChain would bring: providers, embeddings, memory, retrieval,
  * tools, and an agent runtime (ARCHITECTURE Rule 2 — products depend on ai-core
  * and only ai-core for intelligence primitives). Importing LangChain into this
@@ -27,7 +27,7 @@ import { NewPercept } from './percept';
  *
  * If a future consumer wants the full class hierarchy — callbacks, tracing,
  * `RunnableSequence` composition — the honest path is a separate
- * `@tradew/langchain` package that depends on both, so LangChain's weight lands
+ * `@startova/langchain` package that depends on both, so LangChain's weight lands
  * on the one service that asked for it rather than on every service that
  * imports ai-core. That is the seam this file is designed to leave open.
  */

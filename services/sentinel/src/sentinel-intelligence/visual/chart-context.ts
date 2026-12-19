@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import type { MarketSnapshot } from '../../intelligence/market-intelligence.service';
 import {
   findFairValueGaps,

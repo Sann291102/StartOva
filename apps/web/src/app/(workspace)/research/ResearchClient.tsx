@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Card, CandleLoader, buttonClasses, cn } from '@tradew/ui';
+import { Badge, Card, CandleLoader, buttonClasses, cn } from '@startova/ui';
 import { fetchResearchSnapshot } from '@/lib/research/api';
 import { fetchResearchPreferences, saveResearchPreferences } from '@/lib/research/storage';
 import { RESEARCH_SECTIONS, type ResearchSectionKey } from '@/lib/research/sections';

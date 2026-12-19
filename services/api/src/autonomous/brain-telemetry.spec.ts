@@ -14,12 +14,12 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setTelemetrySink } from '@tradew/ai-core';
+import { setTelemetrySink } from '@startova/ai-core';
 import type {
   AgentActivityEvent,
   AgentRunEndEvent,
   AgentRunStartEvent,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { BrainObserverService, OBSERVE_MS } from './brain-observer.service';
 import { RECENCY_SECONDS } from '../admin/admin.service';
 

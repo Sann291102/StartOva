@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Badge, cn } from '@tradew/ui';
+import { Badge, cn } from '@startova/ui';
 import { iconForCourse } from './category-icons';
 import type { CourseCard } from '@/lib/learning-platform/types';
 

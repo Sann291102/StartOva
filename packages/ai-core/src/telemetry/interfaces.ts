@@ -6,7 +6,7 @@
  * cost, and what were the agents doing while they ran.
  *
  * ai-core defines the SHAPE and emits the events; it deliberately does not
- * know where they go. `@tradew/ai-core` has no database dependency and must
+ * know where they go. `@startova/ai-core` has no database dependency and must
  * not acquire one — persistence is a `TelemetrySink` installed by the host
  * process (`services/api` writes to Postgres; a test installs a collector; a
  * CLI installs nothing and the events are dropped). This is the same
@@ -18,7 +18,7 @@
 export interface AiCallEvent {
   /** Correlates to the HTTP request that triggered this, when there was one. */
   requestId?: string;
-  /** Product surface: 'sentinel' | 'tradew-ai' | 'research' | 'learning'. */
+  /** Product surface: 'sentinel' | 'startova-ai' | 'research' | 'learning'. */
   system: string;
   /** Agent name from the system's `definitions.json`. 'unattributed' when a call is made outside an agent. */
   agent: string;

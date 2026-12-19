@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Panel, EmptyState, Badge } from '@tradew/ui';
+import { Panel, EmptyState, Badge } from '@startova/ui';
 import { ResearchIcon } from '../../shell/icons';
 import { RESEARCH_SECTIONS } from '@/lib/research/sections';
 import type { DockPanelContentProps } from './types';

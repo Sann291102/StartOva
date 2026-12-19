@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, cn, CandleLoader } from '@tradew/ui';
+import { Button, cn, CandleLoader } from '@startova/ui';
 import { ApiError } from '@/lib/api';
 import type { OpenPositionInput, PositionDirection, WatchSession } from '@/lib/sentinel/strategyApi';
 import { plannedRatio, validatePosition } from '@/lib/sentinel/watchModel';

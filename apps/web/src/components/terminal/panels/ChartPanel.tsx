@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { Panel, IconButton, cn } from '@tradew/ui';
-import type { CandleInterval } from '@tradew/types';
+import { Panel, IconButton, cn } from '@startova/ui';
+import type { CandleInterval } from '@startova/types';
 import { INDEX_QUOTES, TOP_GAINERS, TOP_LOSERS, COMMODITIES } from '@/lib/mock/market';
 import { fmt } from '@/lib/format';
 import { useCandles } from '@/lib/hooks/useCandles';

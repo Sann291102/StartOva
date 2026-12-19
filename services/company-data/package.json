@@ -1,5 +1,5 @@
 {
-  "name": "@tradew/company-data",
+  "name": "@startova/company-data",
   "version": "0.1.0",
   "private": true,
   "description": "Company intelligence ingestion runtime. Fetches catalogued exchange filings, records provenance, and normalises them into the canonical company model. Horizontally scalable — work is claimed per job row, not per service. Never reached by apps/*.",

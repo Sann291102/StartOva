@@ -25,7 +25,7 @@ import {
   SENTINEL_TERMS,
   inr,
   usd,
-} from '@tradew/types';
+} from '@startova/types';
 
 /**
  * The StartOva marketing landing page — the first surface a visitor who is not
@@ -303,7 +303,7 @@ const ONBOARDING = [
  * otherwise would be collecting intent under false terms.
  */
 /**
- * Plans, read from `@tradew/types` rather than retyped.
+ * Plans, read from `@startova/types` rather than retyped.
  *
  * This block used to hold its own hardcoded figures, which is exactly how the
  * marketing page and the in-app upgrade screen end up disagreeing. The numbers

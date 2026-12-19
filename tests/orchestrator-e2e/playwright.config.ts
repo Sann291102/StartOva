@@ -9,7 +9,7 @@ import { defineConfig, devices } from '@playwright/test';
  *          owner's dev stack on :3001/:4000.
  *
  * The operator account is a throwaway created with
- * `npm run operator:create -w @tradew/database` on that isolated database;
+ * `npm run operator:create -w @startova/database` on that isolated database;
  * pass it as E2E_OPERATOR_EMAIL / E2E_OPERATOR_PASSWORD.
  *
  * PLAYWRIGHT_CHROMIUM_PATH may point at an already-installed Chromium.

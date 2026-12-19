@@ -4,7 +4,7 @@ import { FeedMode, FeedStatus, FeedStatusEvent, MarketTick } from './tick';
 /**
  * A push source of market data.
  *
- * Deliberately separate from `MarketDataProvider` (@tradew/types), which is a
+ * Deliberately separate from `MarketDataProvider` (@startova/types), which is a
  * *pull* contract — `getQuote`, `getCandles`, request/response. Both exist
  * because they answer different questions and have different rate economics:
  * pull is used for history and option chains (REST, hard rate caps), push is

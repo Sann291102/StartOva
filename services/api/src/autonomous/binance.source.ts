@@ -5,7 +5,7 @@
  *
  * `GET :4600/candles?symbol=BTCUSDT` returns `{"candles":[],"source":"none"}`:
  * the bridge covers the Dhan universe and has no Binance integration at all.
- * The working client is `@tradew/market-data`'s
+ * The working client is `@startova/market-data`'s
  * `providers/binance/binance.client`, already used by `services/api/src/crypto`
  * and verified live.
  *
@@ -22,13 +22,13 @@
  */
 
 import { Injectable } from '@nestjs/common';
-import type { Candle, CandleInterval } from '@tradew/types';
+import type { Candle, CandleInterval } from '@startova/types';
 import {
   CryptoDataUnavailableError,
   fetchCryptoCandles,
   fetchCryptoQuotes,
   type ExperimentMarket,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import { MarketDataUnavailable, type MarketDataRead, type MarketDataSource } from './market-data.port';
 
 /**

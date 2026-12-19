@@ -22,7 +22,7 @@ from app.core import telemetry
 # Registry id of this link (packages/ai-core/src/registry/connections.ts).
 _EDGE = "sentinel-py->live-feed:candles"
 # Names this service to the bridge's per-consumer distribution counters.
-_CALLER = {"x-tradew-caller": "sentinel-py"}
+_CALLER = {"x-startova-caller": "sentinel-py"}
 
 
 class MarketDataUnavailableError(Exception):

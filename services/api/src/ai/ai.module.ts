@@ -12,8 +12,8 @@ import { PersonaService } from './persona/persona.service';
 /**
  * StartOva AI — the assistant's runtime inside `services/api`.
  *
- * Not `services/tradew-ai`: that folder is still a README, and the doc
- * (`services/tradew-ai/README.md`) already says to treat `packages/ai-core` as
+ * Not `services/startova-ai`: that folder is still a README, and the doc
+ * (`services/startova-ai/README.md`) already says to treat `packages/ai-core` as
  * the real implementation location until it is extracted. This module composes
  * ai-core's primitives with the api layer's user identity, conversation store
  * and market reads — which is exactly where `TRADEW-OS.md` §2.4 puts

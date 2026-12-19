@@ -28,7 +28,7 @@ import {
   Retriever,
   createProviderManager,
   loadProvidersConfigFromEnv,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { HistoricalSimilarityResult } from '../brain/historical-similarity.service';
 import { RETRIEVER } from '../brain/tokens';
 import { ConfidenceBreakdown, ConfidenceExplainResult, KnowledgeCitation, RiskAssessment, Signal } from '../domain';

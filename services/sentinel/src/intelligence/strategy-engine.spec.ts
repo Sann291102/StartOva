@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import { StrategyEngineService } from './strategy-engine.service';
 import { latestBarAt, type MarketSnapshot } from './market-intelligence.service';
 

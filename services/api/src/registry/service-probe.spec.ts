@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROCESSES } from '@tradew/ai-core';
+import { PROCESSES } from '@startova/ai-core';
 import { probeUrl, reportedState, shouldProbe } from './service-probe.service';
 
 const proc = (id: string) => PROCESSES.find((p) => p.id === id)!;
@@ -16,9 +16,18 @@ describe('service probe targets', () => {
   });
 
   it('never guesses loopback in production, where it would be the API’s own container', () => {
-    expect(probeUrl(proc('tradew-ai'), { NODE_ENV: 'production' })).toBeNull();
-    expect(probeUrl(proc('tradew-ai'), { NODE_ENV: 'production', TRADEW_AI_SERVICE_URL: 'http://tradew-ai:4020' })).toBe('http://tradew-ai:4020/health');
-    expect(probeUrl(proc('tradew-ai'), { NODE_ENV: 'production', SERVICE_PROBE_LOOPBACK: 'true' })).toBe('http://127.0.0.1:4020/health');
+    expect(probeUrl(proc('startova-ai'), { NODE_ENV: 'production' })).toBeNull();
+    expect(probeUrl(proc('startova-ai'), { NODE_ENV: 'production', STARTOVA_AI_SERVICE_URL: 'http://startova-ai:4020' })).toBe('http://startova-ai:4020/health');
+    expect(probeUrl(proc('startova-ai'), { NODE_ENV: 'production', SERVICE_PROBE_LOOPBACK: 'true' })).toBe('http://127.0.0.1:4020/health');
+  });
+
+  it('still reads the pre-StartOva env names, with the new name winning', () => {
+    expect(probeUrl(proc('startova-ai'), { NODE_ENV: 'production', TRADEW_AI_SERVICE_URL: 'http://old-ai:4020' })).toBe('http://old-ai:4020/health');
+    expect(
+      probeUrl(proc('startova-ai'), { NODE_ENV: 'production', STARTOVA_AI_SERVICE_URL: 'http://new-ai:4020', TRADEW_AI_SERVICE_URL: 'http://old-ai:4020' }),
+    ).toBe('http://new-ai:4020/health');
+    expect(probeUrl(proc('startova-ai'), { TRADEW_AI_PORT: '4999' })).toBe('http://127.0.0.1:4999/health');
+    expect(probeUrl(proc('startova-ai'), { STARTOVA_AI_PORT: '4888', TRADEW_AI_PORT: '4999' })).toBe('http://127.0.0.1:4888/health');
   });
 
   it('has no probe for a process without a health path', () => {
@@ -71,7 +80,7 @@ describe('shouldProbe', () => {
   });
 
   it('always probes the services this stack starts', () => {
-    for (const id of ['sentinel', 'sentinel-py', 'tradew-ai', 'live-feed', 'web', 'admin']) {
+    for (const id of ['sentinel', 'sentinel-py', 'startova-ai', 'live-feed', 'web', 'admin']) {
       expect(shouldProbe(byId(id), {})).toBe(true);
     }
   });

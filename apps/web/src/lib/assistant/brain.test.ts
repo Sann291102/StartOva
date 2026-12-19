@@ -3,7 +3,7 @@ import { validateAction, validateBrainPlan } from './brain';
 
 /**
  * The client half of the two-sided validator (AI-OPERATING-SYSTEM.md §3,
- * services/tradew-ai/src/assistant/plan-schema.ts is the other half).
+ * services/startova-ai/src/assistant/plan-schema.ts is the other half).
  *
  * These are security tests, not behaviour tests. The property being pinned is:
  * an LLM — prompted, jailbroken, compromised upstream, or simply wrong — cannot

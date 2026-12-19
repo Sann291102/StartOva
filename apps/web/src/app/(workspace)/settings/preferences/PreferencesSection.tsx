@@ -1,6 +1,6 @@
 'use client';
 
-import { Card } from '@tradew/ui';
+import { Card } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { LANDING_ROUTES } from '@/lib/settings/preferences';

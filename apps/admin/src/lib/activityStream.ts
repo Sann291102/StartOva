@@ -4,7 +4,7 @@ import type { StreamEntry } from '@/components/orchestrator/ActivityStream';
 /**
  * Derive a stable, deterministic canonical key for an AgentActivity event.
  *
- * 1. When a canonical UUID `id` exists (stamped at emission in `@tradew/ai-core`
+ * 1. When a canonical UUID `id` exists (stamped at emission in `@startova/ai-core`
  *    and persisted untouched to Postgres `AgentActivity.id`), both the live SSE
  *    frame and the historical backfill row share `act:<id>`, guaranteeing
  *    1-to-1 deduplication across live + history + reconnects AND keeping two

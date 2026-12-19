@@ -1,7 +1,7 @@
 /**
  * "Are the bots actually trading the live market right now?"
  *
- *   npm run verify:live-loop -w @tradew/api
+ *   npm run verify:live-loop -w @startova/api
  *
  * ## Why this exists
  *

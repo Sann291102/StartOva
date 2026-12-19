@@ -1,13 +1,13 @@
 /**
  * Withdraw application-admin access from everyone who should not have it.
  *
- *   npm run admin:reconcile -w @tradew/database
+ *   npm run admin:reconcile -w @startova/database
  *       Audit only. Lists every account with `isAdmin = true`. Writes nothing.
  *
- *   npm run admin:reconcile -w @tradew/database -- --keep you@example.com
+ *   npm run admin:reconcile -w @startova/database -- --keep you@example.com
  *       Dry run of the plan: who would be revoked, who would be kept.
  *
- *   npm run admin:reconcile -w @tradew/database -- --keep you@example.com --apply
+ *   npm run admin:reconcile -w @startova/database -- --keep you@example.com --apply
  *       Actually clears the flag, one audit row per revocation.
  *
  * `--keep` may be repeated and/or comma-separated. `--apply` is required to
@@ -98,7 +98,7 @@ async function main() {
     // whole job is to protect an account from what happens next.
     console.log('NOT CURRENTLY ADMINS (nothing to keep — check for a typo):');
     for (const email of plan.unmatched) console.log(`  · ${email}`);
-    console.log('  Use `npm run admin:grant -w @tradew/database -- <email>` to add an admin.\n');
+    console.log('  Use `npm run admin:grant -w @startova/database -- <email>` to add an admin.\n');
   }
 
   if (plan.revoke.length === 0) {

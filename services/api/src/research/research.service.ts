@@ -14,7 +14,7 @@ import {
   type Provenance,
   type StatementPeriod,
   type StatementType,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { NseService } from '../nse/nse.service';
 import { ResearchCacheService } from './research-cache.service';

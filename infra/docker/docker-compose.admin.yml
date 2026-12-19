@@ -27,7 +27,7 @@ services:
       dockerfile: apps/admin/Dockerfile
       args:
         # Link target for "View as Trader" — the public web origin.
-        NEXT_PUBLIC_TRADEW_WEB_URL: ${FRONTEND_URL}
+        NEXT_PUBLIC_STARTOVA_WEB_URL: ${FRONTEND_URL}
     restart: unless-stopped
     environment:
       NODE_ENV: production

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Badge, Card, buttonClasses, cn } from '@tradew/ui';
+import { Badge, Card, buttonClasses, cn } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { buildAccountExport, downloadFile, todayStamp } from '@/lib/settings/export';

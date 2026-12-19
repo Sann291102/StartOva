@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Badge, Card, buttonClasses, cn } from '@tradew/ui';
+import { Badge, Card, buttonClasses, cn } from '@startova/ui';
 
 export interface NotBuiltYetProps {
   title: string;

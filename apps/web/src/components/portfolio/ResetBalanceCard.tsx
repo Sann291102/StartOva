@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Card, buttonClasses, cn } from '@tradew/ui';
+import { Card, buttonClasses, cn } from '@startova/ui';
 import { inr } from '@/lib/format';
 import { resetWallet, type WalletResetResult } from '@/lib/oms';
 import { useInvalidateTradingData } from '@/lib/query/usePortfolio';

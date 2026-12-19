@@ -1,7 +1,7 @@
 /**
  * "Can the bot find its own setups, on all three markets, with Sentinel off?"
  *
- *   npm run verify:autonomous-scan -w @tradew/api
+ *   npm run verify:autonomous-scan -w @startova/api
  *
  * ## What this proves
  *
@@ -35,7 +35,7 @@ process.env.AUTONOMOUS_ENGINE_ENABLED = 'true';
 import { DhanBridgeSource } from '../src/autonomous/dhan-bridge.source';
 import { BinanceSource } from '../src/autonomous/binance.source';
 import { SetupScannerService, type ScanResult } from '../src/autonomous/setup-scanner.service';
-import { REJECTION_LABELS } from '@tradew/strategy-core';
+import { REJECTION_LABELS } from '@startova/strategy-core';
 
 const DIM = '\x1b[2m';
 const RESET = '\x1b[0m';

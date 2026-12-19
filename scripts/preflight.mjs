@@ -175,9 +175,9 @@ if (databaseUrl) {
     // on the first login attempt.
     try {
       const require = createRequire(import.meta.url);
-      const { MIGRATION_NAMES } = require('@tradew/database');
+      const { MIGRATION_NAMES } = require('@startova/database');
       if (Array.isArray(MIGRATION_NAMES) && MIGRATION_NAMES.length) {
-        notes.push(`${MIGRATION_NAMES.length} migrations shipped by @tradew/database`);
+        notes.push(`${MIGRATION_NAMES.length} migrations shipped by @startova/database`);
       }
     } catch {
       // The package may not be built yet on a first run; services/api performs

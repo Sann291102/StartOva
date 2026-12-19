@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Badge, Card } from '@tradew/ui';
+import { Badge, Card } from '@startova/ui';
 import { LEGAL_DOCUMENTS, findLegalDocument } from '@/components/settings/legal-documents';
 
 /** Pre-render every policy: the set is fixed and known at build time. */

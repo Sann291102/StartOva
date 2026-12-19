@@ -133,7 +133,7 @@ describe('fetch observer', () => {
     };
     const callers: Array<string | null> = [];
     globalThis.fetch = (async (input: string, init?: RequestInit) => {
-      callers.push(new Headers(init?.headers).get('x-tradew-caller'));
+      callers.push(new Headers(init?.headers).get('x-startova-caller'));
       const a = answers[input];
       if (a === 'throw') throw Object.assign(new Error('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
       return new Response('{}', { status: a as number });

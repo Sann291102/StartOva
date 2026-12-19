@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { CandleLoader } from '@tradew/ui';
+import { CandleLoader } from '@startova/ui';
 import { ResearchClient } from './ResearchClient';
 
 export const metadata = { title: 'Research — StartOva' };

@@ -1,6 +1,6 @@
 'use client';
 
-import { IconButton, cn } from '@tradew/ui';
+import { IconButton, cn } from '@startova/ui';
 import { useWorkspaceStore, type PanelState } from '@/lib/store/workspaceStore';
 import { GripIcon, PinIcon, CloseIcon, ChevronUpIcon, ChevronDownIcon, PopOutIcon, ChevronIcon } from '../shell/icons';
 

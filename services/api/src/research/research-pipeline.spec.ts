@@ -11,7 +11,7 @@ import {
   reconcileBalanceSheet,
   resolveFinancialDataProvider,
   type StatementPeriod,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import { FIXTURE_SYMBOL, startFixtureServer } from './__fixtures__/twelvedata-fixture';
 import { parseSections } from './research-analysis.service';
 import { buildValuationScenarios, classifyNewsEvent, classifySentiment, parseCompanyNews, parsePriceTarget } from './research.service';

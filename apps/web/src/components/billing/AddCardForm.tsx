@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { buttonClasses, CandleLoader } from '@tradew/ui';
+import { buttonClasses, CandleLoader } from '@startova/ui';
 import { createSetupIntent, type Address } from '@/lib/payments';
 import { StripeElements } from './StripeElements';
 

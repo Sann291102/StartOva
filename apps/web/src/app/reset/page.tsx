@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Card, Button, StartOvaLogo } from '@tradew/ui';
+import { Card, Button, StartOvaLogo } from '@startova/ui';
 import { api } from '@/lib/api';
 
 /**

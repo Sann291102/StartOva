@@ -1,10 +1,10 @@
 /**
  * Create, disable, re-enable or list standalone-console operators.
  *
- *   npm run operator:create  -w @tradew/database -- ops@example.com "correct horse battery staple"
- *   npm run operator:create  -w @tradew/database -- ops@example.com --disable
- *   npm run operator:create  -w @tradew/database -- ops@example.com --enable
- *   npm run operator:create  -w @tradew/database -- --list
+ *   npm run operator:create  -w @startova/database -- ops@example.com "correct horse battery staple"
+ *   npm run operator:create  -w @startova/database -- ops@example.com --disable
+ *   npm run operator:create  -w @startova/database -- ops@example.com --enable
+ *   npm run operator:create  -w @startova/database -- --list
  *
  * WHY THIS IS A SEPARATE SCRIPT FROM `grant-admin`
  *

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Panel, Badge, buttonClasses } from '@tradew/ui';
+import { Panel, Badge, buttonClasses } from '@startova/ui';
 import { OBSERVATION_ONLY_DISCLAIMER } from '@/lib/sentinel/types';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSentinel } from '@/lib/sentinel/useSentinel';

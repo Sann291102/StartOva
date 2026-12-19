@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { fmt } from '@/lib/format';
 import type { Timeline } from '@/lib/sentinel/sentinelPy';
 

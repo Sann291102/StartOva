@@ -4,13 +4,13 @@ import {
   CASH_FLOW_METRICS,
   INCOME_METRICS,
   type StatementPeriod,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import {
   createProviderManager,
   loadProvidersConfigFromEnv,
   type LlmProvider,
   type ProviderManager,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { ResearchService } from './research.service';
 import {
   unavailable,

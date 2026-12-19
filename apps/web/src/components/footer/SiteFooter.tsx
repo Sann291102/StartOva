@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { StartOvaLogo } from '@tradew/ui';
+import { StartOvaLogo } from '@startova/ui';
 import {
   FOOTER_GROUPS,
   FOOTER_RISK_NOTICE,

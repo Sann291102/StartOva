@@ -1,6 +1,6 @@
 'use client';
 
-import { StartOvaLogo } from '@tradew/ui/brand';
+import { StartOvaLogo } from '@startova/ui/brand';
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Badge, Card, CandleLoader, buttonClasses, cn } from '@tradew/ui';
+import { Badge, Card, CandleLoader, buttonClasses, cn } from '@startova/ui';
 import { api } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { SettingsSection } from '@/components/settings/SettingsSection';

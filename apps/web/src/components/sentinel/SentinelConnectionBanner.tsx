@@ -1,6 +1,6 @@
 'use client';
 
-import { CandleLoader } from '@tradew/ui';
+import { CandleLoader } from '@startova/ui';
 import type { SentinelUnavailable } from '@/lib/sentinel/faults';
 
 /**

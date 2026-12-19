@@ -5,13 +5,13 @@
  * These use fake sources rather than the network, so they assert the SCANNER's
  * behaviour — which source is chosen, which venue clock is applied, what a
  * data fault becomes. The decision logic itself is already pinned in
- * `@tradew/strategy-core`'s own suite and is deliberately not re-tested here.
+ * `@startova/strategy-core`'s own suite and is deliberately not re-tested here.
  */
 
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { CandleInterval } from '@tradew/types';
-import type { ExperimentMarket } from '@tradew/market-data';
-import { emaCrossLongFixture } from '@tradew/strategy-core';
+import type { CandleInterval } from '@startova/types';
+import type { ExperimentMarket } from '@startova/market-data';
+import { emaCrossLongFixture } from '@startova/strategy-core';
 import { SetupScannerService, autonomousExecutionEnabled } from './setup-scanner.service';
 import { MarketDataUnavailable, type MarketDataRead, type MarketDataSource } from './market-data.port';
 

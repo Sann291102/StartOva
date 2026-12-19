@@ -1,4 +1,4 @@
-import { emitHeartbeat } from '@tradew/ai-core';
+import { emitHeartbeat } from '@startova/ai-core';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';

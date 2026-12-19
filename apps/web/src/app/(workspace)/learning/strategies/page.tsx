@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Card, Badge, cn } from '@tradew/ui';
+import { Card, Badge, cn } from '@startova/ui';
 import { LearningIcon } from '@/components/shell/icons';
 import { LEARNING_CATEGORIES as CATEGORIES, LEARNING_PATHS as PATHS } from '@/lib/mock/learning';
 import { getLessons, getStrategies } from '@/lib/learning/catalog';

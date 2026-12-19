@@ -14,7 +14,7 @@
  *   6. The CEO decides in shadow/active even with the engine off.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { setTelemetrySink } from '@tradew/ai-core';
+import { setTelemetrySink } from '@startova/ai-core';
 import { BrainObserverService } from '../autonomous/brain-observer.service';
 import type { CeoMode, CeoVerdict } from './ceo-synthesis';
 

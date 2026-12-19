@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import type { CandleInterval } from '@tradew/types';
-import { Card, EmptyState, Skeleton, cn } from '@tradew/ui';
+import type { CandleInterval } from '@startova/types';
+import { Card, EmptyState, Skeleton, cn } from '@startova/ui';
 import { TradeChart } from '@/components/charts/TradeChart';
 import { ChartExpandButton } from '@/components/charts/ChartExpandButton';
 import { useCandles } from '@/lib/hooks/useCandles';

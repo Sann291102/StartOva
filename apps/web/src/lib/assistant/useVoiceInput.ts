@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  *
  * ── WHY THE BROWSER, NOT A SERVICE ─────────────────────────────────────────
  *
- * The blueprint draws speech-to-text as a step inside `services/tradew-ai`.
+ * The blueprint draws speech-to-text as a step inside `services/startova-ai`.
  * This does it in the browser via the Web Speech API instead, for the same
  * reason navigation intents skip the LLM: a round trip that ships the user's
  * microphone audio to a server, to produce text that a regex then matches

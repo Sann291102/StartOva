@@ -13,7 +13,7 @@ import {
   SimpleContextManager,
   createProviderManager,
   loadProvidersConfigFromEnv,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { AppController, ServiceTokenGuard } from './app.controller';
 import { ConceptLearningEngine } from './brain/concept-learning.service';
 import { HistoricalSimilarityService } from './brain/historical-similarity.service';

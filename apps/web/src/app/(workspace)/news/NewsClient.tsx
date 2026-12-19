@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Badge, Card, Skeleton, cn } from '@tradew/ui';
+import { Badge, Card, Skeleton, cn } from '@startova/ui';
 import { newsTime } from '@/lib/news';
 import { useNews } from '@/lib/query/useNews';
 

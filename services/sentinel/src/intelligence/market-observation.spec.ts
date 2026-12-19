@@ -1,4 +1,4 @@
-import type { Candle, OptionChainEntry } from '@tradew/types';
+import type { Candle, OptionChainEntry } from '@startova/types';
 import { describe, expect, it } from 'vitest';
 import { composeSnapshot, readOptionChain } from './market-intelligence.service';
 import {

@@ -6,7 +6,7 @@ import {
   MarketDataProvider,
   OptionChainEntry,
   resolveActiveExpiry,
-} from '@tradew/types';
+} from '@startova/types';
 import { MarketProfile, MarketProfileType, Signal, TrendAnalysis } from '../domain';
 import { atmStrikeFor } from '../strategy/option-context';
 import {
@@ -31,7 +31,7 @@ import {
 export const MARKET_DATA = 'MARKET_DATA_PROVIDER';
 
 // Snapshot windowing constants and the forming-bar split, moved to
-// `@tradew/strategy-core/features` with the rest of the feature builder.
+// `@startova/strategy-core/features` with the rest of the feature builder.
 // `splitClosedAndForming` in particular is load-bearing for every rule that
 // measures the newest bar, so it must be the same implementation the
 // backtester and the autonomous engine use.
@@ -43,18 +43,18 @@ import {
   composeSnapshot,
   readOptionChain,
   sessionSlice,
-} from '@tradew/strategy-core';
+} from '@startova/strategy-core';
 
 export {
   SNAPSHOT_INTERVAL,
   SNAPSHOT_LOOKBACK_MS,
   INTERVAL_MS,
   splitClosedAndForming,
-} from '@tradew/strategy-core';
+} from '@startova/strategy-core';
 
 /**
  * `MarketSnapshot`, `OptionChainRead` and the bar-time helpers now live in
- * `@tradew/strategy-core`.
+ * `@startova/strategy-core`.
  *
  * They are the contract between "how the bars were obtained" and "what the
  * strategy decides", so they had to sit below both Sentinel and the autonomous
@@ -72,7 +72,7 @@ import {
   liveCandles,
   type MarketSnapshot,
   type OptionChainRead,
-} from '@tradew/strategy-core';
+} from '@startova/strategy-core';
 
 export { latestBarAt, latestDataAt, liveCandles };
 export type { MarketSnapshot, OptionChainRead };
@@ -419,7 +419,7 @@ export class MarketIntelligenceService {
 // Pure, deterministic and unit-testable — same contract as `indicators.ts`,
 // no injected state, so the profile classifier can be exercised directly.
 
-// The feature/context builder moved to `@tradew/strategy-core/features`.
+// The feature/context builder moved to `@startova/strategy-core/features`.
 //
 // It is the step that turns bars into a `MarketSnapshot`, and the autonomous
 // engine has to run it with Sentinel switched off — so it could not stay
@@ -433,4 +433,4 @@ export {
   readOptionChain,
   analyseTrend,
   classifyProfile,
-} from '@tradew/strategy-core';
+} from '@startova/strategy-core';

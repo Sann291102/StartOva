@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import type { DashboardModel } from '@/lib/sentinel/dashboardModel';
 import { toneBar, toneBg, toneText } from './tone';
 

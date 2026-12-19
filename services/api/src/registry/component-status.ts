@@ -1,5 +1,5 @@
-import type { ComponentSpec } from '@tradew/ai-core';
-import { indianMarketState } from '@tradew/market-data';
+import type { ComponentSpec } from '@startova/ai-core';
+import { indianMarketState } from '@startova/market-data';
 
 /**
  * How a registered component's runtime status is decided — from measurements

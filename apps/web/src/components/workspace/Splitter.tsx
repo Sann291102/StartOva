@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 
 interface SplitterProps {
   orientation: 'vertical' | 'horizontal';

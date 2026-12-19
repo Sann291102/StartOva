@@ -10,7 +10,7 @@ import {
   type ConnectionEdgeEvent,
   type TelemetryBatch,
   type TelemetrySink,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { randomUUID } from 'node:crypto';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';

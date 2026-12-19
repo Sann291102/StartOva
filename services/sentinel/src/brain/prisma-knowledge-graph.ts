@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { EntityRef, GraphEdge, GraphNode, KnowledgeGraph, NeighborQuery } from '@tradew/ai-core';
+import { EntityRef, GraphEdge, GraphNode, KnowledgeGraph, NeighborQuery } from '@startova/ai-core';
 import { PrismaService } from '../prisma.service';
 
 /**

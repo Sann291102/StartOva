@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist, type StorageValue } from 'zustand/middleware';
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import type { NarrationMode } from '../assistant/narration';
 import {
   clearDrawingsByTag,

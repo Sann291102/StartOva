@@ -10,7 +10,7 @@ import { AgentDefinition, AgentInvocation, AgentResult, AgentRuntime } from './i
  * ⚠️ ONE CALLER, AND NOT THE ONE THE ARCHITECTURE DOCS DESCRIBE.
  *
  * `DefaultAgentRuntime` is instantiated in exactly one place —
- * `services/tradew-ai/src/assistant/assistant.service.ts` — where it runs a
+ * `services/startova-ai/src/assistant/assistant.service.ts` — where it runs a
  * single agent, `assistant-planner`, loaded from
  * `agents/tradew-ai/definitions.json`. That path is real and works.
  *

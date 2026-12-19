@@ -1,7 +1,7 @@
 'use client';
 
 import { motion, useReducedMotion } from 'framer-motion';
-import { staggerContainerSlow, cardEntrance, withReducedMotion } from '@tradew/ui';
+import { staggerContainerSlow, cardEntrance, withReducedMotion } from '@startova/ui';
 import { DashboardHero } from './DashboardHero';
 import { IndexOverview } from './IndexOverview';
 import { MarketOverview } from './MarketOverview';

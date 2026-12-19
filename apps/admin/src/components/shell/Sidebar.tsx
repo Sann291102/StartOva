@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { StartOvaLogo } from '@tradew/ui/brand';
+import { StartOvaLogo } from '@startova/ui/brand';
 import { usePathname } from 'next/navigation';
 import { SCAFFOLDED_NAV, WORKING_NAV } from './nav-config';
 import { SignOutButton } from './SignOutButton';

@@ -73,7 +73,7 @@ jobs:
             # console's own. Set the PUBLIC_WEB_URL repository variable to the
             # deployed domain; unset, the Dockerfile's `/` default applies and
             # that one link points at the console itself.
-            build_args: NEXT_PUBLIC_TRADEW_WEB_URL=${{ vars.PUBLIC_WEB_URL }}
+            build_args: NEXT_PUBLIC_STARTOVA_WEB_URL=${{ vars.PUBLIC_WEB_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3 # arm64 emulation on amd64 runners

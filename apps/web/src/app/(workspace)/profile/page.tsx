@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { CandleLoader } from '@tradew/ui';
+import { CandleLoader } from '@startova/ui';
 
 /**
  * Profile page (Milestone 4, Step 1). Identity (`profile?.email` etc.) now

@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { PROCESSES, emitHeartbeat, type ProcessSpec } from '@tradew/ai-core';
+import { PROCESSES, emitHeartbeat, processPortFromEnv, processUrlFromEnv, type ProcessSpec } from '@startova/ai-core';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
 import { TelemetryService } from '../telemetry/telemetry.service';
@@ -47,7 +47,7 @@ export function reportedState(body: Record<string, unknown> | null): Record<stri
  */
 export function probeUrl(p: ProcessSpec, env: NodeJS.ProcessEnv = process.env): string | null {
   if (!p.healthPath) return null;
-  const raw = p.urlEnv ? (env[p.urlEnv] ?? '').trim() : '';
+  const raw = processUrlFromEnv(p, env);
   // Origin env vars (e.g. WEB_ORIGIN set by start-all-with-tunnels) can be a
   // comma-separated list of allowed origins; take the first non-empty entry.
   const configured = raw ? raw.split(',')[0].trim() : '';
@@ -61,7 +61,7 @@ export function probeUrl(p: ProcessSpec, env: NodeJS.ProcessEnv = process.env): 
   // unconfigured process is reported as unknown instead.
   const loopback = (env.SERVICE_PROBE_LOOPBACK ?? (env.NODE_ENV === 'production' ? 'false' : 'true')).toLowerCase() !== 'false';
   if (!loopback) return null;
-  const port = (p.portEnv ? env[p.portEnv] : undefined) ?? (p.defaultPort ? String(p.defaultPort) : null);
+  const port = processPortFromEnv(p, env) ?? (p.defaultPort ? String(p.defaultPort) : null);
   if (!port) return null;
   return `http://127.0.0.1:${port}${p.healthPath}`;
 }
@@ -77,7 +77,7 @@ export function probeUrl(p: ProcessSpec, env: NodeJS.ProcessEnv = process.env): 
  */
 export function shouldProbe(p: ProcessSpec, env: NodeJS.ProcessEnv = process.env): boolean {
   if (p.startedBy !== 'manual') return true;
-  if (p.urlEnv && (env[p.urlEnv] ?? '').trim()) return true;
+  if (processUrlFromEnv(p, env)) return true;
   const include = (env.SERVICE_PROBE_INCLUDE ?? '').split(',').map((s) => s.trim()).filter(Boolean);
   return include.includes(p.id);
 }

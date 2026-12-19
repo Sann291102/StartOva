@@ -9,9 +9,9 @@ FROM node:20-bookworm-slim AS build
 WORKDIR /repo
 COPY . .
 RUN npm ci
-# `@tradew/types` resolves through its `types: dist/index.d.ts`, and nothing
+# `@startova/types` resolves through its `types: dist/index.d.ts`, and nothing
 # builds it automatically — no package declares a prepare/postinstall hook.
-# Without this line `next build` fails with "Cannot find module '@tradew/types'".
+# Without this line `next build` fails with "Cannot find module '@startova/types'".
 #
 # This image had never built. It fails only inside the container: a developer
 # machine always has `packages/types/dist` from an earlier `npm run build`, and
@@ -19,13 +19,13 @@ RUN npm ci
 # environment that exposes the gap is the one nothing was running. Found
 # 2026-08-10 by the new `docker` CI job.
 #
-# `@tradew/ui` is deliberately NOT built here — it is consumed source-only via
+# `@startova/ui` is deliberately NOT built here — it is consumed source-only via
 # Next's `transpilePackages` (see packages/ui and next.config.mjs), which is the
 # design, not an omission.
-RUN npm run build -w @tradew/types
+RUN npm run build -w @startova/types
 ARG NEXT_PUBLIC_API_URL=/api
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
-RUN npm run build -w @tradew/web
+RUN npm run build -w @startova/web
 
 FROM node:20-bookworm-slim AS runtime
 WORKDIR /repo/apps/web
@@ -36,9 +36,9 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 ENV NODE_ENV=production
 COPY --from=build /repo/node_modules /repo/node_modules
-# npm workspaces symlink node_modules/@tradew/* into packages/*, so copying
-# node_modules alone brings the links and not their targets. `@tradew/ui` is
-# transpiled from source at build time and `@tradew/types` is types-only, so the
+# npm workspaces symlink node_modules/@startova/* into packages/*, so copying
+# node_modules alone brings the links and not their targets. `@startova/ui` is
+# transpiled from source at build time and `@startova/types` is types-only, so the
 # server would mostly survive without this — but a symlink pointing at nothing
 # is a landmine for the first runtime import that needs it.
 COPY --from=build /repo/packages /repo/packages

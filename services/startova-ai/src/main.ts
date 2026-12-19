@@ -8,13 +8,13 @@ import { resolve } from 'node:path';
 loadEnv({ path: resolve(__dirname, '../../../.env'), override: true });
 
 import { NestFactory } from '@nestjs/core';
-import { forwardingSinkFromEnv, installFetchObserver, setTelemetrySink } from '@tradew/ai-core';
+import { forwardingSinkFromEnv, installFetchObserver, setTelemetrySink } from '@startova/ai-core';
 import { AppModule } from './app.module';
 
 /** Same as services/sentinel: forward agent telemetry to the API, or say plainly that it is not. */
 function installTelemetryForwarding() {
   let lastWarnAt = 0;
-  const sink = forwardingSinkFromEnv('tradew-ai', 'SERVICE_TOKEN', process.env, {
+  const sink = forwardingSinkFromEnv('startova-ai', 'SERVICE_TOKEN', process.env, {
     onError: (message) => {
       if (Date.now() - lastWarnAt < 60_000) return;
       lastWarnAt = Date.now();
@@ -28,7 +28,7 @@ function installTelemetryForwarding() {
   setTelemetrySink(sink);
   sink.start();
   // Its outbound calls to other StartOva processes, as connection metrics.
-  installFetchObserver('tradew-ai');
+  installFetchObserver('startova-ai');
   for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void sink.stop());
   return sink;
 }
@@ -56,7 +56,8 @@ async function bootstrap() {
     allowedHeaders: ['content-type', 'x-service-token'],
   });
 
-  const port = Number(process.env.TRADEW_AI_PORT || 4020);
+  // STARTOVA_AI_PORT first; the pre-StartOva TRADEW_AI_PORT is still honoured.
+  const port = Number(process.env.STARTOVA_AI_PORT || process.env.TRADEW_AI_PORT || 4020);
   // Internal service: localhost by default. The 2026-08-10 production-readiness
   // audit found services bound to 0.0.0.0 and exposed to the whole LAN; K8s and
   // container deployments override with HOST=0.0.0.0 behind a private network.

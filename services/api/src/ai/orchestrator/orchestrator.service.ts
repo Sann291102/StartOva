@@ -7,7 +7,7 @@ import {
   type ChatMessage,
   type LlmProvider,
   type ProviderManager,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { ComplianceGate } from '../compliance/compliance.gate';
 import { ConversationService } from '../conversation/conversation.service';
 import { MarketContextService, type MarketEvidence } from '../market/market-context.service';

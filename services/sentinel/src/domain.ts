@@ -219,7 +219,7 @@ export interface SideInFocus {
 // ---------------------------------------------------------------- Module 1
 // Market Intelligence Engine — today's regime and structural profile.
 
-// Moved to `@tradew/strategy-core` and re-exported here.
+// Moved to `@startova/strategy-core` and re-exported here.
 //
 // The regime types are read by the strategy rules, so they belong with the
 // decision core rather than in a Sentinel domain file. Re-exported unchanged so
@@ -229,9 +229,9 @@ export interface SideInFocus {
 // rules actually compile against.
 // Imported as well as re-exported: `export … from` creates no local binding,
 // and `SentinelObservation` below refers to `MarketProfile` directly.
-import type { MarketProfile } from '@tradew/strategy-core';
+import type { MarketProfile } from '@startova/strategy-core';
 
-export type { MarketProfile, MarketProfileType, TrendAnalysis } from '@tradew/strategy-core';
+export type { MarketProfile, MarketProfileType, TrendAnalysis } from '@startova/strategy-core';
 
 // ---------------------------------------------------------------- Module 2
 // Strategy Engine — the trader's own strategy handbook, evaluated live.
@@ -773,7 +773,7 @@ export interface ObserveResponse {
        * interest, and re-fetching the chain to get it would be a read at a
        * different moment — a ΔOI that disagrees with the premium computed
        * beside it is worse than no ΔOI at all. Absent (not zero) when the feed
-       * published nothing; see `OptionChainEntry` in `@tradew/types`.
+       * published nothing; see `OptionChainEntry` in `@startova/types`.
        */
       callPrevOI?: number;
       putPrevOI?: number;

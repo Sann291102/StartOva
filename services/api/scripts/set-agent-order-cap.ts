@@ -1,8 +1,8 @@
 /**
  * Raise (or lower) the per-day order cap on the paper profiles.
  *
- *   npm run agents:order-cap -w @tradew/api                        # show current values
- *   npm run agents:order-cap -w @tradew/api -- --limit 100 --apply # write it
+ *   npm run agents:order-cap -w @startova/api                        # show current values
+ *   npm run agents:order-cap -w @startova/api -- --limit 100 --apply # write it
  *
  * ── WHY THIS IS A SCRIPT AND NOT A CONSOLE FIELD ───────────────────────────
  *

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Surface } from '@tradew/ui';
+import { Surface } from '@startova/ui';
 import { MarketsIcon, TradeIcon, ResearchIcon, SentinelIcon } from '@/components/shell/icons';
 
 /**

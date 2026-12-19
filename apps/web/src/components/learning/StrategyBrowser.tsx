@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Badge, Button, Card, buttonClasses, cn } from '@tradew/ui';
+import { Badge, Button, Card, buttonClasses, cn } from '@startova/ui';
 import type { Strategy } from '@/lib/learning/types';
 import { ApplyStrategyDialog } from './ApplyStrategyDialog';
 

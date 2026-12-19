@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Card } from '@tradew/ui';
+import { Card } from '@startova/ui';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { LEGAL_DOCUMENTS } from '@/components/settings/legal-documents';
 

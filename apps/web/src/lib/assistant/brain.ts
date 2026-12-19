@@ -16,7 +16,7 @@ import type { ChartTimeframe } from '../store/workspaceStore';
  *
  * ── AND EVERYTHING IT RETURNS IS RE-VALIDATED HERE ─────────────────────────
  *
- * `services/tradew-ai` already validates the model's output against the same
+ * `services/startova-ai` already validates the model's output against the same
  * closed vocabulary. This validates it again. That is not redundancy by
  * accident — a model is a text generator, "it reliably emits valid JSON" is an
  * observation about typical behaviour and not a security property, and the

@@ -1,4 +1,4 @@
-import { PROCESSES, type ProcessId } from '../registry/catalog';
+import { PROCESSES, processPortFromEnv, type ProcessId } from '../registry/catalog';
 import { connectionById, httpConnectionFor } from '../registry/connections';
 import { recordEdge } from './edges';
 import { TELEMETRY_INGEST_PATH } from './forwarder';
@@ -27,20 +27,20 @@ const LINK_FAILURE_STATUSES = new Set([401, 403, 407, 408, 429]);
 /**
  * Names the calling process on every StartOva-bound request, so the receiver can
  * account for who it served (the live-feed bridge's per-consumer distribution
- * counters). Same value as `CALLER_HEADER` in @tradew/market-data.
+ * counters). Same value as `CALLER_HEADER` in @startova/market-data.
  */
-export const TRADEW_CALLER_HEADER = 'x-tradew-caller';
+export const STARTOVA_CALLER_HEADER = 'x-startova-caller';
 
 function withCaller(self: string, input: Parameters<typeof fetch>[0], init: Parameters<typeof fetch>[1]): [Parameters<typeof fetch>[0], Parameters<typeof fetch>[1]] {
   try {
     if (typeof Request !== 'undefined' && input instanceof Request) {
-      if (input.headers.has(TRADEW_CALLER_HEADER)) return [input, init];
+      if (input.headers.has(STARTOVA_CALLER_HEADER)) return [input, init];
       const headers = new Headers(input.headers);
-      headers.set(TRADEW_CALLER_HEADER, self);
+      headers.set(STARTOVA_CALLER_HEADER, self);
       return [new Request(input, { headers }), init];
     }
     const headers = new Headers(init?.headers);
-    if (!headers.has(TRADEW_CALLER_HEADER)) headers.set(TRADEW_CALLER_HEADER, self);
+    if (!headers.has(STARTOVA_CALLER_HEADER)) headers.set(STARTOVA_CALLER_HEADER, self);
     return [input, { ...init, headers }];
   } catch {
     return [input, init];
@@ -51,7 +51,7 @@ function withCaller(self: string, input: Parameters<typeof fetch>[0], init: Para
 const URL_ENVS: Partial<Record<ProcessId, string[]>> = {
   sentinel: ['SENTINEL_SERVICE_URL', 'SENTINEL_URL'],
   'sentinel-py': ['SENTINEL_PY_SERVICE_URL'],
-  'tradew-ai': ['TRADEW_AI_SERVICE_URL'],
+  'startova-ai': ['STARTOVA_AI_SERVICE_URL', 'TRADEW_AI_SERVICE_URL'],
   'live-feed': ['DHAN_LIVE_URL', 'SENTINEL_LIVE_FEED_URL'],
   api: ['TELEMETRY_INGEST_URL', 'SENTINEL_PY_API_URL', 'API_URL'],
   'market-data-ingestor': ['MARKET_DATA_URL'],
@@ -81,7 +81,7 @@ function targets(self: ProcessId, env: NodeJS.ProcessEnv): Target[] {
         /* an unparsable URL is the caller's problem, not ours */
       }
     }
-    const port = (p.portEnv ? env[p.portEnv] : undefined) ?? (p.defaultPort ? String(p.defaultPort) : null);
+    const port = processPortFromEnv(p, env) ?? (p.defaultPort ? String(p.defaultPort) : null);
     if (port) out.push({ process: p.id, origin: null, basePath: '', loopbackPort: port });
   }
   return out;

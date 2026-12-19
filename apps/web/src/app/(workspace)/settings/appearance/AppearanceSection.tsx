@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, buttonClasses, cn } from '@tradew/ui';
+import { Card, buttonClasses, cn } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { useWorkspaceStore, type ThemeName } from '@/lib/store/workspaceStore';
@@ -34,7 +34,7 @@ import { SunIcon, MoonIcon, ContrastIcon, DeviceIcon, CheckIcon } from '@/compon
  *
  * ONE chart implementation consumes them: `components/charts/TradeChart.tsx`
  * (lightweight-charts), used by the Trade dock, the market workspaces, the
- * Sentinel chart panels and the dashboard overview. `Sparkline` in `@tradew/ui`
+ * Sentinel chart panels and the dashboard overview. `Sparkline` in `@startova/ui`
  * is not a candle chart and deliberately keeps following the theme's own
  * direction colours.
  */

@@ -1,4 +1,4 @@
-import { Candle } from '@tradew/types';
+import { Candle } from '@startova/types';
 
 /**
  * Market structure, liquidity behaviour and continuation/reversal reads.

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from 'vitest';
-import { componentById, type ComponentSpec } from '@tradew/ai-core';
+import { componentById, type ComponentSpec } from '@startova/ai-core';
 import { DhanAuthService } from '../broker/dhan-auth.service';
 import { BrainObserverService, observedSymbols } from '../autonomous/brain-observer.service';
 import { deriveStatus, type ComponentEvidence } from '../registry/component-status';

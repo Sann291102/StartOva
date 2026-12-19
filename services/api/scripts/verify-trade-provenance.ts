@@ -2,8 +2,8 @@
  * The complete audit chain for a genuine autonomous paper trade — and the proof
  * that it WAS one.
  *
- *   npm run verify:trade -w @tradew/api              # the most recent agent trade
- *   npm run verify:trade -w @tradew/api -- <intentId>
+ *   npm run verify:trade -w @startova/api              # the most recent agent trade
+ *   npm run verify:trade -w @startova/api -- <intentId>
  *
  * ## Two jobs
  *
@@ -65,7 +65,7 @@ async function main(): Promise<void> {
   if (!intent) {
     console.log(`\n${Y}No autonomous trade has been recorded yet.${X}`);
     console.log(`${D}An agent order is one whose Order.executionIntentId is set — nothing else counts.${X}`);
-    console.log(`${D}Run "npm run session -w @tradew/api" to see what the loop is currently deciding.${X}\n`);
+    console.log(`${D}Run "npm run session -w @startova/api" to see what the loop is currently deciding.${X}\n`);
     await prisma.$disconnect();
     return;
   }

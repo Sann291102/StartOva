@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import type { BillingOrder, Prisma } from '@prisma/client';
 import Stripe = require('stripe');
-import { SENTINEL_TRIAL } from '@tradew/types';
+import { SENTINEL_TRIAL } from '@startova/types';
 import { PrismaService } from '../prisma/prisma.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { EmailService } from '../mail/email.service';

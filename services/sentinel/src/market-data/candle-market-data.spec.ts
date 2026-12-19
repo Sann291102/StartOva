@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tradingDateIso } from '@tradew/types';
+import { tradingDateIso } from '@startova/types';
 
 /**
  * Regression suite for the Sentinel half of the 2026-08-17 outage.
@@ -316,7 +316,7 @@ describe('getOptionCandles — a refused leg is named, never a flat series', () 
 });
 
 describe('Phase 2 & 3 — request deduplication and explicit stale DB rejection', () => {
-  it('deduplicates concurrent getCandles calls and sends x-tradew-caller: sentinel', async () => {
+  it('deduplicates concurrent getCandles calls and sends x-startova-caller: sentinel', async () => {
     const now = Date.now();
     const fetchMock = stubFeed({
       candles: [
@@ -336,7 +336,7 @@ describe('Phase 2 & 3 — request deduplication and explicit stale DB rejection'
     expect(b).toHaveLength(1);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect((init?.headers as Record<string, string>)?.['x-tradew-caller']).toBe('sentinel');
+    expect((init?.headers as Record<string, string>)?.['x-startova-caller']).toBe('sentinel');
   });
 
   it('rejects stale 15m DB fallback (>4h old) when requested up to now', async () => {

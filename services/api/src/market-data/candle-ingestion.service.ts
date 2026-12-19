@@ -1,5 +1,5 @@
-import { emitHeartbeat } from '@tradew/ai-core';
-import { autonomousIndianSpecs, dhanBucketStart, indianMarketState } from '@tradew/market-data';
+import { emitHeartbeat } from '@startova/ai-core';
+import { autonomousIndianSpecs, dhanBucketStart, indianMarketState } from '@startova/market-data';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
@@ -205,7 +205,7 @@ export class CandleIngestionService implements OnModuleInit, OnModuleDestroy {
       const url = `${bridgeUrl()}/candles?symbol=${encodeURIComponent(symbol)}&interval=${timeframe}&days=${days}`;
       const res = await fetch(url, {
         signal: controller.signal,
-        headers: { 'x-tradew-caller': 'api' },
+        headers: { 'x-startova-caller': 'api' },
       });
       if (!res.ok) throw new Error(`bridge HTTP ${res.status}`);
       const json = (await res.json()) as { candles?: BridgeCandle[]; source?: string; error?: string };

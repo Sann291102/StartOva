@@ -4,8 +4,8 @@ import {
   componentById,
   type DomainEventType,
   type DomainTelemetryEvent,
-} from '@tradew/ai-core';
-import { autonomousIndianSpecs, indianMarketState } from '@tradew/market-data';
+} from '@startova/ai-core';
+import { autonomousIndianSpecs, indianMarketState } from '@startova/market-data';
 import { ConnectionMonitorService } from '../connections/connection-monitor.service';
 import { MarketDistributionService } from '../connections/market-distribution.service';
 import { PrismaService } from '../prisma/prisma.service';
