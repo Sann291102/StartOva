@@ -495,6 +495,8 @@ export default defineConfig({
       'src/workstation/market-intel.spec.ts',
       // StartOva Intelligence M3: the structure engine (zones, gaps, sweeps, BOS, VWAP) on closed candles.
       'src/workstation/structure-engine.spec.ts',
+      // M3 scan: opt-in switch, lease, unavailable symbols stored with a reason, rows joined without invention.
+      'src/workstation/structure-scan.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real

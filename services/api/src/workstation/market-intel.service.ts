@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
 import { istDayKey } from '../sim/ist-time.util';
 import { MARKET_RULES_VERSION, computeMarketIntel, type FeedSnapshot, type MarketIntel } from './market-intel';
+import { attachStructure, structureScanEnabled, type SnapshotRow } from './structure-view';
 
 /** How long one bridge snapshot is reused. Per process and safe to lose: it only saves bridge round trips. */
 const SNAPSHOT_TTL_MS = 3_000;
@@ -34,8 +36,20 @@ export class MarketIntelService {
   private cache: { at: number; snapshot: FeedSnapshot } | null = null;
   private inflight: Promise<FeedSnapshot> | null = null;
 
+  constructor(private readonly prisma: PrismaService) {}
+
   private bridgeUrl(): string {
     return (process.env.DHAN_LIVE_URL || 'http://localhost:4600').replace(/\/$/, '');
+  }
+
+  /** One cached bridge snapshot, for the structure scan's universe. Throws when the bridge is down. */
+  async feed(): Promise<FeedSnapshot> {
+    return this.readBridge();
+  }
+
+  /** The bridge base URL (env `DHAN_LIVE_URL`, never user input). */
+  bridgeBase(): string {
+    return this.bridgeUrl();
   }
 
   private async readBridge(): Promise<FeedSnapshot> {
@@ -71,6 +85,20 @@ export class MarketIntelService {
       this.logger.warn(`market intel: live-feed bridge unreachable (${(err as Error).message})`);
       return { status: 'unavailable', reason: 'feed_unreachable', snapshotAt: now.toISOString(), rulesVersion: MARKET_RULES_VERSION };
     }
-    return computeMarketIntel(feed, now, istDayKey(now));
+    const intel = computeMarketIntel(feed, now, istDayKey(now));
+    if (intel.status !== 'ok') return intel;
+    // Milestone 3: structure evidence for the board rows only (<= 50 symbols, one query).
+    const symbols = [...intel.boards.bull.rows, ...intel.boards.bear.rows].map((r) => r.symbol);
+    let snaps: SnapshotRow[] = [];
+    try {
+      snaps = await this.prisma.structureSnapshot.findMany({
+        where: { symbol: { in: symbols } },
+        select: { symbol: true, ruleVersion: true, lastClosedAt: true, scannedAt: true, evidence: true },
+      });
+    } catch (err) {
+      // A database without the zone-store migration still serves the boards.
+      this.logger.warn(`market intel: structure store unreadable (${(err as Error).message.split('\n')[0]})`);
+    }
+    return attachStructure(intel, snaps, { enabled: structureScanEnabled(), marketOpen: feed.marketOpen === true, now: now.getTime() });
   }
 }

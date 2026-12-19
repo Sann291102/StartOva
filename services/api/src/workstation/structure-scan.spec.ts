@@ -1,0 +1,142 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CANDLE_MS, STRUCTURE_RULES_VERSION } from './structure-engine';
+import { StructureScanService, lastClosedBucket, parseCandles } from './structure-scan.service';
+import { attachStructure, rowStructure, structureScanEnabled, type SnapshotRow } from './structure-view';
+
+// Unit fixtures only: hand-built rows for the pure join and a stubbed store.
+const NOW = Date.parse('2026-12-21T05:00:30Z'); // Monday 10:30:30 IST
+
+const side = {
+  vwap: true,
+  ob: 'fresh',
+  bos: true,
+  fvg: 'open',
+  sweep: false,
+  retest: 0,
+  state: { key: 'fresh-untested', label: 'Fresh zone, untested' },
+  working: ['a', 'b'],
+};
+
+function snap(over: Partial<SnapshotRow> = {}): SnapshotRow {
+  return {
+    symbol: 'AAA',
+    ruleVersion: STRUCTURE_RULES_VERSION,
+    lastClosedAt: new Date(NOW - 2 * CANDLE_MS),
+    scannedAt: new Date(NOW - 20_000),
+    evidence: { bull: side, bear: { ...side, ob: 'none', state: { key: 'no-zone', label: 'No active zone' } } },
+    ...over,
+  };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe('structure scan switch and inputs', () => {
+  it('is off unless explicitly on', () => {
+    expect(structureScanEnabled({})).toBe(false);
+    expect(structureScanEnabled({ WORKSTATION_STRUCTURE_SCAN: 'true' })).toBe(false);
+    expect(structureScanEnabled({ WORKSTATION_STRUCTURE_SCAN: ' ON ' })).toBe(true);
+  });
+
+  it('parses bridge candles and drops malformed rows instead of repairing them', () => {
+    const out = parseCandles({
+      candles: [
+        { timestamp: 1, open: 1, high: 2, low: 0.5, close: 1.5, volume: 10 },
+        { timestamp: 2, open: 'x', high: 2, low: 1, close: 1 },
+        null,
+      ],
+    });
+    expect(out).toEqual([{ t: 1, o: 1, h: 2, l: 0.5, c: 1.5, v: 10 }]);
+    expect(parseCandles({ nope: true })).toEqual([]);
+  });
+
+  it('names the newest settled 5-minute candle', () => {
+    // 10:30:30 IST: the 10:25 candle closed at 10:30 and has settled 30 s.
+    expect(lastClosedBucket(NOW)).toBe(Date.parse('2026-12-21T04:55:00Z'));
+  });
+});
+
+describe('structure on board rows', () => {
+  const opts = { enabled: true, marketOpen: true, now: NOW };
+
+  it('says why a row has no evidence, never filling one in', () => {
+    expect(rowStructure('bull', undefined, opts)).toEqual({ status: 'unavailable', reason: 'not_scanned' });
+    expect(rowStructure('bull', undefined, { ...opts, enabled: false })).toEqual({ status: 'unavailable', reason: 'scan_off' });
+    expect(rowStructure('bull', snap({ ruleVersion: 'structure-v0' }), opts)).toEqual({ status: 'unavailable', reason: 'old_rules' });
+    expect(rowStructure('bull', snap({ evidence: { unavailable: 'too_few_candles' }, lastClosedAt: null }), opts)).toEqual({
+      status: 'unavailable',
+      reason: 'too_few_candles',
+    });
+    expect(rowStructure('bull', snap({ evidence: { bull: { ...side, ob: 'weird' } } }), opts)).toEqual({ status: 'unavailable', reason: 'not_scanned' });
+  });
+
+  it('carries the side evidence and labels it stale when the market is open and the scan is behind', () => {
+    const fresh = rowStructure('bull', snap(), opts);
+    expect(fresh).toMatchObject({ status: 'ok', ob: 'fresh', state: { key: 'fresh-untested' }, stale: false });
+    const old = rowStructure('bull', snap({ lastClosedAt: new Date(NOW - 10 * CANDLE_MS) }), opts);
+    expect(old).toMatchObject({ status: 'ok', stale: true });
+    const closed = rowStructure('bull', snap({ lastClosedAt: new Date(NOW - 10 * CANDLE_MS) }), { ...opts, marketOpen: false });
+    expect(closed).toMatchObject({ stale: false });
+    expect(rowStructure('bear', snap(), opts)).toMatchObject({ ob: 'none', state: { key: 'no-zone' } });
+  });
+
+  it('drops the VWAP and structure "not available" notes once rows carry evidence', () => {
+    const row = { symbol: 'AAA' } as never;
+    const intel = {
+      status: 'ok',
+      boards: { bull: { rows: [row] }, bear: { rows: [] } },
+      unavailable: [
+        { what: 'Relative volume', needs: 'x' },
+        { what: 'VWAP side', needs: 'x' },
+        { what: 'Structure states such as "Waiting for retest"', needs: 'x' },
+      ],
+    } as never;
+    const out = attachStructure(intel, [snap()], opts);
+    expect(out.structure).toMatchObject({ enabled: true, withEvidence: 1 });
+    expect(out.unavailable.map((u) => u.what)).toEqual(['Relative volume']);
+    const none = attachStructure(intel, [], opts);
+    expect(none.unavailable).toHaveLength(3);
+    expect(none.structure.lastScanAt).toBeNull();
+  });
+});
+
+describe('StructureScanService', () => {
+  function store() {
+    const calls = { upserts: [] as any[], created: [] as any[], updates: [] as any[] };
+    const prisma = {
+      structureSnapshot: { upsert: async (a: any) => void calls.upserts.push(a) },
+      structureZone: {
+        createMany: async (a: any) => void calls.created.push(a),
+        findMany: async () => [],
+        update: async (a: any) => void calls.updates.push(a),
+      },
+    };
+    return { prisma, calls };
+  }
+  const market = { bridgeBase: () => 'http://bridge.test', feed: async () => ({ marketOpen: true, stocks: [] }) };
+
+  it('does nothing unless this process holds the lease', async () => {
+    const { prisma, calls } = store();
+    const svc = new StructureScanService(prisma as never, { isLeader: () => false, register: () => {} } as never, market as never);
+    await svc.tick(NOW);
+    expect(calls.upserts).toHaveLength(0);
+  });
+
+  it('stores an unreachable symbol as unavailable, with no evidence invented', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
+    const { prisma, calls } = store();
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never);
+    const out = await svc.scan(['AAA'], NOW);
+    expect(out).toEqual({ ok: 0, unavailable: 1 });
+    expect(calls.upserts[0].create).toMatchObject({ symbol: 'AAA', lastClosedAt: null, evidence: { unavailable: 'candles_unreachable' } });
+    expect(calls.created).toHaveLength(0);
+  });
+
+  it('asks the bridge for the symbol URL-encoded, on the fixed host', async () => {
+    const fetch = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ candles: [] }) }));
+    vi.stubGlobal('fetch', fetch);
+    const { prisma } = store();
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never);
+    await svc.scan(['M&M'], NOW);
+    expect(fetch.mock.calls[0][0]).toBe('http://bridge.test/candles?symbol=M%26M&interval=5&days=5');
+  });
+});

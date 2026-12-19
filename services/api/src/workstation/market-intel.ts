@@ -476,6 +476,24 @@ function distribution(changes: number[]): MarketIntelOk['breadth']['distribution
  * Turn one bridge snapshot into the market intelligence payload.
  * `now` is injected so the result is a pure function of its inputs.
  */
+/**
+ * The symbols the structure scan reads (milestone 3): the feed's F&O stocks,
+ * one per security, legacy aliases dropped, with a price this session. The
+ * same membership rules as the boards' universe, before the per-row checks.
+ */
+export function structureUniverse(snapshot: FeedSnapshot): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const q of group(snapshot.stocks)) {
+    if (LEGACY_ALIAS_SYMBOLS.has(q.symbol) || q.ltp === null) continue;
+    const id = q.instrumentId ?? `sym:${q.symbol}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(q.symbol);
+  }
+  return out.sort();
+}
+
 export function computeMarketIntel(snapshot: FeedSnapshot, now: Date, todayIst: string): MarketIntelOk | MarketIntelUnavailable {
   const snapshotAt = now.toISOString();
   const marketOpen = snapshot.marketOpen === true;
