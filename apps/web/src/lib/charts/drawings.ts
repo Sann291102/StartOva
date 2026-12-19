@@ -1,10 +1,17 @@
 /**
  * The chart drawing model — Tara's hands on the chart (AI-OPERATING-SYSTEM.md §5).
  *
- * Week 1 of the Tara build order. Everything downstream ("FVG", "draw
- * trendline", order blocks, liquidity zones) renders through the two
- * primitives declared here, so this file is deliberately the whole vocabulary:
- * a drawing that cannot be expressed as a zone or a line does not exist yet.
+ * Everything downstream ("FVG", "draw trendline", support and resistance,
+ * order blocks, liquidity zones) renders through the three shapes declared
+ * here, so this file is deliberately the whole vocabulary: a drawing that
+ * cannot be expressed as a zone, a line or a level does not exist yet.
+ *
+ * Keeping the vocabulary this small is a decision, not an unfinished state.
+ * Every shape has to be resolved against a viewport that can refuse to place
+ * a price or a time, and every refusal needs a ruling on what to draw
+ * instead — so each new shape is a new way to be confidently wrong. A shape
+ * earns its place only when an indicator genuinely cannot be said in the
+ * three that exist.
  *
  * ── WHY THIS IS FRAMEWORK-FREE ─────────────────────────────────────────────
  *
@@ -45,7 +52,14 @@ export function candleTime(candle: { timestamp: Date }): number {
  * drew by hand untouched — so every write is scoped by tag, and there is no
  * "clear the chart" that a detector can reach.
  */
-export type DrawingTag = 'fvg' | 'swing' | 'trendline' | 'order-block' | 'liquidity' | 'user';
+export type DrawingTag =
+  | 'fvg'
+  | 'swing'
+  | 'trendline'
+  | 'order-block'
+  | 'liquidity'
+  | 'indicator'
+  | 'user';
 
 /** Bullish/bearish drive the color; `neutral` renders in the muted token. */
 export type DrawingDirection = 'bullish' | 'bearish' | 'neutral';
@@ -54,8 +68,32 @@ interface DrawingBase {
   /** Stable within a tag — a redraw of the same feature reuses its id. */
   id: string;
   tag: DrawingTag;
+  /**
+   * The instance that owns this drawing — the FINE unit of erasure.
+   *
+   * `tag` says what kind of thing a drawing is and is the coarse unit: "clear
+   * the fair value gaps" is a tag operation. That is not enough once one tag
+   * can hold several independent instances. Support and resistance fitted at
+   * 0.25 ATR and the same indicator at 0.4 ATR are both `indicator`, and
+   * redrawing one must not erase the other — nor should either disturb a
+   * moving average that happens to share the tag.
+   *
+   * So an indicator sets `source` to its instance key and writes with
+   * `replaceDrawingsBySource`. Detectors and user drawings leave it unset and
+   * keep using the tag, which stays correct for them: there is only ever one
+   * run of FVG detection on a chart.
+   */
+  source?: string;
   direction: DrawingDirection;
-  /** Rendered at the drawing's left edge when there is room for it. */
+  /**
+   * Short text naming what this drawing is — "Resistance 44,520", "FVG".
+   *
+   * Placement is per kind and is decided by `labelBoxFor`, not here. It is
+   * dropped rather than moved when it would collide with another label; see
+   * `layoutDrawingLabels` for why. Keep it to a few words: there is no
+   * wrapping, and a long label is clamped to the pane and overlaps nothing
+   * only by pushing other labels out.
+   */
   label?: string;
 }
 
@@ -90,7 +128,42 @@ export interface LineDrawing extends DrawingBase {
   dashed?: boolean;
 }
 
-export type ChartDrawing = ZoneDrawing | LineDrawing;
+/**
+ * A horizontal ray at one price — support, resistance, pivots, CPR, POC.
+ *
+ * ── WHY THIS IS NOT JUST A `LineDrawing` WITH TWO EQUAL PRICES ─────────────
+ *
+ * Two reasons, and the second is the load-bearing one.
+ *
+ * It reads differently: a level's claim is "this price matters", so it is
+ * drawn across everything to the right of the evidence that established it and
+ * carries its value at the right edge where the price scale is. A trendline's
+ * claim is a slope between two specific points.
+ *
+ * And it RESOLVES differently. `resolveLineSegment` returns null the moment an
+ * endpoint cannot be placed, because clamping one end of a sloped line changes
+ * its angle — and the angle is the whole claim. A horizontal ray has no angle
+ * to corrupt: clamping its start to the left edge moves where the drawing
+ * begins and changes nothing it asserts. So a level whose first touch has
+ * scrolled out of the loaded series is still perfectly truthful, and must keep
+ * being drawn rather than silently vanishing the moment a user pans right.
+ * Expressing it as a line would inherit the strict rule and lose the level.
+ */
+export interface LevelDrawing extends DrawingBase {
+  kind: 'level';
+  price: number;
+  /**
+   * The time of the earliest evidence for this level — its first touch.
+   * The ray is drawn from here to the right edge, so the drawing covers
+   * exactly the span over which the claim has held and no more. Drawing it
+   * across the whole pane would assert the level before anything established
+   * it.
+   */
+  fromTime: number;
+  dashed?: boolean;
+}
+
+export type ChartDrawing = ZoneDrawing | LineDrawing | LevelDrawing;
 
 // ---------------------------------------------------------------------------
 // Tag-scoped collection edits
@@ -125,6 +198,31 @@ export function replaceDrawingsByTag(
   return [...clearDrawingsByTag(drawings, tag), ...next];
 }
 
+export function clearDrawingsBySource(drawings: readonly ChartDrawing[], source: string): ChartDrawing[] {
+  return drawings.filter((d) => d.source !== source);
+}
+
+/**
+ * Replace every drawing from one indicator instance, leaving every other
+ * instance — and every tag — alone.
+ *
+ * Wholesale replace, and throws on a foreign source, for the same two reasons
+ * as `replaceDrawingsByTag`: an indicator's output is a complete statement
+ * about the bars it was given, so a level that no longer clusters must vanish
+ * rather than linger; and writing under a source you do not own is how one
+ * indicator silently erases another.
+ */
+export function replaceDrawingsBySource(
+  drawings: readonly ChartDrawing[],
+  source: string,
+  next: readonly ChartDrawing[],
+): ChartDrawing[] {
+  if (next.some((d) => d.source !== source)) {
+    throw new Error(`replaceDrawingsBySource: every replacement must carry source "${source}"`);
+  }
+  return [...clearDrawingsBySource(drawings, source), ...next];
+}
+
 /** Guarantee `top >= bottom` so the renderer never produces a negative height. */
 export function normalizeZone(zone: ZoneDrawing): ZoneDrawing {
   if (zone.top >= zone.bottom) return zone;
@@ -151,6 +249,13 @@ export interface DrawingViewport {
   priceToY(price: number): number | null;
   /** Pane width in media pixels — the right edge an open zone extends to. */
   paneWidth: number;
+  /**
+   * Pane height in media pixels. Used only by label layout, which has to
+   * keep text inside the pane: a label is the one part of a drawing that
+   * occupies space of its own rather than marking a price, so it is the one
+   * part that can be pushed off the canvas by its own size.
+   */
+  paneHeight: number;
 }
 
 export interface ResolvedRect {
@@ -224,4 +329,205 @@ export function resolveLineSegment(line: LineDrawing, view: DrawingViewport): Re
   const xEnd = view.paneWidth;
   if (xEnd <= x2) return { x1, y1, x2, y2 };
   return { x1, y1, x2: xEnd, y2: y2 + slope * (xEnd - x2) };
+}
+
+/**
+ * Place a horizontal level in pane coordinates, or null if it cannot be drawn.
+ *
+ * Between the two rules above: as strict as a zone about price (an off-scale
+ * price has no truthful y, so there is nothing to draw), as forgiving as a zone
+ * about time (see `LevelDrawing` — clamping the start of a horizontal ray costs
+ * nothing, because a horizontal ray makes no claim about slope).
+ *
+ * Always terminates at the right edge. A level is a standing claim about a
+ * price, not a finished observation, so it has no end time to resolve.
+ */
+export function resolveLevelRay(level: LevelDrawing, view: DrawingViewport): ResolvedSegment | null {
+  const y = view.priceToY(level.price);
+  if (y === null) return null;
+
+  const x1 = view.timeToX(level.fromTime) ?? 0;
+  if (x1 > view.paneWidth) return null;
+
+  return { x1, y1: y, x2: view.paneWidth, y2: y };
+}
+
+// ---------------------------------------------------------------------------
+// Label layout
+// ---------------------------------------------------------------------------
+
+/**
+ * Where a drawing's label goes, in media pixels, as a top-left box.
+ *
+ * ── WHY LAYOUT IS HERE AND NOT IN THE PAINTER ──────────────────────────────
+ *
+ * `label` has been on `DrawingBase` since the first version of this file and
+ * has never been painted, so "mention that it is a support" was not something
+ * the chart could express. Adding the text is three lines of canvas work; the
+ * part that is easy to get wrong — and invisible when wrong, because a label
+ * nudged ten pixels still looks deliberate — is deciding *where*. So the
+ * deciding happens here, as pure functions over injected measurements, under
+ * the same rule as the rest of the file.
+ *
+ * Text width cannot be computed without a font, and a font cannot be had
+ * without a canvas. So it is passed in: the painter measures, this module
+ * places. That keeps `measureText` on one side of the boundary and all the
+ * arithmetic on the other, where it is asserted.
+ */
+export interface LabelBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface PlacedLabel {
+  drawing: ChartDrawing;
+  text: string;
+  box: LabelBox;
+  /**
+   * Where to start drawing the glyphs, for `textAlign: 'left'` and
+   * `textBaseline: 'middle'`.
+   *
+   * Returned rather than left to the painter so that the padding constants
+   * never have to leave this module. A painter that re-derives the text
+   * position from the box has its own copy of the padding, and the day one
+   * of them changes the text drifts out of its own plate.
+   */
+  textOrigin: { x: number; y: number };
+}
+
+/** Breathing room inside the label's plate, and between it and its drawing. */
+const LABEL_PAD_X = 5;
+const LABEL_PAD_Y = 3;
+const LABEL_GAP = 4;
+
+function overlaps(a: LabelBox, b: LabelBox): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+/**
+ * Pull a label back inside the pane.
+ *
+ * ── WHAT CLAMPING IS AND IS NOT FOR ────────────────────────────────────────
+ *
+ * It rescues a label pushed out by its OWN SIZE — a level near the top of the
+ * price scale wants to sit above itself and finds nothing there. It must never
+ * be used to drag a label back from a drawing that is off-screen: that paints
+ * a name at the pane edge for something nobody can see, and the reader has no
+ * way to tell it apart from a label belonging to what IS on screen. Callers
+ * check visibility before clamping, never after.
+ */
+function clampBox(box: LabelBox, view: DrawingViewport): LabelBox {
+  // Math.max after Math.min, so a label wider than the pane lands at x = 0
+  // rather than at a negative x. Being clipped on the right is recoverable by
+  // widening the pane; being clipped on the left hides the start of the word.
+  return {
+    ...box,
+    x: Math.max(0, Math.min(box.x, view.paneWidth - box.w)),
+    y: Math.max(0, Math.min(box.y, view.paneHeight - box.h)),
+  };
+}
+
+/**
+ * The box a single drawing's label wants, before collisions are considered.
+ *
+ * Each kind is anchored to the part of itself a reader looks at:
+ *
+ *  · **zone** — top-left corner, label sitting just above the band. Anchored
+ *    to `max(x1, 0)` so a zone clipped at the left edge keeps its label: the
+ *    zone itself is still visible there, and a label that vanished with the
+ *    start bar would make a visible drawing anonymous.
+ *  · **line** — the far end, right-aligned so the text ends where the line
+ *    does and reads as belonging to it. The far end rather than the near one
+ *    because that is where the eye finishes travelling.
+ *  · **level** — the right edge, beside the price scale, which is where every
+ *    charting tool in the world puts a level's name.
+ *
+ * Returns null when the drawing itself does not resolve, so a label can never
+ * be painted for something that was not drawn.
+ */
+export function labelBoxFor(
+  drawing: ChartDrawing,
+  view: DrawingViewport,
+  text: { width: number; height: number },
+): LabelBox | null {
+  const w = text.width + LABEL_PAD_X * 2;
+  const h = text.height + LABEL_PAD_Y * 2;
+
+  if (drawing.kind === 'zone') {
+    const rect = resolveZoneRect(drawing, view);
+    if (!rect) return null;
+    return clampBox({ x: Math.max(rect.x1, 0), y: rect.y1 - LABEL_GAP - h, w, h }, view);
+  }
+
+  if (drawing.kind === 'level') {
+    const seg = resolveLevelRay(drawing, view);
+    if (!seg) return null;
+    return clampBox({ x: seg.x2 - w, y: seg.y2 - LABEL_GAP - h, w, h }, view);
+  }
+
+  const seg = resolveLineSegment(drawing, view);
+  if (!seg) return null;
+
+  // A line, unlike a zone, is not rejected for being off-screen: its
+  // endpoints are real bars and `resolveLineSegment` places them faithfully
+  // at negative or past-the-edge coordinates, which the canvas then clips.
+  // That is right for the stroke and wrong for the label, because clamping
+  // would park the name at the pane edge while the line it belongs to is
+  // nowhere in sight. Caught by panning the dev harness until a trendline
+  // left the view and its label stayed behind.
+  if (Math.max(seg.x1, seg.x2) < 0 || Math.min(seg.x1, seg.x2) > view.paneWidth) return null;
+
+  // Right-align on whichever end is further right; a line drawn right-to-left
+  // would otherwise put its label behind its own start. The end is pulled into
+  // the pane first, so a line running off the right edge is still named at the
+  // point where it leaves.
+  const right = seg.x2 >= seg.x1 ? { x: seg.x2, y: seg.y2 } : { x: seg.x1, y: seg.y1 };
+  const x = Math.min(right.x, view.paneWidth);
+  return clampBox({ x: x - w, y: right.y - LABEL_GAP - h, w, h }, view);
+}
+
+/**
+ * Place every label that has one, dropping any that would overlap a label
+ * already placed.
+ *
+ * ── DROPPING, NOT NUDGING ──────────────────────────────────────────────────
+ *
+ * The tempting alternative is to push a colliding label down until it fits.
+ * That moves a label away from the thing it names, and on a chart where three
+ * zones stack within forty pixels it ends with labels sitting beside drawings
+ * they do not describe — which is worse than silence, because it is confidently
+ * wrong. A dropped label costs the reader a name they can still get by
+ * hovering; a misplaced one tells them the wrong price is support.
+ *
+ * Priority is input order. Callers put the drawings they most want named first;
+ * detectors emit oldest-first, so on a crowded chart the older structure keeps
+ * its name and the newest loses it. That is a real trade-off and it is the
+ * caller's to make by ordering the array, not this function's to guess.
+ */
+export function layoutDrawingLabels(
+  drawings: readonly ChartDrawing[],
+  view: DrawingViewport,
+  measure: (text: string) => { width: number; height: number },
+): PlacedLabel[] {
+  const placed: PlacedLabel[] = [];
+
+  for (const drawing of drawings) {
+    const text = drawing.label?.trim();
+    if (!text) continue;
+
+    const box = labelBoxFor(drawing, view, measure(text));
+    if (!box) continue;
+    if (placed.some((p) => overlaps(p.box, box))) continue;
+
+    placed.push({
+      drawing,
+      text,
+      box,
+      textOrigin: { x: box.x + LABEL_PAD_X, y: box.y + box.h / 2 },
+    });
+  }
+
+  return placed;
 }

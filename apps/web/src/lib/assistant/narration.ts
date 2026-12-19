@@ -81,6 +81,15 @@ export function explainAction(a: AssistantAction): string | null {
       // Platform mechanics, not market commentary — teaching mode explains how
       // the feature works, never what the market is doing (see the docblock).
       return 'I find these by arithmetic on the bars, not by opinion, so the same chart always gives the same zones — and I draw every one I find rather than picking out the ones that look best.';
+    case 'chartFocus':
+      // Platform mechanics, and worth saying out loud precisely because the
+      // old behaviour was the opposite: a drawing command used to move you.
+      return 'I draw on the chart you already have open, whichever instrument that is — I will never switch it out from under you in order to draw something.';
+    case 'chartIndicator':
+      // Platform mechanics again: how the setting was chosen, not what the
+      // level means. The provenance is the interesting part and the part a
+      // user has no other way to learn.
+      return 'The textbook settings for most indicators were chosen for a different market decades ago, so I measure mine on the bars in front of me — and I check the result against bars I did not measure on, because a setting tuned to the same data it is judged by will always look brilliant and mean nothing. When nothing measures better than the standard, I keep the standard and tell you so.';
     case 'chartClearDrawings':
       return 'Drawings are grouped by what produced them, so clearing one group leaves anything you drew yourself exactly where it was.';
     case 'chartTimeframe':

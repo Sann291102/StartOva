@@ -20,7 +20,7 @@ function typesOf(text: string): AssistantAction['type'][] {
 
 describe('detection commands', () => {
   it('resolves a bare "FVG" to navigate + detect', () => {
-    expect(typesOf('FVG')).toEqual(['navigate', 'chartDetect']);
+    expect(typesOf('FVG')).toEqual(['chartFocus', 'chartDetect']);
   });
 
   it.each([

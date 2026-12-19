@@ -16,6 +16,8 @@ const BASE: WorkspaceSnapshot = {
   theme: 'dark',
   visiblePanels: ['chart', 'blotter'],
   drawingTags: [],
+  drawingSources: [],
+  chartOnScreen: true,
 };
 
 const snap = (over: Partial<WorkspaceSnapshot> = {}): WorkspaceSnapshot => ({ ...BASE, ...over });
@@ -111,6 +113,29 @@ describe('actions with nothing observable', () => {
     expect(verifyAction({ type: 'openOverlay', overlay: 'commandPalette' }, snap())).toBeNull();
     expect(verifyAction({ type: 'toggleSidebar' }, snap())).toBeNull();
     expect(verifyAction({ type: 'applyLayout', layoutId: 'scalping' }, snap())).toBeNull();
+  });
+});
+
+describe('chartFocus', () => {
+  /**
+   * The action that replaced a bare `navigate('/trade')`. Its whole purpose
+   * is to leave the user's instrument alone, so the only thing worth reading
+   * back is whether there are bars to draw on — the route cannot say that,
+   * and said nothing at all while the old behaviour was sending people from
+   * the BTCUSDT chart they were reading to an empty default one.
+   */
+  it('passes when a chart is on screen', () => {
+    expect(verifyAction({ type: 'chartFocus' }, snap({ chartOnScreen: true }))).toEqual({
+      ok: true,
+      detail: 'a chart is on screen',
+    });
+  });
+
+  it('fails when there is no chart, including right after opening one', () => {
+    expect(verifyAction({ type: 'chartFocus' }, snap({ chartOnScreen: false }))).toEqual({
+      ok: false,
+      detail: 'no chart is on screen yet',
+    });
   });
 });
 
