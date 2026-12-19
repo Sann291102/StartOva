@@ -3,6 +3,7 @@ import type { ChartTimeframe, PanelKind, ThemeName } from '../store/workspaceSto
 import { commandPlan, type AssistantAction, type AssistantPlan } from './types';
 import { EXPLAIN_RE as CONCEPT_EXPLAIN_RE } from './concepts';
 import { contractHref, findSymbol, parseContract } from './instruments';
+import { cannotDrawReply, undrawableIn } from './undrawable';
 
 /**
  * The command grammar — TRADEW-ASSISTANT.md §3/§5.
@@ -104,6 +105,13 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
     matchAnalyze(t) ??
     matchTimeframe(t) ??
     matchDetect(t) ??
+    // Above matchIndicator, not below it. "Mark the levels of liquidity"
+    // satisfies LEVEL_VERB_RE ("mark the levels") and would be answered with
+    // support and resistance — a different measurement, drawn confidently,
+    // under the name of the one that was asked for. Above everything that
+    // follows for the reason the module documents: each of those would turn a
+    // request for an indicator into a navigation.
+    matchUndrawable(t) ??
     matchIndicator(t) ??
     matchTheme(lower) ??
     matchOverlay(lower) ??
@@ -321,6 +329,84 @@ const LEVEL_VERB_RE =
   /\b(?:draw|mark|plot|highlight|add|clear|remove|erase|hide|delete)\s+(?:me\s+)?(?:the\s+)?(?:levels?|supports?|resistances?)\b/i;
 
 /**
+ * "Remove the existing indicator", "clear the indicators off the chart".
+ *
+ * The word "indicator" names the LAYER rather than any one entry, so this is
+ * a clear instruction with no ambiguity about which one is meant — there is
+ * one indicator tag. It resolved to nothing before: the removal verbs in
+ * `LEVEL_VERB_RE` require their object to be a level, and "indicator" is not
+ * one, so the utterance fell through the whole resolver and ended at the
+ * brain. Asking to undo something and getting a navigation is worse than
+ * asking to do something and getting one.
+ */
+const CLEAR_INDICATOR_RE =
+  /\b(?:clear|remove|erase|delete|hide|take\s+off|get\s+rid\s+of)\b[^.]{0,30}?\bindicators?\b/i;
+
+/**
+ * A drawing verb, for disambiguating a bare indicator name.
+ *
+ * Wider than `LEVEL_VERB_RE` — it does not care what its object is, because
+ * here the OBJECT is what has already been identified. Includes "put … on"
+ * and "overlay" and, importantly, the removal verbs: asking to take an
+ * indicator off a chart it was never on deserves the same honest answer as
+ * asking to put it there.
+ */
+const DRAW_VERB_RE =
+  /\b(?:draw|mark|plot|add|overlay|apply|put|show|display|highlight|identify|find|spot|locate|remove|clear|delete|hide|erase|take\s+off)\b/i;
+
+/** "on the chart", "to my chart", "on this chart". */
+const ON_A_CHART_RE = /\b(?:on|to|onto|over)\s+(?:the|this|my|that)?\s*charts?\b/i;
+
+/**
+ * Asked for something we cannot draw — say so, and do nothing.
+ *
+ * ── WHY THIS NEEDS A VERB OR A CHART, NOT JUST THE NOUN ────────────────────
+ *
+ * The noun alone is not a request. "What is RSI" is a question for
+ * `concepts.ts`, "RSI is overbought" is a remark, and "the RSI strategy" is
+ * about something else entirely. Refusing all of those would replace one kind
+ * of wrong answer with another. So a bare noun passes through untouched, and
+ * only a noun with a drawing verb beside it, or named as being on the chart,
+ * is treated as a request to draw.
+ *
+ * The explain hand-back is the same one `matchDetect` and `matchIndicator`
+ * use, with the same exception: naming the chart as the subject makes it a
+ * request to look rather than a question about the concept.
+ *
+ * ── WHY IT IS A COMMAND WITH NO ACTIONS, AND `final` ───────────────────────
+ *
+ * `refusalPlan` is for the four BOUNDARY reasons in `RefusalReason` — advice,
+ * orders, Sentinel, out-of-domain. Those are about what the assistant is
+ * permitted to do, and this is about what the app can do; filing a capability
+ * gap under a boundary would corrupt a union that exists to be read as a
+ * safety statement. It carries no disclaimer for the reason the field
+ * documents: a statement about the app's capabilities is not an analytical
+ * claim.
+ *
+ * `final` is the load-bearing part. Without it the utterance goes on to the
+ * conversation brain for a second opinion, and the brain's failure mode on a
+ * request it cannot satisfy is exactly the navigation this function exists to
+ * prevent — so an honest refusal would be overwritten by a confident one.
+ */
+function matchUndrawable(text: string): AssistantPlan | null {
+  const thing = undrawableIn(text);
+  if (!thing) return null;
+  if (!DRAW_VERB_RE.test(text) && !ON_A_CHART_RE.test(text)) return null;
+  if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
+
+  return {
+    intent: 'command',
+    reply: cannotDrawReply(thing),
+    actions: [],
+    steps: [
+      `Classified → draw ${thing.label}`,
+      'Not in the chart catalogue — nothing drawn, and you have not been moved',
+    ],
+    final: true,
+  };
+}
+
+/**
  * Indicator commands.
  *
  * ── NAMES THE ENTRY, NEVER THE SETTINGS ────────────────────────────────────
@@ -345,10 +431,11 @@ const LEVEL_VERB_RE =
  * chart to be drawn on.
  */
 function matchIndicator(text: string): AssistantPlan | null {
-  if (!LEVELS_SUBJECT_RE.test(text) && !LEVEL_VERB_RE.test(text)) return null;
+  const clearLayer = CLEAR_INDICATOR_RE.test(text);
+  if (!clearLayer && !LEVELS_SUBJECT_RE.test(text) && !LEVEL_VERB_RE.test(text)) return null;
   if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
 
-  if (ERASE_VERB.test(text)) {
+  if (clearLayer || ERASE_VERB.test(text)) {
     return commandPlan(
       'Cleared the levels.',
       [{ type: 'chartClearDrawings', tag: 'indicator' }],
@@ -412,7 +499,15 @@ const CURRENT_CHART_RE =
  * user somewhere they did not ask to go in order to answer a question.
  */
 function matchAnalyze(text: string): AssistantPlan | null {
-  if (!ANALYSE_VERB_RE.test(text)) return null;
+  // "Explain the current chart" is a market-read ask in everything but its
+  // verb, and the verb was not admitted: the utterance fell past every
+  // matcher to `matchView`, which claims the word "chart", and the user who
+  // asked a question was moved to the charts tab and shown a tick. The verb
+  // is admitted ONLY alongside a phrase that names the chart on screen as the
+  // subject — "explain" on its own is `concepts.ts`'s word, and admitting it
+  // generally would turn "explain fair value gaps" into a market read.
+  const explainsThisChart = /\bexplain\b/i.test(text) && CURRENT_CHART_RE.test(text);
+  if (!ANALYSE_VERB_RE.test(text) && !explainsThisChart) return null;
   // "find the FVGs and analyse them" is a detection request that happens to
   // use the word; it belongs to `matchDetect`.
   if (FVG_RE.test(text)) return null;

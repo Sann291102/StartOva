@@ -19,6 +19,7 @@ import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
 import { fetchMarketAnalysis, formatObservation, observationSteps } from './analysis';
 import { fetchBreadth, fetchFiiDii, fetchParticipantOi } from '../sentinel/nse';
 import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
+import { instrumentBySymbol } from '../instruments/catalog';
 
 /**
  * The assistant's execution half — turns a resolved plan into actual changes
@@ -261,7 +262,19 @@ function workspaceSnapshot(): WorkspaceSnapshot {
     drawingSources: Array.from(
       new Set((s.chartDrawings?.drawings ?? []).flatMap((d) => (d.source ? [d.source] : []))),
     ),
-    chartOnScreen: s.chartSeries !== null,
+    /**
+     * Read from `chartContext`, not from `chartSeries`.
+     *
+     * The verifier's job is to contradict the plan when the plan is wrong,
+     * and on this question `chartSeries` agreed with it for the wrong reason:
+     * `ChartPanel` publishes a series whenever it has candles, including
+     * while the user is on the option chain or a CE contract chart. So "✓
+     * make sure a chart is on screen" ticked on a screen showing no chart,
+     * immediately before a drawing step that put nothing anywhere the user
+     * could see. `chartContext` is published by the component that is
+     * actually rendering a chart, and withdrawn when it stops.
+     */
+    chartOnScreen: s.chartContext !== null,
   };
 }
 
@@ -312,6 +325,32 @@ function brainTurns(brain: BrainPlan, mode: ReturnType<typeof narrate> extends n
   ];
 }
 
+/**
+ * State that belongs to ONE run of a plan, not to the hook.
+ *
+ * Threaded as an argument rather than held in a ref because a ref outlives
+ * the plan: a refusal recorded on one utterance would silence the same
+ * refusal on the next. One object per `runPlan` call, discarded with it.
+ */
+interface PlanRun {
+  /**
+   * Why this plan could not touch the chart — RECORDED, not spoken.
+   *
+   * The first version of this appended its own turn from inside
+   * `executeAction`, and two things were wrong with it. The transcript came
+   * out in the wrong order, because the free-tier path runs the plan before
+   * it appends the user's own message, so the answer appeared above the
+   * question. And the plan's optimistic reply was appended afterwards
+   * regardless, so the dock said "Marking support and resistance…" directly
+   * underneath an explanation of why nothing would be marked.
+   *
+   * Recording it lets the caller use it AS the reply: one turn, in order,
+   * saying the one true thing. A focus-then-draw plan sets it twice and the
+   * second is ignored — same reason, said once.
+   */
+  chartRefusal: { text: string; steps: string[] } | null;
+}
+
 const GREETING: AssistantTurn = {
   id: 'greeting',
   role: 'assistant',
@@ -354,7 +393,77 @@ export function useAssistant() {
    * there is deliberately no order-placement branch.
    */
   const executeAction = useCallback(
-    (action: AssistantAction) => {
+    (action: AssistantAction, run: PlanRun = { chartRefusalSpoken: false }) => {
+      /**
+       * Can the chart in front of the user be drawn on, and if not, why not?
+       *
+       * One predicate for all three chart actions. Before this each of them
+       * asked its own question — `chartFocus` asked whether a SERIES existed,
+       * the other two asked whether that series had BARS — and all three
+       * missed the same case, because `chartSeries` is published by
+       * `ChartPanel` whenever it has candles, including while the user is
+       * looking at the option chain, the depth tab, or a CE contract chart.
+       * On any of those, "a chart is on screen" ticked, the fit ran against
+       * the underlying's bars, and the levels were drawn onto a chart nobody
+       * could see. `drawable` is the field that actually answers the
+       * question, so it is the field all three read.
+       */
+      function chartRefusal(): { text: string; steps: string[] } | null {
+        const ctx = useWorkspaceStore.getState().chartContext;
+        if (!ctx) return null; // Handled by chartFocus, which opens one.
+
+        if (ctx.surface === 'embed') {
+          // The instrument this embed is showing, IF we have a native chart
+          // for it. Resolved through the catalogue rather than built from
+          // `ctx.symbol`, which is a display label and reads "NIFTY 24500 CE"
+          // on a contract chart — an href built from that would 404 or, worse,
+          // land somewhere plausible and wrong.
+          const native = instrumentBySymbol(ctx.symbol);
+          const offer =
+            native && native.chartSurface === 'native'
+              ? ` Our own chart for ${native.symbol} is on the Trade screen — say "open ${native.symbol} chart" and I can draw there.`
+              : '';
+          return {
+            text:
+              `That chart is TradingView's, inside an iframe I can't reach into — ` +
+              `I can't read a bar off it or put a line on it.${offer}`,
+            steps: [
+              `Active chart → ${ctx.symbol} on a TradingView embed`,
+              'Nothing drawn, and you have not been moved',
+            ],
+          };
+        }
+
+        if (!ctx.drawable) {
+          return {
+            text:
+              `I can read that chart but I can't mark it — its drawing layer isn't wired up. ` +
+              `On the Trade screen's main chart I can.`,
+            steps: [
+              `Active chart → ${ctx.symbol}, not drawable`,
+              'Nothing drawn, and you have not been moved',
+            ],
+          };
+        }
+        return null;
+      }
+
+      /** Say it once per plan. A draw plan is focus-then-draw; both would. */
+      function speakRefusal(refusal: { text: string; steps: string[] }) {
+        if (run.chartRefusalSpoken) return;
+        run.chartRefusalSpoken = true;
+        setTurns((prev) => [
+          ...prev,
+          {
+            id: turnId(),
+            role: 'assistant',
+            intent: 'command',
+            text: refusal.text,
+            steps: refusal.steps,
+          },
+        ]);
+      }
+
       switch (action.type) {
         case 'navigate':
           router.push(action.href);
@@ -492,8 +601,27 @@ export function useAssistant() {
            * is not "are we on the chart route" but "are there bars to measure",
            * and those are different for the whole second it takes a route to
            * mount and its candles to arrive.
+           *
+           * ── AND IT NO LONGER NAVIGATES OVER A CHART THAT IS THERE ────────
+           *
+           * The guard above was `!chartSeries`, which is false on the Markets
+           * pane: that pane shows a TradingView embed, publishes no series,
+           * and so was navigated away from — the user asked for a line on the
+           * BTC chart they were reading and was moved to a different chart
+           * entirely. A chart the user can see is never replaced now; the
+           * refusal says why, and names the one screen where the same market
+           * can be drawn. `/trade` is opened only when there is genuinely no
+           * chart anywhere, which is the one case where opening one is what
+           * was asked for.
            */
-          if (!useWorkspaceStore.getState().chartSeries) router.push('/trade');
+          {
+            const refusal = chartRefusal();
+            if (refusal) {
+              speakRefusal(refusal);
+              break;
+            }
+            if (!useWorkspaceStore.getState().chartContext) router.push('/trade');
+          }
           break;
         case 'chartDetect': {
           /**
@@ -503,6 +631,14 @@ export function useAssistant() {
            * candles on screen rather than from a second fetch that could return
            * a different window.
            */
+          // The same predicate `chartFocus` used, so a plan cannot focus a
+          // chart it refused and then draw on it anyway. Silent when the
+          // refusal has already been said once in this plan.
+          const blocked = chartRefusal();
+          if (blocked) {
+            speakRefusal(blocked);
+            break;
+          }
           const series = useWorkspaceStore.getState().chartSeries;
           const spec = DETECTORS[action.detector];
           if (!series || series.candles.length === 0) {
@@ -545,6 +681,11 @@ export function useAssistant() {
            * true of the chart they are looking at and not of a second window
            * fetched separately.
            */
+          const blocked = chartRefusal();
+          if (blocked) {
+            speakRefusal(blocked);
+            break;
+          }
           const series = useWorkspaceStore.getState().chartSeries;
           const spec = INDICATORS[action.indicator];
           if (!series || series.candles.length === 0) {
@@ -747,9 +888,10 @@ export function useAssistant() {
    */
   const runPlan = useCallback(
     (plan: MultiStepPlan) => {
+      const run: PlanRun = { chartRefusalSpoken: false };
       const done: PlanStep[] = plan.steps.map((s) => {
         try {
-          executeAction(s.action);
+          executeAction(s.action, run);
           return { ...s, status: 'done' as const };
         } catch (e) {
           return {
@@ -974,7 +1116,10 @@ export function useAssistant() {
               ]);
               return;
             }
-            for (const s of brain.steps) executeAction(s.action);
+            {
+              const run: PlanRun = { chartRefusalSpoken: false };
+              for (const s of brain.steps) executeAction(s.action, run);
+            }
           }
         });
         // The placeholder is the only reply for this utterance; falling through

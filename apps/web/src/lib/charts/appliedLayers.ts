@@ -1,5 +1,8 @@
 import { INDICATORS } from '@tradew/indicators';
 import { DETECTORS } from './detectors';
+// Shared with the "here is what I can draw" sentence, so the name of a layer
+// in the applied list and in that offer can never drift apart.
+import { asNoun } from './catalogue';
 import type { ChartDrawing } from './drawings';
 
 /**
@@ -56,17 +59,6 @@ function catalogueId(source: string): string {
 function fallbackLabel(id: string): string {
   const words = id.replace(/-/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
-/**
- * Catalogue labels are imperatives — "Mark support and resistance" — because
- * they are written for a plan preview, where the user is being shown what is
- * about to happen. In a list of what is already ON the chart the verb is
- * wrong, so it is dropped and the remainder re-capitalised.
- */
-function asNoun(label: string): string {
-  const stripped = label.replace(/^(?:mark|draw|plot|show)\s+/i, '');
-  return stripped.charAt(0).toUpperCase() + stripped.slice(1);
 }
 
 export function appliedLayers(drawings: readonly ChartDrawing[] | null | undefined): AppliedLayer[] {
