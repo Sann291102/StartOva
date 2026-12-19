@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { WorkstationAgent } from '@/lib/intelligence/api';
+import { useWorkstationActivity, type WorkstationAgent } from '@/lib/intelligence/api';
 import { PROPOSED_AGENTS, agentCode, type ProposedAgent } from '@/lib/intelligence/model';
 import { Badge, INTEL, Panel, Unavailable, fmtAge, fmtTimeIst } from './ui';
 
@@ -183,8 +183,11 @@ function AgentDrawer({ built, proposed, onClose }: { built?: WorkstationAgent; p
             <Row k="Last seen" v={built.lastSeen ? `${fmtTimeIst(built.lastSeen)} IST (${fmtAge(built.lastSeen)} ago)` : 'No transition in the last 24 h'} />
             <Row k="Last detail" v={built.detail ?? '—'} />
             <Row k="Transitions, 24 h" v={`${built.transitions24h}`} mono />
+            <Row k="Inputs" v={built.inputs.length ? built.inputs.join(' · ') : '—'} />
+            <Row k="Outputs" v={built.outputs.length ? built.outputs.join(' · ') : '—'} />
+            <AgentRuns system={built.system} agent={built.name} />
             <p className="rounded-lg border border-white/[0.06] p-3 text-[11.5px] text-slate-500">
-              Run history, inputs, outputs and dependencies for this agent arrive with the agent drawer milestone. Read-only: nothing here can start, stop or steer an agent.
+              Upstream and downstream dependencies are not recorded for agents yet. Read-only: nothing here can start, stop or steer an agent.
             </p>
           </dl>
         )}
@@ -198,6 +201,45 @@ function AgentDrawer({ built, proposed, onClose }: { built?: WorkstationAgent; p
           </dl>
         )}
       </aside>
+    </div>
+  );
+}
+
+/** Run history: the last 24 runs this agent took part in (24 h), from the same activity API. */
+function AgentRuns({ system, agent }: { system: 'sentinel' | 'autonomous'; agent: string }) {
+  const q = useWorkstationActivity({ system, agent, limit: 24 });
+  const runs = q.data?.pages[0]?.items ?? [];
+  return (
+    <div data-testid="intel-agent-runs">
+      <dt className={INTEL.label}>Run history · last 24 runs (24 h)</dt>
+      <dd className="mt-1">
+        {q.isLoading && <div className="h-10 animate-pulse rounded-md bg-white/[0.04]" />}
+        {q.isError && <p className="text-[11.5px] text-slate-500">Run history is unavailable right now. Nothing is shown in its place.</p>}
+        {!q.isLoading && !q.isError && runs.length === 0 && <p className="text-[11.5px] text-slate-500">No runs in the last 24 hours.</p>}
+        {runs.length > 0 && (
+          <>
+            <div className="mb-1.5 flex gap-[3px]" aria-hidden>
+              {[...runs].reverse().map((r) => (
+                <span
+                  key={r.runId}
+                  title={`${fmtTimeIst(r.startedAt)} · ${r.failed ? 'failed' : r.status}`}
+                  className={`h-3 flex-1 rounded-sm ${r.failed ? 'bg-[#FF5470]/70' : r.status === 'running' ? 'bg-amber-400/60' : 'bg-[#2FD68B]/60'}`}
+                />
+              ))}
+            </div>
+            <ul className="space-y-0.5 text-[11.5px]">
+              {runs.slice(0, 8).map((r) => (
+                <li key={r.runId} className="flex justify-between gap-2 text-slate-400">
+                  <span className="truncate">
+                    {fmtTimeIst(r.startedAt)} · {r.symbol ?? 'market-wide'}
+                  </span>
+                  <span className={r.failed ? 'text-[#FF9AAB]' : 'text-slate-300'}>{r.failed ? 'failed' : r.status}</span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </dd>
     </div>
   );
 }

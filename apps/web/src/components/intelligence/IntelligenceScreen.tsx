@@ -11,7 +11,7 @@ import { MarketBrief, MarketRail } from './MarketRail';
 import { MarketIntelPanel } from './MarketIntelPanel';
 import { SentinelCore } from './SentinelCore';
 import { StrengthBoard } from './StrengthBoard';
-import { INTEL, NotBuiltYet, Panel } from './ui';
+import { INTEL, NotBuiltYet, Panel, fmtTimeIst } from './ui';
 
 /**
  * StartOva Intelligence: one screen, read in the trader's order. Market first,
@@ -56,6 +56,17 @@ export function IntelligenceScreen() {
       <main className="mx-auto max-w-[1680px] space-y-4 px-3 py-4 sm:px-5">
         <CommandBar reference={quotes.get('NIFTY')} quotesFailed={quotesQ.isError} />
 
+        {intelOk?.stale && (
+          <div
+            role="status"
+            data-testid="intel-feed-stale-banner"
+            className="rounded-xl border border-amber-400/30 bg-amber-400/[0.07] px-4 py-2.5 text-[12.5px] text-amber-100"
+          >
+            Market feed stale: no F&amp;O stock has ticked since {fmtTimeIst(intelOk.newestTickAt)} IST while the market is open. Breadth,
+            sectors and both boards below are frozen at that snapshot and are not live.
+          </div>
+        )}
+
         <MarketRail
           quotes={quotes}
           loading={quotesQ.isLoading}
@@ -71,7 +82,7 @@ export function IntelligenceScreen() {
             1320 px the core moves above the boards; under 820 px everything stacks. */}
         <div className="grid gap-4 min-[1320px]:grid-cols-[1fr_minmax(380px,0.95fr)_1fr]">
           <div className="order-2 min-[1320px]:order-1">
-            <StrengthBoard side="bull" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} todayIst={todayIst} />
+            <StrengthBoard side="bull" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} fetchedAt={marketQ.dataUpdatedAt} todayIst={todayIst} />
           </div>
           <div className="order-1 min-[1320px]:order-2">
             <SentinelCore
@@ -84,7 +95,7 @@ export function IntelligenceScreen() {
             />
           </div>
           <div className="order-3">
-            <StrengthBoard side="bear" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} todayIst={todayIst} />
+            <StrengthBoard side="bear" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} fetchedAt={marketQ.dataUpdatedAt} todayIst={todayIst} />
           </div>
         </div>
 
@@ -119,7 +130,7 @@ export function IntelligenceScreen() {
 
         <div className="grid gap-4 xl:grid-cols-2">
           <MarketIntelPanel intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} todayIst={todayIst} />
-          <ActivityStream />
+          <ActivityStream agents={agentsQ.data ?? []} />
         </div>
 
         <AgentNetwork

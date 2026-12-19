@@ -30,6 +30,20 @@ export class ActivityQuery {
   @IsOptional()
   @IsIn([...WORKSTATION_SYSTEMS])
   system?: WorkstationSystem;
+
+  @ApiProperty({ required: false, description: 'Only runs this agent took part in (agent id, e.g. market-intelligence). Last 24 h.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  @Matches(/^[a-z0-9-]+$/)
+  agent?: string;
+
+  @ApiProperty({ required: false, description: 'Only runs for this instrument symbol (e.g. NIFTY). Last 24 h.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  @Matches(/^[A-Z0-9&_-]+$/)
+  symbol?: string;
 }
 
 /**

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useWorkstationActivity } from '@/lib/intelligence/api';
-import { agentCode, triggerLabel } from '@/lib/intelligence/model';
+import { RAIL_MARKETS, agentCode, triggerLabel } from '@/lib/intelligence/model';
 import { Badge, INTEL, Panel, Unavailable, fmtTimeIst } from './ui';
 
 type SystemFilter = 'all' | 'sentinel' | 'autonomous';
@@ -14,12 +14,18 @@ type SystemFilter = 'all' | 'sentinel' | 'autonomous';
  * The design's finding-shaped events ("Liquidity sweep detected HDFCBANK")
  * need the structure engine and decision records. Until they exist this list
  * shows runs as they are: what started them, which agents reported, and how
- * they ended.
+ * they ended. Filters: system, market (the run's instrument) and agent (one
+ * that took part in the run); the market and agent filters cover 24 h.
  */
-export function ActivityStream() {
+export function ActivityStream({ agents }: { agents: Array<{ name: string; label: string }> }) {
   const [system, setSystem] = useState<SystemFilter>('all');
-  const q = useWorkstationActivity(system);
+  const [symbol, setSymbol] = useState('');
+  const [agent, setAgent] = useState('');
+  const q = useWorkstationActivity({ system, agent: agent || undefined, symbol: symbol || undefined });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];
+  const filtered = !!(agent || symbol);
+  const selectCls =
+    'rounded-lg border border-white/10 bg-[#060A14] px-2 py-1 text-[11px] text-slate-300 focus:border-[#9A86FF]/50 focus:outline-none';
 
   return (
     <Panel
@@ -47,6 +53,24 @@ export function ActivityStream() {
         </div>
       }
     >
+      <div className="mb-2 flex flex-wrap gap-2">
+        <select aria-label="Filter by market" data-testid="intel-activity-market" value={symbol} onChange={(e) => setSymbol(e.target.value)} className={selectCls}>
+          <option value="">All markets</option>
+          {RAIL_MARKETS.filter((m) => !m.disabledReason).map((m) => (
+            <option key={m.symbol} value={m.symbol}>
+              {m.label}
+            </option>
+          ))}
+        </select>
+        <select aria-label="Filter by agent" data-testid="intel-activity-agent" value={agent} onChange={(e) => setAgent(e.target.value)} className={selectCls}>
+          <option value="">All agents</option>
+          {agents.map((a) => (
+            <option key={a.name} value={a.name}>
+              {a.label}
+            </option>
+          ))}
+        </select>
+      </div>
       {q.isError && <Unavailable what="Agent activity" />}
       {q.isLoading && (
         <div className="space-y-2">
@@ -55,7 +79,12 @@ export function ActivityStream() {
           ))}
         </div>
       )}
-      {!q.isLoading && !q.isError && items.length === 0 && (
+      {!q.isLoading && !q.isError && items.length === 0 && filtered && (
+        <p data-testid="intel-activity-empty-filtered" className="rounded-lg border border-white/[0.06] p-4 text-[12px] text-slate-400">
+          No runs match these filters in the last 24 hours.
+        </p>
+      )}
+      {!q.isLoading && !q.isError && items.length === 0 && !filtered && (
         <p data-testid="intel-activity-empty" className="rounded-lg border border-white/[0.06] p-4 text-[12px] text-slate-400">
           No agent runs recorded yet. Runs appear here as soon as Sentinel or the paper agents report one; nothing is shown in their place.
         </p>

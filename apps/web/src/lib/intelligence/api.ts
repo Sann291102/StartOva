@@ -20,6 +20,9 @@ export interface WorkstationAgent {
   name: string;
   label: string;
   role: string;
+  /** From the agent catalog: what the agent reads and produces. */
+  inputs: string[];
+  outputs: string[];
   state: AgentRunState;
   lastSeen: string | null;
   detail: string | null;
@@ -142,7 +145,7 @@ export const intelligenceKeys = {
   market: ['intelligence', 'market'] as const,
   agents: ['intelligence', 'agents'] as const,
   core: ['intelligence', 'core'] as const,
-  activity: (system: string) => ['intelligence', 'activity', system] as const,
+  activity: (f: ActivityFilter) => ['intelligence', 'activity', f.system, f.agent ?? '', f.symbol ?? '', f.limit ?? 25] as const,
   quotes: (symbols: string) => ['intelligence', 'quotes', symbols] as const,
 };
 
@@ -168,13 +171,26 @@ export function useWorkstationCore() {
   });
 }
 
-export function useWorkstationActivity(system: 'all' | 'sentinel' | 'autonomous') {
+/**
+ * Filters for `GET /workstation/activity`. `agent` and `symbol` are checked
+ * again on the server; with either set the server reads the last 24 h only.
+ */
+export interface ActivityFilter {
+  system: 'all' | 'sentinel' | 'autonomous';
+  agent?: string;
+  symbol?: string;
+  limit?: number;
+}
+
+export function useWorkstationActivity(filter: ActivityFilter) {
   return useInfiniteQuery({
-    queryKey: intelligenceKeys.activity(system),
+    queryKey: intelligenceKeys.activity(filter),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => {
-      const params = new URLSearchParams({ limit: '25' });
-      if (system !== 'all') params.set('system', system);
+      const params = new URLSearchParams({ limit: String(filter.limit ?? 25) });
+      if (filter.system !== 'all') params.set('system', filter.system);
+      if (filter.agent) params.set('agent', filter.agent);
+      if (filter.symbol) params.set('symbol', filter.symbol);
       if (pageParam) params.set('cursor', pageParam);
       return api(`/workstation/activity?${params}`) as Promise<{ items: WorkstationRun[]; nextCursor: string | null }>;
     },
@@ -196,7 +212,7 @@ export function useRailQuotes(symbols: string[]) {
 }
 
 /** Breadth, sectors and both strength boards come from ONE server snapshot, so they always agree. */
-const MARKET_POLL_MS = 10_000;
+export const MARKET_POLL_MS = 10_000;
 
 export function useWorkstationMarket() {
   return useQuery({

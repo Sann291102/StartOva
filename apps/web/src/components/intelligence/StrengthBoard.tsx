@@ -1,8 +1,18 @@
 'use client';
 
-import { useState } from 'react';
-import type { MarketIntel, StrengthRow } from '@/lib/intelligence/api';
-import { BOARD_STATES, EVIDENCE_CHIP, fmtVolume, sessionLabel, viewBoard, type BoardSide, type BoardSort } from '@/lib/intelligence/model';
+import { useEffect, useState } from 'react';
+import { MARKET_POLL_MS, type MarketIntel, type StrengthRow } from '@/lib/intelligence/api';
+import {
+  BOARD_STATES,
+  EVIDENCE_CHIP,
+  fmtVolume,
+  rankChangeLabel,
+  rankChanges,
+  sessionLabel,
+  viewBoard,
+  type BoardSide,
+  type BoardSort,
+} from '@/lib/intelligence/model';
 import { Badge, INTEL, fmtPct, fmtPrice, fmtTimeIst } from './ui';
 
 const SORTS: Array<{ key: BoardSort; label: string }> = [
@@ -25,12 +35,15 @@ export function StrengthBoard({
   intel,
   loading,
   failed,
+  fetchedAt,
   todayIst,
 }: {
   side: BoardSide;
   intel: MarketIntel | undefined;
   loading: boolean;
   failed: boolean;
+  /** When the last good snapshot reached this browser (epoch ms, 0 = never). */
+  fetchedAt: number;
   todayIst: string;
 }) {
   const bull = side === 'bull';
@@ -42,6 +55,27 @@ export function StrengthBoard({
   const ok = intel?.status === 'ok' ? intel : null;
   const board = ok ? ok.boards[side] : null;
   const rows = board ? viewBoard(board.rows, side, { query, sort, state }) : [];
+
+  // Rank change since the previous snapshot THIS browser saw. Kept in the
+  // browser, not on the server, so replicas never disagree about it.
+  const [ranks, setRanks] = useState<{ at: string | null; prev: Map<string, number> | null; cur: Map<string, number> | null }>({
+    at: null,
+    prev: null,
+    cur: null,
+  });
+  const snapshotAt = ok?.snapshotAt ?? null;
+  useEffect(() => {
+    if (!snapshotAt || !board) return;
+    const cur = new Map(board.rows.map((r) => [r.symbol, r.rank] as const));
+    setRanks((r) => (r.at === snapshotAt ? r : { at: snapshotAt, prev: r.cur, cur }));
+    // Only a new snapshot moves the comparison on; `board` changes with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snapshotAt]);
+  const changes = board ? rankChanges(ranks.at === snapshotAt ? ranks.prev : ranks.cur, board.rows) : new Map<string, number | 'new'>();
+  const nextRefresh = fetchedAt ? fetchedAt + MARKET_POLL_MS : 0;
+  // A refetch failed but an earlier snapshot is still in hand: keep it on
+  // screen, and say plainly that it is not current.
+  const failedWithOld = failed && !!ok;
   const accent = bull ? 'text-[#7CF0B8]' : 'text-[#FF9AAB]';
 
   return (
@@ -61,12 +95,22 @@ export function StrengthBoard({
         {ok && (
           <span className={`text-[10px] text-slate-500 ${INTEL.mono}`}>
             {ok.universe.name} · upd {fmtTimeIst(ok.newestTickAt ?? ok.snapshotAt, false)}
+            {nextRefresh > 0 && !failedWithOld ? ` · next ${fmtTimeIst(new Date(nextRefresh), false)}` : ''}
           </span>
         )}
       </header>
 
       {loading && !intel && <div className="h-64 animate-pulse rounded-xl bg-white/[0.03]" />}
-      {(failed || intel?.status === 'unavailable' || intel?.status === 'disabled') && <BoardBlocked intel={intel} failed={failed} />}
+      {((failed && !ok) || intel?.status === 'unavailable' || intel?.status === 'disabled') && <BoardBlocked intel={intel} failed={failed} />}
+      {failedWithOld && (
+        <p
+          className="mb-2 rounded-lg border border-[#FF5470]/30 bg-[#FF5470]/[0.06] px-2.5 py-1.5 text-[11px] text-[#FFB3C0]"
+          data-testid={`intel-board-${side}-unreachable`}
+        >
+          Ranking snapshot unreachable. Nothing below is current; the last good snapshot reached this screen at{' '}
+          {fmtTimeIst(new Date(fetchedAt))} IST. Retrying every {MARKET_POLL_MS / 1000} s.
+        </p>
+      )}
 
       {ok && board && (
         <>
@@ -121,7 +165,15 @@ export function StrengthBoard({
 
           <ol className="max-h-[640px] flex-1 space-y-1.5 overflow-y-auto pr-1" data-testid={`intel-board-${side}-rows`}>
             {rows.map((r) => (
-              <BoardRow key={r.symbol} row={r} side={side} open={open === r.symbol} onToggle={() => setOpen(open === r.symbol ? null : r.symbol)} />
+              <BoardRow
+                key={r.symbol}
+                row={r}
+                side={side}
+                change={rankChangeLabel(changes.get(r.symbol))}
+                nextRefresh={failedWithOld ? 0 : nextRefresh}
+                open={open === r.symbol}
+                onToggle={() => setOpen(open === r.symbol ? null : r.symbol)}
+              />
             ))}
             {rows.length === 0 && (
               <li className="rounded-lg border border-dashed border-white/10 p-4 text-center text-[12px] text-slate-500">
@@ -162,7 +214,22 @@ function BoardBlocked({ intel, failed }: { intel: MarketIntel | undefined; faile
   );
 }
 
-function BoardRow({ row, side, open, onToggle }: { row: StrengthRow; side: BoardSide; open: boolean; onToggle: () => void }) {
+function BoardRow({
+  row,
+  side,
+  change,
+  nextRefresh,
+  open,
+  onToggle,
+}: {
+  row: StrengthRow;
+  side: BoardSide;
+  /** "▲2", "▼1", "new" or '' (see rankChangeLabel). */
+  change: string;
+  nextRefresh: number;
+  open: boolean;
+  onToggle: () => void;
+}) {
   const bull = side === 'bull';
   const lit = bull ? 'border-[#2FD68B]/45 bg-[#2FD68B]/10 text-[#7CF0B8]' : 'border-[#FF5470]/45 bg-[#FF5470]/10 text-[#FF9AAB]';
   // Near the day's extreme takes the side's colour; a move that has crossed back
@@ -179,7 +246,18 @@ function BoardRow({ row, side, open, onToggle }: { row: StrengthRow; side: Board
       <button type="button" onClick={onToggle} aria-expanded={open} className="w-full p-2.5 text-left">
         <div className="flex items-start justify-between gap-2">
           <div className="flex min-w-0 items-start gap-2">
-            <span className={`w-7 shrink-0 text-[11px] text-slate-500 ${INTEL.mono}`}>#{row.rank}</span>
+            <span className={`w-9 shrink-0 text-[11px] text-slate-500 ${INTEL.mono}`}>
+              #{row.rank}
+              {change && (
+                <span
+                  data-testid="intel-board-row-change"
+                  title="Places moved since the previous snapshot this screen received"
+                  className={`block text-[9px] ${change.startsWith('▲') ? 'text-[#7CF0B8]' : change.startsWith('▼') ? 'text-[#FF9AAB]' : 'text-[#9A86FF]'}`}
+                >
+                  {change}
+                </span>
+              )}
+            </span>
             <div className="min-w-0">
               <div className="truncate text-[13px] font-semibold text-slate-100">{row.symbol}</div>
               <div className="truncate text-[11px] text-slate-500">{row.name}</div>
@@ -221,16 +299,17 @@ function BoardRow({ row, side, open, onToggle }: { row: StrengthRow; side: Board
           <Badge tone={stateTone}>{row.state.label}</Badge>
         </div>
       </button>
-      {open && <RowWorking row={row} />}
+      {open && <RowWorking row={row} nextRefresh={nextRefresh} />}
     </li>
   );
 }
 
 /** How the row was ranked, from the inputs up. */
-function RowWorking({ row }: { row: StrengthRow }) {
+function RowWorking({ row, nextRefresh }: { row: StrengthRow; nextRefresh: number }) {
   const i = row.inputs;
   return (
     <div className="space-y-2 border-t border-white/[0.06] px-3 py-2.5 text-[11px]" data-testid="intel-board-row-working">
+      <h4 className={INTEL.label}>Why ranked here</h4>
       <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
         <Cell label="Prev close" value={fmtPrice(i.previousClose)} />
         <Cell label="Open" value={fmtPrice(i.open)} />
@@ -254,6 +333,10 @@ function RowWorking({ row }: { row: StrengthRow }) {
         {row.components.range === null ? 'n/a (flat range)' : row.components.range.toFixed(1)} → mean{' '}
         <span className={`text-slate-300 ${INTEL.mono}`}>{row.score.toFixed(1)}</span>. An ordering aid inside this snapshot, not a probability. Session{' '}
         {i.session}.
+      </p>
+      <p className={`text-[10px] text-slate-500 ${INTEL.mono}`} data-testid="intel-board-row-footer">
+        Evidence {row.evidenceMet}/{row.evidenceTotal} · updated {fmtTimeIst(i.updatedAt)}
+        {nextRefresh > 0 ? ` · next refresh ${fmtTimeIst(new Date(nextRefresh))}` : ''}
       </p>
     </div>
   );

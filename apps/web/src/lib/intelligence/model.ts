@@ -251,6 +251,59 @@ export function viewBoard<T extends BoardRowLike>(
   return out;
 }
 
+/**
+ * Rank change of each row since the previous snapshot this browser saw.
+ * Positive = moved up the board. `'new'` = not on the board last time.
+ * No previous snapshot (first load) gives an empty map: nothing is shown
+ * rather than a change that was never observed.
+ */
+export function rankChanges(
+  previous: ReadonlyMap<string, number> | null,
+  rows: ReadonlyArray<{ symbol: string; rank: number }>,
+): Map<string, number | 'new'> {
+  const out = new Map<string, number | 'new'>();
+  if (!previous) return out;
+  for (const r of rows) {
+    const before = previous.get(r.symbol);
+    out.set(r.symbol, before === undefined ? 'new' : before - r.rank);
+  }
+  return out;
+}
+
+/** "▲2", "▼1", "new", or '' when the rank did not move. */
+export function rankChangeLabel(change: number | 'new' | undefined): string {
+  if (change === undefined || change === 0) return '';
+  if (change === 'new') return 'new';
+  return change > 0 ? `▲${change}` : `▼${-change}`;
+}
+
+/** How many top picks a breadth-distribution board holds per band. */
+export const PICKS_PER_BOARD = 5;
+
+/**
+ * Which distribution band each of today's picks falls in: the first
+ * PICKS_PER_BOARD rows of each board, by the server's rank. Uses the same band
+ * rule as the server (0.5 % bands, the end bands also hold anything beyond), so
+ * a pick is marked on the very bar that counted it. Returns a count per band.
+ */
+export function picksPerBand(
+  bands: ReadonlyArray<{ from: number; to: number }>,
+  boards: ReadonlyArray<ReadonlyArray<{ rank: number; changePct: number }>>,
+): number[] {
+  const out = bands.map(() => 0);
+  if (bands.length === 0) return out;
+  const start = bands[0].from;
+  const width = bands[0].to - bands[0].from;
+  for (const rows of boards) {
+    for (const r of rows) {
+      if (r.rank > PICKS_PER_BOARD) continue;
+      const i = Math.min(bands.length - 1, Math.max(0, Math.floor((r.changePct - start) / width)));
+      out[i] += 1;
+    }
+  }
+  return out;
+}
+
 /** Shares traded, in Indian units. */
 export function fmtVolume(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n) || n < 0) return '—';

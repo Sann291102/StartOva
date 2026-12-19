@@ -118,6 +118,20 @@ test.describe('StartOva Intelligence screen', () => {
     expect(agentsRaw).not.toContain('OTHER USER');
     expect(agentsRaw).toContain(`E2E market-wide detail ${tag}`);
 
+    // Market and agent filters (current design HTML): validated, and never a way round the privacy rule.
+    const bySymbol = async (symbol: string) =>
+      ((await (await request.get(`${API}/workstation/activity?limit=100&symbol=${symbol}`, { headers: authA })).json()).items as Array<{
+        runId: string;
+      }>).map((i) => i.runId);
+    expect(await bySymbol('NIFTY')).toContain(runMarket);
+    expect(await bySymbol('NIFTY')).not.toContain(runA);
+    expect(await bySymbol('BANKNIFTY')).toContain(runA);
+    expect(await bySymbol('FINNIFTY')).not.toContain(runB);
+    expect((await request.get(`${API}/workstation/activity?agent=${encodeURIComponent('Bad Agent!')}`, { headers: authA })).status()).toBe(400);
+    expect((await request.get(`${API}/workstation/activity?symbol=${encodeURIComponent('<script>')}`, { headers: authA })).status()).toBe(400);
+    const byAgent = await (await request.get(`${API}/workstation/activity?agent=no-such-agent`, { headers: authA })).json();
+    expect(byAgent.items).toEqual([]);
+
     // ---- B sees the locked view, never the workstation
     await pageB.goto('/intelligence');
     await passDisciplineGate(pageB);
@@ -149,7 +163,7 @@ test.describe('StartOva Intelligence screen', () => {
     const stream = page.getByTestId('intel-activity');
     await expect(stream.getByText('NIFTY', { exact: true }).first()).toBeVisible();
     await expect(stream.getByText('Yours').first()).toBeVisible();
-    await expect(stream.getByText('FINNIFTY', { exact: true })).toHaveCount(0);
+    await expect(stream.locator('li').getByText('FINNIFTY', { exact: true })).toHaveCount(0);
 
     // Agent network: roster cards, five proposed cards, the drawer.
     const network = page.getByTestId('intel-agent-network');
@@ -161,9 +175,22 @@ test.describe('StartOva Intelligence screen', () => {
     await expect(page.getByTestId('intel-agent-drawer')).toContainText('Proposed. Not in the repository.');
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('intel-agent-drawer')).toHaveCount(0);
+    // A built agent's drawer: catalog inputs and outputs, and its run history.
+    await network.getByTestId('intel-agent-card-orchestrator').click();
+    await expect(page.getByTestId('intel-agent-drawer')).toContainText('Inputs');
+    await expect(page.getByTestId('intel-agent-runs')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('intel-agent-drawer')).toHaveCount(0);
+
+    // Activity filters on screen: BANKNIFTY shows A's own run only.
+    await stream.getByTestId('intel-activity-market').selectOption('BANKNIFTY');
+    await expect(stream.getByText('Yours').first()).toBeVisible();
+    await expect(stream.locator('li').getByText('NIFTY', { exact: true })).toHaveCount(0);
+    await stream.getByTestId('intel-activity-market').selectOption('');
 
     // Panels without a backend say so; nothing is filled with sample data.
-    await expect(page.getByTestId('intel-board-bull').getByTestId('not-built-yet')).toBeVisible();
+    // The boards were built in milestone 2 (covered by intelligence-m2-market.spec.ts).
+    await expect(page.getByTestId('intel-board-bull').getByTestId('not-built-yet')).toHaveCount(0);
     await expect(page.getByTestId('intel-decision').getByTestId('not-built-yet')).toBeVisible();
     await expect(page.getByText(/sample data/i)).toHaveCount(0);
 

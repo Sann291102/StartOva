@@ -1,7 +1,7 @@
 'use client';
 
 import type { MarketIntel, StrengthIndex } from '@/lib/intelligence/api';
-import { exclusionText, sectorCaption, sessionLabel } from '@/lib/intelligence/model';
+import { PICKS_PER_BOARD, exclusionText, picksPerBand, sectorCaption, sessionLabel } from '@/lib/intelligence/model';
 import { Badge, INTEL, Panel, fmtPct, fmtTimeIst } from './ui';
 
 /**
@@ -110,6 +110,7 @@ function Breadth({ intel }: { intel: Extract<MarketIntel, { status: 'ok' }> }) {
   const total = b.advancing + b.declining + b.unchanged;
   const pct = (n: number) => (total === 0 ? 0 : (n / total) * 100);
   const peak = Math.max(1, ...b.distribution.map((d) => d.count));
+  const picks = picksPerBand(b.distribution, [intel.boards.bull.rows, intel.boards.bear.rows]);
   const excluded = exclusionText(intel.universe.excluded);
   return (
     <div data-testid="intel-breadth">
@@ -129,13 +130,23 @@ function Breadth({ intel }: { intel: Extract<MarketIntel, { status: 'ok' }> }) {
       </div>
 
       <div className="mt-3 flex h-16 items-end gap-[3px]" role="img" aria-label="Names per 0.5 % band of the day's change, from −5 % to +5 %">
-        {b.distribution.map((d) => (
-          <div
-            key={d.from}
-            title={`${d.from}% to ${d.to}%: ${d.count} names`}
-            className={`flex-1 rounded-t-sm ${d.to <= 0 ? 'bg-[#FF5470]/60' : 'bg-[#2FD68B]/60'}`}
-            style={{ height: `${Math.max(d.count ? 6 : 1, (d.count / peak) * 100)}%` }}
-          />
+        {b.distribution.map((d, i) => (
+          <div key={d.from} className="relative flex h-full flex-1 flex-col justify-end">
+            {picks[i] > 0 && (
+              <span
+                data-testid="intel-breadth-pick"
+                className="absolute inset-x-0 -top-0.5 text-center text-[9px] leading-none text-slate-200"
+                title={`${picks[i]} of today's picks in this band`}
+              >
+                ○
+              </span>
+            )}
+            <div
+              title={`${d.from}% to ${d.to}%: ${d.count} names${picks[i] ? `, ${picks[i]} of today's picks` : ''}`}
+              className={`rounded-t-sm ${d.to <= 0 ? 'bg-[#FF5470]/60' : 'bg-[#2FD68B]/60'}`}
+              style={{ height: `${Math.max(d.count ? 6 : 1, (d.count / peak) * 100)}%` }}
+            />
+          </div>
         ))}
       </div>
       <div className={`mt-0.5 flex justify-between text-[9px] text-slate-600 ${INTEL.mono}`}>
@@ -143,6 +154,7 @@ function Breadth({ intel }: { intel: Extract<MarketIntel, { status: 'ok' }> }) {
         <span>0</span>
         <span>≥ +5%</span>
       </div>
+      <p className="mt-0.5 text-right text-[9px] text-slate-500">○ = today&apos;s picks: the top {PICKS_PER_BOARD} of each board</p>
 
       <div className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-4">
         <Mini label="A / D ratio" value={b.adRatio === null ? '—' : b.adRatio.toFixed(2)} />

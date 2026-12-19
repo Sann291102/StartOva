@@ -117,6 +117,8 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     // Opening a row shows the prices it was computed from.
     await firstBull.getByRole('button').click();
     const working = firstBull.getByTestId('intel-board-row-working');
+    await expect(working).toContainText('Why ranked here');
+    await expect(working.getByTestId('intel-board-row-footer')).toContainText(/Evidence \d\/\d · updated/);
     await expect(working).toContainText('Prev close');
     await expect(working).toContainText(m.boards.bull.rows[0].inputs.previousClose.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     await expect(working).toContainText('not a probability');
@@ -140,6 +142,9 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     await expect(page.getByTestId('intel-breadth-adv')).toContainText(`${b.advancing} advancing`);
     await expect(page.getByTestId('intel-breadth-dec')).toContainText(`${b.declining} declining`);
     await expect(page.getByTestId('intel-breadth-label')).toHaveText(b.label);
+    // Today's picks (top 5 of each board) are marked on the distribution.
+    const pickBands = await page.getByTestId('intel-breadth-pick').count();
+    if (m.boards.bull.rows.length + m.boards.bear.rows.length > 0) expect(pickBands).toBeGreaterThan(0);
     await expect(panel.getByTestId('intel-sector-tile')).toHaveCount(m.sectors.length);
     await expect(page.getByTestId('intel-index-strength').locator('li')).toHaveCount(m.indices.length);
     await expect(page.getByTestId('intel-stage-01-count')).toHaveText(String(m.stages.scanned));

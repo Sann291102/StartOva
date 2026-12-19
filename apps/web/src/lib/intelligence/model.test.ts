@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   exclusionText,
+  picksPerBand,
+  rankChangeLabel,
+  rankChanges,
   fmtVolume,
   sectorCaption,
   sessionLabel,
@@ -136,5 +139,48 @@ describe('strength boards (milestone 2)', () => {
     expect(sectorCaption('Nifty IT')).toBe('IT');
     expect(sectorCaption('NIFTY PSU Bank')).toBe('PSU Bank');
     expect(sectorCaption('Nifty Bank')).toBe('Bank');
+  });
+});
+
+describe('rank change since the previous snapshot', () => {
+  const rows = [
+    { symbol: 'AAA', rank: 1 },
+    { symbol: 'BBB', rank: 2 },
+    { symbol: 'CCC', rank: 3 },
+  ];
+
+  it('shows nothing on the first snapshot, because no change was observed', () => {
+    expect(rankChanges(null, rows).size).toBe(0);
+  });
+
+  it('counts places moved, and marks rows that were not on the board', () => {
+    const before = new Map([
+      ['AAA', 3],
+      ['BBB', 2],
+    ]);
+    const c = rankChanges(before, rows);
+    expect(c.get('AAA')).toBe(2);
+    expect(c.get('BBB')).toBe(0);
+    expect(c.get('CCC')).toBe('new');
+    expect([rankChangeLabel(c.get('AAA')), rankChangeLabel(c.get('BBB')), rankChangeLabel(c.get('CCC'))]).toEqual(['▲2', '', 'new']);
+    expect(rankChangeLabel(-3)).toBe('▼3');
+  });
+});
+
+describe('today\'s picks on the breadth distribution', () => {
+  const bands = Array.from({ length: 20 }, (_, i) => ({ from: -5 + i * 0.5, to: -5 + (i + 1) * 0.5 }));
+
+  it('marks only the top picks, in the band that counted them, ends included', () => {
+    const bull = [
+      { rank: 1, changePct: 3.81 },
+      { rank: 2, changePct: 9.2 },
+      { rank: 6, changePct: 1.1 },
+    ];
+    const bear = [{ rank: 1, changePct: -0.25 }];
+    const per = picksPerBand(bands, [bull, bear]);
+    expect(per[17]).toBe(1); // 3.5 to 4.0
+    expect(per[19]).toBe(1); // beyond +5 sits in the last band
+    expect(per[9]).toBe(1); // -0.5 to 0
+    expect(per.reduce((a, b) => a + b, 0)).toBe(3); // rank 6 is not a pick
   });
 });
