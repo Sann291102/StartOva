@@ -5,7 +5,7 @@
 # those are built first and their dist/ shipped alongside (npm workspace
 # symlinks in node_modules resolve into packages/).
 
-FROM node:20-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 WORKDIR /repo
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY . .
@@ -19,7 +19,7 @@ RUN npm ci
 RUN npx prisma generate --schema packages/database/prisma/schema.prisma
 RUN npm run build -w @startova/types -w @startova/ai-core -w @startova/sentinel
 
-FROM node:20-bookworm-slim AS runtime
+FROM node:25-bookworm-slim AS runtime
 WORKDIR /repo/services/sentinel
 # tini so SIGTERM reaches Node as PID 1 and Nest's shutdown hooks actually run
 # — see the longer note in services/api/Dockerfile.
