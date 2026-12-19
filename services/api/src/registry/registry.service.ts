@@ -60,9 +60,11 @@ export class RegistryService {
     ]);
 
     const hbByComponent = new Map<string, HeartbeatEvidence[]>();
-    for (const h of currentInstanceBeats(heartbeats)) {
-      // Beats written before the StartOva rename carry `tradew-ai.…` ids.
-      const componentId = canonicalComponentId(h.componentId);
+    // Beats written before the StartOva rename carry `tradew-ai` ids. They are
+    // renamed BEFORE the newest-instance filter, so a frozen pre-rename row is
+    // superseded by the live one instead of sitting beside it as a stale beat.
+    for (const h of currentInstanceBeats(withCurrentBeatIds(heartbeats))) {
+      const componentId = h.componentId;
       const list = hbByComponent.get(componentId) ?? [];
       list.push({
         instanceId: h.instanceId,
@@ -313,6 +315,11 @@ function mergeRuns(parts: Array<RunEvidence | undefined>): RunEvidence | null {
  * read; nothing is deleted (the per-component history view still has them).
  * Input must be ordered newest first, as the snapshot query is.
  */
+/** Heartbeat rows with any pre-StartOva component / process id replaced by the current one. */
+export function withCurrentBeatIds<T extends { componentId: string; process: string }>(rows: T[]): T[] {
+  return rows.map((r) => ({ ...r, componentId: canonicalComponentId(r.componentId), process: canonicalSystemId(r.process) }));
+}
+
 export function currentInstanceBeats<T extends { componentId: string; process: string }>(rows: T[]): T[] {
   const seen = new Set<string>();
   const out: T[] = [];

@@ -401,7 +401,7 @@ export class GraphProjectionService {
       ctx.link(nodeId('agent', agent.name), 'part_of', nodeId('service', agent.system), {
         strength: 0.8,
         confidence: 1,
-        evidence: `agents/${agent.system}/definitions.json`,
+        evidence: `agents/${agent.definitionsDir ?? agent.system}/definitions.json`,
       });
     }
   }

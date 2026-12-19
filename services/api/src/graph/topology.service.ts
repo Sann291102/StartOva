@@ -1,6 +1,7 @@
 import { Injectable, Logger, RequestMethod } from '@nestjs/common';
 import { ModulesContainer } from '@nestjs/core';
 import { Prisma } from '@prisma/client';
+import { canonicalSystemId } from '@startova/ai-core';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
 
@@ -93,6 +94,8 @@ export interface WorkspaceUnit {
 export interface AgentInfo {
   name: string;
   system: string;
+  /** The `agents/<dir>/` folder the definition was read from (may still carry a pre-StartOva name). */
+  definitionsDir?: string;
   description: string;
   tier?: string;
   guardrails: string[];
@@ -358,7 +361,10 @@ export class TopologyService {
           if (!name) continue;
           out.push({
             name,
-            system: typeof agent.system === 'string' ? agent.system : system,
+            // Definitions written before the StartOva rename say `tradew-ai`;
+            // the service it belongs to is `startova-ai` now.
+            system: canonicalSystemId(typeof agent.system === 'string' ? agent.system : system),
+            definitionsDir: system,
             description: typeof agent.description === 'string' ? agent.description : '',
             tier: typeof agent.tier === 'string' ? agent.tier : undefined,
             guardrails: Array.isArray(agent.guardrails) ? agent.guardrails.filter(isString) : [],
