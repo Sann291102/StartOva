@@ -35,6 +35,8 @@ export const ZONE_MAX_BASE_BARS = 3;
 export const ZONE_MIN_DEPARTURE_ATR = 1.5;
 export const BASE_MAX_BODY_ATR = 0.5;
 export const IMPULSE_MAX_BARS = 6;
+/** Gap and sweep evidence counts only from the last hour of closed candles (12 x 5 m). */
+export const RECENT_BARS = 12;
 
 /** IST is UTC+5:30 with no daylight saving. */
 const IST_OFFSET_MS = 330 * 60_000;
@@ -92,11 +94,11 @@ export interface SideEvidence {
   vwap: ChipState;
   /** The nearest same-side zone that has not been broken. */
   ob: 'none' | 'fresh' | 'touched';
-  /** A close beyond the last confirmed opposing swing, this session. */
+  /** The latest break of structure is on this side and happened this session. */
   bos: boolean;
-  /** A same-side gap left this session: none, still open, or since filled. */
+  /** A same-side gap left in the last hour: none, still open, or since filled. */
   fvg: 'none' | 'open' | 'filled';
-  /** A same-side liquidity sweep this session. */
+  /** A same-side liquidity sweep in the last hour. */
   sweep: boolean;
   /** Retests of the zone in `ob`: 0, 1, 2 (2 = two or more). */
   retest: 0 | 1 | 2;
@@ -321,20 +323,43 @@ export function sessionVwap(candles: ReadonlyArray<Candle>): number | null {
   return vol > 0 ? pv / vol : null;
 }
 
-/** A close beyond the last confirmed opposing swing, within the newest session. */
-function breakOfStructure(candles: ReadonlyArray<Candle>, side: Side, sessionStart: number): boolean {
+/**
+ * The latest break of structure, walking the candles in order: a close above
+ * the most recent CONFIRMED swing high is a bullish break, a close below the
+ * most recent confirmed swing low a bearish one (each swing breaks once). A
+ * pivot counts only once PIVOT_WINDOW later candles have closed, so nothing
+ * is confirmed by a candle that had not printed. Returns the side and candle
+ * index of the newest break, or null. Bullish and bearish therefore never
+ * both hold: the newer break is the current structure.
+ */
+export function latestBreak(candles: ReadonlyArray<Candle>): { side: Side; index: number } | null {
   const { highs, lows } = swingPivots(candles);
-  const pivots = side === 'bull' ? highs : lows;
-  for (let k = pivots.length - 1; k >= 0; k--) {
-    const p = pivots[k];
-    const level = side === 'bull' ? candles[p].h : candles[p].l;
-    for (let i = Math.max(p + 1, sessionStart); i < candles.length; i++) {
-      if (side === 'bull' ? candles[i].c > level : candles[i].c < level) return true;
+  let hi = -1;
+  let lo = -1;
+  let hiBroken = false;
+  let loBroken = false;
+  let hp = 0;
+  let lp = 0;
+  let last: { side: Side; index: number } | null = null;
+  for (let i = 0; i < candles.length; i++) {
+    while (hp < highs.length && highs[hp] + PIVOT_WINDOW <= i) {
+      hi = highs[hp++];
+      hiBroken = false;
     }
-    // Only the most recent pivot that stood before this session's closes counts.
-    if (p < sessionStart) break;
+    while (lp < lows.length && lows[lp] + PIVOT_WINDOW <= i) {
+      lo = lows[lp++];
+      loBroken = false;
+    }
+    if (hi >= 0 && !hiBroken && candles[i].c > candles[hi].h) {
+      hiBroken = true;
+      last = { side: 'bull', index: i };
+    }
+    if (lo >= 0 && !loBroken && candles[i].c < candles[lo].l) {
+      loBroken = true;
+      last = { side: 'bear', index: i };
+    }
   }
-  return false;
+  return last;
 }
 
 function fmt(n: number): string {
@@ -344,7 +369,7 @@ function fmt(n: number): string {
 function sideEvidence(
   candles: ReadonlyArray<Candle>,
   side: Side,
-  ctx: { vwap: number | null; zones: Zone[]; gaps: Gap[]; sweeps: Sweep[]; sessionStart: number; sessionStartT: number },
+  ctx: { vwap: number | null; zones: Zone[]; gaps: Gap[]; sweeps: Sweep[]; brk: { side: Side; index: number } | null; sessionStart: number; sessionStartT: number; recentT: number },
 ): SideEvidence {
   const last = candles[candles.length - 1];
   const bull = side === 'bull';
@@ -369,22 +394,29 @@ function sideEvidence(
   );
   const retest: 0 | 1 | 2 = !active ? 0 : active.touches >= 2 ? 2 : (active.touches as 0 | 1);
 
-  const bos = breakOfStructure(candles, side, ctx.sessionStart);
-  working.push(bos ? `Closed ${bull ? 'above the last swing high' : 'below the last swing low'} this session` : `No close ${bull ? 'above the last swing high' : 'below the last swing low'} this session`);
+  const bos = !!ctx.brk && ctx.brk.side === side && ctx.brk.index >= ctx.sessionStart;
+  working.push(
+    bos
+      ? `Latest break of structure is ${bull ? 'bullish (closed above the last swing high)' : 'bearish (closed below the last swing low)'}, this session`
+      : ctx.brk && ctx.brk.index >= ctx.sessionStart
+        ? `Latest break of structure this session went the other way`
+        : 'No break of structure this session',
+  );
 
-  const todaysGaps = ctx.gaps.filter((g) => g.bullish === bull && g.at >= ctx.sessionStartT);
+  // Only gaps from the last hour of closed candles: an old gap is not this move's imbalance.
+  const todaysGaps = ctx.gaps.filter((g) => g.bullish === bull && g.at >= Math.max(ctx.sessionStartT, ctx.recentT));
   const openGap = todaysGaps.find((g) => !g.filled);
   const fvg: SideEvidence['fvg'] = openGap ? 'open' : todaysGaps.length ? 'filled' : 'none';
   working.push(
     openGap
-      ? `${bull ? 'Bullish' : 'Bearish'} gap ${fmt(openGap.bottom)}–${fmt(openGap.top)} left this session, still open`
+      ? `${bull ? 'Bullish' : 'Bearish'} gap ${fmt(openGap.bottom)}–${fmt(openGap.top)} left in the last hour, still open`
       : todaysGaps.length
-        ? `${bull ? 'Bullish' : 'Bearish'} gap left this session, since filled`
-        : `No ${bull ? 'bullish' : 'bearish'} gap this session`,
+        ? `${bull ? 'Bullish' : 'Bearish'} gap left in the last hour, since filled`
+        : `No ${bull ? 'bullish' : 'bearish'} gap in the last hour`,
   );
 
-  const sweep = ctx.sweeps.some((s) => s.bullish === bull && s.at >= ctx.sessionStartT);
-  working.push(sweep ? `Swept ${bull ? 'a support' : 'a resistance'} pool and closed back this session` : 'No sweep this session');
+  const sweep = ctx.sweeps.some((x) => x.bullish === bull && x.at >= Math.max(ctx.sessionStartT, ctx.recentT));
+  working.push(sweep ? `Swept ${bull ? 'a support' : 'a resistance'} pool and closed back in the last hour` : 'No sweep in the last hour');
 
   const lastInZone = active ? last.l <= active.top && last.h >= active.bottom : false;
   let key: StructureStateKey;
@@ -403,7 +435,8 @@ export function analyseStructure(raw: ReadonlyArray<Candle>, now: number): Struc
   const today = sessionKey(candles[candles.length - 1].t);
   const sessionStart = candles.findIndex((c) => sessionKey(c.t) === today);
   const sessionStartT = candles[sessionStart].t;
-  const ctx = { vwap: sessionVwap(candles), zones: zones(candles, a), gaps: fairValueGaps(candles), sweeps: sweeps(candles, a), sessionStart, sessionStartT };
+  const recentT = candles[Math.max(0, candles.length - RECENT_BARS)].t;
+  const ctx = { vwap: sessionVwap(candles), zones: zones(candles, a), gaps: fairValueGaps(candles), sweeps: sweeps(candles, a), brk: latestBreak(candles), sessionStart, sessionStartT, recentT };
   return {
     ok: true,
     result: {

@@ -6,6 +6,7 @@ import {
   atr,
   closedCandles,
   fairValueGaps,
+  latestBreak,
   sessionVwap,
   swingPivots,
   sweeps,
@@ -167,5 +168,18 @@ describe('analyseStructure', () => {
     if (!out.ok) throw new Error('expected a result');
     expect(out.result.bull.state).toEqual({ key: 'retest-in-progress', label: 'First retest in progress' });
     expect(out.result.bull.retest).toBe(1);
+  });
+});
+
+describe('latest break of structure', () => {
+  it('takes the newest break, so bullish and bearish never both hold', () => {
+    const tape = quiet(10, 100);
+    tape[4] = [100, 101.5, 99.8, 100.1]; // swing high 101.5
+    tape[6] = [100, 100.3, 98.5, 99.9]; // swing low 98.5
+    const up = series([...tape, [100, 102, 99.9, 101.8]]);
+    expect(latestBreak(up)?.side).toBe('bull');
+    const thenDown = series([...tape, [100, 102, 99.9, 101.8], [101.8, 101.9, 98, 98.2]]);
+    expect(latestBreak(thenDown)?.side).toBe('bear');
+    expect(latestBreak(series(quiet(10, 100)))).toBeNull();
   });
 });
