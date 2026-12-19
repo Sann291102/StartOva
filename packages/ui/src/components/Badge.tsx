@@ -14,7 +14,7 @@ export interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
 
 const tones: Record<BadgeTone, string> = {
   neutral: 'bg-hover text-muted border border-border2',
-  brand: 'bg-teal-bg text-teal border border-teal',
+  brand: 'bg-purple-bg text-purple border border-purple/30',
   positive: 'bg-up-bg text-up border border-up',
   negative: 'bg-down-bg text-down border border-down',
   warning: 'bg-amber-bg text-amber border border-amber',
