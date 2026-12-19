@@ -1,9 +1,9 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { MemoryStore } from '@tradew/ai-core';
-import { MarketDataProvider } from '@tradew/types';
+import { emitHeartbeat, MemoryStore } from '@startova/ai-core';
+import { MarketDataProvider } from '@startova/types';
 import { PrismaService } from '../prisma.service';
 import { MARKET_DATA } from '../intelligence/market-intelligence.service';
-import { isMarketOpen } from '../market-clock';
+import { indianMarketState, isMarketOpen } from '../market-clock';
 import { MEMORY_STORE } from './tokens';
 
 interface PatternMetadata {
@@ -104,7 +104,14 @@ export class OutcomeLearningService implements OnModuleInit, OnModuleDestroy {
    */
   async tick(at: Date = new Date()): Promise<{ evaluated: number; skipped: 'in-progress' | 'market-closed' | null }> {
     if (this.ticking) return { evaluated: 0, skipped: 'in-progress' };
-    if (!isMarketOpen(at)) return { evaluated: 0, skipped: 'market-closed' };
+    if (!isMarketOpen(at)) {
+      const session = indianMarketState(at);
+      emitHeartbeat('sentinel.outcome-learning', 'dormant', {
+        detail: session.reason,
+        meta: { sessionState: session.state, nextTransitionIst: session.nextTransitionIst },
+      });
+      return { evaluated: 0, skipped: 'market-closed' };
+    }
 
     this.ticking = true;
     try {
@@ -114,6 +121,7 @@ export class OutcomeLearningService implements OnModuleInit, OnModuleDestroy {
       if (evaluated > 0) {
         this.logger.log(`tagged ${evaluated} pattern occurrence(s) with an outcome`);
       }
+      emitHeartbeat('sentinel.outcome-learning', 'ok', { detail: `${evaluated} occurrence(s) tagged` });
       return { evaluated, skipped: null };
     } finally {
       this.ticking = false;

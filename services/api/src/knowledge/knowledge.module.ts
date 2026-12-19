@@ -8,7 +8,7 @@ import { KnowledgeService } from './knowledge.service';
 
 /**
  * Knowledge Workspace module — a read-only, filesystem-backed view over the
- * TradeW/knowledge/ Obsidian vault. No database, no writes; markdown on disk
+ * knowledge/ Obsidian vault. No database, no writes; markdown on disk
  * stays the single source of truth.
  *
  * The admin gate is re-provided here (not imported via `AdminModule`, which

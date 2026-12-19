@@ -72,56 +72,56 @@ afterEach(() => {
 
 describe('OperatorService.login', () => {
   it('mints an assertion for correct credentials and resets the failure counter', async () => {
-    const rows = [await row({ email: 'op@tradew.io', password: 'correct horse battery' })];
+    const rows = [await row({ email: 'op@example.com', password: 'correct horse battery' })];
     rows[0].failedAttempts = 3;
     const svc = new OperatorService(fakePrisma(rows));
 
-    const out = await svc.login('op@tradew.io', 'correct horse battery', '10.0.0.1');
+    const out = await svc.login('op@example.com', 'correct horse battery', '10.0.0.1');
     expect(out.ok).toBe(true);
     if (!out.ok) return;
-    expect(out.result.operator).toEqual({ id: 'op-1', email: 'op@tradew.io', name: 'Ops' });
+    expect(out.result.operator).toEqual({ id: 'op-1', email: 'op@example.com', name: 'Ops' });
     expect(typeof out.result.assertion).toBe('string');
     expect(rows[0].failedAttempts).toBe(0);
     expect(rows[0].lastLoginIp).toBe('10.0.0.1');
   });
 
   it('is case-insensitive on the email but not the password', async () => {
-    const rows = [await row({ email: 'op@tradew.io', password: 'S3cret-passphrase' })];
+    const rows = [await row({ email: 'op@example.com', password: 'S3cret-passphrase' })];
     const svc = new OperatorService(fakePrisma(rows));
 
-    await expect(svc.login('OP@TradeW.io', 'S3cret-passphrase', null).then((r) => r.ok)).resolves.toBe(true);
-    await expect(svc.login('op@tradew.io', 's3cret-passphrase', null).then((r) => r.ok)).resolves.toBe(false);
+    await expect(svc.login('OP@Example.com', 'S3cret-passphrase', null).then((r) => r.ok)).resolves.toBe(true);
+    await expect(svc.login('op@example.com', 's3cret-passphrase', null).then((r) => r.ok)).resolves.toBe(false);
   });
 
   it('denies an unknown account without revealing that it is unknown', async () => {
     const svc = new OperatorService(fakePrisma([]));
-    const out = await svc.login('ghost@tradew.io', 'whatever-passphrase', null);
+    const out = await svc.login('ghost@example.com', 'whatever-passphrase', null);
     expect(out.ok).toBe(false);
     if (out.ok) return;
     expect(out.reason).toBe('unknown_account');
   });
 
   it('denies a disabled account even with the right password', async () => {
-    const rows = [await row({ email: 'op@tradew.io', password: 'right-passphrase-1' })];
+    const rows = [await row({ email: 'op@example.com', password: 'right-passphrase-1' })];
     rows[0].disabledAt = new Date(0);
     const svc = new OperatorService(fakePrisma(rows));
 
-    const out = await svc.login('op@tradew.io', 'right-passphrase-1', null);
+    const out = await svc.login('op@example.com', 'right-passphrase-1', null);
     expect(out.ok).toBe(false);
     if (out.ok) return;
     expect(out.reason).toBe('account_disabled');
   });
 
   it('locks the account after five wrong passwords', async () => {
-    const rows = [await row({ email: 'op@tradew.io', password: 'the-real-passphrase' })];
+    const rows = [await row({ email: 'op@example.com', password: 'the-real-passphrase' })];
     const svc = new OperatorService(fakePrisma(rows));
 
-    for (let i = 0; i < 5; i++) await svc.login('op@tradew.io', 'wrong', null);
+    for (let i = 0; i < 5; i++) await svc.login('op@example.com', 'wrong', null);
     expect(rows[0].failedAttempts).toBe(5);
     expect(rows[0].lockedUntil).toBeInstanceOf(Date);
 
     // Even the CORRECT password is refused while locked.
-    const out = await svc.login('op@tradew.io', 'the-real-passphrase', null);
+    const out = await svc.login('op@example.com', 'the-real-passphrase', null);
     expect(out.ok).toBe(false);
     if (out.ok) return;
     expect(out.reason).toBe('locked_out');
@@ -129,11 +129,11 @@ describe('OperatorService.login', () => {
 
   it('refuses to mint anything when OPERATOR_JWT_SECRET is unset', async () => {
     delete process.env.OPERATOR_JWT_SECRET;
-    const rows = [await row({ email: 'op@tradew.io', password: 'right-passphrase-2' })];
+    const rows = [await row({ email: 'op@example.com', password: 'right-passphrase-2' })];
     const svc = new OperatorService(fakePrisma(rows));
 
     expect(svc.enabled()).toBe(false);
-    const out = await svc.login('op@tradew.io', 'right-passphrase-2', null);
+    const out = await svc.login('op@example.com', 'right-passphrase-2', null);
     expect(out.ok).toBe(false);
     if (out.ok) return;
     expect(out.reason).toBe('disabled_path');
@@ -149,7 +149,7 @@ describe('OperatorService.verifyAssertion', () => {
   }
 
   it('accepts a freshly minted assertion and returns the identity', async () => {
-    const rows = [await row({ email: 'op@tradew.io', password: 'passphrase-for-mint' })];
+    const rows = [await row({ email: 'op@example.com', password: 'passphrase-for-mint' })];
     const assertion = await mint(rows);
     const svc = new OperatorService(fakePrisma(rows));
 
@@ -160,7 +160,7 @@ describe('OperatorService.verifyAssertion', () => {
   });
 
   it('denies a previously valid assertion once the account is disabled — revocation is a store read', async () => {
-    const rows = [await row({ email: 'op@tradew.io', password: 'passphrase-for-mint' })];
+    const rows = [await row({ email: 'op@example.com', password: 'passphrase-for-mint' })];
     const assertion = await mint(rows);
 
     // The account is revoked AFTER the assertion was issued. The assertion is
@@ -175,7 +175,7 @@ describe('OperatorService.verifyAssertion', () => {
   });
 
   it('rejects an assertion signed with a different secret', async () => {
-    const rows = [await row({ email: 'op@tradew.io', password: 'passphrase-for-mint' })];
+    const rows = [await row({ email: 'op@example.com', password: 'passphrase-for-mint' })];
     const assertion = await mint(rows);
 
     // Same account store, but the verifier is configured with another key.
@@ -193,8 +193,8 @@ describe('OperatorService.verifyAssertion', () => {
     // shape a product JWT would have if JWT_SECRET ever equalled this key. It
     // must not authenticate as an operator.
     const { JwtService } = await import('@nestjs/jwt');
-    const foreign = new JwtService({ secret: SECRET }).sign({ sub: 'op-1', email: 'op@tradew.io' });
-    const rows = [await row({ email: 'op@tradew.io', password: 'passphrase-for-mint' })];
+    const foreign = new JwtService({ secret: SECRET }).sign({ sub: 'op-1', email: 'op@example.com' });
+    const rows = [await row({ email: 'op@example.com', password: 'passphrase-for-mint' })];
     const svc = new OperatorService(fakePrisma(rows));
 
     const v = await svc.verifyAssertion(foreign);

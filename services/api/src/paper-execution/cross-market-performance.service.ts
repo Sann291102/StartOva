@@ -64,7 +64,7 @@ import {
   venueRequiresEodFlatten,
   venueSession,
   type ExperimentMarket,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 
 /**
  * Closed trades a (market, strategy) bucket needs before its derived metrics

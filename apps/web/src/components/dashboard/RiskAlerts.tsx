@@ -1,4 +1,4 @@
-import { Card, Badge, cn } from '@tradew/ui';
+import { Card, Badge, cn } from '@startova/ui';
 import { RISK_ALERTS } from '@/lib/mock/market';
 
 function AlertIcon({ className }: { className?: string }) {

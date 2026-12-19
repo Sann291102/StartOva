@@ -1,15 +1,15 @@
 import Link from 'next/link';
-import { Badge, Card } from '@tradew/ui';
+import { Badge, Card } from '@startova/ui';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 
-export const metadata = { title: 'Help & Support — TradeW Settings' };
+export const metadata = { title: 'Help & Support — StartOva Settings' };
 
 /**
  * Help & Support.
  *
  * ── WHY THERE IS NO CONTACT FORM ───────────────────────────────────────────
  *
- * TradeW has no support desk: no ticketing system, no support inbox route, no
+ * StartOva has no support desk: no ticketing system, no support inbox route, no
  * feedback endpoint. A form here would collect a message, show "Thanks, we'll
  * be in touch", and drop it — which is worse than no form, because the person
  * who wrote it stops looking for another way to reach anyone.
@@ -28,7 +28,7 @@ export default function HelpPage() {
         <ul className="space-y-2 text-xs text-muted">
           <li>
             <Link href="/settings/how-to-use" className="font-semibold text-teal hover:underline">
-              How to use TradeW
+              How to use StartOva
             </Link>{' '}
             — what each workspace does, and what it deliberately does not.
           </li>
@@ -65,7 +65,7 @@ export default function HelpPage() {
               <span className="text-sm font-semibold text-text">No support channel is set on this deployment.</span>
             </div>
             <p className="mt-2 max-w-prose text-xs leading-relaxed text-muted">
-              TradeW has no ticketing system and no support inbox route. Rather than showing a
+              StartOva has no ticketing system and no support inbox route. Rather than showing a
               contact form that would accept a message and discard it, this says so. An operator can
               set <code className="font-mono text-[11px]">NEXT_PUBLIC_SUPPORT_EMAIL</code> to turn
               this card into a real contact address.
@@ -78,8 +78,8 @@ export default function HelpPage() {
         <p className="max-w-prose text-xs leading-relaxed text-muted">
           Two things make a report actionable: what you did, and what you saw instead. If it
           involves an order, the order id from{' '}
-          <Link href="/orders" className="text-teal hover:underline">
-            Orders
+          <Link href="/portfolio" className="text-teal hover:underline">
+            Portfolio → Orders
           </Link>{' '}
           is the fastest way to find it server-side — every order carries its own reject reason and
           audit trail.

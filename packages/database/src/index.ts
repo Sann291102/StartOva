@@ -1,5 +1,5 @@
 /**
- * `@tradew/database` runtime exports.
+ * `@startova/database` runtime exports.
  *
  * This package has always owned the Prisma schema and its migrations. It now
  * also owns the STORAGE FORMAT of one column — `BrokerCredential.accessToken` —

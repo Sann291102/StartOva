@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import { SNAPSHOT_LOOKBACK_MS, composeSnapshot } from '../intelligence/market-intelligence.service';
 import { StrategyDefinition, StrategyEngineService } from '../intelligence/strategy-engine.service';
 import { istDateKey } from '../market-clock';

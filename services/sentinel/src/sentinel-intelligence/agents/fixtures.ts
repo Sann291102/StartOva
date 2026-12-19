@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import type { AgentContext, LiveBaseRate } from './agent.contract';
 import {
   readOptionPositioning,

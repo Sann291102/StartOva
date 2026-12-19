@@ -1,4 +1,4 @@
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import type { ContractLegRead, ContractWatch } from '@/lib/sentinel/types';
 
 /**

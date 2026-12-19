@@ -5,7 +5,7 @@
  *
  * The service that lets the bot find its own setups. It picks a data source by
  * market, builds a `MarketSnapshot` with the shared feature core, and hands it
- * to `scanForCandidates` from `@tradew/strategy-core`.
+ * to `scanForCandidates` from `@startova/strategy-core`.
  *
  * **It does not import Sentinel, and it never asks Sentinel anything.** That is
  * the architectural requirement, and it is satisfied structurally rather than
@@ -34,20 +34,20 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import type { CandleInterval } from '@tradew/types';
+import type { CandleInterval } from '@startova/types';
 import {
   isVenueOpen,
   tradableSpec,
   venueMinuteOfDay,
   type ExperimentMarket,
   type TradableSpec,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import {
   composeSnapshot,
   scanForCandidates,
   type MarketSnapshot,
   type TradeCandidate,
-} from '@tradew/strategy-core';
+} from '@startova/strategy-core';
 import { MarketDataUnavailable, type MarketDataRead, type MarketDataSource } from './market-data.port';
 import { DhanBridgeSource } from './dhan-bridge.source';
 import { BinanceSource } from './binance.source';
@@ -155,13 +155,21 @@ export class SetupScannerService {
     // whether to run a pass (`AUTONOMOUS_OBSERVER_ENABLED`, on the observer);
     // this method's job is to answer honestly when asked.
     const spec = tradableSpec(symbol);
-    if (!spec || !spec.tradeable) {
+    if (
+      !spec ||
+      !spec.tradeable ||
+      spec.autonomousEnabled === false ||
+      spec.role === 'context-only' ||
+      spec.venue === 'BINANCE'
+    ) {
       return {
         ...base,
         status: 'not-tradable',
-        detail: spec
-          ? `${symbol} is in the registry but marked not tradable — it has no resolved feed.`
-          : `${symbol} is not in the tradable universe.`,
+        detail: !spec
+          ? `${symbol} is not in the tradable universe.`
+          : !spec.tradeable
+            ? `${symbol} is in the registry but marked not tradable — it has no resolved feed.`
+            : `${symbol} is excluded from independent autonomous scanning (context-only / ${spec.venue}).`,
       };
     }
 
@@ -222,9 +230,13 @@ export class SetupScannerService {
     };
   }
 
-  /** Scan several instruments, one source call each, concurrently. */
+  /** Scan several instruments sequentially so distinct symbols stay within Dhan's 5 req/s ceiling. */
   async scanAll(symbols: string[], now: Date = new Date()): Promise<ScanResult[]> {
-    return Promise.all(symbols.map((s) => this.scanSymbol(s, now)));
+    const out: ScanResult[] = [];
+    for (const s of symbols) {
+      out.push(await this.scanSymbol(s, now));
+    }
+    return out;
   }
 
   /**

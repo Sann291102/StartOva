@@ -6,8 +6,12 @@ import {
   type AgentRunEndEvent,
   type AgentRunStartEvent,
   type AiCallEvent,
+  type ComponentHeartbeatEvent,
+  type ConnectionEdgeEvent,
+  type TelemetryBatch,
   type TelemetrySink,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
+import { randomUUID } from 'node:crypto';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -90,7 +94,38 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
   private aiCalls: AiCallEvent[] = [];
   private activity: AgentActivityEvent[] = [];
   private runStarts: AgentRunStartEvent[] = [];
-  private runEnds: AgentRunEndEvent[] = [];
+  /**
+   * `onlySystems` is set on ends forwarded by another process: such an end may
+   * only close a run of a system that sender may speak for, so a forwarded
+   * run id can never close (or overwrite) one of the API's own runs.
+   */
+  private runEnds: Array<AgentRunEndEvent & { onlySystems?: string[] }> = [];
+  /**
+   * Heartbeats coalesce per (component, instance) between flushes: a 2 s
+   * manager loop beating every tick would otherwise be one upsert per beat.
+   * What survives a flush window is the LATEST beat plus how many arrived and
+   * how many were errors — which is everything the registry reads.
+   */
+  private heartbeats = new Map<string, { event: ComponentHeartbeatEvent; count: number; errors: number; lastError?: { message: string; at: number } }>();
+
+  /**
+   * Connection traffic deltas, coalesced per (edge, instance, side, minute)
+   * between flushes and added to the stored row on flush.
+   */
+  private edges = new Map<string, ConnectionEdgeEvent>();
+
+  /** This API process's own instance id, stamped on the heartbeats it emits. */
+  readonly instanceId = `api-${process.pid}-${randomUUID().slice(0, 8)}`;
+
+  /**
+   * Per remote sender, what its forwarder last delivered. In memory only: it
+   * answers "is sentinel's telemetry arriving right now?", which is a property
+   * of this process's ingress, not history worth a table.
+   */
+  private readonly remoteSources = new Map<
+    string,
+    { instanceId: string; lastBatchAt: number; batches: number; events: number; droppedBySender: number }
+  >();
 
   private timer: NodeJS.Timeout | null = null;
   private flushing = false;
@@ -108,7 +143,8 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
     // The SSE endpoint attaches one listener per connected admin; the default
     // ceiling of 10 would start printing spurious leak warnings with a handful
     // of open tabs.
-    this.bus.setMaxListeners(50);
+    // Nine listeners per connected admin tab since the command-center events.
+    this.bus.setMaxListeners(200);
   }
 
   onModuleInit(): void {
@@ -154,6 +190,11 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
       ['aiCallLog', () => this.deleteBatch('AiCallLog', 'createdAt', cutoff)],
       ['agentActivity', () => this.deleteBatch('AgentActivity', 'createdAt', cutoff)],
       ['agentRun', () => this.deleteBatch('AgentRun', 'startedAt', cutoff)],
+      ['connectionEdgeMetric', () => this.deleteBatch('ConnectionEdgeMetric', 'windowStart', cutoff)],
+      ['connectionStatusEvent', () => this.deleteBatch('ConnectionStatusEvent', 'at', cutoff)],
+      // A heartbeat row is one (component, instance) pair; an instance that
+      // has not beaten for the whole retention window is a process long gone.
+      ['componentHeartbeat', () => this.deleteBatch('ComponentHeartbeat', 'lastBeatAt', cutoff)],
     ];
 
     for (const [label, run] of deletions) {
@@ -204,8 +245,9 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
   }
 
   agentActivity(event: AgentActivityEvent): void {
-    push(this.activity, event);
-    this.bus.emit('activity', event);
+    const stamped: AgentActivityEvent = event.id ? event : { ...event, id: randomUUID() };
+    push(this.activity, stamped);
+    this.bus.emit('activity', stamped);
   }
 
   runStart(event: AgentRunStartEvent): void {
@@ -216,6 +258,121 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
   runEnd(event: AgentRunEndEvent): void {
     push(this.runEnds, event);
     this.bus.emit('run', { phase: 'end', ...event });
+  }
+
+  edge(event: ConnectionEdgeEvent): void {
+    const stamped: ConnectionEdgeEvent = {
+      ...event,
+      instanceId: event.instanceId ?? this.instanceId,
+      process: event.process ?? 'api',
+    };
+    const key = `${stamped.edgeId}|${stamped.instanceId}|${stamped.observedFrom}|${stamped.windowStart}`;
+    const prev = this.edges.get(key);
+    if (!prev) {
+      if (this.edges.size >= MAX_BUFFER) return;
+      this.edges.set(key, stamped);
+    } else {
+      prev.attempts += stamped.attempts;
+      prev.successes += stamped.successes;
+      prev.failures += stamped.failures;
+      prev.latencyMsSum += stamped.latencyMsSum;
+      prev.latencyMsMax = Math.max(prev.latencyMsMax, stamped.latencyMsMax);
+      if ((stamped.lastSuccessAt ?? 0) > (prev.lastSuccessAt ?? 0)) prev.lastSuccessAt = stamped.lastSuccessAt;
+      if ((stamped.lastErrorAt ?? 0) > (prev.lastErrorAt ?? 0)) {
+        prev.lastErrorAt = stamped.lastErrorAt;
+        prev.lastError = stamped.lastError;
+      }
+      if (stamped.freshnessMs != null) prev.freshnessMs = prev.freshnessMs == null ? stamped.freshnessMs : Math.min(prev.freshnessMs, stamped.freshnessMs);
+    }
+    this.bus.emit('edge', stamped);
+  }
+
+  heartbeat(event: ComponentHeartbeatEvent): void {
+    const stamped: ComponentHeartbeatEvent = {
+      ...event,
+      instanceId: event.instanceId ?? this.instanceId,
+      process: event.process ?? 'api',
+    };
+    const key = `${stamped.componentId}|${stamped.instanceId}`;
+    const prev = this.heartbeats.get(key);
+    const isError = stamped.status === 'error';
+    const lastError = isError ? { message: stamped.error ?? stamped.detail ?? 'error', at: stamped.at } : prev?.lastError;
+    this.heartbeats.set(key, {
+      event: !prev || prev.event.at <= stamped.at ? stamped : prev.event,
+      count: (prev?.count ?? 0) + 1,
+      errors: (prev?.errors ?? 0) + (isError ? 1 : 0),
+      lastError,
+    });
+    // Bounded like every other buffer: a runaway emitter cannot grow this.
+    if (this.heartbeats.size > MAX_BUFFER) {
+      const oldest = this.heartbeats.keys().next().value;
+      if (oldest !== undefined) this.heartbeats.delete(oldest);
+    }
+    this.bus.emit('heartbeat', stamped);
+  }
+
+  /**
+   * Accept one batch forwarded by another process (`createForwardingSink`).
+   *
+   * `source` is the AUTHENTICATED sender, decided by the controller — never
+   * read from the body. Every event is re-stamped with it, so a sender can
+   * only ever write rows attributed to itself.
+   */
+  ingest(source: string, batch: TelemetryBatch, systems: readonly string[] = []): { accepted: number } {
+    const instanceId = String(batch.instanceId ?? 'unknown').slice(0, 80);
+    let accepted = 0;
+    for (const e of batch.runStarts ?? []) { this.runStart({ ...e, system: e.system }); accepted++; }
+    for (const e of batch.activity ?? []) { this.agentActivity(e); accepted++; }
+    for (const e of batch.aiCalls ?? []) { this.aiCall(e); accepted++; }
+    for (const e of batch.runEnds ?? []) {
+      push(this.runEnds, { ...e, onlySystems: [...systems] });
+      this.bus.emit('run', { phase: 'end', ...e });
+      accepted++;
+    }
+    for (const e of batch.heartbeats ?? []) {
+      this.heartbeat({ ...e, instanceId, process: source });
+      accepted++;
+    }
+    for (const e of batch.edges ?? []) {
+      this.edge({ ...e, instanceId, process: source });
+      accepted++;
+    }
+    const prev = this.remoteSources.get(source);
+    this.remoteSources.set(source, {
+      instanceId,
+      lastBatchAt: Date.now(),
+      batches: (prev?.batches ?? 0) + 1,
+      events: (prev?.events ?? 0) + accepted,
+      droppedBySender: (prev?.droppedBySender ?? 0) + Math.max(0, Number(batch.dropped) || 0),
+    });
+    return { accepted };
+  }
+
+  /** Batches refused at the ingress per claimed sender (bad token), in memory. */
+  private readonly rejectedBySource = new Map<string, { count: number; lastAt: number }>();
+
+  noteRejectedBatch(source: string): void {
+    const prev = this.rejectedBySource.get(source);
+    this.rejectedBySource.set(source, { count: (prev?.count ?? 0) + 1, lastAt: Date.now() });
+  }
+
+  /** What each remote sender's forwarder last delivered (see `remoteSources`). */
+  remoteSenders() {
+    const sources = new Set([...this.remoteSources.keys(), ...this.rejectedBySource.keys()]);
+    return [...sources].map((source) => {
+      const s = this.remoteSources.get(source);
+      const r = this.rejectedBySource.get(source);
+      return {
+        source,
+        instanceId: s?.instanceId ?? null,
+        lastBatchAt: new Date(s?.lastBatchAt ?? 0),
+        batches: s?.batches ?? 0,
+        events: s?.events ?? 0,
+        droppedBySender: s?.droppedBySender ?? 0,
+        rejectedBatches: r?.count ?? 0,
+        lastRejectedAt: r ? new Date(r.lastAt) : null,
+      };
+    });
   }
 
   // ----------------------------------------------------------------- flush
@@ -235,13 +392,17 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
     const activity = this.activity;
     const runStarts = this.runStarts;
     const runEnds = this.runEnds;
-    if (!apiCalls.length && !aiCalls.length && !activity.length && !runStarts.length && !runEnds.length) return;
+    const heartbeats = this.heartbeats;
+    const edges = this.edges;
+    if (!apiCalls.length && !aiCalls.length && !activity.length && !runStarts.length && !runEnds.length && !heartbeats.size && !edges.size) return;
 
     this.apiCalls = [];
     this.aiCalls = [];
     this.activity = [];
     this.runStarts = [];
     this.runEnds = [];
+    this.heartbeats = new Map();
+    this.edges = new Map();
     this.flushing = true;
 
     try {
@@ -290,6 +451,7 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
       if (activity.length) {
         await this.prisma.agentActivity.createMany({
           data: activity.map((a) => ({
+            ...(a.id ? { id: a.id } : {}),
             runId: a.runId,
             requestId: a.requestId ?? null,
             system: a.system,
@@ -329,6 +491,21 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
       // restart mid-run. `catch` and move on: losing the tail of one run is not
       // worth failing the batch that follows it.
       for (const end of runEnds) {
+        const data = {
+          status: end.status,
+          agentsRan: end.agentsRan,
+          surfaced: end.surfaced,
+          confidence: end.confidence ?? null,
+          error: end.error?.slice(0, 500) ?? null,
+          durationMs: end.durationMs,
+          finishedAt: new Date(end.at),
+        };
+        if (end.onlySystems) {
+          await this.prisma.agentRun
+            .updateMany({ where: { runId: end.runId, system: { in: end.onlySystems } }, data })
+            .catch(() => undefined);
+          continue;
+        }
         await this.prisma.agentRun
           .update({
             where: { runId: end.runId },
@@ -343,6 +520,59 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
             },
           })
           .catch(() => undefined);
+      }
+
+      // One upsert per (component, instance) per window. Bounded by the number
+      // of registered components times instances — dozens, not traffic.
+      for (const { event, count, errors, lastError } of heartbeats.values()) {
+        const at = new Date(event.at);
+        const common = {
+          process: (event.process ?? 'api').slice(0, 40),
+          status: event.status,
+          kind: event.kind ?? 'cycle',
+          detail: event.detail?.slice(0, 300) ?? null,
+          meta: (event.meta ?? undefined) as never,
+          lastBeatAt: at,
+          ...(lastError ? { lastError: lastError.message.slice(0, 500), lastErrorAt: new Date(lastError.at) } : {}),
+        };
+        await this.prisma.componentHeartbeat
+          .upsert({
+            where: { componentId_instanceId: { componentId: event.componentId.slice(0, 120), instanceId: event.instanceId ?? this.instanceId } },
+            create: { componentId: event.componentId.slice(0, 120), instanceId: event.instanceId ?? this.instanceId, ...common, beatCount: count, errorCount: errors, firstBeatAt: at },
+            update: { ...common, beatCount: { increment: count }, errorCount: { increment: errors } },
+          })
+          .catch((err: unknown) => this.logger.warn(`heartbeat upsert failed for ${event.componentId}: ${err instanceof Error ? err.message : String(err)}`));
+      }
+
+      // Connection traffic: add each delta to its minute's row. Raw SQL for
+      // the GREATEST / COALESCE merge, which Prisma's upsert cannot express.
+      for (const e of edges.values()) {
+        const windowStart = new Date(e.windowStart);
+        const lastSuccessAt = e.lastSuccessAt ? new Date(e.lastSuccessAt) : null;
+        const lastErrorAt = e.lastErrorAt ? new Date(e.lastErrorAt) : null;
+        await this.prisma.$executeRaw`
+          INSERT INTO "ConnectionEdgeMetric"
+            ("id", "edgeId", "instanceId", "process", "observedFrom", "windowStart", "attempts", "successes", "failures",
+             "latencyMsSum", "latencyMsMax", "lastSuccessAt", "lastErrorAt", "lastError", "freshnessMs", "updatedAt")
+          VALUES (${randomUUID()}, ${e.edgeId.slice(0, 160)}, ${(e.instanceId ?? this.instanceId).slice(0, 80)}, ${(e.process ?? 'api').slice(0, 40)},
+                  ${e.observedFrom === 'in' ? 'in' : 'out'}, ${windowStart}, ${e.attempts}, ${e.successes}, ${e.failures},
+                  ${BigInt(Math.round(e.latencyMsSum))}, ${Math.round(e.latencyMsMax)}, ${lastSuccessAt}, ${lastErrorAt},
+                  ${e.lastError?.slice(0, 300) ?? null}, ${e.freshnessMs == null ? null : Math.round(e.freshnessMs)}, NOW())
+          ON CONFLICT ("edgeId", "instanceId", "observedFrom", "windowStart") DO UPDATE SET
+            "attempts"      = "ConnectionEdgeMetric"."attempts" + EXCLUDED."attempts",
+            "successes"     = "ConnectionEdgeMetric"."successes" + EXCLUDED."successes",
+            "failures"      = "ConnectionEdgeMetric"."failures" + EXCLUDED."failures",
+            "latencyMsSum"  = "ConnectionEdgeMetric"."latencyMsSum" + EXCLUDED."latencyMsSum",
+            "latencyMsMax"  = GREATEST("ConnectionEdgeMetric"."latencyMsMax", EXCLUDED."latencyMsMax"),
+            "lastSuccessAt" = GREATEST("ConnectionEdgeMetric"."lastSuccessAt", EXCLUDED."lastSuccessAt"),
+            "lastError"     = CASE WHEN EXCLUDED."lastErrorAt" IS NOT NULL
+                                    AND ("ConnectionEdgeMetric"."lastErrorAt" IS NULL OR EXCLUDED."lastErrorAt" >= "ConnectionEdgeMetric"."lastErrorAt")
+                                   THEN EXCLUDED."lastError" ELSE "ConnectionEdgeMetric"."lastError" END,
+            "lastErrorAt"   = GREATEST("ConnectionEdgeMetric"."lastErrorAt", EXCLUDED."lastErrorAt"),
+            "freshnessMs"   = LEAST("ConnectionEdgeMetric"."freshnessMs", EXCLUDED."freshnessMs"),
+            "updatedAt"     = NOW()`.catch((err: unknown) =>
+          this.logger.warn(`edge metric upsert failed for ${e.edgeId}: ${err instanceof Error ? err.message : String(err)}`),
+        );
       }
     } catch (err) {
       // One line, not one per record — a database outage must not also produce

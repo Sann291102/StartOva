@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { runAgentRun } from '@tradew/ai-core';
+import { runAgentRun } from '@startova/ai-core';
 import type { RiskAssessment, Signal, TradeSummary } from '../domain';
 import { EmotionIntelligenceService } from '../intelligence/emotion-intelligence.service';
 import { MarketIntelligenceService, type MarketSnapshot } from '../intelligence/market-intelligence.service';

@@ -2,10 +2,11 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Badge, Card, buttonClasses, cn } from '@tradew/ui';
+import { Badge, Card, buttonClasses, cn } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { buildAccountExport, downloadFile, todayStamp } from '@/lib/settings/export';
+import { CsvExports } from '@/components/settings/CsvExports';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { SaveStatus, SettingRow, SignInRequired, TextField, Toggle } from '@/components/settings/controls';
 
@@ -45,7 +46,7 @@ export function PrivacySection() {
     try {
       const data = await buildAccountExport();
       downloadFile(
-        `tradew-account-export-${todayStamp()}.json`,
+        `startova-account-export-${todayStamp()}.json`,
         JSON.stringify(data, null, 2),
         'application/json',
       );
@@ -59,7 +60,7 @@ export function PrivacySection() {
 
   if (!signedIn) {
     return (
-      <SettingsSection title="Privacy & Security" description="What TradeW holds, what you can take with you, and how to close the account.">
+      <SettingsSection title="Privacy & Security" description="What StartOva holds, what you can take with you, and how to close the account.">
         <SignInRequired what="manage privacy and security" />
       </SettingsSection>
     );
@@ -68,7 +69,7 @@ export function PrivacySection() {
   return (
     <SettingsSection
       title="Privacy & Security"
-      description="What TradeW holds, what you can take with you, and how to close the account."
+      description="What StartOva holds, what you can take with you, and how to close the account."
     >
       <Card title="Privacy" actions={<SaveStatus section="privacy" />}>
         <SettingRow
@@ -93,7 +94,7 @@ export function PrivacySection() {
         </p>
       </Card>
 
-      <Card title="What TradeW stores about you">
+      <Card title="What StartOva stores about you">
         <ul className="space-y-2 text-xs leading-relaxed text-muted">
           <li>
             <span className="font-semibold text-text">Identity.</span> Your email, and — if you use
@@ -134,7 +135,7 @@ export function PrivacySection() {
           endpoints your account can already read.
         </p>
         <p className="mt-2 max-w-prose text-[11px] leading-relaxed text-amber">
-          This is your account data, not everything TradeW holds. Server-side audit rows, API call
+          This is your account data, not everything StartOva holds. Server-side audit rows, API call
           logs and Sentinel&apos;s internal memory are not exposed to account holders by any route,
           so they are not in the file — and this page will not claim they are.
         </p>
@@ -147,14 +148,24 @@ export function PrivacySection() {
           >
             {exporting ? 'Preparing…' : 'Download account export (JSON)'}
           </button>
-          <Link href="/reports" className={buttonClasses({ variant: 'ghost', size: 'sm' })}>
-            CSV exports →
-          </Link>
           {exportMsg && (
             <span className={cn('text-[11px] font-semibold', exportMsg.ok ? 'text-up' : 'text-down')}>
               {exportMsg.text}
             </span>
           )}
+        </div>
+
+        {/* The four CSV downloads that used to be the whole of /reports. That
+            page was removed on 2026-12-10; these came here rather than going
+            with it, because this card is where its two links pointed anyway
+            and because they are the only part of it that did anything. */}
+        <div className="mt-4 border-t border-border pt-3">
+          <div className="text-xs font-bold text-text">Per-record CSVs</div>
+          <p className="mt-0.5 mb-2 max-w-prose text-[11px] leading-relaxed text-muted">
+            The same account records as the JSON file above, one list per file, for a spreadsheet.
+            An empty list downloads nothing and says so rather than handing you an empty file.
+          </p>
+          <CsvExports />
         </div>
       </Card>
 
@@ -179,8 +190,8 @@ export function PrivacySection() {
         />
         <SettingRow
           label="Third-party applications"
-          hint="Applications you have authorised to act on your TradeW account."
-          unavailable="TradeW has no OAuth provider and issues no third-party API keys, so no application can hold access to your account."
+          hint="Applications you have authorised to act on your StartOva account."
+          unavailable="StartOva has no OAuth provider and issues no third-party API keys, so no application can hold access to your account."
           control={<span className="text-sm text-muted">None</span>}
         />
       </Card>
@@ -193,7 +204,7 @@ export function PrivacySection() {
         </div>
         <p className="mt-2 max-w-prose text-xs leading-relaxed text-muted">
           Account deletion is not implemented. There is no endpoint that deletes or anonymises a
-          TradeW account, and this page will not present a button that appears to do it.
+          StartOva account, and this page will not present a button that appears to do it.
         </p>
         <p className="mt-2 max-w-prose text-xs leading-relaxed text-muted">
           The reason is not oversight. Your account row is referenced by your orders, fills,

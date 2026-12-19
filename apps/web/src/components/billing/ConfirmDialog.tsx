@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { buttonClasses } from '@tradew/ui';
+import { buttonClasses } from '@startova/ui';
 
 /**
  * A small accessible confirmation dialog on the native <dialog> element:

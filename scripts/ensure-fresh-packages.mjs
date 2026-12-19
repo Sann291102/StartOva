@@ -5,8 +5,8 @@
  * ── THE PATTERN THIS CLOSES ────────────────────────────────────────────────
  *
  * `postinstall` (root package.json) already says why these packages must be
- * built before anything imports them: @tradew/types, @tradew/database,
- * @tradew/ai-core and @tradew/market-data are resolved by consumers through
+ * built before anything imports them: @startova/types, @startova/database,
+ * @startova/ai-core and @startova/market-data are resolved by consumers through
  * their built `main`/`types`, and `dist/` is gitignored, so a clean checkout
  * has none of them until postinstall runs.
  *
@@ -17,8 +17,8 @@
  * packages/database/prisma/schema.prisma, leaves every consumer compiling
  * against whatever `dist/` happened to exist at the last `npm install`. That
  * is exactly how services/api hit 37 TypeScript errors (stale
- * @tradew/database) and services/sentinel independently hit 27 (stale
- * @tradew/types — OptionChainEntry missing fields that were added to src/
+ * @startova/database) and services/sentinel independently hit 27 (stale
+ * @startova/types — OptionChainEntry missing fields that were added to src/
  * weeks after the last install) on 2026-09-06: same root cause, two
  * packages, discovered separately because nothing ties `dist/` freshness to
  * `src/` changes except a human remembering to rebuild.
@@ -37,23 +37,23 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 /** Dependency order matters: market-data imports types, so types must be
  *  fresh (and built) before market-data's own build type-checks against it. */
 const PACKAGES = [
-  { workspace: '@tradew/types', dir: 'packages/types', extraInputs: [] },
+  { workspace: '@startova/types', dir: 'packages/types', extraInputs: [] },
   {
-    workspace: '@tradew/database',
+    workspace: '@startova/database',
     dir: 'packages/database',
     // schema.prisma drives the generated Prisma Client, a second output this
     // package produces alongside dist/ — see packages/database/package.json.
     extraInputs: ['prisma/schema.prisma'],
     extraOutputs: [resolve(ROOT, 'node_modules', '.prisma', 'client', 'index.js')],
   },
-  { workspace: '@tradew/ai-core', dir: 'packages/ai-core', extraInputs: [] },
-  { workspace: '@tradew/market-data', dir: 'packages/market-data', extraInputs: [] },
+  { workspace: '@startova/ai-core', dir: 'packages/ai-core', extraInputs: [] },
+  { workspace: '@startova/market-data', dir: 'packages/market-data', extraInputs: [] },
   // The decision core. Consumers resolve it through dist/index.js while
   // `tsc --noEmit` and its own vitest both read src/, so a forgotten build
   // means the engine decides one way in the tests and another in the market
   // with every local signal green. That is a worse failure than a stale type,
   // which is why it belongs here rather than only on the predev hooks.
-  { workspace: '@tradew/strategy-core', dir: 'packages/strategy-core', extraInputs: [] },
+  { workspace: '@startova/strategy-core', dir: 'packages/strategy-core', extraInputs: [] },
 ];
 
 function newestMtime(paths) {

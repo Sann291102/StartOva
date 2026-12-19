@@ -1,4 +1,4 @@
-import type { CandleInterval } from '@tradew/types';
+import type { CandleInterval } from '@startova/types';
 import type { MarketProfile, TrendAnalysis } from '../domain';
 import { analyseLiquidity, analyseStructure } from './market-structure';
 import { readIndexDirection } from '../execution/index-direction';

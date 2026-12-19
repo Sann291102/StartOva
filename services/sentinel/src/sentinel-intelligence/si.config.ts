@@ -193,7 +193,7 @@ const DEFAULT_MAX_FILE_BYTES = 64 * 1024 * 1024;
  * `knowledge/sentinel-learning` sits above the general `knowledge/` vault
  * because it is the authoring layer explicitly created to feed the Brain
  * (Decisions/2026-07-30), whereas the wider vault is engineering knowledge
- * about building TradeW — useful context, but not market knowledge, so it is
+ * about building StartOva — useful context, but not market knowledge, so it is
  * cited at the lower `vault` authority.
  */
 const DEFAULT_CORPUS_ROOTS: CorpusRoot[] = [

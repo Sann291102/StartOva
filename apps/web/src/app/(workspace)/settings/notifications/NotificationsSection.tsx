@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Badge, Card } from '@tradew/ui';
+import { Badge, Card } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import {
@@ -16,7 +16,7 @@ import { SaveStatus, SettingRow, SignInRequired, Toggle } from '@/components/set
  *
  * ── WHAT A TOGGLE HERE ACTUALLY DOES ───────────────────────────────────────
  *
- * TradeW's notification system is in-app: producers in `services/api` write
+ * StartOva's notification system is in-app: producers in `services/api` write
  * `Notification` rows, and the web client polls `GET /notifications`. There is
  * no per-category subscription table on the server, so muting a category
  * cannot stop it being WRITTEN — it stops it being DELIVERED to you. The
@@ -28,7 +28,7 @@ import { SaveStatus, SettingRow, SignInRequired, Toggle } from '@/components/set
  * difference between "you will not see this" (true) and "this will not be
  * generated" (false).
  *
- * EMAIL, SMS AND PUSH. TradeW sends email for a fixed set of security and
+ * EMAIL, SMS AND PUSH. StartOva sends email for a fixed set of security and
  * billing events — sign-in alerts, password changes, payment receipts — and
  * those are not optional, because they are the record that something happened
  * to your account. There is no email preference system, no SMS notification
@@ -93,7 +93,7 @@ export function NotificationsSection() {
         <SettingRow
           label="Notification sound"
           htmlFor="notify-sound"
-          hint="A short chime when something new arrives while TradeW is open."
+          hint="A short chime when something new arrives while StartOva is open."
           control={
             <Toggle
               id="notify-sound"
@@ -151,7 +151,7 @@ export function NotificationsSection() {
         />
         <SettingRow
           label="Push notifications"
-          hint="Alerts on your device when TradeW is closed."
+          hint="Alerts on your device when StartOva is closed."
           unavailable="No service worker and no push subscription exist in the app, so nothing could be delivered."
           control={<span className="text-sm text-muted">—</span>}
         />

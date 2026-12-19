@@ -1,4 +1,4 @@
-import type { Candle, CandleInterval } from '@tradew/types';
+import type { Candle, CandleInterval } from '@startova/types';
 
 /**
  * Binance public market-data client — crypto quotes and OHLCV.

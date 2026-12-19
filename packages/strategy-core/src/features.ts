@@ -29,7 +29,7 @@
  * which markets have one.
  */
 
-import type { Candle, CandleInterval, OptionChainEntry } from '@tradew/types';
+import type { Candle, CandleInterval, OptionChainEntry } from '@startova/types';
 import {
   averageVolume,
   cpr,

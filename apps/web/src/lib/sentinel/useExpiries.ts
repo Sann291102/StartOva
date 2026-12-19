@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { liveExpiries, resolveActiveExpiry } from '@tradew/types';
+import { liveExpiries, resolveActiveExpiry } from '@startova/types';
 import { ExpiryListUnreadableError, fetchDhanExpiryList } from '@/lib/dhanLiveFeed';
 import { qk } from '@/lib/query/keys';
 import { useTradingDate } from './useTradingDate';

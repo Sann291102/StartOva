@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { Badge, cn } from '@tradew/ui';
+import { Badge, cn } from '@startova/ui';
 import { qk } from '@/lib/query/keys';
 import { fmt, pct } from '@/lib/format';
 import { blackScholesGreeks, type Greeks } from '@/lib/black-scholes';

@@ -12,7 +12,7 @@ import { qk } from '@/lib/query/keys';
 
 /**
  * Keeps the workspace store's notification list in sync with the real backend
- * (services/api `/notifications`) and rings the TradeW mark when something new
+ * (services/api `/notifications`) and rings the StartOva mark when something new
  * genuinely arrives.
  *
  * Renders nothing — it is a headless effect host mounted once in AppFrame, next

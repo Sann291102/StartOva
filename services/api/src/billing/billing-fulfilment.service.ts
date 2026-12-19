@@ -28,7 +28,7 @@ function idOf(x: string | { id: string } | null | undefined): string | null {
 }
 
 /**
- * Turns VERIFIED Stripe events into TradeW state: orders marked paid or
+ * Turns VERIFIED Stripe events into StartOva state: orders marked paid or
  * failed, entitlements activated, renewed, past-due or ended, receipts sent.
  *
  * Everything here is reached only from the signature-verified webhook (or an
@@ -212,7 +212,7 @@ export class BillingFulfilmentService {
       await billingAudit(this.prisma, 'order.duplicate_claim', order.userId, { orderId: order.id });
       if (this.gateway.enabled) {
         await this.gateway.stripe.refunds
-          .create({ payment_intent: pi.id, reason: 'duplicate' }, { idempotencyKey: `tradew-dup-refund-${order.id}` })
+          .create({ payment_intent: pi.id, reason: 'duplicate' }, { idempotencyKey: `startova-dup-refund-${order.id}` })
           .catch((e) => this.logger.error(`auto-refund failed for duplicate order ${order.id}: ${describeStripeError(e)}`));
       }
       return;
@@ -224,7 +224,7 @@ export class BillingFulfilmentService {
       try {
         const tx = await this.gateway.stripe.tax.transactions.createFromCalculation(
           { calculation: calcId, reference: order.id, metadata: { orderId: order.id } },
-          { idempotencyKey: `tradew-taxtx-${order.id}` },
+          { idempotencyKey: `startova-taxtx-${order.id}` },
         );
         await this.prisma.billingOrder.update({ where: { id: order.id }, data: { taxTransactionId: tx.id } });
       } catch (err) {
@@ -287,7 +287,7 @@ export class BillingFulfilmentService {
       stripeSub.metadata?.userId || (await this.customers.userIdForCustomer(idOf(stripeSub.customer)));
     const item = billingItem(stripeSub.metadata?.itemId ?? '');
     if (!userId || !item) {
-      this.logger.warn(`invoice.paid ${invoice.id}: subscription ${subId} is not a TradeW checkout; ignored`);
+      this.logger.warn(`invoice.paid ${invoice.id}: subscription ${subId} is not a StartOva checkout; ignored`);
       return;
     }
 

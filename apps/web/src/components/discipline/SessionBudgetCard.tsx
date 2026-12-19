@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { Badge, Card, Skeleton, cn } from '@tradew/ui';
+import { Badge, Card, Skeleton, cn } from '@startova/ui';
 import { DisciplineLimit } from '@/lib/discipline';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
 

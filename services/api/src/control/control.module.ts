@@ -4,7 +4,7 @@ import { ControlGuard } from './control.guard';
 import { AdminService } from '../admin/admin.service';
 
 /**
- * The Admin Control Plane boundary inside TradeW Core.
+ * The Admin Control Plane boundary inside StartOva Core.
  *
  * `AdminService` is provided directly rather than imported from `AdminModule`,
  * because that module deliberately exports nothing and its one-way boundary is

@@ -1,7 +1,7 @@
 # Docs for the Azure Web Apps Deploy action: https://github.com/Azure/webapps-deploy
 # More GitHub Actions for Azure: https://github.com/Azure/actions
 
-name: Build and deploy Node.js app to Azure Web App - tradew
+name: Build and deploy Node.js app to Azure Web App - startova
 
 # ── DEPLOY IS MANUAL-ONLY (gated 2026-08-18) ────────────────────────────────
 #
@@ -23,7 +23,7 @@ name: Build and deploy Node.js app to Azure Web App - tradew
 # `main`, so merging is still verified — it just no longer deploys.
 #
 # To deploy: run this workflow from the Actions tab (Run workflow), AFTER
-# applying migrations with `npm run migrate:deploy -w @tradew/database` against
+# applying migrations with `npm run migrate:deploy -w @startova/database` against
 # the target database.
 on:
   workflow_dispatch:
@@ -78,7 +78,7 @@ jobs:
         uses: azure/webapps-deploy@v3
         id: deploy-to-webapp
         with:
-          app-name: 'tradew'
+          app-name: 'startova'
           slot-name: 'Production'
           package: .
           

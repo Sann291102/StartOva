@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { Badge, Card, buttonClasses, cn } from '@tradew/ui';
+import { Badge, Card, buttonClasses, cn } from '@startova/ui';
 
 export interface NotBuiltYetProps {
   title: string;
@@ -22,7 +22,7 @@ export interface NotBuiltYetProps {
 /**
  * The shell for a navigable product area that has no implementation yet.
  *
- * TradeW's nav now names areas the repository does not implement — Community
+ * StartOva's nav now names areas the repository does not implement — Community
  * has no backend, and there is no backtesting engine anywhere in it. There
  * were two honest options: leave them out of the nav, or put them in and say
  * so. This is the second, and the entire point of it is the `status` line:
@@ -84,7 +84,7 @@ export function NotBuiltYet({ title, intent, status, planned, insteadTitle = 'Wh
 
       <p className="text-[11px] text-faint">
         Nothing on this page is sample data — there is no data here to sample. When this area is
-        built it will read from the same account and the same services the rest of TradeW does.
+        built it will read from the same account and the same services the rest of StartOva does.
       </p>
       <div>
         <Link href="/dashboard" className={buttonClasses({ variant: 'outline', size: 'sm' })}>

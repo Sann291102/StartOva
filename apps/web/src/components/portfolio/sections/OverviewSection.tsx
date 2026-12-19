@@ -1,6 +1,6 @@
 'use client';
 
-import { Skeleton, StatCard } from '@tradew/ui';
+import { Skeleton, StatCard } from '@startova/ui';
 import { inr, pct, sign } from '@/lib/format';
 import type { PortfolioSummary } from '@/lib/oms';
 

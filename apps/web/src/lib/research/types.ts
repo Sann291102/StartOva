@@ -4,7 +4,7 @@
  * Hand-mirrored rather than imported from `services/api`: `apps/web` does not
  * depend on the API package (there is no generated client — see
  * ARCHITECTURE.md's note on `packages/sdk` being a placeholder), and the shared
- * vocabulary that DOES cross the boundary lives in `@tradew/market-data`, which
+ * vocabulary that DOES cross the boundary lives in `@startova/market-data`, which
  * both sides already consume.
  *
  * The discriminated union is the important part and is reproduced exactly: a

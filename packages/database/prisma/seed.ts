@@ -67,13 +67,13 @@ async function main() {
       }, ltp, (Number(ltp) * 0.96).toFixed(2));
     }
   }
-  console.log('Seeded TradeW prototype instruments and quotes');
+  console.log('Seeded StartOva prototype instruments and quotes');
 
   await seedPlans();
 }
 
 // Subscription plans + capability grants (entitlement architecture, Q7).
-// Grants use the capability keys from @tradew/types (Capability enum).
+// Grants use the capability keys from @startova/types (Capability enum).
 async function seedPlans() {
   const plans: {
     code: string;
@@ -103,8 +103,8 @@ async function seedPlans() {
       grants: [{ capability: 'learning_pro' }],
     },
     {
-      code: 'tradew_pro',
-      name: 'TradeW Pro',
+      code: 'startova_pro',
+      name: 'StartOva Pro',
       description: 'AI Research and the Neural Brain on top of paper trading.',
       trialDays: 14,
       graceDays: 3,
@@ -128,8 +128,8 @@ async function seedPlans() {
       ],
     },
     {
-      code: 'tradew_ultimate',
-      name: 'TradeW Ultimate',
+      code: 'startova_ultimate',
+      name: 'StartOva Ultimate',
       description: 'Everything: Sentinel, AI Research, portfolio intelligence and premium agents.',
       trialDays: 7,
       graceDays: 5,
@@ -188,7 +188,7 @@ async function seedPlans() {
  * architecture — this account is the one exception, seeded deliberately.
  */
 async function seedDemoAccount() {
-  const email = 'founder@tradew.local';
+  const email = 'founder@startova.local';
   const passwordHash = await bcrypt.hash('sentinel-demo', 10);
   const user = await prisma.user.upsert({
     where: { email },

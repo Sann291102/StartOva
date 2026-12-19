@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Design tokens (@tradew/ui/styles.css) are imported in layout.tsx before this
+/* Design tokens (@startova/ui/styles.css) are imported in layout.tsx before this
  * file, so the CSS custom properties below already exist. */
 html,
 body {

@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import { Card } from '@tradew/ui';
+import { Card } from '@startova/ui';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { LEGAL_DOCUMENTS } from '@/components/settings/legal-documents';
 
-export const metadata = { title: 'About — TradeW Settings' };
+export const metadata = { title: 'About — StartOva Settings' };
 
 /**
  * About.
@@ -38,11 +38,12 @@ function Field({ label, value, hint }: { label: string; value?: string; hint?: s
 export default function AboutPage() {
   return (
     <SettingsSection title="About" description="What this build is, and what it is made of.">
-      <Card title="TradeW">
+      <Card title="StartOva">
         <p className="max-w-prose text-xs leading-relaxed text-muted">
-          An AI trading workspace: live Indian market data, a paper-trading order engine, and AI
-          Sentinel — an observer that watches strategies and describes what it sees. Every order in
-          TradeW is paper. Nothing here is investment advice.
+          Autonomous market research and paper execution for Indian markets: live market data, a
+          paper-trading order engine, AI Sentinel, and agents that evaluate strategies and place
+          simulated orders with every decision recorded. Every order in StartOva is paper. Nothing
+          here is investment advice.
         </p>
       </Card>
 
@@ -73,13 +74,13 @@ export default function AboutPage() {
 
       <Card title="Open-source licences">
         <p className="max-w-prose text-xs leading-relaxed text-muted">
-          TradeW is built on open-source software — among it Next.js and React (MIT),
+          StartOva is built on open-source software — among it Next.js and React (MIT),
           lightweight-charts (Apache-2.0), NestJS (MIT), Prisma (Apache-2.0), TanStack Query (MIT),
           Zustand (MIT), Tailwind CSS (MIT) and Framer Motion (MIT).
         </p>
         <p className="mt-2 max-w-prose text-[11px] leading-relaxed text-amber">
           This is not the full manifest. There is no generated licence report in the repository, and
-          listing a handful of packages as though it were complete would misstate what TradeW
+          listing a handful of packages as though it were complete would misstate what StartOva
           depends on. The authoritative list is the dependency tree of the build.
         </p>
       </Card>

@@ -12,6 +12,7 @@ import os
 from datetime import datetime, timezone
 
 from app.core.lease import JobLease
+from app.core import telemetry
 from app.market.clock import is_market_open, non_trading_reason, session_key
 from app.market.feed import MarketDataUnavailableError, fetch_index_candles, fetch_option_candles
 from app.intrade.monitor import Direction, evaluate_position
@@ -22,6 +23,10 @@ from app.watch.evaluator import evaluate, measure_flag, measure_zone, measure_li
 from app.watch.state_machine import Transition, WatchState, advance
 
 logger = logging.getLogger("sentinel.watch")
+
+# Registry id (packages/ai-core/src/registry/catalog.ts).
+COMPONENT_ID = "sentinel-py.watch-poller"
+
 
 SWEEP_JOB_NAME = "sentinel-py-watch-sweep"
 
@@ -267,11 +272,37 @@ async def _monitor_position(watch: dict, candles) -> None:
     )
 
 
+# What the last sweep actually did. The heartbeat used to report only
+# `evaluated`, as "ok", so a sweep in which every watch was SKIPPED for want of
+# data read "0 watch(es) evaluated" in green - while each skip was also written
+# as an observation, which made the watches look busy. Both are now said.
+last_sweep: dict = {"active": 0, "evaluated": 0, "skipped": 0, "failed": 0, "skipReasons": []}
+
+
+def sweep_heartbeat() -> tuple[str, str, dict]:
+    """(status, detail, meta) for the watch-poller heartbeat, from `last_sweep`.
+
+    Degraded whenever any active watch was skipped or failed: a watch that is
+    not being evaluated is not being watched, whatever the process is doing."""
+    s = last_sweep
+    detail = f"{s['evaluated']} of {s['active']} watch(es) evaluated"
+    if s["skipped"]:
+        reasons = "; ".join(sorted(set(s["skipReasons"])))[:240]
+        detail += f"; {s['skipped']} skipped (no market data: {reasons})"
+    if s["failed"]:
+        detail += f"; {s['failed']} failed"
+    status = "degraded" if (s["skipped"] or s["failed"]) else "ok"
+    return status, detail, dict(s)
+
+
 async def sweep_once() -> int:
     """One pass over every active watch. Returns how many were evaluated.
     Never raises: one bad watch must not stop the other watches."""
     watches = await store.list_active_watches()
     evaluated = 0
+    skipped = 0
+    failed = 0
+    skip_reasons: list[str] = []
 
     for watch in watches:
         try:
@@ -410,6 +441,8 @@ async def sweep_once() -> int:
             # an error worth a stack trace, but it IS worth recording: it is
             # the answer to "why didn't Sentinel alert me?".
             logger.warning("watch=%s skipped: %s", watch["id"], exc)
+            skipped += 1
+            skip_reasons.append(str(exc).split(".")[0][:120])
             try:
                 await store.record_observation(
                     watch_session_id=watch["id"],
@@ -422,8 +455,12 @@ async def sweep_once() -> int:
             except Exception:
                 logger.exception("watch=%s could not record skip observation", watch["id"])
         except Exception:
+            failed += 1
             logger.exception("watch=%s sweep failed", watch["id"])
 
+    last_sweep.update(
+        {"active": len(watches), "evaluated": evaluated, "skipped": skipped, "failed": failed, "skipReasons": skip_reasons}
+    )
     return evaluated
 
 
@@ -438,6 +475,8 @@ async def _loop(lease: JobLease) -> None:
                 logger.debug("not the sweep leader — standing by")
             elif is_market_open(now := datetime.now(timezone.utc)):
                 await sweep_once()
+                status, detail, meta = sweep_heartbeat()
+                await telemetry.heartbeat(COMPONENT_ID, status, detail=detail, meta=meta)
             else:
                 # Naming the reason costs one call and answers the question an
                 # operator actually asks ("why is nothing being observed?").
@@ -445,10 +484,12 @@ async def _loop(lease: JobLease) -> None:
                 # branch is now also the weekend/holiday branch.
                 reason = non_trading_reason(now) or "outside session hours"
                 logger.debug("market closed (%s) — skipping sweep", reason)
+                await telemetry.heartbeat(COMPONENT_ID, "ok", detail=f"skipped: market closed ({reason})")
         except asyncio.CancelledError:
             raise
-        except Exception:
+        except Exception as exc:
             logger.exception("sweep loop iteration failed")
+            await telemetry.heartbeat(COMPONENT_ID, "error", error=str(exc))
         await asyncio.sleep(interval)
 
 

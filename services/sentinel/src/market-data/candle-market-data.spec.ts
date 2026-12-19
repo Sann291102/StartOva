@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tradingDateIso } from '@tradew/types';
+import { tradingDateIso } from '@startova/types';
 
 /**
  * Regression suite for the Sentinel half of the 2026-08-17 outage.
@@ -312,5 +312,60 @@ describe('getOptionCandles — a refused leg is named, never a flat series', () 
     expect(err).toBeInstanceOf(MarketDataUnavailableError);
     expect(err.message).toContain('DH-901');
     expect(err.diagnosis.needsOperator).toBe(true);
+  });
+});
+
+describe('Phase 2 & 3 — request deduplication and explicit stale DB rejection', () => {
+  it('deduplicates concurrent getCandles calls and sends x-startova-caller: sentinel', async () => {
+    const now = Date.now();
+    const fetchMock = stubFeed({
+      candles: [
+        { timestamp: now - 900_000, open: 24500, high: 24520, low: 24490, close: 24510, volume: 100 },
+      ],
+      source: 'dhan',
+    });
+    const provider = new CandleMarketDataProvider(emptyPrisma());
+    const from = new Date(now - 2 * 3_600_000);
+    const to = new Date(now);
+
+    const [a, b] = await Promise.all([
+      provider.getCandles('NIFTY', '15m', from, to),
+      provider.getCandles('NIFTY', '15m', from, to),
+    ]);
+    expect(a).toHaveLength(1);
+    expect(b).toHaveLength(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect((init?.headers as Record<string, string>)?.['x-startova-caller']).toBe('sentinel');
+  });
+
+  it('rejects stale 15m DB fallback (>4h old) when requested up to now', async () => {
+    stubFeed({ candles: [], source: 'error', fault: 'upstream', error: 'bridge down' });
+    const now = Date.now();
+    const staleBar = new Date(now - 6 * 3_600_000);
+    const prisma = {
+      instrument: { findUnique: vi.fn(async () => ({ id: 'inst-1' })) },
+      candle: {
+        findMany: vi.fn(async () => [
+          {
+            bucketStart: staleBar,
+            open: 24500,
+            high: 24510,
+            low: 24490,
+            close: 24505,
+            volume: 100,
+            openInterest: null,
+          },
+        ]),
+        findFirst: vi.fn(async () => ({ bucketStart: staleBar })),
+      },
+    };
+    const provider = new CandleMarketDataProvider(prisma);
+    const from = new Date(now - 24 * 3_600_000);
+    const to = new Date(now);
+
+    const err = await provider.getCandles('NIFTY', '15m', from, to).catch((e) => e);
+    expect(err).toBeInstanceOf(MarketDataUnavailableError);
+    expect(err.message).toContain('rejected');
   });
 });

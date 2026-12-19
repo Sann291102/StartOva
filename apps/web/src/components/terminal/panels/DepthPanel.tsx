@@ -1,4 +1,4 @@
-import { Panel } from '@tradew/ui';
+import { Panel } from '@startova/ui';
 import { DepthTab } from './chart-tabs/DepthTab';
 import type { DockPanelContentProps } from './types';
 

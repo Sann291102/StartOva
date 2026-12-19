@@ -5,7 +5,7 @@ import { EmbeddingProvider, LlmProvider, ResearchProvider } from './interfaces';
  * ProviderManager — the single place providers are registered and selected.
  *
  * Rules (locked decision Q5):
- * - Consumers (Brain, Research Engine, Sentinel, TradeW AI) NEVER import a
+ * - Consumers (Brain, Research Engine, Sentinel, StartOva AI) NEVER import a
  *   concrete provider. They ask the manager for the active capability.
  * - Primary/fallback order comes from configuration, never code.
  * - Adding a provider = implement the interface + register it; zero changes

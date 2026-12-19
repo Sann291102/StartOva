@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Sparkline, Surface, AnimatedNumber, cn } from '@tradew/ui';
+import { Sparkline, Surface, AnimatedNumber, cn } from '@startova/ui';
 import { INDEX_QUOTES } from '@/lib/mock/market';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { toDisplayRow, directionClass, type QuoteDisplayRow } from '@/lib/markets/quoteDisplay';

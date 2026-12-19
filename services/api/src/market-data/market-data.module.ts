@@ -1,19 +1,18 @@
 import { Module } from '@nestjs/common';
+import { CandleIngestionService } from './candle-ingestion.service';
 import { MarketDataController } from './market-data.controller';
 import { MarketDataService } from './market-data.service';
 
 /**
- * Read-only market data.
+ * Market data read + bounded session candle persistence.
  *
  * `SimulatedEngineService` is deliberately absent: the API no longer generates
- * market data at request time. The simulated market still exists — it moved to
- * `@tradew/market-data` and is driven by the `services/market-data` ingestor,
- * which is the only writer of `Quote`. The original file is preserved at
- * `archive/api-market-data-simulated-engine.service.ts.txt` per CLAUDE.md Rule 1.
+ * market data at request time. `CandleIngestionService` persists real Dhan
+ * bars sequentially from the coordinated `:4600` bridge into Postgres `Candle`.
  */
 @Module({
   controllers: [MarketDataController],
-  providers: [MarketDataService],
-  exports: [MarketDataService],
+  providers: [MarketDataService, CandleIngestionService],
+  exports: [MarketDataService, CandleIngestionService],
 })
 export class MarketDataModule {}

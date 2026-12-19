@@ -1,9 +1,8 @@
 'use client';
 
-import { useState } from 'react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { cn, IconButton, Badge } from '@tradew/ui';
+import { cn, IconButton, Badge } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
@@ -16,43 +15,22 @@ import { ASSISTANT_TRIGGER_LABEL } from '@/lib/assistant/identity';
 
 function pageTitle(pathname: string): string {
   const match = NAV_ITEMS.find((i) => pathname === i.href || pathname.startsWith(i.href + '/'));
-  return match?.label ?? 'TradeW';
+  return match?.label ?? 'StartOva';
 }
 
-/** Paper/Live toggle — Live is entitlement/broker-gated; M2 renders the control,
- *  Paper is the only enabled mode (no live broker in paper product). */
-function PaperLiveToggle() {
-  const [mode, setMode] = useState<'paper' | 'live'>('paper');
+/** Execution-mode indicator. StartOva executes on paper only — the schema has
+ *  no LIVE execution environment — so this is a statement, not a switch. It
+ *  replaced a PAPER/LIVE toggle whose LIVE half did nothing but suggested that
+ *  live trading existed behind a funded broker account. */
+function PaperModeIndicator() {
   return (
-    <div
-      role="group"
-      aria-label="Trading mode"
-      className="flex items-center rounded-lg border border-border2 p-0.5 text-xs font-bold"
+    <span
+      role="status"
+      title="Paper trading: every order on StartOva is simulated against real market data. No order is sent to a broker."
+      className="rounded-lg border border-border2 bg-amber-bg px-2.5 py-1 text-xs font-bold text-amber"
     >
-      <button
-        type="button"
-        aria-pressed={mode === 'paper'}
-        onClick={() => setMode('paper')}
-        className={cn(
-          'rounded-md px-2.5 py-1 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-          mode === 'paper' ? 'bg-amber-bg text-amber' : 'text-muted hover:text-text',
-        )}
-      >
-        PAPER
-      </button>
-      <button
-        type="button"
-        aria-pressed={mode === 'live'}
-        onClick={() => setMode('live')}
-        title="Live trading requires a funded broker account"
-        className={cn(
-          'rounded-md px-2.5 py-1 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-          mode === 'live' ? 'bg-up-bg text-up' : 'text-faint hover:text-muted',
-        )}
-      >
-        LIVE
-      </button>
-    </div>
+      PAPER
+    </span>
   );
 }
 
@@ -174,9 +152,9 @@ export function TopBar() {
       </button>
 
       <div className="ml-auto flex items-center gap-1.5 md:ml-0">
-        <PaperLiveToggle />
+        <PaperModeIndicator />
 
-        {/* Placeholder entrypoints (Step 3): TradeW AI, Sentinel, Subscriptions.
+        {/* Placeholder entrypoints (Step 3): StartOva AI, Sentinel, Subscriptions.
             Visually present; wired in later milestones. */}
         {/* Same assistant, same mascot as the floating trigger — this opens the
             identical dock, so it must not wear a different icon. */}

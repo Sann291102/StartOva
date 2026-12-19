@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, Skeleton, StatCard, cn } from '@tradew/ui';
+import { Badge, Skeleton, StatCard, cn } from '@startova/ui';
 import { inr, pct, sign } from '@/lib/format';
 import {
   type MonthlyReturnsRange,

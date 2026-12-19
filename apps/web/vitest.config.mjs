@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
  * environment belong here too.
  *
  * The allowlist previously named only the feed-proxy spec, which meant
- * `npm test -w @tradew/web` silently skipped `src/lib/sentinel/optionChain.test.ts`
+ * `npm test -w @startova/web` silently skipped `src/lib/sentinel/optionChain.test.ts`
  * — the file existed, passed, and gated nothing, because reaching it required
  * knowing that a second script (`test:sentinel`) existed. Both are named
  * explicitly now, so the default `test` script reports on everything that
@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url';
  *
  * `vitest` itself is not a dependency of apps/web: it is hoisted to the
  * workspace root by npm workspaces (declared by services/api), which is why
- * `npm test -w @tradew/web` works without adding a second copy.
+ * `npm test -w @startova/web` works without adding a second copy.
  */
 export default defineConfig({
   esbuild: { jsx: 'automatic' },
@@ -73,6 +73,11 @@ export default defineConfig({
       'src/lib/assistant/voice-output.test.ts',
       // Explain-questions must never resolve to navigation.
       'src/lib/assistant/concepts.test.ts',
+      // Which pages the sidebar offers, and where the removed ones now send
+      // people. Same rule as the entries above: a page that drops out of
+      // nav-config with no alias behind it loses its name in the search
+      // palette and in the assistant at the same time, silently.
+      'src/components/shell/nav-config.test.ts',
       // Institutional data. Two boundaries in one file: a judgement question
       // that names FIIs must not be answered with a flow number, and the
       // action the agent emits carries an ASK and never a destination — the

@@ -1,4 +1,4 @@
-import type { OptionChainEntry } from '@tradew/types';
+import type { OptionChainEntry } from '@startova/types';
 
 /**
  * Three-strike evaluation for the paper execution loop.

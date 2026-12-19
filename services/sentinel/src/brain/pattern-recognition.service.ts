@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { MemoryStore } from '@tradew/ai-core';
+import { MemoryStore } from '@startova/ai-core';
 import { Signal } from '../domain';
 import { ConceptLearningEngine } from './concept-learning.service';
 import { MEMORY_STORE } from './tokens';

@@ -11,7 +11,7 @@
  * `apps/web/src/lib/settings/preferences.ts`, which owns the shape of each
  * document and its defaults. The two lists are deliberately duplicated rather
  * than shared through a package: services/api does not depend on
- * `@tradew/types` today, and adding that dependency to gate a string list
+ * `@startova/types` today, and adding that dependency to gate a string list
  * would be a heavier coupling than the list is worth. They are short, and a
  * key missing from either side fails loudly (400 here, default there).
  *

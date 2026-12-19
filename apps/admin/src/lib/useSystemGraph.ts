@@ -192,7 +192,10 @@ export function useSystemGraph(initialFilter: GraphFilter): SystemGraphState {
 
     const unsubscribe = subscribeToGraph(
       (event) => {
-        setEvents((current) => [event, ...current].slice(0, MAX_EVENTS));
+        setEvents((current) => {
+          if (current.some((e) => e.id === event.id)) return current;
+          return [event, ...current].slice(0, MAX_EVENTS);
+        });
         // A structural change means the SHAPE moved, not just the numbers, so
         // pull the next snapshot now instead of waiting out the poll.
         if (event.kind === 'graph.rebuilt') setTick((value) => value + 1);

@@ -1,7 +1,7 @@
 /**
  * Runtime verification of the staged learning pipeline.
  *
- *   TEST_DATABASE_URL=postgresql://… npm run verify:learning -w @tradew/api
+ *   TEST_DATABASE_URL=postgresql://… npm run verify:learning -w @startova/api
  *
  * ## What this proves that the unit tests cannot
  *

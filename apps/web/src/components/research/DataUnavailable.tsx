@@ -1,4 +1,4 @@
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 
 /**
  * The honest-absence primitives.
