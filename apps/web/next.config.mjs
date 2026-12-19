@@ -172,6 +172,12 @@ if (isProd) {
 }
 
 const nextConfig = {
+  // Build output folder. Defaults to `.next` as before. `next dev` locks its
+  // folder, so a second dev server in the SAME checkout (an agent's isolated
+  // stack on 3100 beside the owner's 3000, see CLAUDE.md Rule 2) needs its own:
+  // NEXT_DIST_DIR=.next.3100 (git-ignored by `.next.*`). Unset everywhere else, including production.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
+
   // Consume the shared design-system package directly from TS source — no
   // separate build step for @startova/ui (ARCHITECTURE.md packages/ui).
   transpilePackages: ['@startova/ui'],

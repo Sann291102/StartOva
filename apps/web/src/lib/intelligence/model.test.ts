@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  exclusionText,
+  fmtVolume,
+  sectorCaption,
+  sessionLabel,
+  viewBoard,
   PIPELINE,
   PROPOSED_AGENTS,
   QUOTED_SYMBOLS,
@@ -87,5 +92,49 @@ describe('rail and agent maps', () => {
   it('labels known triggers and passes unknown ones through', () => {
     expect(triggerLabel('watch')).toBe('Market-watch sweep');
     expect(triggerLabel('something-new')).toBe('something-new');
+  });
+});
+
+describe('strength boards (milestone 2)', () => {
+  // TEST DATA: hand-made rows, not real instruments.
+  const rows = [
+    { rank: 1, symbol: 'AAA', name: 'Alpha Test', changePct: 2, volume: 500, state: { key: 'above-open' } },
+    { rank: 2, symbol: 'BBB', name: 'Beta Test', changePct: 4, volume: null, state: { key: 'near-high' } },
+    { rank: 3, symbol: 'CCC', name: 'Gamma Test', changePct: 1, volume: 900, state: { key: 'near-high' } },
+  ];
+
+  it('keeps the server rank by default and only reorders for other sorts', () => {
+    expect(viewBoard(rows, 'bull', { query: '', sort: 'rank', state: 'all' }).map((r) => r.symbol)).toEqual(['AAA', 'BBB', 'CCC']);
+    expect(viewBoard(rows, 'bull', { query: '', sort: 'change', state: 'all' }).map((r) => r.symbol)).toEqual(['BBB', 'AAA', 'CCC']);
+    expect(viewBoard(rows, 'bear', { query: '', sort: 'change', state: 'all' }).map((r) => r.symbol)).toEqual(['CCC', 'AAA', 'BBB']);
+    expect(viewBoard(rows, 'bull', { query: '', sort: 'volume', state: 'all' }).map((r) => r.symbol)).toEqual(['CCC', 'AAA', 'BBB']);
+    expect(viewBoard(rows, 'bull', { query: '', sort: 'state', state: 'all' }).map((r) => r.symbol)).toEqual(['BBB', 'CCC', 'AAA']);
+  });
+
+  it('filters by state and by symbol or name', () => {
+    expect(viewBoard(rows, 'bull', { query: '', sort: 'rank', state: 'near-high' }).map((r) => r.symbol)).toEqual(['BBB', 'CCC']);
+    expect(viewBoard(rows, 'bull', { query: 'gamma', sort: 'rank', state: 'all' }).map((r) => r.symbol)).toEqual(['CCC']);
+    expect(viewBoard(rows, 'bull', { query: 'zzz', sort: 'rank', state: 'all' })).toEqual([]);
+  });
+
+  it('formats volume in Indian units and never invents one', () => {
+    expect(fmtVolume(17001851)).toBe('1.70 Cr');
+    expect(fmtVolume(526470)).toBe('5.3 L');
+    expect(fmtVolume(4200)).toBe('4.2K');
+    expect(fmtVolume(null)).toBe('—');
+  });
+
+  it('names the session the figures belong to', () => {
+    expect(sessionLabel('2026-12-18', true, '2026-12-18')).toBe('Live session');
+    expect(sessionLabel('2026-12-18', false, '2026-12-18')).toBe("Today's session · market closed");
+    expect(sessionLabel('2026-12-18', false, '2026-12-19')).toBe('Last session · Fri 18 Dec');
+  });
+
+  it('explains exclusions and shortens sector names', () => {
+    expect(exclusionText({ no_price: 1, legacy_alias: 2 })).toBe('1 without a price · 2 older alias names');
+    expect(exclusionText({})).toBeNull();
+    expect(sectorCaption('Nifty IT')).toBe('IT');
+    expect(sectorCaption('NIFTY PSU Bank')).toBe('PSU Bank');
+    expect(sectorCaption('Nifty Bank')).toBe('Bank');
   });
 });

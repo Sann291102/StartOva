@@ -2,13 +2,15 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { LiveQuote } from '@/lib/marketData';
-import { useRailQuotes, useWorkstationAgents, useWorkstationCore } from '@/lib/intelligence/api';
+import { useRailQuotes, useWorkstationAgents, useWorkstationCore, useWorkstationMarket } from '@/lib/intelligence/api';
 import { QUOTED_SYMBOLS, RAIL_MARKETS } from '@/lib/intelligence/model';
 import { ActivityStream } from './ActivityStream';
 import { AgentNetwork } from './AgentNetwork';
 import { CommandBar } from './CommandBar';
 import { MarketBrief, MarketRail } from './MarketRail';
+import { MarketIntelPanel } from './MarketIntelPanel';
 import { SentinelCore } from './SentinelCore';
+import { StrengthBoard } from './StrengthBoard';
 import { INTEL, NotBuiltYet, Panel } from './ui';
 
 /**
@@ -18,8 +20,11 @@ import { INTEL, NotBuiltYet, Panel } from './ui';
  *
  * Milestone 1 wires what the platform can already back: the command bar, the
  * market rail and brief prices, the Sentinel core's agent states and run
- * counts, the activity stream and the agent network. Every other panel keeps
- * its place in the layout and says what it needs, so the gaps stay visible.
+ * counts, the activity stream and the agent network. Milestone 2 adds the
+ * Bullish Strength / Bearish Strength boards, market intelligence (breadth,
+ * sectors, index strength) and stage 01 counts, all from one server snapshot
+ * of the live feed. Every other panel keeps its place in the layout and says
+ * what it needs, so the gaps stay visible.
  */
 export function IntelligenceScreen() {
   const [selected, setSelected] = useState('NIFTY');
@@ -34,6 +39,9 @@ export function IntelligenceScreen() {
   const quotesQ = useRailQuotes(QUOTED_SYMBOLS);
   const agentsQ = useWorkstationAgents();
   const coreQ = useWorkstationCore();
+  const marketQ = useWorkstationMarket();
+  const intelOk = marketQ.data?.status === 'ok' ? marketQ.data : null;
+  const todayIst = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
   const quotes = useMemo(() => {
     const m = new Map<string, LiveQuote>();
@@ -57,13 +65,13 @@ export function IntelligenceScreen() {
           now={now}
         />
 
-        <MarketBrief market={market} quote={quotes.get(market.symbol)} now={now} />
+        <MarketBrief market={market} quote={quotes.get(market.symbol)} now={now} intel={intelOk} />
 
         {/* The triptych: the AI core sits between the boards on purpose. Under
             1320 px the core moves above the boards; under 820 px everything stacks. */}
         <div className="grid gap-4 min-[1320px]:grid-cols-[1fr_minmax(380px,0.95fr)_1fr]">
           <div className="order-2 min-[1320px]:order-1">
-            <BoardPending side="bull" />
+            <StrengthBoard side="bull" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} todayIst={todayIst} />
           </div>
           <div className="order-1 min-[1320px]:order-2">
             <SentinelCore
@@ -72,10 +80,11 @@ export function IntelligenceScreen() {
               agentsFailed={agentsQ.isError}
               coreFailed={coreQ.isError}
               onOpenAgent={setOpenAgent}
+              stages={intelOk?.stages ?? null}
             />
           </div>
           <div className="order-3">
-            <BoardPending side="bear" />
+            <StrengthBoard side="bear" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} todayIst={todayIst} />
           </div>
         </div>
 
@@ -109,13 +118,7 @@ export function IntelligenceScreen() {
         </div>
 
         <div className="grid gap-4 xl:grid-cols-2">
-          <Panel title="Market intelligence" testId="intel-market-intel">
-            <NotBuiltYet
-              what="Breadth across the F&O universe, the sector heatmap, index strength, and leaders and laggards."
-              needs="BreadthSnapshot and SectorSnapshot from one timestamped tick snapshot, and a sector field on instruments."
-              milestone="Milestone 2"
-            />
-          </Panel>
+          <MarketIntelPanel intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} todayIst={todayIst} />
           <ActivityStream />
         </div>
 
@@ -137,24 +140,5 @@ export function IntelligenceScreen() {
         </footer>
       </main>
     </div>
-  );
-}
-
-function BoardPending({ side }: { side: 'bull' | 'bear' }) {
-  const bull = side === 'bull';
-  return (
-    <section
-      data-testid={`intel-board-${side}`}
-      className={`h-full rounded-2xl border p-4 ${bull ? 'border-[#2FD68B]/25 bg-[#2FD68B]/[0.02]' : 'border-[#FF5470]/25 bg-[#FF5470]/[0.02]'}`}
-    >
-      <h2 className={`mb-3 text-[14px] ${INTEL.heading} ${bull ? 'text-[#7CF0B8]' : 'text-[#FF9AAB]'}`}>
-        {bull ? '↗ Bullish board' : '↘ Bearish board'}
-      </h2>
-      <NotBuiltYet
-        what={`The ${bull ? 'strongest' : 'weakest'} names in the selected universe, ranked, each with its evidence strip (VWAP, OB, BOS, FVG, sweep, retest, timeframes) and state.`}
-        needs="a per-minute ranking snapshot with published strength components and rank deltas. The setup scanner finds setups today but does not rank."
-        milestone="Milestone 2"
-      />
-    </section>
   );
 }

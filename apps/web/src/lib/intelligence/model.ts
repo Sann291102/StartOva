@@ -186,3 +186,109 @@ export function triggerLabel(trigger: string): string {
       return trigger;
   }
 }
+
+// ------------------------------------------------------------------ strength boards (milestone 2)
+
+export type BoardSide = 'bull' | 'bear';
+export type BoardSort = 'rank' | 'change' | 'volume' | 'state';
+
+/** Board states, in the order the State sort uses. Evidence descriptions, never instructions (ADR-002). */
+export const BOARD_STATES: Record<BoardSide, Array<{ key: string; label: string }>> = {
+  bull: [
+    { key: 'near-high', label: 'Near day high' },
+    { key: 'above-open', label: 'Holding above open' },
+    { key: 'below-open', label: "Below today's open" },
+  ],
+  bear: [
+    { key: 'near-low', label: 'Near day low' },
+    { key: 'below-open', label: 'Holding below open' },
+    { key: 'above-open', label: "Back above today's open" },
+  ],
+};
+
+/** Short chip captions for the four evidence checks; the full label and value go in the tooltip. */
+export const EVIDENCE_CHIP: Record<BoardSide, Record<string, string>> = {
+  bull: { 'prev-close': 'PC▲', relative: 'RS+', open: 'OPEN▲', range: 'RANGE▲' },
+  bear: { 'prev-close': 'PC▼', relative: 'RS−', open: 'OPEN▼', range: 'RANGE▼' },
+};
+
+export interface BoardRowLike {
+  rank: number;
+  symbol: string;
+  name: string;
+  changePct: number;
+  volume: number | null;
+  state: { key: string };
+}
+
+/**
+ * Filter and re-sort one board for display. The server's rank never changes:
+ * sorting by %Chg or volume only reorders the rows on screen.
+ */
+export function viewBoard<T extends BoardRowLike>(
+  rows: T[],
+  side: BoardSide,
+  opts: { query: string; sort: BoardSort; state: string },
+): T[] {
+  const q = opts.query.trim().toUpperCase();
+  const out = rows.filter(
+    (r) => (opts.state === 'all' || r.state.key === opts.state) && (!q || r.symbol.includes(q) || r.name.toUpperCase().includes(q)),
+  );
+  const order = new Map(BOARD_STATES[side].map((s, i) => [s.key, i]));
+  const bull = side === 'bull';
+  out.sort((a, b) => {
+    switch (opts.sort) {
+      case 'change':
+        return (bull ? b.changePct - a.changePct : a.changePct - b.changePct) || a.rank - b.rank;
+      case 'volume':
+        return (b.volume ?? -1) - (a.volume ?? -1) || a.rank - b.rank;
+      case 'state':
+        return (order.get(a.state.key) ?? 99) - (order.get(b.state.key) ?? 99) || a.rank - b.rank;
+      default:
+        return a.rank - b.rank;
+    }
+  });
+  return out;
+}
+
+/** Shares traded, in Indian units. */
+export function fmtVolume(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n) || n < 0) return '—';
+  if (n >= 1e7) return `${(n / 1e7).toFixed(2)} Cr`;
+  if (n >= 1e5) return `${(n / 1e5).toFixed(1)} L`;
+  if (n >= 1e3) return `${(n / 1e3).toFixed(1)}K`;
+  return `${Math.round(n)}`;
+}
+
+/** "Live session", or which session the figures are from when the market is shut. */
+export function sessionLabel(session: string, sessionLive: boolean, todayIst: string): string {
+  if (sessionLive) return 'Live session';
+  if (session === todayIst) return "Today's session · market closed";
+  const d = new Date(`${session}T12:00:00+05:30`);
+  if (Number.isNaN(d.getTime())) return `Session ${session}`;
+  const day = d.toLocaleDateString('en-GB', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' });
+  return `Last session · ${day}`;
+}
+
+/** Plain words for why a stock was left out of the ranking. */
+export const EXCLUSION_LABEL: Record<string, string> = {
+  no_price: 'without a price',
+  no_previous_close: 'without a previous close',
+  incomplete_day_range: 'without a full day range',
+  older_session: 'not traded this session',
+  duplicate: 'duplicate listings',
+  legacy_alias: 'older alias names',
+};
+
+export function exclusionText(excluded: Record<string, number>): string | null {
+  const parts = Object.entries(excluded)
+    .filter(([, n]) => n > 0)
+    .map(([k, n]) => `${n} ${EXCLUSION_LABEL[k] ?? k}`);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+/** "Nifty IT" → "IT", "NIFTY PSU Bank" → "PSU Bank". The feed sends the real name; tiles want the short one. */
+export function sectorCaption(name: string): string {
+  const short = name.replace(/^nifty\s+/i, '').trim();
+  return short.length ? short : name;
+}

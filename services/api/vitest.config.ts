@@ -490,6 +490,9 @@ export default defineConfig({
       // StartOva Intelligence customer projection: never another user's run,
       // detail line or raw error; bounded pages; IST "today".
       'src/workstation/workstation.spec.ts',
+      // Milestone 2: breadth, sector strength and the strength boards from one
+      // bridge snapshot; exclusions counted, never estimated; no levels.
+      'src/workstation/market-intel.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real

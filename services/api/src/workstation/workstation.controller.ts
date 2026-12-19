@@ -5,6 +5,7 @@ import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 
 import { AuthGuard } from '../auth/auth.guard';
 import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
 import { SECURITY } from '../swagger/swagger.setup';
+import { MarketIntelService } from './market-intel.service';
 import { WORKSTATION_SYSTEMS, WorkstationService, type WorkstationSystem } from './workstation.service';
 
 type AuthedRequest = { user: { sub: string } };
@@ -55,7 +56,10 @@ export class ActivityQuery {
 @RequiresCapability('sentinel')
 @Controller('workstation')
 export class WorkstationController {
-  constructor(private readonly workstation: WorkstationService) {}
+  constructor(
+    private readonly workstation: WorkstationService,
+    private readonly marketIntel: MarketIntelService,
+  ) {}
 
   /** Every agent on the roster with its current state. Polled by the screen. */
   @Get('agents')
@@ -73,5 +77,15 @@ export class WorkstationController {
   @Get('core')
   core() {
     return this.workstation.core();
+  }
+
+  /**
+   * Breadth, sector strength, index strength and the Bullish Strength /
+   * Bearish Strength boards, all from one live-feed snapshot (milestone 2).
+   * Market-wide and the same for every caller; takes no parameters.
+   */
+  @Get('market')
+  market() {
+    return this.marketIntel.snapshot();
   }
 }
