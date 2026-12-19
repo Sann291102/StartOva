@@ -20,6 +20,9 @@ export interface WorkstationAgent {
   name: string;
   label: string;
   role: string;
+  /** From the agent catalog: what the agent reads and produces. */
+  inputs: string[];
+  outputs: string[];
   state: AgentRunState;
   lastSeen: string | null;
   detail: string | null;
@@ -51,10 +54,98 @@ export interface WorkstationCore {
   since: string;
 }
 
+// ---------------------------------------------------------------- milestone 2
+
+/** Mirrors `EvidenceCheck` in services/api/src/workstation/market-intel.ts. */
+export interface EvidenceCheck {
+  key: 'prev-close' | 'relative' | 'open' | 'range';
+  label: string;
+  met: boolean | null;
+  value: string;
+}
+
+/** Mirrors `StrengthRow`. No level, quantity or instruction: evidence only (ADR-002). */
+export interface StrengthRow {
+  rank: number;
+  symbol: string;
+  name: string;
+  ltp: number;
+  changePct: number;
+  relativePct: number | null;
+  relativePercentile: number;
+  rangePosition: number | null;
+  fromOpenPct: number;
+  volume: number | null;
+  evidence: EvidenceCheck[];
+  evidenceMet: number;
+  evidenceTotal: number;
+  state: { key: string; label: string };
+  score: number;
+  components: { relative: number; range: number | null; fromOpen: number };
+  inputs: { previousClose: number; open: number; high: number; low: number; ltp: number; session: string; updatedAt: string | null };
+}
+
+export interface StrengthBoard {
+  side: 'bull' | 'bear';
+  candidates: number;
+  fullEvidence: number;
+  rows: StrengthRow[];
+}
+
+export interface StrengthIndex {
+  symbol: string;
+  name: string;
+  ltp: number | null;
+  changePct: number | null;
+  rangePosition: number | null;
+  relativePct: number | null;
+  session: string | null;
+  updatedAt: string | null;
+}
+
+export interface MarketIntelOk {
+  status: 'ok';
+  rulesVersion: string;
+  source: string;
+  snapshotAt: string;
+  session: string;
+  sessionLive: boolean;
+  marketOpen: boolean;
+  stale: boolean;
+  newestTickAt: string | null;
+  universe: { name: string; total: number; ranked: number; excluded: Record<string, number> };
+  benchmark: StrengthIndex | null;
+  breadth: {
+    advancing: number;
+    declining: number;
+    unchanged: number;
+    adRatio: number | null;
+    aboveOpen: number;
+    belowOpen: number;
+    nearHigh: number;
+    nearLow: number;
+    medianChangePct: number | null;
+    label: string;
+    distribution: { from: number; to: number; count: number }[];
+  };
+  sectors: StrengthIndex[];
+  indices: StrengthIndex[];
+  boards: { bull: StrengthBoard; bear: StrengthBoard };
+  stages: { scanned: number; bullCandidates: number; bearCandidates: number; fullEvidenceBull: number; fullEvidenceBear: number };
+  unavailable: { what: string; needs: string }[];
+}
+
+/** Mirrors `MarketIntel`: an honest snapshot, or the reason there is none. */
+export type MarketIntel =
+  | MarketIntelOk
+  | { status: 'unavailable'; reason: 'feed_unreachable' | 'no_ranked_universe'; snapshotAt: string; rulesVersion: string }
+  | { status: 'disabled'; reason: 'display_not_permitted'; rulesVersion: string };
+
 export const intelligenceKeys = {
+  market: ['intelligence', 'market'] as const,
   agents: ['intelligence', 'agents'] as const,
   core: ['intelligence', 'core'] as const,
-  activity: (system: string) => ['intelligence', 'activity', system] as const,
+  activity: (f: ActivityFilter) => ['intelligence', 'activity', f.system, f.agent ?? '', f.symbol ?? '', f.limit ?? 25] as const,
   quotes: (symbols: string) => ['intelligence', 'quotes', symbols] as const,
 };
 
@@ -80,13 +171,26 @@ export function useWorkstationCore() {
   });
 }
 
-export function useWorkstationActivity(system: 'all' | 'sentinel' | 'autonomous') {
+/**
+ * Filters for `GET /workstation/activity`. `agent` and `symbol` are checked
+ * again on the server; with either set the server reads the last 24 h only.
+ */
+export interface ActivityFilter {
+  system: 'all' | 'sentinel' | 'autonomous';
+  agent?: string;
+  symbol?: string;
+  limit?: number;
+}
+
+export function useWorkstationActivity(filter: ActivityFilter) {
   return useInfiniteQuery({
-    queryKey: intelligenceKeys.activity(system),
+    queryKey: intelligenceKeys.activity(filter),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam }) => {
-      const params = new URLSearchParams({ limit: '25' });
-      if (system !== 'all') params.set('system', system);
+      const params = new URLSearchParams({ limit: String(filter.limit ?? 25) });
+      if (filter.system !== 'all') params.set('system', filter.system);
+      if (filter.agent) params.set('agent', filter.agent);
+      if (filter.symbol) params.set('symbol', filter.symbol);
       if (pageParam) params.set('cursor', pageParam);
       return api(`/workstation/activity?${params}`) as Promise<{ items: WorkstationRun[]; nextCursor: string | null }>;
     },
@@ -104,5 +208,17 @@ export function useRailQuotes(symbols: string[]) {
     refetchInterval: QUOTE_POLL_MS,
     retry: 1,
     enabled: symbols.length > 0,
+  });
+}
+
+/** Breadth, sectors and both strength boards come from ONE server snapshot, so they always agree. */
+export const MARKET_POLL_MS = 10_000;
+
+export function useWorkstationMarket() {
+  return useQuery({
+    queryKey: intelligenceKeys.market,
+    queryFn: () => api('/workstation/market') as Promise<MarketIntel>,
+    refetchInterval: MARKET_POLL_MS,
+    retry: 1,
   });
 }

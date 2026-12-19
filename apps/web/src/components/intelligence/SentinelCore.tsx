@@ -1,6 +1,6 @@
 'use client';
 
-import type { WorkstationAgent, WorkstationCore } from '@/lib/intelligence/api';
+import type { MarketIntelOk, WorkstationAgent, WorkstationCore } from '@/lib/intelligence/api';
 import { PIPELINE, PROPOSED_AGENTS, agentCode, coreCounts } from '@/lib/intelligence/model';
 import { Badge, INTEL, NotBuiltYet, Unavailable, fmtTimeIst } from './ui';
 
@@ -19,12 +19,15 @@ export function SentinelCore({
   agentsFailed,
   coreFailed,
   onOpenAgent,
+  stages,
 }: {
   agents: WorkstationAgent[] | undefined;
   core: WorkstationCore | undefined;
   agentsFailed: boolean;
   coreFailed: boolean;
   onOpenAgent: (name: string) => void;
+  /** Stage 01 counts from the milestone 2 market snapshot; null when there is no snapshot. */
+  stages?: MarketIntelOk['stages'] | null;
 }) {
   const counts = agents ? coreCounts(agents) : null;
   const byName = new Map((agents ?? []).map((a) => [a.name, a]));
@@ -71,9 +74,15 @@ export function SentinelCore({
                 <span className="mr-1.5 text-slate-500">{stage.n}</span>
                 {stage.label}
               </span>
-              <span className={`text-[11px] text-slate-500 ${INTEL.mono}`} title="Stage counts arrive with the ranking engine (milestone 2)">
-                —
-              </span>
+              {stage.n === '01' && stages ? (
+                <span className={`text-[11px] text-[#9EF2F9] ${INTEL.mono}`} title="NSE F&O stocks ranked in the latest market snapshot" data-testid="intel-stage-01-count">
+                  {stages.scanned}
+                </span>
+              ) : (
+                <span className={`text-[11px] text-slate-500 ${INTEL.mono}`} title="This stage's count arrives with the structure engine and decision records (milestones 3–4)">
+                  —
+                </span>
+              )}
             </div>
             <div className="flex gap-1">
               {stage.agents.slice(2).map((name) => (
@@ -94,17 +103,43 @@ export function SentinelCore({
       </ol>
 
       <p className="mt-3 text-[11px] leading-snug text-slate-500">
-        A node lights only while its agent reports running. Stage counts and the funnel need the ranking engine.
+        A node lights only while its agent reports running. Stage 01 counts the names ranked in the market snapshot; later stages need the
+        structure engine and decision records.
       </p>
+
+      {stages && <Funnel stages={stages} />}
 
       <div className="mt-3">
         <NotBuiltYet
-          what="Today's funnel: names scanned, contenders, picks, live zones; qualified, waiting and rejected counts."
-          needs="the universe ranking snapshot and persisted decision records."
-          milestone="Milestones 2 and 4"
+          what="The rest of the funnel: picks, live zones, and qualified, waiting and rejected counts."
+          needs="the structure engine (zones) and persisted decision records."
+          milestone="Milestones 3–4"
         />
       </div>
     </section>
+  );
+}
+
+/** The part of the funnel the market snapshot can back today. */
+function Funnel({ stages }: { stages: MarketIntelOk['stages'] }) {
+  const top = Math.max(1, stages.scanned);
+  const bars: Array<{ label: string; n: number; tone: string }> = [
+    { label: 'F&O names ranked', n: stages.scanned, tone: 'bg-[#9A86FF]/70' },
+    { label: 'above previous close', n: stages.bullCandidates, tone: 'bg-[#2FD68B]/60' },
+    { label: 'below previous close', n: stages.bearCandidates, tone: 'bg-[#FF5470]/60' },
+    { label: 'with all four checks (bull + bear)', n: stages.fullEvidenceBull + stages.fullEvidenceBear, tone: 'bg-[#39DCEB]/60' },
+  ];
+  return (
+    <div className="mt-3 space-y-1" data-testid="intel-funnel">
+      <div className={INTEL.label}>Today&apos;s funnel · market snapshot</div>
+      {bars.map((b) => (
+        <div key={b.label} className="flex items-center gap-2 text-[11px]">
+          <span className={`h-4 rounded ${b.tone}`} style={{ width: `${Math.max(4, (b.n / top) * 60)}%` }} />
+          <span className={`text-slate-200 ${INTEL.mono}`}>{b.n}</span>
+          <span className="truncate text-slate-500">{b.label}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 

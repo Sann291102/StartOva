@@ -4,6 +4,7 @@ import {
   WorkstationService,
   decodeCursor,
   encodeCursor,
+  ACTIVITY_FILTER_WINDOW_MS,
   istMidnight,
   toRunState,
   workstationRoster,
@@ -81,6 +82,8 @@ function runMatches(r: Run, where: any): boolean {
   if (where.status && r.status !== where.status) return false;
   if (where.OR && !where.OR.some((c: any) => ('userId' in c ? r.userId === c.userId : true))) return false;
   if (where.startedAt?.gte && r.startedAt < where.startedAt.gte) return false;
+  if (where.agentsRan?.has && !r.agentsRan.includes(where.agentsRan.has)) return false;
+  if (where.symbol !== undefined && r.symbol !== where.symbol) return false;
   return true;
 }
 
@@ -170,6 +173,27 @@ describe('WorkstationService.activity', () => {
     expect(page.nextCursor).not.toBeNull();
     const huge = await svc.activity(ME, { limit: 10_000 });
     expect(huge.items.length).toBeLessThanOrEqual(100);
+  });
+
+  it('filters by agent and by market, inside the last 24 h, and keeps other users out', async () => {
+    const now = Date.now();
+    const runs = [
+      run({ id: '00000000-0000-4000-8000-000000000001', runId: 'mi-nifty', agentsRan: ['market-intelligence'], symbol: 'NIFTY', startedAt: new Date(now - 1000) }),
+      run({ id: '00000000-0000-4000-8000-000000000002', runId: 'risk-nifty', agentsRan: ['risk-intelligence'], symbol: 'NIFTY', startedAt: new Date(now - 2000) }),
+      run({ id: '00000000-0000-4000-8000-000000000003', runId: 'mi-gold', agentsRan: ['market-intelligence'], symbol: 'GOLD', startedAt: new Date(now - 3000) }),
+      run({ id: '00000000-0000-4000-8000-000000000004', runId: 'mi-old', agentsRan: ['market-intelligence'], symbol: 'NIFTY', startedAt: new Date(now - ACTIVITY_FILTER_WINDOW_MS - 60_000) }),
+      run({ id: '00000000-0000-4000-8000-000000000005', runId: 'mi-other', agentsRan: ['market-intelligence'], symbol: 'NIFTY', userId: OTHER, startedAt: new Date(now - 500) }),
+    ];
+    const svc = new WorkstationService(stub([], runs));
+    const byAgent = await svc.activity(ME, { agent: 'market-intelligence' });
+    expect(byAgent.items.map((i) => i.runId)).toEqual(['mi-nifty', 'mi-gold']);
+    const both = await svc.activity(ME, { agent: 'market-intelligence', symbol: 'NIFTY' });
+    expect(both.items.map((i) => i.runId)).toEqual(['mi-nifty']);
+    const bySymbol = await svc.activity(ME, { symbol: 'GOLD' });
+    expect(bySymbol.items.map((i) => i.runId)).toEqual(['mi-gold']);
+    // Without a filter the window does not apply.
+    const all = await svc.activity(ME, {});
+    expect(all.items.map((i) => i.runId)).toContain('mi-old');
   });
 });
 

@@ -1,5 +1,6 @@
 'use client';
 
+import type { MarketIntelOk } from '@/lib/intelligence/api';
 import type { LiveQuote } from '@/lib/marketData';
 import { HISTORY_BACKFILLED, RAIL_MARKETS, quoteFreshness, type Freshness, type RailMarket } from '@/lib/intelligence/model';
 import { Badge, INTEL, NotBuiltYet, Panel, fmtAge, fmtPct, fmtPrice, fmtTimeIst } from './ui';
@@ -142,7 +143,33 @@ function MarketTile({
  * levels, structure, order blocks and liquidity need the closed-candle
  * structure engine, so they say so instead of showing sample values.
  */
-export function MarketBrief({ market, quote, now }: { market: RailMarket; quote: LiveQuote | undefined; now: number }) {
+export function MarketBrief({
+  market,
+  quote,
+  now,
+  intel,
+}: {
+  market: RailMarket;
+  quote: LiveQuote | undefined;
+  now: number;
+  /** The milestone 2 market snapshot, for breadth and relative strength. */
+  intel?: MarketIntelOk | null;
+}) {
+  const idx = intel && market.kind === 'IDX' ? intel.indices.find((i) => i.symbol === market.symbol) : undefined;
+  const breadth =
+    market.kind !== 'IDX'
+      ? 'NSE stocks only'
+      : intel
+        ? `${intel.breadth.advancing} of ${intel.universe.ranked} F&O up`
+        : '—';
+  const relative =
+    market.kind !== 'IDX'
+      ? 'NSE indices only'
+      : market.symbol === 'NIFTY'
+        ? 'Benchmark'
+        : idx && idx.relativePct !== null
+          ? `${idx.relativePct >= 0 ? 'Leads' : 'Lags'} NIFTY 50 ${fmtPct(idx.relativePct)}`
+          : '—';
   const fresh = quoteFreshness(quote, now);
   const up = (quote?.changePct ?? 0) >= 0;
   return (
@@ -173,11 +200,17 @@ export function MarketBrief({ market, quote, now }: { market: RailMarket; quote:
           <Fact label="Day high" value={fmtPrice(quote?.high)} />
           <Fact label="Day low" value={fmtPrice(quote?.low)} />
           <Fact label="Prev close" value={fmtPrice(quote?.close)} />
+          <div className="col-span-2" data-testid="intel-brief-breadth">
+            <Fact label="Breadth / participation" value={breadth} />
+          </div>
+          <div className="col-span-2" data-testid="intel-brief-relative">
+            <Fact label="Relative strength" value={relative} />
+          </div>
           <div className="col-span-2 sm:col-span-4">
             <NotBuiltYet
-              what="Sentinel read, VWAP side, breadth, support / resistance, structure, order blocks and liquidity for this market."
-              needs="the closed-candle structure engine and the breadth snapshot service."
-              milestone="Milestones 2–3"
+              what="Sentinel read, VWAP side, support / resistance, structure, order blocks and liquidity for this market."
+              needs="the closed-candle structure engine."
+              milestone="Milestone 3"
             />
           </div>
         </div>

@@ -28,6 +28,8 @@ export type WorkstationSystem = (typeof WORKSTATION_SYSTEMS)[number];
 
 /** Same windows the console uses (`RECENCY_SECONDS` in admin.service.ts). */
 const RECENCY_SECONDS: Record<WorkstationSystem, number> = { sentinel: 30, autonomous: 150 };
+/** How far back the agent and market activity filters look (the screen's "this session"). */
+export const ACTIVITY_FILTER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type AgentRunState = 'idle' | 'running' | 'error';
 
@@ -36,6 +38,9 @@ export interface WorkstationAgent {
   name: string;
   label: string;
   role: string;
+  /** What the agent reads and what it produces, from the agent catalog (type names, no routes or paths). */
+  inputs: string[];
+  outputs: string[];
   state: AgentRunState;
   /** Last transition the caller may see; null when nothing was seen in 24 h. */
   lastSeen: string | null;
@@ -105,8 +110,8 @@ export function decodeCursor(cursor: string | undefined): { startedAt: Date; id:
 }
 
 /** The roster, from the component registry, limited to the screen's systems. */
-export function workstationRoster(): Array<{ system: WorkstationSystem; name: string; label: string; role: string }> {
-  const out: Array<{ system: WorkstationSystem; name: string; label: string; role: string }> = [];
+export function workstationRoster(): Array<{ system: WorkstationSystem; name: string; label: string; role: string; inputs: string[]; outputs: string[] }> {
+  const out: Array<{ system: WorkstationSystem; name: string; label: string; role: string; inputs: string[]; outputs: string[] }> = [];
   for (const c of COMPONENTS) {
     const { system, agent } = c.telemetry;
     if (!agent || !(WORKSTATION_SYSTEMS as readonly string[]).includes(system ?? '')) continue;
@@ -116,6 +121,8 @@ export function workstationRoster(): Array<{ system: WorkstationSystem; name: st
       name: agent,
       label: shown?.label ?? c.name,
       role: shown?.role ?? c.responsibilities[0] ?? '',
+      inputs: [...c.inputs],
+      outputs: [...c.outputs],
     });
   }
   return out;
@@ -186,16 +193,24 @@ export class WorkstationService {
 
   async activity(
     userId: string,
-    params: { limit?: number; cursor?: string; system?: WorkstationSystem },
+    params: { limit?: number; cursor?: string; system?: WorkstationSystem; agent?: string; symbol?: string },
   ): Promise<{ items: WorkstationRun[]; nextCursor: string | null }> {
     const limit = Math.min(Math.max(Math.floor(params.limit ?? 30), 1), 100);
     const cursor = decodeCursor(params.cursor);
     const systems = params.system ? [params.system] : [...WORKSTATION_SYSTEMS];
+    // Agent and market filters read only the last 24 h ("this session" on the
+    // screen). AgentRun has no index on `symbol` or `agentsRan`; bounding the
+    // scan to the `startedAt` index keeps a filter for a rare value cheap.
+    const filtered = !!(params.agent || params.symbol);
+    const since = filtered ? new Date(Date.now() - ACTIVITY_FILTER_WINDOW_MS) : null;
 
     const rows = await this.prisma.agentRun.findMany({
       where: {
         system: { in: systems },
         ...this.visibleRuns(userId),
+        ...(params.agent ? { agentsRan: { has: params.agent } } : {}),
+        ...(params.symbol ? { symbol: params.symbol } : {}),
+        ...(since ? { startedAt: { gte: since } } : {}),
         ...(cursor
           ? {
               AND: [

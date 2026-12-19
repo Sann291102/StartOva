@@ -5,6 +5,7 @@ import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 
 import { AuthGuard } from '../auth/auth.guard';
 import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
 import { SECURITY } from '../swagger/swagger.setup';
+import { MarketIntelService } from './market-intel.service';
 import { WORKSTATION_SYSTEMS, WorkstationService, type WorkstationSystem } from './workstation.service';
 
 type AuthedRequest = { user: { sub: string } };
@@ -29,6 +30,20 @@ export class ActivityQuery {
   @IsOptional()
   @IsIn([...WORKSTATION_SYSTEMS])
   system?: WorkstationSystem;
+
+  @ApiProperty({ required: false, description: 'Only runs this agent took part in (agent id, e.g. market-intelligence). Last 24 h.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  @Matches(/^[a-z0-9-]+$/)
+  agent?: string;
+
+  @ApiProperty({ required: false, description: 'Only runs for this instrument symbol (e.g. NIFTY). Last 24 h.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  @Matches(/^[A-Z0-9&_-]+$/)
+  symbol?: string;
 }
 
 /**
@@ -55,7 +70,10 @@ export class ActivityQuery {
 @RequiresCapability('sentinel')
 @Controller('workstation')
 export class WorkstationController {
-  constructor(private readonly workstation: WorkstationService) {}
+  constructor(
+    private readonly workstation: WorkstationService,
+    private readonly marketIntel: MarketIntelService,
+  ) {}
 
   /** Every agent on the roster with its current state. Polled by the screen. */
   @Get('agents')
@@ -73,5 +91,15 @@ export class WorkstationController {
   @Get('core')
   core() {
     return this.workstation.core();
+  }
+
+  /**
+   * Breadth, sector strength, index strength and the Bullish Strength /
+   * Bearish Strength boards, all from one live-feed snapshot (milestone 2).
+   * Market-wide and the same for every caller; takes no parameters.
+   */
+  @Get('market')
+  market() {
+    return this.marketIntel.snapshot();
   }
 }
