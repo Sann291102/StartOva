@@ -16,7 +16,8 @@ import { PrismaService } from '../prisma/prisma.service';
  *   (`AgentRun.userId` is null) or belongs to the caller. Several agents
  *   (emotion, emotion-intelligence) read one trader's own behaviour, and
  *   another user's run must not leak through a shared screen.
- * - Raw error strings never leave the server. A run reports `failed: true`.
+ * - Raw error strings never leave the server. A run reports `failed: true`,
+ *   and an agent whose last transition is `error` reports no detail line.
  *
  * Nothing here writes, and nothing here can start, stop or steer an agent.
  */
@@ -174,7 +175,10 @@ export class WorkstationService {
         // Beyond the recency window an agent is reported idle, as the console does.
         state: fresh ? toRunState(row?.state) : row?.state === 'error' ? 'error' : 'idle',
         lastSeen: row ? row.createdAt.toISOString() : null,
-        detail: row?.detail ?? null,
+        // An `error` transition's detail is the raw exception message
+        // (`trackAgent` in ai-core's telemetry bus): database hosts, provider
+        // error bodies, env var names. The state already says it failed.
+        detail: row && row.state !== 'error' ? row.detail ?? null : null,
         transitions24h: totalByKey.get(`${a.system}|${a.name}`) ?? 0,
       };
     });

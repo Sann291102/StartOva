@@ -190,6 +190,18 @@ describe('WorkstationService.agents', () => {
     expect(emotion?.transitions24h).toBe(2);
   });
 
+  it('never returns the detail of an error transition, even for a market-wide or own run', async () => {
+    const activity: Activity[] = [
+      { runId: 'mine', system: 'sentinel', agent: 'market-technical', state: 'error', detail: "Can't reach database server at db-internal:5432", createdAt: new Date() },
+    ];
+    const svc = new WorkstationService(stub(activity, [run({ runId: 'mine', userId: ME })]));
+    const agents = await svc.agents(ME);
+    const tech = agents.find((a) => a.name === 'market-technical');
+    expect(tech?.state).toBe('error');
+    expect(tech?.detail).toBeNull();
+    expect(JSON.stringify(agents)).not.toContain('db-internal');
+  });
+
   it('reports an agent idle once its last transition is outside the recency window', async () => {
     const activity: Activity[] = [
       { runId: 'market', system: 'sentinel', agent: 'orchestrator', state: 'thinking', detail: null, createdAt: new Date(Date.now() - 10 * 60_000) },
