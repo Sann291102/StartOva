@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { StartOvaLogo } from '@tradew/ui';
 import {
   FOOTER_GROUPS,
   FOOTER_RISK_NOTICE,
@@ -176,9 +177,7 @@ export function SiteFooter() {
     <footer role="contentinfo" className="border-t border-border px-6 py-14">
       <div className="mx-auto flex max-w-6xl flex-col gap-10 lg:flex-row lg:justify-between">
         <div className="max-w-xs">
-          <span className="text-lg font-extrabold text-navy">
-            Trade<span className="text-teal">W</span>
-          </span>
+          <StartOvaLogo height={26} />
           <p className="mt-3 text-fs2xs leading-normal2 text-muted">
             An AI trading operating system. Observations only — never investment advice.
           </p>

@@ -12,6 +12,12 @@
  * ==========================================================================*/
 
 :root {
+  /* StartOva brand mark (packages/ui/src/brand). Purple is the mark's accent
+   * only; product actions keep their own colours. Light grounds use the deeper
+   * blue so the gradient's end keeps contrast on white. */
+  --brand-from: #7c3aed;
+  --brand-to: #0284c7;
+  --brand-ink: #0b0f1a;
   --bg: #f5f7fb;
   --card: #ffffff;
   --border: #e6eaf2;
@@ -100,6 +106,9 @@
  * original HTML's approach). */
 :root[data-theme='dark'],
 [data-theme='dark'] {
+  --brand-from: #8b5cf6;
+  --brand-to: #22b4ff;
+  --brand-ink: #f8fafc;
   --bg: #0d1524;
   --card: #131e33;
   --border: #1e2c47;
@@ -154,6 +163,9 @@
  * consumes tokens needs to know this theme exists. */
 :root[data-theme='high-contrast'],
 [data-theme='high-contrast'] {
+  --brand-from: #a78bfa;
+  --brand-to: #38bdf8;
+  --brand-ink: #ffffff;
   --bg: #000000;
   --card: #0a0a0a;
   --border: #ffffff;

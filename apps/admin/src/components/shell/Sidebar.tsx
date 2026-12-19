@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { StartOvaLogo } from '@tradew/ui/brand';
 import { usePathname } from 'next/navigation';
 import { SCAFFOLDED_NAV, WORKING_NAV } from './nav-config';
 import { SignOutButton } from './SignOutButton';
@@ -12,8 +13,8 @@ export function Sidebar() {
   return (
     <aside className="flex w-60 shrink-0 flex-col border-r border-border bg-surface">
       <div className="border-b border-border px-4 py-4">
-        <p className="text-[10px] font-medium uppercase tracking-wide text-faint">TradeW</p>
-        <p className="text-[14px] font-bold text-text">Operator Console</p>
+        <StartOvaLogo height={22} />
+        <p className="mt-1.5 text-[14px] font-bold text-text">Operator Console</p>
       </div>
 
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
