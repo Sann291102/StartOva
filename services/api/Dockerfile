@@ -3,7 +3,7 @@
 #   docker build -f services/api/Dockerfile -t startova-api .
 # Multi-arch: on OCI Ampere A1 (arm64) build with `--platform linux/arm64`.
 
-FROM node:20-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 WORKDIR /repo
 # openssl is required by Prisma's query engine at generate + runtime.
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
@@ -29,7 +29,7 @@ RUN npx prisma generate --schema packages/database/prisma/schema.prisma
 RUN npm run build -w @startova/types -w @startova/market-data -w @startova/ai-core
 RUN npm run build -w @startova/api
 
-FROM node:20-bookworm-slim AS runtime
+FROM node:25-bookworm-slim AS runtime
 WORKDIR /repo/services/api
 # `tini` is a real init, not a nicety. Node runs as PID 1 in a container, and
 # PID 1 does not get the kernel's default signal handlers — a SIGTERM that Node
