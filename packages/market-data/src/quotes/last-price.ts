@@ -187,10 +187,28 @@ export function mergeObservation(
 
   const hasLtp = isValidPrice(observation.ltp);
 
-  // A backfill that would overwrite an equally-recent-or-newer observed price
-  // is dropped whole. It has nothing to add and everything to lose.
+  // A backfill may never replace a price already observed in the same or a
+  // later session. It used to be dropped WHOLE here, on the theory that it had
+  // nothing to add — but it often carries the one field nothing else supplied.
+  // The boot-time bar backfill is the only source of an index's previous close
+  // when the websocket has already ticked and sends no PREV_CLOSE packet, so
+  // dropping it left the price known and the change permanently "–" (the
+  // 2026-12-19 dashboard: NIFTY 50 with a change, every other index without).
+  //
+  // So it keeps the price, and fills only what is empty. Only for the SAME
+  // session: an older bar's previous close and OHLC describe a different day,
+  // and pairing them with today's price would print a wrong move.
   if (options.backfillOnly && hasLtp && prev.ltp !== null && prev.session !== null && prev.session >= day) {
-    return { ...prev };
+    const filled: LastKnownQuote = { ...prev };
+    if (prev.session === day) {
+      if (filled.previousClose === null && isValidPrice(observation.previousClose)) {
+        filled.previousClose = observation.previousClose;
+      }
+      if (filled.open === null && isValidPrice(observation.open)) filled.open = observation.open;
+      if (filled.high === null && isValidPrice(observation.high)) filled.high = observation.high;
+      if (filled.low === null && isValidPrice(observation.low)) filled.low = observation.low;
+    }
+    return filled;
   }
 
   // Session rollover. Triggered only by a VALID price in a later session — an

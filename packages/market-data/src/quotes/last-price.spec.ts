@@ -481,6 +481,52 @@ describe('backfill fills gaps without overwriting observations', () => {
     store.backfill('index:NIFTY', { ltp: 24851.05, at: AT_CLOSE });
     expect(store.get('index:NIFTY').ltp).toBe(24880.2);
   });
+
+  // ── THE "– (–)" CARDS ────────────────────────────────────────────────────
+  //
+  // Reported with a screenshot on 2026-12-19, a Saturday: NIFTY 50 showed its
+  // change, and NIFTY BANK, FIN NIFTY, MIDCAP SELECT, SENSEX, BANKEX, VIX and
+  // every sector showed "– (–)". The bridge knew Friday's price for all of them
+  // but the previous close for NIFTY alone. At boot the bar backfill runs one
+  // index at a time, 250 ms apart. NIFTY's landed before the websocket's first
+  // packet; every later one landed after it and was thrown away WHOLE —
+  // including the previous close, which nothing else had supplied.
+  it('fills a missing previous close for the same session it already holds', () => {
+    const store = new LastPriceStore();
+    store.observe('index:BANKNIFTY', { ltp: 63909.6, open: 63697.2, high: 64037, low: 63229, at: AT_CLOSE });
+    store.backfill('index:BANKNIFTY', { ltp: 63900, previousClose: 63579.75, at: MIDDAY });
+
+    const view = toQuoteView(store.get('index:BANKNIFTY'));
+    expect(view.ltp).toBe(63909.6); // the live price still wins
+    expect(view.source).toBe('live');
+    expect(view.previousClose).toBe(63579.75);
+    expect(view.change).toBe(329.85);
+  });
+
+  it('heals a recovery file that was saved without the previous close', () => {
+    const before = new LastPriceStore();
+    before.observe('index:FINNIFTY', { ltp: 28707.2, at: AT_CLOSE });
+    const after = new LastPriceStore();
+    after.hydrate(JSON.parse(JSON.stringify(before.serialize())));
+    after.backfill('index:FINNIFTY', { ltp: 28707.2, previousClose: 28552.8, at: AT_CLOSE });
+    expect(toQuoteView(after.get('index:FINNIFTY')).change).toBe(154.4);
+  });
+
+  it('never fills a previous close that belongs to an older session', () => {
+    // An older bar's previous close is the day before THAT session, so
+    // pairing it with today's price would print a wrong change.
+    const store = new LastPriceStore();
+    store.observe('index:NIFTY', { ltp: 24880.2, at: NEXT_OPEN });
+    store.backfill('index:NIFTY', { ltp: 24851.05, previousClose: 24700, at: AT_CLOSE });
+    expect(store.get('index:NIFTY').previousClose).toBeNull();
+  });
+
+  it('never overwrites a previous close already known', () => {
+    const store = new LastPriceStore();
+    store.observe('index:NIFTY', { ltp: 24851.05, previousClose: 24700, at: AT_CLOSE });
+    store.backfill('index:NIFTY', { ltp: 24851.05, previousClose: 24650, at: AT_CLOSE });
+    expect(store.get('index:NIFTY').previousClose).toBe(24700);
+  });
 });
 
 describe('serialize keeps the file to what is worth recovering', () => {
