@@ -1,8 +1,8 @@
 /**
  * The live session, in one screen.
  *
- *   npm run session -w @tradew/api
- *   npm run session -w @tradew/api -- --hours 8
+ *   npm run session -w @startova/api
+ *   npm run session -w @startova/api -- --hours 8
  *
  * Everything the brief asked to be able to see, read from the real tables:
  * evaluations, setups, rejections and their reasons, trade plans, orders,
@@ -77,7 +77,7 @@ async function main(): Promise<void> {
   if (agg._count._all === 0) {
     console.log(`  ${Y}No evaluations recorded in this window.${X}`);
     console.log(`  ${D}If the market is open and profiles are armed, the loop is not running —${X}`);
-    console.log(`  ${D}check PAPER_EXECUTION_ENABLED and run: npm run verify:live-loop -w @tradew/api${X}`);
+    console.log(`  ${D}check PAPER_EXECUTION_ENABLED and run: npm run verify:live-loop -w @startova/api${X}`);
   } else {
     console.log(`  first ${agg._min.at?.toISOString()}   last ${agg._max.at?.toISOString()}`);
     console.log(

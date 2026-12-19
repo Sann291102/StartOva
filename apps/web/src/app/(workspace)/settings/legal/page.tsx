@@ -1,15 +1,15 @@
 import Link from 'next/link';
-import { Badge, Card } from '@tradew/ui';
+import { Badge, Card } from '@startova/ui';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { LEGAL_DOCUMENTS } from '@/components/settings/legal-documents';
 
-export const metadata = { title: 'Legal — TradeW Settings' };
+export const metadata = { title: 'Legal — StartOva Settings' };
 
 export default function LegalIndexPage() {
   return (
     <SettingsSection
       title="Legal & policies"
-      description="The documents that govern your use of TradeW."
+      description="The documents that govern your use of StartOva."
     >
       <Card className="border-amber bg-amber-bg">
         <div className="flex flex-wrap items-center gap-2">
@@ -17,7 +17,7 @@ export default function LegalIndexPage() {
           <span className="text-sm font-semibold text-text">None of these documents has been reviewed by a lawyer.</span>
         </div>
         <p className="mt-2 max-w-prose text-xs leading-relaxed text-muted">
-          They are drafted from how TradeW actually works, so that the product has the right
+          They are drafted from how StartOva actually works, so that the product has the right
           structure and a reader can see where it stands. They deliberately make no compliance
           claim — not SEBI, not GDPR, not the DPDP Act, not any other regime — because a compliance
           claim is a legal representation and none has been verified. Where a question is open, the

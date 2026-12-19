@@ -145,7 +145,7 @@ export class DefaultNeuralBrain implements NeuralBrain {
     const assembled = this.deps.context.assemble({
       systemPrompt:
         this.deps.systemPrompt ??
-        'You are the TradeW Neural Brain — a market intelligence and education engine. Answer from the provided knowledge when available and say when knowledge is missing or stale.',
+        'You are the StartOva Neural Brain — a market intelligence and education engine. Answer from the provided knowledge when available and say when knowledge is missing or stale.',
       guardrails: [...CORE_GUARDRAILS],
       retrieval,
       inlineContext: request.inlineContext,

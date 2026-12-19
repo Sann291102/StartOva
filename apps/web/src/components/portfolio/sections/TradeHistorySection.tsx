@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Badge, EmptyState, Skeleton, buttonClasses, cn } from '@tradew/ui';
+import { Badge, EmptyState, Skeleton, buttonClasses, cn } from '@startova/ui';
 import { fmt, inr, sign } from '@/lib/format';
 import { type TradeHistoryFilters, downloadTradeHistoryCsv, fetchTradeHistory } from '@/lib/oms';
 import { qk } from '@/lib/query/keys';

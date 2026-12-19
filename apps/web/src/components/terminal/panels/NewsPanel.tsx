@@ -1,6 +1,6 @@
 'use client';
 
-import { Panel, Badge, Skeleton, type BadgeTone } from '@tradew/ui';
+import { Panel, Badge, Skeleton, type BadgeTone } from '@startova/ui';
 import { newsTime } from '@/lib/news';
 import { useNews } from '@/lib/query/useNews';
 import type { DockPanelContentProps } from './types';

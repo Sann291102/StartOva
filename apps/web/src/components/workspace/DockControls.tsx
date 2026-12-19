@@ -1,6 +1,6 @@
 'use client';
 
-import { IconButton, cn } from '@tradew/ui';
+import { IconButton, cn } from '@startova/ui';
 import { useWorkspaceStore, type PanelState } from '@/lib/store/workspaceStore';
 import { GripIcon, PinIcon, CloseIcon, ChevronUpIcon, ChevronDownIcon, PopOutIcon, ChevronIcon } from '../shell/icons';
 
@@ -27,7 +27,7 @@ export function DockControls({ panel, canMoveUp, canMoveDown }: DockControlsProp
   const reorderPanel = useWorkspaceStore((s) => s.reorderPanel);
 
   function onDragStart(e: React.DragEvent) {
-    e.dataTransfer.setData('text/tradew-panel', panel.id);
+    e.dataTransfer.setData('text/startova-panel', panel.id);
     e.dataTransfer.effectAllowed = 'move';
     const card = (e.target as HTMLElement).closest('section');
     if (card) e.dataTransfer.setDragImage(card, 16, 16);

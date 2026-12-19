@@ -2,7 +2,7 @@
 
 import { useId } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 
 export interface RadialProgressProps {
   /** 0-100. Values outside this range are clamped. */
@@ -18,7 +18,7 @@ export interface RadialProgressProps {
 
 /**
  * RadialProgress — pure-SVG donut/ring progress meter, matching the app's
- * existing "no chart library" convention (see @tradew/ui's Sparkline). Value
+ * existing "no chart library" convention (see @startova/ui's Sparkline). Value
  * animates in on mount via strokeDashoffset; respects prefers-reduced-motion.
  */
 export function RadialProgress({

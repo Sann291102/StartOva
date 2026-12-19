@@ -25,13 +25,13 @@ import {
   SENTINEL_TERMS,
   inr,
   usd,
-} from '@tradew/types';
+} from '@startova/types';
 
 /**
- * The TradeW marketing landing page — the first surface a visitor who is not
+ * The StartOva marketing landing page — the first surface a visitor who is not
  * yet a user sees.
  *
- * Scope is set by TRADEW-OS.md §1: a marketing surface is "fine and expected"
+ * Scope is set by STARTOVA-OS.md §1: a marketing surface is "fine and expected"
  * because it reaches people who are not yet users, but the rule binds from
  * sign-in onward — so this page never wears the workspace chrome, and anyone
  * already signed in is sent straight to `/dashboard` by the route (page.tsx)
@@ -144,12 +144,12 @@ function Reveal({
 
 /**
  * Everything below this line is the **decision brief** — the reason a visitor
- * can tell whether TradeW is for them before creating an account.
+ * can tell whether StartOva is for them before creating an account.
  *
  * Every claim is traceable to a binding document, so this copy can be checked
- * rather than trusted: surfaces and workspace behaviour to `TRADEW-OS.md` and
+ * rather than trusted: surfaces and workspace behaviour to `STARTOVA-OS.md` and
  * `docs/product-architecture/WORKSPACE-SHELL.md`; the assistant to
- * `TRADEW-ASSISTANT.md` and `TRADEW-AI.md` §3; Sentinel to `SENTINEL.md`
+ * `STARTOVA-ASSISTANT.md` and `STARTOVA-AI.md` §3; Sentinel to `SENTINEL.md`
  * §§2–5; the curriculum to `LEARNING-HUB.md` §2; onboarding to
  * `ONBOARDING.md` §2; plans to `SUBSCRIPTIONS.md` §§1–3.
  *
@@ -221,7 +221,7 @@ const BRIEF = [
   },
   {
     title: 'Paper trading from the first minute',
-    body: 'Accounts start on simulated execution. Nothing you do moves real money until you connect a broker yourself, deliberately — so you can learn the platform on live prices at zero risk.',
+    body: 'Every account runs on simulated execution. No order — yours or an agent’s — is ever sent to a broker, so you can learn the platform on live prices without moving real money.',
   },
   {
     title: 'An assistant that operates the app',
@@ -241,7 +241,7 @@ const BRIEF = [
   },
 ];
 
-/** TradeW AI's specialist roster — `TRADEW-AI.md` §3, verbatim in scope. */
+/** StartOva AI's specialist roster — `STARTOVA-AI.md` §3, verbatim in scope. */
 const AI_AGENTS = [
   ['AI Researcher', 'Routes what you ask to the right specialist and holds the thread'],
   ['Technical Analysis', 'Reads chart structure — EMA, VWAP, observed support and resistance'],
@@ -303,7 +303,7 @@ const ONBOARDING = [
  * otherwise would be collecting intent under false terms.
  */
 /**
- * Plans, read from `@tradew/types` rather than retyped.
+ * Plans, read from `@startova/types` rather than retyped.
  *
  * This block used to hold its own hardcoded figures, which is exactly how the
  * marketing page and the in-app upgrade screen end up disagreeing. The numbers
@@ -359,20 +359,20 @@ const PLANS = [
 
 const FAQ = [
   {
-    q: 'Will TradeW tell me what to buy?',
+    q: 'Will StartOva tell me what to buy?',
     a: 'No. Every intelligence surface explains what it sees and cites the evidence — “volume is below the 20-day average and open interest is declining” — and stops there. It never issues a buy or sell instruction, and it never publishes a price target. If you want a signal service, this is not one.',
   },
   {
-    q: 'Can the AI place a trade for me?',
-    a: 'No, and not as a setting either. No AI service in the platform can reach the order path at all; orders go through your own manual action and the platform’s own validation. Sentinel in particular runs alongside the order flow and can never block, delay or gate it.',
+    q: 'Can the AI place trades?',
+    a: 'Only simulated ones. StartOva’s autonomous agents place paper orders through the same order engine and validation as a manual order, after data-quality, strategy and risk checks, and every decision — taken or refused — is recorded with its evidence. Agent trading is off by default: an agent trades your own paper account only once consent has been recorded on your account, and its orders are labelled as agent orders. Tara and Sentinel’s observation surfaces cannot place orders at all, and nothing on the platform can move real money.',
   },
   {
     q: 'Do I need a broker account to start?',
-    a: 'No. You start on paper trading against live prices. Connecting a broker is a separate, deliberate step you take when you decide to, and until then nothing you do can move real money.',
+    a: 'No. Everything on StartOva is paper trading against live prices. Connecting a broker account only lets StartOva read market data through it — StartOva never sends an order to a broker, so nothing you or an agent does here can move real money.',
   },
   {
     q: 'What does it actually cost to try?',
-    a: `Nothing. A free account gets the workspace, research and ${FREE_PAPER_ORDERS_PER_DAY} paper executions a day. Paid plans are listed above so you know what you are walking towards — and payments are not switched on yet, so no account can be charged today.`,
+    a: `Nothing. A free account gets the workspace, research and ${FREE_PAPER_ORDERS_PER_DAY} paper executions a day. Paid plans for Learning Hub and AI Sentinel are billed through Checkout when you choose to upgrade.`,
   },
   {
     q: 'Which markets does it cover?',
@@ -387,7 +387,7 @@ const FAQ = [
 const PRINCIPLES = [
   {
     title: 'Observation, never advice',
-    body: 'TradeW explains what it sees and why it matters. It never issues buy or sell instructions, and no AI in the system can place an order on your behalf. That is a hard architectural rule, not a setting.',
+    body: 'StartOva explains what it sees and why it matters. It never issues buy or sell instructions, and no AI in the system can place an order on your behalf. That is a hard architectural rule, not a setting.',
   },
   {
     title: 'Everything premium is explainable',
@@ -409,7 +409,7 @@ const PRINCIPLES = [
  *    Encryption AT REST is not implemented — packages/database/prisma/schema.prisma
  *    stores a broker `accessToken` in plaintext and says so in its own comment
  *    ("encryption at rest is genuinely outstanding … NOT solved by this
- *    change"). "End-to-end" was wrong as a term of art besides: TradeW can read
+ *    change"). "End-to-end" was wrong as a term of art besides: StartOva can read
  *    this data.
  *  · "Two-factor authentication, including authenticator apps". A repository-wide
  *    grep for totp / authenticator / otpauth returned only this string. What
@@ -488,21 +488,22 @@ export function LandingPage() {
             <Reveal delay={0.05}>
               <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-border2 px-3 py-1 text-xs uppercase tracking-wideTrack text-muted">
                 <span className="size-1.5 rounded-full bg-teal" />
-                AI trading operating system
+                Autonomous research · paper execution
               </span>
             </Reveal>
 
             <Reveal delay={0.1}>
               <h1 className="mt-6 text-balance text-5xl font-extrabold leading-tight2 tracking-tightTrack text-navy sm:text-6xl">
-                An operating system for
-                <br className="hidden sm:block" /> the way you <span className="text-teal">trade</span>.
+                Your next chapter in the markets
+                <br className="hidden sm:block" /> starts <span className="text-teal">here</span>.
               </h1>
             </Reveal>
 
             <Reveal delay={0.15}>
               <p className="mx-auto mt-6 max-w-2xl text-pretty text-fsMd leading-normal2 text-muted">
-                One workspace for markets, research, risk and learning — with intelligence
-                that explains what it sees, and never tells you what to buy.
+                Market analysis, strategy research, risk controls and autonomous paper
+                trading for Indian markets — every decision recorded with its evidence, no
+                real money at risk, and never a tip telling you what to buy.
               </p>
             </Reveal>
 
@@ -514,9 +515,9 @@ export function LandingPage() {
               <ul className="mx-auto mt-7 flex max-w-4xl flex-wrap items-center justify-center gap-x-2 gap-y-2 text-fs2xs text-muted">
                 {[
                   'Four workspaces, one login',
-                  'Paper trading by default',
+                  'Paper trading only',
                   'An assistant that runs the app',
-                  'No AI can place an order',
+                  'Agents trade on paper, never real money',
                 ].map((f) => (
                   <li
                     key={f}
@@ -564,7 +565,7 @@ export function LandingPage() {
 
             <Reveal delay={0.3}>
               <p className="mt-6 text-fs2xs text-faint">
-                No card required. Paper trading by default.
+                No card required. Paper trading only.
               </p>
             </Reveal>
           </div>
@@ -1020,7 +1021,7 @@ export function LandingPage() {
                   reader there rather than let four bullet points stand as the
                   whole answer. */}
               <p className="mt-8 text-fs2xs leading-normal2 text-faint">
-                TradeW is built to SEBI and DPDP expectations for observation-only platforms,
+                StartOva is built to SEBI and DPDP expectations for observation-only platforms,
                 and holds no formal security certification — the{' '}
                 <a
                   href="/legal/security"

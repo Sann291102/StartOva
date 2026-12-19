@@ -1,4 +1,4 @@
-import type { Candle, CandleInterval } from '@tradew/types';
+import type { Candle, CandleInterval } from '@startova/types';
 
 /**
  * Merging the live tick into a historical candle series.

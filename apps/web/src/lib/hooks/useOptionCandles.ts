@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { Candle, CandleInterval } from '@tradew/types';
+import type { Candle, CandleInterval } from '@startova/types';
 import { fetchDhanOptionCandles } from '../dhanLiveFeed';
 
 export type OptionCandlesStatus = 'loading' | 'live' | 'unavailable';

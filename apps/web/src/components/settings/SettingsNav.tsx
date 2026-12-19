@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { SETTINGS_NAV } from './settings-nav';
 import { DownloadIcon, TrashIcon } from '../shell/icons';
 
@@ -66,15 +66,6 @@ export function SettingsNav() {
             >
               <DownloadIcon className="h-4 w-4" aria-hidden="true" />
               Export data
-            </Link>
-          </li>
-          <li>
-            <Link
-              href="/reports"
-              className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-semibold text-muted transition-colors duration-micro hover:bg-hover hover:text-text"
-            >
-              <DownloadIcon className="h-4 w-4" aria-hidden="true" />
-              Download reports
             </Link>
           </li>
           <li>

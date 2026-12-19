@@ -8,9 +8,9 @@
  *
  *  · An invented external URL. The audit that produced this registry found a
  *    real, active, 18k-follower Instagram account at the handle a reasonable
- *    person would assume is TradeW's — it belongs to TradeWill Global, an
+ *    person would assume is StartOva's — it belongs to TradeWill Global, an
  *    unrelated broker. Published, it would have looked correct in review and
- *    sent TradeW's users to a different financial company. So "no unverified
+ *    sent StartOva's users to a different financial company. So "no unverified
  *    external link" is a FAILING TEST here, not a code-review habit.
  *  · A footer link into the auth wall. Every workspace route redirects a
  *    signed-out reader back to `/`, and this footer's only reader is signed
@@ -67,7 +67,7 @@ describe('footer link registry', () => {
    * `https://…` in the registry fails this suite.
    *
    * This is deliberately stricter than "external links must be verified",
-   * because a test cannot verify that a URL is controlled by TradeW — only a
+   * because a test cannot verify that a URL is controlled by StartOva — only a
    * person can, by the procedure in FOOTER_LINK_REGISTRY.md §4. What a test CAN
    * do is make adding one impossible by accident: publishing the first external
    * destination requires editing this assertion, which puts the question in

@@ -2,43 +2,57 @@ import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
 loadEnv({ path: resolve(__dirname, '../../../.env') }); // root .env — see .env.example
 import * as http from 'node:http';
-import WebSocket = require('ws');
+import * as WS from 'ws';
+const WebSocket = (WS as any).default || (WS as any).WebSocket || WS;
 import { readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import {
   DhanCredential,
   DhanMarketFeed,
+  DhanRequestCoordinator,
   DhanUpstreamError,
   LastPriceStore,
   MarketTick,
-  RateLimitBreaker,
   UpstreamGuard,
   WebSocketLike,
   classifyDhanFault,
+  decideDegradedChain,
+  describeDegradedChain,
+  endpointFamily,
+  type DhanEndpointFamily,
   isBrokerAddressable,
   isValidPrice,
   isVenueOpen,
   parseScripMaster,
   readEnvFile,
+  decodeDhanTokenExpiry,
+  minutesUntil,
   toQuoteView,
   venueForExchangeSegment,
   type PriceSource,
   type ResolvedCredential,
   type ScripMasterRow,
-} from '@tradew/market-data';
+  DistributionStats,
+  TickClock,
+  bridgeHealth,
+  consumerOf,
+  routeOf,
+} from '@startova/market-data';
 import {
   describeExpiryResolution,
   liveExpiries,
+  normaliseExpiry,
   resolveActiveExpiry,
   tradingDateIso,
   type ExpiryResolution,
-} from '@tradew/types';
+} from '@startova/types';
 // The at-rest format for BrokerCredential.accessToken. Owned by the package that
 // owns the schema, so this process and services/api cannot drift into
 // incompatible envelopes. Static, not dynamic like the Prisma import below: it
 // is a pure crypto module with no database dependency, so importing it costs
 // nothing on a machine that runs this bridge without Postgres.
-import { decryptCredential } from '@tradew/database';
+import { decryptCredential } from '@startova/database';
 
 /**
  * Standalone live-quote server — deliberately outside services/api and
@@ -119,10 +133,36 @@ function isAllowedFeedOrigin(origin: string): boolean {
  */
 const ENV_PATH = resolve(__dirname, '../../../.env');
 
+/**
+ * Short, non-reversible id of a token: lets `/health` and `npm run dhan:login`
+ * confirm WHICH token the bridge holds without the token ever being printed.
+ */
+function tokenFingerprint(token: string): string {
+  return createHash('sha256').update(token).digest('hex').slice(0, 12);
+}
+
 const dhanCredential = new DhanCredential({
   resolve: resolveDhanCredential,
   log: (message) => console.log(message),
+  fingerprint: tokenFingerprint,
 });
+
+/** The operator command printed wherever a renewal is the fix. */
+const RENEW_HINT = 'run `npm run dhan:login` to renew it';
+
+/**
+ * Non-null when the held token's own expiry (JWT `exp`) has passed.
+ *
+ * Dhan would refuse it anyway, but only after we spend a request and a
+ * rate-limit slot learning that - and until something asks, every status
+ * surface would keep calling a dead token "healthy". Failing fast here is what
+ * "never silently continue with an expired credential" means in this process.
+ */
+function lapsedCredentialFault(): string | null {
+  if (!dhanCredential.lapsed) return null;
+  const at = dhanCredential.state().tokenExpiresAt;
+  return `Dhan access token expired at ${at ?? 'an unknown time'} - ${RENEW_HINT}`;
+}
 
 /**
  * Read the current best credential: the operator-designated DB row if there is
@@ -183,6 +223,7 @@ async function resolveDhanCredential(): Promise<ResolvedCredential | null> {
             accessToken: opened.accessToken,
             source: 'db',
             expiresAt: row.expiresAt,
+            tokenExpiresAt: decodeDhanTokenExpiry(opened.accessToken) ?? row.expiresAt,
             detail: `db:${row.source ?? 'unknown'}`,
           };
         }
@@ -194,12 +235,13 @@ async function resolveDhanCredential(): Promise<ResolvedCredential | null> {
           // finishes migrating.
           console.warn(
             '[dhan] SECURITY: the feed credential is stored UNENCRYPTED at rest. ' +
-              'Run `npm run credential:migrate -w @tradew/database` to seal it.',
+            'Run `npm run credential:migrate -w @startova/database` to seal it.',
           );
           return {
             accessToken: opened.accessToken,
             source: 'db',
             expiresAt: row.expiresAt,
+            tokenExpiresAt: decodeDhanTokenExpiry(opened.accessToken) ?? row.expiresAt,
             detail: `db:${row.source ?? 'unknown'}:plaintext`,
           };
         }
@@ -232,6 +274,10 @@ async function resolveDhanCredential(): Promise<ResolvedCredential | null> {
     // working credential look dead. The 24h cap is enforced by Dhan refusing
     // it, which `invalidate()` now handles.
     expiresAt: null,
+    // ...but the token states its own expiry in its JWT `exp`. Recorded as
+    // ADVISORY (alerts, fail-fast once lapsed), never as `expiresAt`, which
+    // would make every read past that moment re-resolve from disk.
+    tokenExpiresAt: decodeDhanTokenExpiry(accessToken),
     detail: fromFile ? `env:${ENV_PATH}` : 'env:process',
   };
 }
@@ -246,7 +292,9 @@ const INDEX_INSTRUMENTS: InstrumentMeta[] = [
   { symbol: 'NIFTY', displayName: 'Nifty 50', securityId: '13', exchangeSegment: 'IDX_I' },
   { symbol: 'BANKNIFTY', displayName: 'Nifty Bank', securityId: '25', exchangeSegment: 'IDX_I' },
   { symbol: 'FINNIFTY', displayName: 'Fin Nifty', securityId: '27', exchangeSegment: 'IDX_I' },
+  { symbol: 'MIDCPNIFTY', displayName: 'Nifty Midcap Select', securityId: '442', exchangeSegment: 'IDX_I' },
   { symbol: 'SENSEX', displayName: 'BSE Sensex', securityId: '51', exchangeSegment: 'IDX_I' },
+  { symbol: 'BANKEX', displayName: 'BSE BANKEX', securityId: '69', exchangeSegment: 'IDX_I' },
   { symbol: 'INDIAVIX', displayName: 'India VIX', securityId: '21', exchangeSegment: 'IDX_I' },
 ];
 
@@ -603,7 +651,7 @@ const optionLtpBySecurityId = new Map<string, number>();
  *
  *   1. "No holiday calendar available … a trading holiday will show OPEN here
  *      when the exchange is actually closed." That gap was closed for Sentinel
- *      on 2026-08-16 by reading `@tradew/market-data`'s published list; this
+ *      on 2026-08-16 by reading `@startova/market-data`'s published list; this
  *      bridge was never converted, so the two runtimes disagreed about whether
  *      the market was open on Republic Day.
  *   2. "MCX runs a separate, longer session (until ~23:30 IST); this flag is
@@ -741,100 +789,167 @@ function scheduleBroadcast() {
 }
 
 let feedStatus = 'idle';
+/**
+ * Distribution, measured here at the source (see
+ * packages/market-data/src/distribution): every response this bridge sends,
+ * by consumer and route, and every tick it receives from Dhan.
+ */
+const distribution = new DistributionStats();
+const tickClock = new TickClock();
 let feedReason: string | undefined;
 /** Which last-trade-time encoding the live connection settled on. Published
  *  on /status: the freshness gate is computed from these stamps, so which
  *  interpretation is in force is operational information, not trivia. */
 let lttEncoding: string | null = null;
 
+/**
+ * The running WebSocket feed, or the promise of one.
+ *
+ * Two things this wrapper exists for:
+ *
+ *  - NO TOKEN IS NOT A CRASH. `startFeed` used to `process.exit(1)` when no
+ *    token was available. Under a supervisor that restarts crashed processes
+ *    that is a restart loop, every iteration re-downloading the scrip master
+ *    and dialling Dhan for nothing. Now the HTTP server comes up, reports
+ *    `feedStatus: auth-required`, and the feed starts on its own once a token
+ *    appears.
+ *
+ *  - A RENEWED TOKEN REACHES THE SOCKET. `ensureToken` swaps a new token into
+ *    the live connection (see `DhanMarketFeed.updateAccessToken`), so the daily
+ *    renewal no longer needs a bridge restart.
+ */
+interface FeedHandle {
+  subscribe(refs: unknown[], mode: 'quote'): Promise<void>;
+  ensureToken(token: string): boolean;
+  stop(): Promise<void>;
+}
+
+/** Option legs asked for before the socket exists; replayed when it starts. */
+const pendingSubscriptions: unknown[] = [];
+
 async function startFeed(
   allInstruments: InstrumentMeta[],
   kindOf: (meta: InstrumentMeta) => 'index' | 'stock' | 'etf' | 'commodity',
-) {
-  const accessToken = await dhanCredential.get();
+): Promise<FeedHandle> {
   const clientId = process.env.DHAN_CLIENT_ID;
-  if (!accessToken || !clientId) {
-    console.error(
-      'No Dhan access token — connect the broker in Settings (app-key consent flow), or set DHAN_ACCESS_TOKEN / DHAN_CLIENT_ID in services/market-data/.env',
-    );
+  if (!clientId) {
+    // Configuration, not a credential: no amount of waiting fixes it.
+    console.error('DHAN_CLIENT_ID is not set - the feed cannot start. Set it in the root .env.');
     process.exit(1);
   }
-  console.log(`[dhan] starting feed with token source: ${dhanCredential.state().source}`);
 
-  const feed = new DhanMarketFeed({
-    accessToken,
-    clientId,
-    url: process.env.DHAN_FEED_URL,
-    webSocketFactory: (url: string): WebSocketLike => new (WebSocket as any)(url) as unknown as WebSocketLike,
-  });
+  let current: DhanMarketFeed | null = null;
 
-  // Once per connection, not per tick. A vendor change to the last-trade-time
-  // encoding was invisible for months precisely because nothing said which
-  // interpretation was in force; this line is what makes the next one obvious.
-  feed.onLttSettled((encoding) => {
-    lttEncoding = encoding;
-    console.log(`[${new Date().toISOString()}] [dhan] last-trade-time decoded as ${encoding}`);
-  });
+  const begin = (accessToken: string): DhanMarketFeed => {
+    console.log(`[dhan] starting feed with token source: ${dhanCredential.state().source}`);
 
-  feed.onStatus((event) => {
-    feedStatus = event.status;
-    feedReason = event.reason;
-    // Timestamp, close code and attempt number are all printed.
-    //
-    // Their absence is why a reconnect storm went undiagnosed across sessions:
-    // the line used to read a bare "[dhan] reconnecting" with no clock, no
-    // code and no attempt count, so a flap every second and a healthy retry
-    // every thirty looked identical in the log, and a close that carried a
-    // code (which is most of them — `reason` is usually empty) printed
-    // nothing at all about why. A feed that cannot say why it dropped is a
-    // feed nobody can fix.
-    const parts = [`[${new Date().toISOString()}] [dhan] ${event.status}`];
-    if (event.code !== undefined) parts.push(`code=${event.code}`);
-    if (event.attempt) parts.push(`attempt=${event.attempt}`);
-    if (event.reason) parts.push(`— ${event.reason}`);
-    console.log(parts.join(' '));
-  });
+    const feed = new DhanMarketFeed({
+      accessToken,
+      clientId,
+      url: process.env.DHAN_FEED_URL,
+      webSocketFactory: (url: string): WebSocketLike => new (WebSocket as any)(url) as unknown as WebSocketLike,
+    });
 
-  // Keyed lookup instead of a linear scan. This runs on EVERY tick across the
-  // whole subscribed universe (553 instruments at boot, plus option contracts
-  // subscribed on demand), so an O(n) find here burned real CPU per tick.
-  const metaByRef = new Map(allInstruments.map((m) => [`${m.exchangeSegment}:${m.securityId}`, m]));
+    // Once per connection, not per tick. A vendor change to the last-trade-time
+    // encoding was invisible for months precisely because nothing said which
+    // interpretation was in force; this line is what makes the next one obvious.
+    feed.onLttSettled((encoding) => {
+      lttEncoding = encoding;
+      console.log(`[${new Date().toISOString()}] [dhan] last-trade-time decoded as ${encoding}`);
+    });
 
-  feed.onTick((tick) => {
-    // Option contracts are subscribed on demand and are deliberately not part
-    // of `allInstruments` — their price is overlaid onto the option-chain
-    // response (see optionLtpBySecurityId) rather than broadcast as a quote.
-    // Any derivatives segment — NSE_FNO (NIFTY/BANKNIFTY/stocks) and BSE_FNO
-    // (SENSEX/BANKEX) alike. Matching only NSE_FNO silently dropped every
-    // SENSEX option tick.
-    // `InstrumentRef` declares securityId/exchangeSegment optional (a
-    // symbol-only ref is legal — see contracts/instrument-ref.ts), so both must
-    // be narrowed before use. `isBrokerAddressable` is the contract's own type
-    // guard for exactly this; without it this file does not compile, which is
-    // why the bridge could not start.
-    if (!isBrokerAddressable(tick.ref)) return;
+    feed.onStatus((event) => {
+      feedStatus = event.status;
+      feedReason = event.reason;
+      // Timestamp, close code and attempt number are all printed.
+      //
+      // Their absence is why a reconnect storm went undiagnosed across sessions:
+      // the line used to read a bare "[dhan] reconnecting" with no clock, no
+      // code and no attempt count, so a flap every second and a healthy retry
+      // every thirty looked identical in the log, and a close that carried a
+      // code (which is most of them — `reason` is usually empty) printed
+      // nothing at all about why. A feed that cannot say why it dropped is a
+      // feed nobody can fix.
+      const parts = [`[${new Date().toISOString()}] [dhan] ${event.status}`];
+      if (event.code !== undefined) parts.push(`code=${event.code}`);
+      if (event.attempt) parts.push(`attempt=${event.attempt}`);
+      if (event.reason) parts.push(`— ${event.reason}`);
+      console.log(parts.join(' '));
+    });
 
-    if (tick.ref.exchangeSegment.endsWith('_FNO')) {
-      if (tick.ltp != null) optionLtpBySecurityId.set(tick.ref.securityId, tick.ltp);
-      return;
-    }
-    const meta = metaByRef.get(`${tick.ref.exchangeSegment}:${tick.ref.securityId}`);
-    if (!meta) return;
-    // MERGE, never replace. The subscribe-time PREV_CLOSE packet carries only a
-    // previous close, a Ticker packet only an LTP, and an out-of-session Quote
-    // packet carries nothing at all — so each one has to add to what is known
-    // rather than define it. Replacing here is what let a single empty packet
-    // wipe a good price.
-    observeTick(`${kindOf(meta)}:${meta.symbol}`, tick);
-    scheduleBroadcast();
-  });
+    // Keyed lookup instead of a linear scan. This runs on EVERY tick across the
+    // whole subscribed universe (553 instruments at boot, plus option contracts
+    // subscribed on demand), so an O(n) find here burned real CPU per tick.
+    const metaByRef = new Map(allInstruments.map((m) => [`${m.exchangeSegment}:${m.securityId}`, m]));
 
-  feed
-    .start()
-    .then(() => feed.subscribe(allInstruments, 'quote'))
-    .catch((err) => console.error('feed failed to start:', err));
+    feed.onTick((tick) => {
+      // Any tick at all, before the filters below: this is the "is Dhan still
+      // delivering?" clock, not the per-instrument price store.
+      tickClock.tick();
+      // Option contracts are subscribed on demand and are deliberately not part
+      // of `allInstruments` — their price is overlaid onto the option-chain
+      // response (see optionLtpBySecurityId) rather than broadcast as a quote.
+      // Any derivatives segment — NSE_FNO (NIFTY/BANKNIFTY/stocks) and BSE_FNO
+      // (SENSEX/BANKEX) alike. Matching only NSE_FNO silently dropped every
+      // SENSEX option tick.
+      // `InstrumentRef` declares securityId/exchangeSegment optional (a
+      // symbol-only ref is legal — see contracts/instrument-ref.ts), so both must
+      // be narrowed before use. `isBrokerAddressable` is the contract's own type
+      // guard for exactly this; without it this file does not compile, which is
+      // why the bridge could not start.
+      if (!isBrokerAddressable(tick.ref)) return;
 
-  return feed;
+      if (tick.ref.exchangeSegment.endsWith('_FNO')) {
+        if (tick.ltp != null) optionLtpBySecurityId.set(tick.ref.securityId, tick.ltp);
+        return;
+      }
+      const meta = metaByRef.get(`${tick.ref.exchangeSegment}:${tick.ref.securityId}`);
+      if (!meta) return;
+      // MERGE, never replace. The subscribe-time PREV_CLOSE packet carries only a
+      // previous close, a Ticker packet only an LTP, and an out-of-session Quote
+      // packet carries nothing at all — so each one has to add to what is known
+      // rather than define it. Replacing here is what let a single empty packet
+      // wipe a good price.
+      observeTick(`${kindOf(meta)}:${meta.symbol}`, tick);
+      scheduleBroadcast();
+    });
+
+    feed
+      .start()
+      .then(() => feed.subscribe([...allInstruments, ...(pendingSubscriptions.splice(0) as never[])], 'quote'))
+      .catch((err) => console.error('feed failed to start:', err));
+
+    return feed;
+  };
+
+  const handle: FeedHandle = {
+    async subscribe(refs, mode) {
+      if (current) return current.subscribe(refs as never, mode);
+      pendingSubscriptions.push(...refs);
+    },
+    ensureToken(token) {
+      if (!current) {
+        current = begin(token);
+        return true;
+      }
+      const swapped = current.updateAccessToken(token);
+      if (swapped) console.log(`[${new Date().toISOString()}] [dhan] renewed token swapped into the live feed - reconnecting`);
+      return swapped;
+    },
+    async stop() {
+      if (current) await current.stop();
+    },
+  };
+
+  const accessToken = await dhanCredential.get();
+  if (accessToken && !dhanCredential.lapsed) {
+    handle.ensureToken(accessToken);
+  } else {
+    feedStatus = 'auth-required';
+    feedReason = lapsedCredentialFault() ?? `no usable Dhan access token - ${RENEW_HINT}`;
+    console.error(`[dhan] feed not started: ${feedReason}. Waiting for a renewed token.`);
+  }
+  return handle;
 }
 
 // ---------------------------------------------------------------------------
@@ -981,13 +1096,69 @@ function toCandles(data: DhanChartResponse, sessionSegment?: string): CandleJson
  * See `RateLimitBreaker` for why this reacts to the vendor's answer rather
  * than guessing a floor gap per endpoint.
  */
-const dhanRateLimit = new RateLimitBreaker();
+const dhanCoordinator = new DhanRequestCoordinator({
+  families: {
+    charts: {
+      minGapMs: Number(process.env.DHAN_CHARTS_MIN_GAP_MS ?? 220),
+      maxWaitMs: Number(process.env.DHAN_CHARTS_QUEUE_MAX_WAIT_MS ?? 8_000),
+    },
+    optionchain: {
+      minGapMs: 3_100,
+      maxWaitMs: Number(process.env.DHAN_OPTION_QUEUE_MAX_WAIT_MS ?? 3_500),
+    },
+    companyinfo: {
+      minGapMs: Number(process.env.DHAN_COMPANYINFO_MIN_GAP_MS ?? 250),
+      maxWaitMs: Number(process.env.DHAN_COMPANYINFO_QUEUE_MAX_WAIT_MS ?? 6_000),
+    },
+  },
+});
 
-async function dhanPost(endpoint: string, body: unknown): Promise<unknown> {
+/**
+ * Options for one metered POST.
+ *
+ * ── WHY `credentialHealthSignal` EXISTS ───────────────────────────────────
+ *
+ * `classifyDhanFault` maps 401, 403 and a body saying "not subscribed" to
+ * 'auth', and the handler below then calls `dhanCredential.invalidate()`. That
+ * is right for a token Dhan has stopped accepting, and WRONG for an endpoint
+ * the account's PLAN does not include: those two are indistinguishable from the
+ * status code, and only the first is a fact about the credential.
+ *
+ * The consequence of conflating them is severe and not obvious. `invalidate()`
+ * moves the live token to `rejectedToken`; the next read re-resolves from
+ * source, finds the SAME token (the operator has nothing to renew — it was
+ * never broken), and `dhan-credential.ts` counts an unchanged token as a failed
+ * attempt and re-arms the retry floor. `credentialBreaker()` then reports the
+ * credential dead, so `upstreamBreaker` holds open for the candle and expiry
+ * guards too. One view of a research page would stop candles and option chains
+ * for the whole process, and `/status` would tell the operator to renew a
+ * perfectly good token.
+ *
+ * So an endpoint whose refusal is plausibly about entitlement opts out of
+ * signalling credential health. It costs nothing: credential death is detected
+ * by the routes this process calls continuously, within seconds. A rarely
+ * called, plan-gated endpoint is the worst available detector and the best
+ * available source of false positives.
+ *
+ * Rate limiting is deliberately NOT opted out of — a 429 is a fact about the
+ * shared budget regardless of which route provoked it.
+ */
+interface DhanPostOptions {
+  /**
+   * Whether an 'auth' refusal on this endpoint should mark the process-wide
+   * credential bad. Defaults to true, which is every pre-existing call site.
+   */
+  credentialHealthSignal?: boolean;
+}
+
+async function dhanPost(endpoint: string, body: unknown, options: DhanPostOptions = {}): Promise<unknown> {
+  const credentialHealthSignal = options.credentialHealthSignal ?? true;
   const accessToken = await dhanCredential.get();
   if (!accessToken) {
     throw new DhanUpstreamError('auth', 0, dhanCredential.state().lastFault ?? 'no Dhan credential available', endpoint);
   }
+  const lapsed = lapsedCredentialFault();
+  if (lapsed) throw new DhanUpstreamError('auth', 0, lapsed, endpoint);
 
   let resp: Response;
   try {
@@ -1014,39 +1185,39 @@ async function dhanPost(endpoint: string, body: unknown): Promise<unknown> {
       // means for its endpoint.
       return null;
     }
-    if (kind === 'auth') {
+    if (kind === 'auth' && credentialHealthSignal) {
       // The load-bearing line. Marking the credential bad is what makes the
       // next request re-read the renewed token instead of presenting the dead
       // one forever.
       dhanCredential.invalidate(`${resp.status} ${detail.slice(0, 160)}`);
+    } else if (kind === 'auth') {
+      // Reported as a fault to this caller only. See `DhanPostOptions`: the
+      // credential is not implicated, because this endpoint cannot tell a dead
+      // token from a plan that does not include it.
+      console.warn(
+        `[dhan] ${endpoint} refused with ${resp.status}; not treated as a credential fault ` +
+        `(likely a plan entitlement). Candles and chains are unaffected.`,
+      );
     }
     console.warn(`[dhan] ${endpoint} ${resp.status} (${kind}): ${detail.slice(0, 200)}`);
     const fault = new DhanUpstreamError(kind, resp.status, detail.slice(0, 300), endpoint);
-    // Remember a rate-limit refusal so the next caller is turned away here
-    // instead of sending a request Dhan has already said it will reject. A
-    // refusal pauses the WHOLE REST surface, which is the conservative reading
-    // of a complaint Dhan words as being about the user. Clearing is scoped to
-    // the endpoint that was refused — see `noteSuccess`.
-    dhanRateLimit.note(fault);
+    // Remember a rate-limit refusal against ONLY its endpoint family so
+    // a `/charts/*` DH-904 backoff never disables `/optionchain`.
+    dhanCoordinator.noteError(endpoint, fault);
     throw fault;
   }
 
-  // A 200 proves THIS endpoint's limit is not currently breached, whatever it
-  // said a moment ago. The endpoint matters: `/optionchain` succeeds on its
-  // 3.1 s floor gap while `/charts/intraday` is being refused, so an unscoped
-  // success cancelled the chart route's hold-off within about three seconds
-  // and the backoff never accumulated. Any other endpoint recovers on the
-  // cooldown timer instead.
-  dhanRateLimit.noteSuccess(endpoint);
+  dhanCoordinator.noteSuccess(endpoint);
   return resp.json();
 }
 
 /**
- * What the guards consult: a dead credential OR a breached rate limit. Both are
- * per-process facts, so neither is worth re-discovering per symbol.
+ * Per-family upstream circuit breaker check (`charts`, `optionchain`,
+ * `companyinfo`, `other`): credential fault stops all families; a 429
+ * rate-limit fault stops only the affected family.
  */
-function upstreamBreaker(): DhanUpstreamError | null {
-  return credentialBreaker() ?? dhanRateLimit.isOpen();
+function upstreamBreaker(family: DhanEndpointFamily = 'other', consumer?: string): DhanUpstreamError | null {
+  return credentialBreaker() ?? dhanCoordinator.isOpen(family, consumer);
 }
 
 /**
@@ -1055,6 +1226,8 @@ function upstreamBreaker(): DhanUpstreamError | null {
  * Damping it per-key would still admit one call per symbol per window.
  */
 function credentialBreaker(): DhanUpstreamError | null {
+  const lapsed = lapsedCredentialFault();
+  if (lapsed) return new DhanUpstreamError('auth', 0, lapsed, 'credential');
   if (dhanCredential.healthy) return null;
   const state = dhanCredential.state();
   // Only hold the breaker open while a re-resolution is deliberately being
@@ -1064,7 +1237,13 @@ function credentialBreaker(): DhanUpstreamError | null {
   return new DhanUpstreamError('auth', 0, state.lastFault ?? 'Dhan credential unavailable', 'credential');
 }
 
-async function fetchDhanCandles(meta: InstrumentMeta, interval: string, from: Date, to: Date): Promise<CandleJson[]> {
+async function fetchDhanCandles(
+  meta: InstrumentMeta,
+  interval: string,
+  from: Date,
+  to: Date,
+  consumer = 'unknown',
+): Promise<CandleJson[]> {
   const isDaily = interval === '1d';
   const body: Record<string, string> = {
     securityId: meta.securityId,
@@ -1075,19 +1254,13 @@ async function fetchDhanCandles(meta: InstrumentMeta, interval: string, from: Da
   };
   if (!isDaily) body.interval = INTRADAY_INTERVAL[interval] ?? '5';
 
-  // Rate limit, expired token, missing Data-API entitlement — every one of
-  // these is a real fault the caller must be told about, verbatim, and NOT as an
-  // empty candle array. This used to fall through to a seeded random walk that
-  // the route then labelled `source: 'dhan'`, so an option chart silently drew
-  // index-level prices for a contract worth a couple of hundred rupees and
-  // nothing on screen said so. See the no-fabricated-data rule (2026-07-26).
-  // `dhanPost` now classifies and throws; see its header.
-  const data = (await dhanPost(isDaily ? '/charts/historical' : '/charts/intraday', body)) as DhanChartResponse | null;
+  const endpoint = isDaily ? '/charts/historical' : '/charts/intraday';
+  const data = (await dhanCoordinator.schedule(
+    'charts',
+    () => dhanPost(endpoint, body),
+    consumer,
+  )) as DhanChartResponse | null;
 
-  // Dhan answered. An empty series here is a genuine "no bars for this
-  // contract" (illiquid strike, listed today, outside the retained window),
-  // not a fault — returned as-is so the UI says "no traded history" rather
-  // than "API down".
   if (!data) return [];
   return toCandles(data, isDaily ? undefined : meta.exchangeSegment);
 }
@@ -1171,104 +1344,12 @@ interface OptionStrikeOut {
   pe: OptionLegOut | null;
 }
 
-let optionChainQueue: Promise<unknown> = Promise.resolve();
-let lastOptionChainCallAt = 0;
-/**
- * Floor gap between consecutive Dhan option-chain-family calls. Dhan documents
- * no more than one call every ~3s; this sat at 2,500 ms, i.e. ~24 calls/min
- * against a ~20/min ceiling. A page left open kept that up indefinitely, so
- * Dhan eventually started declining — invisible on the chain itself (it serves
- * `lastGoodChain`) but not on the charts, which had no such protection. 3,100 ms
- * keeps a margin over the documented minimum rather than riding exactly on it.
- */
 const OPTION_CHAIN_MIN_GAP_MS = 3_100;
-
-/** How many strikes either side of spot get a live websocket subscription per
- *  underlying+expiry (each costs two slots, CE + PE). The chain table shows 9
- *  and the chart reads one, so 15 covers the visible window plus room to scroll
- *  without spending slots on deep-OTM strikes nobody is watching. */
 const OPTION_STREAM_STRIKES = 15;
-
-/**
- * Depth cap on the shared option-chain FIFO.
- *
- * ── WHY A CAP IS NOT OPTIONAL ─────────────────────────────────────────────
- *
- * The queue is process-wide and enforces a 3.1s floor gap, so wait time grows
- * linearly with queue depth while every CALLER has a fixed deadline —
- * `SENTINEL_LIVE_FEED_TIMEOUT_MS`, 4,000 ms. Measured on 2026-08-17 with six
- * concurrent expirylist requests for distinct symbols:
- *
- *   ITC 34ms · WIPRO 3,148ms · AXISBANK 6,260ms · LT 9,358ms
- *   BEL 12,463ms · DLF 15,566ms
- *
- * Four of six blew past the 4s abort. And because an aborted HTTP client does
- * NOT cancel work already queued here, those four upstream calls still ran, at
- * 3.1s each, spending the rate-limited budget on answers nobody would read —
- * while the next poll enqueued four more behind them. That is how a queue
- * intended to protect the rate limit became the thing that guaranteed every
- * concurrent user a timeout.
- *
- * Worse, downstream, a 4s abort was read as "this symbol has no option chain"
- * (see `fetchExpiryList`). So the second and subsequent concurrent users were
- * told NIFTY has no options — the exact screenshot symptom — purely because
- * someone else asked first.
- *
- * Two changes fix the mechanism rather than the timing:
- *
- *  · REJECT INSTEAD OF ENQUEUE when the projected wait already exceeds what a
- *    caller can wait for. A fast, honest "rate-limited, try again" beats a slow
- *    answer nobody is still listening for, and it keeps the queue short enough
- *    that the callers who DO get in are served inside their deadline.
- *
- *  · The `UpstreamGuard` in front collapses concurrent callers for the SAME key
- *    onto one queue slot, so depth now tracks distinct symbols rather than
- *    request count.
- */
 const OPTION_QUEUE_MAX_WAIT_MS = Number(process.env.DHAN_OPTION_QUEUE_MAX_WAIT_MS ?? 3_500);
 
-/** How many calls are waiting on the shared FIFO right now. */
-let optionQueueDepth = 0;
-
-/** Serializes every Dhan option-chain-family call (expirylist + chain)
- *  through one FIFO queue with a floor gap between calls, regardless of how
- *  many browser tabs or symbols are asking concurrently. */
-function queueDhanCall<T>(fn: () => Promise<T>): Promise<T> {
-  // Projected wait for a slot appended right now: everything already queued
-  // must clear its own floor gap first.
-  const projectedWaitMs =
-    Math.max(0, lastOptionChainCallAt + OPTION_CHAIN_MIN_GAP_MS - Date.now()) +
-    optionQueueDepth * OPTION_CHAIN_MIN_GAP_MS;
-  if (projectedWaitMs > OPTION_QUEUE_MAX_WAIT_MS) {
-    return Promise.reject(
-      new DhanUpstreamError(
-        'rate-limit',
-        429,
-        `option-chain queue is ${optionQueueDepth} deep; a slot is ~${Math.round(projectedWaitMs)}ms away, ` +
-          `beyond the ${OPTION_QUEUE_MAX_WAIT_MS}ms a caller can wait. Shed rather than queued.`,
-        'optionchain-queue',
-      ),
-    );
-  }
-
-  optionQueueDepth++;
-  const run = optionChainQueue.then(async () => {
-    const wait = Math.max(0, lastOptionChainCallAt + OPTION_CHAIN_MIN_GAP_MS - Date.now());
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    lastOptionChainCallAt = Date.now();
-    try {
-      return await fn();
-    } finally {
-      optionQueueDepth--;
-    }
-  });
-  // Keep the chain alive even when a call fails — swallow here, the caller
-  // below still sees the real rejection via `run`.
-  optionChainQueue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
+function queueDhanCall<T>(fn: () => Promise<T>, consumer = 'unknown'): Promise<T> {
+  return dhanCoordinator.schedule('optionchain', fn, consumer);
 }
 
 /**
@@ -1336,8 +1417,11 @@ async function resolveRequestedExpiry(
   symbol: string,
   underlying: OptionUnderlying,
   requestedExpiry: string,
+  consumer = 'unknown',
 ): Promise<ExpiryResolution> {
-  const raw = await expiryGuard.get(symbol.toUpperCase(), () => queueDhanCall(() => fetchExpiryList(underlying)));
+  const prevHits = expiryGuard.stats().hits;
+  const raw = await expiryGuard.get(symbol.toUpperCase(), () => queueDhanCall(() => fetchExpiryList(underlying), consumer));
+  dhanCoordinator.recordCacheOutcome(consumer, expiryGuard.stats().hits > prevHits);
   return resolveActiveExpiry({
     symbol: symbol.toUpperCase(),
     availableExpiries: raw,
@@ -1407,14 +1491,122 @@ async function fetchOptionChain(u: OptionUnderlying, expiry: string): Promise<{ 
  */
 const candleGuard = new UpstreamGuard<CandleJson[]>({
   ttlMs: CANDLE_CACHE_TTL_MS,
-  isOpen: upstreamBreaker,
+  isOpen: () => upstreamBreaker('charts'),
 });
 
 /** Reference data, so its own long TTL. Same guard, same fault damping. */
 const expiryGuard = new UpstreamGuard<string[]>({
   ttlMs: 5 * 60_000,
-  isOpen: upstreamBreaker,
+  isOpen: () => upstreamBreaker('optionchain'),
 });
+
+/**
+ * Company fundamentals. A six-hour TTL, which is not a tuning choice.
+ *
+ * `/data/companyinfo` answers with a quarterly filing: the shareholding
+ * pattern carries its own `REPORTING_PERIOD` and changes four times a year,
+ * and market cap / EPS move no faster than a session. So the cheapest correct
+ * refresh interval is "much longer than anything a user will sit through", and
+ * the thing worth protecting is the shared 5 req/sec Data-API budget this
+ * process spends on candles and option chains for every StartOva user at once
+ * (one designated Dhan account — see `dhan-credential.ts`).
+ *
+ * One security per upstream call is the API's own limit, so the guard is keyed
+ * per symbol and concurrent readers of the same stock share one call.
+ */
+const COMPANY_INFO_TTL_MS = 6 * 60 * 60_000;
+const companyInfoGuard = new UpstreamGuard<CompanyInfoOut | null>({
+  ttlMs: COMPANY_INFO_TTL_MS,
+  isOpen: () => upstreamBreaker('companyinfo'),
+});
+
+/** Dhan's `CO`/`RATIOS`/`SHP` sections, verbatim — every value a string, as
+ *  the vendor sends them. Nothing is coerced here: the consumer owns parsing,
+ *  so an unparseable value stays visible instead of becoming a silent 0. */
+interface CompanyInfoOut {
+  symbol: string;
+  securityId: string;
+  exchangeSegment: string;
+  /** Section name → metric → raw string. Absent sections are absent keys. */
+  sections: Record<string, Record<string, string>>;
+  /** When THIS process called Dhan. The vendor stamps no time on the response,
+   *  so this is the only freshness fact that exists, and it must travel. */
+  fetchedAt: string;
+}
+
+/** Metric sections `/data/companyinfo` accepts. Anything else is rejected
+ *  before it reaches Dhan rather than being forwarded and 400'd. */
+const COMPANY_INFO_METRICS = new Set(['CO', 'RATIOS', 'SHP']);
+
+/**
+ * One equity's fundamental sections from Dhan.
+ *
+ * ## Parsed strictly, on purpose
+ *
+ * The published sample for this endpoint shows the `CO` section only, so the
+ * exact shape of `RATIOS` and `SHP` inside `data` is an INFERENCE from the
+ * documented response-parameter tables, not something this repository has seen
+ * on the wire. Everything here therefore validates rather than assumes: a
+ * section that is missing, not an object, or carries a non-string value is
+ * dropped, and a response with no usable section at all returns null so the
+ * caller reports "unavailable" instead of rendering an empty register.
+ *
+ * That is the same posture `fundamentals.contract.ts` takes — "we do not have
+ * this number" must be representable and "we have a made-up number" must not.
+ * A shareholding panel is the specific surface this matters most on: the page
+ * it replaced showed a hardcoded 50.13% promoter holding for every company.
+ */
+async function fetchCompanyInfo(
+  meta: { symbol: string; securityId: string; exchangeSegment: string },
+  metrics: string[],
+  consumer = 'unknown',
+): Promise<CompanyInfoOut | null> {
+  const json = (await dhanCoordinator.schedule(
+    'companyinfo',
+    () =>
+      dhanPost(
+        '/data/companyinfo',
+        {
+          securityId: meta.securityId,
+          exchangeSegment: meta.exchangeSegment,
+          instrument: 'EQUITY',
+          metrics,
+        },
+        // No repository has made a real call to this endpoint, so a 403 here is at
+        // least as likely to mean "not on this plan" as "token dead" — and the
+        // request body itself is inferred from the docs. See `DhanPostOptions`.
+        { credentialHealthSignal: false },
+      ),
+    consumer,
+  )) as { data?: unknown } | null;
+
+  const raw = json?.data;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+
+  const sections: Record<string, Record<string, string>> = {};
+  for (const name of metrics) {
+    const section = (raw as Record<string, unknown>)[name];
+    if (!section || typeof section !== 'object' || Array.isArray(section)) continue;
+    const out: Record<string, string> = {};
+    for (const [key, value] of Object.entries(section as Record<string, unknown>)) {
+      // Dhan documents every metric as a String. A number would still be
+      // usable, so it is accepted and stringified; an object or null is a
+      // shape we do not understand and is dropped rather than guessed at.
+      if (typeof value === 'string') out[key] = value;
+      else if (typeof value === 'number' && Number.isFinite(value)) out[key] = String(value);
+    }
+    if (Object.keys(out).length > 0) sections[name] = out;
+  }
+
+  if (Object.keys(sections).length === 0) return null;
+  return {
+    symbol: meta.symbol,
+    securityId: meta.securityId,
+    exchangeSegment: meta.exchangeSegment,
+    sections,
+    fetchedAt: new Date().toISOString(),
+  };
+}
 
 /** How a fault is reported on the wire. See `describeFault`. */
 interface FaultOut {
@@ -1524,15 +1716,23 @@ async function main(): Promise<void> {
   // call, without holding a stale chain past the queue's own gap. Was 5s, which
   // stacked on top of the client's old 15s poll to make the chain visibly lag
   // the market.
-  const OPTION_CHAIN_TTL_MS = 2_000;
+  const OPTION_CHAIN_TTL_MS = 3_000;
   /** In-flight upstream chain calls, so concurrent cache misses for the same
    *  underlying+expiry share one Dhan request instead of each enqueuing their
    *  own and tripping the rate limit. */
   const optionChainInFlight = new Map<string, Promise<{ spot: number | null; strikes: OptionStrikeOut[] }>>();
   /** Last non-empty chain per underlying+expiry. A rate-limited or failed
    *  refresh serves this (with live websocket prices overlaid) rather than an
-   *  empty chain — a blank table reads as "the market stopped". */
-  const lastGoodChain = new Map<string, { spot: number | null; strikes: OptionStrikeOut[] }>();
+   *  empty chain — a blank table reads as "the market stopped".
+   *
+   *  Stamped with `at` because one consumer of this map now has to answer
+   *  "how old?" rather than only "is there one?": when the EXPIRY LOOKUP is
+   *  what got shed, `decideDegradedChain` serves this chain without any
+   *  upstream confirmation, and an unbounded version of that would keep
+   *  pricing paper fills off one frozen chain for as long as the fault lasted.
+   *  The refresh paths below are unaffected — they have a live answer in hand
+   *  and only need the last good shape to overlay it onto. */
+  const lastGoodChain = new Map<string, { at: number; payload: { spot: number | null; strikes: OptionStrikeOut[] } }>();
 
   // -------------------------------------------------------------------------
   // Per-contract option index. The scrip master already carries every listed
@@ -1736,6 +1936,40 @@ async function main(): Promise<void> {
 
   const feed = await startFeed(ALL_INSTRUMENTS, kindOf);
 
+  // -- Credential watch ------------------------------------------------------
+  // Every 30 s: if the token in .env is not the one we hold, re-read the
+  // credential now (not at the next 5-minute proactive refresh), and make sure
+  // the WebSocket is using whatever the credential now holds. This is what
+  // turns "operator installed a new token" into "feed reconnected" with no
+  // restart. Cheap: one small file read and a hash; Dhan is not called.
+  const CREDENTIAL_WATCH_MS = Number(process.env.DHAN_CREDENTIAL_WATCH_MS ?? 30_000);
+  let lastLapseLogged: string | null = null;
+  setInterval(() => {
+    void (async () => {
+      try {
+        const onDisk = readEnvFile(ENV_PATH, readFileSync)['DHAN_ACCESS_TOKEN'] ?? '';
+        const held = dhanCredential.state().fingerprint;
+        if (onDisk && tokenFingerprint(onDisk) !== held) await dhanCredential.refresh();
+        const token = await dhanCredential.get();
+        const lapsed = lapsedCredentialFault();
+        if (token && !lapsed) {
+          const wasWaiting = feedStatus === 'auth-required';
+          if (feed.ensureToken(token) || wasWaiting) {
+            if (wasWaiting) feedStatus = 'connecting';
+            feedReason = undefined;
+          }
+          lastLapseLogged = null;
+        } else if (lapsed && lastLapseLogged !== lapsed) {
+          lastLapseLogged = lapsed;
+          feedReason = lapsed;
+          console.error(`[${new Date().toISOString()}] [dhan] ${lapsed}`);
+        }
+      } catch (err) {
+        console.warn(`[dhan] credential watch failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    })();
+  }, CREDENTIAL_WATCH_MS).unref();
+
   // Market can flip open/closed with no tick in between (e.g. right at 15:30);
   // re-broadcast on a timer too so the badge in the browser stays honest.
   setInterval(broadcast, 30_000);
@@ -1760,6 +1994,25 @@ async function main(): Promise<void> {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', `http://localhost:${PORT}`);
 
+    // Who was served what. Recorded when the response completes (or the
+    // client goes away), with the status actually sent. Health probes are
+    // infrastructure, not distribution, and are left out.
+    const servedAt = Date.now();
+    const consumer = consumerOf(req.headers);
+    const route = routeOf(url.pathname);
+    if (route !== '/health') {
+      let recorded = false;
+      const record = (status: number) => {
+        if (recorded) return;
+        recorded = true;
+        distribution.record(consumer, route, status, Date.now() - servedAt);
+      };
+      res.once('finish', () => record(res.statusCode));
+      // A stream that closes without finishing is a client leaving, which for
+      // /stream is the normal end; for anything else it is a dropped request.
+      res.once('close', () => record(res.writableFinished || route === '/stream' ? res.statusCode : 0));
+    }
+
     // CORS: reflect an allowlisted origin instead of the previous `*`.
     //
     // Everything served here is public read-only market data, so `*` leaked
@@ -1783,6 +2036,51 @@ async function main(): Promise<void> {
     // requests here.
     res.setHeader('X-Content-Type-Options', 'nosniff');
 
+    // The bridge's own verdict, for the API's service probe and container
+    // healthchecks. NOT on the web app's public /feed allowlist, and must stay
+    // off it: the body names the internal services this bridge serves. Always 200 while this process answers — the verdict is in
+    // the body — so a closed market or a dead token cannot restart-loop it.
+    if (url.pathname === '/health') {
+      const lastTickAt = tickClock.lastAt();
+      const lastTickAgeMs = lastTickAt === null ? null : Date.now() - lastTickAt;
+      const credential = dhanCredential.state();
+      const marketOpen = isMarketOpen();
+      const verdict = bridgeHealth({
+        marketOpen,
+        feedStatus,
+        feedReason,
+        lastTickAgeMs,
+        credentialHealthy: credential.healthy && !dhanCredential.lapsed,
+        credentialFault: lapsedCredentialFault() ?? credential.lastFault,
+      });
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify({
+          status: verdict.status,
+          reason: verdict.reason,
+          marketOpen,
+          feedStatus,
+          feedReason: feedReason ?? null,
+          lastTickAt: lastTickAt === null ? null : new Date(lastTickAt).toISOString(),
+          lastTickAgeMs,
+          ticksLastMinute: tickClock.perMinute(),
+          credential: {
+            healthy: credential.healthy && !dhanCredential.lapsed,
+            source: credential.source,
+            lastFault: lapsedCredentialFault() ?? credential.lastFault,
+            // Advisory, from the token's own `exp`: what the API's expiry
+            // alerts read. /health is not on the public /feed allowlist.
+            tokenExpiresAt: credential.tokenExpiresAt,
+            minutesLeft: minutesUntil(credential.tokenExpiresAt),
+            fingerprint: credential.fingerprint,
+          },
+          distribution: { since: new Date(distribution.since).toISOString(), consumers: distribution.snapshot() },
+          coordinator: dhanCoordinator.stats(),
+        }),
+      );
+      return;
+    }
+
     if (url.pathname === '/status') {
       res.setHeader('Content-Type', 'application/json');
       res.end(
@@ -1800,7 +2098,8 @@ async function main(): Promise<void> {
           // There was nothing to look at that said so, so the fault presented as
           // "Sentinel has no market data" and the investigation started in the
           // wrong service.
-          credential: dhanCredential.state(),
+          // /status IS public (web /feed allowlist): no fingerprint here.
+          credential: { ...dhanCredential.state(), fingerprint: undefined },
           // Price coverage, so "the dashboard shows no price" is answerable
           // without guessing. `known` counts instruments the bridge can quote
           // from a last valid price; `unpriced` are the ones it would render as
@@ -1812,7 +2111,17 @@ async function main(): Promise<void> {
             unpriced: [...metaByKey.keys()].filter((k) => !lastPrices.hasPrice(k)),
             file: LAST_PRICE_FILE,
           },
-          upstream: { candles: candleGuard.stats(), expiries: expiryGuard.stats(), optionQueueDepth },
+          upstream: {
+            candles: candleGuard.stats(),
+            expiries: expiryGuard.stats(),
+            optionQueueDepth: dhanCoordinator.stats().families.optionchain.queueDepth,
+            coordinator: dhanCoordinator.stats(),
+          },
+          ticks: { lastAt: tickClock.lastAt() === null ? null : new Date(tickClock.lastAt() as number).toISOString(), lastMinute: tickClock.perMinute() },
+          // NO per-consumer distribution here: /status is on the web app's
+          // public /feed allowlist (apps/web/feed-proxy-routes.mjs), and which
+          // internal services read this bridge is not the internet's business.
+          // It is on /health, which is not proxied.
         }),
       );
       return;
@@ -1876,43 +2185,32 @@ async function main(): Promise<void> {
       res.setHeader('Content-Type', 'application/json');
       const symbol = url.searchParams.get('symbol') ?? '';
       const interval = url.searchParams.get('interval') ?? '5m';
-      // Ceiling raised from 365 to 3650. Note this does NOT buy deeper daily
-      // history today: measured 2026-07-27, /charts/historical returns the same
-      // ~1 year for a 730- or 1825-day range, and /charts/intraday returns HTTP
-      // 400 past ~90 days. The higher cap only stops this proxy being the thing
-      // that truncates, so the real limit is always Dhan's and is visible as
-      // such — and so a future Candle-table-backed path can ask for more.
       const days = Math.max(1, Math.min(3650, Number(url.searchParams.get('days') || 5)));
       const meta = ALL_INSTRUMENTS.find((i) => i.symbol === symbol);
       if (!meta) {
-        // Not a symbol the bridge covers. `none` is distinct from `error`: the
-        // frontend reports it as "no history", not as an upstream fault.
         res.end(JSON.stringify({ candles: [], source: 'none' }));
         return;
       }
-      const cacheKey = `${symbol}:${interval}:${days}`;
+      // Canonicalize intraday requests with days <= 8 to a shared 8-day cache
+      // key so SetupScanner (days=5), OutcomeResolver (days=8), MarketWatch
+      // and web charts share ONE upstream call and slice locally.
+      const isCanonicalIntraday = interval !== '1d' && days <= 8;
+      const fetchDays = isCanonicalIntraday ? 8 : days;
+      const cacheKey = `${symbol}:${interval}:${fetchDays}`;
       const to = new Date();
-      // `days=1` must mean "today's session", not "the last 24 rolling
-      // hours" — the latter's `from` lands mid-afternoon on the PREVIOUS
-      // calendar day whenever `to` isn't exactly midnight, and Dhan's
-      // fromDate/toDate are whole calendar dates, so that rolling window
-      // silently pulled in an extra full day of bars (a 1-day request
-      // rendering ~2 trading sessions). Anchored to IST midnight instead.
-      const from = istMidnightDaysAgo(to, days - 1);
-      // Guarded: concurrent identical reads share ONE upstream call, and a
-      // fault is remembered briefly so a poll cannot re-hit Dhan per request.
+      const requestedFromMs = istMidnightDaysAgo(to, days - 1).getTime();
+      const from = istMidnightDaysAgo(to, fetchDays - 1);
+      const prevHits = candleGuard.stats().hits;
       candleGuard
-        .get(cacheKey, () => fetchDhanCandles(meta, interval, from, to))
-        .then((candles) => {
-          res.end(JSON.stringify({ candles, source: 'dhan' }));
+        .get(cacheKey, () => fetchDhanCandles(meta, interval, from, to, consumer))
+        .then((allCandles) => {
+          dhanCoordinator.recordCacheOutcome(consumer, candleGuard.stats().hits > prevHits);
+          const sliced = isCanonicalIntraday
+            ? allCandles.filter((c) => c.timestamp >= requestedFromMs)
+            : allCandles;
+          res.end(JSON.stringify({ candles: sliced, source: 'dhan' }));
         })
         .catch((err) => {
-          // `source: 'error'` is kept for wire compatibility, but the fault is
-          // now NAMED alongside it. That discriminator is what lets Sentinel
-          // say "the Dhan credential was refused" instead of inventing "the
-          // bridge is unreachable and no candles exist" — see the 2026-08-17
-          // audit. HTTP 200 is also kept deliberately: the bridge answered, and
-          // the body says precisely what went wrong upstream of it.
           res.end(JSON.stringify({ candles: [], source: 'error', ...describeFault(err) }));
         });
       return;
@@ -1985,6 +2283,7 @@ async function main(): Promise<void> {
             interval,
             from,
             to,
+            consumer,
           );
           const live = optionLtpBySecurityId.get(contract.securityId);
           return candles.map((c) => {
@@ -2012,6 +2311,81 @@ async function main(): Promise<void> {
       return;
     }
 
+    /**
+     * One equity's fundamental sections — the Dhan half of `/research`.
+     *
+     * Deliberately NOT a general fundamentals route. `/research` is served by
+     * `services/api` from Twelve Data; this answers the one question that
+     * vendor cannot ("who holds the shares"), and the consumer attributes it
+     * to Dhan separately. Two sources on one page is only honest while each
+     * value keeps its own provenance, which is why this returns `fetchedAt`
+     * and never merges itself into anything.
+     *
+     * NSE_EQ / BSE_EQ equities only, because that is the endpoint's own
+     * `exchangeSegment` enum. An index, ETF or commodity is refused here
+     * rather than sent upstream to fail.
+     */
+    if (url.pathname === '/companyinfo') {
+      res.setHeader('Content-Type', 'application/json');
+      const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase();
+      const requested = (url.searchParams.get('metrics') ?? 'CO,RATIOS,SHP')
+        .split(',')
+        .map((m) => m.trim().toUpperCase())
+        .filter((m) => COMPANY_INFO_METRICS.has(m));
+
+      if (requested.length === 0) {
+        res.end(JSON.stringify({ info: null, error: 'metrics must name at least one of CO, RATIOS, SHP' }));
+        return;
+      }
+
+      const meta = resolveInstrumentMetadata(symbol);
+      if (!meta) {
+        res.end(JSON.stringify({ info: null, error: `${symbol || '(blank)'} is not in the scrip master` }));
+        return;
+      }
+      // `instrumentType` is this process's own classification, and the segment
+      // is the exchange's. Both are checked: a symbol can sit in NSE_EQ and
+      // still be an ETF, which has no company behind it to report on.
+      if (meta.instrumentType !== 'EQUITY' || (meta.exchangeSegment !== 'NSE_EQ' && meta.exchangeSegment !== 'BSE_EQ')) {
+        res.end(
+          JSON.stringify({
+            info: null,
+            error: `company fundamentals cover cash-market equities only; ${meta.symbol} is ${meta.instrumentType} on ${meta.exchangeSegment}`,
+          }),
+        );
+        return;
+      }
+
+      // Keyed by symbol AND the section set, so asking for SHP alone cannot be
+      // served a cached CO-only answer (or vice versa) with sections missing.
+      const key = `${meta.symbol}:${[...requested].sort().join(',')}`;
+      // The guard's type includes null on purpose. `fetchCompanyInfo` returns
+      // null for "Dhan published nothing usable for this company", which is a
+      // settled answer rather than a fault, and caching it for the TTL is the
+      // point — a company with no filing must not cost a Dhan call per page
+      // view. Casting the null away would have cached it anyway, just without
+      // saying so.
+      companyInfoGuard
+        .get(key, () =>
+          fetchCompanyInfo(
+            { symbol: meta.symbol, securityId: meta.securityId, exchangeSegment: meta.exchangeSegment },
+            requested,
+            consumer,
+          ),
+        )
+        .then((info) => {
+          res.end(JSON.stringify({ info: info ?? null }));
+        })
+        .catch((err) => {
+          // Same discriminator as every other route here: a consumer must be
+          // able to tell "Dhan publishes nothing for this company" from "the
+          // call failed", because the first is a page state and the second is
+          // an outage.
+          res.end(JSON.stringify({ info: null, ...describeFault(err) }));
+        });
+      return;
+    }
+
     if (url.pathname === '/optionchain/expirylist') {
       res.setHeader('Content-Type', 'application/json');
       const symbol = url.searchParams.get('symbol') ?? '';
@@ -2028,7 +2402,7 @@ async function main(): Promise<void> {
       // `?symbol=nifty` and `?symbol=NIFTY` were two entries and two upstream
       // calls against a limit that allows one call every ~3s.
       expiryGuard
-        .get(symbol.toUpperCase(), () => queueDhanCall(() => fetchExpiryList(underlying)))
+        .get(symbol.toUpperCase(), () => queueDhanCall(() => fetchExpiryList(underlying), consumer))
         .then((raw) => {
           /**
            * Normalised and date-filtered HERE, on the way out — never on the way
@@ -2088,7 +2462,7 @@ async function main(): Promise<void> {
        * filed under the dead contract's name, which is a stale-data bug wearing
        * the fix's clothes.
        */
-      void resolveRequestedExpiry(symbol, underlying, requestedExpiry)
+      void resolveRequestedExpiry(symbol, underlying, requestedExpiry, consumer)
         .then((resolution) => {
           // Logged only when the answer differs from the question. A line per
           // poll on a 4-second cadence would bury the one that matters; the
@@ -2129,12 +2503,14 @@ async function main(): Promise<void> {
           const cacheKey = `${symbol}:${expiry}`;
           const cached = optionChainCache.get(cacheKey);
           if (cached && Date.now() - cached.at < OPTION_CHAIN_TTL_MS) {
+            dhanCoordinator.recordCacheOutcome(consumer, true);
             // Serve the cached REST body but re-overlay live prices on the way out:
             // the cache exists to spare Dhan's rate limit, and it must never pin a
             // price for its whole TTL when a newer websocket tick already exists.
             res.end(JSON.stringify({ ...withLiveOptionPrices(symbol, expiry, cached.payload), ...provenance }));
             return;
           }
+          dhanCoordinator.recordCacheOutcome(consumer, false);
 
           // Collapse concurrent misses onto ONE upstream call. Without this, several
           // widgets (or a fast poll) each enqueue their own Dhan request, and the
@@ -2142,7 +2518,7 @@ async function main(): Promise<void> {
           // whole chain in the UI. Prices must never "stop".
           let pending = optionChainInFlight.get(cacheKey);
           if (!pending) {
-            pending = queueDhanCall(() => fetchOptionChain(underlying, expiry)).finally(() =>
+            pending = queueDhanCall(() => fetchOptionChain(underlying, expiry), consumer).finally(() =>
               optionChainInFlight.delete(cacheKey),
             );
             optionChainInFlight.set(cacheKey, pending);
@@ -2162,14 +2538,14 @@ async function main(): Promise<void> {
                 res.end(
                   JSON.stringify(
                     lastGood
-                      ? { ...withLiveOptionPrices(symbol, expiry, lastGood), ...provenance }
+                      ? { ...withLiveOptionPrices(symbol, expiry, lastGood.payload), ...provenance }
                       : { spot: null, strikes: [], ...provenance },
                   ),
                 );
                 return;
               }
               optionChainCache.set(cacheKey, { at: Date.now(), payload });
-              lastGoodChain.set(cacheKey, payload);
+              lastGoodChain.set(cacheKey, { at: Date.now(), payload });
               // Start streaming this window's strikes so subsequent responses (and
               // the overlay above) carry real-time prices rather than REST-cadence ones.
               ensureOptionSubscription(symbol, expiry, payload.strikes, payload.spot);
@@ -2178,7 +2554,7 @@ async function main(): Promise<void> {
             .catch((err) => {
               const lastGood = lastGoodChain.get(cacheKey);
               if (lastGood) {
-                res.end(JSON.stringify({ ...withLiveOptionPrices(symbol, expiry, lastGood), ...provenance }));
+                res.end(JSON.stringify({ ...withLiveOptionPrices(symbol, expiry, lastGood.payload), ...provenance }));
                 return;
               }
               res.end(
@@ -2193,8 +2569,73 @@ async function main(): Promise<void> {
         })
         .catch((err) => {
           // The expiry list itself could not be read — a named upstream fault,
-          // not a statement about the contract. Reported as a fault so the
-          // consumer keeps the distinction `describeFault` exists to preserve.
+          // not a statement about the contract.
+          //
+          // This is the ONE path on this route that used to answer `strikes: []`
+          // without consulting `lastGoodChain`, and the omission was not
+          // deliberate: the two branches above both fall back, and the
+          // `resolvedExpiry === null` branch refuses on purpose because it has
+          // a definitive answer that the series is dead. Here there is no
+          // answer at all. Five-minute reference data was shed by the breaker
+          // and a warm, healthy chain went unserved with it — which is how a
+          // NIFTY 26050 CE order was rejected as having "no live price" on
+          // 2026-12-08 while the chart showed ₹94.45 and the chain sat in
+          // memory. See `decideDegradedChain` for why it is safe and where it
+          // stops.
+          const tradingDate = tradingDateIso();
+          // Normalised once, here, and used for BOTH the lookup key and the
+          // decision — the canonical resolver owns what a valid expiry is, and
+          // `decideDegradedChain` deliberately does not repeat it.
+          const iso = normaliseExpiry(requestedExpiry);
+          const retained = iso === null ? undefined : lastGoodChain.get(`${symbol}:${iso}`);
+          const decision = decideDegradedChain({
+            expiry: iso,
+            tradingDate,
+            retainedAt: retained?.at ?? null,
+            now: Date.now(),
+          });
+          // Always logged, both ways. A degraded answer that looks identical to
+          // a healthy one on the wire is how this class of bug hides, and the
+          // refusals are what explain a rejected order after the fact — there
+          // was no log at all for the 2026-12-08 failure.
+          // `iso`, not the raw query parameter: the canonical form is what the
+          // cache key and every other log line use, and an unvalidated request
+          // string does not belong in the log verbatim.
+          console.warn(`${describeDegradedChain(symbol, iso ?? 'malformed', decision)} fault=${describeFault(err).fault}`);
+
+          if (decision.serve && retained && iso !== null) {
+            res.end(
+              JSON.stringify({
+                // Live websocket prices are overlaid as usual. The feed is a
+                // separate connection from the REST surface the breaker is
+                // shedding, so these premiums are typically current even though
+                // the chain's shape is a few seconds old. `iso`, not the raw
+                // request: `optionContract` keys the per-contract index on the
+                // canonical form, so an unnormalised date would overlay nothing.
+                ...withLiveOptionPrices(symbol, iso, retained.payload),
+                requestedExpiry,
+                resolvedExpiry: iso,
+                // Honoured exactly as asked — no substitute series can reach
+                // here, because the lookup above is keyed on the REQUESTED
+                // expiry and a rolled-over series simply misses it.
+                expirySource: 'requested',
+                autoRolled: false,
+                tradingDate,
+                // The honest part of the stamp: the exchange's current expiry
+                // list could not be read, so nothing confirmed this contract is
+                // still listed. A client that cares can refuse to act on it.
+                expiryVerified: false,
+                degraded: true,
+                retainedAgeMs: decision.ageMs,
+                expiryFault: describeFault(err),
+              }),
+            );
+            return;
+          }
+
+          // Nothing serveable. Reported as a fault so the consumer keeps the
+          // distinction `describeFault` exists to preserve: "the read failed"
+          // is not "this contract has no price".
           res.end(
             JSON.stringify({
               spot: null,
@@ -2203,6 +2644,7 @@ async function main(): Promise<void> {
               resolvedExpiry: null,
               expirySource: 'none',
               autoRolled: false,
+              degradedRefusal: decision.serve ? null : decision.reason,
               ...describeFault(err),
             }),
           );

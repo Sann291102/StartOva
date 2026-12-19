@@ -1,4 +1,4 @@
-import { Skeleton } from '@tradew/ui';
+import { Skeleton } from '@startova/ui';
 
 /**
  * The workspace route-transition fallback.

@@ -1,9 +1,9 @@
 /**
  * Grant or revoke admin-portal access.
  *
- *   npm run admin:grant -w @tradew/database -- someone@example.com
- *   npm run admin:grant -w @tradew/database -- someone@example.com --revoke
- *   npm run admin:grant -w @tradew/database -- --list
+ *   npm run admin:grant -w @startova/database -- someone@example.com
+ *   npm run admin:grant -w @startova/database -- someone@example.com --revoke
+ *   npm run admin:grant -w @startova/database -- --list
  *
  * There is deliberately NO way to become an admin through the product: no
  * signup flag, no self-service, no first-user-wins bootstrap. Access requires

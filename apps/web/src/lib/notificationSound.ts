@@ -1,12 +1,12 @@
 /**
- * The TradeW notification mark — a short, synthesized two-note chime.
+ * The StartOva notification mark — a short, synthesized two-note chime.
  *
  * WHY SYNTHESIZED, NOT AN AUDIO FILE
  * A .mp3/.wav would be one more asset to host, cache-bust and clear through the
  * app's CSP. The mark is only two notes, so the Web Audio API produces it in a
  * few lines with zero network cost and a byte-identical sound every time —
  * which is the point: the same rising interval every time is what makes it
- * *recognisable as TradeW* rather than a generic OS blip.
+ * *recognisable as StartOva* rather than a generic OS blip.
  *
  * THE GESTURE RULE
  * Browsers refuse to start an AudioContext until the user has interacted with
@@ -52,9 +52,9 @@ function note(ac: AudioContext, freq: number, startAt: number, duration: number,
 }
 
 /**
- * Play the TradeW mark: two ascending notes (a perfect-fifth-ish lift,
+ * Play the StartOva mark: two ascending notes (a perfect-fifth-ish lift,
  * ~988 Hz → ~1319 Hz) — bright, short, and consistent so it becomes identifiable
- * as "that's TradeW."
+ * as "that's StartOva."
  */
 export function playNotificationSound(): void {
   const ac = audioContext();

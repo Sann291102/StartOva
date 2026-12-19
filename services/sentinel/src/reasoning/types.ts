@@ -5,7 +5,7 @@
  * ranking, and explanation composition. All output types are educational
  * only; nothing here carries directive fields (entry/exit/target/action).
  */
-import { MemorySearchHit } from '@tradew/ai-core';
+import { MemorySearchHit } from '@startova/ai-core';
 
 /** A retrieved memory record augmented with the multi-factor rank score. */
 export interface RankedKnowledge {

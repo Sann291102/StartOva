@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from 'react';
 
 /**
- * The reusable TradeW cognition/system pipeline visualization.
+ * The reusable StartOva cognition/system pipeline visualization.
  *
  *   Market / Data → Perceptors → Context/Features → Neural Layers →
  *   AI Brain / Sentinel → Agents → Reasoning → Risk / Safety → OMS / Trading →

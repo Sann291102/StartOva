@@ -48,10 +48,19 @@ export async function adminApi<T = unknown>(path: string, options: RequestInit =
  * Handler there checks the cookie and proxies to services/api with the operator
  * token — the token never touches the browser.
  */
+export interface SessionFrame {
+  sessionDate: string;
+  state: string;
+  preOpenSubPhase?: string | null;
+  reason: string;
+  at: number;
+}
+
 export function subscribeToAgentStream(handlers: {
   onActivity?: (event: AgentActivityFrame) => void;
   onRun?: (event: AgentRunFrame) => void;
   onAi?: (event: AiCallFrame) => void;
+  onSession?: (event: SessionFrame) => void;
   onOpen?: () => void;
   onError?: () => void;
 }): () => void {
@@ -71,6 +80,7 @@ export function subscribeToAgentStream(handlers: {
   on<AgentActivityFrame>('activity', handlers.onActivity);
   on<AgentRunFrame>('run', handlers.onRun);
   on<AiCallFrame>('ai', handlers.onAi);
+  on<SessionFrame>('session', handlers.onSession);
 
   return () => source.close();
 }
@@ -96,7 +106,7 @@ export function subscribeToChanges(
 
 export type AgentState = 'queued' | 'thinking' | 'sending' | 'receiving' | 'done' | 'error' | 'idle';
 
-export interface AgentActivityFrame { runId: string; system: string; agent: string; state: AgentState; peer?: string; detail?: string; durationMs?: number; at: number; }
+export interface AgentActivityFrame { id?: string; runId: string; system: string; agent: string; state: AgentState; peer?: string; detail?: string; durationMs?: number; at: number; }
 export interface AgentRunFrame { phase: 'start' | 'end'; runId: string; system: string; trigger?: string; symbol?: string; status?: 'ok' | 'error'; surfaced?: boolean; confidence?: number; durationMs?: number; at: number; }
 export interface AiCallFrame { system: string; agent: string; provider: string; model: string; latencyMs: number; costUsd: number; status: string; }
 export interface AgentNode { name: string; label: string; role: string; state: AgentState; peer: string | null; detail: string | null; lastSeen: string | null; transitions24h: number; }
@@ -104,6 +114,12 @@ export interface Overview { windowHours: number; api: { total: number; errors: n
 export interface ApiCallRow { id: string; requestId: string; method: string; path: string; statusCode: number; durationMs: number; userId: string | null; ip: string | null; error: string | null; createdAt: string; user: { email: string } | null; }
 export interface AiCallRow { id: string; requestId: string | null; system: string; agent: string; provider: string; model: string; tier: string | null; promptTokens: number; completionTokens: number; costUsd: number; latencyMs: number; status: string; error: string | null; createdAt: string; }
 export interface AgentSummaryRow { system: string; agent: string; calls: number; costUsd: number; promptTokens: number; completionTokens: number; avgLatencyMs: number; maxLatencyMs: number; failures: number; }
+/** One AgentActivity row, as `GET /admin/agents/runs/:runId` returns it. */
+export interface AgentActivityRow { id: string; runId: string; system: string; agent: string; state: AgentState; peer: string | null; detail: string | null; durationMs: number | null; createdAt: string; }
+export interface RunActivity { run: RunRow | null; activity: AgentActivityRow[]; aiCalls: unknown[]; }
+/** One end-of-session review written by the daily learning cycle. */
+export interface LearningCycleRow { id: string; sessionDate: string; profileId: string; agent: string; tradesAnalysed: number; wins: number; losses: number; rejectedSetups: number; createdAt: string; }
+export interface LearningImprovementRow { id: string; status: string; profileId: string; createdAt: string; [key: string]: unknown; }
 export interface RunRow { runId: string; system: string; trigger: string; symbol: string | null; status: string; surfaced: boolean; confidence: number | null; agentsRan: string[]; durationMs: number | null; startedAt: string; error: string | null; }
 // ---- Agent Trading Laboratory (Phase 0) ------------------------------------
 // Every shape here is a READ. There is no command type because Phase 0 has no
@@ -151,7 +167,7 @@ export interface LabEventRow {
 }
 export interface LabEventSummaryRow { kind: LabEventKind; count: number; lastAt: string | null }
 
-export interface OrderRow { id: string; status: string; side: string; type: string; quantity: number; filledQuantity: number; price: string | null; avgFillPrice: string | null; rejectReason: string | null; placedAt: string; user: { id: string; email: string } | null; instrument: { symbol: string; displayName: string; type: string } | null; executionIntentId: string | null; executionIntent: OrderExecutionIntent | null; exitOfIntentId: string | null; exitOfIntent: OrderExitOfIntent | null; }
+export interface OrderRow { id: string; status: string; side: string; type: string; quantity: number; filledQuantity: number; price: string | null; avgFillPrice: string | null; rejectReason: string | null; placedAt: string; user: { id: string; email: string } | null; instrument: { symbol: string; displayName: string; type: string } | null; executionIntentId: string | null; executionIntent: OrderExecutionIntent | null; exitOfIntentId: string | null; exitOfIntent: OrderExitOfIntent | null; placedByAgent?: string | null; correlationId?: string | null; autonomousTradeId?: string | null; autonomousSetupName?: string | null; }
 
 // ---- Sentinel paper execution ---------------------------------------------
 // `executionIntent` is non-null on exactly the orders the execution loop
@@ -169,7 +185,7 @@ export interface OrderExitOfIntent { id: string; agent: string; symbol: string; 
 export type ExecutionAccountScope = 'SYSTEM_PAPER' | 'USER_PAPER';
 export interface ExecutionProfileAccount { id: string; email: string; agentPaperTradingEnabled: boolean; agentPaperTradingEnabledAt: string | null; agentPaperTradingGrantedBy: string | null; }
 export interface ExecutionProfileRow { id: string; name: string; agent: string; symbol: string; strategyId: string | null; strategyName: string | null; environment: string; accountScope: ExecutionAccountScope; enabled: boolean; account: ExecutionProfileAccount; wallet: { startingBalance: number; cashBalance: number; marginUsed: number; realizedPnl: number } | null; policy: { lots: number; productType: string; orderType: string; minConfidence: number; maxOpenPositions: number; maxOrdersPerDay: number; maxLossPerDay: number; squareOffMinute: number }; openPositions: number; intentsToday: number; intentsTotal: number; }
-/** A TradeW account a USER_PAPER profile may target. Carries no credential. */
+/** A StartOva account a USER_PAPER profile may target. Carries no credential. */
 export interface ExecutionAccountRow { id: string; email: string; country: string; createdAt: string; agentPaperTradingEnabled: boolean; agentPaperTradingEnabledAt: string | null; agentPaperTradingGrantedBy: string | null; wallet: { startingBalance: number; cashBalance: number; marginUsed: number; realizedPnl: number } | null; orders: number; positions: number; boundProfiles: number; }
 export interface AccountCheck { id: string; label: string; passed: boolean; detail: string; }
 export interface ExecutionAuthorization { profileId: string; profileName: string; authorized: boolean; checks: AccountCheck[]; reason: string | null; }
@@ -314,12 +330,12 @@ export interface ExecutionStats { enabledProfiles: number; byStatus: Array<{ sta
 export interface TraceStage { id: string; label: string; present: boolean; at: string | null; summary: string; detail?: Record<string, unknown>; }
 export interface ExecutionTrace { intentId: string; orderId: string | null; status: string; environment: string; symbol: string; contractSymbol: string; agent: string; profileName: string; decidedAt: string; stages: TraceStage[]; }
 export interface ExecutionRunResult { outcome: string; profileId: string; profileName: string; reason: string; intentId: string | null; orderId: string | null; verdict: string | null; checks: Array<{ id: string; label: string; passed: boolean; detail: string }>; }
-export interface UserRow { id: string; email: string; country: string; experienceLevel: string | null; isAdmin: boolean; createdAt: string; _count: { orders: number; trades: number; notifications: number }; subscriptions: Array<{ status: string; planId: string }>; }
+export interface UserRow { id: string; email: string; country: string; experienceLevel: string | null; isAdmin: boolean; createdAt: string; _count: { orders: number; trades: number; notifications: number }; subscriptions: Array<{ status: string; planId: string; plan?: { code: string; name: string } }>; }
 /** `userAgent` and `metadata` were always on the wire — `AdminService.auditEvents`
  *  selects the whole row — but were undeclared here, so the Audit page could not
  *  render what an action was done TO without appearing to invent it. */
 export interface AuditRow { id: string; eventType: string; userId: string | null; ip: string | null; userAgent: string | null; metadata: Record<string, unknown> | null; createdAt: string; user: { email: string } | null; }
-export interface HealthReport { services: Array<{ name: string; status: 'up' | 'down'; latencyMs: number; error?: string }>; serverErrorsLast5m: number; oldestPendingOrder: { id: string; createdAt: string } | null; uptimeSeconds: number; memoryMb: number; nodeVersion: string; checkedAt: string; }
+export interface HealthReport { services: Array<{ name: string; status: 'up' | 'down'; latencyMs: number; error?: string }>; serverErrorsLast5m: number; oldestPendingOrder: { id: string; placedAt: string } | null; uptimeSeconds: number; memoryMb: number; nodeVersion: string; checkedAt: string; }
 export interface RouteStatRow { method: string; path: string; count: number; avgMs: number; maxMs: number; errors: number; }
 export interface AiModelRow { provider: string; model: string; calls: number; costUsd: number; promptTokens: number; completionTokens: number; avgLatencyMs: number; failures: number; }
 export interface PulseRow { bucket: string; total: number; errors: number; avgMs: number; }
@@ -374,6 +390,426 @@ export interface EmailDeliveryRow {
   toAddress: string;
 }
 
+export interface AdminBillingOrderRow {
+  id: string;
+  userId: string;
+  itemId: string;
+  kind: string;
+  status: string;
+  currency: string;
+  subtotalMinor: number;
+  taxMinor: number;
+  totalMinor: number;
+  refundedMinor: number;
+  stripePaymentIntentId: string | null;
+  stripeInvoiceId: string | null;
+  hostedInvoiceUrl: string | null;
+  failureReason: string | null;
+  paidAt: string | null;
+  createdAt: string;
+  user: { id: string; email: string };
+}
+export interface AdminWebhookRow {
+  id: string;
+  eventId: string;
+  type: string;
+  livemode: boolean;
+  status: string;
+  attempts: number;
+  lastError: string | null;
+  receivedAt: string;
+  processedAt: string | null;
+}
+
+export interface StageProof { ok: boolean; at: string | null; detail: string; }
+export interface ObservabilityAgentRow {
+  id: string;
+  name: string;
+  kind: string;
+  layer: string;
+  process: string;
+  source: string;
+  operationalPhase:
+    | 'PAPER_TRADING'
+    | 'DECIDING'
+    | 'ANALYSING'
+    | 'RECEIVING_DATA'
+    | 'DORMANT'
+    | 'BLOCKED'
+    | 'ERROR'
+    | 'HEARTBEAT_ONLY'
+    | 'STOPPED';
+  blocker: string | null;
+  currentStrategy: string | null;
+  market: string | null;
+  instrument: string | null;
+  timeframe: string | null;
+  assignedExchange?: string;
+  assignedInstruments?: string[];
+  currentSession?: string;
+  nextScheduledExecutionAt?: string | null;
+  marketDataLastAt?: string | null;
+  dataFreshnessMs?: number | null;
+  latestObservation?: string | null;
+  latestEvaluation?: string | null;
+  whyActiveOrDormant?: string;
+  lastActivityAt: string | null;
+  lastHeartbeatAt: string | null;
+  lastSuccessfulAnalysisAt: string | null;
+  currentOperation: string;
+  stages: {
+    processRunning: StageProof;
+    agentInitialized: StageProof;
+    heartbeatReceived: StageProof;
+    marketDataReceived: StageProof;
+    analysisPerformed: StageProof;
+    strategyEvaluated: StageProof;
+    setupDetected: StageProof;
+    decisionGenerated: StageProof;
+    executionRequested: StageProof;
+    paperOrderFilled: StageProof;
+  };
+}
+export interface IndianSessionSnapshotView {
+  timezone: 'Asia/Kolkata';
+  dateKey: string;
+  istTime: string;
+  state: string;
+  preOpenSubPhase: string | null;
+  isTradingDay: boolean;
+  isHoliday: boolean;
+  isWeekend: boolean;
+  isDormant: boolean;
+  isContinuousScanAllowed: boolean;
+  reason: string;
+  nextPhase: string;
+  nextTransitionIst: string;
+}
+export interface DhanReadinessView {
+  checkedAt: string;
+  authenticated: boolean;
+  dataEntitled: boolean;
+  dataPlan: string | null;
+  dataValidity: string | null;
+  activeSegments: string[];
+  tokenExpiresAtIso: string | null;
+  remainingMinutes: number | null;
+  renewed: boolean;
+  needsConsentLogin: boolean;
+  source: string | null;
+  reason: string;
+}
+export interface ObservabilityEcosystemResponse {
+  generatedAt: string;
+  windowHours: number;
+  indianSession?: IndianSessionSnapshotView;
+  dhanReadiness?: DhanReadinessView | null;
+  preOpenSnapshot?: {
+    subPhase: string;
+    observedAt: string;
+    indicativeOrderBook: { available: boolean; fieldsUnavailable: string[]; reason: string };
+    indices: Array<{
+      symbol: string;
+      previousClose: { value: number | null; reliability: string; source: string };
+      indicativePrice: { value: number | null; reliability: string; source: string; reason?: string };
+    }>;
+  } | null;
+  marketScope: {
+    indianOpen: boolean;
+    intendedVenues: string[];
+    activeAutonomousInstruments?: string[];
+    contextOnlyInstruments?: string[];
+    btcGoldAutonomousDisabled?: boolean;
+    internationalObservationSymbols: string[];
+  };
+  summary: {
+    totalRegisteredAgents: number;
+    totalComponents: number;
+    runningAgents: number;
+    stoppedAgents: number;
+    dormantAgents?: number;
+    analysingMarkets: number;
+    waitingForOpportunities: number;
+    processingSetups: number;
+    executingPaperTrades: number;
+    experiencingErrors: number;
+    backgroundWorkers: number;
+    activeWorkers: number;
+    infraHealth: { api: string; database: string; marketFeed: string; orchestrator: string };
+  };
+  degradedAlerts: Array<{ componentId: string; status: string; detail: string; at: string | null }>;
+  agents: ObservabilityAgentRow[];
+}
+export interface ObservabilityEventRow {
+  id: string;
+  timestamp: string;
+  agentId: string;
+  serviceId: string;
+  eventType: string;
+  market: string | null;
+  instrument: string | null;
+  timeframe: string | null;
+  correlationId: string | null;
+  status: 'ok' | 'degraded' | 'error' | 'blocked';
+  detail: string;
+  error?: string | null;
+  payload?: Record<string, unknown>;
+}
+export interface CorrelationTraceResponse {
+  queriedId: string;
+  correlationIds: {
+    runId: string | null;
+    scanId: string | null;
+    candidateId: string | null;
+    decisionId: string | null;
+    intentId: string | null;
+    orderId: string | null;
+    exitOrderId: string | null;
+    tradeId: string | null;
+  };
+  stages: Array<{ stage: string; present: boolean; at: string | null; summary: string; data: unknown }>;
+}
+
+export interface RegistryProcessRow {
+  id: string;
+  name?: string;
+  label?: string;
+  status?: 'up' | 'down' | 'unknown';
+  reason?: string;
+  probeStatus?: 'ok' | 'degraded' | 'error' | 'unknown';
+  probeDetail?: string;
+  probeLatencyMs?: number | null;
+  lastProbeAt?: string | null;
+  lastProbedAt?: string | null;
+}
+export interface RegistryComponentRow {
+  id: string;
+  name: string;
+  kind: string;
+  layer: 'infrastructure' | 'intelligence' | 'decision';
+  process: string;
+  status: string;
+  reason: string;
+  responsibilities: string[];
+  source: string;
+  trigger: string;
+  cadenceMs: number | null;
+  inputs: string[];
+  outputs: string[];
+  gateOn: boolean;
+  lastActivityAt: string | null;
+  lastHeartbeatAt: string | null;
+  lastRunAt: string | null;
+  evidence: {
+    aiCalls24h: { count: number; errors: number; costUsd: number };
+    activity: { count24h?: number; transitions24h?: number; errors24h: number; lastState: string | null; lastAt: string | null } | null;
+    runs: { count24h?: number; total24h?: number; failed24h?: number; errors24h?: number; lastRunAt?: string | null; lastStartedAt?: string | null; lastStatus: string | null } | null;
+  };
+}
+export interface RegistrySnapshot {
+  generatedAt: string;
+  counts: Record<string, number>;
+  processes: RegistryProcessRow[];
+  components: RegistryComponentRow[];
+}
+export interface ConnectionViewRow {
+  id: string;
+  from: string;
+  to: string;
+  fromProcess: string;
+  toProcess: string;
+  transport: string;
+  carries: string;
+  status: string;
+  reason: string;
+  latencyMeanMs15m: number | null;
+  latencyMaxMs24h: number | null;
+  messages24h: number;
+  successes24h: number;
+  failures24h: number;
+  messages15m: number;
+  failures15m: number;
+  lastSuccessAt: string | null;
+  lastErrorAt: string | null;
+  lastError: string | null;
+}
+export interface MarketDistributionSnapshot {
+  generatedAt: string;
+  bridge: {
+    status: string;
+    detail: string;
+    lastProbedAt: string;
+    reportAgeMs: number | null;
+    reportStale: boolean;
+    probeLatencyMs: number | null;
+    reported: {
+      marketOpen?: boolean;
+      feedStatus?: string;
+      feedReason?: string | null;
+      lastTickAt?: string | null;
+      lastTickAgeMs?: number | null;
+      ticksLastMinute?: number;
+      credential?: { healthy: boolean; lastFault: string | null };
+    } | null;
+  } | null;
+  bridgeNote: string | null;
+  consumers: ConnectionViewRow[];
+  storedQuotes: {
+    note: string;
+    venues: Array<{
+      venue: string;
+      sessionOpen: boolean | null;
+      liveInstruments: number;
+      freshInstruments: number;
+      simulatedInstruments: number;
+      newestLiveAt: string | null;
+      verdict: string;
+      reason: string;
+    }>;
+  };
+}
+export interface TraderCeoStatus {
+  mode: 'off' | 'shadow' | 'active';
+  engineEnabled: boolean;
+  effect: string;
+  last24h: Record<string, number>;
+  byPath: Record<string, number>;
+  lastDecision: { id: string; decidedAt: string; verdict: string; symbol: string; summary: string } | null;
+}
+export interface TraderCeoDecisionRow {
+  id: string;
+  path: string;
+  symbol: string;
+  setupName: string | null;
+  direction: string | null;
+  verdict: string;
+  mode: string;
+  engineEnabled: boolean;
+  summary: string;
+  supporting: number;
+  opposing: number;
+  decidedAt: string;
+  candidateId: string | null;
+  intentId: string | null;
+}
+export interface NotebookEntryRow {
+  id: string;
+  subjectKey: string;
+  sessionDate: string;
+  marketSession: string;
+  venue: string | null;
+  symbol: string | null;
+  agentId: string;
+  entryKind: string;
+  title: string;
+  summary: string;
+  confidence: number | null;
+  recommendation: string | null;
+  reasoning: string;
+  findings: unknown;
+  conflicts: unknown;
+  status: string;
+  linkedDecisionId: string | null;
+  linkedTradeId: string | null;
+  outcomeStatus: string | null;
+  realizedR: number | null;
+  realizedPnl: number | null;
+  mfeR: number | null;
+  maeR: number | null;
+  postHocSummary: string | null;
+  evaluatedAt: string | null;
+  createdAt: string;
+}
+export interface DailyBriefRow {
+  id: string;
+  sessionDate: string;
+  phaseReached: string;
+  marketNarrative: string;
+  marketSnapshot: Record<string, unknown>;
+  agentHighlights: {
+    sentinelObservations: Array<{ agent: string; category: string; count: number }>;
+    pathAEvaluations: Array<{ outcome: string; verdict: string | null; count: number }>;
+    refusalBreakdown: Record<string, number>;
+  };
+  opportunitiesIdentified: number;
+  opportunitiesTaken: number;
+  opportunitiesRejected: number;
+  waitCount: number;
+  majorConflicts: Array<{ decisionId: string; symbol: string; conflicts: unknown; summary: string }>;
+  ceoConclusions: {
+    verdicts: Record<string, number>;
+    recentDecisions: Array<{ id: string; symbol: string; setupName: string | null; verdict: string; summary: string; decidedAt: string }>;
+  };
+  postTradeOutcomes: {
+    totalTrades: number;
+    openTrades: number;
+    closedTrades: number;
+    netPnl: number;
+    totalR: number;
+    missedOpportunities: number;
+    avoidedLosses: number;
+  } | null;
+  learningSummary: {
+    cyclesCount: number;
+    cycles: Array<{ agent: string; tradesAnalysed: number; wins: number; losses: number }>;
+  } | null;
+  updatedAt: string;
+}
+export interface QualityReport {
+  generatedAt: string;
+  windowDays: number;
+  findings: {
+    scans: number;
+    candidatesGenerated: number;
+    candidatesAccepted: number;
+    candidatesRejected: number;
+    ceoVerdicts: Record<string, number>;
+  };
+  outcomes: {
+    closedTrades: number;
+    wins: number;
+    losses: number;
+    falsePositives: number;
+    falsePositiveRate: number | null;
+    winRate: number | null;
+    totalR: number;
+    avgR: number | null;
+    totalPnl: number;
+    missedOpportunities: number;
+    avoidedLosses: number;
+  };
+  strategyAttribution: Array<{
+    setupId: string;
+    setupName: string;
+    regime: string;
+    trades: number;
+    wins: number;
+    losses: number;
+    winRate: number | null;
+    avgR: number | null;
+    avgMfeR: number | null;
+    avgMaeR: number | null;
+    totalPnl: number;
+  }>;
+  confidenceCalibration: {
+    sample: number;
+    brierScore: number | null;
+    bins: Array<{ label: string; sample: number; avgPredicted: number | null; empiricalWinRate: number | null }>;
+  };
+  llmCostAndLatency: Array<{ system: string; agent: string; calls: number; failures: number; costUsd: number; avgLatencyMs: number }>;
+}
+export interface SessionLifecycleStatus {
+  sessionDate: string;
+  enabled: boolean;
+  isLeader: boolean;
+  indianSession?: IndianSessionSnapshotView;
+  dhanReadiness?: DhanReadinessView | null;
+  preOpenSnapshot?: ObservabilityEcosystemResponse['preOpenSnapshot'];
+  contextOnlyInstruments?: string[];
+  expected: Record<string, string>;
+  runs: Array<{ id: string; sessionDate: string; venue: string; phase: string; lastError: string | null; updatedAt: string; readinessReport?: { summary?: string; ok?: boolean } | null }>;
+}
+
 export const admin = {
   emailTemplates: () => adminApi<{ templates: EmailTemplateRow[] }>('/email-templates'),
   emailPreview: (key: string, vars?: Record<string, string>) =>
@@ -396,7 +832,7 @@ export const admin = {
   apiPulse: (minutes = 30) => adminApi<PulseRow[]>(`/api-calls/pulse?minutes=${minutes}`),
   agentStates: (system = 'sentinel') => adminApi<AgentNode[]>(`/agents/states?system=${system}`),
   runs: (q: Record<string, string | number | undefined> = {}) => adminApi<RunRow[]>(`/agents/runs?${qs(q)}`),
-  run: (runId: string) => adminApi(`/agents/runs/${encodeURIComponent(runId)}`),
+  run: (runId: string) => adminApi<RunActivity>(`/agents/runs/${encodeURIComponent(runId)}`),
   orders: (q: Record<string, string | number | undefined> = {}) => adminApi<OrderRow[]>(`/orders?${qs(q)}`),
   orderStats: (hours = 24) => adminApi<{ byStatus: Array<{ status: string; count: number }>; bySide: Array<{ side: string; count: number }>; trades: number }>(`/orders/stats?hours=${hours}`),
   trades: (limit = 100, hours = 24) => adminApi(`/trades?limit=${limit}&hours=${hours}`),
@@ -437,6 +873,66 @@ export const admin = {
     agents: () => adminApi<AgentRow[]>('/execution/agents'),
     journal: (q: Record<string, string | number | undefined> = {}) => adminApi<JournalRow[]>(`/execution/journal?${qs(q)}`),
     calibration: () => adminApi<CalibrationRow[]>('/execution/calibration'),
+    // The end-of-session learning pipeline, read-only. Promotion stays on the
+    // Execution page as the operator act it is; nothing here can change it.
+    learningCycles: (limit = 30) => adminApi<LearningCycleRow[]>(`/execution/learning/cycles?limit=${limit}`),
+    learningImprovements: (limit = 50) => adminApi<LearningImprovementRow[]>(`/execution/learning/improvements?limit=${limit}`),
+    control: () => adminApi<{ halted: boolean; reason: string | null; updatedAt: string | null; updatedBy: string | null }>('/execution/control'),
+    setHalt: (halted: boolean, reason?: string) =>
+      adminApi('/execution/halt', { method: 'POST', body: JSON.stringify({ halted, reason }) }),
+    flatten: (reason?: string) =>
+      adminApi<{ requested: number; flattened: number; autonomous?: { requested: number; flattened: number; held: number; errors: number } }>(
+        '/execution/flatten',
+        { method: 'POST', body: JSON.stringify({ reason }) },
+      ),
+    learningRun: () => adminApi('/execution/learning/run', { method: 'POST', body: '{}' }),
+    learningValidate: () => adminApi('/execution/learning/validate', { method: 'POST', body: '{}' }),
+    promoteImprovement: (id: string) =>
+      adminApi(`/execution/learning/improvements/${encodeURIComponent(id)}/promote`, { method: 'POST', body: '{}' }),
+    rejectImprovement: (id: string, reason?: string) =>
+      adminApi(`/execution/learning/improvements/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
+  },
+  registry: {
+    snapshot: () => adminApi<RegistrySnapshot>('/registry'),
+    component: (id: string) =>
+      adminApi<RegistryComponentRow & { recentActivity?: unknown[]; recentRuns?: unknown[]; recentAiCalls?: unknown[] }>(
+        `/registry/components/${encodeURIComponent(id)}`,
+      ),
+  },
+  connections: {
+    list: () => adminApi<{ generatedAt: string; counts: Record<string, number>; items: ConnectionViewRow[] }>('/connections'),
+    detail: (id: string) => adminApi<Record<string, unknown>>(`/connections/${encodeURIComponent(id)}`),
+    distribution: () => adminApi<MarketDistributionSnapshot>('/market-data/distribution'),
+  },
+  traderCeo: {
+    status: () => adminApi<TraderCeoStatus>('/trader-ceo/status'),
+    decisions: (q: Record<string, string | number | undefined> = {}) =>
+      adminApi<{ items: TraderCeoDecisionRow[] }>(`/trader-ceo/decisions?${qs(q)}`),
+    trace: (id: string) => adminApi<Record<string, unknown>>(`/trader-ceo/decisions/${encodeURIComponent(id)}`),
+  },
+  notebook: {
+    today: () => adminApi<{ brief: DailyBriefRow; entries: NotebookEntryRow[] }>('/notebook/today'),
+    briefs: (limit = 30) => adminApi<{ items: DailyBriefRow[] }>(`/notebook/briefs?limit=${limit}`),
+    brief: (date: string) => adminApi<{ brief: DailyBriefRow; entries: NotebookEntryRow[] }>(`/notebook/briefs/${encodeURIComponent(date)}`),
+    entries: (q: Record<string, string | number | undefined> = {}) =>
+      adminApi<{ items: NotebookEntryRow[] }>(`/notebook/entries?${qs(q)}`),
+    refresh: () => adminApi<DailyBriefRow>('/notebook/refresh', { method: 'POST', body: '{}' }),
+    reconcile: () => adminApi<{ reconciled: number }>('/notebook/reconcile', { method: 'POST', body: '{}' }),
+    quality: (days = 30) => adminApi<QualityReport>(`/intelligence/quality?days=${days}`),
+  },
+  session: {
+    status: () => adminApi<SessionLifecycleStatus>('/session/status'),
+    run: () => adminApi<{ sessionDate: string; nsePhase: string }>('/session/run', { method: 'POST', body: '{}' }),
+  },
+  observability: {
+    agents: (hours = 24) => adminApi<ObservabilityEcosystemResponse>(`/observability/agents?hours=${hours}`),
+    events: (q: Record<string, string | number | undefined> = {}) =>
+      adminApi<{ generatedAt: string; totalMatched: number; items: ObservabilityEventRow[] }>(`/observability/events?${qs(q)}`),
+    timeline: (id: string, hours = 24) =>
+      adminApi<{ component: Record<string, unknown> | null; state: ObservabilityAgentRow | null; timeline: ObservabilityEventRow[] }>(
+        `/observability/agents/${encodeURIComponent(id)}/timeline?hours=${hours}`,
+      ),
+    trace: (id: string) => adminApi<CorrelationTraceResponse>(`/observability/trace/${encodeURIComponent(id)}`),
   },
   cognition: {
     overview: () => adminApi<CognitionOverview>('/cognition/overview'),
@@ -450,5 +946,29 @@ export const admin = {
     setPerceptorEnabled: (id: string, enabled: boolean) => adminApi(`/cognition/perceptors/${encodeURIComponent(id)}/enabled`, { method: 'POST', body: JSON.stringify({ enabled }) }),
     resolveProposal: (id: string, status: 'accepted' | 'dismissed' | 'done', resolution?: string) => adminApi(`/cognition/proposals/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: JSON.stringify({ status, resolution }) }),
     run: (domain?: PerceptDomain) => adminApi<EpisodeRow>('/cognition/run', { method: 'POST', body: JSON.stringify(domain ? { domain } : {}) }),
+  },
+  billing: {
+    orders: (q: Record<string, string | number | undefined> = {}) =>
+      adminApi<{ orders: AdminBillingOrderRow[] }>(`/billing/orders?${qs(q)}`),
+    refund: (orderId: string, body: { amountMinor?: number; reason?: string } = {}) =>
+      adminApi<{ refundId: string; status: string; amount: number; currency: string }>(
+        `/billing/orders/${encodeURIComponent(orderId)}/refund`,
+        { method: 'POST', body: JSON.stringify(body) },
+      ),
+    webhooks: (q: Record<string, string | number | undefined> = {}) =>
+      adminApi<{ events: AdminWebhookRow[] }>(`/billing/webhooks?${qs(q)}`),
+    retryWebhook: (eventId: string) =>
+      adminApi<{ eventId: string; status: string }>(
+        `/billing/webhooks/${encodeURIComponent(eventId)}/retry`,
+        { method: 'POST', body: '{}' },
+      ),
+  },
+  notifications: {
+    broadcast: (body: { title: string; body: string; sendEmail?: boolean }) =>
+      adminApi<{ created: number; emailed?: number }>('/notifications/broadcast', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    cleanup: () => adminApi<{ deletedNotifications: number; deletedEmailLogs: number }>('/notifications/cleanup', { method: 'POST', body: '{}' }),
   },
 };

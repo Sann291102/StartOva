@@ -25,14 +25,21 @@
 // general
 // ---------------------------------------------------------------------------
 
-/** Every workspace route a user may be sent to on sign-in. */
+/**
+ * Every workspace route a user may be sent to on sign-in.
+ *
+ * Orders and Positions were dropped on 2026-12-10 with the pages themselves —
+ * both are sections of Portfolio, which is still on this list. An account that
+ * had chosen one keeps landing somewhere sensible without a migration:
+ * `pickEnum` below falls back to the default (`/dashboard`) for any stored
+ * value that is no longer offered, rather than sending a sign-in through a
+ * redirect.
+ */
 export const LANDING_ROUTES = [
   { value: '/dashboard', label: 'Home' },
   { value: '/markets', label: 'Markets' },
   { value: '/portfolio', label: 'Portfolio' },
   { value: '/trade', label: 'Trade' },
-  { value: '/orders', label: 'Orders' },
-  { value: '/positions', label: 'Positions' },
   { value: '/sentinel', label: 'AI Sentinel' },
   { value: '/research', label: 'Research' },
   { value: '/news', label: 'News Feed' },
@@ -79,7 +86,7 @@ export const DEFAULT_GENERAL: GeneralPreferences = {
 export type ThemePreference = 'light' | 'dark' | 'system' | 'high-contrast';
 
 /** Factory defaults for the candle colours, matching the dark theme's
- *  `--green` / `--red` tokens in `@tradew/ui`. "Reset to default" restores
+ *  `--green` / `--red` tokens in `@startova/ui`. "Reset to default" restores
  *  exactly these. */
 export const DEFAULT_CANDLE_UP = '#26a69a';
 export const DEFAULT_CANDLE_DOWN = '#ef5350';
@@ -160,6 +167,7 @@ export type NotificationCategory =
   | 'research'
   | 'portfolio'
   | 'broker'
+  | 'billing'
   | 'announcement';
 
 export interface NotificationPreferences {
@@ -169,6 +177,8 @@ export interface NotificationPreferences {
   /** The chime that plays on a new notification. Read by
    *  `components/shell/NotificationSync.tsx`. */
   sound: boolean;
+  /** Opt-out toggle read by backend EodSummaryService. */
+  eodSummary: boolean;
 }
 
 export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, { label: string; hint: string }> = {
@@ -178,6 +188,7 @@ export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, { label:
   research: { label: 'Research', hint: 'Research output and market analysis' },
   learning: { label: 'Learning', hint: 'Course progress and new concepts' },
   broker: { label: 'Broker', hint: 'Connection state and token expiry for a linked broker' },
+  billing: { label: 'Billing', hint: 'Payment confirmations, renewals, failures and refunds' },
   announcement: { label: 'Product', hint: 'System updates and product announcements' },
 };
 
@@ -189,9 +200,11 @@ export const DEFAULT_NOTIFICATIONS: NotificationPreferences = {
     research: true,
     learning: true,
     broker: true,
+    billing: true,
     announcement: true,
   },
   sound: true,
+  eodSummary: true,
 };
 
 // ---------------------------------------------------------------------------
@@ -302,6 +315,7 @@ export function parsePreferences(raw: Record<string, unknown> | null | undefined
         ]),
       ) as Record<NotificationCategory, boolean>,
       sound: pickBool(n?.sound, DEFAULT_NOTIFICATIONS.sound),
+      eodSummary: pickBool(n?.eodSummary, DEFAULT_NOTIFICATIONS.eodSummary),
     },
     privacy: {
       productAnalytics: pickBool(p?.productAnalytics, DEFAULT_PRIVACY.productAnalytics),

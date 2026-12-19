@@ -1,9 +1,9 @@
 import { Suspense } from 'react';
-import { CandleLoader } from '@tradew/ui';
-import { TradeWorkspace } from '@/components/trade/TradeWorkspace';
+import { CandleLoader } from '@startova/ui';
+import { TradingWorkspace } from '@/components/trade/TradingWorkspace';
 import { getStrategies } from '@/lib/learning/catalog';
 
-export const metadata = { title: 'Trade — TradeW Terminal' };
+export const metadata = { title: 'Trade — StartOva Terminal' };
 
 /**
  * Trade page — a single integrated instrument workspace (Phase 1 redesign),
@@ -23,7 +23,7 @@ export default function TradePage() {
   // resolves without a client fetch. See lib/learning/catalog.ts.
   return (
     <Suspense fallback={<CandleLoader size="sm" className="m-4" label="Loading page" />}>
-      <TradeWorkspace strategies={getStrategies()} />
+      <TradingWorkspace strategies={getStrategies()} />
     </Suspense>
   );
 }

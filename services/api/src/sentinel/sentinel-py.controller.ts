@@ -3,13 +3,18 @@ import {
   Body,
   Controller,
   Headers,
+  HttpException,
   Logger,
+  Optional,
   Post,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ApiExcludeController } from '@nestjs/swagger';
+import { recordEdge } from '@startova/ai-core';
+import { Prisma } from '@prisma/client';
 import { timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationService } from '../notification/notification.service';
 import { istDateKey } from '../discipline/market-calendar';
 
 /**
@@ -47,10 +52,38 @@ const MIN_TOKEN_LENGTH = 24;
 export class SentinelPyController {
   private readonly logger = new Logger(SentinelPyController.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly notifications?: NotificationService,
+  ) {}
 
   @Post('notify')
   async notify(@Headers('x-service-token') token: string | undefined, @Body() body: NotifyBody) {
+    // The sentinel-py → API link, measured where it lands. A rejected token or
+    // a server-side failure is a failing link; a 400 for a malformed body is a
+    // working link carrying a bad message.
+    const startedAt = Date.now();
+    try {
+      const result = await this.handleNotify(token, body);
+      recordEdge('sentinel-py->api:notify', { ok: true, observedFrom: 'in', latencyMs: Date.now() - startedAt });
+      return result;
+    } catch (err) {
+      const status = err instanceof HttpException ? err.getStatus() : 500;
+      // An unauthenticated caller is not sentinel-py and must not be able to
+      // turn its link red, so a 401/403 is not recorded as link traffic.
+      if (status !== 401 && status !== 403) {
+        recordEdge('sentinel-py->api:notify', {
+          ok: status < 500,
+          observedFrom: 'in',
+          latencyMs: Date.now() - startedAt,
+          error: status >= 500 ? (err as Error).message : undefined,
+        });
+      }
+      throw err;
+    }
+  }
+
+  private async handleNotify(token: string | undefined, body: NotifyBody) {
     this.assertAuthorized(token);
 
     const userId = typeof body.userId === 'string' ? body.userId : '';
@@ -74,43 +107,57 @@ export class SentinelPyController {
       return { written: 0, deduped: true };
     }
 
-    await this.prisma.notification.create({
-      data: {
-        userId,
-        // The Python service is observation-only, same as the TS one; its
-        // alerts belong in the existing 'sentinel' category rather than a new
-        // enum member that would need a migration.
-        category: 'sentinel' as const,
-        title,
-        body: text,
-        // Named explicitly rather than spread, matching
-        // SentinelEventDispatcher.toNotification: the set of things that can
-        // reach the database is exactly the set written here, whatever else
-        // sentinel-py starts sending.
-        metadata: {
-          source: 'sentinel-py',
-          dedupeKey,
-          tradingDate,
-          watchSessionId: metadata.watchSessionId ?? null,
-          strategyId: metadata.strategyId ?? null,
-          symbol: metadata.symbol ?? null,
-          strike: metadata.strike ?? null,
-          optionType: metadata.optionType ?? null,
-          state: metadata.state ?? null,
-          previousState: metadata.previousState ?? null,
-          tier: metadata.tier ?? null,
-          reason: metadata.reason ?? null,
-          // In-trade fields (P4). Without these three the drawer cannot tell a
-          // milestone from an invalidation — every in-trade alert arrives with
-          // tier 'in_trade' and nothing else to distinguish it. All three
-          // describe something that already happened; sentinel-py's compliance
-          // guard is what keeps entry/stop/target levels out of this payload.
-          event: metadata.event ?? null,
-          rMultiple: metadata.rMultiple ?? null,
-          milestone: metadata.milestone ?? null,
+    const rowDedupeKey = dedupeKey ? `sentinel-py:${dedupeKey}:${tradingDate}` : undefined;
+    let created;
+    try {
+      created = await this.prisma.notification.create({
+        data: {
+          userId,
+          // The Python service is observation-only, same as the TS one; its
+          // alerts belong in the existing 'sentinel' category rather than a new
+          // enum member that would need a migration.
+          category: 'sentinel' as const,
+          title,
+          body: text,
+          ...(rowDedupeKey ? { dedupeKey: rowDedupeKey } : {}),
+          // Named explicitly rather than spread, matching
+          // SentinelEventDispatcher.toNotification: the set of things that can
+          // reach the database is exactly the set written here, whatever else
+          // sentinel-py starts sending.
+          metadata: {
+            source: 'sentinel-py',
+            dedupeKey,
+            tradingDate,
+            watchSessionId: metadata.watchSessionId ?? null,
+            strategyId: metadata.strategyId ?? null,
+            symbol: metadata.symbol ?? null,
+            strike: metadata.strike ?? null,
+            optionType: metadata.optionType ?? null,
+            state: metadata.state ?? null,
+            previousState: metadata.previousState ?? null,
+            tier: metadata.tier ?? null,
+            reason: metadata.reason ?? null,
+            // In-trade fields (P4). Without these three the drawer cannot tell a
+            // milestone from an invalidation — every in-trade alert arrives with
+            // tier 'in_trade' and nothing else to distinguish it. All three
+            // describe something that already happened; sentinel-py's compliance
+            // guard is what keeps entry/stop/target levels out of this payload.
+            event: metadata.event ?? null,
+            rMultiple: metadata.rMultiple ?? null,
+            milestone: metadata.milestone ?? null,
+          },
         },
-      },
-    });
+      });
+    } catch (err) {
+      if (rowDedupeKey && err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        return { written: 0, deduped: true };
+      }
+      throw err;
+    }
+
+    if (created && this.notifications) {
+      this.notifications.pushToStream(userId, this.notifications.toItem(created));
+    }
 
     return { written: 1, deduped: false };
   }

@@ -6,7 +6,7 @@ import type {
   PeriodType,
   StatementPeriod,
   StatementType,
-} from '@tradew/market-data';
+} from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**

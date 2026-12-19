@@ -11,7 +11,7 @@ import { siteUrl } from '@/lib/site';
  * auth wall's shape and becomes something a reader of this repository can find.
  *
  * `sitemap` is emitted only when a public origin is configured, because a
- * sitemap reference has to be an absolute URL and TradeW has no established
+ * sitemap reference has to be an absolute URL and StartOva has no established
  * domain to make one from (lib/site.ts).
  */
 export default function robots(): MetadataRoute.Robots {

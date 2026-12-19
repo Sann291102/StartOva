@@ -1,6 +1,6 @@
 'use client';
 
-import { buttonClasses, cn, CandleLoader } from '@tradew/ui';
+import { buttonClasses, cn, CandleLoader } from '@startova/ui';
 import type { CatalogTrial, TrialStatus } from '@/lib/payments';
 
 /**

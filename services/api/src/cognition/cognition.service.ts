@@ -1,5 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { indianMarketState } from '@startova/market-data';
 import {
+  emitHeartbeat,
   CognitiveNetwork,
   Episode,
   LAYER_DESCRIPTIONS,
@@ -9,7 +11,7 @@ import {
   PerceptDomain,
   Percept,
   SynapseChange,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { Prisma } from '@prisma/client';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
@@ -32,7 +34,7 @@ import { platformPerceptors } from './perceptors/platform.perceptors';
  * to observe than the thing being observed.
  *
  * The direction of the dependency is also right: this network watches the
- * platform, and the API *is* the platform's centre. Sentinel and tradew-ai push
+ * platform, and the API *is* the platform's centre. Sentinel and startova-ai push
  * percepts in through `ingest()` when they know something the database does not.
  *
  * THREE GATES BEFORE ANY OF IT RUNS
@@ -150,8 +152,16 @@ export class CognitionService implements OnModuleInit, OnModuleDestroy {
 
   // ------------------------------------------------------------------ loop
 
-  private async tick(): Promise<void> {
+  private async tick(now: Date = new Date()): Promise<void> {
     if (!this.leader.isLeader(COGNITION_JOB)) return;
+    const session = indianMarketState(now);
+    if (session.isDormant && process.env.COGNITION_ALLOW_DORMANT !== 'true') {
+      emitHeartbeat('api.cognition-network', 'dormant', {
+        detail: session.reason,
+        meta: { sessionState: session.state, nextTransitionIst: session.nextTransitionIst },
+      });
+      return;
+    }
     if (this.passing) {
       // Two overlapping passes would sense the same window twice and record
       // both, which is indistinguishable in the data from the world actually
@@ -161,10 +171,12 @@ export class CognitionService implements OnModuleInit, OnModuleDestroy {
     }
     this.passing = true;
     try {
-      await this.runPass({ trigger: 'scheduled', windowMs: PASS_INTERVAL_MS });
+      const episode = await this.runPass({ trigger: 'scheduled', windowMs: PASS_INTERVAL_MS });
       await this.prune();
+      emitHeartbeat('api.cognition-network', 'ok', { detail: `pass complete: ${episode.percepts.length} percept(s)` });
     } catch (err) {
       this.logger.error(`cognition pass failed: ${String(err)}`);
+      emitHeartbeat('api.cognition-network', 'error', { error: String(err) });
     } finally {
       this.passing = false;
     }

@@ -20,7 +20,7 @@
  * whole point of having them.
  */
 
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import type { MarketProfile, MarketSnapshot, TrendAnalysis } from './snapshot';
 import { ema, vwap as vwapOf, averageVolume } from './indicators';
 

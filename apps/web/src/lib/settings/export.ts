@@ -31,7 +31,7 @@ export interface AccountExport {
   exportedAt: string;
   /** Named so a reader of the file knows it was produced by the browser from
    *  the account's own API surface, not by a server-side export job. */
-  source: 'tradew-web-client';
+  source: 'startova-web-client';
   profile: unknown;
   preferences: unknown;
   entitlements: unknown;
@@ -60,7 +60,7 @@ export async function buildAccountExport(): Promise<AccountExport> {
 
   return {
     exportedAt: new Date().toISOString(),
-    source: 'tradew-web-client',
+    source: 'startova-web-client',
     profile,
     preferences,
     entitlements,

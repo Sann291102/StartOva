@@ -1,11 +1,10 @@
 /**
  * The application's public origin — if one is configured.
  *
- * TradeW has NO established canonical domain. Every `tradew.*` string in this
- * repository is a test fixture (`ops@tradew.io` in operator specs) or an
- * illustrative hostname inside a design document; deploy addresses its target
- * by an IP/secret and builds the web image with `NEXT_PUBLIC_API_URL=/api`.
- * See docs/footer/FOOTER_RESEARCH_REPORT.md §1.
+ * StartOva has NO established canonical domain yet, so no host is written
+ * into this repository: example hosts use example.com, and deploy addresses
+ * its target by an IP/secret and builds the web image with
+ * `NEXT_PUBLIC_API_URL=/api`.
  *
  * So this reads an env var and returns `null` when it is unset, and every
  * caller is written to do nothing in that case rather than fall back to a

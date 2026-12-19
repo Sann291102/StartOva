@@ -171,8 +171,8 @@ async function main() {
   // ------------------------------------------------------------ 4. scratch setup
   section('4. Scratch profiles and paper account');
   const account = await prisma.user.upsert({
-    where: { email: `${SCRATCH}@paper.sentinel.tradew.internal` },
-    create: { email: `${SCRATCH}@paper.sentinel.tradew.internal`, country: 'IN' },
+    where: { email: `${SCRATCH}@paper.sentinel.startova.internal` },
+    create: { email: `${SCRATCH}@paper.sentinel.startova.internal`, country: 'IN' },
     update: {},
   });
   await prisma.paperWallet.upsert({ where: { userId: account.id }, create: { userId: account.id }, update: {} });

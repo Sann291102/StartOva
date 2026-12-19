@@ -13,8 +13,8 @@ import {
   CrosshairMode,
   TickMarkType,
 } from 'lightweight-charts';
-import type { Candle } from '@tradew/types';
-import { cn } from '@tradew/ui';
+import type { Candle } from '@startova/types';
+import { cn } from '@startova/ui';
 import { candleTime, type ChartDrawing } from '@/lib/charts/drawings';
 import { ChartDrawingsPrimitive } from './drawingPrimitive';
 import { useSettingsStore } from '@/lib/store/settingsStore';

@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Badge, Card, CandleLoader, buttonClasses } from '@tradew/ui';
+import { Badge, Card, CandleLoader, buttonClasses } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { confirmOrder, fetchOrder, money, type Order } from '@/lib/payments';
 import { QuoteTable } from '../../CheckoutClient';
@@ -147,6 +147,26 @@ export function OrderStatusClient({ orderId }: { orderId: string }) {
                   <Link href={`/checkout?item=${encodeURIComponent(order.itemId)}`} className={buttonClasses()}>
                     Try again
                   </Link>
+                )}
+                {order.hostedInvoiceUrl && (
+                  <a
+                    href={order.hostedInvoiceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={buttonClasses({ variant: 'outline' })}
+                  >
+                    View Stripe invoice
+                  </a>
+                )}
+                {order.invoicePdf && (
+                  <a
+                    href={order.invoicePdf}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={buttonClasses({ variant: 'outline' })}
+                  >
+                    Download PDF receipt
+                  </a>
                 )}
                 <Link href="/settings/billing" className={buttonClasses({ variant: 'outline' })}>
                   Billing &amp; receipts

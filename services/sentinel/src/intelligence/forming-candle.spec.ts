@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import {
   INTERVAL_MS,
   SNAPSHOT_INTERVAL,

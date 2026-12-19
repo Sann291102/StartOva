@@ -8,7 +8,7 @@ import {
   loadProvidersConfigFromEnv,
   runAgentRun,
   trackAgent,
-} from '@tradew/ai-core';
+} from '@startova/ai-core';
 import { HistoricalSimilarityResult, HistoricalSimilarityService } from '../brain/historical-similarity.service';
 import { MarketContextService } from '../brain/market-context.service';
 import { OutcomeLearningService } from '../brain/outcome-learning.service';

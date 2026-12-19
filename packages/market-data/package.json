@@ -1,5 +1,5 @@
 {
-  "name": "@tradew/market-data",
+  "name": "@startova/market-data",
   "version": "0.1.0",
   "private": true,
   "description": "Shared market-data engine — provider/feed contracts, the single simulated market, the Dhan adapter, and the ingestion primitives. Consumed by services/market-data (ingestor), services/api (reads) and services/sentinel.",
@@ -7,6 +7,8 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "//build:if-stale": "Run from the root's predev:market-data. The bridge runs under `ts-node -T` and resolves this package through dist/, so an un-rebuilt export is `undefined` at runtime with nothing failing at boot. See scripts/build-if-stale.mjs.",
+    "build:if-stale": "node scripts/build-if-stale.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "verify": "ts-node -T scripts/verify-parser.ts",
     "//test": "The scrip-master parser check kept as-is, plus the vitest suite added with the 2026-08-17 reliability layer. Both, in that order, because a broken parser makes every other failure harder to read.",
@@ -14,7 +16,7 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@tradew/types": "*"
+    "@startova/types": "*"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

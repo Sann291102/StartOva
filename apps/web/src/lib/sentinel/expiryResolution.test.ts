@@ -8,7 +8,7 @@ import {
   normaliseExpiryList,
   resolveActiveExpiry,
   tradingDateIso,
-} from '@tradew/types';
+} from '@startova/types';
 import { selectExpiry, selectMarket, validateWatchPair, type PairLadders } from './watchState';
 import { qk } from '@/lib/query/keys';
 

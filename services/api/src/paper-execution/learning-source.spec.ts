@@ -63,7 +63,7 @@ function harness(opts: {
   const calls: string[] = [];
   const created: Record<string, unknown>[] = [];
   const upserts: AnyArgs[] = [];
-  const tradeWheres: AnyArgs[] = [];
+  const tradeFilters: AnyArgs[] = [];
   const refusalWheres: AnyArgs[] = [];
 
   const prisma = {
@@ -99,7 +99,7 @@ function harness(opts: {
     autonomousTrade: {
       findMany: vi.fn(async (args: AnyArgs) => {
         calls.push('autonomousTrade');
-        tradeWheres.push(args?.where);
+        tradeFilters.push(args?.where);
         return opts.trades ?? [];
       }),
     },
@@ -136,7 +136,7 @@ function harness(opts: {
     value: { log: () => {}, warn: () => {}, error: () => {} },
     configurable: true,
   });
-  return { service, prisma, calls, created, upserts, tradeWheres, refusalWheres };
+  return { service, prisma, calls, created, upserts, tradeFilters, refusalWheres };
 }
 
 beforeEach(() => vi.clearAllMocks());
@@ -302,7 +302,10 @@ describe('something actually runs the cycle', () => {
       isLeader: () => false,
     } as unknown as LeaderElectionService;
     const service = new ExecutionSchedulerService(
-      {} as never, {} as never, {} as never, leader, {} as never,
+      // The audit-event writer is the last argument. A no-op here: this suite
+      // asserts WHICH jobs get registered, and `isLeader` returns false, so
+      // `learnTick` returns before it would emit anything.
+      {} as never, {} as never, {} as never, leader, {} as never, {} as never,
     );
     Object.defineProperty(service, 'logger', {
       value: { log: () => {}, warn: () => {}, error: () => {} },
@@ -352,8 +355,8 @@ describe('the reads are scoped, and a row it cannot price is refused', () => {
     const h = harness({ trades: [brainTrade(1)] });
     await h.service.runDailyCycle({ sessionDate: SESSION });
 
-    expect(h.tradeWheres.length).toBeGreaterThan(0);
-    for (const where of h.tradeWheres) {
+    expect(h.tradeFilters.length).toBeGreaterThan(0);
+    for (const where of h.tradeFilters) {
       expect(where?.symbol).toBe('NIFTY');
     }
   });

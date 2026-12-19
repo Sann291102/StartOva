@@ -90,7 +90,7 @@ export function classify(exception: unknown): ClassifiedError {
       message: 'The server is not ready: its database is missing tables or columns this build requires.',
       detail:
         `Prisma ${code}: ${sentence(describe(exception))} The database has not had every migration applied. ` +
-        'Run `npm run db:migrate` from the repo root (deployed databases: `npm run migrate:deploy -w @tradew/database`).',
+        'Run `npm run db:migrate` from the repo root (deployed databases: `npm run migrate:deploy -w @startova/database`).',
     };
   }
 

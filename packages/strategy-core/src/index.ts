@@ -1,5 +1,5 @@
 /**
- * `@tradew/strategy-core` — the ONE decision framework.
+ * `@startova/strategy-core` — the ONE decision framework.
  *
  * ## Why this package exists
  *

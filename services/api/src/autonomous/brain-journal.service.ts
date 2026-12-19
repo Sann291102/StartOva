@@ -41,7 +41,7 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, type AutonomousScanStatus } from '@prisma/client';
-import { latestBarAt, type TradeCandidate } from '@tradew/strategy-core';
+import { latestBarAt, type TradeCandidate } from '@startova/strategy-core';
 import { PrismaService } from '../prisma/prisma.service';
 import { BRAIN_VERSION } from './brain-version';
 import type { ScanResult, ScanStatus } from './setup-scanner.service';

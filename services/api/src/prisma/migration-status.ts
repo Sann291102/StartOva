@@ -15,7 +15,7 @@
  * The comparison is a pure function so it can be tested without a database;
  * `readMigrationStatus` is the thin part that does the query.
  */
-import { listShippedMigrations } from '@tradew/database';
+import { listShippedMigrations } from '@startova/database';
 
 /** One row of Prisma's own `_prisma_migrations` bookkeeping table. */
 export interface AppliedMigrationRow {
@@ -51,7 +51,7 @@ export type MigrationStatus =
  */
 export function compareMigrations(shipped: string[], applied: AppliedMigrationRow[]): MigrationStatus {
   if (shipped.length === 0) {
-    return { state: 'unknown', reason: 'no migration folder was found in @tradew/database' };
+    return { state: 'unknown', reason: 'no migration folder was found in @startova/database' };
   }
 
   const failed = applied
@@ -82,7 +82,7 @@ export function remedyFor(status: MigrationStatus): string {
       );
     case 'uninitialised':
     case 'pending':
-      return 'Run `npm run db:migrate` from the repo root (deployed databases: `npm run migrate:deploy -w @tradew/database`).';
+      return 'Run `npm run db:migrate` from the repo root (deployed databases: `npm run migrate:deploy -w @startova/database`).';
     default:
       return '';
   }
@@ -116,7 +116,7 @@ export async function readMigrationStatus(
     if (/_prisma_migrations/.test(message) && /does not exist|42P01/i.test(message)) {
       return shipped.length > 0
         ? { state: 'uninitialised', pending: shipped }
-        : { state: 'unknown', reason: 'no migration folder was found in @tradew/database' };
+        : { state: 'unknown', reason: 'no migration folder was found in @startova/database' };
     }
     return { state: 'unknown', reason: message };
   }

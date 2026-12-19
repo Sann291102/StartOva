@@ -50,7 +50,7 @@ describe('compareMigrations', () => {
     // "I could not check" must never render as "your database is fine".
     expect(compareMigrations([], [])).toEqual({
       state: 'unknown',
-      reason: 'no migration folder was found in @tradew/database',
+      reason: 'no migration folder was found in @startova/database',
     });
   });
 });

@@ -27,9 +27,9 @@ export enum Capability {
 /** Known plan codes. Plans are DB rows, not logic — these are just well-known ids. */
 export enum PlanCode {
   FREE = 'free',
-  TRADEW_PRO = 'tradew_pro',
+  STARTOVA_PRO = 'startova_pro',
   SENTINEL_PRO = 'sentinel_pro',
-  TRADEW_ULTIMATE = 'tradew_ultimate',
+  STARTOVA_ULTIMATE = 'startova_ultimate',
   ENTERPRISE = 'enterprise',
 }
 

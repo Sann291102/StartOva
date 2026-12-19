@@ -33,11 +33,17 @@ export type OrderStatus =
  */
 export interface OrderAttribution {
   source: 'AGENT' | 'MANUAL';
-  /** Sentinel agent identity, e.g. `sentinel-alpha`. Null for a manual order. */
+  /** Sentinel agent identity, e.g. `sentinel-alpha` or `autonomous-brain`. Null for a manual order. */
   agent?: string | null;
+  profileName?: string | null;
   role?: 'ENTRY' | 'EXIT' | null;
   /** Why the agent exited (STOP, TARGET, TRAIL, SQUARE_OFF, EXPIRY…). Null for an entry. */
   exitReason?: string | null;
+  /** Non-invasive observability & traceability links back to the orchestrator decision/intent. */
+  correlationId?: string | null;
+  decisionId?: string | null;
+  strategyName?: string | null;
+  placedByAgent?: string | null;
 }
 
 /** Wording for `exitReason`; unknown values are shown as sent, never hidden. */
@@ -92,6 +98,32 @@ export interface OrderDto extends OrderAttribution {
    */
   executionIntentId?: string | null;
   exitOfIntentId?: string | null;
+
+  /**
+   * The round trip this order is part of, summarised server-side from the
+   * order's own fills (`sim/round-trip.ts`). A price alone cannot say whether
+   * an order put money in or took it out; these say which.
+   *
+   * Absent (null) wherever the fills do not support the number: an order that
+   * never filled has none of them, and an order that only opened a position
+   * has no `exitPrice` or `realizedPnl` — it has not exited yet.
+   */
+  /** Where the position was entered: this order's fill on an entry, the
+   *  price being closed against on an exit. */
+  entryPrice?: number | null;
+  /** This order's fill price, set only when the order closed something. */
+  exitPrice?: number | null;
+  /** Entry price × the quantity this row accounts for. `direction` says
+   *  whether that is capital deployed (long) or credit received (short). */
+  investedValue?: number | null;
+  /** Gross of charges, matching Trade History and `Trade.realizedPnl`;
+   *  `charges` is reported separately so nothing is deducted twice. */
+  realizedPnl?: number | null;
+  /** How much of the fill closed an existing position, and how much opened
+   *  one. A close-and-flip fill does both. */
+  closedQuantity?: number;
+  openedQuantity?: number;
+  direction?: 'LONG' | 'SHORT' | null;
 }
 
 export interface PositionDto {
@@ -106,6 +138,10 @@ export interface PositionDto {
   unrealizedPnl: number;
   realizedPnl: number;
   dailyPnl: number;
+  /** `dailyPnl` without the realized term — how far this position's mark has
+   *  moved since the session open. The portfolio summary sums this, never
+   *  `dailyPnl`; see services/api/src/sim/daily-pnl.ts. */
+  mtmChangeToday: number;
   mtm: number;
   positionValue: number;
   marginUsed: number;
@@ -290,6 +326,47 @@ export function buildOptionSymbol(
   optionType: 'CE' | 'PE',
 ): string {
   return `${underlying.toUpperCase()}:${expiryIso.replace(/-/g, '')}:${strike}:${optionType}`;
+}
+
+/**
+ * The inverse of `buildOptionSymbol` — the contract back out of the canonical
+ * symbol the OMS stores on an Order, Trade and Position.
+ *
+ * Mirrors `parseOptionSymbol` in services/api/src/sim/market-price.service.ts,
+ * deliberately down to the rejections: anything that is not exactly four
+ * colon-delimited parts with an 8-digit date, a positive numeric strike and a
+ * CE/PE tail is NOT an option symbol and returns null rather than a
+ * half-parsed guess. An equity symbol must fall through this cleanly, because
+ * the only thing distinguishing `RELIANCE` from a contract is this shape.
+ *
+ * Needed on the client now that the blotter marks an option position against
+ * the live chain itself (see lib/live/useLiveMarks): the position row knows
+ * only this symbol, and the chain is addressed by underlying + expiry +
+ * strike + type.
+ */
+export interface ParsedOptionSymbol {
+  underlying: string;
+  /** `YYYY-MM-DD`, as the bridge's /optionchain expects it. */
+  expiryIso: string;
+  strike: number;
+  optionType: 'CE' | 'PE';
+}
+
+export function parseOptionSymbol(symbol: string): ParsedOptionSymbol | null {
+  const parts = symbol.split(':');
+  if (parts.length !== 4) return null;
+  const [underlying, ymd, strikeStr, type] = parts;
+  if (!/^\d{8}$/.test(ymd)) return null;
+  if (type !== 'CE' && type !== 'PE') return null;
+  const strike = Number(strikeStr);
+  if (!Number.isFinite(strike) || strike <= 0) return null;
+  if (!underlying) return null;
+  return {
+    underlying: underlying.toUpperCase(),
+    expiryIso: `${ymd.slice(0, 4)}-${ymd.slice(4, 6)}-${ymd.slice(6, 8)}`,
+    strike,
+    optionType: type,
+  };
 }
 
 export function placeOrder(req: PlaceOrderRequest): Promise<OrderDto> {

@@ -1,5 +1,5 @@
 /**
- * @tradew/market-data — the shared market-data engine.
+ * @startova/market-data — the shared market-data engine.
  *
  * One place for provider/feed contracts, the single simulated market, the Dhan
  * adapter and the ingestion primitives, consumed by:
@@ -17,6 +17,7 @@
 // discipline + settlement paths and by services/sentinel's clock, so both
 // runtimes answer "is today a trading day" from ONE list.
 export * from './calendar/nse-calendar';
+export * from './calendar/indian-session';
 // venue sessions — WHEN each venue trades, which `nse-calendar` deliberately
 // does not own. Added when MCX and Binance made "the session" stop being one
 // fact: the bridge was stamping MCX commodities with the NSE 15:30 close, and
@@ -35,6 +36,7 @@ export * from './providers/simulated/simulated.provider';
 export * from './providers/simulated/simulated.feed';
 export * from './providers/dhan/dhan-binary-parser';
 export * from './providers/dhan/rate-limit-breaker';
+export * from './providers/dhan/dhan-coordinator';
 export * from './providers/dhan/dhan-scrip-master';
 export * from './providers/dhan/dhan.feed';
 // Reliability layer for the Dhan REST integration. Three separable concerns,
@@ -43,7 +45,11 @@ export * from './providers/dhan/dhan.feed';
 // bounding how much upstream load one fault may cause. See each file's header.
 export * from './providers/dhan/dhan-fault';
 export * from './providers/dhan/dhan-credential';
+export * from './providers/dhan/dhan-token-expiry';
 export * from './providers/dhan/upstream-guard';
+// When the guard above sheds the expiry lookup, this decides whether the
+// chain route may still answer from the chain it is already holding.
+export * from './providers/dhan/degraded-chain';
 // Binance — crypto only, public/keyless, read-only. Unlike the Dhan provider
 // this needs no secret and no persistent subscription set, so it is consumed
 // directly by services/api rather than through the standalone feed bridge.
@@ -76,3 +82,7 @@ export { dhanBucketStart } from './providers/dhan/dhan-bar-bucket';
 // three providers, one shape. Its `currency-policy` module is the single owner
 // of the market-currency vs paper-account-currency distinction.
 export * from './universe';
+
+// Live market-data distribution, measured at the bridge: per-consumer request
+// accounting, tick freshness and the bridge's own health verdict.
+export * from './distribution/distribution';

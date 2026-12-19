@@ -20,8 +20,8 @@ import { config as loadEnv } from 'dotenv';
 import { resolve } from 'node:path';
 loadEnv({ path: resolve(__dirname, '../../../.env') }); // root .env — see .env.example
 import { PrismaClient } from '@prisma/client';
-import { SimulatedMarketDataProvider } from '@tradew/market-data';
-import type { Candle, CandleInterval } from '@tradew/types';
+import { SimulatedMarketDataProvider } from '@startova/market-data';
+import type { Candle, CandleInterval } from '@startova/types';
 import { ema } from '../src/intelligence/indicators';
 import { runEmaCrossBacktest } from '../src/backtest/engine';
 import { DEFAULT_EMA_CROSS_CONFIG, type BacktestResult, type EmaCrossConfig } from '../src/backtest/types';

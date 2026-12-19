@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { motion, useReducedMotion } from 'framer-motion';
-import { cn, Badge } from '@tradew/ui';
+import { cn, Badge, StartOvaLogo } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { initials } from '@/lib/format';
@@ -100,8 +100,16 @@ export function Sidebar() {
     >
       {/* brand — clicking the wordmark always returns to the Market Workspace landing page */}
       <div className="flex h-14 shrink-0 items-center gap-2 px-4">
-        <Link href="/dashboard" className="text-lg font-extrabold text-navy transition-opacity hover:opacity-80">
-          Trade<span className="text-teal">W</span>
+        <Link
+          href="/dashboard"
+          aria-label="StartOva dashboard"
+          className="flex items-center transition-opacity hover:opacity-80"
+        >
+          {collapsed ? (
+            <StartOvaLogo variant="symbol" height={26} title="" />
+          ) : (
+            <StartOvaLogo height={24} title="" />
+          )}
         </Link>
         {!collapsed && (
           <Badge tone="warning" className="px-1.5 py-0 text-[9px]">

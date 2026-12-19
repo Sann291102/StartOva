@@ -20,13 +20,13 @@ const GRANTED = new Date('2026-08-18T04:00:00Z');
 /** A dedicated machine account: no password, no Google identity, nobody owns it. */
 const SYSTEM_ACCOUNT = {
   id: 'sys-1',
-  email: 'sentinel-alpha-nifty@paper.sentinel.tradew.internal',
+  email: 'sentinel-alpha-nifty@paper.sentinel.startova.internal',
   hasPasswordCredential: false,
   hasGoogleIdentity: false,
   agentPaperTradingEnabledAt: null,
 };
 
-/** A real TradeW user who has granted agent paper trading. */
+/** A real StartOva user who has granted agent paper trading. */
 const USER_ACCOUNT = {
   id: 'user-1',
   email: 'vivek.sannidhi29@gmail.com',
@@ -84,7 +84,7 @@ describe('authorizeAccount — SYSTEM_PAPER (the pre-existing mode)', () => {
   });
 });
 
-describe('authorizeAccount — USER_PAPER (real TradeW accounts)', () => {
+describe('authorizeAccount — USER_PAPER (real StartOva accounts)', () => {
   it('authorizes a real account that granted agent paper trading', () => {
     const r = auth({ declaredScope: 'USER_PAPER', account: USER_ACCOUNT });
     expect(r.authorized).toBe(true);
@@ -192,6 +192,13 @@ describe('authorizeAccount — market and agent allowlists', () => {
     const r = auth({ agent: 'autonomous-brain' });
     expect(r.authorized).toBe(false);
     expect(check(r, 'agent-allowed').passed).toBe(false);
+  });
+
+  it('matches an agent from PAPER_EXECUTION_ALLOWED_AGENTS (read upper-cased) to its lower-case name', () => {
+    // `splitEnv` upper-cases the env list; agent names are stored lower-case.
+    // Before 2026-12-11 this comparison was exact and refused every agent.
+    expect(auth({ agent: 'sentinel-alpha', allowedAgents: ['SENTINEL-ALPHA'] }).authorized).toBe(true);
+    expect(auth({ agent: 'autonomous-brain', allowedAgents: ['SENTINEL-ALPHA'] }).authorized).toBe(false);
   });
 
   it('honours a deployment-specific allowlist', () => {

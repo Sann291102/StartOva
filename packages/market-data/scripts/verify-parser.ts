@@ -1,7 +1,7 @@
 /**
  * Round-trip check for the Dhan binary packet parser.
  *
- *   npm run verify -w @tradew/market-data
+ *   npm run verify -w @startova/market-data
  *
  * Byte-offset arithmetic is the single most error-prone part of the WebSocket
  * integration and the part that is hardest to debug against a live feed — a

@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import type { AnnotationKind, ChartAnnotation, ChartPoint } from '../types';
 import type { MarketBehaviourRead } from '../../intelligence/market-behaviour.service';
 import type { LifecycleStatus } from '../../strategy/strategy-lifecycle.service';

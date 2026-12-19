@@ -10,10 +10,7 @@ import {
   ProfileIcon,
   ResearchIcon,
   NewsIcon,
-  OrdersIcon,
-  PositionsIcon,
   BacktestingIcon,
-  ReportsIcon,
   AlertsIcon,
   CalendarIcon,
   CommunityIcon,
@@ -37,7 +34,8 @@ export interface NavItem {
  * Sidebar navigation is DRIVEN BY THIS CONFIG (Milestone 2, Step 2) — pages are
  * never hardcoded in the Sidebar component. Adding a workspace = adding a row
  * here. Order and grouping are the navigation contract; the icon rail renders
- * exactly this list.
+ * exactly this list, and so do the top bar's page title, the search palette
+ * and the assistant's destination registry.
  *
  * Items map to real routes: some already exist (trade, sentinel, profile),
  * some are new in M2 (dashboard, markets, portfolio, learning, settings).
@@ -50,7 +48,7 @@ export interface NavItem {
  * a session that passes the server-side admin check.
  */
 export const NAV_ITEMS: NavItem[] = [
-  // ── PRIMARY: the canonical TradeW product areas, in the canonical order ──
+  // ── PRIMARY: the canonical StartOva product areas, in the canonical order ──
   //
   // "Home" is a LABEL, not a new page. The route is still `/dashboard` and the
   // component behind it is the same Market Workspace it always was — see
@@ -60,23 +58,10 @@ export const NAV_ITEMS: NavItem[] = [
   // test that asserts the exact string; renaming the label broke nothing.
   { href: '/dashboard', label: 'Home', icon: HomeIcon, group: 'primary' },
   { href: '/markets', label: 'Markets', icon: MarketsIcon, group: 'primary' },
-  // The CATALOGUE, beside the live board. Markets answers "what is it worth
-  // right now" for a handful of instruments; Universe answers "what exists, on
-  // which venue, in which currency" for all ~10^5 of them. Same icon family,
-  // deliberately adjacent, but a separate route because the two have opposite
-  // data shapes — one polls a few rows, the other paginates a great many.
-  { href: '/universe', label: 'Universe', icon: MarketsIcon, group: 'primary' },
   { href: '/portfolio', label: 'Portfolio', icon: PortfolioIcon, group: 'primary' },
   { href: '/trade', label: 'Trade', icon: TradeIcon, group: 'primary' },
-  // Orders and Positions are the Portfolio workspace's own sections, promoted
-  // to top-level entries because that is where traders look for them. Both
-  // routes render the SAME PortfolioClient with a different opening section —
-  // there is no second orders table and no second positions calculation. See
-  // app/(workspace)/orders/page.tsx.
-  { href: '/orders', label: 'Orders', icon: OrdersIcon, group: 'primary' },
-  { href: '/positions', label: 'Positions', icon: PositionsIcon, group: 'primary' },
   // Named "AI Sentinel" here; the route, the service and every internal symbol
-  // stay `sentinel`. Deliberately NOT a Watchlist: TradeW has no watchlist
+  // stay `sentinel`. Deliberately NOT a Watchlist: StartOva has no watchlist
   // feature, and inventing one to fill a slot would be a lie in the nav.
   { href: '/sentinel', label: 'AI Sentinel', icon: SentinelIcon, premium: true, group: 'primary' },
   { href: '/learning', label: 'Learning', icon: LearningIcon, group: 'primary' },
@@ -90,9 +75,6 @@ export const NAV_ITEMS: NavItem[] = [
   // them a user-facing surface, and both keep their names.
   { href: '/research', label: 'Research', icon: ResearchIcon, group: 'primary' },
   { href: '/news', label: 'News Feed', icon: NewsIcon, group: 'primary' },
-  // Reports has no backend. The page lists what CAN be exported today and
-  // links to it, rather than rendering a report catalogue that would 404.
-  { href: '/reports', label: 'Reports', icon: ReportsIcon, comingSoon: true, group: 'primary' },
   // Alerts is the real notification feed (`GET /notifications`) under the name
   // traders use for it. `/alerts` redirects here so both names work.
   { href: '/notifications', label: 'Alerts', icon: AlertsIcon, group: 'primary' },
@@ -130,20 +112,36 @@ export const NAV_ITEMS: NavItem[] = [
  * `app/(workspace)/home` and `app/(workspace)/alerts`. Listed here so the set
  * is visible in one place rather than discovered by grepping the route tree.
  *
- *   /home   -> /dashboard              "Dashboard" is now labelled "Home"
- *   /alerts -> /notifications          "Notifications" is now labelled "Alerts"
- *   /crypto -> /markets?cat=crypto     Crypto is a Markets venue, not a page
- *   /forex  -> /markets?cat=forex      Forex is a Markets venue, not a page
+ *   /home      -> /dashboard                       "Dashboard" is labelled "Home"
+ *   /alerts    -> /notifications                   "Notifications" is labelled "Alerts"
+ *   /crypto    -> /markets?cat=crypto              Crypto is a Markets venue, not a page
+ *   /forex     -> /markets?cat=forex               Forex is a Markets venue, not a page
+ *   /universe  -> /markets                         Catalogue removed, not replaced
+ *   /orders    -> /portfolio                       Always a Portfolio section
+ *   /positions -> /portfolio                       Always a Portfolio section
+ *   /reports   -> /settings/privacy#data-export    Its CSVs moved there
  *
- * The last two carry a query string, which is why they redirect rather than
- * simply being renamed: the destination is a tab within Markets, and `?cat=`
- * is what selects it (see CATEGORY_BY_PARAM in MarketsWorkspace).
+ * Several carry a query string or an anchor, which is why they redirect rather
+ * than simply being renamed: the destination is a tab within Markets (`?cat=`
+ * selects it — see CATEGORY_BY_PARAM in MarketsWorkspace) or a card within a
+ * settings page.
+ *
+ * The last four were added on 2026-12-10, when those four pages were removed
+ * at the owner's request. Listing them here is not bookkeeping: every key in
+ * this map is asserted addressable by `destinations.test.ts`, so "open orders"
+ * still takes you somewhere true (Portfolio) instead of falling through the
+ * assistant's command cascade to a sentence about a missing analysis engine —
+ * the failure the note at the top of destinations.ts records.
  */
 export const NAV_ALIASES: Record<string, string> = {
   '/home': '/dashboard',
   '/alerts': '/notifications',
   '/crypto': '/markets?cat=crypto',
   '/forex': '/markets?cat=forex',
+  '/universe': '/markets',
+  '/orders': '/portfolio',
+  '/positions': '/portfolio',
+  '/reports': '/settings/privacy#data-export',
 };
 
 /** Routes that must NOT get the workspace chrome (auth / marketing). */

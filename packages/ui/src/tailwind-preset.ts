@@ -1,7 +1,7 @@
 import type { Config } from 'tailwindcss';
 
 /**
- * TradeW Tailwind preset — maps the CSS custom properties in
+ * StartOva Tailwind preset — maps the CSS custom properties in
  * ./styles/tokens.css to Tailwind theme keys, so every app consumes the
  * SAME design tokens (`bg-card`, `text-muted`, `border-border2`, `text-teal`…)
  * instead of raw hex. Tokens resolve at runtime from CSS vars, so the same

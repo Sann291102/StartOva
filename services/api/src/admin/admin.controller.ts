@@ -4,6 +4,7 @@ import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsStrin
 import { AdminAccessGuard } from './admin-access.guard';
 import { AdminService } from './admin.service';
 import { BrainJournalService } from '../autonomous/brain-journal.service';
+import { AutonomousPositionManagerService } from '../autonomous/autonomous-position-manager.service';
 import { FeedHealthService } from '../sim/feed-health.service';
 import { RuntimeMarkerService } from '../common/runtime-marker.service';
 import { CognitionService } from '../cognition/cognition.service';
@@ -156,14 +157,14 @@ class UpsertExecutionProfileDto {
   @IsString()
   symbol!: string;
 
-  @ApiProperty({ description: 'The TradeW user whose PAPER account this profile trades. Internal id, never an email/password.' })
+  @ApiProperty({ description: 'The StartOva user whose PAPER account this profile trades. Internal id, never an email/password.' })
   @IsString()
   accountUserId!: string;
 
   @ApiProperty({
     enum: ['SYSTEM_PAPER', 'USER_PAPER'],
     description:
-      'SYSTEM_PAPER = a dedicated non-loginable machine account. USER_PAPER = a real TradeW user’s own paper account, ' +
+      'SYSTEM_PAPER = a dedicated non-loginable machine account. USER_PAPER = a real StartOva user’s own paper account, ' +
       'which additionally requires that user’s recorded consent.',
   })
   @IsIn(['SYSTEM_PAPER', 'USER_PAPER'])
@@ -353,6 +354,7 @@ export class AdminController {
     private readonly brainJournal: BrainJournalService,
     private readonly feedHealth: FeedHealthService,
     private readonly runtime: RuntimeMarkerService,
+    private readonly autonomousPositions: AutonomousPositionManagerService,
   ) {}
 
   // -------------------------------------------------------------- overview
@@ -489,9 +491,23 @@ export class AdminController {
     const onActivity = (e: unknown) => send('activity', e);
     const onRun = (e: unknown) => send('run', e);
     const onAi = (e: unknown) => send('ai', e);
+    // Registry heartbeats, connection traffic deltas and connection status
+    // changes — what the command center's live layers redraw from.
+    const onHeartbeat = (e: unknown) => send('heartbeat', e);
+    const onEdge = (e: unknown) => send('edge', e);
+    const onConnection = (e: unknown) => send('connection', e);
+    const onDecision = (e: unknown) => send('decision', e);
+    const onNotebook = (e: unknown) => send('notebook', e);
+    const onSession = (e: unknown) => send('session', e);
     this.telemetry.bus.on('activity', onActivity);
     this.telemetry.bus.on('run', onRun);
     this.telemetry.bus.on('ai', onAi);
+    this.telemetry.bus.on('heartbeat', onHeartbeat);
+    this.telemetry.bus.on('edge', onEdge);
+    this.telemetry.bus.on('connection', onConnection);
+    this.telemetry.bus.on('decision', onDecision);
+    this.telemetry.bus.on('notebook', onNotebook);
+    this.telemetry.bus.on('session', onSession);
 
     // Idle connections get closed by intermediaries at around 60s. A comment
     // frame every 25s keeps the pipe warm without producing a client event.
@@ -508,6 +524,12 @@ export class AdminController {
       this.telemetry.bus.off('activity', onActivity);
       this.telemetry.bus.off('run', onRun);
       this.telemetry.bus.off('ai', onAi);
+      this.telemetry.bus.off('heartbeat', onHeartbeat);
+      this.telemetry.bus.off('edge', onEdge);
+      this.telemetry.bus.off('connection', onConnection);
+      this.telemetry.bus.off('decision', onDecision);
+      this.telemetry.bus.off('notebook', onNotebook);
+      this.telemetry.bus.off('session', onSession);
       res.end();
     });
   }
@@ -843,14 +865,32 @@ export class AdminController {
    * Note this does NOT halt entries. Flatten without halting and an armed
    * profile may open again on its next pass; that is why the halt endpoint
    * exists and why the console should offer them together.
+   *
+   * Covers BOTH execution paths. The top-level fields are Path A's
+   * (`ExecutionPosition`), unchanged; `autonomous` is Path B's
+   * (`AutonomousTrade`), which this endpoint never reached before 2026-12-11.
+   * Path A runs first, then Path B; one path failing does not skip the other.
    */
   @Post('execution/flatten')
-  flattenExecutionPositions(@Body() body: FlattenPositionsDto, @Req() req: { user?: { sub?: string } }) {
-    return this.positions.flatten({
-      profileId: body.profileId,
-      reason: body.reason ?? null,
-      operator: req.user?.sub ?? 'unknown',
-    });
+  async flattenExecutionPositions(@Body() body: FlattenPositionsDto, @Req() req: { user?: { sub?: string } }) {
+    const operator = req.user?.sub ?? 'unknown';
+    const reason = body.reason ?? null;
+    const [sentinel, autonomous] = await Promise.allSettled([
+      this.positions.flatten({ profileId: body.profileId, reason, operator }),
+      this.autonomousPositions.flattenAll({ profileId: body.profileId, reason, operator }),
+    ]);
+    if (sentinel.status === 'rejected' && autonomous.status === 'rejected') throw sentinel.reason;
+    const pathA =
+      sentinel.status === 'fulfilled'
+        ? sentinel.value
+        : { requested: 0, flattened: 0, errors: 1, positions: [], error: String(sentinel.reason) };
+    return {
+      ...pathA,
+      autonomous:
+        autonomous.status === 'fulfilled'
+          ? autonomous.value
+          : { requested: 0, flattened: 0, held: 0, errors: 1, positions: [], error: String(autonomous.reason) },
+    };
   }
 
   /**
@@ -869,12 +909,12 @@ export class AdminController {
 
   // ---- Account binding ----------------------------------------------------
   //
-  // The workflow §14 describes: pick a real TradeW account, grant it agent
+  // The workflow §14 describes: pick a real StartOva account, grant it agent
   // paper trading, bind a profile to it, arm, run. No endpoint here accepts or
   // returns a credential — accounts are addressed by internal id throughout,
   // and `eligibleAccounts` does not even SELECT `passwordHash`/`googleId`.
 
-  /** TradeW accounts a USER_PAPER profile may be bound to. No credentials. */
+  /** StartOva accounts a USER_PAPER profile may be bound to. No credentials. */
   @Get('execution/accounts')
   listExecutionAccounts(@Query('q') q?: string, @Query('limit') limit?: string) {
     return this.executionAccounts.eligibleAccounts({ q, limit: Number(limit) || 50 });

@@ -15,7 +15,7 @@ export interface AnimatedNumberProps {
   /**
    * Count up from 0 on first mount only (e.g. a portfolio hero number
    * revealing). Live tick updates AFTER mount are always instant, never
-   * tweened — ticks update in place per TRADEW-OS.md §8 ("speed-to-information
+   * tweened — ticks update in place per STARTOVA-OS.md §8 ("speed-to-information
    * is the product's core metric"); only the flash communicates the change.
    * Default false.
    */

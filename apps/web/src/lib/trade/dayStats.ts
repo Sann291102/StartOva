@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 
 /** Today's and previous session's daily candle, derived from the same real
  *  candle series `MarketsTab` computes off. Null until at least 2 daily bars

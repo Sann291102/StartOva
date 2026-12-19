@@ -23,8 +23,8 @@ import { createWakeDetector, type WakeDetector } from './wake-word';
 
 export type VoiceState = 'idle' | 'listening' | 'thinking' | 'speaking';
 
-const WAKE_PREF_KEY = 'tradew_wake_word_enabled';
-const VOICE_OUT_PREF_KEY = 'tradew_voice_out_enabled';
+const WAKE_PREF_KEY = 'startova_wake_word_enabled';
+const VOICE_OUT_PREF_KEY = 'startova_voice_out_enabled';
 
 function readPref(key: string, fallback: boolean): boolean {
   if (typeof window === 'undefined') return fallback;

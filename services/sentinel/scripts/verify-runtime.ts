@@ -18,7 +18,7 @@ import { MARKET_DATA } from '../src/intelligence/market-intelligence.service';
 import { SentinelOrchestratorService } from '../src/orchestrator/sentinel-orchestrator.service';
 import { StrategyRegistryService } from '../src/learning/strategy-registry.service';
 import { StrategyAdvisorService } from '../src/reasoning/strategy-advisor.service';
-import { Candle, CandleInterval, MarketBreadth, MarketDataProvider, OptionChainEntry, Quote } from '@tradew/types';
+import { Candle, CandleInterval, MarketBreadth, MarketDataProvider, OptionChainEntry, Quote } from '@startova/types';
 
 let passes = 0;
 let failures = 0;

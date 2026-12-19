@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build context is the repo ROOT, matching every other service here:
-#   docker build -f services/sentinel-py/Dockerfile -t tradew-sentinel-py .
+#   docker build -f services/sentinel-py/Dockerfile -t startova-sentinel-py .
 #
 # The paths below are therefore repo-relative. They were briefly written as
 # if the context were this directory, which silently resolved `pyproject.toml`

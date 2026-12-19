@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Badge, Card } from '@tradew/ui';
+import { Badge, Card } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import {
@@ -16,7 +16,7 @@ import { SaveStatus, SettingRow, SignInRequired, Toggle } from '@/components/set
  *
  * ── WHAT A TOGGLE HERE ACTUALLY DOES ───────────────────────────────────────
  *
- * TradeW's notification system is in-app: producers in `services/api` write
+ * StartOva's notification system is in-app: producers in `services/api` write
  * `Notification` rows, and the web client polls `GET /notifications`. There is
  * no per-category subscription table on the server, so muting a category
  * cannot stop it being WRITTEN — it stops it being DELIVERED to you. The
@@ -28,7 +28,7 @@ import { SaveStatus, SettingRow, SignInRequired, Toggle } from '@/components/set
  * difference between "you will not see this" (true) and "this will not be
  * generated" (false).
  *
- * EMAIL, SMS AND PUSH. TradeW sends email for a fixed set of security and
+ * EMAIL, SMS AND PUSH. StartOva sends email for a fixed set of security and
  * billing events — sign-in alerts, password changes, payment receipts — and
  * those are not optional, because they are the record that something happened
  * to your account. There is no email preference system, no SMS notification
@@ -43,6 +43,7 @@ const CATEGORY_ORDER: NotificationCategory[] = [
   'research',
   'learning',
   'broker',
+  'billing',
   'announcement',
 ];
 
@@ -92,7 +93,7 @@ export function NotificationsSection() {
         <SettingRow
           label="Notification sound"
           htmlFor="notify-sound"
-          hint="A short chime when something new arrives while TradeW is open."
+          hint="A short chime when something new arrives while StartOva is open."
           control={
             <Toggle
               id="notify-sound"
@@ -113,10 +114,24 @@ export function NotificationsSection() {
         </p>
       </Card>
 
-      <Card title="Other channels">
+      <Card title="Email and other channels">
         <SettingRow
-          label="Security emails"
-          hint="Sign-in alerts, password changes and payment receipts."
+          label="End-of-day summary email"
+          htmlFor="notify-eod-email"
+          hint="Daily paper-trading portfolio wrap-up sent after market close."
+          control={
+            <Toggle
+              id="notify-eod-email"
+              label="End-of-day summary email"
+              disabled={saving}
+              checked={prefs.eodSummary}
+              onChange={(eodSummary) => void update('notifications', { eodSummary })}
+            />
+          }
+        />
+        <SettingRow
+          label="Security and billing emails"
+          hint="Sign-in alerts, password changes, payment receipts, renewals, and cancellations."
           control={
             <Badge tone="positive" className="px-1.5 py-0 text-[9px]">
               ALWAYS ON
@@ -124,10 +139,9 @@ export function NotificationsSection() {
           }
         />
         <SettingRow
-          label="Product and marketing email"
-          hint="Announcements and product updates by email."
-          unavailable="TradeW sends no marketing email and has no email preference system. There is nothing to opt out of."
-          control={<span className="text-sm text-muted">—</span>}
+          label="Product announcements"
+          hint="Platform updates broadcast in-app and via email when major changes ship."
+          control={<Badge tone="neutral" className="px-1.5 py-0 text-[9px]">IN-APP + EMAIL</Badge>}
         />
         <SettingRow
           label="SMS notifications"
@@ -137,7 +151,7 @@ export function NotificationsSection() {
         />
         <SettingRow
           label="Push notifications"
-          hint="Alerts on your device when TradeW is closed."
+          hint="Alerts on your device when StartOva is closed."
           unavailable="No service worker and no push subscription exist in the app, so nothing could be delivered."
           control={<span className="text-sm text-muted">—</span>}
         />

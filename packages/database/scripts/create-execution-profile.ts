@@ -1,10 +1,10 @@
 /**
  * Create (or update) a Sentinel paper-execution profile and its paper account.
  *
- *   npm run execution:profile -w @tradew/database -- --name sentinel-alpha-nifty --symbol NIFTY
- *   npm run execution:profile -w @tradew/database -- --list
- *   npm run execution:profile -w @tradew/database -- --name sentinel-alpha-nifty --enable
- *   npm run execution:profile -w @tradew/database -- --name sentinel-alpha-nifty --disable
+ *   npm run execution:profile -w @startova/database -- --name sentinel-alpha-nifty --symbol NIFTY
+ *   npm run execution:profile -w @startova/database -- --list
+ *   npm run execution:profile -w @startova/database -- --name sentinel-alpha-nifty --enable
+ *   npm run execution:profile -w @startova/database -- --name sentinel-alpha-nifty --disable
  *
  * ## The account is a real User, deliberately
  *
@@ -87,7 +87,7 @@ async function main() {
   const symbol = (arg('symbol') ?? 'NIFTY').toUpperCase();
   const agent = arg('agent') ?? 'sentinel-alpha';
   const lots = Number(arg('lots') ?? 1);
-  const email = arg('email') ?? `${name}@paper.sentinel.tradew.internal`;
+  const email = arg('email') ?? `${name}@paper.sentinel.startova.internal`;
 
   const account = await prisma.user.upsert({
     where: { email },
@@ -136,7 +136,7 @@ async function main() {
   console.log(`  enabled     : ${profile.enabled}`);
   console.log('');
   console.log('To arm it:');
-  console.log(`  npm run execution:profile -w @tradew/database -- --name ${profile.name} --enable`);
+  console.log(`  npm run execution:profile -w @startova/database -- --name ${profile.name} --enable`);
   console.log('  and set PAPER_EXECUTION_ENABLED=true for services/api.');
 }
 

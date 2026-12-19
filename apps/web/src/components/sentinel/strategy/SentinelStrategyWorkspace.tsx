@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Badge, Button, CandleLoader } from '@tradew/ui';
+import { Badge, Button, CandleLoader } from '@startova/ui';
 import { faultMessage } from '@/lib/sentinel/faults';
 import { useUserStrategies, useWatchSessions } from '@/lib/sentinel/useStrategyWorkspace';
 import { useWatchPrices } from '@/lib/sentinel/useWatchPrices';

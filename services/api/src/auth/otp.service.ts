@@ -35,10 +35,10 @@ const MAX_ATTEMPTS = 5;
 const RESEND_COOLDOWN_MS = 60 * 1000;
 
 const SUBJECTS: Record<OtpPurpose, string> = {
-  login: 'Your TradeW sign-in code',
-  password_reset: 'Your TradeW password reset code',
-  email_verify: 'Verify your TradeW email',
-  phone_verify: 'Your TradeW sign-in code',
+  login: 'Your StartOva sign-in code',
+  password_reset: 'Your StartOva password reset code',
+  email_verify: 'Verify your StartOva email',
+  phone_verify: 'Your StartOva sign-in code',
 };
 
 /** SMS-delivered purposes. Everything not listed here goes over mail. */
@@ -112,7 +112,7 @@ export class OtpService {
     if (SMS_PURPOSES.has(purpose)) {
       const result = await this.sms.send(
         destination,
-        `Your TradeW code is ${code}. It expires in ${minutes} minutes.`,
+        `Your StartOva code is ${code}. It expires in ${minutes} minutes.`,
       );
       return result.preview ? { devCode: code } : {};
     }
@@ -134,8 +134,8 @@ export class OtpService {
     // `phone_verify` is handled above; everything reaching here is an
     // email purpose the template layer knows how to render.
     const email = buildOtpEmail({ code, purpose: purpose as 'login' | 'password_reset' | 'email_verify', minutes });
-    const result = await this.mail.send(destination, email.subject, email.text, email.html);
-    return result.preview ? { devCode: code } : {};
+    const result = await this.templates.sendBuilt(`otp_${purpose}`, 1, destination, email);
+    return result.preview !== undefined ? { devCode: code } : {};
   }
 
   /**

