@@ -113,6 +113,8 @@ describe('resolveUtterance — the failing utterances from the bug report', () =
         theme: null,
         visiblePanels: [],
         drawingTags: [],
+        drawingSources: [],
+        chartOnScreen: false,
       },
     );
     expect(landed).toEqual({ ok: true, detail: 'On /settings/privacy' });
