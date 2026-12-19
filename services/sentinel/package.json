@@ -27,7 +27,7 @@
   },
   "dependencies": {
     "dotenv": "^16.4.5",
-    "js-yaml": "^4.1.0",
+    "js-yaml": "^5.6.0",
     "mammoth": "^1.8.0",
     "pdf-parse": "^1.1.1",
     "@nestjs/common": "^10.4.15",
