@@ -493,6 +493,8 @@ export default defineConfig({
       // Milestone 2: breadth, sector strength and the strength boards from one
       // bridge snapshot; exclusions counted, never estimated; no levels.
       'src/workstation/market-intel.spec.ts',
+      // StartOva Intelligence M3: the structure engine (zones, gaps, sweeps, BOS, VWAP) on closed candles.
+      'src/workstation/structure-engine.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real
