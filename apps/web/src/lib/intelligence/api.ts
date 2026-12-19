@@ -83,7 +83,27 @@ export interface StrengthRow {
   score: number;
   components: { relative: number; range: number | null; fromOpen: number };
   inputs: { previousClose: number; open: number; high: number; low: number; ltp: number; session: string; updatedAt: string | null };
+  /** Milestone 3: structure evidence from the latest closed-candle scan, or why there is none. */
+  structure?: RowStructure;
 }
+
+/** Structure evidence for one row (milestone 3). Describes the chart; never a level to act on. */
+export type RowStructure =
+  | {
+      status: 'ok';
+      vwap: boolean | null;
+      ob: 'none' | 'fresh' | 'touched';
+      bos: boolean;
+      fvg: 'none' | 'open' | 'filled';
+      sweep: boolean;
+      retest: 0 | 1 | 2;
+      state: { key: string; label: string };
+      working: string[];
+      lastClosedAt: string;
+      scannedAt: string;
+      stale: boolean;
+    }
+  | { status: 'unavailable'; reason: string };
 
 export interface StrengthBoard {
   side: 'bull' | 'bear';
@@ -133,6 +153,8 @@ export interface MarketIntelOk {
   boards: { bull: StrengthBoard; bear: StrengthBoard };
   stages: { scanned: number; bullCandidates: number; bearCandidates: number; fullEvidenceBull: number; fullEvidenceBear: number };
   unavailable: { what: string; needs: string }[];
+  /** Milestone 3 scan summary; absent from older APIs. */
+  structure?: { enabled: boolean; rulesVersion: string; lastScanAt: string | null; withEvidence: number };
 }
 
 /** Mirrors `MarketIntel`: an honest snapshot, or the reason there is none. */

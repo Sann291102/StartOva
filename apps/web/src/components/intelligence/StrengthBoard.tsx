@@ -9,6 +9,7 @@ import {
   rankChangeLabel,
   rankChanges,
   sessionLabel,
+  structureChips,
   viewBoard,
   type BoardSide,
   type BoardSort,
@@ -185,9 +186,10 @@ export function StrengthBoard({
           </ol>
 
           <p className="mt-2 text-[10px] leading-snug text-slate-500">
-            Ordered by evidence met, then the mean of each row&apos;s percentiles inside today&apos;s universe (rules {ok.rulesVersion}). Structure
-            evidence (VWAP, order blocks, BOS, FVG, sweeps, retests, timeframes) arrives with milestone 3; relative volume needs a volume
-            baseline. Evidence, not advice.
+            Ordered by evidence met, then the mean of each row&apos;s percentiles inside today&apos;s universe (rules {ok.rulesVersion}). Second
+            line: structure on closed 5-minute candles (VWAP, zone, break of structure, gap, sweep, retests)
+            {ok.structure?.lastScanAt ? `, last scan ${fmtTimeIst(ok.structure.lastScanAt, false)} IST` : ok.structure?.enabled === false ? ', scan off on this server' : ''}.
+            It does not change the order. Multi-timeframe and relative volume are not built yet. Evidence, not advice.
           </p>
         </>
       )}
@@ -298,9 +300,41 @@ function BoardRow({
           </div>
           <Badge tone={stateTone}>{row.state.label}</Badge>
         </div>
+        <StructureLine row={row} side={side} lit={lit} />
       </button>
       {open && <RowWorking row={row} nextRefresh={nextRefresh} />}
     </li>
+  );
+}
+
+/** Milestone 3: the six structure chips and the structure state, from the latest closed-candle scan. */
+function StructureLine({ row, side, lit }: { row: StrengthRow; side: BoardSide; lit: string }) {
+  const s = row.structure;
+  const chips = structureChips(s);
+  return (
+    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1.5 pl-9" data-testid="intel-board-row-structure" data-status={s?.status ?? 'absent'}>
+      <div className="flex flex-wrap gap-1">
+        {chips.map((c) => (
+          <span
+            key={c.key}
+            title={c.title}
+            data-met={String(c.met)}
+            className={`rounded border px-1 py-px text-[9px] font-bold tracking-wide ${
+              c.met === true ? lit : c.met === null ? 'border-dashed border-white/15 text-slate-600' : 'border-white/10 text-slate-600'
+            }`}
+          >
+            {c.label}
+          </span>
+        ))}
+      </div>
+      {s?.status === 'ok' ? (
+        <Badge tone={s.stale ? 'amber' : s.state.key === 'zone-broken' ? (side === 'bull' ? 'bear' : 'bull') : 'muted'}>
+          {s.stale ? `${s.state.label} · stale` : s.state.label}
+        </Badge>
+      ) : (
+        <span className="text-[10px] text-slate-600">{chips[0].title}</span>
+      )}
+    </div>
   );
 }
 
@@ -334,6 +368,20 @@ function RowWorking({ row, nextRefresh }: { row: StrengthRow; nextRefresh: numbe
         <span className={`text-slate-300 ${INTEL.mono}`}>{row.score.toFixed(1)}</span>. An ordering aid inside this snapshot, not a probability. Session{' '}
         {i.session}.
       </p>
+      {row.structure?.status === 'ok' && (
+        <div data-testid="intel-board-row-structure-working">
+          <h4 className={INTEL.label}>Structure · closed 5-minute candles</h4>
+          <ul className="mt-0.5 space-y-0.5 text-slate-400">
+            {row.structure.working.map((w) => (
+              <li key={w}>· {w}</li>
+            ))}
+          </ul>
+          <p className={`mt-0.5 text-[10px] text-slate-500 ${INTEL.mono}`}>
+            Last closed candle {fmtTimeIst(new Date(Date.parse(row.structure.lastClosedAt)), false)} IST · scanned {fmtTimeIst(row.structure.scannedAt)} IST
+            {row.structure.stale ? ' · stale: the scan is behind the market' : ''}
+          </p>
+        </div>
+      )}
       <p className={`text-[10px] text-slate-500 ${INTEL.mono}`} data-testid="intel-board-row-footer">
         Evidence {row.evidenceMet}/{row.evidenceTotal} · updated {fmtTimeIst(i.updatedAt)}
         {nextRefresh > 0 ? ` · next refresh ${fmtTimeIst(new Date(nextRefresh))}` : ''}

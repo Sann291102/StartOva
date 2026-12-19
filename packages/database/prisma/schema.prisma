@@ -5800,3 +5800,43 @@ model MarketSessionRun {
   @@unique([sessionDate, venue])
   @@index([sessionDate])
 }
+
+/// StartOva Intelligence (milestone 3) zone store: order-block zones per
+/// symbol, as the structure engine first saw them on closed 5-minute candles.
+/// A zone's edges and formation time never change after insert, so a zone is
+/// never repainted; only `status`, `touches` and `brokenAt` move. Zone edges
+/// are facts about the chart, never shown as entries, stops or targets
+/// (ADR-002). Written only by the leader's scan.
+model StructureZone {
+  id          String    @id @default(uuid())
+  symbol      String
+  timeframe   String    @default("5m")
+  /// 'demand' | 'supply'
+  kind        String
+  top         Decimal   @db.Decimal(14, 4)
+  bottom      Decimal   @db.Decimal(14, 4)
+  /// Open time of the last base candle.
+  formedAt    DateTime
+  ruleVersion String
+  /// 'fresh' | 'touched' | 'broken'
+  status      String
+  touches     Int       @default(0)
+  brokenAt    DateTime?
+  firstSeenAt DateTime  @default(now())
+  updatedAt   DateTime  @default(now()) @updatedAt
+
+  @@unique([symbol, timeframe, kind, formedAt, ruleVersion])
+  @@index([symbol, status])
+}
+
+/// Latest structure evidence per symbol (one row per symbol), written by the
+/// leader's scan and read by GET /workstation/market. `evidence` holds the
+/// engine's per-side evidence, or the reason the symbol could not be read.
+model StructureSnapshot {
+  symbol       String    @id
+  ruleVersion  String
+  /// Open time of the newest closed candle used; null when unavailable.
+  lastClosedAt DateTime?
+  scannedAt    DateTime
+  evidence     Json
+}

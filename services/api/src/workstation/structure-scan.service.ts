@@ -1,0 +1,195 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { LeaderElectionService } from '../common/leader-election';
+import { PrismaService } from '../prisma/prisma.service';
+import { structureUniverse } from './market-intel';
+import { MarketIntelService } from './market-intel.service';
+import { CANDLE_MS, STRUCTURE_RULES_VERSION, analyseStructure, type Candle, type Zone } from './structure-engine';
+import { structureScanEnabled } from './structure-view';
+
+export const STRUCTURE_SCAN_JOB = 'workstation-structure-scan';
+/** How often the loop wakes to see whether a new 5-minute candle has closed. */
+const TICK_MS = 30_000;
+/** Settling time after a candle's close before the bridge is asked for it. */
+const SETTLE_MS = 20_000;
+/** Symbols fetched at once. The bridge queues Dhan calls behind its own limiter; this keeps us gentle. */
+const CONCURRENCY = 2;
+const CANDLE_TIMEOUT_MS = 10_000;
+/** Newest zones kept per symbol per scan; older ones stay as stored. */
+const ZONES_PER_SYMBOL = 10;
+/** Intraday days asked of the bridge: <= 8 shares its canonical 8-day cache with the other scanners. */
+const CANDLE_DAYS = 5;
+
+/** Open time of the newest candle that has closed (and settled) at `now`. */
+export function lastClosedBucket(now: number): number {
+  return Math.floor((now - SETTLE_MS) / CANDLE_MS) * CANDLE_MS - CANDLE_MS;
+}
+
+/** Parse the bridge's `/candles` body; anything malformed is dropped, never repaired. */
+export function parseCandles(body: unknown): Candle[] {
+  const rows = (body as { candles?: unknown })?.candles;
+  if (!Array.isArray(rows)) return [];
+  const out: Candle[] = [];
+  for (const r of rows.slice(0, 5000)) {
+    if (!r || typeof r !== 'object') continue;
+    const x = r as Record<string, unknown>;
+    const c = { t: Number(x.timestamp), o: Number(x.open), h: Number(x.high), l: Number(x.low), c: Number(x.close), v: Number(x.volume ?? 0) };
+    if ([c.t, c.o, c.h, c.l, c.c].every(Number.isFinite)) out.push(c);
+  }
+  return out;
+}
+
+/**
+ * Milestone 3: every closed 5-minute candle, run the structure engine over the
+ * whole F&O universe and store what it found (owner decision 2026-12-20).
+ *
+ * - Leader-elected (`isLeader`), so a second API replica never scans twice.
+ * - Market hours: one pass per newly closed candle. Market closed: one pass
+ *   after boot, so the boards show the last session's structure, then idle.
+ * - Writes: `StructureSnapshot` (latest evidence per symbol, upsert) and
+ *   `StructureZone` (insert-only edges; status, touches and brokenAt update).
+ *   A zone is never repainted.
+ * - A symbol the bridge cannot serve is stored as unavailable with a reason
+ *   code, never estimated.
+ */
+@Injectable()
+export class StructureScanService implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(StructureScanService.name);
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+  /** Per-process and safe to lose: a new leader simply scans once more. */
+  private lastBucket: number | null = null;
+  private scannedWhileClosed = false;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly leader: LeaderElectionService,
+    private readonly market: MarketIntelService,
+  ) {}
+
+  onModuleInit(): void {
+    if (!structureScanEnabled()) return;
+    this.leader.register(STRUCTURE_SCAN_JOB);
+    this.timer = setInterval(() => void this.tick(), TICK_MS);
+    this.timer.unref?.();
+    this.logger.log('structure scan on (WORKSTATION_STRUCTURE_SCAN=on)');
+  }
+
+  onModuleDestroy(): void {
+    if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  async tick(now: number = Date.now()): Promise<void> {
+    if (this.running || !this.leader.isLeader(STRUCTURE_SCAN_JOB)) return;
+    this.running = true;
+    try {
+      const feed = await this.market.feed();
+      const open = feed.marketOpen === true;
+      const bucket = lastClosedBucket(now);
+      if (open) {
+        this.scannedWhileClosed = false;
+        if (this.lastBucket === bucket) return;
+      } else if (this.scannedWhileClosed) {
+        return;
+      }
+      const symbols = structureUniverse(feed);
+      const done = await this.scan(symbols, now);
+      this.lastBucket = bucket;
+      if (!open) this.scannedWhileClosed = true;
+      this.logger.log(`structure scan: ${done.ok}/${symbols.length} symbols read, ${done.unavailable} unavailable`);
+    } catch (err) {
+      this.logger.warn(`structure scan skipped: ${(err as Error).message}`);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  /** Scan `symbols`; returns counts. Exposed for tests. */
+  async scan(symbols: string[], now: number): Promise<{ ok: number; unavailable: number }> {
+    let ok = 0;
+    let unavailable = 0;
+    let next = 0;
+    const worker = async () => {
+      while (next < symbols.length) {
+        const symbol = symbols[next++];
+        if ((await this.scanOne(symbol, now)) === 'ok') ok += 1;
+        else unavailable += 1;
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, symbols.length) }, worker));
+    return { ok, unavailable };
+  }
+
+  private async fetchCandles(symbol: string): Promise<Candle[] | null> {
+    const url = `${this.market.bridgeBase()}/candles?symbol=${encodeURIComponent(symbol)}&interval=5&days=${CANDLE_DAYS}`;
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(CANDLE_TIMEOUT_MS) });
+      if (!res.ok) return null;
+      return parseCandles(await res.json());
+    } catch {
+      return null;
+    }
+  }
+
+  private async scanOne(symbol: string, now: number): Promise<'ok' | 'unavailable'> {
+    const candles = await this.fetchCandles(symbol);
+    const scannedAt = new Date(now);
+    if (candles === null) {
+      await this.writeSnapshot(symbol, null, scannedAt, { unavailable: 'candles_unreachable' });
+      return 'unavailable';
+    }
+    const out = analyseStructure(candles, now);
+    if (!out.ok) {
+      await this.writeSnapshot(symbol, null, scannedAt, { unavailable: out.reason });
+      return 'unavailable';
+    }
+    const r = out.result;
+    await this.writeZones(symbol, r.zones.slice(0, ZONES_PER_SYMBOL));
+    await this.writeSnapshot(symbol, new Date(r.lastClosedAt), scannedAt, {
+      closedCandles: r.closedCandles,
+      vwap: r.vwap,
+      bull: r.bull,
+      bear: r.bear,
+    });
+    return 'ok';
+  }
+
+  private async writeSnapshot(symbol: string, lastClosedAt: Date | null, scannedAt: Date, evidence: Record<string, unknown>) {
+    const data = { ruleVersion: STRUCTURE_RULES_VERSION, lastClosedAt, scannedAt, evidence: evidence as Prisma.InputJsonValue };
+    await this.prisma.structureSnapshot.upsert({ where: { symbol }, create: { symbol, ...data }, update: data });
+  }
+
+  /** Insert new zones as first seen (edges never change); move only status, touches and brokenAt. */
+  private async writeZones(symbol: string, zones: Zone[]) {
+    if (zones.length === 0) return;
+    await this.prisma.structureZone.createMany({
+      data: zones.map((z) => ({
+        symbol,
+        timeframe: '5m',
+        kind: z.kind,
+        top: new Prisma.Decimal(z.top.toFixed(4)),
+        bottom: new Prisma.Decimal(z.bottom.toFixed(4)),
+        formedAt: new Date(z.formedAt),
+        ruleVersion: STRUCTURE_RULES_VERSION,
+        status: z.status,
+        touches: z.touches,
+        brokenAt: z.brokenAt === null ? null : new Date(z.brokenAt),
+      })),
+      skipDuplicates: true,
+    });
+    // One read, then an update only where the lifecycle actually moved (no query per zone per scan).
+    const stored = await this.prisma.structureZone.findMany({
+      where: { symbol, timeframe: '5m', ruleVersion: STRUCTURE_RULES_VERSION, status: { not: 'broken' }, formedAt: { in: zones.map((z) => new Date(z.formedAt)) } },
+      select: { id: true, kind: true, formedAt: true, status: true, touches: true },
+    });
+    for (const row of stored) {
+      const z = zones.find((x) => x.kind === row.kind && x.formedAt === row.formedAt.getTime());
+      if (!z || (z.status === row.status && z.touches === row.touches)) continue;
+      await this.prisma.structureZone.update({
+        where: { id: row.id },
+        data: { status: z.status, touches: z.touches, brokenAt: z.brokenAt === null ? null : new Date(z.brokenAt) },
+      });
+    }
+  }
+}

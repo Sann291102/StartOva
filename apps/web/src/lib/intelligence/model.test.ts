@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   exclusionText,
   picksPerBand,
+  structureChips,
   rankChangeLabel,
   rankChanges,
   fmtVolume,
@@ -182,5 +183,26 @@ describe('today\'s picks on the breadth distribution', () => {
     expect(per[19]).toBe(1); // beyond +5 sits in the last band
     expect(per[9]).toBe(1); // -0.5 to 0
     expect(per.reduce((a, b) => a + b, 0)).toBe(3); // rank 6 is not a pick
+  });
+});
+
+describe('structure chips (milestone 3)', () => {
+  it('shows six dashed chips with the reason when a row has no evidence', () => {
+    const chips = structureChips({ status: 'unavailable', reason: 'too_few_candles' });
+    expect(chips.map((c) => c.label)).toEqual(['VWAP', 'OB', 'BOS', 'FVG', 'SWP', 'RT']);
+    expect(chips.every((c) => c.met === null && c.title === 'Too few closed candles to read structure')).toBe(true);
+    expect(structureChips(undefined).every((c) => c.met === null)).toBe(true);
+  });
+
+  it('lights each chip from its own evidence', () => {
+    const chips = structureChips({ status: 'ok', vwap: null, ob: 'touched', bos: true, fvg: 'filled', sweep: false, retest: 2 });
+    expect(chips.map((c) => [c.label, c.met])).toEqual([
+      ['VWAP', null],
+      ['OB', true],
+      ['BOS', true],
+      ['FVG', false],
+      ['SWP', false],
+      ['RT2+', true],
+    ]);
   });
 });

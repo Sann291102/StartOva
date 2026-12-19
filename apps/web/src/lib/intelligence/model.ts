@@ -304,6 +304,49 @@ export function picksPerBand(
   return out;
 }
 
+/** One structure chip on a board row (milestone 3). */
+export interface StructureChip {
+  key: 'vwap' | 'ob' | 'bos' | 'fvg' | 'sweep' | 'retest';
+  label: string;
+  /** true = evidence present, false = absent, null = cannot be checked. */
+  met: boolean | null;
+  title: string;
+}
+
+/** Why a row carries no structure evidence, in words. */
+export const STRUCTURE_REASON: Record<string, string> = {
+  not_scanned: 'Not scanned yet',
+  scan_off: 'Structure scan is off on this server',
+  old_rules: 'Scanned under older rules; waiting for a new scan',
+  candles_unreachable: 'Candles could not be read for this stock',
+  too_few_candles: 'Too few closed candles to read structure',
+  no_closed_candles: 'No closed candles yet',
+};
+
+/**
+ * The six chips of a row, in the design's order: VWAP, OB, BOS, FVG, SWP, RT.
+ * Unavailable structure gives six dashed chips (met = null), never guesses.
+ */
+export function structureChips(s: { status: 'ok'; vwap: boolean | null; ob: string; bos: boolean; fvg: string; sweep: boolean; retest: 0 | 1 | 2 } | { status: 'unavailable'; reason: string } | undefined): StructureChip[] {
+  if (!s || s.status !== 'ok') {
+    const why = s ? STRUCTURE_REASON[s.reason] ?? 'Not available' : 'Not available';
+    return (['vwap', 'ob', 'bos', 'fvg', 'sweep', 'retest'] as const).map((key) => ({
+      key,
+      label: key === 'retest' ? 'RT' : key === 'sweep' ? 'SWP' : key.toUpperCase(),
+      met: null,
+      title: why,
+    }));
+  }
+  return [
+    { key: 'vwap', label: 'VWAP', met: s.vwap, title: s.vwap === null ? 'No volume this session, so no VWAP' : s.vwap ? 'On the side of session VWAP' : 'Not on the side of session VWAP' },
+    { key: 'ob', label: 'OB', met: s.ob !== 'none', title: s.ob === 'none' ? 'No unbroken zone' : s.ob === 'fresh' ? 'Unbroken zone, untested' : 'Unbroken zone, returned to since' },
+    { key: 'bos', label: 'BOS', met: s.bos, title: s.bos ? 'Break of structure on a close this session' : 'No break of structure this session' },
+    { key: 'fvg', label: 'FVG', met: s.fvg === 'open', title: s.fvg === 'open' ? 'Gap left this session, still open' : s.fvg === 'filled' ? 'Gap left this session, since filled' : 'No gap this session' },
+    { key: 'sweep', label: 'SWP', met: s.sweep, title: s.sweep ? 'Liquidity sweep this session' : 'No sweep this session' },
+    { key: 'retest', label: `RT${s.retest === 2 ? '2+' : s.retest}`, met: s.ob !== 'none' ? s.retest > 0 : null, title: `Returns into the zone since it formed: ${s.retest === 2 ? 'two or more' : s.retest}` },
+  ];
+}
+
 /** Shares traded, in Indian units. */
 export function fmtVolume(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n) || n < 0) return '—';

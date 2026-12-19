@@ -65,6 +65,29 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     expect(m.status, 'the live-feed bridge must be reachable for this journey').toBe('ok');
     expect(m.rulesVersion).toBe('market-intel-v1');
     const b = m.breadth;
+
+    // ---- Milestone 3: every board row says what structure it has, or why it has none.
+    const REASONS = ['not_scanned', 'scan_off', 'old_rules', 'candles_unreachable', 'too_few_candles', 'no_closed_candles'];
+    const rows3 = [...m.boards.bull.rows, ...m.boards.bear.rows];
+    for (const r of rows3) {
+      expect(r.structure, r.symbol).toBeDefined();
+      if (r.structure.status === 'ok') {
+        expect(['none', 'fresh', 'touched']).toContain(r.structure.ob);
+        expect([0, 1, 2]).toContain(r.structure.retest);
+        // The newest candle used had closed before the scan, on a 5-minute boundary.
+        const closedAt = Date.parse(r.structure.lastClosedAt);
+        expect(closedAt % (5 * 60_000)).toBe(0);
+        expect(closedAt + 5 * 60_000).toBeLessThanOrEqual(Date.parse(r.structure.scannedAt));
+        const text = JSON.stringify(r.structure).toLowerCase();
+        for (const word of ['buy', 'sell', 'entry', 'stop-loss', 'target']) expect(text, r.symbol).not.toContain(word);
+      } else {
+        expect(REASONS).toContain(r.structure.reason);
+      }
+    }
+    if (process.env.E2E_EXPECT_STRUCTURE === '1') {
+      expect(m.structure.enabled).toBe(true);
+      expect(m.structure.withEvidence).toBeGreaterThan(0);
+    }
     expect(b.advancing + b.declining + b.unchanged).toBe(m.universe.ranked);
     expect(b.distribution.reduce((a: number, d: { count: number }) => a + d.count, 0)).toBe(m.universe.ranked);
     expect(m.stages.scanned).toBe(m.universe.ranked);
@@ -118,6 +141,10 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     await firstBull.getByRole('button').click();
     const working = firstBull.getByTestId('intel-board-row-working');
     await expect(working).toContainText('Why ranked here');
+    await expect(firstBull.getByTestId('intel-board-row-structure')).toBeVisible();
+    if (m.boards.bull.rows[0]?.structure?.status === 'ok') {
+      await expect(working.getByTestId('intel-board-row-structure-working')).toContainText('closed 5-minute candles');
+    }
     await expect(working.getByTestId('intel-board-row-footer')).toContainText(/Evidence \d\/\d · updated/);
     await expect(working).toContainText('Prev close');
     await expect(working).toContainText(m.boards.bull.rows[0].inputs.previousClose.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
