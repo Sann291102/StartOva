@@ -5,7 +5,16 @@ from dotenv import load_dotenv
 # Root .env is the single source of truth for the monorepo — mirrors
 # services/sentinel/src/main.ts. override=True so a pre-set empty env var
 # from the dev host doesn't shadow the real value.
-load_dotenv(Path(__file__).resolve().parents[3] / ".env", override=True)
+#
+# Guarded for the container image: there the app is installed at /app/app, so
+# `parents` has only three entries and no monorepo root sits above it — the
+# environment arrives through compose's `env_file` instead. Indexing [3]
+# unguarded raised IndexError and the image exited(1) on every start, which no
+# CI job caught because the docker job builds the images and never runs them.
+_parents = Path(__file__).resolve().parents
+_root_env = _parents[3] / ".env" if len(_parents) > 3 else None
+if _root_env is not None and _root_env.is_file():
+    load_dotenv(_root_env, override=True)
 
 from contextlib import asynccontextmanager  # noqa: E402
 
