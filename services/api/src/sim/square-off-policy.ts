@@ -62,7 +62,7 @@ export const SETTLEMENT_RETRY_BACKOFF_MS = 60 * 60_000;
 /** What an operator has to do to unblock a settlement, named in the log so the
  *  person reading it does not have to find this file. */
 export const SETTLEMENT_BACKFILL_HINT =
-  'npm run backfill:candles -w @tradew/market-data-service -- --symbols <UNDERLYING> --timeframes 1d --days <enough to reach the expiry>';
+  'npm run backfill:candles -w @startova/market-data-service -- --symbols <UNDERLYING> --timeframes 1d --days <enough to reach the expiry>';
 
 export interface SweepClock {
   /** IST calendar day, `YYYY-MM-DD`. */
