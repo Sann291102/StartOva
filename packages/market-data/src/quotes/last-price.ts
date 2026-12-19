@@ -305,3 +305,36 @@ export function toQuoteView(quote: LastKnownQuote | null | undefined): QuoteView
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
+
+/**
+ * The previous session's close for a quote held from `session`, read off daily
+ * bars: the close of the last bar on a trading day BEFORE that session.
+ *
+ * ── WHY THIS EXISTS ────────────────────────────────────────────────────────
+ *
+ * A change needs a previous close, and normally it arrives on its own: the
+ * subscribe-time PREV_CLOSE packet, or the session rollover that promotes
+ * yesterday's last price. Neither happens on a cold start outside market
+ * hours with no recovery file — the 2026-12-19 dashboard, where every stock,
+ * ETF and commodity had Friday's price and no change. Daily bars are the one
+ * remaining source that states the previous close outright.
+ *
+ * Keyed on the quote's OWN session rather than "the second-to-last bar",
+ * because the bar list may or may not include the session's own bar yet, and
+ * guessing which would pair a price with the wrong day's close.
+ *
+ * Null when no earlier bar exists (a listing younger than the window) or the
+ * close is not a valid price.
+ */
+export function previousCloseFromDailyBars(
+  bars: ReadonlyArray<{ timestamp: number; close: number }>,
+  session: string,
+): number | null {
+  let best: { day: string; close: number } | null = null;
+  for (const bar of bars) {
+    const day = istTradingDay(new Date(bar.timestamp));
+    if (day >= session || !isValidPrice(bar.close)) continue;
+    if (best === null || day > best.day) best = { day, close: bar.close };
+  }
+  return best === null ? null : round2(best.close);
+}

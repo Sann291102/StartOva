@@ -28,6 +28,7 @@ import {
   readEnvFile,
   decodeDhanTokenExpiry,
   minutesUntil,
+  previousCloseFromDailyBars,
   toQuoteView,
   venueForExchangeSegment,
   type PriceSource,
@@ -2222,16 +2223,17 @@ async function main(): Promise<void> {
       .then((candles) => {
         if (!candles || candles.length === 0) return;
         const last = candles[candles.length - 1];
-        // The close of the bar before the final session's first bar is the
-        // previous close; when the window holds only one session, leave it
-        // unknown rather than deriving a change from an arbitrary earlier bar.
         const lastDay = istYmd(new Date(last.timestamp));
-        const priorSession = candles.filter((c) => istYmd(new Date(c.timestamp)) < lastDay);
-        const previousClose = priorSession.length > 0 ? priorSession[priorSession.length - 1].close : undefined;
+        // No previous close from these bars. This used to take the close of the
+        // prior session's LAST 5-minute bar, which is not the exchange's
+        // official close (NSE computes an index close from its constituents'
+        // closing prices, not its last print). Measured 2026-12-19: SENSEX
+        // 83,641.06 against an official 83,586.55, BANKNIFTY 63,610 against
+        // 63,579.75, so every card's change was off. The daily-bar repair below
+        // supplies the official close instead.
         const sameDay = candles.filter((c) => istYmd(new Date(c.timestamp)) === lastDay);
         lastPrices.backfill(storeKey, {
           ltp: last.close,
-          previousClose,
           open: sameDay[0]?.open,
           high: Math.max(...sameDay.map((c) => c.high)),
           low: Math.min(...sameDay.map((c) => c.low)),
@@ -2246,6 +2248,59 @@ async function main(): Promise<void> {
       });
     await new Promise((resolve) => setTimeout(resolve, BACKFILL_GAP_MS));
     }
+  })();
+
+  // Repair any price that has no previous close, from daily bars.
+  //
+  // The 2026-12-19 dashboard: a first run of this checkout, started on a
+  // Saturday with no recovery file. Every stock, ETF and commodity got
+  // Friday's price from its subscribe-time Quote packet, and nothing ever
+  // supplied the previous close — no PREV_CLOSE packet arrived and no session
+  // rolled. So all 584 rendered "–" for their change, and the recovery file
+  // saved them that way. Indices come through here too: daily bars carry the
+  // exchange's official close, which the 5-minute backfill above does not.
+  //
+  // On a normal start this finds nothing to do: the recovery file, the
+  // PREV_CLOSE packet or the rollover has already filled every previous
+  // close by the time it looks. It waits first so those get the chance.
+  //
+  // Paced one request at a time through the shared `charts` queue, with a gap,
+  // so a user opening a chart meanwhile is served between these instead of
+  // queueing behind ~600 of them (the queue rejects anything waiting > 8 s).
+  // `fillPreviousClose` re-checks at write time, so a value that arrives while
+  // this runs, or a session roll, always wins over the backfill.
+  const PREV_CLOSE_BACKFILL_DELAY_MS = Number(process.env.DHAN_PREV_CLOSE_BACKFILL_DELAY_MS ?? 30_000);
+  const PREV_CLOSE_BACKFILL_GAP_MS = Number(process.env.DHAN_PREV_CLOSE_BACKFILL_GAP_MS ?? 400);
+  void (async () => {
+    await new Promise((resolve) => setTimeout(resolve, PREV_CLOSE_BACKFILL_DELAY_MS));
+    const missing = lastPrices
+      .entries()
+      .filter(([key, q]) => metaByKey.has(key) && isValidPrice(q.ltp) && q.previousClose === null && q.session !== null);
+    if (missing.length === 0) return;
+    console.log(`[last-price] ${missing.length} instrument(s) have a price but no previous close; filling from daily bars`);
+    let filled = 0;
+    let failed = 0;
+    for (const [key, quote] of missing) {
+      const entry = metaByKey.get(key);
+      if (!entry) continue;
+      try {
+        const now = new Date();
+        const bars = await fetchDhanCandles(entry.meta, '1d', istMidnightDaysAgo(now, 15), now, 'prev-close-backfill');
+        const previousClose = previousCloseFromDailyBars(bars, quote.session as string);
+        if (previousClose !== null && lastPrices.fillPreviousClose(key, previousClose, quote.session as string)) {
+          filled++;
+          scheduleBroadcast();
+        }
+      } catch {
+        failed++;
+      }
+      await new Promise((resolve) => setTimeout(resolve, PREV_CLOSE_BACKFILL_GAP_MS));
+    }
+    console.log(
+      `[last-price] filled ${filled}/${missing.length} previous closes from daily bars` +
+        (failed > 0 ? ` (${failed} request(s) failed; they stay "–" until the next session rolls)` : ''),
+    );
+    if (filled > 0) persistLastPrices();
   })();
 
   // Checkpoint the last valid prices so a restart recovers them. Every five

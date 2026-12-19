@@ -48,6 +48,24 @@ export class LastPriceStore {
     return this.observe(key, observation, { source, backfillOnly: true });
   }
 
+  /**
+   * Fill a missing previous close for the session this instrument is held at.
+   *
+   * For a slow, asynchronous repair (the daily-bar backfill takes minutes to
+   * walk the universe), so it re-checks at write time: it does nothing if a
+   * previous close has arrived meanwhile — the exchange's own value wins — or
+   * if the session has rolled, because a close fetched for Friday is not the
+   * previous close of Monday's price. Returns whether it wrote.
+   */
+  fillPreviousClose(key: string, previousClose: number, session: string): boolean {
+    const quote = this.quotes.get(key);
+    if (!quote || quote.previousClose !== null || quote.session !== session || !isValidPrice(previousClose)) {
+      return false;
+    }
+    this.quotes.set(key, { ...quote, previousClose });
+    return true;
+  }
+
   /** Current state, or `UNKNOWN_QUOTE` for an instrument never observed. Never
    *  null, so a caller cannot accidentally coalesce an absent quote to zero. */
   get(key: string): LastKnownQuote {

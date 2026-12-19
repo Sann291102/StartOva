@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { FEED_CODE, LttLatch, classifyLtt, isLttDecisive, parseFrame } from '../providers/dhan/dhan-binary-parser';
 import { LastPriceStore } from './last-price-store';
-import { isValidPrice, istTradingDay, mergeObservation, toQuoteView } from './last-price';
+import { isValidPrice, istTradingDay, mergeObservation, previousCloseFromDailyBars, toQuoteView } from './last-price';
 
 /**
  * THE MARKET-CLOSED PRICE INVARIANT, END TO END.
@@ -526,6 +526,71 @@ describe('backfill fills gaps without overwriting observations', () => {
     store.observe('index:NIFTY', { ltp: 24851.05, previousClose: 24700, at: AT_CLOSE });
     store.backfill('index:NIFTY', { ltp: 24851.05, previousClose: 24650, at: AT_CLOSE });
     expect(store.get('index:NIFTY').previousClose).toBe(24700);
+  });
+});
+
+// ── EVERY STOCK, ETF AND COMMODITY WITHOUT A CHANGE ──────────────────────
+//
+// Same 2026-12-19 screenshot, wider: after a cold start on a Saturday with no
+// recovery file, all 210 stocks, 369 ETFs and 5 commodities had Friday's price
+// and no previous close. No PREV_CLOSE packet arrived, no session rolled, and
+// only the indices have a bar backfill. Daily bars are the repair.
+describe('previous close from daily bars, for a cold start with the market shut', () => {
+  // Dhan stamps a daily bar at 00:00 IST of its trading day.
+  const istMidnight = (ymd: string) => new Date(`${ymd}T00:00:00+05:30`).getTime();
+  const bars = [
+    { timestamp: istMidnight('2026-12-16'), close: 1401.1 },
+    { timestamp: istMidnight('2026-12-17'), close: 1412.6 },
+    { timestamp: istMidnight('2026-12-18'), close: 1420.35 },
+  ];
+
+  it('takes the close of the last trading day before the quote’s session', () => {
+    expect(previousCloseFromDailyBars(bars, '2026-12-18')).toBe(1412.6);
+  });
+
+  it('gives the same answer when the session’s own bar is not in the list yet', () => {
+    expect(previousCloseFromDailyBars(bars.slice(0, 2), '2026-12-18')).toBe(1412.6);
+  });
+
+  it('skips a weekend or holiday gap without inventing a day', () => {
+    const monday = [...bars, { timestamp: istMidnight('2026-12-21'), close: 1431 }];
+    expect(previousCloseFromDailyBars(monday, '2026-12-21')).toBe(1420.35);
+  });
+
+  it('reports absence for a listing with no earlier bar, and ignores a zero close', () => {
+    expect(previousCloseFromDailyBars([bars[2]], '2026-12-18')).toBeNull();
+    expect(previousCloseFromDailyBars([{ timestamp: istMidnight('2026-12-17'), close: 0 }], '2026-12-18')).toBeNull();
+  });
+
+  it('fills the store, which then reports a change', () => {
+    const store = new LastPriceStore();
+    store.observe('stock:RELIANCE', { ltp: 1420.35, at: AFTER_CLOSE });
+    const session = store.get('stock:RELIANCE').session as string;
+    expect(store.fillPreviousClose('stock:RELIANCE', 1412.6, session)).toBe(true);
+    expect(toQuoteView(store.get('stock:RELIANCE')).change).toBe(7.75);
+  });
+
+  it('never overwrites a previous close that arrived while the backfill was running', () => {
+    const store = new LastPriceStore();
+    store.observe('stock:RELIANCE', { ltp: 1420.35, previousClose: 1412.6, at: AFTER_CLOSE });
+    const session = store.get('stock:RELIANCE').session as string;
+    expect(store.fillPreviousClose('stock:RELIANCE', 1300, session)).toBe(false);
+    expect(store.get('stock:RELIANCE').previousClose).toBe(1412.6);
+  });
+
+  it('refuses once the session has rolled, so Friday’s close is never Monday’s', () => {
+    const store = new LastPriceStore();
+    store.observe('stock:RELIANCE', { ltp: 1420.35, at: AFTER_CLOSE });
+    const fetchedFor = store.get('stock:RELIANCE').session as string;
+    store.observe('stock:RELIANCE', { ltp: 1425, at: NEXT_OPEN });
+    expect(store.fillPreviousClose('stock:RELIANCE', 1412.6, fetchedFor)).toBe(false);
+    expect(store.get('stock:RELIANCE').previousClose).toBe(1420.35); // the rollover's own value
+  });
+
+  it('does nothing for an instrument it has never seen', () => {
+    const store = new LastPriceStore();
+    expect(store.fillPreviousClose('stock:NEW', 100, '2026-12-18')).toBe(false);
+    expect(store.has('stock:NEW')).toBe(false);
   });
 });
 
