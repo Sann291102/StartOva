@@ -17,7 +17,7 @@ import { AdminService } from '../admin/admin.service';
 const ApiControlEnvelope = () =>
   applyDecorators(
     ApiSecurity(SECURITY.controlSignature),
-    ApiHeader({ name: 'X-Control-Protocol', required: true, description: 'Must be `TRADEW-CONTROL-v1`.' }),
+    ApiHeader({ name: 'X-Control-Protocol', required: true, description: 'Must be `STARTOVA-CONTROL-v1`.' }),
     ApiHeader({ name: 'X-Control-Key-Id', required: true, description: 'Selects one of the configured Ed25519 public keys.' }),
     ApiHeader({ name: 'X-Control-Timestamp', required: true, description: 'Unix ms. Rejected beyond 30s of clock skew.' }),
     ApiHeader({ name: 'X-Control-Nonce', required: true, description: 'Single-use, at least 16 characters. A repeat is refused as a replay.' }),

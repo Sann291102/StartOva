@@ -1,4 +1,4 @@
-import { COMPONENTS, ROSTER_DISPLAY, systemIdAliases } from '@startova/ai-core';
+import { COMPONENTS, ROSTER_DISPLAY } from '@startova/ai-core';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -227,8 +227,7 @@ export class AdminService {
 
   async aiCalls(params: { limit?: number; system?: string; agent?: string; status?: string; hours?: number }) {
     const where: Record<string, unknown> = { createdAt: { gte: this.since(params.hours, 24) } };
-    // `in` the aliases: rows from before the StartOva rename carry `tradew-ai`.
-    if (params.system) where.system = { in: systemIdAliases(params.system) };
+    if (params.system) where.system = params.system;
     if (params.agent) where.agent = params.agent;
     if (params.status === 'errors') where.status = { not: 'ok' };
     else if (params.status) where.status = params.status;
@@ -343,7 +342,7 @@ export class AdminService {
 
   async runs(params: { limit?: number; system?: string; status?: string; hours?: number }) {
     const where: Record<string, unknown> = { startedAt: { gte: this.since(params.hours, 24) } };
-    if (params.system) where.system = { in: systemIdAliases(params.system) };
+    if (params.system) where.system = params.system;
     if (params.status) where.status = params.status;
     return this.prisma.agentRun.findMany({
       where,
@@ -398,7 +397,7 @@ export class AdminService {
   async agentStates(system = 'sentinel', recencySeconds = RECENCY_SECONDS[system] ?? 30) {
     const cutoff = new Date(Date.now() - recencySeconds * 1000);
     const recent = await this.prisma.agentActivity.findMany({
-      where: { system: { in: systemIdAliases(system) }, createdAt: { gte: cutoff } },
+      where: { system, createdAt: { gte: cutoff } },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
@@ -410,7 +409,7 @@ export class AdminService {
     // quiet, so the orbit is never a ring of blank nodes.
     const totals = await this.prisma.agentActivity.groupBy({
       by: ['agent'],
-      where: { system: { in: systemIdAliases(system) }, createdAt: { gte: this.since(24) } },
+      where: { system, createdAt: { gte: this.since(24) } },
       _count: { _all: true },
     });
     const totalByAgent = new Map(totals.map((t: any) => [t.agent, t._count._all]));

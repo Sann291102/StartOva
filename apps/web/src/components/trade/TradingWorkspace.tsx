@@ -26,7 +26,7 @@ const ChartPanel = dynamic(() => import('../terminal/panels/ChartPanel'), {
 });
 
 /**
- * TradeWorkspace — the Trade page's content, as one integrated page rather
+ * TradingWorkspace — the Trade page's content, as one integrated page rather
  * than a dock of movable/pinnable/pop-out-able panels. Per the redesign
  * feedback: no multi-workspace-tab switcher, no drag/resize/collapse/pop-out
  * chrome, no empty "drop a panel here" zones — sections render only when
@@ -37,7 +37,7 @@ const ChartPanel = dynamic(() => import('../terminal/panels/ChartPanel'), {
  * route anymore — they're untouched and still available, just unused here
  * (never deleted, per repo rule).
  */
-export function TradeWorkspace({ strategies = [] }: { strategies?: Strategy[] }) {
+export function TradingWorkspace({ strategies = [] }: { strategies?: Strategy[] }) {
   const searchParams = useSearchParams();
   const symbol = searchParams.get('symbol') ?? undefined;
 

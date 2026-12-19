@@ -129,17 +129,4 @@ describe('currentInstanceBeats', () => {
     expect(out.map((r) => r.instanceId)).toEqual(['api-2', 's-1']);
   });
 
-  it('lets the live beat supersede a frozen pre-StartOva (tradew-ai) row for the same component', async () => {
-    const { currentInstanceBeats, withCurrentBeatIds } = await import('./registry.service');
-    const rows = [
-      { componentId: 'startova-ai.assistant-planner', process: 'startova-ai', instanceId: 'ai-2', lastBeatAt: new Date('2026-12-19T07:00:00Z') },
-      { componentId: 'tradew-ai.assistant-planner', process: 'tradew-ai', instanceId: 'ai-1', lastBeatAt: new Date('2026-12-18T07:00:00Z') },
-      { componentId: 'process.tradew-ai', process: 'api', instanceId: 'api-1', lastBeatAt: new Date('2026-12-18T07:00:00Z') },
-    ];
-    const out = currentInstanceBeats(withCurrentBeatIds(rows));
-    expect(out.map((r) => [r.componentId, r.instanceId])).toEqual([
-      ['startova-ai.assistant-planner', 'ai-2'],
-      ['process.startova-ai', 'api-1'],
-    ]);
-  });
 });

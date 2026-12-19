@@ -1,8 +1,8 @@
 /**
- * One-time move of browser storage from the pre-StartOva key names.
+ * One-time move of browser storage from the old key names.
  *
- * Every key the web app keeps in localStorage / sessionStorage was renamed
- * from its TradeW-era name. Without this, the rename would sign every browser
+ * Every key the web app keeps in localStorage / sessionStorage was renamed.
+ * Without this, the change would sign every browser
  * out and drop its saved theme, layout, trade basket and voice preferences.
  *
  * It runs as the FIRST inline script in <head> (see app/layout.tsx), before

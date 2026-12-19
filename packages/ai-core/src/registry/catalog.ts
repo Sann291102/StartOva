@@ -1124,35 +1124,6 @@ export const COMPONENTS: ComponentSpec[] = RAW_COMPONENTS.map((c) => {
   return meta ? { ...c, ...meta } : c;
 });
 
-/**
- * Process / telemetry-system ids from before the StartOva rename, mapped to
- * their current id. Rows written before the rename (AgentRun, AgentActivity,
- * AiCallLog `system`; ComponentHeartbeat `componentId`) still carry the old
- * id, and a build of the AI service from before the rename still sends it, so
- * every reader and the telemetry ingress accept both.
- */
-export const LEGACY_SYSTEM_IDS: Readonly<Record<string, ProcessId>> = { 'tradew-ai': 'startova-ai' };
-
-/** The current id for a process / telemetry system id, old or new. */
-export function canonicalSystemId(id: string): string {
-  return LEGACY_SYSTEM_IDS[id] ?? id;
-}
-
-/** Every id a system's rows may be stored under: its own, then any legacy id. */
-export function systemIdAliases(id: string): string[] {
-  const canonical = canonicalSystemId(id);
-  return [canonical, ...Object.keys(LEGACY_SYSTEM_IDS).filter((old) => LEGACY_SYSTEM_IDS[old] === canonical)];
-}
-
-/** The current id for a component id that may start with a legacy system id. */
-export function canonicalComponentId(id: string): string {
-  for (const [old, now] of Object.entries(LEGACY_SYSTEM_IDS)) {
-    if (id.startsWith(`${old}.`)) return `${now}${id.slice(old.length)}`;
-    if (id === `process.${old}`) return `process.${now}`;
-  }
-  return id;
-}
-
 /** A process's port from the environment. */
 export function processPortFromEnv(p: ProcessSpec, env: NodeJS.ProcessEnv | Record<string, string | undefined>): string | undefined {
   return p.portEnv ? env[p.portEnv] : undefined;
@@ -1164,14 +1135,12 @@ export function processUrlFromEnv(p: ProcessSpec, env: NodeJS.ProcessEnv | Recor
 }
 
 export function componentById(id: string): ComponentSpec | undefined {
-  const canonical = canonicalComponentId(id);
-  return COMPONENTS.find((c) => c.id === canonical);
+  return COMPONENTS.find((c) => c.id === id);
 }
 
 /** Resolve an `AgentActivity` (system, agent) pair to its component. */
 export function componentForAgent(system: string, agent: string): ComponentSpec | undefined {
-  const canonical = canonicalSystemId(system);
-  return COMPONENTS.find((c) => c.telemetry.system === canonical && c.telemetry.agent === agent);
+  return COMPONENTS.find((c) => c.telemetry.system === system && c.telemetry.agent === agent);
 }
 
 /** Whether a gate is on, read from an environment. */

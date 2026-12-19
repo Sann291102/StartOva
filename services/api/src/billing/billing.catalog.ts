@@ -82,7 +82,7 @@ export const LEARNING_ITEM: BillingItem = {
   amountMinor: LEARNING_MONTHLY,
   currency: BILLING_CURRENCY,
   intervalCount: 1,
-  lookupKey: 'tradew_learning_monthly_usd',
+  lookupKey: 'startova_learning_monthly_usd',
   localPrices: [{ country: 'IN', currency: 'inr', amountMinor: LEARNING_MONTHLY_INR }],
   accessPath: '/learning',
 };
@@ -96,7 +96,7 @@ export const SENTINEL_ITEMS: ReadonlyArray<BillingItem> = SENTINEL_TERMS.map((t)
   amountMinor: t.total,
   currency: BILLING_CURRENCY,
   intervalCount: t.months,
-  lookupKey: `tradew_${t.id}_usd`,
+  lookupKey: `startova_${t.id}_usd`,
   accessPath: '/sentinel',
 }));
 

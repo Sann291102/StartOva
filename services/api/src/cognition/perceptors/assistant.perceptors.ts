@@ -1,7 +1,7 @@
-import { NewPercept, SenseContext, systemIdAliases } from '@startova/ai-core';
+import { NewPercept, SenseContext } from '@startova/ai-core';
 
-/** The assistant's AiCallLog rows: written as `startova-ai`, and as `tradew-ai` before the StartOva rename. */
-const ASSISTANT_SYSTEMS = { in: systemIdAliases('startova-ai') };
+/** The assistant's AiCallLog rows. */
+const ASSISTANT_SYSTEMS = 'startova-ai';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PrismaPerceptor, clamp01, priorWindow } from './shared';
 

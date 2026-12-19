@@ -1,7 +1,7 @@
 # Project and volume names are pinned so the data volumes are always
 # `startova-postgres-data` / `startova-pgadmin-data`, whatever folder this
 # file is run from. scripts/migrate-local-postgres-to-startova.mjs moves an
-# existing pre-StartOva database into them.
+# existing database stored under the old names into them.
 name: startova
 
 services:

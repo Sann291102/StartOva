@@ -2,11 +2,8 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   COMPONENTS,
   PROCESSES,
-  canonicalComponentId,
-  canonicalSystemId,
   componentById,
   gateIsOn,
-  systemIdAliases,
   type ComponentSpec,
 } from '@startova/ai-core';
 import { PrismaService } from '../prisma/prisma.service';
@@ -60,10 +57,7 @@ export class RegistryService {
     ]);
 
     const hbByComponent = new Map<string, HeartbeatEvidence[]>();
-    // Beats written before the StartOva rename carry `tradew-ai` ids. They are
-    // renamed BEFORE the newest-instance filter, so a frozen pre-rename row is
-    // superseded by the live one instead of sitting beside it as a stale beat.
-    for (const h of currentInstanceBeats(withCurrentBeatIds(heartbeats))) {
+    for (const h of currentInstanceBeats(heartbeats)) {
       const componentId = h.componentId;
       const list = hbByComponent.get(componentId) ?? [];
       list.push({
@@ -109,7 +103,7 @@ export class RegistryService {
       };
       const gateOn = gateOnHere(spec);
       const derived = deriveStatus(spec, evidence, gateOn, now);
-      const ai = aiCalls.filter((a) => t.system && canonicalSystemId(a.system) === t.system && (!t.agent || a.agent === t.agent));
+      const ai = aiCalls.filter((a) => t.system && a.system === t.system && (!t.agent || a.agent === t.agent));
       return {
         ...spec,
         gateOn,
@@ -144,8 +138,7 @@ export class RegistryService {
     const snap = await this.snapshot(now);
     const entry = snap.components.find((c) => c.id === spec.id)!;
     const t = spec.telemetry;
-    // Rows from before the StartOva rename carry the legacy system id.
-    const system = t.system ? { in: systemIdAliases(t.system) } : undefined;
+    const system = t.system || undefined;
     const [recentActivity, recentRuns, recentErrors] = await Promise.all([
       t.system && t.agent
         ? this.prisma.agentActivity.findMany({ where: { system, agent: t.agent }, orderBy: { createdAt: 'desc' }, take: 50 })
@@ -239,11 +232,10 @@ export class RegistryService {
       )
       SELECT agg.system, agg.agent, agg.count, agg.errors, last."lastAt", last."lastState", last."lastDetail"
       FROM agg JOIN last USING (system, agent)`;
-    // Keyed by the current system id; a legacy-id row (from before the
-    // StartOva rename) is merged into it.
+    // Keyed by system and agent.
     const out = new Map<string, ActivityEvidence>();
     for (const r of rows) {
-      const key = `${canonicalSystemId(r.system)}|${r.agent}`;
+      const key = `${r.system}|${r.agent}`;
       const next: ActivityEvidence = { count24h: Number(r.count), errors24h: Number(r.errors), lastAt: r.lastAt, lastState: r.lastState, lastDetail: r.lastDetail };
       const prev = out.get(key);
       if (!prev) out.set(key, next);
@@ -273,10 +265,10 @@ export class RegistryService {
       )
       SELECT agg.system, agg.trigger, agg.count, agg.errors, agg.abandoned, last."lastStartedAt", last."lastStatus", last."lastError"
       FROM agg JOIN last USING (system, trigger)`;
-    // Keyed by the current system id; a legacy-id row is merged into it.
+    // Keyed by system and trigger.
     const out = new Map<string, RunEvidence>();
     for (const r of rows) {
-      const key = `${canonicalSystemId(r.system)}|${r.trigger}`;
+      const key = `${r.system}|${r.trigger}`;
       const parts = [out.get(key), {
         count24h: Number(r.count),
         errors24h: Number(r.errors),
@@ -315,11 +307,6 @@ function mergeRuns(parts: Array<RunEvidence | undefined>): RunEvidence | null {
  * read; nothing is deleted (the per-component history view still has them).
  * Input must be ordered newest first, as the snapshot query is.
  */
-/** Heartbeat rows with any pre-StartOva component / process id replaced by the current one. */
-export function withCurrentBeatIds<T extends { componentId: string; process: string }>(rows: T[]): T[] {
-  return rows.map((r) => ({ ...r, componentId: canonicalComponentId(r.componentId), process: canonicalSystemId(r.process) }));
-}
-
 export function currentInstanceBeats<T extends { componentId: string; process: string }>(rows: T[]): T[] {
   const seen = new Set<string>();
   const out: T[] = [];

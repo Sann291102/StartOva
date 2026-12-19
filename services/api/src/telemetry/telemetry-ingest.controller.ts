@@ -5,8 +5,6 @@ import { timingSafeEqual } from 'node:crypto';
 import {
   COMPONENTS,
   TELEMETRY_INGEST_PATH,
-  canonicalComponentId,
-  canonicalSystemId,
   connectionById,
   recordEdge,
   type TelemetryBatch,
@@ -38,8 +36,7 @@ const TOKEN_SOURCES: Array<{ env: string; sources: string[] }> = [
 
 /**
  * The `system` each sender may write AgentRun / AgentActivity / AiCallLog rows
- * under. Keyed by the current id: a sender still using a pre-StartOva id
- * (`tradew-ai`) is mapped to it by `canonicalSystemId` before this is read.
+ * under.
  */
 const SYSTEMS_BY_SOURCE: Record<string, string[]> = {
   sentinel: ['sentinel'],
@@ -81,45 +78,9 @@ export function edgeBelongsTo(edgeId: string, source: string): boolean {
   return edgeId.startsWith(`${source}->`) && edgeId.endsWith(':unlisted');
 }
 
-/**
- * An edge id with any pre-StartOva process or component id on either side
- * replaced by its current one (`tradew-ai->api:telemetry` → `startova-ai->api:telemetry`).
- */
-function canonicalEdgeId(edgeId: string): string {
-  const m = /^(.+?)->(.+?)(:[^>]*)?$/.exec(edgeId);
-  if (!m) return edgeId;
-  const side = (s: string) => canonicalComponentId(canonicalSystemId(s));
-  return `${side(m[1])}->${side(m[2])}${m[3] ?? ''}`;
-}
-
-/**
- * Rewrites the pre-StartOva ids a sender built before the rename still uses
- * (`system: 'tradew-ai'`, `tradew-ai.assistant-planner`) to the current ones, so
- * rows land under one id whichever build sent them. Anything that is not a
- * string passes through for the checks below to reject.
- */
-function withCurrentIds(batch: Partial<TelemetryBatch>): Partial<TelemetryBatch> {
-  const sys = <T extends { system: string }>(items: T[] | undefined): T[] | undefined =>
-    Array.isArray(items)
-      ? items.map((e) => (e && typeof e === 'object' && typeof e.system === 'string' ? { ...e, system: canonicalSystemId(e.system) } : e))
-      : items;
-  return {
-    ...batch,
-    runStarts: sys(batch.runStarts),
-    activity: sys(batch.activity),
-    aiCalls: sys(batch.aiCalls),
-    heartbeats: Array.isArray(batch.heartbeats)
-      ? batch.heartbeats.map((e) => (e && typeof e === 'object' && typeof e.componentId === 'string' ? { ...e, componentId: canonicalComponentId(e.componentId) } : e))
-      : batch.heartbeats,
-    edges: Array.isArray(batch.edges)
-      ? batch.edges.map((e) => (e && typeof e === 'object' && typeof e.edgeId === 'string' ? { ...e, edgeId: canonicalEdgeId(e.edgeId) } : e))
-      : batch.edges,
-  };
-}
-
 export function sanitizeBatch(claimedSource: string, rawBatch: Partial<TelemetryBatch>): { batch: TelemetryBatch; rejected: number } {
-  const source = canonicalSystemId(claimedSource);
-  const batch = withCurrentIds(rawBatch);
+  const source = claimedSource;
+  const batch = rawBatch;
   const systems = new Set(SYSTEMS_BY_SOURCE[source] ?? []);
   const components = new Set(COMPONENTS.filter((c) => c.process === source).map((c) => c.id));
   let rejected = 0;
@@ -177,9 +138,7 @@ export class TelemetryIngestController {
   @Post(TELEMETRY_INGEST_PATH.replace(/^\//, ''))
   @HttpCode(202)
   ingest(@Headers('x-service-token') token: string | undefined, @Body() body: Partial<TelemetryBatch>) {
-    // A sender built before the StartOva rename still claims `tradew-ai`;
-    // it is the same identity under its current id.
-    const claimed = canonicalSystemId(typeof body?.source === 'string' ? body.source : '');
+    const claimed = typeof body?.source === 'string' ? body.source : '';
     const allowed = sourcesForToken(token);
     const link = connectionById(`${claimed}->api:telemetry`);
     if (!allowed.has(claimed)) {
