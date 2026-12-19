@@ -112,7 +112,7 @@ const REQUIRED = [
   {
     name: 'DATABASE_URL',
     why: 'every persistent read and write, sign-in included',
-    remedy: 'postgresql://tradew:tradew@localhost:5433/tradew  (matches infra/docker/docker-compose.yml)',
+    remedy: 'postgresql://startova:startova@localhost:5433/startova  (matches infra/docker/docker-compose.yml)',
   },
 ];
 
@@ -175,9 +175,9 @@ if (databaseUrl) {
     // on the first login attempt.
     try {
       const require = createRequire(import.meta.url);
-      const { MIGRATION_NAMES } = require('@tradew/database');
+      const { MIGRATION_NAMES } = require('@startova/database');
       if (Array.isArray(MIGRATION_NAMES) && MIGRATION_NAMES.length) {
-        notes.push(`${MIGRATION_NAMES.length} migrations shipped by @tradew/database`);
+        notes.push(`${MIGRATION_NAMES.length} migrations shipped by @startova/database`);
       }
     } catch {
       // The package may not be built yet on a first run; services/api performs
@@ -200,7 +200,7 @@ if (problems.length === 0) {
 }
 
 console.error('');
-console.error(`${RED}✗ TradeW preflight failed — ${problems.length} problem(s).${RESET}`);
+console.error(`${RED}✗ StartOva preflight failed — ${problems.length} problem(s).${RESET}`);
 console.error(
   `${DIM}Fixing these now avoids an unexplained HTTP 500 on every /api/* call later.${RESET}`,
 );

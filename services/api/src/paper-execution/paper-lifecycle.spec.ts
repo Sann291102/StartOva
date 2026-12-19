@@ -260,7 +260,7 @@ describe.skipIf(!hasDatabase)('the complete automated paper-trade lifecycle', ()
     // is structurally not a person's account. Exactly what
     // `create-execution-profile.ts` produces.
     const account = await prisma.user.create({
-      data: { email: `lifecycle-${Date.now()}@agents.tradew.local`, country: 'IN' },
+      data: { email: `lifecycle-${Date.now()}@agents.startova.local`, country: 'IN' },
     });
     accountId = account.id;
 

@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
  * `*.test.ts` modules, runs them in a node environment (they touch no DOM),
  * and resolves the `@/` path alias so imports match the app.
  *
- *   npm run test:sentinel -w @tradew/web
+ *   npm run test:sentinel -w @startova/web
  */
 export default defineConfig({
   resolve: {

@@ -29,12 +29,28 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/knowledge/search', '/knowledge/graph', '/knowledge/activity',
     '/graph/meta', '/graph/overview', '/graph/nodes', '/graph/neighborhood',
     '/graph/search', '/graph/node', '/graph/clusters', '/graph/path', '/graph/events',
+    '/billing/orders', '/billing/webhooks',
+    '/registry', '/registry/components/api.trader-ceo',
+    '/connections', '/connections/api->sentinel:observe',
+    '/market-data/distribution',
+    '/trader-ceo/status', '/trader-ceo/decisions', '/trader-ceo/decisions/dec_1',
+    '/notebook/today', '/notebook/briefs', '/notebook/briefs/2026-12-15',
+    '/notebook/entries', '/notebook/memories',
+    '/intelligence/quality',
+    '/session/status',
   ];
   const POST = [
     '/users/set-admin',
     '/cognition/perceptors/error-rate/enabled',
     '/cognition/proposals/pr_9/resolve',
     '/cognition/run',
+    '/billing/orders/ord_1/refund',
+    '/billing/webhooks/evt_1/retry',
+    '/notifications/broadcast',
+    '/notifications/cleanup',
+    '/notebook/refresh',
+    '/notebook/reconcile',
+    '/session/run',
   ];
 
   for (const p of GET) it(`allows GET ${p}`, () => expect(isAllowedAdminRoute('GET', seg(p))).toBe(true));
@@ -102,6 +118,11 @@ describe('isAllowedAdminRoute — everything else is denied', () => {
       expect(isAllowedAdminRoute('GET', seg('/execution/rejections'))).toBe(true);
       // Path B's refusals. A separate route because there are two executors.
       expect(isAllowedAdminRoute('GET', seg('/execution/brain-refusals'))).toBe(true);
+      // Phase 0 Read-only Ecosystem Observability & Correlation API.
+      expect(isAllowedAdminRoute('GET', seg('/observability/agents'))).toBe(true);
+      expect(isAllowedAdminRoute('GET', seg('/observability/events'))).toBe(true);
+      expect(isAllowedAdminRoute('GET', seg('/observability/agents/sentinel.orchestrator/timeline'))).toBe(true);
+      expect(isAllowedAdminRoute('GET', seg('/observability/trace/run-123'))).toBe(true);
       // Which of the three look-alike feed faults is in force.
       expect(isAllowedAdminRoute('GET', seg('/execution/feed-health'))).toBe(true);
       // Which runs happened, so a gap in activity reads as the stack being off

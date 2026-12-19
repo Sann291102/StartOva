@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { randomBytes } from 'node:crypto';
 import { DhanAuthService } from './dhan-auth.service';
 import { createState, STATE_TTL_MS } from './oauth-state';
-import { KEYRING_ENV } from '@tradew/database';
+import { KEYRING_ENV } from '@startova/database';
 
 /**
  * `consumeConsent` — the single-use claim and the attribution decision.

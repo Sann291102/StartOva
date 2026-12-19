@@ -71,14 +71,14 @@ jobs:
       - run: npm ci
       - name: Generate Prisma client
         run: npx prisma generate --schema packages/database/prisma/schema.prisma
-      # api, sentinel, and market-data all import @tradew/market-data and/or
-      # @tradew/ai-core by their published `types: dist/index.d.ts` path, not
+      # api, sentinel, and market-data all import @startova/market-data and/or
+      # @startova/ai-core by their published `types: dist/index.d.ts` path, not
       # their source — so tsc can't resolve either package until its dist/
       # exists. Neither workspace has a postinstall/prepare hook that builds
       # it, so without this step every downstream tsc run fails with
-      # "Cannot find module '@tradew/market-data'" (or '@tradew/ai-core').
-      - run: npm run build -w @tradew/market-data
-      - run: npm run build -w @tradew/ai-core
+      # "Cannot find module '@startova/market-data'" (or '@startova/ai-core').
+      - run: npm run build -w @startova/market-data
+      - run: npm run build -w @startova/ai-core
       - run: npx tsc --noEmit -p services/api/tsconfig.json
       - run: npx tsc --noEmit -p services/sentinel/tsconfig.json
       # Added 2026-08-20: apps/admin was typechecked by nothing. Its `test`
@@ -100,7 +100,7 @@ jobs:
     # instead of masking the two suites above.
     #
     # History: as of 2026-08-03, `NotificationsClient.tsx` imported `Spinner`
-    # from `@tradew/ui`, which exports no such component (`tsc` emitted
+    # from `@startova/ui`, which exports no such component (`tsc` emitted
     # TS2305, `next build` failed, and `/notifications` rendered a blank page
     # at runtime). Fixed 2026-08-04 during the monorepo consolidation pass —
     # the import now uses `Skeleton` (packages/ui/src/components/Skeleton.tsx),
@@ -135,17 +135,17 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_USER: tradew
-          POSTGRES_PASSWORD: tradew
-          POSTGRES_DB: tradew_ci
+          POSTGRES_USER: startova
+          POSTGRES_PASSWORD: startova
+          POSTGRES_DB: startova_ci
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U tradew"
+          --health-cmd "pg_isready -U startova"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://tradew:tradew@localhost:5432/tradew_ci
+      DATABASE_URL: postgresql://startova:startova@localhost:5432/startova_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

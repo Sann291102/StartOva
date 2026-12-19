@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { SettingsNav } from '@/components/settings/SettingsNav';
 
-export const metadata = { title: 'Settings — TradeW' };
+export const metadata = { title: 'Settings — StartOva' };
 
 /**
  * The Settings centre's shell.

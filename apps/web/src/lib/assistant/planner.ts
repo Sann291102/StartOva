@@ -1,5 +1,5 @@
 import { DETECTORS } from '../charts/detectors';
-import { INDICATORS } from '@tradew/indicators';
+import { INDICATORS } from '@startova/indicators';
 import { resolveUtterance } from './router';
 import { riskOf } from './safety';
 import type { AssistantPlan, AssistantAction, AssistantIntent, RefusalReason } from './types';

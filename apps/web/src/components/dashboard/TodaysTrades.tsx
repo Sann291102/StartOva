@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Card, EmptyState, Skeleton, cn } from '@tradew/ui';
+import { Card, EmptyState, Skeleton, cn } from '@startova/ui';
 import { fetchTradeHistory } from '@/lib/oms';
 import { qk } from '@/lib/query/keys';
 import { LIVE_POLL_MS, liveQueryOptions } from '@/lib/query/live';

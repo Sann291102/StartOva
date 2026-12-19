@@ -1,5 +1,5 @@
-import type { Candle } from '@tradew/types';
-import { atr, findSwings } from '@tradew/strategy-core';
+import type { Candle } from '@startova/types';
+import { atr, findSwings } from '@startova/strategy-core';
 import { auditLevels } from '../assert';
 import { fitByHoldout } from '../fit';
 import type { IndicatorOutcome, IndicatorSpec, LevelMeasurement } from '../contract';

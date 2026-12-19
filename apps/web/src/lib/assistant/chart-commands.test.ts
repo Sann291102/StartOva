@@ -210,7 +210,7 @@ describe('the Sentinel boundary — measurements pass, verdicts do not', () => {
 });
 
 /**
- * Where the 2026-08-31 analysis grammar met TradeW AI V1's chart control
+ * Where the 2026-08-31 analysis grammar met StartOva AI V1's chart control
  * (PR #38) during the port. Main's `matchTimeframe` sits above everything and
  * claims any utterance naming a timeframe beside "chart", so without an
  * explicit ordering "analyse the current chart on 5m" would switch the chart

@@ -1,6 +1,6 @@
 import { SettingsOverview } from './SettingsOverview';
 
-export const metadata = { title: 'Settings — TradeW' };
+export const metadata = { title: 'Settings — StartOva' };
 
 export default function SettingsPage() {
   return <SettingsOverview />;

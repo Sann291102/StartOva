@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 
 export interface StreakStripProps {
   /** Consecutive-day count from CoursesResponse['progress']['streak']. */

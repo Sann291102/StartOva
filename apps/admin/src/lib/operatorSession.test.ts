@@ -16,7 +16,7 @@ import { isValidSessionValue, readSessionValue, sealSession } from './operatorSe
 
 const SECRET = 'admin-session-secret-comfortably-over-32-chars';
 const OTHER = 'a-different-admin-session-secret-also-32+chars';
-const OPERATOR = { id: 'op-1', email: 'ops@tradew.io', name: 'Ops' };
+const OPERATOR = { id: 'op-1', email: 'ops@example.com', name: 'Ops' };
 
 describe('operator session sealing', () => {
   const original = process.env.ADMIN_SESSION_SECRET;
@@ -40,7 +40,7 @@ describe('operator session sealing', () => {
     const cookie = await sealSession('super-secret-assertion-value', OPERATOR);
     // The whole security property: what rides in the cookie is ciphertext.
     expect(cookie).not.toContain('super-secret-assertion-value');
-    expect(cookie).not.toContain('ops@tradew.io');
+    expect(cookie).not.toContain('ops@example.com');
   });
 
   it('rejects a cookie sealed under a different secret', async () => {

@@ -1,5 +1,5 @@
 /**
- * Re-export shim. The implementation moved to `@tradew/strategy-core`.
+ * Re-export shim. The implementation moved to `@startova/strategy-core`.
  *
  * Indicator math is part of the decision core, and the decision core had to
  * stop living inside a service so the autonomous engine and the backtester
@@ -9,7 +9,7 @@
  * existing import site stays correct and this extraction changes no behaviour.
  * Named rather than `export *` deliberately: a star re-export would widen this
  * module to the whole package, and a shim that exports more than the file it
- * replaces is not a shim. New code should import from `@tradew/strategy-core`.
+ * replaces is not a shim. New code should import from `@startova/strategy-core`.
  */
 
 export {
@@ -22,4 +22,4 @@ export {
   swingLevels,
   realizedVolatilityPct,
   oiTrend,
-} from '@tradew/strategy-core';
+} from '@startova/strategy-core';

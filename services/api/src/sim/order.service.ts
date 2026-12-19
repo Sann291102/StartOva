@@ -1,13 +1,15 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Instrument, Order, OrderSide, OrderStatus, OrderType, OrderValidity, PaperWallet, Position, ProductType } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { computeOrderIntent } from '../discipline/discipline-limits';
 import { DisciplineService } from '../discipline/discipline.service';
 import { nextTradingDay } from '../discipline/market-calendar';
+import { NotificationService } from '../notification/notification.service';
 import { MarketPriceService } from './market-price.service';
 import { istDayKey, todayIstSessionEnd } from './ist-time.util';
 import { ATTRIBUTION_INCLUDE, attributionOf } from './order-attribution';
+import { summarizeFills } from './round-trip';
 
 export interface PlaceOrderInput {
   symbol: string;
@@ -145,6 +147,31 @@ export function computeMargin(
  *  Exported for `order-fill.spec.ts` only — it stays pure and dependency-free
  *  precisely so the money arithmetic can be asserted without a database or a
  *  Nest context. Nothing outside this module should call it at runtime. */
+/**
+ * How much of a fill CLOSES an existing position, as opposed to opening or
+ * adding to one.
+ *
+ * Whether a fill closed anything is a question about direction, never about
+ * profit: a position left at exactly its average price realizes zero and has
+ * still been closed. `executeFill` used to decide this by testing
+ * `realizedPnlDelta !== 0`, which made that scratch indistinguishable on the
+ * `Trade` row from a fill that opened a position — so it vanished from Trade
+ * History, was never counted as a round trip, and left an agent's break-even
+ * exit with no `ExecutionOutcome` at all.
+ *
+ * Zero when the fill is in the same direction as the position, or when there
+ * is no position. Capped at the position's size, so a close-and-flip fill
+ * reports only the leg that closed — see `Trade.closedQuantity`.
+ *
+ * Pure. `applyFill` and `executeFill` both read it, so the two can never
+ * disagree about what a fill did.
+ */
+export function closingQuantity(existingQuantity: number, side: OrderSide, fillQty: number): number {
+  const delta = side === 'BUY' ? fillQty : -fillQty;
+  if (existingQuantity === 0 || Math.sign(existingQuantity) === Math.sign(delta)) return 0;
+  return Math.min(Math.abs(existingQuantity), Math.abs(delta));
+}
+
 export function applyFill(
   existingQty: number,
   existingAvgPrice: number,
@@ -161,7 +188,7 @@ export function applyFill(
     return { newQuantity, newAvgPrice, realizedPnlDelta: 0 };
   }
 
-  const closingQty = Math.min(Math.abs(existingQty), Math.abs(delta));
+  const closingQty = closingQuantity(existingQty, side, fillQty);
   const realizedPnlDelta = closingQty * (fillPrice - existingAvgPrice) * Math.sign(existingQty);
 
   if (Math.abs(delta) < Math.abs(existingQty)) {
@@ -187,6 +214,7 @@ export class OrderService {
     private readonly prisma: PrismaService,
     private readonly marketPrice: MarketPriceService,
     private readonly discipline: DisciplineService,
+    @Optional() private readonly notifications?: NotificationService,
   ) {}
 
   /** Every user gets one lazily-created paper wallet, seeded on first order
@@ -276,7 +304,10 @@ export class OrderService {
         // from the order book, and a replayed override token collides on
         // DisciplineOverride.tokenNonce and rolls this order back with it.
         await this.discipline.recordPlacement(tx, disciplinePlan);
-        return this.executeFill(tx, order, instrument, fillPrice, input.quantity, price.ltp);
+        return this.executeFill(tx, order, instrument, fillPrice, input.quantity, price.ltp, price.previousClose);
+      }).then((filled) => {
+        this.notifyOrderFilled(filled, instrument.symbol);
+        return filled;
       });
     }
 
@@ -342,7 +373,7 @@ export class OrderService {
     validity: OrderValidity,
     reason: string,
   ): Promise<Order> {
-    return this.prisma.order.create({
+    const rejected = await this.prisma.order.create({
       data: {
         userId,
         instrumentId: instrument.id,
@@ -361,6 +392,33 @@ export class OrderService {
         placedByAgent: input.placedByAgent ?? null,
       },
     });
+    if (!input.placedByAgent) {
+      void this.notifications
+        ?.create(userId, {
+          category: 'trade',
+          title: 'Order rejected',
+          body: `${input.side} ${instrument.symbol} × ${input.quantity} was rejected: ${reason}.`,
+          dedupeKey: `trade:order:${rejected.id}:rejected`,
+          metadata: { orderId: rejected.id, symbol: instrument.symbol, side: input.side, quantity: input.quantity, status: 'REJECTED', link: '/orders' },
+        })
+        .catch(() => undefined);
+    }
+    return rejected;
+  }
+
+  /** Emit a `'trade'` in-app notification when a human trader's paper order fills. */
+  notifyOrderFilled(order: Order, symbol: string): void {
+    if (order.placedByAgent || !this.notifications) return;
+    const price = order.avgFillPrice != null ? ` at ₹${Number(order.avgFillPrice).toFixed(2)}` : '';
+    void this.notifications
+      .create(order.userId, {
+        category: 'trade',
+        title: 'Order filled',
+        body: `${order.side} ${symbol} × ${order.filledQuantity} filled${price}.`,
+        dedupeKey: `trade:order:${order.id}:filled`,
+        metadata: { orderId: order.id, symbol, side: order.side, quantity: order.filledQuantity, status: order.status, link: '/orders' },
+      })
+      .catch(() => undefined);
   }
 
   /**
@@ -388,6 +446,22 @@ export class OrderService {
      *  slippage is reported as 0 (the fill happened exactly at the
      *  triggered price by construction). */
     referenceLtp?: number,
+    /**
+     * Yesterday's close for this instrument, when the caller's quote carried
+     * one (`LivePrice.previousClose`) — the mark to stamp as this position's
+     * session open on the first fill of a new day.
+     *
+     * It belongs here rather than being read back at display time because a
+     * fill can take a position to zero, and a closed position's share of
+     * Today's P&L must be settled at the moment it closes: if it were
+     * re-derived later, an instrument the feed had since stopped pricing
+     * would quietly change a figure that was already final, and Portfolio
+     * would disagree with the order book again — intermittently, which is
+     * worse. Omitted on the square-off/settlement path, which has no quote;
+     * the fill price is the fallback there, and it makes the position
+     * contribute nothing to today rather than contributing a guess.
+     */
+    sessionOpenMark?: number | null,
   ): Promise<Order> {
     const gross = fillPrice * fillQty;
     const charges = Number((gross * CHARGES_RATE).toFixed(2));
@@ -410,14 +484,11 @@ export class OrderService {
       fillPrice,
     );
 
-    if (realizedPnlDelta !== 0) {
-      // Mirrors applyFill's own closingQty (`Math.min(|existingQty|, fillQty)`)
-      // — recomputed here rather than widening applyFill's return, since this
-      // is the one caller that needs it and applyFill stays the single
-      // pure/tested source of the P&L math itself. Equal to fillQty except on
-      // a close-and-flip fill, where it's the closing leg only — see the
-      // Trade.closedQuantity schema comment.
-      const closedQuantity = Math.min(Math.abs(existing?.quantity ?? 0), fillQty);
+    // `realizedPnl` is written whenever the fill closed quantity, 0.00
+    // included, so `realizedPnl IS NOT NULL` means exactly "this fill closed
+    // something" for every reader of the column. See `closingQuantity`.
+    const closedQuantity = closingQuantity(existing?.quantity ?? 0, order.side, fillQty);
+    if (closedQuantity > 0) {
       await tx.trade.update({
         where: { id: trade.id },
         data: { realizedPnl: Number(realizedPnlDelta.toFixed(2)), closedQuantity },
@@ -473,6 +544,9 @@ export class OrderService {
           avgPrice: newAvgPrice,
           realizedPnl: newRealizedTotal,
           marginUsed: newMargin,
+          // A position that did not exist a moment ago opened the session
+          // flat, so `sessionOpenQty: 0` — and with no quantity to apply it
+          // to, the mark here cannot affect Today's P&L either way.
           sessionOpenQty: 0,
           sessionOpenAvgPrice: newAvgPrice,
           sessionOpenMarketPrice: fillPrice,
@@ -491,11 +565,22 @@ export class OrderService {
           ...settlementFields,
           // First trade of a new IST day snapshots yesterday's carry-forward
           // baseline for PositionService's daily-P&L split; otherwise unchanged.
+          //
+          // The mark is yesterday's close when the caller had a quote that
+          // carried one, and the fill price only when it did not. That order
+          // matters: the fill price is not a session-open price, so measuring
+          // against it credits today with none of the move from the close to
+          // the fill. On a position carried in and closed by this very fill
+          // that made Today's P&L read 0.00 while the order book showed the
+          // whole P&L — the two screens disagreeing about one fill. The fill
+          // price stays the fallback precisely because it is neutral: it
+          // cancels this fill's realized P&L instead of dating P&L earned in
+          // earlier sessions to today.
           ...(anchorStale
             ? {
                 sessionOpenQty: existing.quantity,
                 sessionOpenAvgPrice: existing.avgPrice,
-                sessionOpenMarketPrice: fillPrice,
+                sessionOpenMarketPrice: sessionOpenMark ?? fillPrice,
                 sessionAnchorAt: new Date(),
               }
             : {}),
@@ -638,14 +723,80 @@ export class OrderService {
   async orderBook(userId: string, statusFilter?: OrderStatus[]) {
     const orders = await this.prisma.order.findMany({
       where: { userId, ...(statusFilter ? { status: { in: statusFilter } } : {}) },
-      include: { instrument: true, ...ATTRIBUTION_INCLUDE },
+      include: {
+        instrument: true,
+        // The order's own fills, which are what turn a bare price into a
+        // round trip: `Trade.realizedPnl` says whether this order opened a
+        // position or closed one, and carries the P&L if it closed. Indexed
+        // by `orderId`, and capped at 200 orders above. Summarised below and
+        // never returned raw — the order book is a list of orders.
+        trades: {
+          select: { side: true, quantity: true, fillPrice: true, realizedPnl: true, closedQuantity: true },
+          orderBy: { executedAt: 'asc' },
+        },
+        ...ATTRIBUTION_INCLUDE,
+      },
       orderBy: { placedAt: 'desc' },
       take: 200,
     });
-    return orders.map(({ executionIntent, exitOfIntent, ...order }) => ({
-      ...order,
-      ...attributionOf({ ...order, executionIntent, exitOfIntent }),
-    }));
+    const orderIds = orders.map((o) => o.id);
+    const intentIds = orders.flatMap((o) => [o.executionIntentId, o.exitOfIntentId].filter((x): x is string => Boolean(x)));
+    const [autoTrades, ceoDecisions] = await Promise.all([
+      orderIds.length
+        ? this.prisma.autonomousTrade.findMany({
+            where: { OR: [{ entryOrderId: { in: orderIds } }, { exitOrderId: { in: orderIds } }] },
+            select: {
+              id: true,
+              candidateId: true,
+              entryOrderId: true,
+              exitOrderId: true,
+              exitReason: true,
+              candidate: { select: { setupName: true, setupId: true, scanId: true } },
+            },
+          }).catch(() => [])
+        : [],
+      intentIds.length
+        ? this.prisma.traderCeoDecision.findMany({
+            where: { intentId: { in: intentIds } },
+            select: { id: true, intentId: true },
+          }).catch(() => [])
+        : [],
+    ]);
+    const autoByOrderId = new Map<string, (typeof autoTrades)[number]>();
+    for (const t of autoTrades) {
+      if (t.entryOrderId) autoByOrderId.set(t.entryOrderId, t);
+      if (t.exitOrderId) autoByOrderId.set(t.exitOrderId, t);
+    }
+    const decByIntentId = new Map<string, string>();
+    for (const d of ceoDecisions) if (d.intentId) decByIntentId.set(d.intentId, d.id);
+
+    return orders.map(({ executionIntent, exitOfIntent, trades, ...order }) => {
+      const attr = attributionOf({ ...order, executionIntent, exitOfIntent });
+      const auto = autoByOrderId.get(order.id);
+      const isAutoExit = Boolean(auto && auto.exitOrderId === order.id);
+      const intentKey = order.executionIntentId ?? order.exitOfIntentId ?? null;
+      return {
+        ...order,
+        ...attr,
+        ...(auto ? {
+          role: isAutoExit ? ('EXIT' as const) : ('ENTRY' as const),
+          exitReason: isAutoExit ? (auto.exitReason ?? null) : null,
+          profileName: attr.profileName ?? `autonomous-${auto.candidate?.setupId ?? 'brain'}`,
+        } : {}),
+        correlationId: intentKey ?? auto?.candidateId ?? null,
+        decisionId: (intentKey ? decByIntentId.get(intentKey) : null) ?? auto?.candidateId ?? intentKey,
+        strategyName: auto?.candidate?.setupName ?? null,
+        ...summarizeFills(
+          trades.map((t) => ({
+            side: t.side,
+            quantity: t.quantity,
+            fillPrice: Number(t.fillPrice),
+            realizedPnl: t.realizedPnl == null ? null : Number(t.realizedPnl),
+            closedQuantity: t.closedQuantity,
+          })),
+        ),
+      };
+    });
   }
 
   /** The trade book. A trade inherits its attribution from the order that
@@ -716,6 +867,13 @@ export class OrderService {
           quantity: qty,
         },
       });
+      // No session-open mark, and none obtainable: the chain this contract
+      // priced is gone (that is why it is being settled), so its close at
+      // yesterday's session cannot be read back from anywhere. `executeFill`
+      // falls back to the settlement price, which makes an expired position
+      // carried in from an earlier day contribute 0 to Today's P&L while its
+      // settlement order shows the realized P&L in full. Deliberate: the
+      // alternative is to date the whole position's lifetime P&L to today.
       return this.executeFill(tx, order, position.instrument, settlementPrice, qty);
     });
   }

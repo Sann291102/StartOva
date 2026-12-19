@@ -1,5 +1,5 @@
 {
-  "name": "@tradew/web",
+  "name": "@startova/web",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -14,9 +14,9 @@
     "@stripe/react-stripe-js": "^7.1.0",
     "@stripe/stripe-js": "^10.3.0",
     "@tanstack/react-query": "^5.101.4",
-    "@tradew/indicators": "*",
-    "@tradew/types": "*",
-    "@tradew/ui": "*",
+    "@startova/indicators": "*",
+    "@startova/types": "*",
+    "@startova/ui": "*",
     "framer-motion": "^11.15.0",
     "lightweight-charts": "^4.2.3",
     "mermaid": "^11.4.1",

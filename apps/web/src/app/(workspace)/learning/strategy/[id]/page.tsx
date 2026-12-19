@@ -2,7 +2,7 @@ import { notFound } from 'next/navigation';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Badge, Card } from '@tradew/ui';
+import { Badge, Card } from '@startova/ui';
 import { getAllIds, getEntry } from '@/lib/learning/catalog';
 import type { Strategy } from '@/lib/learning/types';
 
@@ -22,7 +22,7 @@ export async function generateMetadata({ params: paramsPromise }: { params: Prom
   // Next 15+ passes route params as a Promise.
   const params = await paramsPromise;
   const entry = getEntry(params.id);
-  return { title: entry ? `${entry.name} — TradeW Learning` : 'Learning — TradeW' };
+  return { title: entry ? `${entry.name} — StartOva Learning` : 'Learning — StartOva' };
 }
 
 function isStrategy(entry: NonNullable<ReturnType<typeof getEntry>>): entry is Strategy {

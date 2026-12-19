@@ -2,8 +2,8 @@
 
 import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import type { Candle } from '@tradew/types';
-import { Badge, Card, CandleLoader, cn } from '@tradew/ui';
+import type { Candle } from '@startova/types';
+import { Badge, Card, CandleLoader, cn } from '@startova/ui';
 import { api } from '@/lib/api';
 import { useCandles } from '@/lib/hooks/useCandles';
 import { classicPivots, macdHistogram, rsi, sma, smaSignal, technicalIndicators } from '@/lib/technicals';

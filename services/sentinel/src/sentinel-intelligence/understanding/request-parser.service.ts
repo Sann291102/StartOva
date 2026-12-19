@@ -18,7 +18,7 @@ import type {
  *
  * Deliberately deterministic — no LLM in the understanding path. The same
  * three arguments hold as for the assistant control layer
- * (`knowledge/Patterns/2026-07-26 - TradeW AI assistant control layer`):
+ * (`knowledge/Patterns/2026-07-26 - StartOva AI assistant control layer`):
  * parsing is instant and free, the whole grammar is unit-testable without an
  * API key, and there is no generative surface for a prompt injection to steer.
  * An LLM that mis-parses a strike silently produces a confident answer about

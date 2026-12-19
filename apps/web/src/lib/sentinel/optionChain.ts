@@ -1,4 +1,4 @@
-import { resolveActiveExpiry } from '@tradew/types';
+import { resolveActiveExpiry } from '@startova/types';
 import type { DhanOptionChain, DhanOptionStrike } from '@/lib/dhanLiveFeed';
 
 /**

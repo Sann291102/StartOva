@@ -18,7 +18,7 @@ Scope and boundaries
   is not in any request path. `services/trading-engine` remains un-migrated
   pending explicit approval (ARCHITECTURE.md §2, ADR-045).
 * Per CLAUDE.md Rule 2, **AI services never place trades**. Nothing here may be
-  imported by `services/sentinel` or TradeW-AI. Conditional Triggers are exactly
+  imported by `services/sentinel` or StartOva-AI. Conditional Triggers are exactly
   the tempting wire-up that rule forbids: a Sentinel detection may inform a
   human, it may not create an alert-order.
 * **Dry-run is the default.** Every state-changing call is a no-op that returns

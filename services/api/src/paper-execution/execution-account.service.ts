@@ -89,7 +89,7 @@ export class ExecutionAccountService {
   }
 
   /**
-   * TradeW accounts an operator may bind a USER_PAPER profile to.
+   * StartOva accounts an operator may bind a USER_PAPER profile to.
    *
    * Returns real accounts only — a system paper account is excluded because it
    * cannot be a USER_PAPER target, and showing it would invite exactly the

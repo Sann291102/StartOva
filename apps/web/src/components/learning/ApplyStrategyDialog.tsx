@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Badge, Button, cn } from '@tradew/ui';
+import { Badge, Button, cn } from '@startova/ui';
 import { fetchDhanExpiryList } from '@/lib/dhanLiveFeed';
 import { EXPIRIES, formatExpiryLabel } from '@/lib/mock/optionChain';
 

@@ -1,11 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import { TradeChart } from '@/components/charts/TradeChart';
 import { candleTime, type ChartDrawing } from '@/lib/charts/drawings';
 import { DETECTORS } from '@/lib/charts/detectors';
-import { isRefusal, supportResistance } from '@tradew/indicators';
+import { isRefusal, supportResistance } from '@startova/indicators';
 import { summarizeIndicator, toIndicatorDrawings } from '@/lib/charts/indicatorDrawings';
 
 /**
@@ -168,7 +168,7 @@ export function ChartHarness() {
       </div>
 
       <div className={`${CARD} space-y-2 text-sm`}>
-        <p className="font-medium">Support &amp; resistance — @tradew/indicators</p>
+        <p className="font-medium">Support &amp; resistance — @startova/indicators</p>
         {isRefusal(sr) ? (
           <p className="text-[var(--muted)]">Refused: {sr.reason}</p>
         ) : (

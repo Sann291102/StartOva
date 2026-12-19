@@ -1,7 +1,7 @@
 /**
  * The end-to-end autonomous PAPER trading proof.
  *
- *   npm run verify:autonomous-trading -w @tradew/api
+ *   npm run verify:autonomous-trading -w @startova/api
  *
  * Walks the whole feature against the RUNNING application and reports each
  * stage with an observed result:
@@ -30,8 +30,8 @@ import {
   deriveLevels,
   updateTrailingStop,
   AGENT_SETUPS,
-} from '@tradew/strategy-core';
-import { tradableSpec, isVenueOpen } from '@tradew/market-data';
+} from '@startova/strategy-core';
+import { tradableSpec, isVenueOpen } from '@startova/market-data';
 import { DhanBridgeSource } from '../src/autonomous/dhan-bridge.source';
 import { BinanceSource } from '../src/autonomous/binance.source';
 import { SetupScannerService } from '../src/autonomous/setup-scanner.service';

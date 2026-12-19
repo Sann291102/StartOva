@@ -97,7 +97,7 @@ const GRID_CELL = 110;
 /**
  * Column assignment for the layered (neural) projection.
  *
- * This is the REAL signal path through TradeW, read left to right:
+ * This is the REAL signal path through StartOva, read left to right:
  *
  *   external data → routes → controllers → services/modules → agents & models
  *   → perceptors → neural layers → concepts & knowledge → decisions & outcomes

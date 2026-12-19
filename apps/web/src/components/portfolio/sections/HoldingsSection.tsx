@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Badge, EmptyState, Skeleton, buttonClasses, cn } from '@tradew/ui';
+import { Badge, EmptyState, Skeleton, buttonClasses, cn } from '@startova/ui';
 import { fmt, inr, sign } from '@/lib/format';
 import { type HoldingDto, sellHolding } from '@/lib/oms';
 

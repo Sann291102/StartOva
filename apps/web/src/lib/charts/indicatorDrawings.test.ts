@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { Candle } from '@tradew/types';
-import type { IndicatorRun } from '@tradew/indicators';
+import type { Candle } from '@startova/types';
+import type { IndicatorRun } from '@startova/indicators';
 import { summarizeIndicator, toIndicatorDrawings } from './indicatorDrawings';
 
 /**

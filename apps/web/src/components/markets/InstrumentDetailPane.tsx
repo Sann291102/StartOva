@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Card, Panel, IconButton, cn } from '@tradew/ui';
+import { Card, Panel, IconButton, cn } from '@startova/ui';
 import { CloseIcon } from '@/components/shell/icons';
 import { pct, sign } from '@/lib/format';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
@@ -21,7 +21,7 @@ import type { BoardRow } from './GlobalMarketBoard';
  *
  * ── WHY THIS IS NOT THE TRADE PAGE ─────────────────────────────────────────
  *
- * It is shaped like `TradeWorkspace` on purpose — the same
+ * It is shaped like `TradingWorkspace` on purpose — the same
  * `lg:grid-cols-[1fr_360px]` split, chart on the left, instrument column on the
  * right — so opening a crypto chart feels like the workspace a trader already
  * knows. It is not that page, and it deliberately cannot become it.
@@ -178,7 +178,7 @@ export function InstrumentDetailPane({
           </IconButton>
         }
       >
-        {/* Same split as TradeWorkspace — see the note at the top of this file
+        {/* Same split as TradingWorkspace — see the note at the top of this file
             for why it looks like that page and is not it. */}
         <div className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-[1fr_360px]">
           <div className="flex min-w-0 flex-col gap-3">

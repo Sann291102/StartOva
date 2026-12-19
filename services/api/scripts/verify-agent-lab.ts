@@ -1,8 +1,8 @@
 /**
  * Runtime verification for the Agent Trading Laboratory — Phase 0.
  *
- *   npm run verify:agent-lab -w @tradew/api
- *   npm run verify:agent-lab -w @tradew/api -- --keep
+ *   npm run verify:agent-lab -w @startova/api
+ *   npm run verify:agent-lab -w @startova/api -- --keep
  *
  * ## What this proves
  *
@@ -44,7 +44,7 @@ import { LabRunnerService } from '../src/lab/lab-runner.service';
 import { deriveDedupeKey } from '../src/lab/lab-events';
 
 const KEEP = process.argv.includes('--keep');
-const SCRATCH_EMAIL = 'verify-agent-lab-scratch@tradew.local';
+const SCRATCH_EMAIL = 'verify-agent-lab-scratch@startova.local';
 const SCRATCH_PROFILE = 'verify-agent-lab-scratch';
 /** Only symbols with real stored bars — see the backtest audit. */
 const SYMBOL = 'NIFTY';

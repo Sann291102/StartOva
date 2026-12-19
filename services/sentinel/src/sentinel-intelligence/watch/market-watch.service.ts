@@ -1,9 +1,10 @@
+import { emitHeartbeat } from '@startova/ai-core';
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import type { Signal } from '../../domain';
 import { MarketIntelligenceService, type MarketSnapshot } from '../../intelligence/market-intelligence.service';
 import { StrategyEngineService, type StrategyDetection } from '../../intelligence/strategy-engine.service';
 import { PatternRecognitionService } from '../../brain/pattern-recognition.service';
-import { MARKET_CLOSE_MIN, isMarketOpen, istMinutesOfDay } from '../../market-clock';
+import { MARKET_CLOSE_MIN, indianMarketState, isMarketOpen, istMinutesOfDay } from '../../market-clock';
 import { SI_CONFIG, SentinelIntelligenceConfig } from '../si.config';
 
 /**
@@ -92,7 +93,9 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
      * observes but records nothing, and says so at boot and in `status()`
      * rather than looking healthy while writing no track record.
      */
-    @Optional() private readonly patterns: PatternRecognitionService | null,
+    @Optional()
+    @Inject(PatternRecognitionService)
+    private readonly patterns: PatternRecognitionService | null = null,
   ) {}
 
   onModuleInit(): void {
@@ -231,13 +234,13 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
     // A sweep that overruns its interval must not have a second one stacked on
     // top of it: that is how a slow bridge turns into unbounded concurrency
     // against a rate-limited API.
-    if (this.sweeping || this.stopping) return this.declined('in-progress');
+    if (this.sweeping || this.stopping) return this.declined('in-progress', at);
 
     // Expire first, so a sweep is never judged against symbols that have
     // already lapsed, and the skip reason below is the true one.
     this.expire(at);
-    if (this.watched.size === 0) return this.declined('no-symbols');
-    if (!this.isTradingTime(at)) return this.declined('market-closed');
+    if (this.watched.size === 0) return this.declined('no-symbols', at);
+    if (!this.isTradingTime(at)) return this.declined('market-closed', at);
 
     this.lastSkip = null;
     this.sweeping = true;
@@ -274,12 +277,34 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
         `sweep recorded ${recorded} occurrence(s) across ${symbols.length} symbol(s), reasoned about ${reasoned}`,
       );
     }
+    emitHeartbeat('sentinel.market-watch', 'ok', {
+      detail: `${symbols.length} symbol(s) swept, ${detections} detection(s), ${recorded} recorded, ${reasoned} reasoned`,
+      meta: { symbols: symbols.length, detections, recorded, reasoned },
+    });
     return { skipped: null, symbols: symbols.length, detections, recorded, reasoned };
   }
 
   /** A tick that legitimately did no work, remembered so `status()` can say why. */
-  private declined(reason: Exclude<WatchSweepResult['skipped'], null>): WatchSweepResult {
+  private declined(reason: Exclude<WatchSweepResult['skipped'], null>, at: Date = new Date()): WatchSweepResult {
     this.lastSkip = reason;
+    // A legitimate decline is still the loop doing its job (it checked and had
+    // nothing to do). An overlapping tick is not a unit of work, so no beat.
+    if (reason === 'market-closed') {
+      const session = indianMarketState(at);
+      if (session.state === 'PRE_OPEN') {
+        emitHeartbeat('sentinel.market-watch', 'ok', {
+          detail: `PRE_OPEN (${session.preOpenSubPhase}): standing by for 09:15 IST`,
+          meta: { sessionState: session.state, preOpenSubPhase: session.preOpenSubPhase, nextTransitionIst: session.nextTransitionIst },
+        });
+      } else {
+        emitHeartbeat('sentinel.market-watch', 'dormant', {
+          detail: session.reason,
+          meta: { sessionState: session.state, nextTransitionIst: session.nextTransitionIst },
+        });
+      }
+    } else if (reason !== 'in-progress') {
+      emitHeartbeat('sentinel.market-watch', 'ok', { detail: `sweep declined: ${reason}` });
+    }
     return { skipped: reason, symbols: 0, detections: 0, recorded: 0, reasoned: 0 };
   }
 
@@ -380,7 +405,7 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
    * time-of-day only and returned true at 11:00 on a Sunday. It was additive
    * and local, explicitly "until clock-unification lands". That landed on
    * 2026-08-16: `market-clock.ts` reads the shared NSE calendar in
-   * `@tradew/market-data`, so `isMarketOpen` is false on weekends AND on
+   * `@startova/market-data`, so `isMarketOpen` is false on weekends AND on
    * holidays, and the local `getUTCDay()` arithmetic is gone rather than left
    * as a second, weaker copy of the same rule.
    *
@@ -434,7 +459,7 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
       enabled: this.config.watchEnabled,
       running: this.timer !== null,
       /** False means detections are observed but never written to the Brain. */
-      recording: this.patterns !== null,
+      recording: this.patterns != null,
       tradingTime: this.isTradingTime(at),
       watching: [...this.watched.keys()],
       /**

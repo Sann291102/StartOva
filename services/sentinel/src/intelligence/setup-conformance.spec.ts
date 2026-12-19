@@ -4,7 +4,7 @@
  *
  * ## Why two lists exist at all
  *
- * `@tradew/strategy-core`'s `AGENT_SETUPS` is what the autonomous engine
+ * `@startova/strategy-core`'s `AGENT_SETUPS` is what the autonomous engine
  * trades. Sentinel's `BUILT_IN_STRATEGIES` is what Sentinel observes and
  * explains, and it carries metadata the decision core has no use for —
  * knowledge-base concept ids, evidence keys, evidence weights, a base
@@ -30,7 +30,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { AGENT_SETUPS, resolveBias, type BiasSource } from '@tradew/strategy-core';
+import { AGENT_SETUPS, resolveBias, type BiasSource } from '@startova/strategy-core';
 import { StrategyEngineService } from './strategy-engine.service';
 import type { MarketSnapshot } from './market-intelligence.service';
 

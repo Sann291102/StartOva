@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Card, EmptyState } from '@tradew/ui';
+import { Card, EmptyState } from '@startova/ui';
 
 import {
   useHoldings,
@@ -10,6 +10,7 @@ import {
   useSignedIn,
   useInvalidateTradingData,
 } from '@/lib/query/usePortfolio';
+import { useLiveMarks } from '@/lib/live/useLiveMarks';
 import { PortfolioSubNav, type PortfolioSection } from '@/components/portfolio/PortfolioSubNav';
 import { ResetBalanceCard } from '@/components/portfolio/ResetBalanceCard';
 import { OverviewSection } from '@/components/portfolio/sections/OverviewSection';
@@ -49,13 +50,18 @@ const SECTION_TITLES: Record<PortfolioSection, string> = {
 };
 
 /**
- * `initialSection` exists so `/orders` and `/positions` can be real routes
- * without a second implementation of either table. Both render THIS component
- * with a different opening section — the queries, the P&L maths and the broker
- * sync are the ones that were already here.
+ * Opens on Overview; `PortfolioSubNav` moves between sections from there.
+ *
+ * There used to be an `initialSection` prop, so that `/orders` and
+ * `/positions` could be real routes rendering THIS component on a different
+ * opening section rather than a second implementation of either table. Both
+ * routes were removed on 2026-12-10 and now redirect here, leaving nothing
+ * that ever passed the prop — so it went too, rather than sitting in the
+ * signature as an option no caller takes. The sections themselves are
+ * untouched.
  */
-export function PortfolioClient({ initialSection = 'overview' }: { initialSection?: PortfolioSection } = {}) {
-  const [section, setSection] = useState<PortfolioSection>(initialSection);
+export function PortfolioClient() {
+  const [section, setSection] = useState<PortfolioSection>('overview');
   const signedIn = useSignedIn();
 
   const summaryQuery = usePortfolioSummary(signedIn);
@@ -64,7 +70,10 @@ export function PortfolioClient({ initialSection = 'overview' }: { initialSectio
   const load = useInvalidateTradingData();
 
   const summary = summaryQuery.data ?? null;
-  const positions = positionsQuery.data ?? null;
+  // Marked against the live feed between server polls, for the same reason the
+  // terminal blotter is: a positions table that is five seconds behind the
+  // chart is a P&L the trader cannot act on. See lib/live/useLiveMarks.
+  const positions = useLiveMarks(positionsQuery.data ?? null, signedIn);
   const holdings = holdingsQuery.data ?? null;
 
   // Report a failure only while there is genuinely nothing to show. A poll

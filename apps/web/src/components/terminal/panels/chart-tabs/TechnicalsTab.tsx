@@ -1,5 +1,5 @@
-import type { Candle } from '@tradew/types';
-import { cn } from '@tradew/ui';
+import type { Candle } from '@startova/types';
+import { cn } from '@startova/ui';
 import { fmt } from '@/lib/format';
 import { classicPivots, sma, smaSignal, technicalIndicators, type Signal } from '@/lib/technicals';
 

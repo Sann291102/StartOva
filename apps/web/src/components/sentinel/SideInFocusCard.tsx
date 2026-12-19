@@ -1,6 +1,6 @@
 'use client';
 
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import type { PublicationDecision, SideInFocus } from '@/lib/sentinel/types';
 import { HourglassIcon } from './sentinel-icons';
 

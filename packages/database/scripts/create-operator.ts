@@ -1,14 +1,14 @@
 /**
  * Create, disable, re-enable or list standalone-console operators.
  *
- *   npm run operator:create  -w @tradew/database -- ops@tradew.io "correct horse battery staple"
- *   npm run operator:create  -w @tradew/database -- ops@tradew.io --disable
- *   npm run operator:create  -w @tradew/database -- ops@tradew.io --enable
- *   npm run operator:create  -w @tradew/database -- --list
+ *   npm run operator:create  -w @startova/database -- ops@example.com "correct horse battery staple"
+ *   npm run operator:create  -w @startova/database -- ops@example.com --disable
+ *   npm run operator:create  -w @startova/database -- ops@example.com --enable
+ *   npm run operator:create  -w @startova/database -- --list
  *
  * WHY THIS IS A SEPARATE SCRIPT FROM `grant-admin`
  *
- * `grant-admin` flips `User.isAdmin` — it makes an existing TradeW *trader* an
+ * `grant-admin` flips `User.isAdmin` — it makes an existing StartOva *trader* an
  * admin of the in-product `apps/web` console. An `OperatorAccount` is a
  * different identity entirely: it is how the STANDALONE `apps/admin` control
  * plane knows *which person* is driving it, and it deliberately has no path

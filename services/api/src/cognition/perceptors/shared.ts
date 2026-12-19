@@ -1,4 +1,4 @@
-import { NewPercept, Perceptor, PerceptorDefinition, SenseContext } from '@tradew/ai-core';
+import { NewPercept, Perceptor, PerceptorDefinition, SenseContext } from '@startova/ai-core';
 import { PrismaService } from '../../prisma/prisma.service';
 
 /**

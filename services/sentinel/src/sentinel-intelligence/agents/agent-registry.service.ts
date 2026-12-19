@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { trackAgent } from '@tradew/ai-core';
+import { trackAgent } from '@startova/ai-core';
 import { ComplianceIntelligenceAgent } from './compliance-intelligence.agent';
 import { EmotionIntelligenceAgent } from './emotion-intelligence.agent';
 import { HistoricalPatternIntelligenceAgent } from './historical-pattern-intelligence.agent';

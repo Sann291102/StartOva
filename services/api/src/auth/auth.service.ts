@@ -66,7 +66,7 @@ export class AuthService {
    * Modelled on `audit()` below: it must NEVER make a login slower or turn a
    * transient SMTP hiccup into a failed sign-in, so it is not awaited by the
    * caller and swallows its own errors. A synthetic phone placeholder address
-   * (`…@phone.tradew.local`) is skipped — nobody reads that mailbox.
+   * (`…@phone.startova.local`) is skipped — nobody reads that mailbox.
    */
   private notifyLogin(email: string, method: 'password' | 'google' | 'phone', meta: RequestMeta, userId?: string): void {
     const methodLabel = { password: 'Email and password', google: 'Google', phone: 'Phone code' }[method];
@@ -302,7 +302,7 @@ export class AuthService {
    *
    * Case 2 is why `emailVerified` is required: linking on an unverified
    * address would let anyone who can set a Google profile email to yours take
-   * over your TradeW account.
+   * over your StartOva account.
    */
   async loginWithGoogle(
     profile: { googleId: string; email: string; emailVerified: boolean },
@@ -330,6 +330,7 @@ export class AuthService {
         data: { googleId: profile.googleId, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date() },
       });
       await this.audit('user.google.linked', updated.id, meta);
+      this.notifyLogin(updated.email, 'google', meta, updated.id);
       return this.issue(updated.id, updated.email);
     }
 
@@ -384,12 +385,13 @@ export class AuthService {
 
     const created = await this.prisma.user.create({
       data: {
-        email: `${normalised.replace(/\D/g, '')}@phone.tradew.local`,
+        email: `${normalised.replace(/\D/g, '')}@phone.startova.local`,
         phone: normalised,
         phoneVerifiedAt: new Date(),
       },
     });
     await this.audit('user.signup.success', created.id, meta, { method: 'phone' });
+    this.customers.provisionInBackground(created.id);
     return this.issue(created.id, created.email);
   }
 

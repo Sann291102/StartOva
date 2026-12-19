@@ -63,11 +63,11 @@ describe('LearningApiService — access control', () => {
   });
 
   it('admin (email allowlist) unlocks everything, no subscription needed', async () => {
-    process.env.LEARNING_ADMIN_EMAILS = 'boss@tradew.com, admin@tradew-setup.com';
+    process.env.LEARNING_ADMIN_EMAILS = 'boss@example.com, admin@startova.example';
     const svc = new LearningApiService(stubEntitlements({}));
-    expect((await svc.access('u1', 'admin@tradew-setup.com', PREMIUM_COURSE)).reason).toBe('admin');
+    expect((await svc.access('u1', 'admin@startova.example', PREMIUM_COURSE)).reason).toBe('admin');
     // case-insensitive
-    expect((await svc.access('u1', 'ADMIN@TRADEW-SETUP.COM', PREMIUM_COURSE)).reason).toBe('admin');
+    expect((await svc.access('u1', 'ADMIN@STARTOVA.EXAMPLE', PREMIUM_COURSE)).reason).toBe('admin');
   });
 
   it('admin via the learning_admin entitlement override', async () => {
@@ -85,9 +85,9 @@ describe('LearningApiService — access control', () => {
     const svc = new LearningApiService(stubEntitlements({}));
     const payload = svc.lockedPayload();
     expect(payload.locked).toBe(true);
-    expect(payload.title).toBe('Requires Sentinel Pro');
+    expect(payload.title).toBe('Requires Learning Pro or Sentinel Pro');
     expect(payload.unlocks).toContain('AI Teacher');
     expect(payload.unlocks).toContain('Quizzes');
-    expect(payload.upgradeHref).toBe('/settings');
+    expect(payload.upgradeHref).toBe('/checkout?item=learning_monthly');
   });
 });

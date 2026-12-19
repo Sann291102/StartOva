@@ -1,5 +1,5 @@
 import * as WS from 'ws';
-import type { WebSocketFactory, WebSocketLike } from '@tradew/market-data';
+import type { WebSocketFactory, WebSocketLike } from '@startova/market-data';
 
 const WebSocket = (WS as any).default || WS;
 

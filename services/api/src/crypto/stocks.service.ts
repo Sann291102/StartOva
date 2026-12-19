@@ -1,6 +1,6 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import type { CandleInterval } from '@tradew/types';
-import { FxDataUnavailableError, StockQuote, fetchFxCandles, fetchStockQuotes } from '@tradew/market-data';
+import type { CandleInterval } from '@startova/types';
+import { FxDataUnavailableError, StockQuote, fetchFxCandles, fetchStockQuotes } from '@startova/market-data';
 
 /**
  * US-listed equities — Twelve Data.

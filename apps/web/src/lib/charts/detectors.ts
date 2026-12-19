@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import type { ChartDrawing, DrawingTag } from './drawings';
 import { detectFVG, nearestGaps, openGaps, toZoneDrawings, type FairValueGap } from './fvg';
 

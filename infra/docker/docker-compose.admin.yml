@@ -17,17 +17,17 @@
 # to no one else, on top of its own two-factor gate (a signed session cookie +
 # the ADMIN_API_TOKEN the API enforces).
 
-name: tradew
+name: startova
 
 services:
   admin:
-    image: ${IMAGE_ADMIN:-tradew-admin:local}
+    image: ${IMAGE_ADMIN:-startova-admin:local}
     build:
       context: ../..
       dockerfile: apps/admin/Dockerfile
       args:
         # Link target for "View as Trader" — the public web origin.
-        NEXT_PUBLIC_TRADEW_WEB_URL: ${FRONTEND_URL}
+        NEXT_PUBLIC_STARTOVA_WEB_URL: ${FRONTEND_URL}
     restart: unless-stopped
     environment:
       NODE_ENV: production
@@ -41,4 +41,4 @@ services:
       - '127.0.0.1:3001:3000'
     depends_on:
       api: { condition: service_started }
-    networks: [tradew]
+    networks: [startova]

@@ -1,5 +1,5 @@
 /**
- * `@tradew/indicators` — the catalogue Tara draws from.
+ * `@startova/indicators` — the catalogue Tara draws from.
  *
  * ## What this package is for
  *
@@ -21,7 +21,7 @@
  * discipline: there is nothing here that could hold a recommendation.
  *
  * **Its own swing detection.** `findSwings`, `atr` and the structure reads
- * come from `@tradew/strategy-core`, which the autonomous engine and the
+ * come from `@startova/strategy-core`, which the autonomous engine and the
  * backtester already share. A second swing detector would be a second answer
  * to "where did price turn", and the chart and the engine would eventually
  * disagree in front of a user.

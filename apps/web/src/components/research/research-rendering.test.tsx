@@ -94,7 +94,7 @@ describe('missing data never becomes a number', () => {
       />,
     );
     expect(html).toContain('aria-label="derived"');
-    expect(html).toContain('derived by TradeW');
+    expect(html).toContain('derived by StartOva');
   });
 
   it('renders accounting negatives in parentheses', () => {

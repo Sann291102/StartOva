@@ -1,4 +1,4 @@
-import { INDICATORS } from '@tradew/indicators';
+import { INDICATORS } from '@startova/indicators';
 import { DETECTORS } from './detectors';
 import type { ChartDrawing } from './drawings';
 

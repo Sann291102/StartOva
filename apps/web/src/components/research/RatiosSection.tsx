@@ -1,6 +1,6 @@
 'use client';
 
-import { Card, cn } from '@tradew/ui';
+import { Card, cn } from '@startova/ui';
 import type { RatioGroup, ResearchRatios, ResearchSection } from '@/lib/research/types';
 import { asOf, formatRatio } from '@/lib/research/format';
 import { DataUnavailable, SourceLine } from './DataUnavailable';

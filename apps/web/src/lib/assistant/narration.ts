@@ -47,7 +47,7 @@ export const NARRATION_MODES: ReadonlyArray<{
  * Deliberately about the PLATFORM, not about the market. "VWAP shows where the
  * average participant sits" is platform literacy; "VWAP is holding so the trend
  * is intact" is analysis, and analysis belongs to the agents that carry the
- * observation-only guardrails (`TRADEW-AI.md` §4). Teaching mode must not
+ * observation-only guardrails (`STARTOVA-AI.md` §4). Teaching mode must not
  * become a side door to market commentary.
  */
 export function explainAction(a: AssistantAction): string | null {

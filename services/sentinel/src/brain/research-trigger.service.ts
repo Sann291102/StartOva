@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { KnowledgeGraph, ProviderNotAvailableError, ResearchEngine } from '@tradew/ai-core';
+import { KnowledgeGraph, ProviderNotAvailableError, ResearchEngine } from '@startova/ai-core';
 import { KNOWLEDGE_GRAPH, RESEARCH_ENGINE } from './tokens';
 
 /**

@@ -11,7 +11,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BrainJournalService } from './brain-journal.service';
 import type { ScanResult } from './setup-scanner.service';
-import type { TradeCandidate } from '@tradew/strategy-core';
+import type { TradeCandidate } from '@startova/strategy-core';
 
 const BAR = new Date('2026-09-09T14:15:00.000Z');
 

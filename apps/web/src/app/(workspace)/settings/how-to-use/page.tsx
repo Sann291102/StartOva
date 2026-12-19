@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { Badge, Card } from '@tradew/ui';
+import { Badge, Card } from '@startova/ui';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 
-export const metadata = { title: 'How to Use — TradeW Settings' };
+export const metadata = { title: 'How to Use — StartOva Settings' };
 
 /**
  * A guide to what each workspace does — and, as importantly, what it does not.
@@ -45,6 +45,8 @@ const GUIDE: GuideEntry[] = [
     what: 'Your paper account in full: summary, holdings, positions, orders, trade history and performance.',
     does: [
       'Every figure computed server-side by the order and settlement engine',
+      'Your order book — pending, filled, cancelled and rejected, each with its reason',
+      'Open positions with average price, mark, and realised and unrealised P&L',
       'Holdings with cost, value and overall P&L',
       'Performance from stored portfolio snapshots',
     ],
@@ -54,23 +56,11 @@ const GUIDE: GuideEntry[] = [
     title: 'Trade',
     what: 'The dockable trading terminal: chart, option chain, depth, blotter, order ticket, news and Sentinel in one arrangeable workspace.',
     does: [
-      'Place paper orders that are matched by TradeW’s own engine',
+      'Place paper orders that are matched by StartOva’s own engine',
       'Lot-size and margin checks before an order is accepted',
       'Discipline limits that can stop an order and ask for a typed reason',
     ],
     doesNot: 'Orders are never routed to a broker or an exchange. Nothing you do here moves real money.',
-  },
-  {
-    href: '/orders',
-    title: 'Orders',
-    what: 'Your order book: pending, filled, cancelled and rejected orders with their reasons.',
-    does: ['The same data as Portfolio → Orders, opened directly'],
-  },
-  {
-    href: '/positions',
-    title: 'Positions',
-    what: 'Open positions with average price, mark, and realised and unrealised P&L.',
-    does: ['The same data as Portfolio → Positions, opened directly'],
   },
   {
     href: '/sentinel',
@@ -94,7 +84,7 @@ const GUIDE: GuideEntry[] = [
     title: 'Backtesting',
     what: 'Replaying a strategy over historical data.',
     does: [],
-    doesNot: 'Not built. There is no backtesting engine in TradeW, and the page says so rather than simulating one in the browser.',
+    doesNot: 'Not built. There is no backtesting engine in StartOva, and the page says so rather than simulating one in the browser.',
     state: 'not-built',
   },
   {
@@ -110,17 +100,9 @@ const GUIDE: GuideEntry[] = [
     does: ['Filtering by symbol and source', 'Article detail with timestamps'],
   },
   {
-    href: '/reports',
-    title: 'Reports',
-    what: 'Exporting your account records.',
-    does: ['CSV exports of your orders, fills, positions and holdings, built from your real account'],
-    doesNot: 'There is no reporting service: no generated statements, no scheduling, no stored documents.',
-    state: 'partial',
-  },
-  {
     href: '/notifications',
     title: 'Alerts',
-    what: 'Everything TradeW has notified you about: order updates, Sentinel observations, broker state, announcements.',
+    what: 'Everything StartOva has notified you about: order updates, Sentinel observations, broker state, announcements.',
     does: ['Real notifications from your account', 'Per-category muting in Settings → Notifications'],
   },
   {
@@ -144,7 +126,7 @@ const GUIDE: GuideEntry[] = [
 export default function HowToUsePage() {
   return (
     <SettingsSection
-      title="How to use TradeW"
+      title="How to use StartOva"
       description="What each workspace does, what it reads from, and where it stops."
     >
       <Card title="Getting started">
@@ -155,7 +137,7 @@ export default function HowToUsePage() {
           </li>
           <li>
             <span className="font-semibold text-text">2. Connect a broker (optional).</span> Settings
-            → Integrations links Dhan for live market data. TradeW never places orders with it.
+            → Integrations links Dhan for live market data. StartOva never places orders with it.
           </li>
           <li>
             <span className="font-semibold text-text">3. Place a paper order.</span> Open Trade,

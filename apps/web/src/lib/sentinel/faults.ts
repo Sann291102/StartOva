@@ -161,7 +161,7 @@ export function faultMessage(fault: SentinelUnavailable, subject: string): strin
     case 'entitlement-required':
       return `${capitalizeFirst(subject)} are part of Sentinel Pro, which this account doesn't have active.`;
     case 'api-unreachable':
-      return `The TradeW API could not be reached, so ${subject} could not be loaded.`;
+      return `The StartOva API could not be reached, so ${subject} could not be loaded.`;
     case 'service-error':
       return `${capitalizeFirst(subject)} could not be loaded (HTTP ${fault.status}: ${fault.message}).`;
   }

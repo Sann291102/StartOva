@@ -1,5 +1,5 @@
 /** Shared mock expiry table — used by OptionChainTab (the ladder) and
- *  ChartPanel/TradeWorkspace (to compute time-to-expiry for a contract
+ *  ChartPanel/TradingWorkspace (to compute time-to-expiry for a contract
  *  arrived at via query params), so the two never drift apart. */
 export const EXPIRIES = [
   { label: '21 Jul', days: 1 },

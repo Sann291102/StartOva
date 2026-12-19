@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Badge, Card, CandleLoader, EmptyState } from '@tradew/ui';
+import { Badge, Card, CandleLoader, EmptyState } from '@startova/ui';
 import { api } from '@/lib/api';
 
 /**
@@ -16,7 +16,7 @@ import { api } from '@/lib/api';
  * ── WHY THERE IS NO "ADD EVENT" BUTTON ─────────────────────────────────────
  *
  * A trading calendar would also hold economic releases, expiries and the
- * user's own reminders. TradeW has no table for user reminders and no
+ * user's own reminders. StartOva has no table for user reminders and no
  * economic-events feed: the `EconomicCalendar` widget on Home renders
  * `lib/mock/market.ts`, which is exactly why it is not reused here. A "remind
  * me" control that dropped its input on the floor would be worse than its

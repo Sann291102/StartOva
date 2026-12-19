@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
  * having. A reader shown only the origin cannot tell them apart, and on real
  * bars the second is the common one.
  */
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import { fitByHoldout } from './fit';
 
 /**

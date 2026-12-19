@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import type { AgentActivityEvent, AgentRunEndEvent, AgentRunStartEvent, AiCallEvent } from '@tradew/ai-core';
+import type { AgentActivityEvent, AgentRunEndEvent, AgentRunStartEvent, AiCallEvent } from '@startova/ai-core';
 import { TelemetryService, type ApiCallRecord } from '../telemetry/telemetry.service';
 import { KnowledgeService, type ActivityEvent as VaultEvent } from '../knowledge/knowledge.service';
 import { GraphService } from './graph.service';

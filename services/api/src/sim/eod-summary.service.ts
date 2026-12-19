@@ -1,7 +1,8 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
+import { EmailService } from '../mail/email.service';
 import { NotificationService } from '../notification/notification.service';
 import { PortfolioService } from './portfolio.service';
 import { eodSummary, type EodOrderLine } from '../mail/templates';
@@ -28,7 +29,7 @@ import { isTradingDay, istDateKey, istMidnightUtc } from '../discipline/market-c
  * Off by default: sending real mail to every user is opt-in via
  * `EOD_EMAIL_ENABLED=true`, and a user can opt out with the
  * `eod_email_enabled=false` preference. Synthetic phone placeholders
- * (`…@phone.tradew.local`) are always skipped.
+ * (`…@phone.startova.local`) are always skipped.
  */
 const CHECK_MS = 10 * 60_000; // coarse — this is a once-a-day event, not a price loop
 const EOD_JOB = 'eod-summary-email';
@@ -48,6 +49,7 @@ export class EodSummaryService implements OnModuleInit, OnModuleDestroy {
     private readonly mail: MailService,
     private readonly notifications: NotificationService,
     private readonly leader: LeaderElectionService,
+    @Optional() private readonly email?: EmailService,
   ) {}
 
   onModuleInit(): void {
@@ -90,15 +92,17 @@ export class EodSummaryService implements OnModuleInit, OnModuleDestroy {
    *  out, or the address isn't a real mailbox. */
   private async sendFor(userId: string, todayKey: string): Promise<void> {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
-    if (!user?.email || user.email.endsWith('@phone.tradew.local')) return;
+    if (!user?.email || user.email.endsWith('@phone.startova.local')) return;
 
     const prefs = await this.prisma.userPreference.findMany({
-      where: { userId, key: { in: [LAST_SENT_PREF, OPT_OUT_PREF] } },
+      where: { userId, key: { in: [LAST_SENT_PREF, OPT_OUT_PREF, 'notifications'] } },
     });
     const lastSent = prefs.find((p) => p.key === LAST_SENT_PREF)?.value as { dateKey?: string } | undefined;
     if (lastSent?.dateKey === todayKey) return; // already sent today
     const optOut = prefs.find((p) => p.key === OPT_OUT_PREF)?.value;
     if (optOut === false) return; // user disabled it
+    const notifPref = prefs.find((p) => p.key === 'notifications')?.value as { eodSummary?: boolean } | undefined;
+    if (notifPref?.eodSummary === false) return;
 
     const [summary, orders] = await Promise.all([this.portfolio.summary(userId), this.todaysOrders(userId, todayKey)]);
     const dateLabel = new Date().toLocaleDateString('en-IN', { dateStyle: 'medium' } as Intl.DateTimeFormatOptions);
@@ -111,7 +115,9 @@ export class EodSummaryService implements OnModuleInit, OnModuleDestroy {
       dayPnl: summary.dailyPnl,
       orders,
     });
-    const result = await this.mail.send(user.email, mail.subject, mail.text, mail.html);
+    const result = this.email
+      ? await this.email.sendBuilt('eod_summary', 1, user.email, mail, { userId })
+      : await this.mail.send(user.email, mail.subject, mail.text, mail.html);
 
     // Only mark as sent when it actually left (or was console-logged in the
     // no-SMTP fallback, which still returns a preview). A hard SMTP failure
@@ -128,6 +134,8 @@ export class EodSummaryService implements OnModuleInit, OnModuleDestroy {
           category: 'portfolio',
           title: 'Daily summary sent',
           body: `Your ${dateLabel} portfolio wrap-up is in your inbox.`,
+          dedupeKey: `eod:${todayKey}`,
+          metadata: { link: '/portfolio', dateKey: todayKey },
         })
         .catch(() => undefined);
     }

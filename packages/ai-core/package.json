@@ -1,14 +1,16 @@
 {
-  "name": "@tradew/ai-core",
+  "name": "@startova/ai-core",
   "version": "0.1.0",
   "private": true,
-  "description": "TradeW shared AI foundation — Neural Brain, Memory, Knowledge Graph, RAG, Research, Providers, Prompts, Tools, Agent SDK. Every TradeW AI product (Sentinel, TradeW AI Research, future agents) depends on this package and only this package for intelligence primitives.",
+  "description": "StartOva shared AI foundation — Neural Brain, Memory, Knowledge Graph, RAG, Research, Providers, Prompts, Tools, Agent SDK. Every StartOva AI product (Sentinel, StartOva AI Research, future agents) depends on this package and only this package for intelligence primitives.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "//build:if-stale": "Same outcome as build, but a no-op when src/ has not changed. Services resolve this package through dist/, so without it a service boots against the previous telemetry sink and registry. See scripts/build-if-stale.mjs.",
+    "build:if-stale": "node scripts/build-if-stale.mjs"
   },
   "devDependencies": {
     "typescript": "^5.7.2",

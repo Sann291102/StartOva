@@ -1,6 +1,6 @@
 """Vocabulary guard for anything sentinel-py sends to a user.
 
-TradeW's product constitution (docs/handbook/00-front-matter.md ARCH-4,
+StartOva's product constitution (docs/handbook/00-front-matter.md ARCH-4,
 26-decision-records.md, root CLAUDE.md Rule 2) forbids Buy/Sell/Entry/
 Target/Stop language on every surface, naming notifications explicitly. It
 is a SEBI compliance posture, not a style preference.

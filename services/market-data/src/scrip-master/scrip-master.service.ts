@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InstrumentType, Prisma } from '@prisma/client';
-import { ExchangeSegment, mergeScripMasters, parseScripMaster, ScripMasterRow } from '@tradew/market-data';
+import { ExchangeSegment, mergeScripMasters, parseScripMaster, ScripMasterRow } from '@startova/market-data';
 import { PrismaService } from '../prisma.service';
 
 /**

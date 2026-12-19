@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Badge, Card, cn } from '@tradew/ui';
+import { Badge, Card, cn } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { initials } from '@/lib/format';
@@ -116,7 +116,7 @@ export function SettingsOverview() {
           </div>
         ) : (
           <p className="text-sm text-muted">
-            You are not signed in. Settings live on your TradeW account —{' '}
+            You are not signed in. Settings live on your StartOva account —{' '}
             <Link href="/" className="text-teal hover:underline">
               sign in
             </Link>{' '}
@@ -147,7 +147,7 @@ export function SettingsOverview() {
             href="/settings/privacy"
             icon={<ShieldIcon />}
             title="Privacy & security"
-            body="What TradeW stores, what you can export, and how to close the account."
+            body="What StartOva stores, what you can export, and how to close the account."
             cta="Open privacy"
           />
         </div>
@@ -174,7 +174,7 @@ export function SettingsOverview() {
           <TileLink
             href="/settings/how-to-use"
             icon={<BookIcon />}
-            title="How to use TradeW"
+            title="How to use StartOva"
             body="What each workspace does, what it reads from, and what it does not do."
             cta="View guide"
           />

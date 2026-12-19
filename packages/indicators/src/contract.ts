@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 
 /**
  * The accuracy contract every indicator in this catalogue signs.

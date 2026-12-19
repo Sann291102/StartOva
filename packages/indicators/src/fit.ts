@@ -1,4 +1,4 @@
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 
 /**
  * Choosing a setting by measuring, instead of by inheriting a number.

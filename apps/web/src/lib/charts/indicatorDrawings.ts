@@ -1,5 +1,5 @@
-import type { Candle } from '@tradew/types';
-import type { IndicatorRun, LevelMeasurement } from '@tradew/indicators';
+import type { Candle } from '@startova/types';
+import type { IndicatorRun, LevelMeasurement } from '@startova/indicators';
 import { candleTime, type ChartDrawing, type LevelDrawing } from './drawings';
 
 /**
@@ -7,7 +7,7 @@ import { candleTime, type ChartDrawing, type LevelDrawing } from './drawings';
  *
  * ── WHY THE CATALOGUE DOES NOT DO THIS ITSELF ──────────────────────────────
  *
- * `@tradew/indicators` emits bar INDICES and prices, and has no idea what a
+ * `@startova/indicators` emits bar INDICES and prices, and has no idea what a
  * `ChartDrawing` is. That is deliberate in both directions. The catalogue runs
  * in a browser today and would run in a server-side narrator tomorrow, and
  * those cannot share a canvas primitive; and keeping chart types out of it is

@@ -4,7 +4,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceStore, type ChartTimeframe } from '../store/workspaceStore';
 import { DETECTORS } from '../charts/detectors';
-import { INDICATORS, isRefusal } from '@tradew/indicators';
+import { INDICATORS, isRefusal } from '@startova/indicators';
 import { summarizeIndicator, toIndicatorDrawings } from '../charts/indicatorDrawings';
 import { fetchQuotes, type LiveQuote } from '../marketData';
 import { fetchDhanQuotes } from '../dhanLiveFeed';
@@ -22,7 +22,7 @@ import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
 /**
  * The assistant's execution half — turns a resolved plan into actual changes
- * to the running application (TRADEW-ASSISTANT.md §5, "full application
+ * to the running application (STARTOVA-ASSISTANT.md §5, "full application
  * control"), and keeps the conversation transcript.
  *
  * Resolution (lib/assistant/router.ts) is pure and framework-free; everything
@@ -96,7 +96,7 @@ const MARKET_PHASE: Record<LiveQuote['marketStatus'], string> = {
  *    fixed for candles. Simulated rows say so in plain words.
  * 2. **Report, don't interpret.** Numbers, phase, timestamp. No "holding up
  *    well", no "approaching resistance" — that is the analysis agents' job
- *    (`TRADEW-AI.md` §3) and this function must not quietly become them.
+ *    (`STARTOVA-AI.md` §3) and this function must not quietly become them.
  */
 /**
  * Get quotes from the SAME place the rest of the workspace gets them.
@@ -184,7 +184,7 @@ function formatQuotes(quotes: LiveQuote[], ask: QuoteAsk): string {
     });
     const provenance =
       q.source === 'simulated'
-        ? "TradeW's simulated market engine — not a live exchange feed"
+        ? "StartOva's simulated market engine — not a live exchange feed"
         : `live feed (${q.source})`;
     lines.push(`${MARKET_PHASE[q.marketStatus]} · ${provenance} · as of ${when}`);
     lines.push('');
@@ -316,7 +316,7 @@ const GREETING: AssistantTurn = {
   id: 'greeting',
   role: 'assistant',
   text:
-    `Hi, I'm ${ASSISTANT_NAME} — TradeW's AI. Ask me a price — “what is NIFTY 50 trading at” — or tell me where to go: “open NIFTY 24300 call of 21st July”. Tap the mic to speak to me, and the speaker if you'd like me to talk back. Say “what can you do” for the full list.`,
+    `Hi, I'm ${ASSISTANT_NAME} — StartOva's AI. Ask me a price — “what is NIFTY 50 trading at” — or tell me where to go: “open NIFTY 24300 call of 21st July”. Tap the mic to speak to me, and the speaker if you'd like me to talk back. Say “what can you do” for the full list.`,
 };
 
 export function useAssistant() {

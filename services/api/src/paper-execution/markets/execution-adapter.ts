@@ -37,7 +37,7 @@
  * SUBTRACT (refuse to materialise); it can never admit something policy denied.
  */
 
-import { tradableSpec, type ExecutionStyle, type MarketVenue } from '@tradew/market-data';
+import { tradableSpec, type ExecutionStyle, type MarketVenue } from '@startova/market-data';
 import type { StrategySignal } from './strategy-signal';
 
 /**

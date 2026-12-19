@@ -12,7 +12,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import { Prisma } from '@prisma/client';
-import type { Candle } from '@tradew/types';
+import type { Candle } from '@startova/types';
 import { OutcomeResolverService, HORIZON_BARS } from './outcome-resolver.service';
 
 const MIN = 60_000;

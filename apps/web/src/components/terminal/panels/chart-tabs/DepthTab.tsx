@@ -1,4 +1,4 @@
-import { cn } from '@tradew/ui';
+import { cn } from '@startova/ui';
 import { fmt } from '@/lib/format';
 
 // mock 5-level market depth ladder (presentation only)

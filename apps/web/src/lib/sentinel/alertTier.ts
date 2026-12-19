@@ -1,4 +1,4 @@
-import type { BadgeTone } from '@tradew/ui';
+import type { BadgeTone } from '@startova/ui';
 
 /**
  * How a Sentinel alert is labelled and coloured in the notification bell.

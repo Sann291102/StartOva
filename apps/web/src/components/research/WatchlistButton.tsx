@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { buttonClasses } from '@tradew/ui';
+import { buttonClasses } from '@startova/ui';
 import { fetchResearchPreferences, saveResearchPreferences } from '@/lib/research/storage';
 
 export function WatchlistButton({

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { tradingDateIso } from '@tradew/types';
+import { tradingDateIso } from '@startova/types';
 
 /**
  * How often the IST calendar date is re-read. A minute is far finer than the

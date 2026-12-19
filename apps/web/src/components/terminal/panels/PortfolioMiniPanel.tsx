@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Panel, cn } from '@tradew/ui';
+import { Panel, cn } from '@startova/ui';
 import { PORTFOLIO_SUMMARY as P } from '@/lib/mock/market';
 import { inr, sign } from '@/lib/format';
 import type { DockPanelContentProps } from './types';
