@@ -51,7 +51,7 @@
     "@nestjs/platform-express": "^10.4.15",
     "@nestjs/swagger": "^8.1.1",
     "@nestjs/throttler": "^6.8.0",
-    "@prisma/client": "^5.22.0",
+    "@prisma/client": "^7.10.1",
     "@startova/ai-core": "*",
     "@startova/database": "*",
     "@startova/market-data": "*",

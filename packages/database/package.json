@@ -26,7 +26,7 @@
     "credential:migrate": "ts-node -T scripts/encrypt-broker-credentials.ts"
   },
   "dependencies": {
-    "@prisma/client": "^5.22.0",
+    "@prisma/client": "^7.10.1",
     "bcryptjs": "^2.4.3"
   },
   "devDependencies": {
