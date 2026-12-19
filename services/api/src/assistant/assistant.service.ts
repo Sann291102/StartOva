@@ -24,8 +24,7 @@ export class AssistantApiService {
   private readonly log = new Logger(AssistantApiService.name);
 
   private get baseUrl(): string {
-    // STARTOVA_AI_SERVICE_URL first; the pre-StartOva TRADEW_AI_SERVICE_URL is still honoured.
-    return (process.env.STARTOVA_AI_SERVICE_URL || process.env.TRADEW_AI_SERVICE_URL || 'http://127.0.0.1:4020').replace(/\/$/, '');
+    return (process.env.STARTOVA_AI_SERVICE_URL || 'http://127.0.0.1:4020').replace(/\/$/, '');
   }
 
   private get headers(): Record<string, string> {

@@ -10,7 +10,7 @@ import type { ChartTimeframe } from '../store/workspaceStore';
  *
  * This module is reached only when `resolveUtterance` could not understand the
  * request. That ordering is the most important decision in the design and is
- * inherited from TRADEW-ASSISTANT.md §2: "open the option chain" must never
+ * inherited from STARTOVA-ASSISTANT.md §2: "open the option chain" must never
  * cost a model round-trip. Navigation is the overwhelming majority of what
  * anyone says to this thing, and it stays instant, free and offline.
  *

@@ -27,7 +27,7 @@
  * in `docs/Trading Books/`. The Smart Money Concepts vocabulary — FVG, BOS,
  * CHoCH, MSS, order block — is genuinely absent from both today. Letting the
  * LLM improvise would produce confident, unsourced trading education, which is
- * the failure mode `TRADEW-AI.md` §4 exists to prevent.
+ * the failure mode `STARTOVA-AI.md` §4 exists to prevent.
  *
  * When the Learning AI phase lands (book ingestion + retrieval + provenance),
  * this module is where those questions get routed to real, cited answers.

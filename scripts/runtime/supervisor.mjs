@@ -41,9 +41,8 @@ import net from 'node:net';
 import { inMarketHours, restartDelay, shouldRestartForSilence } from './policy.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-// STARTOVA_* names first; the pre-StartOva TRADEW_* names are still honoured.
-const RUNTIME_DIR = process.env.STARTOVA_RUNTIME_DIR || process.env.TRADEW_RUNTIME_DIR || join(ROOT, '.runtime');
-const LOG_DIR = process.env.STARTOVA_RUNTIME_LOG_DIR || process.env.TRADEW_RUNTIME_LOG_DIR || join(ROOT, '.logs', 'runtime');
+const RUNTIME_DIR = process.env.STARTOVA_RUNTIME_DIR || join(ROOT, '.runtime');
+const LOG_DIR = process.env.STARTOVA_RUNTIME_LOG_DIR || join(ROOT, '.logs', 'runtime');
 const LOCK = join(RUNTIME_DIR, 'supervisor.lock');
 const STATUS = join(RUNTIME_DIR, 'status.json');
 const CONTROL = join(RUNTIME_DIR, 'control.json');
@@ -84,16 +83,14 @@ const fileEnv = readRootEnv();
 const setting = (key, fallback) => process.env[key] || fileEnv[key] || fallback;
 const port = (key, fallback) => Number(setting(key, String(fallback)));
 /** A port read under its current name, then its pre-StartOva name. */
-const portRenamed = (key, legacyKey, fallback) => Number(setting(key, '') || setting(legacyKey, String(fallback)));
 
 const NODE = process.execPath;
 const TS_NODE = join(ROOT, 'node_modules', 'ts-node', 'dist', 'bin.js');
 const NEXT = join(ROOT, 'node_modules', 'next', 'dist', 'bin', 'next');
-// STARTOVA_PYTHON (or its old name TRADEW_PYTHON) overrides the venv
+// STARTOVA_PYTHON overrides the venv
 // interpreter (e.g. a machine whose Python dependencies are installed globally).
 const PY =
   process.env.STARTOVA_PYTHON ||
-  process.env.TRADEW_PYTHON ||
   (process.platform === 'win32'
     ? join(ROOT, 'services', 'sentinel-py', '.venv', 'Scripts', 'python.exe')
     : join(ROOT, 'services', 'sentinel-py', '.venv', 'bin', 'python'));
@@ -148,7 +145,7 @@ const SERVICES = [
     cwd: 'services/startova-ai',
     cmd: NODE,
     args: ['dist/main.js'],
-    port: portRenamed('STARTOVA_AI_PORT', 'TRADEW_AI_PORT', 4020),
+    port: Number(setting('STARTOVA_AI_PORT', '4020')),
     health: '/health',
     requires: ['services/startova-ai/dist/main.js'],
   },

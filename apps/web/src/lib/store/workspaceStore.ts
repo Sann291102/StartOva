@@ -52,7 +52,7 @@ export interface PanelState {
   /** Pinned panels are skipped by "close all" / survive layout switches' visibility reset. */
   pinned: boolean;
   visible: boolean;
-  /** Multi-monitor architecture flag (TRADEW-OS.md, §8 of the M3 brief — no pop-out
+  /** Multi-monitor architecture flag (STARTOVA-OS.md, §8 of the M3 brief — no pop-out
    *  implementation yet, this only marks which panels WOULD be eligible). */
   detachable: boolean;
 }
@@ -492,7 +492,7 @@ interface WorkspaceStore {
   toggleNotificationsMuted: () => void;
 }
 
-const STORAGE_KEY = 'tradew-workspace-v1';
+const STORAGE_KEY = 'startova-workspace-v1';
 
 export const useWorkspaceStore = create<WorkspaceStore>()(
   persist(

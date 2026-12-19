@@ -53,7 +53,7 @@ export const useTradeBasketStore = create<TradeBasketStore>()(
         }),
     }),
     {
-      name: 'tradew-trade-basket-v1',
+      name: 'startova-trade-basket-v1',
       skipHydration: true,
       onRehydrateStorage: () => (state) => state?.setHasHydrated(true),
     },

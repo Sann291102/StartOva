@@ -19,9 +19,6 @@ describe('consumerOf', () => {
     expect(consumerOf({ 'x-startova-caller': 'sentinel-py' })).toBe('sentinel-py');
     expect(consumerOf({ 'x-startova-caller': ['api', 'x'] })).toBe('api');
     expect(consumerOf({ 'x-startova-caller': 'Robert"); DROP' })).toBe('unknown');
-    // A caller built before the StartOva rename still sends the old header.
-    expect(consumerOf({ 'x-tradew-caller': 'sentinel-py' })).toBe('sentinel-py');
-    expect(consumerOf({ 'x-startova-caller': 'api', 'x-tradew-caller': 'sentinel' })).toBe('api');
     expect(consumerOf({ origin: 'https://startova.example.com' })).toBe('web');
     expect(consumerOf({})).toBe('unknown');
   });

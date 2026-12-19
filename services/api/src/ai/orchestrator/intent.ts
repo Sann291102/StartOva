@@ -1,5 +1,5 @@
 /**
- * Stage 1 of the request pipeline: understanding (`TRADEW-ASSISTANT.md` §9).
+ * Stage 1 of the request pipeline: understanding (`STARTOVA-ASSISTANT.md` §9).
  *
  * Pure and deterministic. Classification decides whether a request costs an
  * LLM round-trip at all, so it must be fast, free and testable — the same
@@ -154,7 +154,7 @@ const IN_DOMAIN = new RegExp(`\\b(?:${DOMAIN_VOCAB.join('|')})\\b`, 'i');
 
 /** The app itself is in domain too — "how do I change the theme". */
 const APP_DOMAIN =
-  /\b(startova|tradew|this app|the app|dashboard|watchlist|workspace|panel|layout|sidebar|theme|settings|shortcut|command palette|learning|research|discipline|notification)\b/i;
+  /\b(startova|this app|the app|dashboard|watchlist|workspace|panel|layout|sidebar|theme|settings|shortcut|command palette|learning|research|discipline|notification)\b/i;
 
 /** Deictic references that only make sense against the active screen. */
 const DEICTIC =

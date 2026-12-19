@@ -54,7 +54,7 @@ describe('MailService', () => {
   describe('sendgrid mode', () => {
     beforeEach(() => {
       process.env.SENDGRID_API_KEY = 'SG.test-key';
-      process.env.MAIL_FROM = 'StartOva · Setup <admin@tradew-setup.com>';
+      process.env.MAIL_FROM = 'StartOva · Setup <admin@startova.example>';
     });
 
     it('POSTs to the v3 API with a bearer key and the parsed sender', async () => {
@@ -70,7 +70,7 @@ describe('MailService', () => {
 
       const body = JSON.parse(init.body);
       expect(body.personalizations).toEqual([{ to: [{ email: 'u@example.com' }] }]);
-      expect(body.from).toEqual({ email: 'admin@tradew-setup.com', name: 'StartOva · Setup' });
+      expect(body.from).toEqual({ email: 'admin@startova.example', name: 'StartOva · Setup' });
       // SendGrid requires ascending MIME preference — plain text first.
       expect(body.content.map((c: { type: string }) => c.type)).toEqual(['text/plain', 'text/html']);
     });
@@ -132,14 +132,14 @@ describe('MailService', () => {
 
 describe('parseMailFrom', () => {
   it('splits RFC 5322 form into name and address', () => {
-    expect(parseMailFrom('StartOva · Setup <admin@tradew-setup.com>')).toEqual({
+    expect(parseMailFrom('StartOva · Setup <admin@startova.example>')).toEqual({
       name: 'StartOva · Setup',
-      email: 'admin@tradew-setup.com',
+      email: 'admin@startova.example',
     });
   });
 
   it('accepts a bare address', () => {
-    expect(parseMailFrom('admin@tradew-setup.com')).toEqual({ email: 'admin@tradew-setup.com' });
+    expect(parseMailFrom('admin@startova.example')).toEqual({ email: 'admin@startova.example' });
   });
 
   it('strips surrounding quotes from a display name', () => {

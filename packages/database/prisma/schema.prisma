@@ -858,7 +858,7 @@ enum QuotaPeriod {
 
 model Plan {
   id            String         @id @default(uuid())
-  code          String         @unique // 'free' | 'tradew_pro' | 'sentinel_pro' | 'tradew_ultimate' | 'enterprise'
+  code          String         @unique // 'free' | 'startova_pro' | 'sentinel_pro' | 'startova_ultimate' | 'enterprise'
   name          String
   description   String         @default("")
   trialDays     Int            @default(0)
@@ -1428,7 +1428,7 @@ enum OtpPurpose {
 // PhoneOtp table added, because every hardening property below (expiry,
 // attempt cap, supersede-on-reissue, hashed storage) applies identically to
 // both channels and duplicating them would mean maintaining two copies of
-// security-critical logic. TRADEW-OS.md §2.1, "extend before you build".
+// security-critical logic. STARTOVA-OS.md §2.1, "extend before you build".
 //
 // The code is stored as a SHA-256 hash for the same reason RefreshToken is —
 // database read access must not yield a usable credential. `attempts` bounds
@@ -4778,7 +4778,7 @@ enum AiInputMode {
 ///
 /// Owned by `services/api`, not `services/startova-ai`: the reasoning runtime is
 /// stateless and holds no user-scoped tables, and a second schema owner for
-/// user data would violate TRADEW-OS.md §2.5. See that doc's §6 for the full
+/// user data would violate STARTOVA-OS.md §2.5. See that doc's §6 for the full
 /// reasoning and for why this refines WORKSPACE-CONTINUITY.md §2.
 model AiConversation {
   id            String               @id @default(uuid())
@@ -4815,14 +4815,14 @@ model AiMessage {
   content           String
   inputMode         AiInputMode    @default(text)
   // `command` | `analysis` | `refusal` | `capability` — the stage-1
-  // classification (TRADEW-ASSISTANT.md §9), kept so routing decisions are
+  // classification (STARTOVA-ASSISTANT.md §9), kept so routing decisions are
   // auditable after the fact rather than only inferable from the reply text.
   intent            String?
   // The AssistantActions actually executed for this turn, as the user-visible
   // trace. Never contains an order action — the action type has no such
   // variant (apps/web/src/lib/assistant/types.ts).
   actions           Json?
-  // The compliance gate's verdict for an assistant turn (TRADEW-ASSISTANT.md
+  // The compliance gate's verdict for an assistant turn (STARTOVA-ASSISTANT.md
   // §11). Present on EVERY assistant message, including refusals and errors —
   // an absent verdict is itself a finding, because the gate is fail-closed and
   // a message that reached the user without one should not exist.

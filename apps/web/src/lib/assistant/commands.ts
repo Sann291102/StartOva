@@ -5,7 +5,7 @@ import { EXPLAIN_RE as CONCEPT_EXPLAIN_RE } from './concepts';
 import { contractHref, findSymbol, parseContract } from './instruments';
 
 /**
- * The command grammar — TRADEW-ASSISTANT.md §3/§5.
+ * The command grammar — STARTOVA-ASSISTANT.md §3/§5.
  *
  * §5 is the governing requirement: the assistant can open "every feature
  * available to the current user", so the nav grammar is DERIVED from

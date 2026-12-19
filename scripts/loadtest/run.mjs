@@ -130,7 +130,7 @@ async function assertUp() {
 async function provisionAccounts(n) {
   const out = [];
   for (let i = 0; i < n; i += 1) {
-    const email = `loadtest+${i}@tradew.local`;
+    const email = `loadtest+${i}@startova.local`;
     await request({ url: `${API}/auth/signup`, method: 'POST', body: { email, password: PASSWORD } });
     const res = await request({ url: `${API}/auth/login`, method: 'POST', body: { email, password: PASSWORD } });
     if (res.ok) {

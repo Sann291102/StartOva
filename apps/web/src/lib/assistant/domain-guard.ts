@@ -189,7 +189,7 @@ const MARKET_ACRONYMS = ['IV', 'OI', 'FX', 'BTC', 'ETH', 'P&L', 'CE', 'PE'] as c
 
 /** App-domain terms — surfaces, features, settings, how-to. */
 const APP_TERMS = [
-  'startova', 'tradew', 'app', 'application', 'platform', 'dashboard', 'workspace', 'panel', 'panels',
+  'startova', 'app', 'application', 'platform', 'dashboard', 'workspace', 'panel', 'panels',
   'layout', 'preset', 'watchlist', 'blotter', 'order ticket', 'option chain', 'terminal',
   'trade', 'trading', 'research', 'learning', 'knowledge', 'notification', 'notifications',
   'settings', 'profile', 'theme', 'dark mode', 'light mode', 'sidebar', 'shortcut',
@@ -264,7 +264,7 @@ export function guardHardBoundaries(text: string): AssistantPlan | null {
      * read off a chart; "what is Sentinel's call on NIFTY" asks for the verdict
      * users pay for. Both match the two regexes above, so the pair alone cannot
      * separate them, and refusing both was the conflict recorded in
-     * `TRADEW-ASSISTANT.md` §6.
+     * `STARTOVA-ASSISTANT.md` §6.
      *
      * A request that reaches for a measurement and NOT for a conclusion falls
      * through to the ordinary resolvers, where the analysis grammar serves it

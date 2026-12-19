@@ -12,7 +12,7 @@ import { AgentDefinition, AgentInvocation, AgentResult, AgentRuntime } from './i
  * `DefaultAgentRuntime` is instantiated in exactly one place —
  * `services/startova-ai/src/assistant/assistant.service.ts` — where it runs a
  * single agent, `assistant-planner`, loaded from
- * `agents/tradew-ai/definitions.json`. That path is real and works.
+ * `agents/startova-ai/definitions.json`. That path is real and works.
  *
  * Everything else the docs attribute to this runtime does not exist:
  *

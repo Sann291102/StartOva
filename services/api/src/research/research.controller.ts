@@ -20,8 +20,8 @@ import { ResearchAnalysisService } from './research-analysis.service';
  * do fundamental research at all, so the statements, the ratios computed from
  * them, the history, ownership and segments are available on every plan
  * including free. Only the AI synthesis — which costs a model call per request
- * — requires the `ai_research` capability, which `tradew_pro`,
- * `tradew_ultimate` and `enterprise` already grant.
+ * — requires the `ai_research` capability, which `startova_pro`,
+ * `startova_ultimate` and `enterprise` already grant.
  *
  * ── RATE LIMIT ─────────────────────────────────────────────────────────────
  *

@@ -66,7 +66,7 @@ export class AuthService {
    * Modelled on `audit()` below: it must NEVER make a login slower or turn a
    * transient SMTP hiccup into a failed sign-in, so it is not awaited by the
    * caller and swallows its own errors. A synthetic phone placeholder address
-   * (`…@phone.tradew.local`) is skipped — nobody reads that mailbox.
+   * (`…@phone.startova.local`) is skipped — nobody reads that mailbox.
    */
   private notifyLogin(email: string, method: 'password' | 'google' | 'phone', meta: RequestMeta, userId?: string): void {
     const methodLabel = { password: 'Email and password', google: 'Google', phone: 'Phone code' }[method];
@@ -385,7 +385,7 @@ export class AuthService {
 
     const created = await this.prisma.user.create({
       data: {
-        email: `${normalised.replace(/\D/g, '')}@phone.tradew.local`,
+        email: `${normalised.replace(/\D/g, '')}@phone.startova.local`,
         phone: normalised,
         phoneVerifiedAt: new Date(),
       },

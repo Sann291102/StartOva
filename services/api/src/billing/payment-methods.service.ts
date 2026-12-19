@@ -111,7 +111,7 @@ export class PaymentMethodsService {
           allowed_payment_method_types: ['card'],
           metadata: { applicationUserId: userId },
         },
-        { idempotencyKey: `tradew-setup-${userId}-${randomUUID()}` },
+        { idempotencyKey: `startova-setup-${userId}-${randomUUID()}` },
       );
       await billingAudit(this.prisma, 'setup_intent.created', userId, { setupIntentId: si.id });
       return { clientSecret: si.client_secret!, setupIntentId: si.id };

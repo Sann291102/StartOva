@@ -135,17 +135,17 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg16
         env:
-          POSTGRES_USER: tradew
-          POSTGRES_PASSWORD: tradew
-          POSTGRES_DB: tradew_ci
+          POSTGRES_USER: startova
+          POSTGRES_PASSWORD: startova
+          POSTGRES_DB: startova_ci
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U tradew"
+          --health-cmd "pg_isready -U startova"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgresql://tradew:tradew@localhost:5432/tradew_ci
+      DATABASE_URL: postgresql://startova:startova@localhost:5432/startova_ci
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build context is the repo ROOT:
-#   docker build -f services/sentinel/Dockerfile -t tradew-sentinel .
+#   docker build -f services/sentinel/Dockerfile -t startova-sentinel .
 # Sentinel depends on the @startova/ai-core and @startova/types workspaces, so
 # those are built first and their dist/ shipped alongside (npm workspace
 # symlinks in node_modules resolve into packages/).

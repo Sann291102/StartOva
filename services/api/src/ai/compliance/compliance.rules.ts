@@ -1,11 +1,11 @@
 /**
  * The advice boundary, as code.
  *
- * `TRADEW-OS.md` §1 requires "observation, never advice" to be an
+ * `STARTOVA-OS.md` §1 requires "observation, never advice" to be an
  * ARCHITECTURAL property, not a prompt instruction. This module is that
  * property: a pure, deterministic evaluator that every assistant response
  * passes through on the server before it can reach a client
- * (`TRADEW-ASSISTANT.md` §11).
+ * (`STARTOVA-ASSISTANT.md` §11).
  *
  * Pure by design — no Nest, no I/O, no model call. That makes the boundary
  * exhaustively testable, which is the only way to have justified confidence in

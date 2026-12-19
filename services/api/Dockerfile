@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 # Build context is the repo ROOT (needs packages/ + workspace lockfile):
-#   docker build -f services/api/Dockerfile -t tradew-api .
+#   docker build -f services/api/Dockerfile -t startova-api .
 # Multi-arch: on OCI Ampere A1 (arm64) build with `--platform linux/arm64`.
 
 FROM node:20-bookworm-slim AS build

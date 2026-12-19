@@ -56,8 +56,7 @@ async function bootstrap() {
     allowedHeaders: ['content-type', 'x-service-token'],
   });
 
-  // STARTOVA_AI_PORT first; the pre-StartOva TRADEW_AI_PORT is still honoured.
-  const port = Number(process.env.STARTOVA_AI_PORT || process.env.TRADEW_AI_PORT || 4020);
+  const port = Number(process.env.STARTOVA_AI_PORT || 4020);
   // Internal service: localhost by default. The 2026-08-10 production-readiness
   // audit found services bound to 0.0.0.0 and exposed to the whole LAN; K8s and
   // container deployments override with HOST=0.0.0.0 behind a private network.

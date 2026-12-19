@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
- * Voice input for the assistant — `TRADEW-ASSISTANT.md` §1's "voice input
+ * Voice input for the assistant — `STARTOVA-ASSISTANT.md` §1's "voice input
  * (speech-to-text before the same routing)".
  *
  * ── WHY THE BROWSER, NOT A SERVICE ─────────────────────────────────────────

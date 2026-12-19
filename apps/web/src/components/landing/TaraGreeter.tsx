@@ -47,7 +47,7 @@ interface Exchange {
 /**
  * Every answer here is a claim the product must stand behind, so each one is
  * traceable: the boundaries come from `ARCHITECTURE.md` §1/§4 and
- * `SENTINEL.md` §5, the surfaces from `TRADEW-OS.md`, the paper-trading
+ * `SENTINEL.md` §5, the surfaces from `STARTOVA-OS.md`, the paper-trading
  * default from `SUBSCRIPTIONS.md` §1.
  */
 const EXCHANGES: Exchange[] = [

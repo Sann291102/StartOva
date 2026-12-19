@@ -20,7 +20,7 @@ import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
 /**
  * The assistant's execution half — turns a resolved plan into actual changes
- * to the running application (TRADEW-ASSISTANT.md §5, "full application
+ * to the running application (STARTOVA-ASSISTANT.md §5, "full application
  * control"), and keeps the conversation transcript.
  *
  * Resolution (lib/assistant/router.ts) is pure and framework-free; everything
@@ -94,7 +94,7 @@ const MARKET_PHASE: Record<LiveQuote['marketStatus'], string> = {
  *    fixed for candles. Simulated rows say so in plain words.
  * 2. **Report, don't interpret.** Numbers, phase, timestamp. No "holding up
  *    well", no "approaching resistance" — that is the analysis agents' job
- *    (`TRADEW-AI.md` §3) and this function must not quietly become them.
+ *    (`STARTOVA-AI.md` §3) and this function must not quietly become them.
  */
 /**
  * Get quotes from the SAME place the rest of the workspace gets them.

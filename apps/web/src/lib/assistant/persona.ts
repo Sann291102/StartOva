@@ -15,7 +15,7 @@ import { API_URL, api, getToken } from '../api';
  *              lands rather than flashing "StartOva AI".
  */
 
-const LOCAL_KEY = 'tradew_ai_persona_name';
+const LOCAL_KEY = 'startova_ai_persona_name';
 
 /** What the assistant is called before anyone has named it. */
 export const DEFAULT_PERSONA_NAME = 'StartOva AI';

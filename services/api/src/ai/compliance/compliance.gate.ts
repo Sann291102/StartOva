@@ -6,12 +6,12 @@ import {
 } from './compliance.rules';
 
 /**
- * The server-side advice boundary (`TRADEW-ASSISTANT.md` §11).
+ * The server-side advice boundary (`STARTOVA-ASSISTANT.md` §11).
  *
  * Every assistant-authored string leaves the server through `guard()`. Nothing
  * else may write assistant text into a response — that single choke point is
  * what makes "observation, never advice" an architectural property rather than
- * a hope about prompt adherence (`TRADEW-OS.md` §1).
+ * a hope about prompt adherence (`STARTOVA-OS.md` §1).
  *
  * ## Fail-closed
  *

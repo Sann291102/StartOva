@@ -87,7 +87,7 @@ async function main() {
   const symbol = (arg('symbol') ?? 'NIFTY').toUpperCase();
   const agent = arg('agent') ?? 'sentinel-alpha';
   const lots = Number(arg('lots') ?? 1);
-  const email = arg('email') ?? `${name}@paper.sentinel.tradew.internal`;
+  const email = arg('email') ?? `${name}@paper.sentinel.startova.internal`;
 
   const account = await prisma.user.upsert({
     where: { email },

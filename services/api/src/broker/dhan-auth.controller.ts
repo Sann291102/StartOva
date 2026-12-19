@@ -24,7 +24,7 @@ interface AuthedRequest {
 }
 
 /** Second binding factor for the OAuth flow — see the `callback` docstring. */
-const STATE_COOKIE = 'tradew_broker_state';
+const STATE_COOKIE = 'startova_broker_state';
 
 /**
  * Scoped to `/`, not to `/broker/dhan`, and the reason is not cosmetic.

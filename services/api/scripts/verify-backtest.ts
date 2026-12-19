@@ -49,8 +49,8 @@ import { BacktestAnalysisService } from '../src/backtest/backtest-analysis.servi
 import { SentinelBacktestClient } from '../src/backtest/sentinel-backtest.client';
 
 const KEEP = process.argv.includes('--keep');
-const SCRATCH_EMAIL = 'verify-backtest-scratch@tradew.local';
-const OTHER_EMAIL = 'verify-backtest-other@tradew.local';
+const SCRATCH_EMAIL = 'verify-backtest-scratch@startova.local';
+const OTHER_EMAIL = 'verify-backtest-other@startova.local';
 
 /** A window the audit confirmed is covered: NIFTY 15m runs 2026-04-24 → 08-11. */
 const COVERED = { symbol: 'NIFTY', timeframe: '15m', startAt: '2026-05-01T00:00:00.000Z', endAt: '2026-08-11T23:59:00.000Z' };

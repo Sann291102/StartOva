@@ -18,7 +18,7 @@ import { MicIcon, SpeakerIcon, SpeakerOffIcon } from './icons';
 
 /**
  * StartOva AI floating assistant (shell chrome) — the permanent bottom-right dock
- * from the canonical terminal (#aiFab + #aiDock) and TRADEW-ASSISTANT.md.
+ * from the canonical terminal (#aiFab + #aiDock) and STARTOVA-ASSISTANT.md.
  *
  * Phase 1 (2026-07-26) makes this a WORKING command surface: the dock now
  * resolves what the user types and takes control of the application — opens

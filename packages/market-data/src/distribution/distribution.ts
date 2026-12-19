@@ -7,17 +7,13 @@
  * process's fetch observer adds to its calls (see
  * packages/ai-core/src/telemetry/observe-fetch.ts) and sentinel-py adds to its
  * own. A browser (an Origin header, through the web app's /feed proxy) is
- * `web`; anything else is `unknown` — counted, never guessed. The header's
- * pre-StartOva name, `x-tradew-caller`, is still read, so a caller built
- * before the rename is still named.
+ * `web`; anything else is `unknown` — counted, never guessed.
  *
  * Pure and dependency-free so the bridge can use it and the API suite can test
  * it.
  */
 
 export const CALLER_HEADER = 'x-startova-caller';
-/** The header's name before the StartOva rename; still accepted from older callers. */
-export const LEGACY_CALLER_HEADER = 'x-tradew-caller';
 
 const KNOWN_ROUTES = [
   '/quotes',
@@ -39,7 +35,7 @@ export function routeOf(pathname: string): string {
 }
 
 export function consumerOf(headers: Record<string, string | string[] | undefined>): string {
-  const raw = headers[CALLER_HEADER] ?? headers[LEGACY_CALLER_HEADER];
+  const raw = headers[CALLER_HEADER];
   const named = Array.isArray(raw) ? raw[0] : raw;
   if (typeof named === 'string' && /^[a-z][a-z0-9-]{0,39}$/.test(named)) return named;
   if (headers.origin || headers.referer) return 'web';

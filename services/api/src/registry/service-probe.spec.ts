@@ -21,13 +21,8 @@ describe('service probe targets', () => {
     expect(probeUrl(proc('startova-ai'), { NODE_ENV: 'production', SERVICE_PROBE_LOOPBACK: 'true' })).toBe('http://127.0.0.1:4020/health');
   });
 
-  it('still reads the pre-StartOva env names, with the new name winning', () => {
-    expect(probeUrl(proc('startova-ai'), { NODE_ENV: 'production', TRADEW_AI_SERVICE_URL: 'http://old-ai:4020' })).toBe('http://old-ai:4020/health');
-    expect(
-      probeUrl(proc('startova-ai'), { NODE_ENV: 'production', STARTOVA_AI_SERVICE_URL: 'http://new-ai:4020', TRADEW_AI_SERVICE_URL: 'http://old-ai:4020' }),
-    ).toBe('http://new-ai:4020/health');
-    expect(probeUrl(proc('startova-ai'), { TRADEW_AI_PORT: '4999' })).toBe('http://127.0.0.1:4999/health');
-    expect(probeUrl(proc('startova-ai'), { STARTOVA_AI_PORT: '4888', TRADEW_AI_PORT: '4999' })).toBe('http://127.0.0.1:4888/health');
+  it('reads the assistant port from STARTOVA_AI_PORT', () => {
+    expect(probeUrl(proc('startova-ai'), { STARTOVA_AI_PORT: '4888' })).toBe('http://127.0.0.1:4888/health');
   });
 
   it('has no probe for a process without a health path', () => {
