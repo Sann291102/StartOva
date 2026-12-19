@@ -104,6 +104,7 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
     matchAnalyze(t) ??
     matchTimeframe(t) ??
     matchDetect(t) ??
+    matchIndicator(t) ??
     matchTheme(lower) ??
     matchOverlay(lower) ??
     matchLayout(lower) ??
@@ -279,10 +280,92 @@ function matchDetect(text: string): AssistantPlan | null {
   return commandPlan(
     'Marking fair value gaps on the chart…',
     [
-      { type: 'navigate', href: '/trade' },
+      { type: 'chartFocus' },
       { type: 'chartDetect', detector: 'fvg' },
     ],
     ['Classified → chart detection', 'Detector → fair value gaps'],
+  );
+}
+
+/**
+ * Prices the market has turned at before — "draw support and resistance",
+ * "mark the levels", "clear the levels".
+ */
+/**
+ * Phrasings that are unmistakably about price structure.
+ *
+ * Two words are deliberately NOT enough on their own, and both exclusions
+ * exist because this matcher runs ABOVE `matchNav`:
+ *
+ *  · A bare "level" would take "open learning level 3" and answer it by
+ *    drawing on a chart.
+ *  · A bare "support" is worse, because the other meaning is the one a user
+ *    reaches for when something is wrong: "contact support", "does TradeW
+ *    support crypto". Drawing levels at someone asking for help is not a
+ *    near miss, it is the opposite of an answer.
+ *
+ * So "support" counts when it is paired with resistance or qualifies a level,
+ * and "resistance" counts alone — it has no second meaning here. This is the
+ * same hijack `matchDetect` documents for "what is a fair value gap", one
+ * word further out.
+ */
+const LEVELS_SUBJECT_RE =
+  /\b(?:supports?\s*(?:and|&|\/|,)\s*resistances?|resistances?|(?:support|resistance|key|price|structural|chart|horizontal)\s+levels?|s\/r)\b/i;
+
+/**
+ * ...or when a drawing verb takes one of the words as its object, which
+ * disambiguates it just as well: "mark the levels" and "draw the support" are
+ * not requests to navigate anywhere or to open a help page.
+ */
+const LEVEL_VERB_RE =
+  /\b(?:draw|mark|plot|highlight|add|clear|remove|erase|hide|delete)\s+(?:me\s+)?(?:the\s+)?(?:levels?|supports?|resistances?)\b/i;
+
+/**
+ * Indicator commands.
+ *
+ * ── NAMES THE ENTRY, NEVER THE SETTINGS ────────────────────────────────────
+ *
+ * "Draw support and resistance at a 0.3% tolerance" resolves to exactly the
+ * same action as "draw support and resistance". That is on purpose and it is
+ * the whole design: the setting is measured on the bars that are loaded, by
+ * the catalogue entry, against bars it did not measure on. A number lifted
+ * out of a sentence is a number nobody measured, and the entry would have no
+ * way to tell it from one it had chosen.
+ *
+ * ── THE SAME EXPLAIN COLLISION, AND THE SAME ANSWER ────────────────────────
+ *
+ * "What is support and resistance" is a question for `concepts.ts`, and it
+ * shares every word with "show me support and resistance". Handled exactly as
+ * `matchDetect` handles it, using that module's own regex rather than a
+ * second copy: an explain-phrasing hands control back unless the utterance
+ * names the chart as its subject.
+ *
+ * Navigates first for the reason `matchDetect` documents — this resolver is
+ * pure and cannot see which route the user is on, and an indicator needs a
+ * chart to be drawn on.
+ */
+function matchIndicator(text: string): AssistantPlan | null {
+  if (!LEVELS_SUBJECT_RE.test(text) && !LEVEL_VERB_RE.test(text)) return null;
+  if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
+
+  if (ERASE_VERB.test(text)) {
+    return commandPlan(
+      'Cleared the levels.',
+      [{ type: 'chartClearDrawings', tag: 'indicator' }],
+      [
+        'Classified → clear drawings',
+        'Removed the indicator layer (detections and your own drawings untouched)',
+      ],
+    );
+  }
+
+  return commandPlan(
+    'Marking support and resistance…',
+    [
+      { type: 'chartFocus' },
+      { type: 'chartIndicator', indicator: 'support-resistance' },
+    ],
+    ['Classified → indicator', 'Indicator → support and resistance'],
   );
 }
 

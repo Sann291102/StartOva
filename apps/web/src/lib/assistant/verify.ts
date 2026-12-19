@@ -43,6 +43,21 @@ export interface WorkspaceSnapshot {
   visiblePanels: readonly string[];
   /** Drawing tags currently present on the chart. */
   drawingTags: readonly string[];
+  /**
+   * The instance keys currently on the chart ("support-resistance@0.25atr").
+   * Separate from tags because one tag holds many independent instances.
+   */
+  drawingSources: readonly string[];
+  /**
+   * Is a chart on screen RIGHT NOW — not "was one ever opened".
+   *
+   * Read from the published series, which a chart now clears when it
+   * unmounts. Before that it was a record of the last chart ever mounted, so
+   * this could not have been asked honestly: the only post-condition
+   * available was the route, which says nothing about whether any bars
+   * arrived on it.
+   */
+  chartOnScreen: boolean;
 }
 
 export interface Verification {
@@ -136,6 +151,29 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
       return snap.visiblePanels.includes(action.panel)
         ? { ok: false, detail: `${action.panel} panel is still open` }
         : { ok: true, detail: `${action.panel} panel is closed` };
+
+    case 'chartFocus':
+      // A no-op when a chart was already there, so "ok" means the same thing
+      // down both branches: there is a chart to draw on. Straight after a
+      // navigate that has not finished mounting one this reports a failure,
+      // which is not a false alarm — the drawing step behind it did nothing
+      // either, and the trace should say so rather than imply it worked.
+      return snap.chartOnScreen
+        ? { ok: true, detail: 'a chart is on screen' }
+        : { ok: false, detail: 'no chart is on screen yet' };
+
+    case 'chartIndicator':
+      // Checked by SOURCE and by exact match. Several indicators share the
+      // 'indicator' tag, so a tag check would report success because some
+      // OTHER indicator is on the chart; a prefix match would report success
+      // because an older run of this one is, even though this run refused
+      // and cleared it.
+      return snap.drawingSources.includes(action.indicator)
+        ? { ok: true, detail: `${action.indicator} is on the chart` }
+        : {
+            ok: false,
+            detail: `${action.indicator} drew nothing`,
+          };
 
     case 'chartDetect':
       return snap.drawingTags.includes(action.detector)

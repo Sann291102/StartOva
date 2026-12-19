@@ -4,6 +4,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceStore, type ChartTimeframe } from '../store/workspaceStore';
 import { DETECTORS } from '../charts/detectors';
+import { INDICATORS, isRefusal } from '@startova/indicators';
+import { summarizeIndicator, toIndicatorDrawings } from '../charts/indicatorDrawings';
 import { fetchQuotes, type LiveQuote } from '../marketData';
 import { fetchDhanQuotes } from '../dhanLiveFeed';
 import { planUtterance, type MultiStepPlan, type PlanStep } from './planner';
@@ -212,6 +214,29 @@ function contextSnapshot(): Record<string, unknown> {
     // option chart, where the naive split returns the contract.
     chartTimeframe: activeTab?.chartTimeframe ?? null,
     theme: s.theme,
+    // The chart actually on screen, as `useActiveChart` published it.
+    //
+    // Distinct from `selectedSymbol`/`chartTimeframe` above, which are the
+    // active TAB's settings and are set whether or not a chart is rendered —
+    // they say what the workspace is pointed at, not what the user is looking
+    // at. This says what is on screen: the TradingView pane on /markets
+    // appears here and in neither field above, and an option contract chart
+    // appears as the contract rather than as its underlying.
+    //
+    // Read-only context, exactly like `route` and `theme`. It widens nothing:
+    // the action vocabulary the model may answer with is the closed allowlist
+    // in `brain.ts` and is untouched by anything added here.
+    chart: s.chartContext
+      ? {
+          symbol: s.chartContext.symbol,
+          venue: s.chartContext.venue,
+          timeframe: s.chartContext.timeframe,
+          surface: s.chartContext.surface,
+          dataMode: s.chartContext.dataMode,
+          barCount: s.chartContext.barCount,
+          drawable: s.chartContext.drawable,
+        }
+      : null,
   };
 }
 
@@ -233,6 +258,10 @@ function workspaceSnapshot(): WorkspaceSnapshot {
     theme: s.theme,
     visiblePanels: (tab?.panels ?? []).filter((p) => p.visible).map((p) => p.kind),
     drawingTags: Array.from(new Set((s.chartDrawings?.drawings ?? []).map((d) => d.tag))),
+    drawingSources: Array.from(
+      new Set((s.chartDrawings?.drawings ?? []).flatMap((d) => (d.source ? [d.source] : []))),
+    ),
+    chartOnScreen: s.chartSeries !== null,
   };
 }
 
@@ -307,6 +336,7 @@ export function useAssistant() {
   const addWorkspaceTab = useWorkspaceStore((s) => s.addWorkspaceTab);
   const setChartTimeframe = useWorkspaceStore((s) => s.setChartTimeframe);
   const replaceChartDrawings = useWorkspaceStore((s) => s.replaceChartDrawings);
+  const replaceChartDrawingsBySource = useWorkspaceStore((s) => s.replaceChartDrawingsBySource);
   const clearChartDrawings = useWorkspaceStore((s) => s.clearChartDrawings);
 
   const [turns, setTurns] = useState<AssistantTurn[]>([GREETING]);
@@ -447,6 +477,24 @@ export function useAssistant() {
             }
           })();
           break;
+        case 'chartFocus':
+          /**
+           * Open a chart ONLY if there isn't one.
+           *
+           * The bare `router.push('/trade')` this replaces ran
+           * unconditionally, and the Trade route takes its instrument from
+           * `?symbol=` — so a user reading BTCUSDT who asked for support and
+           * resistance was moved to the default NIFTY chart, which on this
+           * machine had no bars at all, and the drawing step then had nothing
+           * to draw on. Every action in that plan did exactly what it said.
+           *
+           * Reading the store rather than the pathname because the question
+           * is not "are we on the chart route" but "are there bars to measure",
+           * and those are different for the whole second it takes a route to
+           * mount and its candles to arrive.
+           */
+          if (!useWorkspaceStore.getState().chartSeries) router.push('/trade');
+          break;
         case 'chartDetect': {
           /**
            * Detection runs HERE, not in the resolver, because this is the first
@@ -485,6 +533,75 @@ export function useAssistant() {
               disclaimer: true,
               text: result.summary,
               steps: result.steps,
+            },
+          ]);
+          break;
+        }
+        case 'chartIndicator': {
+          /**
+           * Runs HERE for the same reason detection does: this is the first
+           * point that has the bars. The settings are measured on exactly the
+           * candles on screen, so what the user is told about the tolerance is
+           * true of the chart they are looking at and not of a second window
+           * fetched separately.
+           */
+          const series = useWorkspaceStore.getState().chartSeries;
+          const spec = INDICATORS[action.indicator];
+          if (!series || series.candles.length === 0) {
+            setTurns((prev) => [
+              ...prev,
+              {
+                id: turnId(),
+                role: 'assistant',
+                intent: 'command',
+                text: "I don't have any chart data loaded yet — open a chart and ask me again.",
+                steps: ['No series published by the chart'],
+              },
+            ]);
+            break;
+          }
+
+          const outcome = spec.run(series.candles);
+          if (isRefusal(outcome)) {
+            // A refusal IS the answer, not an error. "These bars cannot
+            // support a level" is more useful than levels fitted to bars that
+            // cannot support them.
+            //
+            // Any previous run of this indicator is cleared rather than left
+            // alone. Saying "no level here" over the top of levels still
+            // drawn from an older window is a contradiction the user has to
+            // resolve, and they would be right to trust the picture.
+            replaceChartDrawingsBySource(series.seriesKey, action.indicator, []);
+            setTurns((prev) => [
+              ...prev,
+              {
+                id: turnId(),
+                role: 'assistant',
+                intent: 'command',
+                disclaimer: true,
+                text: outcome.reason,
+                steps: outcome.steps,
+              },
+            ]);
+            break;
+          }
+
+          replaceChartDrawingsBySource(
+            series.seriesKey,
+            outcome.source,
+            toIndicatorDrawings(outcome, series.candles),
+          );
+          setTurns((prev) => [
+            ...prev,
+            {
+              id: turnId(),
+              role: 'assistant',
+              intent: 'command',
+              // A statement about the market, so it carries the disclaimer —
+              // the same rule detection follows.
+              disclaimer: true,
+              text: summarizeIndicator(outcome),
+              steps: outcome.steps,
             },
           ]);
           break;
@@ -605,6 +722,7 @@ export function useAssistant() {
       router,
       setChartTimeframe,
       replaceChartDrawings,
+      replaceChartDrawingsBySource,
       clearChartDrawings,
       setSelectedSymbol,
       setCommandPaletteOpen,

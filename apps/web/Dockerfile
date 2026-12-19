@@ -23,6 +23,13 @@ RUN npm ci
 # Next's `transpilePackages` (see packages/ui and next.config.mjs), which is the
 # design, not an omission.
 RUN npm run build -w @startova/types
+# @startova/indicators (the catalogue Tara draws from) and the
+# @startova/strategy-core it is built on are consumed through their dist/ for
+# the same reason and with the same failure. Order matters: indicators
+# imports strategy-core's build output, so the reverse order fails here and
+# nowhere a developer would see it.
+RUN npm run build -w @startova/strategy-core
+RUN npm run build -w @startova/indicators
 ARG NEXT_PUBLIC_API_URL=/api
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN npm run build -w @startova/web

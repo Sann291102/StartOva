@@ -8,6 +8,8 @@ import { useAssistant, type AssistantTurn } from '@/lib/assistant/useAssistant';
 import { useVoiceInput } from '@/lib/assistant/useVoiceInput';
 import { useVoiceOutput } from '@/lib/assistant/useVoiceOutput';
 import { NARRATION_MODES } from '@/lib/assistant/narration';
+import { chartContextLine } from '@/lib/assistant/chartContextLine';
+import { appliedLayerNames } from '@/lib/charts/appliedLayers';
 import {
   ASSISTANT_DISCLAIMER,
   ASSISTANT_NAME,
@@ -62,6 +64,25 @@ export function FloatingAI() {
   const setMode = useWorkspaceStore((s) => s.setAssistantMode);
   const reduce = useReducedMotion();
   const { turns, send, confirmPlan, cancelPlan } = useAssistant();
+
+  /**
+   * The chart she is reading, read straight from the store rather than passed
+   * down. Both fields are published by whichever chart is mounted and cleared
+   * when it unmounts, so this line follows the user around the app without
+   * any page having to know the dock exists.
+   */
+  const chartContext = useWorkspaceStore((s) => s.chartContext);
+  const chartDrawings = useWorkspaceStore((s) => s.chartDrawings);
+  // The two slots are published by separate effects, so for one render after a
+  // timeframe switch they can disagree — the new context beside the old
+  // chart's drawings. Pairing them only when the keys match means the worst
+  // that line ever shows is "nothing applied" for a frame, instead of 15m
+  // levels captioned as 1H.
+  const applied =
+    chartContext && chartDrawings?.seriesKey === chartContext.seriesKey
+      ? appliedLayerNames(chartDrawings.drawings)
+      : [];
+  const chartLine = chartContextLine(chartContext, applied);
   const [draft, setDraft] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -196,6 +217,45 @@ export function FloatingAI() {
                 Close
               </button>
             </header>
+
+            {/* What she is looking at.
+
+                This is the visible half of the chart-context work: the user
+                can read it and check it against the chart beside them, which
+                is the only way "Tara knows which chart you're on" is a claim
+                rather than an assertion. It is also where an embed announces
+                itself as undrawable BEFORE a command is typed. */}
+            {/* WRAPS, never truncates. This started as a single `truncate`
+                line, which in the real 380px dock cut the embed sentence to
+                "TradingView's chart — I can't rea…" and the applied list to
+                "Support …". Both halves that were lost are the ones that
+                carry the warning; a line whose whole job is to be checkable
+                against the screen cannot have its qualifier clipped off. Two
+                short lines at 10px cost nothing. `items-start` keeps the dot
+                on the first of them. */}
+            <div
+              className="flex items-start gap-1.5 border-b border-border px-4 py-1.5 text-[10px] leading-snug text-faint"
+              title="The chart Tara is reading right now"
+            >
+              {/* The dot is decorative: it repeats, in colour, the thing the
+                  sentence beside it already says in words. The sentence is the
+                  label, carried in the text rather than in `aria-label`, so a
+                  screen reader reads the same string the sighted user checks —
+                  and so the journey can assert on it. The `title` above is a
+                  pointer affordance only; it is not announced reliably and is
+                  not relied on for anything. */}
+              <span
+                aria-hidden
+                className={cn(
+                  // `mt-[3px]` centres the dot on the first LINE, not on a
+                  // block that may now be two lines tall.
+                  'mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full',
+                  chartContext?.surface === 'native' ? 'bg-teal' : 'bg-faint',
+                )}
+              />
+              <span className="sr-only">Chart Tara is reading: </span>
+              <span className="font-mono">{chartLine}</span>
+            </div>
 
             {/* Narration mode (AI-OPERATING-SYSTEM.md §9). Persisted in the
                 workspace store, so it is set once and not per session. */}

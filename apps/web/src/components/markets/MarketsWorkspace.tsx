@@ -63,7 +63,40 @@ const INDEX_NAME_TO_DHAN_SYMBOL: Record<string, string> = {
   'NIFTY 50': 'NIFTY',
   'NIFTY BANK': 'BANKNIFTY',
   'NIFTY FINANCIAL SERVICES': 'FINNIFTY',
+  'NIFTY MIDCAP SELECT': 'MIDCPNIFTY',
   'INDIA VIX': 'INDIAVIX',
+};
+
+/**
+ * The bridge's sectoral-index symbols, mapped onto the matching
+ * `ALL_NSE_INDICES` row name.
+ *
+ * These eight rows used to show the mock figures below while the same indices
+ * were already streaming live into the ticker and the /news sector grid, so
+ * the two surfaces disagreed about the same index. NIFTY BANK is absent on
+ * purpose: it is a headline index on the bridge (BANKNIFTY) and already
+ * overlays through the map above.
+ *
+ * Every entry is written out even though seven of them map to themselves,
+ * because the eighth does not — Dhan's trading symbol for Nifty IT is
+ * `NIFTYIT`, with no space, so a derived "just use the row name" rule would
+ * be right seven times and silently leave IT mock. The strings are Dhan's own
+ * trading symbols, upper-cased by the bridge; see SECTOR_INDEX_SYMBOLS in
+ * live-feed-server.ts, which is where a new sector index is added.
+ *
+ * Only Current and Change % come from the feed. 52W high/low and the 30D /
+ * 365D columns have no bridge equivalent, so they stay mock on these rows
+ * exactly as they do on the five headline ones.
+ */
+const SECTOR_NAME_TO_DHAN_SYMBOL: Record<string, string> = {
+  'NIFTY AUTO': 'NIFTY AUTO',
+  'NIFTY FMCG': 'NIFTY FMCG',
+  'NIFTY IT': 'NIFTYIT',
+  'NIFTY MEDIA': 'NIFTY MEDIA',
+  'NIFTY METAL': 'NIFTY METAL',
+  'NIFTY PHARMA': 'NIFTY PHARMA',
+  'NIFTY PSU BANK': 'NIFTY PSU BANK',
+  'NIFTY REALTY': 'NIFTY REALTY',
 };
 
 /** A row generic enough to cover indices/stocks/ETFs/commodities in one table. */
@@ -325,9 +358,16 @@ export function MarketsWorkspace() {
     setSelected(null);
   }, [cat]);
 
-  const { quotes: liveIndices, stocks: liveStocks, etfs: liveEtfs, commodities: liveCommodities, status } = useDhanLiveFeed();
+  const { quotes: liveIndices, sectors: liveSectors, stocks: liveStocks, etfs: liveEtfs, commodities: liveCommodities, status } = useDhanLiveFeed();
   const live = status === 'live' || status === 'closed';
-  const liveIndexByDhanSymbol = live ? new Map((liveIndices ?? []).map((q) => [q.symbol, q])) : null;
+  // Headline and sectoral indices in one lookup: the indices table draws from
+  // both, and no symbol appears in both groups (BANKNIFTY is a headline index
+  // the bridge LENDS to its sectors list, so it would resolve to the same
+  // quote either way). `sectors` is null on a bridge too old to publish them,
+  // which leaves those rows on the mock figures they show today.
+  const liveIndexByDhanSymbol = live
+    ? new Map([...(liveIndices ?? []), ...(liveSectors ?? [])].map((q) => [q.symbol, q]))
+    : null;
   const liveStockBySymbol = live ? new Map((liveStocks ?? []).map((q) => [q.symbol, q])) : null;
   const liveCommodityBySymbol = live ? new Map((liveCommodities ?? []).map((q) => [q.symbol, q])) : null;
 
@@ -528,15 +568,31 @@ export function MarketsWorkspace() {
               <tbody className="font-mono tabular-nums">
                 {filteredIndices.map((idx) => {
                   const dhanSymbol = INDEX_NAME_TO_DHAN_SYMBOL[idx.name];
-                  const liveMatch = dhanSymbol ? liveIndexByDhanSymbol?.get(dhanSymbol) : undefined;
-                  const current = liveMatch?.ltp ?? idx.current;
-                  const changePct = liveMatch?.changePct ?? idx.changePct;
+                  // The overlay resolves through either map; RowActions below
+                  // deliberately keeps using `dhanSymbol` alone. A sector
+                  // index is not tradable and /trade does not even read the
+                  // feed's `sectors` group, so routing Buy/Sell/Chart to
+                  // "NIFTY PSU BANK" would resolve no better than today's
+                  // "NIFTYPSUBANK" — it would just change the URL.
+                  const feedSymbol = dhanSymbol ?? SECTOR_NAME_TO_DHAN_SYMBOL[idx.name];
+                  const liveMatch = feedSymbol ? liveIndexByDhanSymbol?.get(feedSymbol) : undefined;
+                  // A subscribed instrument carries `ltp: null` until its
+                  // first tick, which is the state the whole board is in
+                  // before the open. Keying "live" off the row's EXISTENCE
+                  // lit the teal dot beside the mock price, and paired a live
+                  // price with the mock change whenever changePct was null.
+                  // An observed price is what makes a row live, and then both
+                  // numbers come from the same quote.
+                  const liveLtp = liveMatch?.ltp ?? null;
+                  const isLive = liveLtp != null;
+                  const current = liveLtp ?? idx.current;
+                  const changePct = isLive ? (liveMatch?.changePct ?? null) : idx.changePct;
                   const up = (changePct ?? 0) >= 0;
                   return (
                     <tr key={idx.name} className="group border-b border-border">
                       <td className="py-2 font-sans font-semibold text-text">
                         {idx.name}
-                        {liveMatch && <span className="ml-1.5 text-[9px] font-normal text-teal">●</span>}
+                        {isLive && <span className="ml-1.5 text-[9px] font-normal text-teal">●</span>}
                       </td>
                       <td className="py-2 text-right text-text">{fmt(current)}</td>
                       <td className={cn('py-2 text-right', changePct == null ? 'text-faint' : up ? 'text-up' : 'text-down')}>

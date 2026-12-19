@@ -38,7 +38,10 @@ export class LearningProgressService {
     const row = await this.prisma.userPreference.findUnique({
       where: { userId_key: { userId, key: PROGRESS_KEY } },
     });
-    if (!row) return { ...EMPTY, streak: { ...EMPTY.streak } };
+    // A fresh object every time. A spread of EMPTY shared its array and its
+    // quizScores object, so one new user's first lesson or quiz was written
+    // into EMPTY itself and showed up in every later new user's progress.
+    if (!row) return { completedLessons: [], quizScores: {}, lastActivityAt: null, streak: { ...EMPTY.streak } };
     return this.normalise(row.value);
   }
 

@@ -1,0 +1,11 @@
+{
+  "name": "startova-chart-e2e",
+  "private": true,
+  "description": "Playwright journeys for Tara drawing on the native chart, run against a running isolated stack (web :3100, api :4100) and LIVE Binance bars. Not an npm workspace.",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.59.1"
+  }
+}

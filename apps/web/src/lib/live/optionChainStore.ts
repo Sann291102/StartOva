@@ -47,8 +47,8 @@ import { fetchDhanOptionChain, type DhanOptionChain, type DhanOptionLeg } from '
  * the same payload and simply repeat between upstream refreshes.
  */
 
-/** How often a subscribed chain is re-read from the bridge. */
-export const CHAIN_POLL_MS = 1_000;
+/** How often a subscribed chain is re-read from the bridge (paired with bridge 3s REST TTL + live WS overlay). */
+export const CHAIN_POLL_MS = 2_000;
 
 /**
  * `settled` is false only for the synchronous push a new reader gets before
