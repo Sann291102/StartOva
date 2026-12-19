@@ -5,7 +5,7 @@
 # "/api" keeps the browser same-origin (Caddy proxies /api/* to the API), which
 # avoids CORS entirely.
 
-FROM node:20-bookworm-slim AS build
+FROM node:25-bookworm-slim AS build
 WORKDIR /repo
 COPY . .
 RUN npm ci
@@ -34,7 +34,7 @@ ARG NEXT_PUBLIC_API_URL=/api
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN npm run build -w @startova/web
 
-FROM node:20-bookworm-slim AS runtime
+FROM node:25-bookworm-slim AS runtime
 WORKDIR /repo/apps/web
 # tini so SIGTERM reaches Next as PID 1 and in-flight SSR requests finish
 # instead of being cut — see the longer note in services/api/Dockerfile.
