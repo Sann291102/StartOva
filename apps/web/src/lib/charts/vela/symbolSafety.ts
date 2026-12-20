@@ -50,3 +50,35 @@ export function savePersistedDrawings(scope: string, seriesKey: string, doc: unk
     // Quota exceeded or private mode — chart still works in memory.
   }
 }
+
+/**
+ * Scoped persistence key for active native indicator type IDs.
+ * Keyed per symbol (NOT per timeframe) so indicators like Volume and RSI
+ * survive timeframe switches (e.g. 15m -> 5m) and browser reloads.
+ */
+export function velaIndicatorsStorageKey(scope: string, indicatorKey: string): string {
+  return `startova:vela:indicators:v1:${scope}:${indicatorKey}`;
+}
+
+export function loadPersistedIndicators(scope: string, indicatorKey: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(velaIndicatorsStorageKey(scope, indicatorKey));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(new Set(parsed.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)));
+  } catch {
+    return [];
+  }
+}
+
+export function savePersistedIndicators(scope: string, indicatorKey: string, types: readonly string[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const clean = Array.from(new Set(types.filter((v) => typeof v === 'string' && v.trim().length > 0)));
+    window.localStorage.setItem(velaIndicatorsStorageKey(scope, indicatorKey), JSON.stringify(clean));
+  } catch {
+    // Quota exceeded or private mode — indicators remain active in memory.
+  }
+}

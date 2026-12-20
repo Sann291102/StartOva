@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { formatOptionTicker, parseOptionTicker } from './startovaDhanProvider';
-import { isEditableTarget, velaDrawingsStorageKey } from './symbolSafety';
+import {
+  isEditableTarget,
+  velaDrawingsStorageKey,
+  velaIndicatorsStorageKey,
+} from './symbolSafety';
 import { chartMarkersToTimelineMarks } from './marksAdapter';
 
 describe('Vela adapters', () => {
@@ -27,6 +31,8 @@ describe('Vela adapters', () => {
   it('scopes persisted drawing storage keys by user scope and seriesKey', () => {
     expect(velaDrawingsStorageKey('user1', 'NIFTY|15m')).toBe('startova:vela:drawings:v1:user1:NIFTY|15m');
     expect(velaDrawingsStorageKey('user1', 'NIFTY|15m')).not.toBe(velaDrawingsStorageKey('user2', 'NIFTY|15m'));
+    expect(velaIndicatorsStorageKey('user1', 'BTCUSDT')).toBe('startova:vela:indicators:v1:user1:BTCUSDT');
+    expect(velaIndicatorsStorageKey('user1', 'BTCUSDT')).not.toBe(velaIndicatorsStorageKey('user2', 'BTCUSDT'));
   });
 
   it('detects editable targets so chart shortcuts never steal input', () => {

@@ -54,7 +54,9 @@ export interface VelaChartViewProps {
   logScale?: boolean;
   /** LocalStorage key scope for persisting manual user drawings. */
   persistenceKey?: string;
-  /** Account/user scope separating persisted drawings across logins (defaults to 'local'). */
+  /** LocalStorage key for persisting active native indicators across TF switches (defaults to symbol). */
+  indicatorPersistKey?: string;
+  /** Account/user scope separating persisted drawings/indicators across logins (defaults to 'local'). */
   persistenceScope?: string;
   /** Optional display symbol label passed to Vela. */
   symbol?: string;
@@ -153,6 +155,7 @@ function VelaChartInner({
   showVolume = false,
   logScale = false,
   persistenceKey,
+  indicatorPersistKey,
   persistenceScope = 'local',
   symbol = 'STARTOVA',
   onChartReady,
@@ -163,6 +166,11 @@ function VelaChartInner({
   const rendererRef = useRef<NativeRenderer | null>(null);
   const feedRef = useRef<InlineSeriesFeed | null>(null);
   const [readyChart, setReadyChart] = useState<Vela | null>(null);
+  // Auto-collapse the 79-tool drawing toolbar on narrow mobile viewports so
+  // candles and attribution have full room; users can toggle it via `Tools`.
+  const [toolsVisible, setToolsVisible] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 640 : true,
+  );
 
   const lastSigRef = useRef<string>('');
   const lastLoadedPersistKeyRef = useRef<string>('');
@@ -215,7 +223,7 @@ function VelaChartInner({
         currentPriceLine: true,
         nativeBackend: 'auto',
         animations: false,
-        drawings: showDrawingToolbar,
+        drawings: showDrawingToolbar && toolsVisible,
         height: '100%',
       },
       { renderer, dataFeed: feed },
@@ -300,6 +308,23 @@ function VelaChartInner({
     };
     // Mount once; incremental updates flow through dedicated effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showDrawingToolbar]);
+
+  // Toggle Vela's drawing toolbar live without destroying the chart.
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart || !showDrawingToolbar) return;
+    chart.drawings.showToolbar(toolsVisible);
+  }, [showDrawingToolbar, toolsVisible]);
+
+  // Auto-collapse toolbar when viewport crosses below 640px (e.g. phone rotation).
+  useEffect(() => {
+    if (!showDrawingToolbar || typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setToolsVisible(!mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
   }, [showDrawingToolbar]);
 
   // Re-apply appearance booleans when Settings -> Appearance toggles change.
@@ -435,7 +460,7 @@ function VelaChartInner({
     chart.marks.set(chartMarkersToTimelineMarks(list));
   }, [markers]);
 
-  const indicatorBarHeight = showIndicatorBar ? 28 : 0;
+  const indicatorBarHeight = showIndicatorBar ? 32 : 0;
   const chartBoxHeight = Math.max(120, height - indicatorBarHeight);
 
   return (
@@ -450,8 +475,15 @@ function VelaChartInner({
       }}
     >
       {showIndicatorBar && (
-        <div className="mb-1 shrink-0">
-          <IndicatorPickerBar chart={readyChart} />
+        <div className="mb-1.5 shrink-0">
+          <IndicatorPickerBar
+            chart={readyChart}
+            persistScope={persistenceScope}
+            persistKey={indicatorPersistKey ?? symbol}
+            showToolsToggle={showDrawingToolbar}
+            toolsVisible={toolsVisible}
+            onToggleTools={() => setToolsVisible((v) => !v)}
+          />
         </div>
       )}
       <div
