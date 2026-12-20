@@ -284,6 +284,11 @@ export default defineConfig({
       //    refuses a brain profile, so the operator hand-run route cannot step
       //    around it.
       'src/paper-execution/execution-ownership.spec.ts',
+      // M4-B: the zone agent's rules, short-position decisions, the switch and
+      // the no-broker boundary.
+      'src/paper-execution/zone-execution.spec.ts',
+      // Skipped unless TEST_DATABASE_URL names a throwaway database.
+      'src/paper-execution/zone-lifecycle.spec.ts',
       // Who is allowed to use a paid capability, and until when.
       // Active pricing served to every surface. Asserts across the API boundary
       // that no route can produce a withdrawn annual Sentinel term.

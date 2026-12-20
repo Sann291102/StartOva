@@ -87,6 +87,21 @@ export class ExecutionTraceService {
       ? await this.prisma.agentRun.findUnique({ where: { runId: intent.sentinelRunId } })
       : null;
 
+    // ---- The evidence record a zone decision was made from (M4-B) ----------
+    // The entry the agent acted on, and the record's whole history up to now
+    // (bounded), so the trace reads evidence -> decision -> order -> outcome.
+    const recordEntry = intent.decisionRecordId
+      ? await this.prisma.decisionRecord.findUnique({ where: { id: intent.decisionRecordId } })
+      : null;
+    const recordHistory = recordEntry
+      ? await this.prisma.decisionRecord.findMany({
+          where: { recordKey: recordEntry.recordKey },
+          orderBy: { seq: 'asc' },
+          take: 50,
+          select: { seq: true, state: true, reasonCode: true, summary: true, candleAt: true, createdAt: true },
+        })
+      : [];
+
     // The live position, when one is still open. Read through the SAME
     // PositionService the trader-facing positions screen uses, so the P&L on a
     // trace and the P&L on a positions page can never disagree.
@@ -97,7 +112,41 @@ export class ExecutionTraceService {
       ? livePositions.find((p) => p.instrumentId === intent.order!.instrumentId) ?? null
       : null;
 
+    const evidenceStage: TraceStage[] = intent.decisionRecordId
+      ? [
+          {
+            id: 'evidence-record',
+            label: 'Evidence record',
+            present: recordEntry != null,
+            at: recordEntry?.createdAt.toISOString() ?? null,
+            summary: recordEntry
+              ? `${recordEntry.symbol} ${recordEntry.side}: entry #${recordEntry.seq} ${recordEntry.state} (${recordEntry.reasonCode})`
+              : `Record entry ${intent.decisionRecordId} #${intent.decisionRecordSeq ?? '?'} is referenced but was not found.`,
+            detail: recordEntry
+              ? {
+                  recordKey: recordEntry.recordKey,
+                  seq: recordEntry.seq,
+                  state: recordEntry.state,
+                  summary: recordEntry.summary,
+                  checks: recordEntry.checks,
+                  candleAt: recordEntry.candleAt.toISOString(),
+                  ruleVersion: recordEntry.ruleVersion,
+                  history: recordHistory.map((h) => ({
+                    seq: h.seq,
+                    state: h.state,
+                    reasonCode: h.reasonCode,
+                    summary: h.summary,
+                    candleAt: h.candleAt.toISOString(),
+                    at: h.createdAt.toISOString(),
+                  })),
+                }
+              : undefined,
+          },
+        ]
+      : [];
+
     const stages: TraceStage[] = [
+      ...evidenceStage,
       {
         id: 'market',
         label: 'Market',
@@ -169,11 +218,14 @@ export class ExecutionTraceService {
         label: 'Side in Focus',
         present: true,
         at: intent.decidedAt.toISOString(),
-        summary: `${intent.bias} — ${intent.optionType} at ${intent.confidence}% confidence`,
+        summary:
+          intent.instrumentKind === 'EQUITY'
+            ? `${intent.bias} — ${intent.side} ${intent.contractSymbol} in NSE cash (no confidence model)`
+            : `${intent.bias} — ${intent.optionType} at ${intent.confidence}% confidence`,
         detail: {
           bias: intent.bias,
           side: intent.optionType,
-          strike: Number(intent.strike),
+          strike: intent.strike == null ? null : Number(intent.strike),
           confidence: intent.confidence,
           rationale: intent.rationale,
           optionContext: intent.optionContext,

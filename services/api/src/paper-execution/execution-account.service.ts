@@ -44,13 +44,22 @@ export class ExecutionAccountService {
    * Deliberately NOT cached and NOT denormalised onto the profile: consent is
    * revocable, and a cached grant is a grant that survives its revocation.
    */
-  async authorize(profile: {
-    environment: string;
-    accountScope: AccountScope;
-    accountUserId: string;
-    symbol: string;
-    agent: string;
-  }): Promise<AccountAuthorization> {
+  async authorize(
+    profile: {
+      environment: string;
+      accountScope: AccountScope;
+      accountUserId: string;
+      symbol: string;
+      agent: string;
+    },
+    /**
+     * An executor with its OWN market and agent lists (the zone agent, M4-B:
+     * F&O stocks, agent `zone-structure`). Passing them here keeps the Sentinel
+     * loop's lists exactly as they are: widening those would let `runProfile`
+     * act on stocks. Every account check (scope, consent, PAPER) still applies.
+     */
+    lists?: { allowedSymbols: string[]; allowedAgents: string[] },
+  ): Promise<AccountAuthorization> {
     const account = await this.prisma.user.findUnique({
       where: { id: profile.accountUserId },
       select: {
@@ -83,8 +92,8 @@ export class ExecutionAccountService {
           }
         : null,
       walletExists: wallet != null,
-      allowedSymbols: this.allowedSymbols,
-      allowedAgents: this.allowedAgents,
+      allowedSymbols: lists?.allowedSymbols ?? this.allowedSymbols,
+      allowedAgents: lists?.allowedAgents ?? this.allowedAgents,
     });
   }
 

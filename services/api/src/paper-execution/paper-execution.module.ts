@@ -6,6 +6,7 @@ import { ChartAnnotationsService } from './chart-annotations.service';
 import { CrossMarketPerformanceService } from './cross-market-performance.service';
 import { ExecutionCalibrationService } from './execution-calibration.service';
 import { ExecutionControlService } from './execution-control.service';
+import { ZoneExecutionService } from './zone-execution.service';
 import { ExecutionJournalService } from './execution-journal.service';
 import { ExecutionLearningService } from './execution-learning.service';
 import { LearningEventService } from './learning-event.service';
@@ -63,6 +64,10 @@ import { SentinelExecutionClient } from './sentinel-execution.client';
     // as the three above — `PaperExecutionService` reads it in the execution
     // path, and the arrow stays PaperExecutionModule → SimModule.
     ExecutionControlService,
+    // The zone agent's executor (M4-B): stock-zone decisions from the
+    // Intelligence evidence records, on this module's existing engine. Off
+    // unless ZONE_PAPER_EXECUTION=on and PAPER_EXECUTION_ENABLED=true.
+    ZoneExecutionService,
     // The staged learning pipeline. A provider here rather than a module of its
     // own: it reads the journal this module writes, and nothing outside the
     // console needs it.

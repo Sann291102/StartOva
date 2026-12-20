@@ -127,6 +127,8 @@ export class ExecutionJournalService {
       maePrice: position == null ? null : Number(position.lowWaterPrice),
       riskBudget,
       realizedPnl,
+      // A zone-agent short (entry side SELL) gains as the price falls.
+      direction: intent.side === 'SELL' ? 'short' : 'long',
     });
 
     // The fill model recorded what the entry was PREDICTED to cost; the OMS is
@@ -282,7 +284,7 @@ export class ExecutionJournalService {
       regime: r.regime,
       contractSymbol: r.contractSymbol,
       optionType: r.optionType,
-      strike: Number(r.strike),
+      strike: r.strike == null ? null : Number(r.strike),
       quantity: r.quantity,
       indexDirection: r.indexDirection,
       confidence: r.confidence,

@@ -22,6 +22,8 @@
     "execution:profile": "ts-node scripts/create-execution-profile.ts",
     "//agents:seed": "Create the NIFTY and SENSEX autonomous paper agents, DISARMED. Arming stays a separate console act on top of PAPER_EXECUTION_ENABLED.",
     "agents:seed": "ts-node scripts/seed-autonomous-agents.ts",
+    "//agents:zone": "Create the zone agent's profile (M4-B) on an existing system paper account, DISARMED. Arming also needs ZONE_PAPER_EXECUTION=on and PAPER_EXECUTION_ENABLED=true.",
+    "agents:zone": "ts-node scripts/seed-zone-agent.ts",
     "//credential:migrate": "Backfill: encrypt any BrokerCredential.accessToken still stored in plaintext. Dry-run by default — see scripts/encrypt-broker-credentials.ts.",
     "credential:migrate": "ts-node -T scripts/encrypt-broker-credentials.ts"
   },

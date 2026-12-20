@@ -274,6 +274,10 @@ export const CONNECTIONS: ConnectionSpec[] = [
   // ───────────── API in-process: Path A ─────────────
   inProcess('api.paper-execution', 'api.paper-oms', 'api', 'Path A entries approved by Sentinel, as PAPER orders'),
   inProcess('api.paper-position-manager', 'api.paper-oms', 'api', 'Path A exits and reductions as PAPER orders'),
+  // M4-B: the zone agent's entries, from evidence records (NSE cash, MIS).
+  inProcess('api.zone-execution', 'api.paper-oms', 'api', 'Zone agent entries (first retest of a fresh zone) as PAPER MIS orders', {
+    gate: { env: 'ZONE_PAPER_EXECUTION', defaultOn: false, onValues: ['on'] },
+  }),
 
   // ───────────── Sentinel in-process: Layer B engines → orchestrator ─────────────
   ...LAYER_B_ENGINES.map(([agent, label]) =>

@@ -64,10 +64,17 @@ describe('classifyAgentOwnership', () => {
     });
   });
 
-  it('claims exactly one agent today, and says which', () => {
+  it('claims exactly the brain and the zone agent today, and says which', () => {
     // A guard on the shape of the list rather than its length alone: adding a
     // third executor should be a deliberate edit here, not a silent widening.
-    expect(NON_SCHEDULER_AGENTS).toEqual(['autonomous-brain']);
+    // The zone agent (M4-B) was added deliberately: ZoneExecutionService runs
+    // it from evidence records, and runProfile must never see its profile.
+    expect(NON_SCHEDULER_AGENTS).toEqual(['autonomous-brain', 'zone-structure']);
+    expect(classifyAgentOwnership('zone-structure')).toEqual({
+      schedulerServes: false,
+      claimedBy: 'zone-structure',
+      orphanedByCasing: false,
+    });
   });
 });
 

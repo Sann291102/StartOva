@@ -133,7 +133,7 @@ export class ExecutionQueryService {
       contractSymbol: i.contractSymbol,
       optionType: i.optionType,
       bias: i.bias,
-      strike: Number(i.strike),
+      strike: i.strike == null ? null : Number(i.strike),
       side: i.side,
       quantity: i.quantity,
       confidence: i.confidence,

@@ -48,6 +48,8 @@
  * not a resting state.
  */
 
+import { ZONE_AGENT } from './zone-execution';
+
 /** The agent identity `AutonomousExecutionService` (Path B) trades under. */
 export const AUTONOMOUS_AGENT = 'autonomous-brain';
 
@@ -59,7 +61,10 @@ export const AUTONOMOUS_AGENT = 'autonomous-brain';
  * profile" will outlive there being exactly one other executor; adding a third
  * path should be one entry here, not a new conditional in the sweep.
  */
-export const NON_SCHEDULER_AGENTS: readonly string[] = [AUTONOMOUS_AGENT];
+// `ZONE_AGENT` (M4-B) is run by `ZoneExecutionService` from evidence records.
+// Path A must never offer its profile to `runProfile`, which would ask
+// Sentinel for an index-option read on a profile that trades stocks.
+export const NON_SCHEDULER_AGENTS: readonly string[] = [AUTONOMOUS_AGENT, ZONE_AGENT];
 
 export interface AgentOwnership {
   /** Whether `ExecutionSchedulerService` should run this profile at all. */

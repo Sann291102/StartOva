@@ -114,8 +114,10 @@ export function validateCandidate(args: {
 
   if (kind === IMPROVEMENT_KINDS.CONFIDENCE_FLOOR_RAISE) {
     const floor = Number(proposedValue.minConfidence ?? 0);
-    const removed = holdout.filter((t) => t.confidence < floor);
-    const kept = holdout.filter((t) => t.confidence >= floor);
+    // A trade with no stated confidence (zone agent) is not gated by a
+    // confidence floor, so raising the floor would not have removed it.
+    const removed = holdout.filter((t) => t.confidence != null && t.confidence < floor);
+    const kept = holdout.filter((t) => t.confidence == null || t.confidence >= floor);
     return judge({
       holdout, kept, removed,
       method: 'chronological-holdout, subset removal',

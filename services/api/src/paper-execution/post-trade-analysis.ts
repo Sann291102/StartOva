@@ -49,7 +49,8 @@ export interface TradeExpectation {
   /** Money the plan was willing to lose at the stop. The R denominator. */
   riskBudget: number | null;
   rewardTarget: number | null;
-  confidence: number;
+  /** Null when the agent has no confidence model (the zone agent, M4-B). */
+  confidence: number | null;
   strategyName: string | null;
   regime: string | null;
   bias: string | null;
@@ -93,7 +94,7 @@ export interface PostTradeAnalysis {
     target: number | null;
     riskBudget: number | null;
     rewardTarget: number | null;
-    confidence: number;
+    confidence: number | null;
     plannedRR: number | null;
     strategy: string | null;
     regime: string | null;
@@ -144,9 +145,10 @@ export interface PostTradeAnalysis {
 /**
  * Excursions in money and in R.
  *
- * Long options only, which is what makes this arithmetic simple and is enforced
- * upstream by the constant `side = 'BUY'`: favourable is always UP from entry
- * and adverse always DOWN, so there is no direction term to get wrong.
+ * For a long (every Sentinel option position, and the default) favourable is
+ * UP from entry and adverse DOWN. For a short (the zone agent's MIS short on a
+ * stock, M4-B) it is the other way round: `mfePrice` is then the LOWEST price
+ * seen and `maePrice` the highest, as the position manager records them.
  */
 export function computeExcursions(args: {
   entryPrice: number;
@@ -155,13 +157,17 @@ export function computeExcursions(args: {
   maePrice: number | null;
   riskBudget: number | null;
   realizedPnl: number;
+  direction?: 'long' | 'short';
 }): ExcursionRead {
   const { entryPrice, quantity, mfePrice, maePrice, riskBudget } = args;
+  const short = args.direction === 'short';
 
   // Clamped at zero: the high-water mark can equal the entry (a position that
   // only ever fell), and a negative "favourable" excursion is not a thing.
-  const mfeAmount = mfePrice == null ? null : round2(Math.max(0, mfePrice - entryPrice) * quantity);
-  const maeAmount = maePrice == null ? null : round2(Math.max(0, entryPrice - maePrice) * quantity);
+  const mfeAmount =
+    mfePrice == null ? null : round2(Math.max(0, short ? entryPrice - mfePrice : mfePrice - entryPrice) * quantity);
+  const maeAmount =
+    maePrice == null ? null : round2(Math.max(0, short ? maePrice - entryPrice : entryPrice - maePrice) * quantity);
 
   const usableBudget = riskBudget != null && riskBudget > 0 ? riskBudget : null;
   const mfeR = mfeAmount == null || usableBudget == null ? null : round3(mfeAmount / usableBudget);
@@ -208,8 +214,10 @@ export function analysePostTrade(args: {
 
   const thesisCorrect = judgeThesis(excursions.mfeR);
 
+  // No confidence, no confidence error: a decision that stated no confidence
+  // cannot be scored as over- or under-confident.
   const confidenceError =
-    actual.result === 'WIN' || actual.result === 'LOSS'
+    expected.confidence != null && (actual.result === 'WIN' || actual.result === 'LOSS')
       ? round3(expected.confidence - (actual.result === 'WIN' ? 100 : 0))
       : null;
 
