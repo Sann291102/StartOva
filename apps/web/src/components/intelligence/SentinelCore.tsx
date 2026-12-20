@@ -1,8 +1,8 @@
 'use client';
 
 import type { MarketIntelOk, WorkstationAgent, WorkstationCore } from '@/lib/intelligence/api';
-import { PIPELINE, PROPOSED_AGENTS, agentCode, coreCounts } from '@/lib/intelligence/model';
-import { Badge, INTEL, NotBuiltYet, Unavailable, fmtTimeIst } from './ui';
+import { PIPELINE, PROPOSED_AGENTS, agentCode, coreCounts, type StructureFunnel } from '@/lib/intelligence/model';
+import { Badge, INTEL, Unavailable, fmtTimeIst } from './ui';
 
 /**
  * The centre of the triptych: core stats, the eight-stage pipeline with its
@@ -20,6 +20,7 @@ export function SentinelCore({
   coreFailed,
   onOpenAgent,
   stages,
+  structure,
 }: {
   agents: WorkstationAgent[] | undefined;
   core: WorkstationCore | undefined;
@@ -28,6 +29,8 @@ export function SentinelCore({
   onOpenAgent: (name: string) => void;
   /** Stage 01 counts from the milestone 2 market snapshot; null when there is no snapshot. */
   stages?: MarketIntelOk['stages'] | null;
+  /** Milestones 3–4: structure states over the board rows; null when no row has a structure read. */
+  structure?: StructureFunnel | null;
 }) {
   const counts = agents ? coreCounts(agents) : null;
   const byName = new Map((agents ?? []).map((a) => [a.name, a]));
@@ -78,8 +81,12 @@ export function SentinelCore({
                 <span className={`text-[11px] text-[#9EF2F9] ${INTEL.mono}`} title="NSE F&O stocks ranked in the latest market snapshot" data-testid="intel-stage-01-count">
                   {stages.scanned}
                 </span>
+              ) : stage.n === '02' && structure ? (
+                <span className={`text-[11px] text-[#9EF2F9] ${INTEL.mono}`} title="Board rows with a structure read from the latest closed-candle scan" data-testid="intel-stage-02-count">
+                  {structure.read}
+                </span>
               ) : (
-                <span className={`text-[11px] text-slate-500 ${INTEL.mono}`} title="This stage's count arrives with the structure engine and decision records (milestones 3–4)">
+                <span className={`text-[11px] text-slate-500 ${INTEL.mono}`} title="No count for this stage: its agents do not report one yet">
                   —
                 </span>
               )}
@@ -103,19 +110,19 @@ export function SentinelCore({
       </ol>
 
       <p className="mt-3 text-[11px] leading-snug text-slate-500">
-        A node lights only while its agent reports running. Stage 01 counts the names ranked in the market snapshot; later stages need the
-        structure engine and decision records.
+        A node lights only while its agent reports running. Stage 01 counts the names ranked in the market snapshot; stage 02 counts the
+        board rows the structure scan could read. Later stages have no count yet.
       </p>
 
       {stages && <Funnel stages={stages} />}
 
-      <div className="mt-3">
-        <NotBuiltYet
-          what="The rest of the funnel: picks, live zones, and qualified, waiting and rejected counts."
-          needs="the structure engine (zones) and persisted decision records."
-          milestone="Milestones 3–4"
-        />
-      </div>
+      {structure ? (
+        <StructureBars f={structure} />
+      ) : (
+        <p className="mt-3 text-[11px] leading-snug text-slate-500" data-testid="intel-structure-funnel-empty">
+          Structure states appear here once the scan has read the board rows. None is read right now, so nothing is shown.
+        </p>
+      )}
     </section>
   );
 }
@@ -139,6 +146,33 @@ function Funnel({ stages }: { stages: MarketIntelOk['stages'] }) {
           <span className="truncate text-slate-500">{b.label}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** Milestones 3–4: zone states over the board rows, each row counted once on its own side. */
+function StructureBars({ f }: { f: StructureFunnel }) {
+  const top = Math.max(1, f.rows);
+  const bars: Array<{ label: string; n: number; tone: string; id: string }> = [
+    { id: 'read', label: `rows scanned (of ${f.rows})`, n: f.read, tone: 'bg-[#9A86FF]/70' },
+    { id: 'active', label: 'unbroken zone', n: f.activeZone, tone: 'bg-[#39DCEB]/60' },
+    { id: 'retesting', label: 'retest in progress', n: f.retesting, tone: 'bg-[#2FD68B]/60' },
+    { id: 'broken', label: 'zone broken today', n: f.broken, tone: 'bg-[#FFB27A]/60' },
+  ];
+  return (
+    <div className="mt-3 space-y-1" data-testid="intel-structure-funnel">
+      <div className={INTEL.label}>Structure on the boards · latest closed-candle scan</div>
+      {bars.map((b) => (
+        <div key={b.id} className="flex items-center gap-2 text-[11px]" data-testid={`intel-structure-funnel-${b.id}`}>
+          <span className={`h-4 rounded ${b.tone}`} style={{ width: `${Math.max(4, (b.n / top) * 45)}%` }} />
+          <span className={`text-slate-200 ${INTEL.mono}`}>{b.n}</span>
+          <span className="truncate text-slate-500" title={b.label}>{b.label}</span>
+        </div>
+      ))}
+      <p className="pt-1 text-[11px] leading-snug text-slate-500">
+        Evidence of structure, not a list of trades. Market-wide counts of evidence-record states are not shown: records are kept per stock and
+        open from a board row.
+      </p>
     </div>
   );
 }

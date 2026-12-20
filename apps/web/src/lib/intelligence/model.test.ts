@@ -9,6 +9,7 @@ import {
   exclusionText,
   picksPerBand,
   structureChips,
+  structureFunnel,
   rankChangeLabel,
   rankChanges,
   fmtVolume,
@@ -210,6 +211,23 @@ describe('structure chips (milestone 3)', () => {
       ['SWP', false],
       ['RT2+', true],
     ]);
+  });
+});
+
+describe('structure funnel (milestones 3-4)', () => {
+  const row = (key: string | null) => ({ structure: key === null ? { status: 'unavailable' } : { status: 'ok', state: { key } } });
+
+  it('counts each row once on its own side', () => {
+    const f = structureFunnel({
+      bull: { rows: [row('fresh-untested'), row('retest-in-progress'), row(null)] },
+      bear: { rows: [row('retested'), row('zone-broken'), row('no-zone'), {}] },
+    });
+    expect(f).toEqual({ rows: 7, read: 5, activeZone: 3, retesting: 1, broken: 1 });
+  });
+
+  it('is null when nothing was read, so no zeros are shown as a finding', () => {
+    expect(structureFunnel(null)).toBeNull();
+    expect(structureFunnel({ bull: { rows: [row(null)] }, bear: { rows: [] } })).toBeNull();
   });
 });
 

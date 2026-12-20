@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LiveQuote } from '@/lib/marketData';
 import { useRailQuotes, useWorkstationAgents, useWorkstationCore, useWorkstationMarket } from '@/lib/intelligence/api';
-import { QUOTED_SYMBOLS, RAIL_MARKETS, type BoardSide } from '@/lib/intelligence/model';
+import { QUOTED_SYMBOLS, RAIL_MARKETS, structureFunnel, type BoardSide } from '@/lib/intelligence/model';
 import { ActivityStream } from './ActivityStream';
 import { AgentNetwork } from './AgentNetwork';
 import { ChartWorkspace } from './ChartWorkspace';
@@ -103,6 +103,7 @@ export function IntelligenceScreen() {
               coreFailed={coreQ.isError}
               onOpenAgent={setOpenAgent}
               stages={intelOk?.stages ?? null}
+              structure={structureFunnel(intelOk?.boards)}
             />
           </div>
           <div className="order-3">
@@ -125,7 +126,11 @@ export function IntelligenceScreen() {
         </div>
 
         <Panel title="Agent evidence" testId="intel-agent-evidence">
-          <NotBuiltYet what="Each agent's verdict on the selected setup: agrees, disagrees or no input." needs="evidence records that store agent votes." milestone="After milestone 4" />
+          <NotBuiltYet
+            what="Each agent's own verdict on the selected setup: agrees, disagrees or no input."
+            needs="agent votes in the evidence record. The record above (M4) stores the nine structure checks, not a vote per agent."
+            milestone="Not scheduled yet"
+          />
         </Panel>
 
         {/* M5 phase 4: renders nothing unless the platform switch PAPER_AUTOPILOT is on. */}
