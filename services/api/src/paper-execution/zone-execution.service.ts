@@ -74,6 +74,9 @@ const SESSION_CLOSE_MINUTE = 15 * 60 + 30;
 /** At most this many candidate records are tried in one pass. */
 const MAX_CANDIDATES_PER_PASS = 20;
 
+/** At most this many record entries are read from one candle window (the scan writes only on change). */
+const MAX_RECENT_RECORD_ROWS = 2000;
+
 export function zonePaperExecutionEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
   return (
     (env.ZONE_PAPER_EXECUTION ?? 'off').trim().toLowerCase() === 'on' &&
@@ -217,24 +220,53 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
     if (!inSession) return done('market-closed', isTradingDay(now) ? 'Outside the 09:15–15:30 IST session.' : 'Not an NSE trading day.');
     if (minuteOfDay >= profile.squareOffMinute) return done('market-closed', 'At or past the square-off minute; no new entries today.');
 
-    // ---- 3. Candidates: records that just reached Retest in progress -------
-    const candidates = await this.prisma.decisionRecord.findMany({
-      where: { state: 'retest_in_progress', candleAt: { gte: new Date(now.getTime() - MAX_RECORD_CANDLE_AGE_MS) } },
-      orderBy: { createdAt: 'asc' },
-      take: MAX_CANDIDATES_PER_PASS,
-      select: {
-        id: true, recordKey: true, seq: true, symbol: true, side: true, zoneId: true, state: true, summary: true,
-        checks: true, ruleVersion: true, candleAt: true, scanAt: true,
-      },
-    });
+    // ---- 3. Candidates: records whose NEWEST entry is a fresh first retest ---
+    //
+    // The scanned F&O universe is the zone agent's market list, so only its
+    // symbols are read. Every entry from the last candle window is read and
+    // reduced to each record's newest entry: a row that has since been
+    // superseded (invalidated, retest held) is not a candidate at all, and a
+    // record this profile already acted on (any intent other than a policy
+    // refusal) is skipped, so neither can crowd a fresh retest out of the
+    // per-pass limit. tryEntry still re-checks all of this before an order.
+    const snapshotSymbols = (await this.prisma.structureSnapshot.findMany({ select: { symbol: true } })).map((s) => s.symbol);
+    const universe = snapshotSymbols.map((s) => s.toUpperCase());
+    const recent = snapshotSymbols.length
+      ? await this.prisma.decisionRecord.findMany({
+          where: { symbol: { in: snapshotSymbols }, candleAt: { gte: new Date(now.getTime() - MAX_RECORD_CANDLE_AGE_MS) } },
+          orderBy: [{ recordKey: 'asc' }, { seq: 'desc' }],
+          take: MAX_RECENT_RECORD_ROWS,
+          select: {
+            id: true, recordKey: true, seq: true, symbol: true, side: true, zoneId: true, state: true, summary: true,
+            checks: true, ruleVersion: true, candleAt: true, scanAt: true, createdAt: true,
+          },
+        })
+      : [];
+    const newestByKey = new Map<string, (typeof recent)[number]>();
+    for (const r of recent) if (!newestByKey.has(r.recordKey)) newestByKey.set(r.recordKey, r);
+    const retests = [...newestByKey.values()].filter((r) => r.state === 'retest_in_progress');
+    const acted = retests.length
+      ? new Set(
+          (
+            await this.prisma.executionIntent.findMany({
+              where: {
+                idempotencyKey: { in: retests.map((r) => zoneIdempotencyKey(profile.id, r.recordKey)) },
+                status: { not: ExecutionIntentStatus.REJECTED },
+              },
+              select: { idempotencyKey: true },
+            })
+          ).map((i) => i.idempotencyKey),
+        )
+      : new Set<string>();
+    const candidates = retests
+      .filter((r) => !acted.has(zoneIdempotencyKey(profile.id, r.recordKey)))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .slice(0, MAX_CANDIDATES_PER_PASS);
     result.candidates = candidates.length;
     if (candidates.length === 0) {
       this.ledger(profile, now, profile.symbol, ExecutionEvaluationOutcome.WAIT, 'No evidence record reached its first retest on the latest closed candle.', null, [], null);
       return done('ran', 'No candidate this pass.');
     }
-
-    // The scanned F&O universe is the zone agent's market list.
-    const universe = (await this.prisma.structureSnapshot.findMany({ select: { symbol: true } })).map((s) => s.symbol.toUpperCase());
 
     for (const row of candidates) {
       const key = `${row.recordKey}#${row.seq}`;
@@ -618,7 +650,12 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
         select: { id: true, status: true, order: { select: { id: true } } },
       });
       if (!existing) throw err;
-      const retryable = !existing.order && (existing.status === 'REJECTED' || existing.status === 'FAILED');
+      // Only a decision that was never submitted may be claimed again: a policy
+      // refusal (REJECTED, no order) can pass on a later read. A FAILED intent
+      // is never re-claimed, because "submission raised" cannot prove that no
+      // order reached the OMS (the order may have filled and only the link
+      // write failed); retrying it could open a second position on one record.
+      const retryable = !existing.order && existing.status === 'REJECTED';
       if (retryable) {
         const claimed = await this.prisma.executionIntent.updateMany({
           where: { id: existing.id, status: existing.status },

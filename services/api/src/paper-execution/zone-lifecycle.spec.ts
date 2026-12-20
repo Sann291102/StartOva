@@ -38,12 +38,23 @@ const RUN = Date.now().toString(36).toUpperCase();
 const BULL = `TESTZB${RUN}`;
 const BEAR = `TESTZS${RUN}`;
 const STALE = `TESTZQ${RUN}`;
+// Verification symbols (risk, duplicates, square-off, stale and invalidated data).
+const RISK = `TESTZR${RUN}`;
+const DUP = `TESTZD${RUN}`;
+const RAISE = `TESTZX${RUN}`;
+const OLD = `TESTZO${RUN}`;
+const INV = `TESTZI${RUN}`;
+const NOQ = `TESTZN${RUN}`;
+const FEED = `TESTZF${RUN}`;
+const LATE = `TESTZL${RUN}`;
+const ALL_SYMBOLS = [BULL, BEAR, STALE, RISK, DUP, RAISE, OLD, INV, NOQ, FEED, LATE];
 const PROFILE = `zone-lifecycle-${RUN}`;
 
 /** TEST DATA prices by symbol; the stub serves them as live quotes. */
 const prices = new Map<string, number>();
 let simulatedNow = new Date();
 let quoteAgeMs = 1_000;
+let feedAgeMs = 800;
 
 class StubMarketPrice {
   constructor(private readonly prisma: PrismaService) {}
@@ -70,7 +81,7 @@ class StubMarketPrice {
       });
   }
   async feedFreshness() {
-    return { quotedAt: new Date(simulatedNow.getTime() - 800), marketOpen: true, instruments: 4 };
+    return { quotedAt: new Date(simulatedNow.getTime() - feedAgeMs), marketOpen: true, instruments: 4 };
   }
 }
 
@@ -95,6 +106,7 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
   let manager: PositionManagerService;
   let lifecycle: ExecutionLifecycleService;
   let control: ExecutionControlService;
+  let orders: OrderService;
   let profileId = '';
   let accountId = '';
 
@@ -126,7 +138,7 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     await prisma.$connect();
 
     const marketPrice = new StubMarketPrice(prisma) as unknown as MarketPriceService;
-    const orders = new OrderService(prisma, marketPrice, new DisciplineService(prisma));
+    orders = new OrderService(prisma, marketPrice, new DisciplineService(prisma));
     const calibration = new ExecutionCalibrationService(prisma);
     const journal = new ExecutionJournalService(prisma, calibration);
     lifecycle = new ExecutionLifecycleService(prisma, orders, journal);
@@ -167,8 +179,8 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     await prisma.disciplineSession.deleteMany({ where: { userId: accountId } });
     await prisma.auditEvent.deleteMany({ where: { userId: accountId } });
     await prisma.user.deleteMany({ where: { id: accountId } });
-    await prisma.structureZone.deleteMany({ where: { symbol: { in: [BULL, BEAR, STALE] } } });
-    await prisma.structureSnapshot.deleteMany({ where: { symbol: { in: [BULL, BEAR, STALE] } } });
+    await prisma.structureZone.deleteMany({ where: { symbol: { in: ALL_SYMBOLS } } });
+    await prisma.structureSnapshot.deleteMany({ where: { symbol: { in: ALL_SYMBOLS } } });
     await prisma.$disconnect();
   });
 
@@ -332,6 +344,166 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     const saturday = new Date(marketHours(11 * 60).getTime() - 2 * 86_400_000);
     expect((await zone.runZoneProfile(profileId, saturday)).outcome).toBe('market-closed');
     expect((await zone.runZoneProfile(profileId, marketHours(15 * 60 + 20))).outcome).toBe('market-closed');
+  }, 60_000);
+
+  // ---- Verification (owner checklist, 2026-12-20) -------------------------
+
+  it('sizes 0.5% risk against the ACTUAL shared paper wallet, capped by the 20% allocation', async () => {
+    const at = marketHours(12 * 60);
+    simulatedNow = at;
+    // A wide zone so the risk budget, not the allocation, binds.
+    await seedRecord(RISK, 'bull', 110, 100, at);
+    prices.set(RISK, 105);
+    const wallet = await prisma.paperWallet.findUnique({ where: { userId: accountId } });
+    const equity = round2(Number(wallet!.cashBalance) + Number(wallet!.marginUsed));
+
+    const pass = await zone.runZoneProfile(profileId, at);
+    const mine = pass.entries.find((e) => e.symbol === RISK);
+    expect(mine?.outcome, mine?.reason).toBe('executed');
+    const intent = await prisma.executionIntent.findUnique({ where: { id: mine!.intentId! }, include: { position: true } });
+
+    expect(Number(intent!.walletEquity)).toBeCloseTo(equity, 2);
+    // The budget is 0.5% of that equity (kept in riskPlan); the intent's
+    // riskBudget column holds the risk actually taken at the stop, as for Sentinel.
+    const riskBudget = round2(equity * 0.005);
+    expect((intent!.riskPlan as { riskBudget: number }).riskBudget).toBeCloseTo(riskBudget, 2);
+    expect(Number(intent!.riskBudget)).toBeLessThanOrEqual(riskBudget);
+    const planned = Number(intent!.plannedEntryPrice);
+    const stop = Number(intent!.stopPrice);
+    expect(stop).toBe(99); // zone bottom 100 minus a 1.0 buffer (10% of the zone height)
+    const dist = planned - stop;
+    const qty = intent!.quantity;
+    expect(qty).toBeGreaterThan(0);
+    expect(qty * dist).toBeLessThanOrEqual(riskBudget + 0.01); // never more than 0.5% at the planned stop
+    expect((qty + 1) * dist).toBeGreaterThan(riskBudget); // and not undersized
+    expect(qty * planned).toBeLessThanOrEqual(round2(equity * 0.2) + 0.01); // within the allocation, no leverage
+    // At the price actually paid, the loss at the stop is still about 0.5%.
+    const fill = Number(intent!.position!.entryPrice);
+    expect(qty * (fill - stop)).toBeLessThanOrEqual(riskBudget * 1.01);
+  }, 60_000);
+
+  it('places ONE order for one record even when two passes race, and none for a second record on an open stock', async () => {
+    const at = marketHours(12 * 60 + 20);
+    simulatedNow = at;
+    await seedRecord(DUP, 'bull', 52, 50, at);
+    prices.set(DUP, 51);
+    const [a, b] = await Promise.all([zone.runZoneProfile(profileId, at), zone.runZoneProfile(profileId, at)]);
+    const outcomes = [a, b].map((p) => p.entries.find((e) => e.symbol === DUP)?.outcome).sort();
+    expect(outcomes).toEqual(['duplicate', 'executed']);
+    expect(await prisma.order.count({ where: { userId: accountId, instrument: { symbol: DUP } } })).toBe(1);
+    expect(await prisma.executionIntent.count({ where: { profileId, symbol: DUP } })).toBe(1);
+
+    // A NEW record (a different zone) on the same stock while it is open: refused.
+    const later = marketHours(12 * 60 + 25);
+    simulatedNow = later;
+    await seedRecord(DUP, 'bull', 52.5, 50.5, later);
+    const again = await zone.runZoneProfile(profileId, later);
+    const refusals = again.entries.filter((e) => e.symbol === DUP).map((e) => e.outcome);
+    expect(refusals.length).toBeGreaterThan(0);
+    expect(refusals).not.toContain('executed');
+    expect(await prisma.order.count({ where: { userId: accountId, instrument: { symbol: DUP } } })).toBe(1);
+  }, 60_000);
+
+  it('never retries a submission that raised, because the order may already be on the book', async () => {
+    const at = marketHours(12 * 60 + 40);
+    simulatedNow = at;
+    await seedRecord(RAISE, 'bull', 52, 50, at);
+    prices.set(RAISE, 51);
+    // The OMS fills the order, then the call raises (as if the link write failed).
+    const real = orders.placeOrder.bind(orders);
+    orders.placeOrder = (async (...args: Parameters<OrderService['placeOrder']>) => {
+      await real(...args);
+      throw new Error('TEST DATA: raised after the fill');
+    }) as OrderService['placeOrder'];
+    try {
+      const first = await zone.runZoneProfile(profileId, at);
+      expect(first.entries.find((e) => e.symbol === RAISE)?.outcome).toBe('failed');
+    } finally {
+      orders.placeOrder = real;
+    }
+    const next = marketHours(12 * 60 + 41);
+    simulatedNow = next;
+    const second = await zone.runZoneProfile(profileId, next);
+    // The record already has a (failed) submission, so it is not even a candidate again.
+    expect(second.entries.find((e) => e.symbol === RAISE)).toBeUndefined();
+    expect(await prisma.order.count({ where: { userId: accountId, instrument: { symbol: RAISE } } })).toBe(1);
+  }, 60_000);
+
+  it('does not enter on a record older than the latest closed candle (scan paused, e.g. expired Dhan login)', async () => {
+    const seededAt = marketHours(13 * 60);
+    await seedRecord(OLD, 'bull', 52, 50, seededAt);
+    prices.set(OLD, 51);
+    // The scan wrote nothing since: 13 minutes later the entry's candle is 19 minutes old.
+    const at = new Date(seededAt.getTime() + 13 * 60_000);
+    simulatedNow = at;
+    const pass = await zone.runZoneProfile(profileId, at);
+    expect(pass.entries.find((e) => e.symbol === OLD)).toBeUndefined();
+    expect(await prisma.executionIntent.count({ where: { profileId, symbol: OLD } })).toBe(0);
+  }, 60_000);
+
+  it('does not enter when the record has been invalidated since its retest', async () => {
+    const at = marketHours(13 * 60 + 20);
+    simulatedNow = at;
+    const { base } = await seedRecord(INV, 'bull', 52, 50, at);
+    await prisma.decisionRecord.create({
+      data: { ...base, seq: 3, state: 'invalidated', prevState: 'retest_in_progress', reasonCode: 'zone_broken', summary: 'TEST DATA: zone broken', checks: passingChecks('bull'), candleAt: new Date(at.getTime() - 60_000) },
+    });
+    prices.set(INV, 51);
+    const pass = await zone.runZoneProfile(profileId, at);
+    // Its newest entry is Invalidated, so the record is not a candidate at all
+    // (and tryEntry's record-current check would refuse it if it were; see zone-execution.spec).
+    expect(pass.entries.find((e) => e.symbol === INV)).toBeUndefined();
+    expect(await prisma.executionIntent.count({ where: { profileId, symbol: INV } })).toBe(0);
+  }, 60_000);
+
+  it('does not enter when the bridge has no quote for the stock (feed down or Dhan login expired)', async () => {
+    const at = marketHours(13 * 60 + 40);
+    simulatedNow = at;
+    await seedRecord(NOQ, 'bull', 52, 50, at);
+    prices.delete(NOQ);
+    const pass = await zone.runZoneProfile(profileId, at);
+    expect(pass.entries.find((e) => e.symbol === NOQ)?.outcome).toBe('not-valid-now');
+    expect(await prisma.executionIntent.count({ where: { profileId, symbol: NOQ } })).toBe(0);
+  }, 60_000);
+
+  it('does not enter when the market feed as a whole is stale', async () => {
+    const at = marketHours(14 * 60);
+    simulatedNow = at;
+    await seedRecord(FEED, 'bull', 52, 50, at);
+    prices.set(FEED, 51);
+    feedAgeMs = 120_000;
+    try {
+      const pass = await zone.runZoneProfile(profileId, at);
+      expect(pass.entries.find((e) => e.symbol === FEED)?.outcome).toBe('not-valid-now');
+      expect(await prisma.executionIntent.count({ where: { profileId, symbol: FEED } })).toBe(0);
+    } finally {
+      feedAgeMs = 800;
+    }
+  }, 60_000);
+
+  it('opens nothing from the 15:10 square-off minute, and squares off every open MIS position then', async () => {
+    const late = marketHours(15 * 60 + 10);
+    simulatedNow = late;
+    await seedRecord(LATE, 'bull', 52, 50, late);
+    prices.set(LATE, 51);
+    expect((await zone.runZoneProfile(profileId, late)).outcome).toBe('market-closed');
+    expect(await prisma.executionIntent.count({ where: { profileId, symbol: LATE } })).toBe(0);
+
+    const open = await prisma.executionPosition.findMany({ where: { profileId, state: 'OPEN' } });
+    expect(open.map((p) => p.symbol).sort()).toEqual([DUP, RISK].sort());
+    const squareOff = marketHours(15 * 60 + 11);
+    simulatedNow = squareOff; // the feed is ticking at 15:11
+    await manager.manageAll(squareOff);
+    await lifecycle.reconcile();
+    for (const p of open) {
+      const after = await prisma.executionPosition.findUnique({ where: { id: p.id } });
+      expect(after!.exitReason).toBe('SQUARE_OFF');
+      const oms = await prisma.position.findFirst({ where: { userId: accountId, instrumentId: p.instrumentId, productType: 'MIS' } });
+      expect(oms!.quantity).toBe(0);
+      const outcome = await prisma.executionOutcome.findUnique({ where: { intentId: p.intentId } });
+      expect(outcome!.exitReason).toBe('SQUARE_OFF');
+      expect(outcome!.result).not.toBe('OPEN');
+    }
   }, 60_000);
 
   it('cannot rewrite the record a trade was taken on', async () => {
