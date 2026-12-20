@@ -45,7 +45,7 @@ export function SafetyCard({ card }: { card: SafetyCardData }) {
             ? 'border-down bg-down-bg/50 shadow-elev2 ring-1 ring-down/30'
             : 'border-up bg-up-bg/50 shadow-elev2 ring-1 ring-up/30'
           : card.pinned
-            ? 'border-teal shadow-elev2'
+            ? 'border-purple shadow-elev2'
             : 'border-border hover:border-border2',
       )}
     >

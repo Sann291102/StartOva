@@ -38,14 +38,14 @@ export function TrialOffer({
   const claimed = status?.reason === 'already_claimed';
   const disabled = disabledByParent || busy || claimed;
 
-  // `bg-teal-bg`, not `bg-teal/5`: this preset maps colors to var(--token), so
+  // `bg-purple-bg`, not `bg-purple/5`: this preset maps colors to var(--token), so
   // Tailwind opacity modifiers are a silent no-op and would paint this panel
-  // SOLID teal. Tint tokens are the supported route.
+  // SOLID purple. Tint tokens are the supported route.
   return (
-    <div className="rounded-2xl border border-teal bg-teal-bg p-6 shadow-elev2 sm:p-7">
+    <div className="rounded-2xl border border-purple bg-purple-bg p-6 shadow-elev2 sm:p-7">
       <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <span className="inline-block rounded-full bg-teal px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+          <span className="inline-block rounded-full bg-purple px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
             {trial.discountPct}% off the daily rate
           </span>
 
@@ -61,7 +61,7 @@ export function TrialOffer({
           {/* The derivation, in the open. */}
           <p className="mt-3 font-mono text-[11.5px] text-faint">
             {trial.dailyRateLabel}/day × {trial.days} days − {trial.discountPct}% ={' '}
-            <span className="font-semibold text-teal">{trial.amountLabel}</span>
+            <span className="font-semibold text-purple">{trial.amountLabel}</span>
           </p>
         </div>
 

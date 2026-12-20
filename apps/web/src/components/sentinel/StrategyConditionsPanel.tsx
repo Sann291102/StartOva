@@ -136,7 +136,7 @@ export function StrategyConditionsPanel({
           <ul className="flex flex-col gap-1">
             {optional.map((c) => (
               <li key={c.id} className="flex items-start gap-2 text-[12px]">
-                <span className={cn('mt-px shrink-0 text-[11px]', c.met ? 'text-teal' : 'text-faint')}>
+                <span className={cn('mt-px shrink-0 text-[11px]', c.met ? 'text-purple' : 'text-faint')}>
                   {c.met ? '✓' : '○'}
                 </span>
                 <span className={c.met ? 'text-text' : 'text-muted'}>{c.name.replace(/_/g, ' ')}</span>
@@ -207,3 +207,4 @@ function Section({ label, children, last }: { label: string; children: React.Rea
 function Absent({ children }: { children: React.ReactNode }) {
   return <p className="text-[11.5px] leading-relaxed text-faint">{children}</p>;
 }
+

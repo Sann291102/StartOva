@@ -80,7 +80,7 @@ export function StrategySelector({
             'rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-colors duration-micro',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
             isAuto
-              ? 'border-teal bg-teal-bg text-teal'
+              ? 'border-purple bg-purple-bg text-purple'
               : 'border-border2 bg-bg text-muted hover:bg-hover hover:text-text',
           )}
         >
@@ -95,7 +95,7 @@ export function StrategySelector({
                 'flex cursor-pointer items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-colors duration-micro',
                 'focus-within:ring-2 focus-within:ring-focus',
                 checked
-                  ? 'border-teal bg-teal-bg text-teal'
+                  ? 'border-purple bg-purple-bg text-purple'
                   : 'border-border2 bg-bg text-muted hover:bg-hover hover:text-text',
               )}
             >
@@ -118,7 +118,7 @@ export function StrategySelector({
           <button
             type="button"
             onClick={() => void registryQuery.refetch()}
-            className="font-semibold text-teal underline underline-offset-2 hover:no-underline"
+            className="font-semibold text-purple underline underline-offset-2 hover:no-underline"
           >
             Try again
           </button>
@@ -181,7 +181,7 @@ function Field({ label, value, accent = false }: { label: string; value: string;
   return (
     <span className="flex items-center gap-1.5">
       <span className="text-[10.5px] font-semibold uppercase tracking-wide text-faint">{label}</span>
-      <span className={cn('font-semibold', accent ? 'text-teal' : 'text-text')}>{value}</span>
+      <span className={cn('font-semibold', accent ? 'text-purple' : 'text-text')}>{value}</span>
     </span>
   );
 }
@@ -189,3 +189,4 @@ function Field({ label, value, accent = false }: { label: string; value: string;
 function capitalise(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
+

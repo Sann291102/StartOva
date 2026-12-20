@@ -504,3 +504,4 @@ function describe(err: unknown): string {
   }
   return 'The watch could not be started — the StartOva API could not be reached.';
 }
+

@@ -82,7 +82,7 @@ export function SentinelPreview() {
           {['Liquidity sweep — defined by the close, not the wick', 'Change of character vs. break of structure', 'Volatility expansion into the level'].map(
             (e) => (
               <p key={e} className="flex gap-2 text-[11.5px] leading-relaxed text-muted">
-                <span className="text-teal" aria-hidden="true">
+                <span className="text-purple" aria-hidden="true">
                   ·
                 </span>
                 {e}
@@ -104,7 +104,7 @@ export function SentinelPreview() {
           <ol className="mt-3.5 space-y-3">
             {PIPELINE.map(([step, body], i) => (
               <li key={step} className="flex gap-3">
-                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-teal text-[10px] font-bold text-teal">
+                <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-purple text-[10px] font-bold text-purple">
                   {i + 1}
                 </span>
                 <div className="min-w-0">
@@ -124,7 +124,7 @@ export function SentinelPreview() {
           <ul className="mt-3 space-y-2.5">
             {GATE.map(([cond, why]) => (
               <li key={cond} className="flex gap-2.5">
-                <span className="mt-[3px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] bg-teal text-[9px] font-bold text-white">
+                <span className="mt-[3px] flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-[4px] bg-purple text-[9px] font-bold text-white">
                   ✓
                 </span>
                 <div className="min-w-0">

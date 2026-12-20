@@ -105,7 +105,7 @@ export function MarketSelector({ value, onChange }: { value: string; onChange: (
           {m.symbol}
         </span>
         <span className="truncate text-[12.5px] text-muted">{m.name}</span>
-        {isActive && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-teal">Active</span>}
+        {isActive && <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-purple">Active</span>}
       </button>
     );
   }

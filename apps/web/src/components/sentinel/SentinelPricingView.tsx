@@ -122,7 +122,7 @@ export function SentinelPricingView({ onActivated }: { onActivated: () => void }
   return (
     <div className="mx-auto max-w-[1100px]">
       <Reveal>
-        <p className="text-[11px] font-bold uppercase tracking-wide text-teal">Premium workspace</p>
+        <p className="text-[11px] font-bold uppercase tracking-wide text-purple">Premium workspace</p>
         <h1 className="mt-2.5 max-w-2xl text-[28px] font-extrabold leading-tight tracking-tightTrack text-text sm:text-[34px]">
           A second set of eyes on the market, and on you.
         </h1>
@@ -136,7 +136,7 @@ export function SentinelPricingView({ onActivated }: { onActivated: () => void }
       {message && (
         <div
           className={`mt-6 rounded-lg border px-3.5 py-2.5 text-[12.5px] ${
-            message.tone === 'ok' ? 'border-teal bg-teal-bg text-teal' : 'border-down bg-down-bg text-down'
+            message.tone === 'ok' ? 'border-purple bg-purple-bg text-purple' : 'border-down bg-down-bg text-down'
           }`}
           role="status"
         >

@@ -68,7 +68,7 @@ export function StrategyList({
             <div
               className={cn(
                 'rounded-xl border p-3 transition-colors duration-micro',
-                selected ? 'border-teal bg-teal-bg' : 'border-border bg-bg hover:bg-hover',
+                selected ? 'border-purple bg-purple-bg' : 'border-border bg-bg hover:bg-hover',
               )}
             >
               <button

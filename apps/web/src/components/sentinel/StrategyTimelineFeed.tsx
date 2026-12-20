@@ -294,7 +294,7 @@ export function StrategyTimelineFeed({
           <button
             type="button"
             onClick={() => void refresh()}
-            className="mt-2 text-[11.5px] font-semibold text-teal hover:underline"
+            className="mt-2 text-[11.5px] font-semibold text-purple hover:underline"
           >
             Try again
           </button>
@@ -455,3 +455,4 @@ function Retrying({ subject }: { subject: string }) {
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="py-6 text-center text-[12px] text-faint">{children}</p>;
 }
+

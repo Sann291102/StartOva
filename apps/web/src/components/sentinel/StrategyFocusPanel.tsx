@@ -27,7 +27,7 @@ const STATE_LABEL: Record<string, { text: string; tone: string }> = {
   IDLE: { text: 'WATCHING', tone: 'bg-hover text-muted' },
   FORMING: { text: 'FORMING', tone: 'bg-amber-bg text-amber' },
   CONFIRMED: { text: 'CONFIRMED', tone: 'bg-up-bg text-up' },
-  IN_TRADE: { text: 'POSITION OPEN', tone: 'bg-teal-bg text-teal' },
+  IN_TRADE: { text: 'POSITION OPEN', tone: 'bg-purple-bg text-purple' },
   EXITED: { text: 'CLOSED', tone: 'bg-hover text-faint' },
 };
 
@@ -156,3 +156,4 @@ function Stat({ label, value }: { label: string; value: React.ReactNode }) {
     </div>
   );
 }
+

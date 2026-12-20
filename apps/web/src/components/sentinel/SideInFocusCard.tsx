@@ -119,7 +119,7 @@ export function WaitingForConfirmation({ publication }: { publication?: Publicat
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-elev2 sm:p-6">
       <div className="flex items-start gap-3.5">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-teal-bg text-teal">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-purple-bg text-purple">
           <HourglassIcon className="h-5 w-5" />
         </span>
         <div className="min-w-0">
@@ -158,3 +158,4 @@ export function WaitingForConfirmation({ publication }: { publication?: Publicat
     </section>
   );
 }
+

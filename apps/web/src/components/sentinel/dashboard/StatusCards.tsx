@@ -103,7 +103,7 @@ export function StatusCards({ model }: { model: DashboardModel }) {
         value={observationCount}
         detail="Today"
         detailTone="text-muted"
-        iconTone="bg-teal-bg text-teal"
+        iconTone="bg-purple-bg text-purple"
         icon={<BarsIcon />}
       />
     </div>

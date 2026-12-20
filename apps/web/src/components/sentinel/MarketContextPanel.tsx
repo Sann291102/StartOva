@@ -24,7 +24,7 @@ export function MarketContextPanel({ tags, dimensions }: { tags: string[]; dimen
         {tags.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {tags.map((t) => (
-              <span key={t} className="rounded-lg bg-teal-bg px-2.5 py-1 text-[11.5px] font-semibold text-teal">
+              <span key={t} className="rounded-lg bg-purple-bg px-2.5 py-1 text-[11.5px] font-semibold text-purple">
                 {t}
               </span>
             ))}
@@ -48,7 +48,7 @@ export function MarketContextPanel({ tags, dimensions }: { tags: string[]; dimen
               <span
                 className={cn(
                   'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg',
-                  d.known ? 'bg-teal-bg text-teal' : 'bg-hover text-faint',
+                  d.known ? 'bg-purple-bg text-purple' : 'bg-hover text-faint',
                 )}
               >
                 <Icon className="h-[18px] w-[18px]" />

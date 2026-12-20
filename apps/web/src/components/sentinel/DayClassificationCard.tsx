@@ -11,7 +11,7 @@ import { ShieldHeroArt } from './SentinelArt';
 
 const LABEL_TONE: Record<DayLabel, string> = {
   'Trend Day': 'text-up border-up bg-up-bg',
-  'Selective Day': 'text-teal border-teal bg-teal-bg',
+  'Selective Day': 'text-purple border-purple bg-purple-bg',
   'Choppy Day': 'text-amber border-amber bg-amber-bg',
   'Trap-Prone Day': 'text-down border-down bg-down-bg',
   'Quiet Day': 'text-muted border-border2 bg-hover',
@@ -85,7 +85,7 @@ export function DayClassificationCard({
             </button>
 
             <span className="text-[12px] font-semibold text-muted">Confidence</span>
-            <span className="rounded-lg border border-teal bg-teal-bg px-2 py-0.5 font-mono text-[12px] font-bold tabular-nums text-teal">
+            <span className="rounded-lg border border-purple bg-purple-bg px-2 py-0.5 font-mono text-[12px] font-bold tabular-nums text-purple">
               {(day.confidence * 100).toFixed(0)}%
             </span>
 
@@ -225,7 +225,7 @@ function ConfidenceExplainer({ explanation: e }: { explanation: ConfidenceExplan
               <li key={label} className="flex items-center gap-3">
                 <span className="w-52 shrink-0 text-[12px] text-muted">{label}</span>
                 <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
-                  <span className="block h-full rounded-full bg-teal" style={{ width: `${Math.max(0, Math.min(100, score))}%` }} />
+                  <span className="block h-full rounded-full bg-purple" style={{ width: `${Math.max(0, Math.min(100, score))}%` }} />
                 </span>
                 <span className="w-12 shrink-0 text-right font-mono text-[11.5px] tabular-nums text-muted">{score}/100</span>
               </li>
@@ -285,7 +285,7 @@ function DayTypeLegend({ current }: { current: DayLabel }) {
                   {d.label}
                 </span>
                 {isCurrent && (
-                  <span className="rounded-full border border-teal px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-teal">
+                  <span className="rounded-full border border-purple px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-purple">
                     Today
                   </span>
                 )}
@@ -300,3 +300,4 @@ function DayTypeLegend({ current }: { current: DayLabel }) {
     </div>
   );
 }
+

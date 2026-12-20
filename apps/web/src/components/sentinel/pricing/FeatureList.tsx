@@ -60,7 +60,7 @@ export function FeatureList() {
         {FEATURES.map((f) => (
           <div key={f.title} className="flex gap-3">
             <span
-              className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-teal"
+              className="mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full bg-purple"
               aria-hidden="true"
             />
             <div className="min-w-0">
@@ -86,3 +86,4 @@ export function FeatureList() {
     </div>
   );
 }
+

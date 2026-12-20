@@ -195,7 +195,7 @@ function lifecycleTone(state: string): string {
   switch (state) {
     case 'SIDE_IN_FOCUS':
     case 'ACTIVE':
-      return 'border-teal bg-teal-bg text-teal';
+      return 'border-purple bg-purple-bg text-purple';
     // `amber`, not `warn` — there is no `warn` key in the Tailwind preset, and
     // a missing colour token renders nothing at all with no build warning.
     case 'MOMENTUM_WEAKENING':

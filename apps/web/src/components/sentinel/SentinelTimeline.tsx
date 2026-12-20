@@ -27,7 +27,7 @@ const LEVEL_LABEL: Record<TimelineLevel, string> = {
 const LEVEL_DOT: Record<TimelineLevel, string> = {
   info: 'bg-faint',
   observation: 'bg-muted',
-  setup: 'bg-teal',
+  setup: 'bg-purple',
   guidance: 'bg-up',
   transition: 'bg-amber',
 };
@@ -121,7 +121,7 @@ export function SentinelTimeline({ cards, entries }: { cards: SafetyCardData[]; 
                   className={cn(
                     'rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors duration-micro',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                    on ? 'border-teal bg-teal-bg text-teal' : 'border-border2 bg-card text-faint hover:text-muted',
+                    on ? 'border-purple bg-purple-bg text-purple' : 'border-border2 bg-card text-faint hover:text-muted',
                   )}
                 >
                   {LEVEL_LABEL[l]}
@@ -201,7 +201,7 @@ function IconButton({
       className={cn(
         'flex h-8 w-8 items-center justify-center rounded-lg border transition-colors duration-micro',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-        active ? 'border-teal bg-teal-bg text-teal' : 'border-border2 bg-bg text-muted hover:bg-hover hover:text-text',
+        active ? 'border-purple bg-purple-bg text-purple' : 'border-border2 bg-bg text-muted hover:bg-hover hover:text-text',
       )}
     >
       {children}
