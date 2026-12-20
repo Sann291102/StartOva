@@ -93,6 +93,37 @@ describe('validateAction — payloads are checked, not just discriminants', () =
     }) as { symbols: string[] } | null;
     expect(a?.symbols).toHaveLength(5);
   });
+
+  it('admits safe chart and Vela indicator actions with strict payload checks', () => {
+    expect(validateAction({ type: 'chartFocus' })).toEqual({ type: 'chartFocus' });
+    expect(validateAction({ type: 'chartDetect', detector: 'fvg' })).toEqual({
+      type: 'chartDetect',
+      detector: 'fvg',
+    });
+    expect(validateAction({ type: 'chartDetect', detector: 'order-block' })).toBeNull();
+    expect(validateAction({ type: 'chartIndicator', indicator: 'support-resistance' })).toEqual({
+      type: 'chartIndicator',
+      indicator: 'support-resistance',
+    });
+    expect(validateAction({ type: 'chartIndicator', indicator: 'evil' })).toBeNull();
+    expect(validateAction({ type: 'chartClearDrawings', tag: 'fvg' })).toEqual({
+      type: 'chartClearDrawings',
+      tag: 'fvg',
+    });
+    expect(validateAction({ type: 'chartClearDrawings', tag: 'everything' })).toBeNull();
+    expect(validateAction({ type: 'velaIndicator', indicator: 'vwap', op: 'add' })).toEqual({
+      type: 'velaIndicator',
+      indicator: 'vwap',
+      op: 'add',
+    });
+    expect(validateAction({ type: 'velaIndicator', indicator: 'RSI', op: 'remove' })).toEqual({
+      type: 'velaIndicator',
+      indicator: 'rsi',
+      op: 'remove',
+    });
+    expect(validateAction({ type: 'velaIndicator', indicator: '<script>', op: 'add' })).toBeNull();
+    expect(validateAction({ type: 'velaIndicator', indicator: 'vwap', op: 'eval' })).toBeNull();
+  });
 });
 
 describe('validateAction — malformed input never throws', () => {

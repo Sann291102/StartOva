@@ -115,6 +115,11 @@ describe('resolveUtterance — the failing utterances from the bug report', () =
         drawingTags: [],
         drawingSources: [],
         chartOnScreen: false,
+        chartSeriesKey: null,
+        chartDrawable: false,
+        drawingsSeriesKey: null,
+        velaControllerSeriesKey: null,
+        velaIndicators: [],
       },
     );
     expect(landed).toEqual({ ok: true, detail: 'On /settings/privacy' });

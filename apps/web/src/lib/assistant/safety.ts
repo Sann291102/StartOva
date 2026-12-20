@@ -60,6 +60,8 @@ function isConsequential(a: AssistantAction): string | null {
   switch (a.type) {
     case 'applyLayout':
       return 'This replaces your current panel arrangement.';
+    case 'chartClearDrawings':
+      return a.tag === 'user' ? 'This clears all manual drawings you made on this chart.' : null;
     case 'setTheme':
     case 'navigate':
     case 'selectSymbol':
@@ -73,7 +75,7 @@ function isConsequential(a: AssistantAction): string | null {
     case 'chartDetect':
     case 'chartFocus':
     case 'chartIndicator':
-    case 'chartClearDrawings':
+    case 'velaIndicator':
     case 'chartTimeframe':
     case 'analyzeMarket':
       // Read-only: it fetches measurements and appends a turn. It changes

@@ -3,6 +3,7 @@ import type { ChartTimeframe, PanelKind, ThemeName } from '../store/workspaceSto
 import { commandPlan, type AssistantAction, type AssistantPlan } from './types';
 import { EXPLAIN_RE as CONCEPT_EXPLAIN_RE } from './concepts';
 import { contractHref, findSymbol, parseContract } from './instruments';
+import { VELA_INDICATOR_ALIASES, velaIndicatorLabel } from '../charts/vela/chartControl';
 
 /**
  * The command grammar — STARTOVA-ASSISTANT.md §3/§5.
@@ -105,6 +106,7 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
     matchTimeframe(t) ??
     matchDetect(t) ??
     matchIndicator(t) ??
+    matchVelaIndicator(t) ??
     matchTheme(lower) ??
     matchOverlay(lower) ??
     matchLayout(lower) ??
@@ -126,6 +128,7 @@ function matchContract(text: string, today: Date): AssistantPlan | null {
   const href = contractHref(c);
   const label = `${c.symbol} ${c.strike} ${c.optionType} · ${c.expiryLabel}`;
 
+  const actions: AssistantAction[] = [{ type: 'selectSymbol', symbol: c.symbol }, { type: 'navigate', href }];
   const steps = [
     `Parsed contract → ${c.symbol} ${c.strike} ${c.optionType}`,
     c.expiryImplied
@@ -134,17 +137,66 @@ function matchContract(text: string, today: Date): AssistantPlan | null {
     `Opened ${href}`,
   ];
 
+  // Compound contract requests ("draw FVG in NIFTY 25800 CE 22 dec",
+  // "draw FVG in NIFTY 25800 CE 22 dec and remove RSI",
+  // "clear FVG in NIFTY 25800 CE 22 dec and plot VWAP") evaluate each chart
+  // sub-command against its OWN local clause so verbs never bleed across them.
+  const clauses = text
+    .split(/\s*(?:;|\bthen\b|\band then\b|\bafter that\b|\band\b|,)\s*/i)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const clauseFor = (re: RegExp): string => clauses.find((cl) => re.test(cl)) ?? text;
+
+  const extras: string[] = [];
+  const tf = parseTimeframe(text);
+  if (tf) {
+    actions.push({ type: 'chartTimeframe', timeframe: tf });
+    steps.push(`Timeframe → ${tf}`);
+    extras.push(`on ${tf}`);
+  }
+  if (FVG_RE.test(text)) {
+    const fvg = matchDetect(clauseFor(FVG_RE));
+    if (fvg) {
+      const fvgActions = fvg.actions.filter((a) => a.type !== 'chartFocus');
+      actions.push(...fvgActions);
+      steps.push(...fvg.steps);
+      extras.push(fvgActions.some((a) => a.type === 'chartClearDrawings') ? 'clearing FVGs' : 'marking FVGs');
+    }
+  }
+  if (LEVELS_SUBJECT_RE.test(text) || LEVEL_VERB_RE.test(text)) {
+    const sr = matchIndicator(clauseFor(new RegExp(`${LEVELS_SUBJECT_RE.source}|${LEVEL_VERB_RE.source}`, 'i')));
+    if (sr) {
+      const srActions = sr.actions.filter((a) => a.type !== 'chartFocus');
+      actions.push(...srActions);
+      steps.push(...sr.steps);
+      extras.push(srActions.some((a) => a.type === 'chartClearDrawings') ? 'clearing levels' : 'marking S&R');
+    }
+  }
+  for (const cl of clauses) {
+    const vela = matchVelaIndicator(cl);
+    if (!vela) continue;
+    const velaActions = vela.actions.filter((a) => a.type !== 'chartFocus');
+    actions.push(...velaActions);
+    steps.push(...vela.steps);
+    const vAct = velaActions.find((a) => a.type === 'velaIndicator');
+    if (vAct && vAct.type === 'velaIndicator') {
+      extras.push(`${vAct.op === 'add' ? 'adding' : 'removing'} ${velaIndicatorLabel(vAct.indicator)}`);
+    }
+    break;
+  }
+
   // The assistant resolves and opens; it does not assert the contract trades.
   // If this strike isn't in the live chain, the Trade workspace surfaces that
   // itself rather than the assistant claiming a price that doesn't exist.
-  let reply = `Opening ${label}.`;
+  const suffix = extras.length ? ` and ${extras.join(', ')}` : '';
+  let reply = `Opening ${label}${suffix}.`;
   if (c.expiryImplied) {
-    reply = `Opening ${label}. You didn't name an expiry, so I've left it on the chain's nearest one — say "of 21st July" to pin a specific expiry.`;
+    reply = `Opening ${label}${suffix}. You didn't name an expiry, so I've left it on the chain's nearest one — say "of 21st July" to pin a specific expiry.`;
   } else if (c.expiryPast) {
-    reply = `Opening ${label} — note that expiry has already passed, so this contract is settled, not live. Name a future date if you meant a tradeable one.`;
+    reply = `Opening ${label}${suffix} — note that expiry has already passed, so this contract is settled, not live. Name a future date if you meant a tradeable one.`;
   }
 
-  return commandPlan(reply, [{ type: 'selectSymbol', symbol: c.symbol }, { type: 'navigate', href }], steps);
+  return commandPlan(reply, actions, steps);
 }
 
 // --- timeframe -------------------------------------------------------------
@@ -367,6 +419,70 @@ function matchIndicator(text: string): AssistantPlan | null {
     ],
     ['Classified → indicator', 'Indicator → support and resistance'],
   );
+}
+
+// --- Vela native indicators ------------------------------------------------
+
+const VELA_ADD_VERB = /\b(add|draw|plot|show|put|apply|enable|turn\s+on|overlay)\b/i;
+const VELA_REMOVE_VERB = /\b(remove|hide|delete|erase|clear|disable|turn\s+off|take\s+off)\b/i;
+
+/**
+ * Built-in Vela native indicators ("add VWAP", "plot Bollinger Bands",
+ * "remove RSI", "hide SuperTrend"). Requires an explicit add/remove verb so
+ * statements like "RSI is high" or "explain VWAP" never touch the chart.
+ */
+function matchVelaIndicator(text: string): AssistantPlan | null {
+  if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
+  const wantsRemove = VELA_REMOVE_VERB.test(text);
+  const wantsAdd = VELA_ADD_VERB.test(text);
+  if (!wantsAdd && !wantsRemove) return null;
+
+  const lower = text.toLowerCase();
+  // Match longest alias first so "bollinger bands" wins over "bb".
+  const candidates = VELA_INDICATOR_ALIASES.flatMap((entry) =>
+    entry.aliases.map((alias) => ({ entry, alias })),
+  ).sort((a, b) => b.alias.length - a.alias.length);
+
+  for (const { entry, alias } of candidates) {
+    const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!new RegExp(`\\b${escaped}\\b`, 'i').test(lower)) continue;
+
+    // Avoid hijacking quote-style phrasing ("show volume of RELIANCE",
+    // "show me the price and volume of NIFTY").
+    if (
+      entry.id === 'volume' &&
+      /\b(price\s+and\s+volume|volume\s+(?:of|for|on)\b|(?:day|today|trading)\s+volume)\b/i.test(lower)
+    ) {
+      return null;
+    }
+
+    // Prefer whichever verb appears closest before the indicator alias so
+    // "clear FVG and plot VWAP" resolves to add, not remove.
+    const idx = lower.search(new RegExp(`\\b${escaped}\\b`, 'i'));
+    const before = idx >= 0 ? lower.slice(0, idx) : lower;
+    const lastMatch = (src: string): number => {
+      const re = new RegExp(src, 'gi');
+      let last = -1;
+      let m: RegExpExecArray | null;
+      while ((m = re.exec(before)) !== null) last = m.index;
+      return last;
+    };
+    const lastAdd = lastMatch(VELA_ADD_VERB.source);
+    const lastRem = lastMatch(VELA_REMOVE_VERB.source);
+    const op: 'add' | 'remove' =
+      lastAdd >= 0 || lastRem >= 0 ? (lastRem > lastAdd ? 'remove' : 'add') : wantsRemove && !wantsAdd ? 'remove' : 'add';
+    const actions: AssistantAction[] =
+      op === 'add'
+        ? [{ type: 'chartFocus' }, { type: 'velaIndicator', indicator: entry.id, op }]
+        : [{ type: 'velaIndicator', indicator: entry.id, op }];
+
+    return commandPlan(
+      op === 'add' ? `Adding ${entry.label} to the chart…` : `Removing ${entry.label} from the chart…`,
+      actions,
+      [`Classified → Vela indicator (${op})`, `Indicator → ${entry.id}`],
+    );
+  }
+  return null;
 }
 
 // --- market analysis -------------------------------------------------------

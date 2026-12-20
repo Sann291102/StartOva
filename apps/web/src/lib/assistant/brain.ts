@@ -90,6 +90,10 @@ const OVERLAYS = new Set(['commandPalette', 'notifications', 'shortcuts']);
 const TIMEFRAMES_SET = new Set(['1m', '5m', '15m', '1H', '1D', '1W']);
 const THEMES = new Set(['light', 'dark', 'high-contrast']);
 const ASKS = new Set(['price', 'range', 'volume']);
+const DETECTORS_SET = new Set(['fvg']);
+const INDICATORS_SET = new Set(['support-resistance']);
+const DRAWING_TAGS_SET = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'user']);
+const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const SYMBOL_RE = /^[A-Z0-9&_-]{1,24}$/;
 
 function str(v: unknown): v is string {
@@ -138,6 +142,30 @@ export function validateAction(raw: unknown): AssistantAction | null {
       return str(a.timeframe) && TIMEFRAMES_SET.has(a.timeframe)
         ? { type: 'chartTimeframe', timeframe: a.timeframe as ChartTimeframe }
         : null;
+    case 'chartFocus':
+      return { type: 'chartFocus' };
+    case 'chartDetect':
+      return str(a.detector) && DETECTORS_SET.has(a.detector)
+        ? { type: 'chartDetect', detector: a.detector as 'fvg' }
+        : null;
+    case 'chartIndicator':
+      return str(a.indicator) && INDICATORS_SET.has(a.indicator)
+        ? { type: 'chartIndicator', indicator: a.indicator as 'support-resistance' }
+        : null;
+    case 'chartClearDrawings':
+      return str(a.tag) && DRAWING_TAGS_SET.has(a.tag)
+        ? {
+            type: 'chartClearDrawings',
+            tag: a.tag as 'fvg' | 'swing' | 'trendline' | 'order-block' | 'liquidity' | 'indicator' | 'user',
+          }
+        : null;
+    case 'velaIndicator': {
+      const id = str(a.indicator) ? a.indicator.trim().toLowerCase() : '';
+      const op = a.op === 'add' || a.op === 'remove' ? a.op : null;
+      return id && VELA_INDICATOR_ID_RE.test(id) && op
+        ? { type: 'velaIndicator', indicator: id, op }
+        : null;
+    }
     case 'toggleSidebar':
       return { type: 'toggleSidebar' };
     case 'newWorkspaceTab':

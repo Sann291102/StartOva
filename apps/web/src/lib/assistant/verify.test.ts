@@ -18,6 +18,11 @@ const BASE: WorkspaceSnapshot = {
   drawingTags: [],
   drawingSources: [],
   chartOnScreen: true,
+  chartSeriesKey: 'NIFTY|15m',
+  chartDrawable: true,
+  drawingsSeriesKey: 'NIFTY|15m',
+  velaControllerSeriesKey: 'NIFTY|15m',
+  velaIndicators: [],
 };
 
 const snap = (over: Partial<WorkspaceSnapshot> = {}): WorkspaceSnapshot => ({ ...BASE, ...over });
@@ -95,6 +100,85 @@ describe('chart control and annotation', () => {
     expect(verifyAction({ type: 'chartDetect', detector: 'fvg' }, snap({ drawingTags: [] }))?.ok).toBe(false);
     expect(verifyAction({ type: 'chartClearDrawings', tag: 'fvg' }, snap({ drawingTags: [] }))?.ok).toBe(true);
     expect(verifyAction({ type: 'chartClearDrawings', tag: 'fvg' }, snap({ drawingTags: ['fvg'] }))?.ok).toBe(false);
+  });
+
+  it('refuses to claim drawings landed on an undrawable or mismatched chart', () => {
+    // Regression: option contract chart was marked drawable:false while
+    // support-resistance wrote to NIFTY|15m in the store, producing a false ✓.
+    expect(
+      verifyAction(
+        { type: 'chartIndicator', indicator: 'support-resistance' },
+        snap({
+          chartDrawable: false,
+          drawingSources: ['support-resistance'],
+        }),
+      )?.ok,
+    ).toBe(false);
+    expect(
+      verifyAction(
+        { type: 'chartIndicator', indicator: 'support-resistance' },
+        snap({
+          chartSeriesKey: 'NIFTY|25800-CE-22 Dec|15m',
+          drawingsSeriesKey: 'NIFTY|15m',
+          drawingSources: ['support-resistance'],
+        }),
+      )?.ok,
+    ).toBe(false);
+    expect(
+      verifyAction(
+        { type: 'chartDetect', detector: 'fvg' },
+        snap({
+          chartSeriesKey: 'NIFTY|25800-CE-22 Dec|15m',
+          drawingsSeriesKey: 'NIFTY|15m',
+          drawingTags: ['fvg'],
+        }),
+      )?.ok,
+    ).toBe(false);
+  });
+
+  it('verifies Vela native indicators by real presence and matching controller', () => {
+    expect(
+      verifyAction(
+        { type: 'velaIndicator', indicator: 'vwap', op: 'add' },
+        snap({ velaIndicators: ['vwap'] }),
+      )?.ok,
+    ).toBe(true);
+    expect(
+      verifyAction(
+        { type: 'velaIndicator', indicator: 'vwap', op: 'add' },
+        snap({ velaIndicators: [] }),
+      )?.ok,
+    ).toBe(false);
+    expect(
+      verifyAction(
+        { type: 'velaIndicator', indicator: 'vwap', op: 'remove' },
+        snap({ velaIndicators: [] }),
+      )?.ok,
+    ).toBe(true);
+    expect(
+      verifyAction(
+        { type: 'velaIndicator', indicator: 'vwap', op: 'remove' },
+        snap({ velaIndicators: ['vwap'] }),
+      )?.ok,
+    ).toBe(false);
+    // Regression: remove must fail when no interactive chart is mounted or a
+    // different chart's controller is registered.
+    expect(
+      verifyAction(
+        { type: 'velaIndicator', indicator: 'vwap', op: 'remove' },
+        snap({ velaControllerSeriesKey: null, velaIndicators: [] }),
+      )?.ok,
+    ).toBe(false);
+    expect(
+      verifyAction(
+        { type: 'velaIndicator', indicator: 'vwap', op: 'remove' },
+        snap({
+          chartSeriesKey: 'NIFTY|25800-CE-22 Dec|15m',
+          velaControllerSeriesKey: 'NIFTY|15m',
+          velaIndicators: [],
+        }),
+      )?.ok,
+    ).toBe(false);
   });
 
   it('confirms hidePanel by absence, not by the call having been made', () => {

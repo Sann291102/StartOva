@@ -1,5 +1,6 @@
 import { DETECTORS } from '../charts/detectors';
 import { INDICATORS } from '@startova/indicators';
+import { velaIndicatorLabel } from '../charts/vela/chartControl';
 import { resolveUtterance } from './router';
 import { riskOf } from './safety';
 import type { AssistantPlan, AssistantAction, AssistantIntent, RefusalReason } from './types';
@@ -141,6 +142,8 @@ export function describeAction(a: AssistantAction): string {
       return INDICATORS[a.indicator].label;
     case 'chartClearDrawings':
       return `Clear the ${a.tag} drawings`;
+    case 'velaIndicator':
+      return `${a.op === 'add' ? 'Add' : 'Remove'} ${velaIndicatorLabel(a.indicator)}`;
     case 'chartTimeframe':
       return `Switch the chart to ${a.timeframe}`;
     case 'analyzeMarket':

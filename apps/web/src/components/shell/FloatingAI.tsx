@@ -297,7 +297,7 @@ export function FloatingAI() {
                 <Badge tone="brand" className="px-1.5 py-0 text-[9px]">
                   BETA
                 </Badge>
-                Prices, voice and app control are live · chart analysis is next
+                Prices, voice, app control and chart indicators/drawings are live
               </div>
             </div>
 

@@ -252,3 +252,85 @@ describe('analysis vs chart control', () => {
     expect(plan.reply).not.toMatch(/which one/i);
   });
 });
+
+describe('compound contract + chart commands and Vela indicators', () => {
+  it('keeps FVG when combined with an option contract request', () => {
+    const plan = planUtterance(
+      'I dont see you doing it draw FVG spot FVG in Nifty 25800 CE 22 dec',
+      new Date('2026-12-21T04:00:00+05:30'),
+    );
+    const types = plan.steps.map((s) => s.action.type);
+    expect(types).toEqual(['selectSymbol', 'navigate', 'chartDetect']);
+    expect((plan.steps[1]?.action as { href: string }).href).toContain('strike=25800');
+    expect((plan.steps[1]?.action as { href: string }).href).toContain('type=CE');
+    expect(plan.steps[2]?.action).toEqual({ type: 'chartDetect', detector: 'fvg' });
+  });
+
+  it('adds and removes Vela native indicators without hijacking concept questions', () => {
+    const add = planUtterance('add VWAP');
+    expect(add.steps.map((s) => s.action)).toEqual([
+      { type: 'chartFocus' },
+      { type: 'velaIndicator', indicator: 'vwap', op: 'add' },
+    ]);
+
+    const remove = planUtterance('remove RSI');
+    expect(remove.steps.map((s) => s.action)).toEqual([
+      { type: 'velaIndicator', indicator: 'rsi', op: 'remove' },
+    ]);
+
+    const explain = resolveUtterance('what is VWAP');
+    expect(explain.actions.some((a) => a.type === 'velaIndicator')).toBe(false);
+  });
+
+  it('combines contract + timeframe + Vela indicator', () => {
+    const plan = planUtterance(
+      'open NIFTY 25800 CE 22 dec on 5m and add Bollinger Bands',
+      new Date('2026-12-21T04:00:00+05:30'),
+    );
+    const types = plan.steps.map((s) => s.action.type);
+    expect(types).toContain('selectSymbol');
+    expect(types).toContain('navigate');
+    expect(types).toContain('chartTimeframe');
+    expect(types).toContain('velaIndicator');
+  });
+
+  it('keeps local verbs isolated across compound clauses', () => {
+    const drawAndRemove = planUtterance(
+      'draw FVG in NIFTY 25800 CE 22 dec and remove RSI',
+      new Date('2026-12-21T04:00:00+05:30'),
+    );
+    expect(drawAndRemove.steps.map((s) => s.action)).toContainEqual({
+      type: 'chartDetect',
+      detector: 'fvg',
+    });
+    expect(drawAndRemove.steps.map((s) => s.action)).toContainEqual({
+      type: 'velaIndicator',
+      indicator: 'rsi',
+      op: 'remove',
+    });
+
+    const clearAndPlot = planUtterance(
+      'clear FVG in NIFTY 25800 CE 22 dec and plot VWAP',
+      new Date('2026-12-21T04:00:00+05:30'),
+    );
+    expect(clearAndPlot.steps.map((s) => s.action)).toContainEqual({
+      type: 'chartClearDrawings',
+      tag: 'fvg',
+    });
+    expect(clearAndPlot.steps.map((s) => s.action)).toContainEqual({
+      type: 'velaIndicator',
+      indicator: 'vwap',
+      op: 'add',
+    });
+  });
+
+  it('leaves quote volume questions to quote lookup and still refuses order clauses', () => {
+    const volQuote = resolveUtterance('show volume of RELIANCE');
+    expect(volQuote.actions.some((a) => a.type === 'velaIndicator')).toBe(false);
+
+    const refused = planUtterance('draw FVG in NIFTY 25800 CE 22 dec and buy 10 lots');
+    expect(refused.intent).toBe('refusal');
+    expect(refused.refusalReason).toBe('order-boundary');
+    expect(refused.steps).toEqual([]);
+  });
+});

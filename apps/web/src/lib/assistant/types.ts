@@ -111,6 +111,13 @@ export type AssistantAction =
   /** Erase one producer's drawings. Tag-scoped — there is no "clear the chart". */
   | { type: 'chartClearDrawings'; tag: DrawingTag }
   /**
+   * Add or remove one of Vela's built-in Apache-2.0 native indicators on the
+   * active chart (`IndicatorPickerBar` / `VelaChartView` controller).
+   * Validated against `VELA_INDICATOR_ID_RE` on both sides and verified
+   * against Vela's live `availableNativeIndicators()` catalog at execution.
+   */
+  | { type: 'velaIndicator'; indicator: string; op: 'add' | 'remove' }
+  /**
    * Set the chart's timeframe.
    *
    * The first genuine chart-CONTROL action, as opposed to the detection
