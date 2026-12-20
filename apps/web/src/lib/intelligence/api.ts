@@ -381,3 +381,76 @@ export function useIntelligenceAccess(enabled: boolean) {
     retry: 1,
   });
 }
+
+// ------------------------------------------------- milestone 5, phase 4
+
+/** Mirrors `PaperAutopilotService.status` (services/api/src/paper-autopilot). Fixed words and counts only. */
+export interface AutopilotMandate {
+  capitalAllocationPct: number;
+  riskPerTradePct: number;
+  maxOpenPositions: number;
+  maxOrdersPerDay: number;
+  maxLossPerDay: number;
+}
+
+export interface AutopilotStatus {
+  available: true;
+  paperOnly: true;
+  terms: { version: string; text: string[] };
+  access: { allowed: boolean; reason: string; text: string };
+  consent: { given: boolean; at: string | null; current: boolean };
+  mandate: AutopilotMandate | null;
+  defaults: AutopilotMandate;
+  bounds: Record<keyof AutopilotMandate, { min: number; max: number; step: number }>;
+  running: boolean;
+  platformOpen: boolean;
+  pass: { word: string; text: string; at: string | null };
+  today: { paperTradesOpened: number; openPaperTrades: number };
+}
+
+const AUTOPILOT_KEY = ['intelligence', 'paper-autopilot'] as const;
+
+/**
+ * The caller's paper autopilot. Null while the feature is switched off for
+ * the platform (the API answers 404): the panel then does not render at all.
+ */
+export function usePaperAutopilot() {
+  return useQuery({
+    queryKey: AUTOPILOT_KEY,
+    queryFn: async () => {
+      try {
+        return (await api('/paper-autopilot')) as AutopilotStatus;
+      } catch (err) {
+        if ((err as { status?: number }).status === 404) return null;
+        throw err;
+      }
+    },
+    refetchInterval: 60_000,
+    retry: 1,
+  });
+}
+
+type AutopilotAction =
+  | { kind: 'consent'; termsVersion: string }
+  | { kind: 'limits'; mandate: AutopilotMandate }
+  | { kind: 'start' }
+  | { kind: 'pause' }
+  | { kind: 'withdraw' };
+
+/** Every change to the caller's own autopilot. The status is re-read afterwards. */
+export function usePaperAutopilotAction() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (a: AutopilotAction) => {
+      switch (a.kind) {
+        case 'consent':
+          return api('/paper-autopilot/consent', { method: 'POST', body: JSON.stringify({ termsVersion: a.termsVersion }) });
+        case 'limits':
+          return api('/paper-autopilot/limits', { method: 'PUT', body: JSON.stringify(a.mandate) });
+        default:
+          return api(`/paper-autopilot/${a.kind}`, { method: 'POST' });
+      }
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: AUTOPILOT_KEY }),
+  });
+}

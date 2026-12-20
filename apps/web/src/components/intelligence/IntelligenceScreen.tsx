@@ -11,6 +11,7 @@ import { CommandBar } from './CommandBar';
 import { EvidenceRecordPanel } from './EvidenceRecordPanel';
 import { MarketBrief, MarketRail } from './MarketRail';
 import { MarketIntelPanel } from './MarketIntelPanel';
+import { PaperAutopilotPanel } from './PaperAutopilotPanel';
 import { SentinelCore } from './SentinelCore';
 import { StrengthBoard } from './StrengthBoard';
 import { INTEL, NotBuiltYet, Panel, fmtTimeIst } from './ui';
@@ -126,6 +127,9 @@ export function IntelligenceScreen() {
         <Panel title="Agent evidence" testId="intel-agent-evidence">
           <NotBuiltYet what="Each agent's verdict on the selected setup: agrees, disagrees or no input." needs="evidence records that store agent votes." milestone="After milestone 4" />
         </Panel>
+
+        {/* M5 phase 4: renders nothing unless the platform switch PAPER_AUTOPILOT is on. */}
+        <PaperAutopilotPanel />
 
         <div className="grid gap-4 xl:grid-cols-2">
           <MarketIntelPanel intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} todayIst={todayIst} />

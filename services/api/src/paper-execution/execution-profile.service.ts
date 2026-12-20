@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { OrderType, ProductType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExecutionAccountService } from './execution-account.service';
+import { AUTOPILOT_PREFIX } from './paper-autopilot';
 import type { AccountScope } from './execution-account';
 
 /**
@@ -66,6 +67,11 @@ export class ExecutionProfileService {
 
   async upsert(input: UpsertProfileInput, operator: string) {
     if (!input.name?.trim()) throw new BadRequestException('A profile name is required.');
+    // Reserved for customers' own paper autopilot profiles (M5 phase 4), which
+    // only /paper-autopilot creates, each bound to the customer who made it.
+    if (input.name.trim().toLowerCase().startsWith(AUTOPILOT_PREFIX)) {
+      throw new BadRequestException(`Profile names starting with "${AUTOPILOT_PREFIX}" are reserved for customers' own paper autopilot.`);
+    }
     if (input.lots != null && (!Number.isInteger(input.lots) || input.lots < 1)) {
       throw new BadRequestException('lots must be a positive integer.');
     }

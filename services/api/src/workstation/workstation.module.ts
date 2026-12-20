@@ -38,6 +38,8 @@ import { WorkstationService } from './workstation.service';
   ],
   // The admin chart view (IntelligenceAdminModule) reads candles through the
   // scan's own bridge call, so the bridge URL is still built in one place.
-  exports: [StructureScanService],
+  // IntelligenceAccessService: the customer paper autopilot (M5 phase 4) needs
+  // the same access decision, in its own routes and in the zone executor.
+  exports: [StructureScanService, IntelligenceAccessService],
 })
 export class WorkstationModule {}

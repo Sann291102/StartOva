@@ -525,6 +525,9 @@ export default defineConfig({
       'src/workstation/intelligence-access.spec.ts',
       // M5 phase 2: the admin chart view (prices and paper trades, admin only).
       'src/intelligence-admin/admin-chart.spec.ts',
+      // M5 phase 4: customer paper autopilot (owner decision O-C), off unless PAPER_AUTOPILOT=on:
+      // bounds, the per-pass entry gate, compliance-clean wording and the no-broker boundary.
+      'src/paper-autopilot/paper-autopilot.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real

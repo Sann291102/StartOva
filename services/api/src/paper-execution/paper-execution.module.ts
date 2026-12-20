@@ -1,6 +1,7 @@
 import { TraderCeoModule } from '../trader-ceo/trader-ceo.module';
 import { Module } from '@nestjs/common';
 import { SimModule } from '../sim/sim.module';
+import { WorkstationModule } from '../workstation/workstation.module';
 import { ExecutionAccountService } from './execution-account.service';
 import { ChartAnnotationsService } from './chart-annotations.service';
 import { CrossMarketPerformanceService } from './cross-market-performance.service';
@@ -43,7 +44,10 @@ import { SentinelExecutionClient } from './sentinel-execution.client';
  * with `CognitionModule` — the console reads the feature, never the reverse.
  */
 @Module({
-  imports: [SimModule, TraderCeoModule],
+  // WorkstationModule for IntelligenceAccessService alone: a customer's paper
+  // autopilot (M5 phase 4) gets entries only while their Intelligence access
+  // holds, re-read on every pass. Workstation never imports this module.
+  imports: [SimModule, TraderCeoModule, WorkstationModule],
   providers: [
     SentinelExecutionClient,
     ExecutionAccountService,
@@ -127,6 +131,9 @@ import { SentinelExecutionClient } from './sentinel-execution.client';
     CrossMarketPerformanceService,
     // Exported because `AdminController` injects it (the agent paper book).
     ZoneBookService,
+    // Exported for the customer paper autopilot (M5 phase 4): its status reads
+    // the last pass of the customer's own profile. Read-only use.
+    ZoneExecutionService,
   ],
 })
 export class PaperExecutionModule {}
