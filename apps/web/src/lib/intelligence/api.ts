@@ -3,6 +3,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { fetchQuotes, type LiveQuote } from '@/lib/marketData';
+import type { ChartEventsResponse } from './chart';
 
 /**
  * Data hooks for the StartOva Intelligence screen.
@@ -171,6 +172,7 @@ export const intelligenceKeys = {
   quotes: (symbols: string) => ['intelligence', 'quotes', symbols] as const,
   evidence: (symbol: string) => ['intelligence', 'evidence', symbol] as const,
   pins: ['intelligence', 'pins'] as const,
+  chart: (symbol: string) => ['intelligence', 'chart', symbol] as const,
 };
 
 /** Agent states change within seconds while a pass runs; 10 s matches the Sentinel workspace's own cadence. */
@@ -337,5 +339,21 @@ export function useTogglePin() {
     mutationFn: ({ symbol, pinned }: { symbol: string; pinned: boolean }) =>
       api(`/workstation/pins/${encodeURIComponent(symbol)}`, { method: pinned ? 'DELETE' : 'PUT' }) as Promise<PinList>,
     onSuccess: (list) => client.setQueryData(intelligenceKeys.pins, list),
+  });
+}
+
+// ---------------------------------------------------------------- milestone 5
+
+/** Markers change at most once per closed 5-minute candle (the scan's cadence). */
+export const CHART_EVENTS_POLL_MS = 60_000;
+
+/** Chart markers for one symbol: times, kinds and words only, never a price. */
+export function useChartEvents(symbol: string | null) {
+  return useQuery({
+    queryKey: intelligenceKeys.chart(symbol ?? ''),
+    queryFn: () => api(`/workstation/chart/${encodeURIComponent(symbol ?? '')}`) as Promise<ChartEventsResponse>,
+    enabled: !!symbol,
+    refetchInterval: CHART_EVENTS_POLL_MS,
+    retry: 1,
   });
 }

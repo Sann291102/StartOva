@@ -150,6 +150,8 @@ export default defineConfig({
       // agent maps. A wrong freshness rule would label a stale or simulated
       // price as live, which is the one thing that screen promises not to do.
       'src/lib/intelligence/model.test.ts',
+      // Milestone 5: chart markers (pure).
+      'src/lib/intelligence/chart.test.ts',
       // The last leg of the market-data path: a bridge quote -> the strings a
       // card renders. Cover for the reported defect where a closed market
       // showed every index at 0.00, and for the `?? 0` reflex that caused it —

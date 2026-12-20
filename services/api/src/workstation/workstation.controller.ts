@@ -6,6 +6,7 @@ import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 
 import { AuthGuard } from '../auth/auth.guard';
 import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
 import { SECURITY } from '../swagger/swagger.setup';
+import { ChartEventsService } from './chart-events.service';
 import { EvidenceRecordService } from './evidence-record.service';
 import { IntelligencePinsService } from './intelligence-pins.service';
 import { MarketIntelService } from './market-intel.service';
@@ -90,6 +91,7 @@ export class WorkstationController {
     private readonly marketIntel: MarketIntelService,
     private readonly evidenceRecords: EvidenceRecordService,
     private readonly pins: IntelligencePinsService,
+    private readonly chart: ChartEventsService,
   ) {}
 
   /** Every agent on the roster with its current state. Polled by the screen. */
@@ -130,6 +132,18 @@ export class WorkstationController {
   @Get('evidence/:symbol')
   evidence(@Param() params: EvidenceParams) {
     return this.evidenceRecords.evidence(params.symbol);
+  }
+
+  /**
+   * Milestone 5: chart markers for one symbol from the latest structure scan:
+   * a time, a kind, a side and fixed words per event (last two sessions, at
+   * most 120). No price, zone edge or VWAP value is returned (owner decision,
+   * 2026-12-20). The candles themselves come from the same feed route the
+   * trade chart uses. Market-wide and the same for every caller.
+   */
+  @Get('chart/:symbol')
+  chartEvents(@Param() params: EvidenceParams) {
+    return this.chart.events(params.symbol);
   }
 
   /** The caller's pinned symbols, newest first (at most 20). */

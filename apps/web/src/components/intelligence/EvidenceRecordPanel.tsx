@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useState } from 'react';
 import { usePins, useTogglePin, useEvidence, type EvidenceSide, type RecordCheck } from '@/lib/intelligence/api';
 import { CHECK_MARK, EVIDENCE_DISCLAIMER, RECORD_STEPS, preferredSide, stateColor, tallyText, type BoardSide } from '@/lib/intelligence/model';
@@ -13,7 +12,7 @@ import { Badge, INTEL, Panel, Unavailable, fmtTimeIst } from './ui';
  * It shows how price is structured around one zone and how that has changed,
  * as an append-only record. It shows no price, level, size, ratio or
  * instruction, and no paper trade. The only controls are Pin to my watch and
- * Open the chart (M4 spec).
+ * Open the 5m chart (M4 spec).
  */
 export function EvidenceRecordPanel({
   symbol,
@@ -190,14 +189,15 @@ export function EvidenceRecordPanel({
           >
             {pinned ? 'Pinned to my watch · unpin' : 'Pin to my watch'}
           </button>
-          <Link
-            href={`/trade?symbol=${encodeURIComponent(symbol)}&view=charts`}
+          {/* M4 spec: "Open the 5m chart scrolls to the chart on the same screen" (milestone 5). */}
+          <a
+            href="#intel-chart"
             data-testid="intel-evidence-chart"
             className="rounded-lg border border-white/15 px-3 py-1.5 text-[12px] font-medium text-slate-200 hover:bg-white/5"
-            title="StartOva's chart for this symbol. Choose the 5-minute timeframe there to see the candles this record was read from."
+            title="The chart workspace on this screen: this symbol's closed 5-minute candles, the ones this record was read from."
           >
-            Open the chart
-          </Link>
+            Open the 5m chart
+          </a>
           {pinError && (
             <span role="alert" className="text-[11.5px] text-orange-200">
               {pinError}

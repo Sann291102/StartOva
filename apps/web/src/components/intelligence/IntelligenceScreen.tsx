@@ -6,6 +6,7 @@ import { useRailQuotes, useWorkstationAgents, useWorkstationCore, useWorkstation
 import { QUOTED_SYMBOLS, RAIL_MARKETS, type BoardSide } from '@/lib/intelligence/model';
 import { ActivityStream } from './ActivityStream';
 import { AgentNetwork } from './AgentNetwork';
+import { ChartWorkspace } from './ChartWorkspace';
 import { CommandBar } from './CommandBar';
 import { EvidenceRecordPanel } from './EvidenceRecordPanel';
 import { MarketBrief, MarketRail } from './MarketRail';
@@ -25,7 +26,9 @@ import { INTEL, NotBuiltYet, Panel, fmtTimeIst } from './ui';
  * Bullish Strength / Bearish Strength boards, market intelligence (breadth,
  * sectors, index strength) and stage 01 counts, all from one server snapshot
  * of the live feed. Milestone 4 adds the evidence record for the row a
- * customer opens (or the top Bullish Strength row until they do). Every other
+ * customer opens (or the top Bullish Strength row until they do), and
+ * milestone 5 charts that symbol with the structure engine's event markers.
+ * Every other
  * panel keeps its place in the layout and says what it needs, so the gaps
  * stay visible.
  */
@@ -107,13 +110,9 @@ export function IntelligenceScreen() {
         </div>
 
         <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
-          <Panel title="Chart workspace" testId="intel-chart-workspace">
-            <NotBuiltYet
-              what="The selected instrument on StartOva's chart, with order blocks, fair value gaps, liquidity, BOS / CHoCH and VWAP overlays. The forming candle is excluded."
-              needs="the structure engine's zone store, then overlay primitives on the existing lightweight-charts component."
-              milestone="Milestone 5"
-            />
-          </Panel>
+          {/* Milestone 5: the evidence symbol on StartOva's chart, with event
+              markers only (no zone edges or levels for customers). */}
+          <ChartWorkspace symbol={evidenceSymbol} now={now} />
           {/* Milestone 4: the evidence record. Its checks and record history
               cover what the Conditions and reasoning-timeline placeholders held. */}
           <EvidenceRecordPanel

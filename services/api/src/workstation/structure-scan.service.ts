@@ -210,6 +210,8 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       vwap: r.vwap,
       bull: r.bull,
       bear: r.bear,
+      // Milestone 5: chart markers, times and kinds only.
+      events: r.events,
     });
     if (freshForRecords(r.lastClosedAt, now, ctx.marketOpen)) {
       try {

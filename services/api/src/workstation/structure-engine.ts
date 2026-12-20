@@ -69,6 +69,8 @@ export interface Zone {
   status: ZoneStatus;
   /** Open time of the candle that closed beyond the far edge, if any. */
   brokenAt: number | null;
+  /** Open time of the first candle of each return into the zone (M5 chart markers). */
+  touchedAt: number[];
 }
 
 export interface Gap {
@@ -123,6 +125,25 @@ export const STRUCTURE_STATE_LABEL: Record<StructureStateKey, string> = {
   'no-zone': 'No active zone',
 };
 
+/**
+ * Milestone 5: something the engine saw happen on one closed candle, for the
+ * customer chart's markers. A time, a kind and a side only: no price, no zone
+ * edge, no VWAP value (owner decision, 2026-12-20). The admin chart reads the
+ * edges separately.
+ */
+export type StructureEventKind = 'zone_formed' | 'zone_retest' | 'zone_broken' | 'bos' | 'sweep' | 'fvg';
+
+export interface StructureEvent {
+  /** Open time of the candle the event happened on, epoch ms. */
+  at: number;
+  kind: StructureEventKind;
+  side: Side;
+}
+
+/** Events kept per symbol: the newest, from the last two sessions. */
+export const MAX_EVENTS = 120;
+export const EVENT_SESSIONS = 2;
+
 export interface StructureResult {
   rulesVersion: string;
   /** Open time of the newest closed candle used. */
@@ -133,6 +154,8 @@ export interface StructureResult {
   zones: Zone[];
   bull: SideEvidence;
   bear: SideEvidence;
+  /** Chart markers, oldest first (milestone 5). */
+  events: StructureEvent[];
 }
 
 export type StructureOutcome = { ok: true; result: StructureResult } | { ok: false; reason: 'too_few_candles' | 'no_closed_candles' };
@@ -289,9 +312,13 @@ export function zones(candles: ReadonlyArray<Candle>, atrValue: number | null): 
     let touches = 0;
     let inside = false;
     let brokenAt: number | null = null;
+    const touchedAt: number[] = [];
     for (const c of candles.slice(departureEnd + 1)) {
       const overlapping = c.l <= top && c.h >= bottom;
-      if (overlapping && !inside) touches += 1;
+      if (overlapping && !inside) {
+        touches += 1;
+        touchedAt.push(c.t);
+      }
       inside = overlapping;
       if ((kind === 'demand' && c.c < bottom) || (kind === 'supply' && c.c > top)) {
         brokenAt = c.t;
@@ -308,6 +335,7 @@ export function zones(candles: ReadonlyArray<Candle>, atrValue: number | null): 
       touches,
       status: brokenAt !== null ? 'broken' : touches > 0 ? 'touched' : 'fresh',
       brokenAt,
+      touchedAt,
     };
     const key = `${kind}|${zone.formedAt}`;
     if (!found.has(key)) found.set(key, zone);
@@ -339,6 +367,12 @@ export function sessionVwap(candles: ReadonlyArray<Candle>): number | null {
  * both hold: the newer break is the current structure.
  */
 export function latestBreak(candles: ReadonlyArray<Candle>): { side: Side; index: number } | null {
+  const all = breaks(candles);
+  return all.length ? all[all.length - 1] : null;
+}
+
+/** Every break of structure, oldest first, by the rule `latestBreak` describes. */
+export function breaks(candles: ReadonlyArray<Candle>): Array<{ side: Side; index: number }> {
   const { highs, lows } = swingPivots(candles);
   let hi = -1;
   let lo = -1;
@@ -346,7 +380,7 @@ export function latestBreak(candles: ReadonlyArray<Candle>): { side: Side; index
   let loBroken = false;
   let hp = 0;
   let lp = 0;
-  let last: { side: Side; index: number } | null = null;
+  const out: Array<{ side: Side; index: number }> = [];
   for (let i = 0; i < candles.length; i++) {
     while (hp < highs.length && highs[hp] + PIVOT_WINDOW <= i) {
       hi = highs[hp++];
@@ -358,18 +392,14 @@ export function latestBreak(candles: ReadonlyArray<Candle>): { side: Side; index
     }
     if (hi >= 0 && !hiBroken && candles[i].c > candles[hi].h) {
       hiBroken = true;
-      last = { side: 'bull', index: i };
+      out.push({ side: 'bull', index: i });
     }
     if (lo >= 0 && !loBroken && candles[i].c < candles[lo].l) {
       loBroken = true;
-      last = { side: 'bear', index: i };
+      out.push({ side: 'bear', index: i });
     }
   }
-  return last;
-}
-
-function fmt(n: number): string {
-  return n.toFixed(2);
+  return out;
 }
 
 function sideEvidence(
@@ -383,10 +413,11 @@ function sideEvidence(
   const working: string[] = [];
 
   const vwap: ChipState = ctx.vwap === null ? null : bull ? last.c > ctx.vwap : last.c < ctx.vwap;
+  // Words only: the VWAP value and the close stay on the server (M4 rule, M5 owner decision).
   working.push(
     ctx.vwap === null
       ? 'VWAP: no volume reported this session, so no VWAP'
-      : `VWAP ${fmt(ctx.vwap)}: last close ${fmt(last.c)} is ${last.c > ctx.vwap ? 'above' : last.c < ctx.vwap ? 'below' : 'at'} it`,
+      : `VWAP: the last close is ${last.c > ctx.vwap ? 'above' : last.c < ctx.vwap ? 'below' : 'at'} the session VWAP`,
   );
 
   const sameSide = ctx.zones.filter((z) => z.kind === kind);
@@ -415,7 +446,7 @@ function sideEvidence(
   const fvg: SideEvidence['fvg'] = openGap ? 'open' : todaysGaps.length ? 'filled' : 'none';
   working.push(
     openGap
-      ? `${bull ? 'Bullish' : 'Bearish'} gap ${fmt(openGap.bottom)}–${fmt(openGap.top)} left in the last hour, still open`
+      ? `${bull ? 'Bullish' : 'Bearish'} gap left in the last hour, still open`
       : todaysGaps.length
         ? `${bull ? 'Bullish' : 'Bearish'} gap left in the last hour, since filled`
         : `No ${bull ? 'bullish' : 'bearish'} gap in the last hour`,
@@ -433,6 +464,38 @@ function sideEvidence(
   return { vwap, ob, bos, fvg, sweep, retest, state: { key, label }, zoneFormedAt, working };
 }
 
+/**
+ * Chart markers from the last EVENT_SESSIONS sessions of closed candles,
+ * oldest first, at most MAX_EVENTS (the newest kept). Times, kinds and sides
+ * only. Gaps and sweeps use the same detectors as the evidence chips; every
+ * zone formation, return and break is listed, not only the active zone's.
+ */
+export function structureEvents(
+  candles: ReadonlyArray<Candle>,
+  ctx: { zones: Zone[]; gaps: Gap[]; sweeps: Sweep[]; breaks: Array<{ side: Side; index: number }> },
+): StructureEvent[] {
+  if (candles.length === 0) return [];
+  const sessions = [...new Set(candles.map((c) => sessionKey(c.t)))];
+  const keep = new Set(sessions.slice(-EVENT_SESSIONS));
+  const from = candles.find((c) => keep.has(sessionKey(c.t)))!.t;
+  const out: StructureEvent[] = [];
+  const add = (at: number, kind: StructureEventKind, side: Side) => {
+    if (at >= from) out.push({ at, kind, side });
+  };
+  for (const z of ctx.zones) {
+    const side: Side = z.kind === 'demand' ? 'bull' : 'bear';
+    add(z.formedAt, 'zone_formed', side);
+    for (const t of z.touchedAt) add(t, 'zone_retest', side);
+    if (z.brokenAt !== null) add(z.brokenAt, 'zone_broken', side);
+  }
+  for (const b of ctx.breaks) add(candles[b.index].t, 'bos', b.side);
+  for (const s of ctx.sweeps) add(s.at, 'sweep', s.bullish ? 'bull' : 'bear');
+  for (const g of ctx.gaps) add(g.at, 'fvg', g.bullish ? 'bull' : 'bear');
+  const order: Record<StructureEventKind, number> = { zone_formed: 0, fvg: 1, sweep: 2, bos: 3, zone_retest: 4, zone_broken: 5 };
+  out.sort((a, b) => a.at - b.at || order[a.kind] - order[b.kind] || (a.side === b.side ? 0 : a.side === 'bull' ? -1 : 1));
+  return out.slice(-MAX_EVENTS);
+}
+
 /** Everything the engine reads from one symbol's candles. */
 export function analyseStructure(raw: ReadonlyArray<Candle>, now: number): StructureOutcome {
   const candles = closedCandles(raw, now);
@@ -443,7 +506,17 @@ export function analyseStructure(raw: ReadonlyArray<Candle>, now: number): Struc
   const sessionStart = candles.findIndex((c) => sessionKey(c.t) === today);
   const sessionStartT = candles[sessionStart].t;
   const recentT = candles[Math.max(0, candles.length - RECENT_BARS)].t;
-  const ctx = { vwap: sessionVwap(candles), zones: zones(candles, a), gaps: fairValueGaps(candles), sweeps: sweeps(candles, a), brk: latestBreak(candles), sessionStart, sessionStartT, recentT };
+  const allBreaks = breaks(candles);
+  const ctx = {
+    vwap: sessionVwap(candles),
+    zones: zones(candles, a),
+    gaps: fairValueGaps(candles),
+    sweeps: sweeps(candles, a),
+    brk: allBreaks.length ? allBreaks[allBreaks.length - 1] : null,
+    sessionStart,
+    sessionStartT,
+    recentT,
+  };
   return {
     ok: true,
     result: {
@@ -455,6 +528,7 @@ export function analyseStructure(raw: ReadonlyArray<Candle>, now: number): Struc
       zones: ctx.zones,
       bull: sideEvidence(candles, 'bull', ctx),
       bear: sideEvidence(candles, 'bear', ctx),
+      events: structureEvents(candles, { zones: ctx.zones, gaps: ctx.gaps, sweeps: ctx.sweeps, breaks: allBreaks }),
     },
   };
 }
