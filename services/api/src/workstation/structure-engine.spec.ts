@@ -11,6 +11,7 @@ import {
   sessionVwap,
   swingPivots,
   sweeps,
+  vwapSeries,
   zones,
   type Candle,
 } from './structure-engine';
@@ -182,6 +183,40 @@ describe('latest break of structure', () => {
     const thenDown = series([...tape, [100, 102, 99.9, 101.8], [101.8, 101.9, 98, 98.2]]);
     expect(latestBreak(thenDown)?.side).toBe('bear');
     expect(latestBreak(series(quiet(10, 100)))).toBeNull();
+  });
+
+  it('M5 phase 2: each break names the swing it broke and that swing\'s price', () => {
+    const tape = quiet(10, 100);
+    tape[4] = [100, 101.5, 99.8, 100.1]; // swing high 101.5
+    tape[6] = [100, 100.3, 98.5, 99.9]; // swing low 98.5
+    const c = series([...tape, [100, 102, 99.9, 101.8], [101.8, 101.9, 98, 98.2]]);
+    const all = breaks(c);
+    expect(all.map((b) => [b.side, b.pivot, b.level])).toEqual([
+      ['bull', 4, 101.5],
+      ['bear', 6, 98.5],
+    ]);
+    for (const b of all) expect(b.pivot).toBeLessThan(b.index);
+  });
+});
+
+describe('M5 phase 2: running session VWAP', () => {
+  it('ends each session on the session VWAP and restarts at the next session', () => {
+    const DAY = 24 * 3600_000;
+    const day1 = series(quiet(6, 100), T0 - DAY);
+    const day2 = series(quiet(6, 200), T0);
+    const out = vwapSeries([...day1, ...day2]);
+    expect(out).toHaveLength(12);
+    expect(out[5].vwap).toBeCloseTo(sessionVwap(day1)!, 10);
+    expect(out[11].vwap).toBeCloseTo(sessionVwap([...day1, ...day2])!, 10);
+    // The second session starts from its own first candle, not from day 1.
+    expect(out[6].vwap).toBeCloseTo((day2[0].h + day2[0].l + day2[0].c) / 3, 10);
+  });
+
+  it('is null until the session reports volume', () => {
+    const c = series(quiet(3, 100)).map((x, i) => ({ ...x, v: i === 0 ? 0 : 1000 }));
+    const out = vwapSeries(c);
+    expect(out[0].vwap).toBeNull();
+    expect(out[1].vwap).not.toBeNull();
   });
 });
 

@@ -358,6 +358,32 @@ export function sessionVwap(candles: ReadonlyArray<Candle>): number | null {
 }
 
 /**
+ * Running session VWAP after each candle (admin chart, M5 phase 2): resets at
+ * each IST session, null until the session has reported volume. Same formula
+ * as `sessionVwap`, so the last value of the newest session equals it.
+ */
+export function vwapSeries(candles: ReadonlyArray<Candle>): Array<{ t: number; vwap: number | null }> {
+  const out: Array<{ t: number; vwap: number | null }> = [];
+  let day = '';
+  let pv = 0;
+  let vol = 0;
+  for (const c of candles) {
+    const k = sessionKey(c.t);
+    if (k !== day) {
+      day = k;
+      pv = 0;
+      vol = 0;
+    }
+    if (c.v > 0) {
+      pv += ((c.h + c.l + c.c) / 3) * c.v;
+      vol += c.v;
+    }
+    out.push({ t: c.t, vwap: vol > 0 ? pv / vol : null });
+  }
+  return out;
+}
+
+/**
  * The latest break of structure, walking the candles in order: a close above
  * the most recent CONFIRMED swing high is a bullish break, a close below the
  * most recent confirmed swing low a bearish one (each swing breaks once). A
@@ -371,8 +397,19 @@ export function latestBreak(candles: ReadonlyArray<Candle>): { side: Side; index
   return all.length ? all[all.length - 1] : null;
 }
 
+/** One break of structure: the side, the breaking candle, and the swing it broke. */
+export interface Break {
+  side: Side;
+  /** Index of the candle whose close broke the swing. */
+  index: number;
+  /** Index of the swing candle that was broken. */
+  pivot: number;
+  /** The broken swing's high (bull) or low (bear). Admin chart only (M5 phase 2); never sent to customers. */
+  level: number;
+}
+
 /** Every break of structure, oldest first, by the rule `latestBreak` describes. */
-export function breaks(candles: ReadonlyArray<Candle>): Array<{ side: Side; index: number }> {
+export function breaks(candles: ReadonlyArray<Candle>): Break[] {
   const { highs, lows } = swingPivots(candles);
   let hi = -1;
   let lo = -1;
@@ -380,7 +417,7 @@ export function breaks(candles: ReadonlyArray<Candle>): Array<{ side: Side; inde
   let loBroken = false;
   let hp = 0;
   let lp = 0;
-  const out: Array<{ side: Side; index: number }> = [];
+  const out: Break[] = [];
   for (let i = 0; i < candles.length; i++) {
     while (hp < highs.length && highs[hp] + PIVOT_WINDOW <= i) {
       hi = highs[hp++];
@@ -392,11 +429,11 @@ export function breaks(candles: ReadonlyArray<Candle>): Array<{ side: Side; inde
     }
     if (hi >= 0 && !hiBroken && candles[i].c > candles[hi].h) {
       hiBroken = true;
-      out.push({ side: 'bull', index: i });
+      out.push({ side: 'bull', index: i, pivot: hi, level: candles[hi].h });
     }
     if (lo >= 0 && !loBroken && candles[i].c < candles[lo].l) {
       loBroken = true;
-      out.push({ side: 'bear', index: i });
+      out.push({ side: 'bear', index: i, pivot: lo, level: candles[lo].l });
     }
   }
   return out;

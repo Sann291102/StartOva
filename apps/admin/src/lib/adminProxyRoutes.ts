@@ -129,6 +129,9 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'GET', segments: ['intelligence-access'] },
   { method: 'POST', segments: ['intelligence-access', 'grant'] },
   { method: 'POST', segments: ['intelligence-access', 'revoke'] },
+  // StartOva Intelligence admin chart (M5 phase 2): one symbol's structure
+  // overlays with prices and the zone agent's paper trades. Read-only.
+  { method: 'GET', segments: ['intelligence-chart', '*'] },
   { method: 'GET', segments: ['execution', 'profiles', '*', 'authorization'] },
   { method: 'POST', segments: ['execution', 'accounts', '*', 'agent-trading'] },
   { method: 'POST', segments: ['execution', 'profiles'] },
@@ -255,6 +258,9 @@ export function isAllowedAdminRoute(method: string, path: string[]): boolean {
   if (upper !== 'GET' && upper !== 'POST') return false;
   if (path.length === 0) return false;
   if (path.some((seg) => seg === '' || seg === '.' || seg === '..')) return false;
+  // A decoded %2F or %5C inside one segment would let a '*' match smuggle a
+  // second path (`x/../users`) that the upstream URL then normalises.
+  if (path.some((seg) => seg.includes('/') || seg.includes('\\'))) return false;
 
   return ADMIN_PROXY_ROUTES.some((rule) => {
     if (rule.method !== upper) return false;

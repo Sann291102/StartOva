@@ -36,5 +36,8 @@ import { WorkstationService } from './workstation.service';
     OperatorService,
     AdminAccessGuard,
   ],
+  // The admin chart view (IntelligenceAdminModule) reads candles through the
+  // scan's own bridge call, so the bridge URL is still built in one place.
+  exports: [StructureScanService],
 })
 export class WorkstationModule {}

@@ -43,6 +43,7 @@ import { ControlModule } from './control/control.module';
 import { GraphModule } from './graph/graph.module';
 import { AiModule } from './ai/ai.module';
 import { WorkstationModule } from './workstation/workstation.module';
+import { IntelligenceAdminModule } from './intelligence-admin/intelligence-admin.module';
 import { HealthController } from './health.controller';
 
 @Module({
@@ -105,6 +106,8 @@ import { HealthController } from './health.controller';
     SentinelIntelligenceModule,
     // Read-only customer projection for the StartOva Intelligence screen.
     WorkstationModule,
+    // Admin-only Intelligence views (chart with prices and paper trades).
+    IntelligenceAdminModule,
     LearningModule,
     KnowledgeModule,
     NotificationModule,

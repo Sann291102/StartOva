@@ -523,6 +523,8 @@ export default defineConfig({
       // M5 phase 3: Intelligence access. Existing Sentinel subscribers keep it when the add-on gate goes on;
       // a misconfigured gate stays off; admin grant/revoke needs a reason and expiry and is audited.
       'src/workstation/intelligence-access.spec.ts',
+      // M5 phase 2: the admin chart view (prices and paper trades, admin only).
+      'src/intelligence-admin/admin-chart.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real
