@@ -62,6 +62,17 @@ export const SentinelIcon = (p: IconProps) => (
     <path d="M9 12l2 2 4-4" strokeWidth={1.6} />
   </svg>
 );
+/** StartOva Intelligence: a radar sweep over linked agent nodes (agents watching the market). */
+export const IntelligenceIcon = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <circle cx="12" cy="12" r="8.5" strokeWidth={1.4} />
+    <path d="M12 12 18 6" strokeWidth={1.5} />
+    <circle cx="12" cy="12" r="1.6" />
+    <circle cx="8" cy="9" r="1.1" strokeWidth={1.3} />
+    <circle cx="15.5" cy="15.5" r="1.1" strokeWidth={1.3} />
+    <path d="M9 9.7 10.7 11M13.2 13.2l1.4 1.4" strokeWidth={1.2} />
+  </svg>
+);
 export const SettingsIcon = (p: IconProps) => (
   <svg {...base} {...p}>
     <circle cx="12" cy="12" r="3" />

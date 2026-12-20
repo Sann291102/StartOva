@@ -102,6 +102,7 @@ const VENUES: Destination[] = [
  */
 const PAGE_SHORT_NAMES: Record<string, readonly string[]> = {
   '/sentinel': ['sentinel'],
+  '/intelligence': ['startova intelligence'],
 };
 
 /** Pages, derived from the sidebar exactly as before — one contributor now. */
