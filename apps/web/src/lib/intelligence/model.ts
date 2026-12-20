@@ -37,6 +37,97 @@ export const RAIL_MARKETS: RailMarket[] = [
 
 export const QUOTED_SYMBOLS = RAIL_MARKETS.filter((m) => !m.disabledReason).map((m) => m.symbol);
 
+/** The bridge quote fields the rail reads (`DhanLiveQuote` in lib/dhanLiveFeed.ts). */
+export interface BridgeQuote {
+  instrumentId: string;
+  symbol: string;
+  displayName: string;
+  ltp: number | null;
+  previousClose: number | null;
+  change: number | null;
+  changePct: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  bid: number | null;
+  ask: number | null;
+  volume: number | null;
+  marketStatus: 'open' | 'closed';
+  updatedAt: string | null;
+}
+
+/** The rail's quote shape (`LiveQuote` in lib/marketData.ts), kept structural so this file stays free of imports. */
+export interface RailQuote {
+  instrumentId: string;
+  symbol: string;
+  displayName: string;
+  ltp: number;
+  change: number;
+  changePct: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  bid: number;
+  ask: number;
+  volume: number;
+  marketStatus: 'pre-open' | 'open' | 'closed';
+  updatedAt: string;
+  source: string;
+}
+
+/**
+ * A live-feed bridge quote as a rail quote, or null when the bridge has never
+ * seen a valid price or a tick time for it. Missing day fields stay NaN, which
+ * the formatters print as "—"; nothing is coalesced to zero.
+ */
+export function bridgeRailQuote(q: BridgeQuote): RailQuote | null {
+  if (q.ltp === null || !Number.isFinite(q.ltp) || q.ltp <= 0 || !q.updatedAt) return null;
+  const prev = q.previousClose ?? NaN;
+  return {
+    instrumentId: q.instrumentId,
+    symbol: q.symbol,
+    displayName: q.displayName,
+    ltp: q.ltp,
+    change: q.change ?? NaN,
+    changePct: q.changePct ?? NaN,
+    open: q.open ?? NaN,
+    high: q.high ?? NaN,
+    low: q.low ?? NaN,
+    // The rail's `close` is the previous session's close (see QuoteDto).
+    close: prev,
+    bid: q.bid ?? NaN,
+    ask: q.ask ?? NaN,
+    volume: q.volume ?? NaN,
+    marketStatus: q.marketStatus,
+    updatedAt: q.updatedAt,
+    source: 'dhan',
+  };
+}
+
+/**
+ * The rail's quotes, by symbol. The live-feed bridge (the same one connection
+ * the ticker, dashboard and charts read) wins wherever it has a price; the
+ * API's stored quote fills a symbol the bridge has not priced, and keeps its
+ * own `source` label, so a seeded or simulated row still reads "Simulated".
+ */
+export function mergeRailQuotes<Q extends { symbol: string }>(
+  symbols: readonly string[],
+  stored: readonly Q[] | undefined,
+  bridge: readonly BridgeQuote[] | null | undefined,
+): Map<string, Q | RailQuote> {
+  const want = new Set(symbols);
+  const out = new Map<string, Q | RailQuote>();
+  for (const q of stored ?? []) if (want.has(q.symbol)) out.set(q.symbol, q);
+  for (const b of bridge ?? []) {
+    if (!want.has(b.symbol)) continue;
+    const q = bridgeRailQuote(b);
+    if (q) out.set(q.symbol, q);
+  }
+  return out;
+}
+
 /** Symbols with backfilled history (mirrors BACKFILLED_SYMBOLS in lib/sentinel/markets.ts). */
 export const HISTORY_BACKFILLED = new Set(['NIFTY', 'BANKNIFTY', 'FINNIFTY']);
 

@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { LiveQuote } from '@/lib/marketData';
+import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useRailQuotes, useWorkstationAgents, useWorkstationCore, useWorkstationMarket } from '@/lib/intelligence/api';
-import { QUOTED_SYMBOLS, RAIL_MARKETS, structureFunnel, type BoardSide } from '@/lib/intelligence/model';
+import { QUOTED_SYMBOLS, RAIL_MARKETS, mergeRailQuotes, structureFunnel, type BoardSide } from '@/lib/intelligence/model';
 import { ActivityStream } from './ActivityStream';
 import { AgentNetwork } from './AgentNetwork';
 import { ChartWorkspace } from './ChartWorkspace';
@@ -47,17 +48,21 @@ export function IntelligenceScreen() {
   }, []);
 
   const quotesQ = useRailQuotes(QUOTED_SYMBOLS);
+  // The live-feed bridge, over the one shared connection the ticker and dashboard use.
+  const feed = useDhanLiveFeed();
   const agentsQ = useWorkstationAgents();
   const coreQ = useWorkstationCore();
   const marketQ = useWorkstationMarket();
   const intelOk = marketQ.data?.status === 'ok' ? marketQ.data : null;
   const todayIst = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
-  const quotes = useMemo(() => {
-    const m = new Map<string, LiveQuote>();
-    for (const q of quotesQ.data ?? []) m.set(q.symbol, q);
-    return m;
-  }, [quotesQ.data]);
+  // Bridge prices first; the API's stored quote only where the bridge has none (labelled by its own source).
+  const quotes = useMemo(
+    () => mergeRailQuotes(QUOTED_SYMBOLS, quotesQ.data, feed.quotes || feed.commodities ? [...(feed.quotes ?? []), ...(feed.commodities ?? [])] : null) as Map<string, LiveQuote>,
+    [quotesQ.data, feed.quotes, feed.commodities],
+  );
+  const quotesFailed = quotesQ.isError && feed.status === 'unreachable';
+  const quotesLoading = quotes.size === 0 && (quotesQ.isLoading || feed.status === 'loading');
 
   const market = RAIL_MARKETS.find((m) => m.symbol === selected) ?? RAIL_MARKETS[0];
   // Until a row is opened, the evidence panel follows the top Bullish Strength row.
@@ -70,7 +75,7 @@ export function IntelligenceScreen() {
   return (
     <div className={`${INTEL.page} min-h-full`} data-testid="intel-screen">
       <main className="mx-auto max-w-[1680px] space-y-4 px-3 py-4 sm:px-5">
-        <CommandBar reference={quotes.get('NIFTY')} quotesFailed={quotesQ.isError} />
+        <CommandBar reference={quotes.get('NIFTY')} quotesFailed={quotesFailed} />
 
         {intelOk?.stale && (
           <div
@@ -85,8 +90,8 @@ export function IntelligenceScreen() {
 
         <MarketRail
           quotes={quotes}
-          loading={quotesQ.isLoading}
-          failed={quotesQ.isError}
+          loading={quotesLoading}
+          failed={quotesFailed}
           selected={selected}
           onSelect={setSelected}
           now={now}
