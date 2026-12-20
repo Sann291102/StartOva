@@ -856,6 +856,67 @@ export interface SessionLifecycleStatus {
   runs: Array<{ id: string; sessionDate: string; venue: string; phase: string; lastError: string | null; updatedAt: string; readinessReport?: { summary?: string; ok?: boolean } | null }>;
 }
 
+/** Mirrors `AdminAccessView` in services/api/src/workstation/intelligence-access.service.ts. */
+export interface IntelligenceAccessView {
+  user: { id: string; email: string };
+  decision: {
+    allowed: boolean;
+    reason: 'admin_grant' | 'admin_revoked' | 'sentinel' | 'addon_plan' | 'existing_sentinel' | 'addon_required' | 'no_sentinel';
+    gate: 'on' | 'off';
+    until: string | null;
+    text: string;
+  };
+  history: Array<{ granted: boolean; reason: string; grantedBy: string; expiresAt: string | null; createdAt: string; inForce: boolean }>;
+}
+
+/** Mirrors `AdminChartService.chart` in services/api/src/intelligence-admin/admin-chart.service.ts. Times are epoch ms unless named ISO. */
+export interface IntelligenceChartTrade {
+  intentId: string;
+  profile: string;
+  side: 'long' | 'short';
+  status: string;
+  decidedAt: string;
+  entryAt: string | null;
+  entryPrice: number | null;
+  stopPrice: number | null;
+  targetPrice: number | null;
+  exitAt: string | null;
+  exitPrice: number | null;
+  result: string | null;
+  realizedPnl: number | null;
+  exitReason: string | null;
+  open: boolean;
+}
+
+interface IntelligenceChartBase {
+  symbol: string;
+  at: string;
+  paperOnly: true;
+  trades: IntelligenceChartTrade[];
+}
+
+export interface IntelligenceChartOk extends IntelligenceChartBase {
+  status: 'ok';
+  candleMs: number;
+  rulesVersion: string;
+  lastClosedAt: number;
+  atr: number | null;
+  candles: Array<{ t: number; o: number; h: number; l: number; c: number; v: number }>;
+  vwap: Array<{ t: number; v: number }>;
+  zones: Array<{ kind: 'demand' | 'supply'; top: number; bottom: number; formedAt: number; status: 'fresh' | 'touched' | 'broken'; brokenAt: number | null; touchedAt: number[]; departureAtr: number }>;
+  gaps: Array<{ bullish: boolean; top: number; bottom: number; at: number; filledAt: number | null }>;
+  breaks: Array<{ side: 'bull' | 'bear'; at: number; from: number; level: number }>;
+  sweeps: Array<{ bullish: boolean; pool: number; at: number }>;
+}
+
+export interface IntelligenceChartUnavailable extends IntelligenceChartBase {
+  status: 'unavailable';
+  reason: 'candles_unreachable' | 'credential' | 'no_closed_candles' | 'too_few_candles';
+  detail: string;
+}
+
+export type IntelligenceChart = IntelligenceChartOk | IntelligenceChartUnavailable;
+
 export const admin = {
   emailTemplates: () => adminApi<{ templates: EmailTemplateRow[] }>('/email-templates'),
   emailPreview: (key: string, vars?: Record<string, string>) =>
@@ -885,6 +946,16 @@ export const admin = {
   users: (q: Record<string, string | number | undefined> = {}) => adminApi<UserRow[]>(`/users?${qs(q)}`),
   audit: (q: Record<string, string | number | undefined> = {}) => adminApi<AuditRow[]>(`/audit?${qs(q)}`),
   setAdmin: (email: string, isAdmin: boolean) => adminApi('/users/set-admin', { method: 'POST', body: JSON.stringify({ email, isAdmin }) }),
+  // StartOva Intelligence access (M5 phase 3). Every change needs a reason and an expiry, and is audited.
+  intelligenceAccess: {
+    view: (email: string) => adminApi<IntelligenceAccessView>(`/intelligence-access?${qs({ email })}`),
+    grant: (email: string, reason: string, expiresAt: string) =>
+      adminApi<IntelligenceAccessView>('/intelligence-access/grant', { method: 'POST', body: JSON.stringify({ email, reason, expiresAt }) }),
+    revoke: (email: string, reason: string, expiresAt: string) =>
+      adminApi<IntelligenceAccessView>('/intelligence-access/revoke', { method: 'POST', body: JSON.stringify({ email, reason, expiresAt }) }),
+  },
+  // StartOva Intelligence admin chart (M5 phase 2): overlays with prices and the zone agent's paper trades. Read-only.
+  intelligenceChart: (symbol: string) => adminApi<IntelligenceChart>(`/intelligence-chart/${encodeURIComponent(symbol)}`),
   lab: {
     health: () => adminApi<LabHealth>('/lab/health'),
     profiles: () => adminApi<LabProfileRow[]>('/lab/profiles'),

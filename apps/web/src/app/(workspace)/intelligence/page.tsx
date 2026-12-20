@@ -3,26 +3,29 @@
 import Link from 'next/link';
 import { Skeleton } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
+import { useIntelligenceAccess } from '@/lib/intelligence/api';
 import { IntelligenceScreen } from '@/components/intelligence/IntelligenceScreen';
 
 /**
  * `/intelligence` — the StartOva Intelligence workstation.
  *
  * A new screen beside `/sentinel`, which stays exactly as it is (blueprint
- * decision D2). Until the screen's own passes exist (blueprint P2, waiting on
- * the seller-entity decision), access follows the existing `sentinel`
- * capability, and the API enforces the same rule on every `/workstation/*`
- * route. This page only decides which view to draw; it is never the guard.
+ * decision D2). Access is decided by the API (`GET /workstation/access`, M5
+ * phase 3): the `sentinel` capability while the add-on gate is off; with it
+ * on, existing Sentinel subscribers keep access and new ones need the
+ * Intelligence add-on, which is not on sale yet. The API enforces the same
+ * rule on every `/workstation/*` route. This page only decides which view to
+ * draw; it is never the guard.
  *
  * Signed-out visitors are bounced by `proxy.ts` like every workspace route.
  */
 export default function IntelligencePage() {
   const status = useSessionStore((s) => s.status);
-  const allowed = useSessionStore((s) => s.hasCapability('sentinel'));
+  const ready = status !== 'idle' && status !== 'loading';
+  const access = useIntelligenceAccess(ready);
 
-  // Until the session resolves, hasCapability is false for everyone; render
-  // neither view so a subscriber never sees the locked state for a frame.
-  if (status === 'idle' || status === 'loading') {
+  // Render neither view until the decision is known, so a subscriber never sees the locked state for a frame.
+  if (!ready || access.isLoading) {
     return (
       <div className="min-h-full bg-[#060A14]">
         <main className="mx-auto max-w-[1680px] space-y-4 px-5 py-5">
@@ -34,21 +37,37 @@ export default function IntelligencePage() {
     );
   }
 
-  if (!allowed) {
+  if (access.isError) {
     return (
-      <div className="min-h-full bg-[#060A14] text-slate-200" data-testid="intel-locked">
+      <div className="min-h-full bg-[#060A14] text-slate-200" data-testid="intel-access-unavailable">
+        <main className="mx-auto max-w-xl px-5 py-16 text-center">
+          <h1 className="text-xl font-semibold text-slate-100">StartOva Intelligence</h1>
+          <p className="mt-3 text-sm text-slate-400">Your access could not be checked right now. Reload the page to try again.</p>
+        </main>
+      </div>
+    );
+  }
+
+  const a = access.data;
+  if (!a?.allowed) {
+    return (
+      <div className="min-h-full bg-[#060A14] text-slate-200" data-testid="intel-locked" data-reason={a?.reason}>
         <main className="mx-auto max-w-xl px-5 py-16 text-center">
           <h1 className="text-xl font-semibold text-slate-100">StartOva Intelligence</h1>
           <p className="mt-3 text-sm text-slate-400">
-            The Intelligence workstation is in preview for AI Sentinel subscribers. It shows what StartOva&apos;s agents are doing and
-            what they found, on paper only.
+            The Intelligence workstation shows what StartOva&apos;s agents are doing and what they found, on paper only.
           </p>
-          <Link
-            href="/sentinel"
-            className="mt-6 inline-flex rounded-lg border border-[#9A86FF]/50 bg-[#9A86FF]/15 px-4 py-2 text-sm text-[#C9BEFF] hover:bg-[#9A86FF]/25"
-          >
-            See AI Sentinel plans
-          </Link>
+          <p className="mt-2 text-sm text-slate-300" data-testid="intel-locked-reason">
+            {a?.text}
+          </p>
+          {a?.reason === 'no_sentinel' && (
+            <Link
+              href="/sentinel"
+              className="mt-6 inline-flex rounded-lg border border-[#9A86FF]/50 bg-[#9A86FF]/15 px-4 py-2 text-sm text-[#C9BEFF] hover:bg-[#9A86FF]/25"
+            >
+              See AI Sentinel plans
+            </Link>
+          )}
         </main>
       </div>
     );

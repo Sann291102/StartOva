@@ -39,6 +39,9 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/intelligence/quality',
     '/session/status',
     '/execution/zone-book',
+    '/intelligence-access',
+    '/intelligence-chart/RELIANCE',
+    '/intelligence-chart/M&M',
   ];
   const POST = [
     '/users/set-admin',
@@ -52,6 +55,8 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/notebook/refresh',
     '/notebook/reconcile',
     '/session/run',
+    '/intelligence-access/grant',
+    '/intelligence-access/revoke',
   ];
 
   for (const p of GET) it(`allows GET ${p}`, () => expect(isAllowedAdminRoute('GET', seg(p))).toBe(true));
@@ -62,6 +67,12 @@ describe('isAllowedAdminRoute — everything else is denied', () => {
   it('denies an unknown route', () => {
     expect(isAllowedAdminRoute('GET', seg('/secrets'))).toBe(false);
     expect(isAllowedAdminRoute('GET', seg('/users/export-everything'))).toBe(false);
+  });
+
+  it('denies a wildcard segment that carries a decoded slash', () => {
+    expect(isAllowedAdminRoute('GET', ['intelligence-chart', '../users'])).toBe(false);
+    expect(isAllowedAdminRoute('GET', ['execution', 'trace', '..\\users'])).toBe(false);
+    expect(isAllowedAdminRoute('GET', ['intelligence-chart', 'RELIANCE'])).toBe(true);
   });
 
   it('denies the right path under the wrong method', () => {

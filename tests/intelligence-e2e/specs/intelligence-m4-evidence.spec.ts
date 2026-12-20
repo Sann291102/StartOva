@@ -10,7 +10,7 @@ import { API, accessToken, newPerson, passDisciplineGate, registerAndVerify } fr
  *
  * Proves: the guards (401, 403, 400, another user's pins, 409, 429), that no
  * evidence JSON or panel text carries a price or a banned word, that history
- * is capped and newest first, and that Pin and Open the chart are the panel's
+ * is capped and newest first, and that Pin and Open the 5m chart are the panel's
  * only actions. Screenshots: one per record state seen.
  */
 
@@ -133,11 +133,11 @@ test.describe('StartOva Intelligence, milestone 4', () => {
       await expect(page.getByTestId('intel-evidence-steps').locator('[aria-current="step"]')).toHaveCount(1);
       await expect(page.getByTestId('intel-evidence-checks').getByTestId('intel-evidence-check')).toHaveCount(9);
 
-      // The only actions: Pin to my watch and Open the chart.
+      // The only actions: Pin to my watch and Open the 5m chart (milestone 5: scrolls to the chart on this screen).
       const actions = page.getByTestId('intel-evidence-actions');
       await expect(actions.locator('button, a')).toHaveCount(2);
       await expect(actions.getByRole('button', { name: /Pin/ })).toBeVisible();
-      await expect(actions.getByRole('link', { name: 'Open the chart' })).toHaveAttribute('href', `/trade?symbol=${encodeURIComponent(symbol)}&view=charts`);
+      await expect(actions.getByRole('link', { name: 'Open the 5m chart' })).toHaveAttribute('href', '#intel-chart');
       // Elsewhere in the panel only navigation: the two side tabs and the user's own pins.
       const otherButtons = await panel.locator('button').evaluateAll((els) =>
         els

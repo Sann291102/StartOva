@@ -1,14 +1,45 @@
 import { Module } from '@nestjs/common';
+import { AdminAccessGuard } from '../admin/admin-access.guard';
+import { AdminGuard } from '../admin/admin.guard';
+import { OperatorService } from '../admin/operator/operator.service';
+import { AdminIntelligenceAccessController } from './admin-intelligence-access.controller';
+import { ChartEventsService } from './chart-events.service';
 import { EvidenceRecordService } from './evidence-record.service';
+import { IntelligenceAccessGuard } from './intelligence-access.guard';
+import { IntelligenceAccessService } from './intelligence-access.service';
 import { IntelligencePinsService } from './intelligence-pins.service';
 import { MarketIntelService } from './market-intel.service';
 import { StructureScanService } from './structure-scan.service';
-import { WorkstationController } from './workstation.controller';
+import { WorkstationAccessController, WorkstationController } from './workstation.controller';
 import { WorkstationService } from './workstation.service';
 
-/** Read-only customer projection for the StartOva Intelligence screen. */
+/**
+ * Read-only customer projection for the StartOva Intelligence screen, plus
+ * its access decision (M5 phase 3) and the admin grant / revoke for it.
+ *
+ * The admin guards are re-provided here, as GraphModule and KnowledgeModule
+ * do: AdminModule exports nothing, and the admin routes stay behind the same
+ * composed double factor (operator token + admin identity).
+ */
 @Module({
-  controllers: [WorkstationController],
-  providers: [WorkstationService, MarketIntelService, StructureScanService, EvidenceRecordService, IntelligencePinsService],
+  controllers: [WorkstationController, WorkstationAccessController, AdminIntelligenceAccessController],
+  providers: [
+    WorkstationService,
+    MarketIntelService,
+    StructureScanService,
+    EvidenceRecordService,
+    IntelligencePinsService,
+    ChartEventsService,
+    IntelligenceAccessService,
+    IntelligenceAccessGuard,
+    AdminGuard,
+    OperatorService,
+    AdminAccessGuard,
+  ],
+  // The admin chart view (IntelligenceAdminModule) reads candles through the
+  // scan's own bridge call, so the bridge URL is still built in one place.
+  // IntelligenceAccessService: the customer paper autopilot (M5 phase 4) needs
+  // the same access decision, in its own routes and in the zone executor.
+  exports: [StructureScanService, IntelligenceAccessService],
 })
 export class WorkstationModule {}

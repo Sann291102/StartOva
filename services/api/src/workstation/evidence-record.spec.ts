@@ -40,7 +40,7 @@ function ctx(e: SideEvidence, over: Partial<SideContext> = {}): SideContext {
 }
 
 function zone(status: Zone['status'], formedAt = T0, kind: Zone['kind'] = 'demand'): Zone {
-  return { kind, top: 102, bottom: 101, formedAt, departureEnd: 10, departureAtr: 2, touches: status === 'fresh' ? 0 : 1, status, brokenAt: status === 'broken' ? formedAt + 600_000 : null };
+  return { kind, top: 102, bottom: 101, formedAt, departureEnd: 10, departureAtr: 2, touches: status === 'fresh' ? 0 : 1, status, brokenAt: status === 'broken' ? formedAt + 600_000 : null, touchedAt: [] };
 }
 
 const KEY = recordKey('ABC', 'bull', T0, RV);

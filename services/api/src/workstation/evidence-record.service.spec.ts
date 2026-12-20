@@ -67,8 +67,8 @@ function side(key: StructureStateKey, over: Partial<SideEvidence> = {}): SideEvi
 }
 
 function result(bull: SideEvidence, bear: SideEvidence = side('no-zone', { bos: false }), status: Zone['status'] = 'fresh'): StructureResult {
-  const zones: Zone[] = [{ kind: 'demand', top: 2350.5, bottom: 2340.25, formedAt: FORMED, departureEnd: 10, departureAtr: 2, touches: status === 'fresh' ? 0 : 1, status, brokenAt: status === 'broken' ? LAST : null }];
-  return { rulesVersion: STRUCTURE_RULES_VERSION, lastClosedAt: LAST, closedCandles: 60, atr: 4.25, vwap: 2345.6, zones, bull, bear };
+  const zones: Zone[] = [{ kind: 'demand', top: 2350.5, bottom: 2340.25, formedAt: FORMED, departureEnd: 10, departureAtr: 2, touches: status === 'fresh' ? 0 : 1, status, brokenAt: status === 'broken' ? LAST : null, touchedAt: status === 'fresh' ? [] : [LAST] }];
+  return { rulesVersion: STRUCTURE_RULES_VERSION, lastClosedAt: LAST, closedCandles: 60, atr: 4.25, vwap: 2345.6, zones, bull, bear, events: [] };
 }
 
 const market = (over: Row = {}) => ({

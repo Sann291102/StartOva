@@ -1,5 +1,5 @@
 import { withEdge } from '@startova/ai-core';
-import { ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { ExecutionEvaluationOutcome, ExecutionIntentStatus, Prisma } from '@prisma/client';
 import { LeaderElectionService } from '../common/leader-election';
 import { omsLinkFailure } from '../connections/link-failure';
@@ -7,6 +7,7 @@ import { isTradingDay } from '../discipline/market-calendar';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketPriceService } from '../sim/market-price.service';
 import { OrderService, REDUCE_ONLY_REFUSED } from '../sim/order.service';
+import { IntelligenceAccessService } from '../workstation/intelligence-access.service';
 import { ExecutionAccountService } from './execution-account.service';
 import { ExecutionControlService } from './execution-control.service';
 import { computeDailyDrawdown, computeExposure } from './execution-drawdown';
@@ -14,6 +15,7 @@ import { modelPaperFill, reconcileFill } from './execution-fill';
 import { assessFreshness } from './execution-freshness';
 import { istParts } from './execution-identity';
 import { OMS_REJECTED, SESSION_OPEN_MINUTE, SUBMISSION_RAISED, type PolicyCheck } from './execution-policy';
+import { autopilotEnabled, autopilotEntryBlock, isAutopilotProfile } from './paper-autopilot';
 import { PositionManagerService } from './position-manager.service';
 import {
   ORPHAN_GRACE_MS,
@@ -192,6 +194,13 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
     private readonly positions: PositionManagerService,
     private readonly control: ExecutionControlService,
     private readonly leader: LeaderElectionService,
+    /**
+     * The customer's StartOva Intelligence access, re-read before every pass of
+     * a customer autopilot profile (M5 phase 4). Optional only so the existing
+     * DB specs can construct the service; when absent, autopilot entries are
+     * refused (fail closed).
+     */
+    @Optional() private readonly intelligenceAccess?: IntelligenceAccessService,
   ) {}
 
   onModuleInit(): void {
@@ -239,11 +248,11 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
     try {
       const profiles = await this.prisma.executionProfile.findMany({
         where: { agent: ZONE_AGENT, environment: 'PAPER' },
-        select: { id: true },
+        select: { id: true, name: true, agent: true, accountScope: true, accountUserId: true },
       });
       for (const p of profiles) {
         try {
-          const gate = zoneEntriesAllowed();
+          const gate = await this.entryGate(p);
           await this.runZoneProfile(p.id, now, { entries: gate.allowed, entriesOffReason: gate.reason });
         } catch (err) {
           this.logger.error(`zone profile ${p.id} raised during its pass`, err as Error);
@@ -254,6 +263,28 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
     } finally {
       this.running = false;
     }
+  }
+
+  /**
+   * Whether this pass may enter. The platform switches first; a customer
+   * autopilot profile (M5 phase 4) additionally needs PAPER_AUTOPILOT=on and
+   * the customer's current Intelligence access. Exits and recovery run either
+   * way, so switching the autopilot off never strands an open position.
+   */
+  async entryGate(p: { name: string; agent: string; accountScope: string; accountUserId: string }): Promise<{ allowed: boolean; reason: string }> {
+    const base = zoneEntriesAllowed();
+    if (!base.allowed || !isAutopilotProfile(p)) return base;
+    let access: { allowed: boolean; reason: string } = { allowed: false, reason: 'access check unavailable' };
+    if (autopilotEnabled() && this.intelligenceAccess) {
+      try {
+        const d = await this.intelligenceAccess.decide(p.accountUserId);
+        access = { allowed: d.allowed, reason: d.reason };
+      } catch (err) {
+        access = { allowed: false, reason: `access check failed: ${(err as Error).message}` };
+      }
+    }
+    const block = autopilotEntryBlock({ enabled: autopilotEnabled(), access });
+    return block ? { allowed: false, reason: block } : base;
   }
 
   /**

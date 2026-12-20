@@ -176,7 +176,13 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     return { ok, unavailable, credentialFault };
   }
 
-  private async fetchCandles(symbol: string): Promise<Candle[] | 'credential' | null> {
+  /**
+   * One symbol's 5-minute candles from the live-feed bridge (env-configured
+   * host; the symbol is URL-encoded). Null when unreachable or malformed,
+   * 'credential' on an expired Dhan token. Public for the admin chart view
+   * (M5 phase 2), which reads the same candles the scan reads.
+   */
+  async fetchCandles(symbol: string): Promise<Candle[] | 'credential' | null> {
     const url = `${this.market.bridgeBase()}/candles?symbol=${encodeURIComponent(symbol)}&interval=5&days=${CANDLE_DAYS}`;
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(CANDLE_TIMEOUT_MS) });
@@ -210,6 +216,8 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       vwap: r.vwap,
       bull: r.bull,
       bear: r.bear,
+      // Milestone 5: chart markers, times and kinds only.
+      events: r.events,
     });
     if (freshForRecords(r.lastClosedAt, now, ctx.marketOpen)) {
       try {

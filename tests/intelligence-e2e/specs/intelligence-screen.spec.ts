@@ -194,6 +194,8 @@ test.describe('StartOva Intelligence screen', () => {
     // Milestone 4 replaced the decision placeholder with the evidence record (intelligence-m4-evidence.spec.ts).
     await expect(page.getByTestId('intel-evidence')).toBeVisible();
     await expect(page.getByTestId('intel-agent-evidence').getByTestId('not-built-yet')).toBeVisible();
+    // No placeholder may claim a milestone that has shipped (M3 structure, M4 records).
+    await expect(page.getByTestId('intel-screen').getByText(/^(Milestone 3|Milestones 3–4|After milestone 4)$/)).toHaveCount(0);
     await expect(page.getByText(/sample data/i)).toHaveCount(0);
 
     // Section screenshots for the PR and the progress log (the workspace pane scrolls,

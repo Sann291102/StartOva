@@ -175,6 +175,24 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     await expect(panel.getByTestId('intel-sector-tile')).toHaveCount(m.sectors.length);
     await expect(page.getByTestId('intel-index-strength').locator('li')).toHaveCount(m.indices.length);
     await expect(page.getByTestId('intel-stage-01-count')).toHaveText(String(m.stages.scanned));
+    // Milestones 3–4 in the Sentinel core: stage 02 and the structure funnel count
+    // the board rows the scan read, or say plainly that none was read.
+    const rowsAll = [...m.boards.bull.rows, ...m.boards.bear.rows];
+    const read = rowsAll.filter((r) => r.structure?.status === 'ok');
+    if (read.length > 0) {
+      await expect(page.getByTestId('intel-stage-02-count')).toHaveText(String(read.length));
+      await expect(page.getByTestId('intel-structure-funnel-read')).toContainText(`${read.length}`);
+      await expect(page.getByTestId('intel-structure-funnel-read')).toContainText(`rows scanned (of ${rowsAll.length})`);
+      const key = (k: string) => read.filter((r) => r.structure?.status === 'ok' && r.structure.state.key === k).length;
+      await expect(page.getByTestId('intel-structure-funnel-retesting')).toContainText(String(key('retest-in-progress')));
+      await expect(page.getByTestId('intel-structure-funnel-broken')).toContainText(String(key('zone-broken')));
+      await expect(page.getByTestId('intel-structure-funnel-active')).toContainText(
+        String(key('fresh-untested') + key('retest-in-progress') + key('retested')),
+      );
+    } else {
+      await expect(page.getByTestId('intel-structure-funnel-empty')).toBeVisible();
+      await expect(page.getByTestId('intel-stage-02-count')).toHaveCount(0);
+    }
     await expect(page.getByTestId('intel-brief-breadth')).toContainText(`${b.advancing} of ${m.universe.ranked} F&O up`);
     await panel.scrollIntoViewIfNeeded();
     await panel.screenshot({ path: 'test-results/m2-02-market-intel.png' });

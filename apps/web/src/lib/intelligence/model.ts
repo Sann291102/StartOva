@@ -347,6 +347,43 @@ export function structureChips(s: { status: 'ok'; vwap: boolean | null; ob: stri
   ];
 }
 
+/** The structure half of the funnel: counts over the board rows' latest closed-candle scan (milestones 3–4). */
+export interface StructureFunnel {
+  /** Rows on both boards. */
+  rows: number;
+  /** Rows the scan could read. */
+  read: number;
+  /** Rows whose side has an unbroken zone (fresh, retest in progress, or retested). */
+  activeZone: number;
+  /** Rows where price is retesting that zone now. */
+  retesting: number;
+  /** Rows whose zone broke this session. */
+  broken: number;
+}
+
+/**
+ * Counts each board row once, on its own side. Null when there is no snapshot
+ * or no row has a structure read, so the screen shows nothing rather than zeros
+ * that look like a finding.
+ */
+export function structureFunnel(
+  boards: { bull: { rows: Array<{ structure?: { status: string; state?: { key: string } } }> }; bear: { rows: Array<{ structure?: { status: string; state?: { key: string } } }> } } | null | undefined,
+): StructureFunnel | null {
+  if (!boards) return null;
+  const rows = [...boards.bull.rows, ...boards.bear.rows];
+  const out: StructureFunnel = { rows: rows.length, read: 0, activeZone: 0, retesting: 0, broken: 0 };
+  for (const r of rows) {
+    const s = r.structure;
+    if (!s || s.status !== 'ok' || !s.state) continue;
+    out.read += 1;
+    const k = s.state.key;
+    if (k === 'fresh-untested' || k === 'retest-in-progress' || k === 'retested') out.activeZone += 1;
+    if (k === 'retest-in-progress') out.retesting += 1;
+    if (k === 'zone-broken') out.broken += 1;
+  }
+  return out.read > 0 ? out : null;
+}
+
 /** Shares traded, in Indian units. */
 export function fmtVolume(n: number | null | undefined): string {
   if (n === null || n === undefined || !Number.isFinite(n) || n < 0) return '—';

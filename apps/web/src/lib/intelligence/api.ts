@@ -3,6 +3,7 @@
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { fetchQuotes, type LiveQuote } from '@/lib/marketData';
+import type { ChartEventsResponse } from './chart';
 
 /**
  * Data hooks for the StartOva Intelligence screen.
@@ -171,6 +172,7 @@ export const intelligenceKeys = {
   quotes: (symbols: string) => ['intelligence', 'quotes', symbols] as const,
   evidence: (symbol: string) => ['intelligence', 'evidence', symbol] as const,
   pins: ['intelligence', 'pins'] as const,
+  chart: (symbol: string) => ['intelligence', 'chart', symbol] as const,
 };
 
 /** Agent states change within seconds while a pass runs; 10 s matches the Sentinel workspace's own cadence. */
@@ -337,5 +339,118 @@ export function useTogglePin() {
     mutationFn: ({ symbol, pinned }: { symbol: string; pinned: boolean }) =>
       api(`/workstation/pins/${encodeURIComponent(symbol)}`, { method: pinned ? 'DELETE' : 'PUT' }) as Promise<PinList>,
     onSuccess: (list) => client.setQueryData(intelligenceKeys.pins, list),
+  });
+}
+
+// ---------------------------------------------------------------- milestone 5
+
+/** Markers change at most once per closed 5-minute candle (the scan's cadence). */
+export const CHART_EVENTS_POLL_MS = 60_000;
+
+/** Chart markers for one symbol: times, kinds and words only, never a price. */
+export function useChartEvents(symbol: string | null) {
+  return useQuery({
+    queryKey: intelligenceKeys.chart(symbol ?? ''),
+    queryFn: () => api(`/workstation/chart/${encodeURIComponent(symbol ?? '')}`) as Promise<ChartEventsResponse>,
+    enabled: !!symbol,
+    refetchInterval: CHART_EVENTS_POLL_MS,
+    retry: 1,
+  });
+}
+
+// ---------------------------------------------------------------- milestone 5, phase 3
+
+/** Mirrors `IntelligenceAccessService.mine` in services/api/src/workstation. */
+export interface IntelligenceAccess {
+  allowed: boolean;
+  reason: 'admin_grant' | 'admin_revoked' | 'sentinel' | 'addon_plan' | 'existing_sentinel' | 'addon_required' | 'no_sentinel';
+  gate: 'on' | 'off';
+  until: string | null;
+  text: string;
+  /** The add-on is not on sale yet. */
+  checkout: 'not_available';
+}
+
+/** The caller's own access decision; the API enforces the same rule on every /workstation route. */
+export function useIntelligenceAccess(enabled: boolean) {
+  return useQuery({
+    queryKey: ['intelligence', 'access'] as const,
+    queryFn: () => api('/workstation/access') as Promise<IntelligenceAccess>,
+    enabled,
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+
+// ------------------------------------------------- milestone 5, phase 4
+
+/** Mirrors `PaperAutopilotService.status` (services/api/src/paper-autopilot). Fixed words and counts only. */
+export interface AutopilotMandate {
+  capitalAllocationPct: number;
+  riskPerTradePct: number;
+  maxOpenPositions: number;
+  maxOrdersPerDay: number;
+  maxLossPerDay: number;
+}
+
+export interface AutopilotStatus {
+  available: true;
+  paperOnly: true;
+  terms: { version: string; text: string[] };
+  access: { allowed: boolean; reason: string; text: string };
+  consent: { given: boolean; at: string | null; current: boolean };
+  mandate: AutopilotMandate | null;
+  defaults: AutopilotMandate;
+  bounds: Record<keyof AutopilotMandate, { min: number; max: number; step: number }>;
+  running: boolean;
+  platformOpen: boolean;
+  pass: { word: string; text: string; at: string | null };
+  today: { paperTradesOpened: number; openPaperTrades: number };
+}
+
+const AUTOPILOT_KEY = ['intelligence', 'paper-autopilot'] as const;
+
+/**
+ * The caller's paper autopilot. Null while the feature is switched off for
+ * the platform (the API answers 404): the panel then does not render at all.
+ */
+export function usePaperAutopilot() {
+  return useQuery({
+    queryKey: AUTOPILOT_KEY,
+    queryFn: async () => {
+      try {
+        return (await api('/paper-autopilot')) as AutopilotStatus;
+      } catch (err) {
+        if ((err as { status?: number }).status === 404) return null;
+        throw err;
+      }
+    },
+    refetchInterval: 60_000,
+    retry: 1,
+  });
+}
+
+type AutopilotAction =
+  | { kind: 'consent'; termsVersion: string }
+  | { kind: 'limits'; mandate: AutopilotMandate }
+  | { kind: 'start' }
+  | { kind: 'pause' }
+  | { kind: 'withdraw' };
+
+/** Every change to the caller's own autopilot. The status is re-read afterwards. */
+export function usePaperAutopilotAction() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (a: AutopilotAction) => {
+      switch (a.kind) {
+        case 'consent':
+          return api('/paper-autopilot/consent', { method: 'POST', body: JSON.stringify({ termsVersion: a.termsVersion }) });
+        case 'limits':
+          return api('/paper-autopilot/limits', { method: 'PUT', body: JSON.stringify(a.mandate) });
+        default:
+          return api(`/paper-autopilot/${a.kind}`, { method: 'POST' });
+      }
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: AUTOPILOT_KEY }),
   });
 }

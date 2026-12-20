@@ -32,6 +32,9 @@ export interface SnapshotRow {
   evidence: unknown;
 }
 
+/** A price-shaped number (the M4 wording rule): customer text never carries one. */
+export const PRICE_SHAPED = /\d[\d,]*\.\d{2}/;
+
 const UNAVAILABLE_REASONS = new Set(['candles_unreachable', 'too_few_candles', 'no_closed_candles']);
 
 /** A stored side's evidence has the shape the engine writes (`zoneFormedAt` may be missing on M3 rows). */
@@ -71,7 +74,9 @@ export function rowStructure(side: 'bull' | 'bear', snap: SnapshotRow | undefine
     sweep: s.sweep,
     retest: s.retest,
     state: { key: s.state.key, label: s.state.label },
-    working: s.working.filter((w): w is string => typeof w === 'string').slice(0, 8),
+    // A snapshot written before milestone 5 can still hold the VWAP value or a
+    // gap's edges in its working lines; those never reach a customer.
+    working: s.working.filter((w): w is string => typeof w === 'string' && !PRICE_SHAPED.test(w)).slice(0, 8),
     lastClosedAt: snap.lastClosedAt.toISOString(),
     scannedAt: snap.scannedAt.toISOString(),
     stale: opts.marketOpen && opts.now - closeAt > STRUCTURE_STALE_MS,

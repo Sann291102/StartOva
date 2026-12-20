@@ -208,9 +208,9 @@ export function MarketBrief({
           </div>
           <div className="col-span-2 sm:col-span-4">
             <NotBuiltYet
-              what="Sentinel read, VWAP side, support / resistance, structure, order blocks and liquidity for this market."
-              needs="the closed-candle structure engine."
-              milestone="Milestone 3"
+              what="A structure read for this index itself: VWAP side, zones, breaks of structure and liquidity."
+              needs="index candles in the structure scan. The scan (M3) reads the F&O stocks; their structure is on the Bullish and Bearish Strength boards below."
+              milestone="Not scheduled yet"
             />
           </div>
         </div>

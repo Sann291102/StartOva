@@ -4,12 +4,14 @@ import {
   STRUCTURE_RULES_VERSION,
   analyseStructure,
   atr,
+  breaks,
   closedCandles,
   fairValueGaps,
   latestBreak,
   sessionVwap,
   swingPivots,
   sweeps,
+  vwapSeries,
   zones,
   type Candle,
 } from './structure-engine';
@@ -181,5 +183,97 @@ describe('latest break of structure', () => {
     const thenDown = series([...tape, [100, 102, 99.9, 101.8], [101.8, 101.9, 98, 98.2]]);
     expect(latestBreak(thenDown)?.side).toBe('bear');
     expect(latestBreak(series(quiet(10, 100)))).toBeNull();
+  });
+
+  it('M5 phase 2: each break names the swing it broke and that swing\'s price', () => {
+    const tape = quiet(10, 100);
+    tape[4] = [100, 101.5, 99.8, 100.1]; // swing high 101.5
+    tape[6] = [100, 100.3, 98.5, 99.9]; // swing low 98.5
+    const c = series([...tape, [100, 102, 99.9, 101.8], [101.8, 101.9, 98, 98.2]]);
+    const all = breaks(c);
+    expect(all.map((b) => [b.side, b.pivot, b.level])).toEqual([
+      ['bull', 4, 101.5],
+      ['bear', 6, 98.5],
+    ]);
+    for (const b of all) expect(b.pivot).toBeLessThan(b.index);
+  });
+});
+
+describe('M5 phase 2: running session VWAP', () => {
+  it('ends each session on the session VWAP and restarts at the next session', () => {
+    const DAY = 24 * 3600_000;
+    const day1 = series(quiet(6, 100), T0 - DAY);
+    const day2 = series(quiet(6, 200), T0);
+    const out = vwapSeries([...day1, ...day2]);
+    expect(out).toHaveLength(12);
+    expect(out[5].vwap).toBeCloseTo(sessionVwap(day1)!, 10);
+    expect(out[11].vwap).toBeCloseTo(sessionVwap([...day1, ...day2])!, 10);
+    // The second session starts from its own first candle, not from day 1.
+    expect(out[6].vwap).toBeCloseTo((day2[0].h + day2[0].l + day2[0].c) / 3, 10);
+  });
+
+  it('is null until the session reports volume', () => {
+    const c = series(quiet(3, 100)).map((x, i) => ({ ...x, v: i === 0 ? 0 : 1000 }));
+    const out = vwapSeries(c);
+    expect(out[0].vwap).toBeNull();
+    expect(out[1].vwap).not.toBeNull();
+  });
+});
+
+describe('milestone 5: chart events and price-free working', () => {
+  const PRICE = /\d[\d,]*\.\d{2}/;
+  const rows: Array<[number, number, number, number]> = (() => {
+    const tape = quiet(16, 100);
+    tape[8] = [100, 101.2, 99.8, 100.1];
+    return [
+      ...tape,
+      [100, 102, 99.9, 101.9],
+      [101.9, 104, 101.8, 103.9],
+      [103.9, 106, 103.8, 105.9],
+      [105.9, 106.5, 105, 105.2],
+      [105.2, 105.6, 104, 104.4],
+      [104.4, 104.5, 100.3, 100.8], // first return into the demand zone
+    ];
+  })();
+
+  it('lists the zone, its return, the break and the gaps as times and kinds only', () => {
+    const c = series(rows);
+    const out = analyseStructure(c, c[c.length - 1].t + CANDLE_MS);
+    if (!out.ok) throw new Error('expected a result');
+    const ev = out.result.events;
+    const demand = out.result.zones.find((z) => z.kind === 'demand')!;
+    expect(demand.touchedAt).toEqual([c[c.length - 1].t]);
+    expect(ev).toContainEqual({ at: demand.formedAt, kind: 'zone_formed', side: 'bull' });
+    expect(ev).toContainEqual({ at: c[c.length - 1].t, kind: 'zone_retest', side: 'bull' });
+    expect(ev.some((e) => e.kind === 'bos' && e.side === 'bull')).toBe(true);
+    expect(ev.some((e) => e.kind === 'fvg' && e.side === 'bull')).toBe(true);
+    // Oldest first, and nothing but a time, a kind and a side.
+    expect([...ev].sort((a, b) => a.at - b.at).map((e) => e.at)).toEqual(ev.map((e) => e.at));
+    for (const e of ev) expect(Object.keys(e).sort()).toEqual(['at', 'kind', 'side']);
+  });
+
+  it('keeps only the last two sessions', () => {
+    const DAY = 24 * 3600_000;
+    const old = series(rows, T0 - 2 * DAY);
+    const mid = series(quiet(20, 100), T0 - DAY);
+    const today = series(quiet(20, 100), T0);
+    const all = [...old, ...mid, ...today];
+    const out = analyseStructure(all, today[today.length - 1].t + CANDLE_MS);
+    if (!out.ok) throw new Error('expected a result');
+    expect(out.result.events.every((e) => e.at >= mid[0].t)).toBe(true);
+  });
+
+  it('every engine event is also counted by the break list latestBreak reads', () => {
+    const c = series(rows);
+    const all = breaks(c);
+    expect(latestBreak(c)).toEqual(all.length ? all[all.length - 1] : null);
+  });
+
+  it('working lines carry no price: VWAP and gap edges stay on the server', () => {
+    const c = series(rows);
+    const out = analyseStructure(c, c[c.length - 1].t + CANDLE_MS);
+    if (!out.ok) throw new Error('expected a result');
+    for (const w of [...out.result.bull.working, ...out.result.bear.working]) expect(w, w).not.toMatch(PRICE);
+    expect(out.result.bull.working[0]).toMatch(/^VWAP: the last close is (above|below|at) the session VWAP$/);
   });
 });
