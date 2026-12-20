@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CANDLE_MS, STRUCTURE_RULES_VERSION } from './structure-engine';
-import { StructureScanService, freshForRecords, lastClosedBucket, parseCandles } from './structure-scan.service';
+import { StructureScanService, freshForRecords, isCredentialFault, lastClosedBucket, parseCandles } from './structure-scan.service';
 import { attachStructure, rowStructure, structureScanEnabled, type SnapshotRow } from './structure-view';
 
 // Unit fixtures only: hand-built rows for the pure join and a stubbed store.
@@ -140,7 +140,7 @@ describe('StructureScanService', () => {
     const { prisma, calls } = store();
     const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
     const out = await svc.scan(['AAA'], NOW);
-    expect(out).toEqual({ ok: 0, unavailable: 1 });
+    expect(out).toEqual({ ok: 0, unavailable: 1, credentialFault: false });
     expect(calls.upserts[0].create).toMatchObject({ symbol: 'AAA', lastClosedAt: null, evidence: { unavailable: 'candles_unreachable' } });
     expect(calls.created).toHaveLength(0);
   });
@@ -186,8 +186,54 @@ describe('StructureScanService', () => {
     records.writeForScan.mockRejectedValueOnce(new Error('relation "DecisionRecord" does not exist'));
     const { prisma } = store();
     const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
-    expect(await svc.scan(['AAA'], NOW, { marketOpen: true, ranks: null })).toEqual({ ok: 1, unavailable: 0 });
+    expect(await svc.scan(['AAA'], NOW, { marketOpen: true, ranks: null })).toEqual({ ok: 1, unavailable: 0, credentialFault: false });
     expect(records.warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Dhan credential fault', () => {
+  const AUTH = { candles: [], source: 'error', fault: 'auth', error: 'Dhan access token expired', needsOperator: true };
+
+  it('recognises the bridge credential fault, and nothing else', () => {
+    expect(isCredentialFault(AUTH)).toBe(true);
+    expect(isCredentialFault({ candles: [] })).toBe(false);
+    expect(isCredentialFault(null)).toBe(false);
+  });
+
+  function setup(bodies: unknown[]) {
+    const fetch = vi.fn(async () => ({ ok: true, json: async () => bodies.shift() ?? AUTH }));
+    vi.stubGlobal('fetch', fetch);
+    const upserts: unknown[] = [];
+    const prisma = {
+      structureSnapshot: { upsert: async (a: unknown) => void upserts.push(a) },
+      structureZone: { createMany: async () => {}, findMany: async () => [], update: async () => {} },
+    };
+    const market = { bridgeBase: () => 'http://bridge.test', feed: async () => ({ marketOpen: false, stocks: [] }) };
+    const records = { writeForScan: vi.fn(async () => 0), warn: vi.fn() };
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
+    return { svc, fetch, upserts };
+  }
+
+  it('stops the pass at the first fault and overwrites no stored evidence', async () => {
+    const { svc, fetch, upserts } = setup([]);
+    const out = await svc.scan(['AAA', 'BBB', 'CCC', 'DDD', 'EEE'], NOW);
+    expect(out.credentialFault).toBe(true);
+    expect(fetch.mock.calls.length).toBeLessThanOrEqual(2); // two workers, then stop
+    expect(upserts).toHaveLength(0);
+  });
+
+  it('is not marked done, so the scan resumes by itself after login', async () => {
+    const { svc } = setup([]);
+    const scan = vi
+      .spyOn(svc, 'scan')
+      .mockResolvedValueOnce({ ok: 0, unavailable: 0, credentialFault: true })
+      .mockResolvedValueOnce({ ok: 0, unavailable: 0, credentialFault: true })
+      .mockResolvedValueOnce({ ok: 3, unavailable: 0, credentialFault: false });
+    await svc.tick(NOW); // closed market, token expired: paused
+    await svc.tick(NOW + 30_000); // still expired: tried again
+    await svc.tick(NOW + 60_000); // token renewed: one full pass
+    await svc.tick(NOW + 90_000); // closed market, already scanned: idle
+    expect(scan).toHaveBeenCalledTimes(3);
   });
 });
 
