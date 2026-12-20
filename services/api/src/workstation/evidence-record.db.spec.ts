@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 /**
  * The append-only rule is enforced by the DATABASE, not by the service: this
@@ -12,8 +12,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 const URL = process.env.INTELLIGENCE_DB_TEST_URL;
 
 describe.skipIf(!URL)('DecisionRecord is append-only at the database', () => {
-  const prisma = new PrismaClient({ datasources: { db: { url: URL } } });
-  afterAll(() => prisma.$disconnect());
+  // Built in beforeAll, not here: vitest still runs a skipped describe's body
+  // to collect its tests, and a client with no URL throws at construction.
+  let prisma: PrismaClient;
+  beforeAll(() => {
+    prisma = new PrismaClient({ datasources: { db: { url: URL } } });
+  });
+  afterAll(() => prisma?.$disconnect());
 
   const key = `TESTPROBE|bull|${Date.now()}|${randomUUID().slice(0, 8)}`;
   const row = (seq: number) => ({
