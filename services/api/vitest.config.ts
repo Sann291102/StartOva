@@ -289,6 +289,8 @@ export default defineConfig({
       'src/paper-execution/zone-execution.spec.ts',
       // Skipped unless TEST_DATABASE_URL names a throwaway database.
       'src/paper-execution/zone-lifecycle.spec.ts',
+      // The agent paper book (M4-B phase 4): pure aggregation, bounds and read-only boundary.
+      'src/paper-execution/zone-book.spec.ts',
       // Who is allowed to use a paid capability, and until when.
       // Active pricing served to every surface. Asserts across the API boundary
       // that no route can produce a withdrawn annual Sentinel term.

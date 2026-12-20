@@ -43,6 +43,7 @@ export const WORKING_NAV: AdminNavItem[] = [
   { href: '/knowledge', label: 'Knowledge Management', description: 'The engineering knowledge vault — tree, graph, recent changes (live).' },
   { href: '/lab', label: 'Agent Lab', description: 'What the agents are observing, why they did or did not act, and whether the Lab may run.' },
   { href: '/orders', label: 'Orders / OMS', description: 'Order flow, fills, rejects and trade stats across all users.' },
+  { href: '/paper-book', label: 'Agent Paper Book', description: 'The zone agent: its paper positions with levels, closed paper trades, and results per stock and per evidence check. Owner and admins only.' },
   { href: '/execution', label: 'Execution & Why Not Trading', description: 'The timers, the gate that refused each setup, the live profiles and open positions — for both executors.' },
   { href: '/system', label: 'Users / System', description: 'Users, admin grants, audit trail, API health and route latency.' },
   { href: '/audit', label: 'Audit & Compliance', description: 'Every authentication event and every privileged operator action.' },

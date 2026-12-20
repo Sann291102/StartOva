@@ -257,6 +257,46 @@ export interface JournalRow {
  * a positive number makes this bucket harder to trade and a negative one can
  * only ever relax a profile that asked for MORE than 70 back toward it.
  */
+// ---- Agent paper book (M4-B) ---------------------------------------------
+// The zone agent's paper book. Every number is read from the execution tables;
+// null means unknown and is shown as such, never as 0.
+export interface ZoneTally {
+  trades: number; wins: number; losses: number; scratches: number;
+  netPnl: number; charges: number; winRate: number | null; avgR: number | null; smallSample: boolean;
+}
+export interface ZonePassEntry { symbol: string; side: 'bull' | 'bear'; outcome: string; intentId: string | null; reason: string }
+export interface ZoneBookProfile {
+  id: string; name: string; enabled: boolean; environment: string; productType: string;
+  maxOpenPositions: number; riskPerTradePct: number | null; capitalAllocationPct: number | null;
+  lastPass: { at: string; result: { outcome: string; reason: string; exits: number; candidates: number; entries: ZonePassEntry[] } } | null;
+}
+export interface ZoneOpenRow {
+  positionId: string; intentId: string; profile: string; symbol: string; side: 'long' | 'short'; state: string;
+  quantity: number; entryPrice: number | null; entryAt: string; stopPrice: number | null; targetPrice: number | null;
+  lastPrice: number | null; lastPriceAt: string | null; unrealizedPnl: number | null; exitReason: string | null;
+  record: { seqAtEntry: number | null; newestSeq: number | null; newestState: string | null; newestSummary: string | null; newestAt: string | null };
+}
+export interface ZoneClosedRow {
+  intentId: string; symbol: string; side: 'long' | 'short'; quantity: number;
+  entryPrice: number | null; exitPrice: number | null; plannedStop: number | null; plannedTarget: number | null;
+  realizedPnl: number; charges: number; rMultiple: number | null; result: string; exitReason: string;
+  entryAt: string; exitAt: string; holdingSeconds: number | null; recordSeq: number | null;
+}
+export interface ZoneCheckRow { key: string; label: string; gating: boolean; pass: ZoneTally; fail: ZoneTally; notAssessed: ZoneTally; missing: number }
+export interface ZoneBook {
+  at: string; days: number;
+  switches: { zonePaperExecution: boolean; paperExecutionEnabled: boolean; timerRunning: boolean; entriesHalted: boolean; anyProfileEnabled: boolean };
+  profiles: ZoneBookProfile[];
+  open: ZoneOpenRow[];
+  closed: ZoneClosedRow[];
+  closedTotal: number;
+  truncated: boolean;
+  summary: { all: ZoneTally; long: ZoneTally; short: ZoneTally; enoughToJudge: boolean; minTrades: number };
+  perStock: (ZoneTally & { symbol: string })[];
+  perCheck: ZoneCheckRow[];
+  refusals: { outcome: string; checkId: string | null; label: string | null; count: number; lastAt: string | null }[];
+}
+
 export interface CalibrationRow {
   key: string; agent: string; symbol: string; strategyId: string; strategyVersion: string; regime: string;
   trades: number; wins: number; losses: number; scratches: number;
@@ -873,6 +913,7 @@ export const admin = {
     agents: () => adminApi<AgentRow[]>('/execution/agents'),
     journal: (q: Record<string, string | number | undefined> = {}) => adminApi<JournalRow[]>(`/execution/journal?${qs(q)}`),
     calibration: () => adminApi<CalibrationRow[]>('/execution/calibration'),
+    zoneBook: (days = 30) => adminApi<ZoneBook>(`/execution/zone-book?days=${days}`),
     // The end-of-session learning pipeline, read-only. Promotion stays on the
     // Execution page as the operator act it is; nothing here can change it.
     learningCycles: (limit = 30) => adminApi<LearningCycleRow[]>(`/execution/learning/cycles?limit=${limit}`),

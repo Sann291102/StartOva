@@ -21,6 +21,7 @@ import { ExecutionSchedulerService } from '../paper-execution/execution-schedule
 import { ExecutionTraceService } from '../paper-execution/execution-trace.service';
 import { PaperExecutionService } from '../paper-execution/paper-execution.service';
 import { PositionManagerService } from '../paper-execution/position-manager.service';
+import { ZoneBookService } from '../paper-execution/zone-book.service';
 import { SECURITY } from '../swagger/swagger.setup';
 import { TelemetryService } from '../telemetry/telemetry.service';
 
@@ -355,6 +356,7 @@ export class AdminController {
     private readonly feedHealth: FeedHealthService,
     private readonly runtime: RuntimeMarkerService,
     private readonly autonomousPositions: AutonomousPositionManagerService,
+    private readonly zoneBook: ZoneBookService,
   ) {}
 
   // -------------------------------------------------------------- overview
@@ -1012,6 +1014,17 @@ export class AdminController {
   @Get('execution/calibration')
   executionCalibration() {
     return this.calibration.all();
+  }
+
+  /**
+   * The agent paper book (M4-B): the zone agent's open paper positions with
+   * their levels, its closed paper trades, and its results per stock and per
+   * evidence-record check. Read-only. Admin only, because paper levels and
+   * per-stock paper results are never shown to customers. `days` is 1-90.
+   */
+  @Get('execution/zone-book')
+  executionZoneBook(@Query('days') days?: string) {
+    return this.zoneBook.book(days);
   }
 
   // ----------------------------------------------------------------- users

@@ -38,6 +38,7 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/notebook/entries', '/notebook/memories',
     '/intelligence/quality',
     '/session/status',
+    '/execution/zone-book',
   ];
   const POST = [
     '/users/set-admin',

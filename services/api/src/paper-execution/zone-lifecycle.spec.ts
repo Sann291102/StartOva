@@ -12,6 +12,7 @@ import { ExecutionJournalService } from './execution-journal.service';
 import { ExecutionLifecycleService } from './execution-lifecycle.service';
 import { PositionManagerService } from './position-manager.service';
 import { ZONE_AGENT } from './zone-execution';
+import { ZoneBookService } from './zone-book.service';
 import { ZoneExecutionService } from './zone-execution.service';
 
 /**
@@ -272,6 +273,24 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     expect(flat!.quantity).toBe(0);
     const outcome = await prisma.executionOutcome.findUnique({ where: { intentId: intent!.id } });
     expect(outcome!.result).toBe('LOSS');
+  }, 60_000);
+
+  it('shows both closed trades in the agent paper book, per stock and per check, read from the same tables', async () => {
+    const book = await new ZoneBookService(prisma, control, zone).book(1, marketHours(15 * 60));
+    const mine = book.perStock.filter((r) => r.symbol === BULL || r.symbol === BEAR);
+    expect(mine.map((r) => r.symbol).sort()).toEqual([BEAR, BULL].sort());
+    for (const row of mine) expect(row).toMatchObject({ trades: 1, losses: 1, wins: 0 });
+    const closed = book.closed.filter((c) => c.symbol === BULL || c.symbol === BEAR);
+    expect(closed.map((c) => c.side).sort()).toEqual(['long', 'short']);
+    for (const c of closed) {
+      expect(c.realizedPnl).toBeLessThan(0);
+      expect(c.rMultiple).not.toBeNull();
+      expect(c.rMultiple!).toBeLessThan(0);
+    }
+    // Every closed trade carried its record's checks; the gating ones read pass.
+    const bos = book.perCheck.find((r) => r.key === 'latest_bos')!;
+    expect(bos.pass.trades).toBeGreaterThanOrEqual(2);
+    expect(book.switches).toHaveProperty('timerRunning');
   }, 60_000);
 
   it('refuses to enter on a stale stock quote, and writes no intent', async () => {

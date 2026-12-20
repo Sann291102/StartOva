@@ -11,6 +11,7 @@ const SECTIONS = [
   { href: '/ai', label: 'AI & Trader CEO' },
   { href: '/notebook', label: 'Notebook' },
   { href: '/execution', label: 'Execution' },
+  { href: '/paper-book', label: 'Paper Book' },
   { href: '/orders', label: 'Orders' },
   { href: '/billing', label: 'Billing' },
   { href: '/cognition', label: 'Cognition' },

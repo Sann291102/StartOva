@@ -222,7 +222,7 @@ describe.skipIf(!hasDatabase)('Path B safety controls, against a real database',
     const unused = undefined as never;
     admin = new AdminController(
       unused, unused, unused, unused, unused, unused, unused, unused, unused, unused, unused,
-      pathA, unused, unused, control, unused, unused, unused, unused, manager,
+      pathA, unused, unused, control, unused, unused, unused, unused, manager, unused,
     );
 
     // A USER_PAPER account whose holder consented: the shape the real
