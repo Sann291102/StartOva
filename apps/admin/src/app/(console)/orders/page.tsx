@@ -1185,7 +1185,7 @@ function StatusBars({ title, rows, total }: { title: string; rows: Array<{ label
                 <span className="num">{row.count.toLocaleString()}</span>
               </div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
-                <div className={`h-full rounded-full ${row.label === 'REJECTED' ? 'bg-down' : row.label === 'PENDING' ? 'bg-amber' : 'bg-teal'}`}
+                <div className={`h-full rounded-full ${row.label === 'REJECTED' ? 'bg-down' : row.label === 'PENDING' ? 'bg-amber' : 'bg-purple'}`}
                   style={{ width: `${total ? (row.count / total) * 100 : 0}%` }} />
               </div>
             </li>
@@ -1195,3 +1195,4 @@ function StatusBars({ title, rows, total }: { title: string; rows: Array<{ label
     </div>
   );
 }
+

@@ -257,3 +257,4 @@ function metaText(metadata: Record<string, unknown> | null | undefined): string 
     .map(([k, v]) => `${k}=${typeof v === 'object' ? JSON.stringify(v) : String(v)}`)
     .join(' · ');
 }
+

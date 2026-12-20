@@ -89,7 +89,7 @@ export function GraphControls({
             paused
               ? 'border-amber/40 bg-amber/[0.08] text-amber'
               : live
-                ? 'border-teal/40 bg-teal/[0.08] text-teal'
+                ? 'border-purple/40 bg-purple/[0.08] text-purple'
                 : 'border-white/10 text-[#64769c]'
           }`}
         >
@@ -122,7 +122,7 @@ export function GraphControls({
             type="button"
             onClick={() => setSection(tab)}
             className={`flex-1 px-2 py-1.5 text-[10.5px] uppercase tracking-[0.08em] transition-colors ${
-              section === tab ? 'border-b border-teal text-teal' : 'text-[#64769c] hover:text-[#8ea0c4]'
+              section === tab ? 'border-b border-purple text-purple' : 'text-[#64769c] hover:text-[#8ea0c4]'
             }`}
           >
             {tab}
@@ -223,7 +223,7 @@ export function GraphControls({
                       type="checkbox"
                       checked={on}
                       onChange={() => patch({ kinds: toggle(filter.kinds?.length ? filter.kinds : availableKinds, kind) })}
-                      className="h-3 w-3 accent-teal"
+                      className="h-3 w-3 accent-purple"
                     />
                     <span className="text-[11px] text-[#c6d0e2]">{KIND_LABEL[kind]}</span>
                   </span>
@@ -249,7 +249,7 @@ export function GraphControls({
                       type="checkbox"
                       checked={on}
                       onChange={() => patch({ relations: toggle(filter.relations?.length ? filter.relations : relationRows.map((row) => row.id), relation.id) as RelationType[] })}
-                      className="h-3 w-3 accent-teal"
+                      className="h-3 w-3 accent-purple"
                     />
                     <span className="text-[11px] text-[#c6d0e2]">{relation.label}</span>
                     {relation.directed && <span className="text-[9px] text-[#64769c]" title="Directed — drawn with an arrowhead">→</span>}
@@ -306,7 +306,7 @@ function SearchBox({ onPick, filter }: { onPick: (id: string) => void; filter: G
         onFocus={() => results.length && setOpen(true)}
         onBlur={() => setTimeout(() => setOpen(false), 160)}
         placeholder="Search every node…"
-        className="w-full rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] text-[#e2e8f0] outline-none placeholder:text-[#4b5b7d] focus:border-teal"
+        className="w-full rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] text-[#e2e8f0] outline-none placeholder:text-[#4b5b7d] focus:border-purple"
       />
       {open && results.length > 0 && (
         <ul className="absolute left-3 right-3 top-[38px] z-20 max-h-[280px] overflow-auto rounded-md border border-white/10 bg-[#0d1524] shadow-lg">
@@ -341,7 +341,7 @@ function ModeButton({ active, onClick, title, children }: { active: boolean; onC
       type="button"
       title={title}
       onClick={onClick}
-      className={`px-2 py-1 text-[10.5px] transition-colors ${active ? 'bg-teal/[0.14] text-teal' : 'text-[#8ea0c4] hover:bg-white/[0.04]'}`}
+      className={`px-2 py-1 text-[10.5px] transition-colors ${active ? 'bg-purple/[0.14] text-purple' : 'text-[#8ea0c4] hover:bg-white/[0.04]'}`}
     >
       {children}
     </button>
@@ -368,7 +368,7 @@ function Range({ label, hint, value, onChange }: { label: string; hint: string; 
         step={0.05}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="w-full accent-teal"
+        className="w-full accent-purple"
       />
     </Field>
   );

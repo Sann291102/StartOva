@@ -61,7 +61,7 @@ export function Pill({ children, tone = 'neutral' }: { children: ReactNode; tone
     good: 'border-up/40 text-up',
     warn: 'border-amber/40 text-amber',
     bad: 'border-down/40 text-down',
-    info: 'border-teal/40 text-teal',
+    info: 'border-purple/40 text-purple',
   } as const;
   return (
     <span className={`inline-flex items-center rounded border px-1.5 py-px text-[10.5px] font-medium ${map[tone]}`}>
@@ -181,7 +181,7 @@ export function WindowPicker({ hours, onChange }: { hours: number; onChange: (h:
           type="button"
           onClick={() => onChange(o.h)}
           className={`rounded-md px-2 py-1 text-[11px] transition-colors ${
-            hours === o.h ? 'bg-teal/15 text-teal' : 'text-muted hover:text-text'
+            hours === o.h ? 'bg-purple/15 text-purple' : 'text-muted hover:text-text'
           }`}
         >
           {o.label}
@@ -275,7 +275,7 @@ const DOT_BG: Record<Tone, string> = {
   good: 'bg-up',
   warn: 'bg-amber',
   bad: 'bg-down',
-  info: 'bg-teal',
+  info: 'bg-purple',
   idle: 'bg-slate-500',
   neutral: 'bg-slate-500',
 };
@@ -284,7 +284,7 @@ const TONE_TEXT: Record<Tone, string> = {
   good: 'text-up',
   warn: 'text-amber',
   bad: 'text-down',
-  info: 'text-teal',
+  info: 'text-purple',
   idle: 'text-faint',
   neutral: 'text-muted',
 };
@@ -323,7 +323,7 @@ export function MetricCard({
   value,
   sub,
   delta,
-  accent = 'teal',
+  accent = 'purple',
   tone = 'neutral',
   live = false,
 }: {
@@ -331,12 +331,12 @@ export function MetricCard({
   value: ReactNode;
   sub?: ReactNode;
   delta?: { text: string; dir: 'up' | 'down' | 'flat' };
-  accent?: 'teal' | 'violet' | 'amber' | 'red' | 'green' | 'slate';
+  accent?: 'purple' | 'violet' | 'amber' | 'red' | 'green' | 'slate';
   tone?: Tone;
   live?: boolean;
 }) {
   const accentBar: Record<string, string> = {
-    teal: 'from-teal/70', violet: 'from-[#8b9dff]/70', amber: 'from-amber/70',
+    purple: 'from-purple/70', violet: 'from-[#8b9dff]/70', amber: 'from-amber/70',
     red: 'from-down/70', green: 'from-up/70', slate: 'from-slate-500/60',
   };
   const deltaTone = delta?.dir === 'up' ? 'text-up' : delta?.dir === 'down' ? 'text-down' : 'text-faint';
@@ -484,3 +484,4 @@ export function Sparkline({ values, color = 'rgb(38 166 154)', height = 28 }: { 
     </svg>
   );
 }
+

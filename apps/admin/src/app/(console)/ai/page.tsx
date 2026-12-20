@@ -961,3 +961,4 @@ function PulseTile({ label, value, series, color }: { label: string; value: stri
     </div>
   );
 }
+

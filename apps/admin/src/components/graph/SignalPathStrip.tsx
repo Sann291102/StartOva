@@ -145,3 +145,5 @@ export function SignalPathStrip({ onSelectNode }: { onSelectNode: (id: string) =
     </Panel>
   );
 }
+
+

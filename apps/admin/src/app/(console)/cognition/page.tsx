@@ -532,3 +532,4 @@ function shorten(endpoint: string): string {
   const [, ...rest] = endpoint.split(':');
   return rest.join(':') || endpoint;
 }
+

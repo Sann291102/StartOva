@@ -246,3 +246,4 @@ function EventFeed({ events, paused, onSelect }: { events: GraphEvent[]; paused:
     </ul>
   );
 }
+

@@ -326,3 +326,4 @@ function stateLabel(h: LabHealth | null): string {
   if (h.state === 'STOPPED') return 'Stopped';
   return `Waiting — ${h.blockedBy[0] ?? 'dependency'}`;
 }
+
