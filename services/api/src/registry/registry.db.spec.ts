@@ -10,7 +10,8 @@
  * is deleted afterwards.
  */
 import { PrismaClient } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { indianMarketState, istDateKey, nextTradingDay } from '@startova/market-data';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LeaderElectionService } from '../common/leader-election';
 import type { PrismaService } from '../prisma/prisma.service';
 import { sanitizeBatch } from '../telemetry/telemetry-ingest.controller';
@@ -26,6 +27,19 @@ if (/:5433\//.test(DATABASE_URL)) {
 const MARK = `p2test-${Date.now()}`;
 const leader = { register: () => undefined, isLeader: () => true } as unknown as LeaderElectionService;
 
+/**
+ * Pins the clock (Date only; it keeps ticking) to 11:00 IST on the next NSE
+ * trading day. Two tests below assert that fresh work makes a component
+ * running/active, but outside market hours the registry rightly reports
+ * session-bound components as dormant, so without this they passed or failed
+ * by the time of day they ran. Every assertion is kept; only the clock moves.
+ */
+function pinToMarketHours(): void {
+  const at = new Date(`${istDateKey(nextTradingDay(new Date()))}T11:00:00+05:30`);
+  vi.useFakeTimers({ toFake: ['Date'], now: at, shouldAdvanceTime: true });
+  expect(indianMarketState(new Date()).isDormant).toBe(false);
+}
+
 describe.skipIf(!hasDatabase)('registry (real Postgres)', () => {
   let prisma: PrismaClient;
   let telemetry: TelemetryService;
@@ -36,6 +50,10 @@ describe.skipIf(!hasDatabase)('registry (real Postgres)', () => {
     await prisma.$connect();
     telemetry = new TelemetryService(prisma as unknown as PrismaService, leader);
     registry = new RegistryService(prisma as unknown as PrismaService, telemetry);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   afterAll(async () => {
@@ -70,6 +88,7 @@ describe.skipIf(!hasDatabase)('registry (real Postgres)', () => {
   });
 
   it('a forwarded heartbeat is filed under the authenticated sender, and drives the status', async () => {
+    pinToMarketHours();
     const { batch } = sanitizeBatch('sentinel', {
       source: 'sentinel',
       instanceId: `${MARK}-sentinel`,
@@ -92,6 +111,7 @@ describe.skipIf(!hasDatabase)('registry (real Postgres)', () => {
   });
 
   it('attributes Sentinel runs by trigger: Layer B observe runs are not the desk’s', async () => {
+    pinToMarketHours();
     const now = new Date();
     await prisma.agentRun.createMany({
       data: [
