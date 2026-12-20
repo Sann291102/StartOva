@@ -14,17 +14,20 @@ export interface RailMarket {
 }
 
 /**
- * The rail, in the design's order. BANKEX and NIFTY MIDCAP SELECT are not in
- * the instrument map (Audit board §3), so they are shown disabled with the
- * reason rather than left out or given a made-up price.
+ * The rail, in the design's order. The design's audit (Audit board §3) had
+ * BANKEX and NIFTY MIDCAP SELECT outside the instrument map, so milestone 1
+ * drew them disabled. Both are carried now: the live-feed bridge streams them
+ * as headline indices, the API ranks them in index strength and paper
+ * execution allows them. A tile with no quote says so; it never gets a
+ * made-up price. `disabledReason` stays for any future market that is not.
  */
 export const RAIL_MARKETS: RailMarket[] = [
   { symbol: 'NIFTY', label: 'NIFTY 50', kind: 'IDX' },
   { symbol: 'BANKNIFTY', label: 'BANKNIFTY', kind: 'IDX' },
   { symbol: 'FINNIFTY', label: 'FINNIFTY', kind: 'IDX' },
   { symbol: 'SENSEX', label: 'SENSEX', kind: 'IDX' },
-  { symbol: 'BANKEX', label: 'BANKEX', kind: 'IDX', disabledReason: "Not in StartOva's instrument map yet. Add it before Sentinel can analyse it." },
-  { symbol: 'MIDCPNIFTY', label: 'MIDCAP SELECT', kind: 'IDX', disabledReason: "Not in StartOva's instrument map yet. Add it before Sentinel can analyse it." },
+  { symbol: 'BANKEX', label: 'BANKEX', kind: 'IDX' },
+  { symbol: 'MIDCPNIFTY', label: 'MIDCAP SELECT', kind: 'IDX' },
   { symbol: 'GOLD', label: 'GOLD', kind: 'MCX' },
   { symbol: 'SILVER', label: 'SILVER', kind: 'MCX' },
   { symbol: 'CRUDEOIL', label: 'CRUDEOIL', kind: 'MCX' },
@@ -318,7 +321,7 @@ export const STRUCTURE_REASON: Record<string, string> = {
   not_scanned: 'Not scanned yet',
   scan_off: 'Structure scan is off on this server',
   old_rules: 'Scanned under older rules; waiting for a new scan',
-  candles_unreachable: 'Candles could not be read for this stock',
+  candles_unreachable: 'Candles could not be read for this symbol',
   too_few_candles: 'Too few closed candles to read structure',
   no_closed_candles: 'No closed candles yet',
 };

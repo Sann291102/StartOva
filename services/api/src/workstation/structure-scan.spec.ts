@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CANDLE_MS, STRUCTURE_RULES_VERSION } from './structure-engine';
 import { StructureScanService, freshForRecords, isCredentialFault, lastClosedBucket, parseCandles } from './structure-scan.service';
-import { attachStructure, rowStructure, structureScanEnabled, type SnapshotRow } from './structure-view';
+import { attachStructure, indexStructures, rowStructure, structureScanEnabled, type SnapshotRow } from './structure-view';
+import { STRENGTH_INDICES, structureIndexUniverse } from './market-intel';
+import { PRICE_SHAPED } from './structure-view';
 
 // Unit fixtures only: hand-built rows for the pure join and a stubbed store.
 const NOW = Date.parse('2026-12-21T05:00:30Z'); // Monday 10:30:30 IST
@@ -99,6 +101,46 @@ describe('structure on board rows', () => {
   });
 });
 
+describe('headline index structure (market brief)', () => {
+  const opts = { enabled: true, marketOpen: true, now: NOW };
+
+  it('scans the strength indices the bridge carries, in their order, and nothing else from that group', () => {
+    const feed = {
+      indices: [
+        { symbol: 'SENSEX', ltp: 80000 },
+        { symbol: 'INDIAVIX', ltp: 13 },
+        { symbol: 'NIFTY', ltp: null }, // closed market, no price yet: candles still exist
+        { symbol: 'BANKNIFTY', ltp: 52000 },
+        { symbol: 'bad symbol!' },
+      ],
+      stocks: [{ symbol: 'RELIANCE', ltp: 1500 }],
+    };
+    expect(structureIndexUniverse(feed)).toEqual(['NIFTY', 'BANKNIFTY', 'SENSEX']);
+    expect(structureIndexUniverse({})).toEqual([]);
+    for (const s of structureIndexUniverse(feed)) expect(STRENGTH_INDICES).toContain(s);
+  });
+
+  it('reads an index like a board row: both sides, a reason when unscanned, never a price', () => {
+    const leaky = snap({
+      symbol: 'NIFTY',
+      evidence: { bull: { ...side, working: ['VWAP 24,512.35 below', 'Zone formed, untested'] }, bear: side },
+    });
+    const out = indexStructures(['NIFTY', 'SENSEX'], [leaky], opts);
+    expect(out.map((x) => x.symbol)).toEqual(['NIFTY', 'SENSEX']);
+    expect(out[0].bull).toMatchObject({ status: 'ok', state: { key: 'fresh-untested' } });
+    expect(out[1]).toEqual({
+      symbol: 'SENSEX',
+      bull: { status: 'unavailable', reason: 'not_scanned' },
+      bear: { status: 'unavailable', reason: 'not_scanned' },
+    });
+    // Timestamps are ISO strings; the customer-facing text is the state and the working lines.
+    const bull = out[0].bull as { working: string[]; state: { label: string } };
+    expect(bull.working).toEqual(['Zone formed, untested']);
+    for (const line of [...bull.working, bull.state.label]) expect(PRICE_SHAPED.test(line)).toBe(false);
+    expect(indexStructures(['NIFTY'], [], { ...opts, enabled: false })[0].bull).toEqual({ status: 'unavailable', reason: 'scan_off' });
+  });
+});
+
 describe('StructureScanService', () => {
   function store() {
     const calls = { upserts: [] as any[], created: [] as any[], updates: [] as any[] };
@@ -179,6 +221,37 @@ describe('StructureScanService', () => {
     const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
     await svc.scan(['AAA'], NOW, { marketOpen: true, ranks: null });
     expect(records.writeForScan).not.toHaveBeenCalled();
+  });
+
+  it('stores an index read but writes it no evidence record, so no agent can act on an index', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ candles: bridgeCandles(lastClosedBucket(NOW)) }) })));
+    const { prisma, calls } = store();
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
+    const out = await svc.scan(['NIFTY', 'AAA'], NOW, { marketOpen: true, ranks: null, contextOnly: new Set(['NIFTY']) });
+    expect(out).toEqual({ ok: 2, unavailable: 0, credentialFault: false });
+    expect(calls.upserts.map((u) => u.create.symbol).sort()).toEqual(['AAA', 'NIFTY']);
+    expect(records.writeForScan).toHaveBeenCalledTimes(1);
+    expect((records.writeForScan.mock.calls as unknown[][])[0][0]).toBe('AAA');
+  });
+
+  it('a pass reads the headline indices first, then the stocks, each once', async () => {
+    const fetch = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ candles: bridgeCandles(lastClosedBucket(NOW)) }) }));
+    vi.stubGlobal('fetch', fetch);
+    const { prisma } = store();
+    const feedMarket = {
+      ...market,
+      feed: async () => ({
+        marketOpen: true,
+        indices: [{ symbol: 'NIFTY', ltp: 24000 }, { symbol: 'SENSEX', ltp: 80000 }],
+        stocks: [{ symbol: 'RELIANCE', ltp: 1500, instrumentId: 'r1' }],
+      }),
+    };
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, feedMarket as never, records as never);
+    await svc.tick(NOW);
+    const asked = fetch.mock.calls.map((c) => new URL(c[0]).searchParams.get('symbol'));
+    expect(asked.slice(0, 2).sort()).toEqual(['NIFTY', 'SENSEX']);
+    expect(asked.sort()).toEqual(['NIFTY', 'RELIANCE', 'SENSEX']);
+    expect((records.writeForScan.mock.calls as unknown[][]).map((c) => c[0])).toEqual(['RELIANCE']);
   });
 
   it('a record write failure never stops the scan', async () => {

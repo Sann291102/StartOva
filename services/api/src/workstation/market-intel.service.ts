@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { istDayKey } from '../sim/ist-time.util';
-import { MARKET_RULES_VERSION, computeMarketIntel, type FeedSnapshot, type MarketIntel } from './market-intel';
-import { attachStructure, structureScanEnabled, type SnapshotRow } from './structure-view';
+import { MARKET_RULES_VERSION, computeMarketIntel, structureIndexUniverse, type FeedSnapshot, type MarketIntel } from './market-intel';
+import { attachStructure, indexStructures, structureScanEnabled, type SnapshotRow } from './structure-view';
 
 /** How long one bridge snapshot is reused. Per process and safe to lose: it only saves bridge round trips. */
 const SNAPSHOT_TTL_MS = 3_000;
@@ -96,8 +96,10 @@ export class MarketIntelService {
   async snapshot(now: Date = new Date()): Promise<MarketIntel> {
     const { intel, feed } = await this.compute(now);
     if (intel.status !== 'ok' || !feed) return intel;
-    // Milestone 3: structure evidence for the board rows only (<= 50 symbols, one query).
-    const symbols = [...intel.boards.bull.rows, ...intel.boards.bear.rows].map((r) => r.symbol);
+    // Milestone 3: structure evidence for the board rows (<= 50 symbols), plus
+    // the headline indices for the market brief (<= 6), in one query.
+    const indices = structureIndexUniverse(feed);
+    const symbols = [...intel.boards.bull.rows, ...intel.boards.bear.rows].map((r) => r.symbol).concat(indices);
     let snaps: SnapshotRow[] = [];
     try {
       snaps = await this.prisma.structureSnapshot.findMany({
@@ -108,6 +110,7 @@ export class MarketIntelService {
       // A database without the zone-store migration still serves the boards.
       this.logger.warn(`market intel: structure store unreadable (${(err as Error).message.split('\n')[0]})`);
     }
-    return attachStructure(intel, snaps, { enabled: structureScanEnabled(), marketOpen: feed.marketOpen === true, now: now.getTime() });
+    const opts = { enabled: structureScanEnabled(), marketOpen: feed.marketOpen === true, now: now.getTime() };
+    return { ...attachStructure(intel, snaps, opts), indexStructure: indexStructures(indices, snaps, opts) };
   }
 }

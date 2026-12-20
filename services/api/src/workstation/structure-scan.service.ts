@@ -4,7 +4,7 @@ import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
 import { istDayKey } from '../sim/ist-time.util';
 import { BoardRanks, EvidenceRecordService, boardRanks } from './evidence-record.service';
-import { computeMarketIntel, structureUniverse } from './market-intel';
+import { computeMarketIntel, structureIndexUniverse, structureUniverse } from './market-intel';
 import { MarketIntelService } from './market-intel.service';
 import { CANDLE_MS, STRUCTURE_RULES_VERSION, analyseStructure, type Candle, type Zone } from './structure-engine';
 import { structureScanEnabled } from './structure-view';
@@ -28,6 +28,12 @@ export interface ScanContext {
   marketOpen: boolean;
   /** Board ranks from the same bridge snapshot; null when the boards could not be computed. */
   ranks: BoardRanks | null;
+  /**
+   * Headline indices in this pass. Their structure is stored for the market
+   * brief and the chart, but they get no evidence record: records are what
+   * the boards and the zone paper agent read, and both cover stocks only.
+   */
+  contextOnly?: ReadonlySet<string>;
 }
 
 /** A scan result may write evidence-record entries only when its candles are current. */
@@ -126,9 +132,11 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       } else if (this.scannedWhileClosed) {
         return;
       }
-      const symbols = structureUniverse(feed);
+      // Headline indices first (a handful, market context for the brief), then the F&O stocks.
+      const indices = structureIndexUniverse(feed);
+      const symbols = [...indices, ...structureUniverse(feed).filter((s) => !indices.includes(s))];
       const intel = computeMarketIntel(feed, new Date(now), istDayKey(new Date(now)));
-      const done = await this.scan(symbols, now, { marketOpen: open, ranks: boardRanks(intel) });
+      const done = await this.scan(symbols, now, { marketOpen: open, ranks: boardRanks(intel), contextOnly: new Set(indices) });
       if (done.credentialFault) {
         // Not marked done: the next tick (30 s) probes again, so the scan
         // resumes by itself once the token is renewed. The stored evidence is
@@ -219,7 +227,7 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       // Milestone 5: chart markers, times and kinds only.
       events: r.events,
     });
-    if (freshForRecords(r.lastClosedAt, now, ctx.marketOpen)) {
+    if (!ctx.contextOnly?.has(symbol) && freshForRecords(r.lastClosedAt, now, ctx.marketOpen)) {
       try {
         await this.records.writeForScan(symbol, r, ctx.ranks, now);
       } catch (err) {

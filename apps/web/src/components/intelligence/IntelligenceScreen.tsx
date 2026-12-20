@@ -37,6 +37,8 @@ export function IntelligenceScreen() {
   const [selected, setSelected] = useState('NIFTY');
   const [openAgent, setOpenAgent] = useState<string | null>(null);
   const [evidence, setEvidence] = useState<{ symbol: string; side: BoardSide | null } | null>(null);
+  // An index put on the chart from the market brief. Opening a board row puts that stock back.
+  const [chartIndex, setChartIndex] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -60,7 +62,10 @@ export function IntelligenceScreen() {
   const market = RAIL_MARKETS.find((m) => m.symbol === selected) ?? RAIL_MARKETS[0];
   // Until a row is opened, the evidence panel follows the top Bullish Strength row.
   const evidenceSymbol = evidence?.symbol ?? intelOk?.boards.bull.rows[0]?.symbol ?? null;
-  const onEvidence = (symbol: string, side: BoardSide) => setEvidence({ symbol, side });
+  const onEvidence = (symbol: string, side: BoardSide) => {
+    setChartIndex(null);
+    setEvidence({ symbol, side });
+  };
 
   return (
     <div className={`${INTEL.page} min-h-full`} data-testid="intel-screen">
@@ -87,7 +92,7 @@ export function IntelligenceScreen() {
           now={now}
         />
 
-        <MarketBrief market={market} quote={quotes.get(market.symbol)} now={now} intel={intelOk} />
+        <MarketBrief market={market} quote={quotes.get(market.symbol)} now={now} intel={intelOk} onChart={setChartIndex} />
 
         {/* The triptych: the AI core sits between the boards on purpose. Under
             1320 px the core moves above the boards; under 820 px everything stacks. */}
@@ -114,14 +119,17 @@ export function IntelligenceScreen() {
         <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
           {/* Milestone 5: the evidence symbol on StartOva's chart, with event
               markers only (no zone edges or levels for customers). */}
-          <ChartWorkspace symbol={evidenceSymbol} now={now} />
+          <ChartWorkspace symbol={chartIndex ?? evidenceSymbol} now={now} />
           {/* Milestone 4: the evidence record. Its checks and record history
               cover what the Conditions and reasoning-timeline placeholders held. */}
           <EvidenceRecordPanel
             symbol={evidenceSymbol}
             side={evidence?.side ?? null}
             onSide={(side) => evidenceSymbol && setEvidence({ symbol: evidenceSymbol, side })}
-            onSymbol={(symbol) => setEvidence({ symbol, side: null })}
+            onSymbol={(symbol) => {
+              setChartIndex(null);
+              setEvidence({ symbol, side: null });
+            }}
           />
         </div>
 

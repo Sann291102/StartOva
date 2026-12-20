@@ -78,8 +78,12 @@ describe('sessionPhase (IST)', () => {
 describe('rail and agent maps', () => {
   it('never requests a quote for a disabled market', () => {
     const disabled = RAIL_MARKETS.filter((m) => m.disabledReason).map((m) => m.symbol);
-    expect(disabled.length).toBe(2);
     for (const s of disabled) expect(QUOTED_SYMBOLS).not.toContain(s);
+  });
+
+  it('quotes BANKEX and MIDCAP SELECT now that the feed carries them', () => {
+    expect(RAIL_MARKETS).toHaveLength(11);
+    expect(QUOTED_SYMBOLS).toEqual(expect.arrayContaining(['NIFTY', 'BANKNIFTY', 'SENSEX', 'BANKEX', 'MIDCPNIFTY']));
   });
 
   it('gives every pipeline agent a three-letter code and every proposed code a card', () => {

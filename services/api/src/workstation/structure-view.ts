@@ -118,6 +118,31 @@ export function attachStructure(
   };
 }
 
+/** One headline index's structure, both sides, for the market brief. Same customer rules as a board row: no prices. */
+export interface IndexStructure {
+  symbol: string;
+  bull: RowStructure;
+  bear: RowStructure;
+}
+
+/**
+ * Structure for the headline indices the snapshot ranks under Index strength,
+ * in that order. Built with `rowStructure`, so an index reads exactly like a
+ * board row: evidence chips, a state, price-free working lines, or a reason
+ * code when there is nothing to show.
+ */
+export function indexStructures(
+  symbols: readonly string[],
+  snaps: SnapshotRow[],
+  opts: { enabled: boolean; marketOpen: boolean; now: number },
+): IndexStructure[] {
+  const bySymbol = new Map(snaps.map((s) => [s.symbol, s]));
+  return symbols.map((symbol) => {
+    const snap = bySymbol.get(symbol);
+    return { symbol, bull: rowStructure('bull', snap, opts), bear: rowStructure('bear', snap, opts) };
+  });
+}
+
 /**
  * Structure scan switch. Explicit opt-in everywhere (`on`): the scan reads
  * candles for the whole F&O universe every 5 minutes through the live-feed
