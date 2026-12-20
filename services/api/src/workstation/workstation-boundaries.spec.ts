@@ -32,7 +32,9 @@ describe('workstation boundaries', () => {
 
   it('calls out only to the live-feed bridge (env-configured host, never user input)', () => {
     const fetches = sources.flatMap((s) => [...s.text.matchAll(/fetch\(([^,)]+)/g)].map((m) => `${s.file}: ${m[1].trim()}`));
-    for (const f of fetches) expect(f).toMatch(/bridgeUrl\(|bridgeBase\(|\burl$/);
+    // The fetch argument is either the bridge helper's result or `url`, the
+    // local built from bridgeBase() (pinned to one file just below).
+    for (const f of fetches) expect(f).toMatch(/: (?:url|.*\b(?:bridgeUrl|bridgeBase)\(.*)$/);
     const urlBuilders = sources.filter((s) => /const url = `\$\{this\.market\.bridgeBase\(\)\}/.test(s.text)).map((s) => s.file);
     expect(urlBuilders).toEqual(['structure-scan.service.ts']);
   });
