@@ -197,7 +197,7 @@ export function CheckoutClient() {
                   )}
                 >
                   <span className="flex items-center gap-2.5">
-                    <input type="radio" name="plan" value={i.id} checked={i.id === itemId} onChange={() => choose(i.id)} className="accent-teal" />
+                    <input type="radio" name="plan" value={i.id} checked={i.id === itemId} onChange={() => choose(i.id)} className="accent-purple" />
                     <span>
                       <span className="font-semibold text-text">{i.label}</span>
                       <span className="block text-xs text-faint">{i.kind === 'recurring' ? 'Renews automatically. Cancel any time.' : `One-time ${i.days}-day pass. Does not renew.`}</span>
