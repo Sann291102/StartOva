@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { Candle } from '@startova/types';
-import { TradeChart } from '@/components/charts/TradeChart';
+import { VelaChartView } from '@/components/charts/vela/VelaChartView';
 import { candleTime, type ChartDrawing } from '@/lib/charts/drawings';
 import { DETECTORS } from '@/lib/charts/detectors';
 import { isRefusal, supportResistance } from '@startova/indicators';
@@ -158,11 +158,15 @@ export function ChartHarness() {
       </div>
 
       <div className={CARD}>
-        <TradeChart
+        <VelaChartView
           candles={candles}
           drawings={drawings}
           height={460}
           intervalMinutes={15}
+          symbol="BTCUSDT"
+          showDrawingToolbar
+          showIndicatorBar
+          persistenceKey="dev-harness|BTCUSDT|15m"
           aria-label="Chart drawing harness"
         />
       </div>

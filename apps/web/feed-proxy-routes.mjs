@@ -47,9 +47,9 @@ export const PUBLIC_FEED_ROUTES = [
   // Option chain and its expiry list.
   '/optionchain',
   '/optionchain/expirylist',
-  // WebSocket upgrade for streaming ticks. Listed because it was reachable
-  // before this change and the dashboard depends on it; it carries the same
-  // public tick data as /quotes.
+  // Server-Sent Events (text/event-stream) for live quote snapshots. Listed
+  // because it was reachable before this change and the dashboard depends on
+  // it; it carries the same public tick data as /quotes.
   '/stream',
 ];
 

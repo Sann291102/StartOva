@@ -1,0 +1,52 @@
+/**
+ * Safety, attribution, keyboard-focus, and local-persistence helpers shared by
+ * all StartOva Vela chart surfaces.
+ */
+
+/** Mandatory Apache-2.0 NOTICE link destination for Vela attribution. */
+export const VELA_ATTRIBUTION_URL = 'https://velacharts.dev';
+export const VELA_ATTRIBUTION_LABEL = 'Charts by Vela';
+
+/**
+ * Returns true when an event originates inside an editable text field or
+ * dialog control so chart keyboard shortcuts never steal keystrokes from
+ * Tara chat, symbol search, or the order ticket.
+ */
+export function isEditableTarget(target: EventTarget | null): boolean {
+  if (!target || typeof (target as HTMLElement).tagName !== 'string') return false;
+  const el = target as HTMLElement;
+  const tag = el.tagName.toUpperCase();
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+  if (el.isContentEditable) return true;
+  if (typeof el.closest === 'function' && el.closest('[contenteditable="true"], [role="textbox"]')) return true;
+  return false;
+}
+
+/**
+ * Scoped persistence key for manual user drawings in `localStorage`.
+ * Keyed by both user scope and `seriesKey` so switching accounts or symbols
+ * never leaks drawings across instruments.
+ */
+export function velaDrawingsStorageKey(scope: string, seriesKey: string): string {
+  return `startova:vela:drawings:v1:${scope}:${seriesKey}`;
+}
+
+export function loadPersistedDrawings(scope: string, seriesKey: string): unknown | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(velaDrawingsStorageKey(scope, seriesKey));
+    if (!raw) return null;
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+export function savePersistedDrawings(scope: string, seriesKey: string, doc: unknown): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(velaDrawingsStorageKey(scope, seriesKey), JSON.stringify(doc));
+  } catch {
+    // Quota exceeded or private mode — chart still works in memory.
+  }
+}

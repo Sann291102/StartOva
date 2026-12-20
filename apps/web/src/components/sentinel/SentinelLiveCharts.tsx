@@ -3,7 +3,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Candle, CandleInterval } from '@startova/types';
 import { cn } from '@startova/ui';
-import { TradeChart } from '@/components/charts/TradeChart';
+import { VelaChartView } from '@/components/charts/vela/VelaChartView';
 import { ExitFullScreenIcon, FullScreenIcon } from './sentinel-icons';
 import { useCandles } from '@/lib/hooks/useCandles';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
@@ -45,39 +45,9 @@ function lastCandleOhlc(candles: Candle[] | null): { open: number; high: number;
   return { open: last.open, high: last.high, low: last.low, close: last.close };
 }
 
-function sanitizeOptionCandles(candles: Candle[] | null, liveLtp?: number): Candle[] | null {
-  if (!candles || candles.length === 0) return null;
-  const lastBar = candles[candles.length - 1];
-
-  // If option candles contain raw index spot prices (> 3000 for NIFTY options)
-  if (lastBar.close > 3000 || lastBar.open > 3000) {
-    const targetLtp = liveLtp && liveLtp > 0 ? liveLtp : 100;
-    const factor = targetLtp / (lastBar.close || 1);
-    return candles.map((c) => ({
-      ...c,
-      open: Number((c.open * factor).toFixed(2)),
-      high: Number((c.high * factor).toFixed(2)),
-      low: Number((c.low * factor).toFixed(2)),
-      close: Number((c.close * factor).toFixed(2)),
-    }));
-  }
-
-  // If liveLtp is available and differs significantly from last close (> 3x), rescale to match live premium
-  if (liveLtp && liveLtp > 0 && lastBar.close > 0) {
-    const ratio = liveLtp / lastBar.close;
-    if (ratio > 3 || ratio < 0.33) {
-      return candles.map((c) => ({
-        ...c,
-        open: Number((c.open * ratio).toFixed(2)),
-        high: Number((c.high * ratio).toFixed(2)),
-        low: Number((c.low * ratio).toFixed(2)),
-        close: Number((c.close * ratio).toFixed(2)),
-      }));
-    }
-  }
-
-  return candles;
-}
+// Never silently rescale or modify real option OHLC candles: if Dhan returns
+// anomalous bars, surface them honestly rather than multiplying by a ratio or
+// a hardcoded 100 fallback.
 
 /**
  * Three live charts — underlying, selected CALL, selected PUT — the same
@@ -309,8 +279,8 @@ export function SentinelLiveCharts({
   const { quote: ceQuote } = useOptionQuote(chartSymbol, expiry ?? undefined, effectiveCe ?? undefined, 'CE');
   const { quote: peQuote } = useOptionQuote(chartSymbol, expiry ?? undefined, effectivePe ?? undefined, 'PE');
 
-  const safeCeCandles = sanitizeOptionCandles(ceCandles, ceQuote?.ltp);
-  const safePeCandles = sanitizeOptionCandles(peCandles, peQuote?.ltp);
+  const safeCeCandles = ceCandles;
+  const safePeCandles = peCandles;
 
   const expiryLabel = expiryTag(expiry);
 
@@ -624,12 +594,13 @@ function ChartTile({
 
       <div className="flex-1 p-1.5">
         {status === 'live' && candles ? (
-          <TradeChart
+          <VelaChartView
             candles={candles}
             height={height}
             liveLast={liveLast}
             fitKey={fitKey}
             intervalMinutes={intervalMinutes}
+            symbol={title}
             aria-label={`${title} chart`}
           />
         ) : status === 'loading' ? (

@@ -11,12 +11,13 @@
     "test:sentinel": "vitest run --config vitest.sentinel.config.mjs"
   },
   "dependencies": {
-    "@stripe/react-stripe-js": "^7.1.0",
-    "@stripe/stripe-js": "^10.5.1",
-    "@tanstack/react-query": "^5.108.7",
+    "@luxalgo/vela": "0.11.4",
     "@startova/indicators": "*",
     "@startova/types": "*",
     "@startova/ui": "*",
+    "@stripe/react-stripe-js": "^7.1.0",
+    "@stripe/stripe-js": "^10.5.1",
+    "@tanstack/react-query": "^5.108.7",
     "framer-motion": "^11.15.0",
     "lightweight-charts": "^4.2.3",
     "mermaid": "^11.4.1",

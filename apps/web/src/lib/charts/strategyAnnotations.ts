@@ -1,5 +1,5 @@
 import type { Candle } from '@startova/types';
-import type { ChartMarker, ChartPriceLine } from '@/components/charts/TradeChart';
+import type { ChartMarker, ChartPriceLine } from '@/lib/charts/types';
 import { candleTime } from './drawings';
 
 /**

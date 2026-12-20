@@ -14,6 +14,7 @@
  * admin data route is a real server-side handler, not a forward.
  */
 const nextConfig = {
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   reactStrictMode: true,
   // The StartOva logo component ships as TypeScript source from @startova/ui/brand.
   transpilePackages: ['@startova/ui'],

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { CandleInterval } from '@startova/types';
 import { Card, EmptyState, Skeleton, cn } from '@startova/ui';
-import { TradeChart } from '@/components/charts/TradeChart';
+import { VelaChartView } from '@/components/charts/vela/VelaChartView';
 import { ChartExpandButton } from '@/components/charts/ChartExpandButton';
 import { useCandles } from '@/lib/hooks/useCandles';
 import { useActiveChart } from '@/lib/hooks/useActiveChart';
@@ -29,9 +29,11 @@ const RANGE_CONFIG: Record<Range, { interval: CandleInterval; days: number; inte
   '15m': { interval: '15m', days: 15, intervalMinutes: 15 },
   '1H': { interval: '1h', days: 60, intervalMinutes: 60 },
   '1D': { interval: '1d', days: 365 },
-  '1W': { interval: '1d', days: 730 },
-  '1M': { interval: '1d', days: 1825 },
-  '1Y': { interval: '1d', days: 3650 },
+  // Dhan /charts/historical caps daily responses at ~1 year (~245 bars);
+  // requesting 730/1825/3650 days only slows down the request for identical data.
+  '1W': { interval: '1d', days: 365 },
+  '1M': { interval: '1d', days: 365 },
+  '1Y': { interval: '1d', days: 365 },
 };
 
 const INDEX_SYMBOLS = [
@@ -125,6 +127,15 @@ export function MarketOverview() {
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+
+  useEffect(() => {
+    if (!maximized) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMaximized(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [maximized]);
 
   const quickPicks = assetTab === 'indices' ? INDEX_SYMBOLS : assetTab === 'stocks' ? STOCK_SYMBOLS : assetTab === 'commodities' ? COMMODITY_SYMBOLS : [];
   const { interval, days, intervalMinutes } = RANGE_CONFIG[range];
@@ -264,12 +275,13 @@ export function MarketOverview() {
               itself, not the whole card — the expand button must overlay
               only the chart, not collide with the row beneath it. */}
           <div ref={chartWrapperRef} className="relative min-h-[200px] flex-1">
-            <TradeChart
+            <VelaChartView
               candles={candles ?? []}
               height={chartHeight}
               seriesType={chartType === 'line' ? 'area' : 'candlestick'}
               intervalMinutes={intervalMinutes}
               fitKey={`${symbol}|${range}|${chartType}`}
+              symbol={symbol}
               aria-label={`${symbol} ${chartType === 'line' ? 'line' : 'candlestick'} chart`}
             />
             <ChartExpandButton expanded={maximized} onToggle={() => setMaximized((m) => !m)} />

@@ -13,7 +13,8 @@ import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useHasOptionChain } from '@/lib/hooks/useHasOptionChain';
 import { useOptionQuote } from '@/lib/hooks/useOptionQuote';
 import { useOptionCandles } from '@/lib/hooks/useOptionCandles';
-import { TradeChart, type ChartPriceLine } from '@/components/charts/TradeChart';
+import { VelaChartView } from '@/components/charts/vela/VelaChartView';
+import type { ChartPriceLine } from '@/lib/charts/types';
 import { MarketsTab } from './chart-tabs/MarketsTab';
 import { TechnicalsTab } from './chart-tabs/TechnicalsTab';
 import { OptionChainTab } from './chart-tabs/OptionChainTab';
@@ -746,7 +747,16 @@ export default function ChartPanel({
             <div className={cn(fillHeight && !maximized && 'absolute inset-0')}>
               {contract ? (
                 contractCandles ? (
-                  <TradeChart candles={contractCandles} height={chartHeight} liveLast={contractLtp ?? undefined} fitKey={`${q.symbol}|${contractKey}|${tf}`} intervalMinutes={TF_MINUTES[tf]} aria-label={`${q.symbol} ${contract.strike} ${contract.optionType} chart`} />
+                  <VelaChartView
+                    candles={contractCandles}
+                    height={chartHeight}
+                    liveLast={contractLtp ?? undefined}
+                    fitKey={`${q.symbol}|${contractKey}|${tf}`}
+                    intervalMinutes={TF_MINUTES[tf]}
+                    symbol={`${q.symbol} ${contract.strike} ${contract.optionType}`}
+                    showIndicatorBar
+                    aria-label={`${q.symbol} ${contract.strike} ${contract.optionType} chart`}
+                  />
                 ) : optionCandlesStatus === 'loading' ? (
                   <div className="w-full animate-pulse rounded bg-hover" style={{ height: chartHeight }} />
                 ) : (
@@ -756,7 +766,7 @@ export default function ChartPanel({
                   />
                 )
               ) : candles ? (
-                <TradeChart
+                <VelaChartView
                   candles={candles}
                   height={chartHeight}
                   liveLast={liveMatch?.ltp ?? undefined}
@@ -764,6 +774,10 @@ export default function ChartPanel({
                   intervalMinutes={TF_MINUTES[tf]}
                   priceLines={priceLines}
                   drawings={drawings}
+                  symbol={q.symbol}
+                  showDrawingToolbar
+                  showIndicatorBar
+                  persistenceKey={`${q.symbol}|${tf}`}
                   aria-label={`${q.symbol} ${tf} chart`}
                 />
               ) : candlesStatus === 'loading' ? (
@@ -796,7 +810,7 @@ export default function ChartPanel({
                      numbers are real. `candleProviderCopy` already answers
                      this correctly for the two failure states below; the
                      success state was the one place still guessing. */
-                  `${q.symbol} · ${tf} — real OHLC history from ${candleProviderCopy(q.symbol).name} (charting by TradingView's Lightweight Charts).`
+                  `${q.symbol} · ${tf} — real OHLC history from ${candleProviderCopy(q.symbol).name} (charting by Vela).`
                 : candlesStatus === 'loading'
                   ? `${q.symbol} · ${tf} — loading real history from ${candleProviderCopy(q.symbol).name}…`
                   : `${q.symbol} · ${tf} — no real data. Nothing is simulated.`}

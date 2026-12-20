@@ -151,7 +151,7 @@ describe('StructureScanService', () => {
     const { prisma } = store();
     const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
     await svc.scan(['M&M'], NOW);
-    expect(fetch.mock.calls[0][0]).toBe('http://bridge.test/candles?symbol=M%26M&interval=5&days=5');
+    expect(fetch.mock.calls[0][0]).toBe('http://bridge.test/candles?symbol=M%26M&interval=5m&days=5');
   });
 
   it('a fresh read hands the result to the evidence records with the board ranks', async () => {
