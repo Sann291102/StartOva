@@ -73,9 +73,14 @@ export class MarketIntelService {
     return this.inflight;
   }
 
-  async snapshot(now: Date = new Date()): Promise<MarketIntel> {
+  /** Breadth and the boards without the structure join (milestone 4 market context). Same gate. */
+  async intel(now: Date = new Date()): Promise<MarketIntel> {
+    return (await this.compute(now)).intel;
+  }
+
+  private async compute(now: Date): Promise<{ intel: MarketIntel; feed: FeedSnapshot | null }> {
     if (!marketDisplayEnabled()) {
-      return { status: 'disabled', reason: 'display_not_permitted', rulesVersion: MARKET_RULES_VERSION };
+      return { intel: { status: 'disabled', reason: 'display_not_permitted', rulesVersion: MARKET_RULES_VERSION }, feed: null };
     }
     let feed: FeedSnapshot;
     try {
@@ -83,10 +88,14 @@ export class MarketIntelService {
     } catch (err) {
       // Logged here, never returned: the browser gets a reason code only.
       this.logger.warn(`market intel: live-feed bridge unreachable (${(err as Error).message})`);
-      return { status: 'unavailable', reason: 'feed_unreachable', snapshotAt: now.toISOString(), rulesVersion: MARKET_RULES_VERSION };
+      return { intel: { status: 'unavailable', reason: 'feed_unreachable', snapshotAt: now.toISOString(), rulesVersion: MARKET_RULES_VERSION }, feed: null };
     }
-    const intel = computeMarketIntel(feed, now, istDayKey(now));
-    if (intel.status !== 'ok') return intel;
+    return { intel: computeMarketIntel(feed, now, istDayKey(now)), feed };
+  }
+
+  async snapshot(now: Date = new Date()): Promise<MarketIntel> {
+    const { intel, feed } = await this.compute(now);
+    if (intel.status !== 'ok' || !feed) return intel;
     // Milestone 3: structure evidence for the board rows only (<= 50 symbols, one query).
     const symbols = [...intel.boards.bull.rows, ...intel.boards.bear.rows].map((r) => r.symbol);
     let snaps: SnapshotRow[] = [];

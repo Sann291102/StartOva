@@ -388,3 +388,57 @@ export function sectorCaption(name: string): string {
   const short = name.replace(/^nifty\s+/i, '').trim();
   return short.length ? short : name;
 }
+
+// ------------------------------------------------------------------ milestone 4: evidence record
+
+export type EvidenceState = 'watching' | 'waiting_retest' | 'retest_in_progress' | 'invalidated';
+
+/** The four steps of a record, in order, with the design's colours. */
+export const RECORD_STEPS: { state: EvidenceState; label: string; color: string }[] = [
+  { state: 'watching', label: 'Watching', color: '#C8D1E6' },
+  { state: 'waiting_retest', label: 'Waiting for retest', color: '#8CEBF3' },
+  { state: 'retest_in_progress', label: 'Retest in progress', color: '#C9BFFF' },
+  { state: 'invalidated', label: 'Invalidated', color: '#FFB27A' },
+];
+
+export function stateColor(state: EvidenceState): string {
+  return RECORD_STEPS.find((s) => s.state === state)?.color ?? '#C8D1E6';
+}
+
+export type EvidenceCheckResult = 'pass' | 'fail' | 'not_assessed';
+
+/** Glyph, colour and spoken label per check result: never colour alone. */
+export const CHECK_MARK: Record<EvidenceCheckResult, { glyph: string; color: string; label: string }> = {
+  pass: { glyph: '✓', color: '#7CF0B8', label: 'Holds' },
+  fail: { glyph: '✕', color: '#FFB27A', label: 'Does not hold' },
+  not_assessed: { glyph: '–', color: '#93A0BF', label: 'Not assessed' },
+};
+
+/** "5 of 7 assessed checks hold · 2 not assessed". */
+export function tallyText(t: { pass: number; assessed: number; total: number }): string {
+  const na = t.total - t.assessed;
+  return `${t.pass} of ${t.assessed} assessed check${t.assessed === 1 ? '' : 's'} hold${na > 0 ? ` · ${na} not assessed` : ''}`;
+}
+
+type SideLike = { status: 'record' | 'live'; open: boolean } | { status: 'none' };
+
+/**
+ * Which side the panel opens on: the caller's choice when given, else the
+ * side with an open record, else a side with anything to show, else bullish.
+ */
+export function preferredSide(sides: { bull: SideLike; bear: SideLike }, wanted: BoardSide | null): BoardSide {
+  if (wanted) return wanted;
+  const open = (s: SideLike) => s.status !== 'none' && s.open;
+  if (open(sides.bull)) return 'bull';
+  if (open(sides.bear)) return 'bear';
+  if (sides.bull.status !== 'none') return 'bull';
+  if (sides.bear.status !== 'none') return 'bear';
+  return 'bull';
+}
+
+/**
+ * The panel's closing note, as the M4 spec words it. It names what the panel
+ * never does, so it is the one text on the panel exempt from the wording rules.
+ */
+export const EVIDENCE_DISCLAIMER =
+  "This record describes price structure. It never tells you what to buy or sell. Sentinel's agents test their own analysis with simulated paper trades to learn; those trades never reach a broker and are not shown here. No confidence score is shown: it is not calibrated. Research only, not investment advice.";

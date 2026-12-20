@@ -2828,10 +2828,15 @@ model ExecutionIntent {
   // Underlying spot at the moment of decision.
   underlyingSpot Decimal?    @db.Decimal(12, 2)
   side           OrderSide
-  optionType     String // 'CE' | 'PE' — mirrors SideInFocus.side
+  // What kind of instrument was traded. 'OPTION' for every Sentinel index
+  // decision (the default, so rows written before 2026-12-20 need no backfill);
+  // 'EQUITY' for the zone agent's NSE cash trades (M4-B), which have no option
+  // type, strike or expiry — hence those three are nullable.
+  instrumentKind String      @default("OPTION")
+  optionType     String? // 'CE' | 'PE' — mirrors SideInFocus.side. Null for EQUITY.
   bias           String // 'bullish' | 'bearish'
-  strike         Decimal     @db.Decimal(12, 2)
-  expiry         DateTime
+  strike         Decimal?    @db.Decimal(12, 2)
+  expiry         DateTime?
   // The canonical contract symbol handed to OrderService —
   // UNDERLYING:YYYYMMDD:STRIKE:CE|PE. Stored so the trace shows exactly what
   // was submitted, not a reconstruction of it.
@@ -2844,7 +2849,7 @@ model ExecutionIntent {
   // ---- Evidence ----------------------------------------------------------
   // Sentinel's confidence for this observation (0-100) and its rationale.
   // Copied, not referenced: the observation is ephemeral, this is the record.
-  confidence     Int
+  confidence     Int?
   rationale      String[] @default([])
   // The four-condition publication gate's conditions[], corroborating sources
   // and conflicts.
@@ -2954,6 +2959,15 @@ model ExecutionIntent {
   // it carries.
   rejectCheckId String?
 
+  // ---- The evidence record this decision was made from (M4-B) ------------
+  //
+  // The zone agent acts on one append-only `DecisionRecord` entry; this names
+  // it, so a trade traces back to the exact state and checks it was taken on.
+  // A plain reference, not an FK: the record table belongs to the Intelligence
+  // module and the intent must not depend on its lifecycle. Null for Sentinel.
+  decisionRecordId  String?
+  decisionRecordSeq Int?
+
   decidedAt   DateTime  @default(now())
   submittedAt DateTime?
   createdAt   DateTime  @default(now())
@@ -2976,6 +2990,7 @@ model ExecutionIntent {
   @@index([sentinelRunId])
   // Backs the rejection breakdown: a decidedAt window grouped by check.
   @@index([rejectCheckId, decidedAt])
+  @@index([decisionRecordId])
 }
 
 // One of the three candidate strikes evaluated for a decision, INCLUDING the
@@ -3105,7 +3120,8 @@ model ExecutionPosition {
   contractSymbol String
   productType    ProductType
   symbol         String
-  optionType     String
+  // 'CE' | 'PE'; null for an EQUITY position (M4-B zone trades).
+  optionType     String?
 
   state ExecutionPositionState @default(OPEN)
 
@@ -3248,10 +3264,12 @@ model ExecutionJournal {
   regime          String?
 
   // ---- The contract ------------------------------------------------------
+  // expiry, strike and optionType are null for an EQUITY trade (M4-B zone
+  // agent); contractSymbol is then the stock symbol itself.
   underlying     String
-  expiry         DateTime
-  strike         Decimal  @db.Decimal(12, 2)
-  optionType     String
+  expiry         DateTime?
+  strike         Decimal? @db.Decimal(12, 2)
+  optionType     String?
   contractSymbol String
   // Dhan's own token for the contract, from the scrip master. Recorded so a
   // journal entry names a contract the exchange would recognise rather than a
@@ -3263,7 +3281,7 @@ model ExecutionJournal {
   // ---- The decision ------------------------------------------------------
   indexDirection       String?
   indexStrength        Float?
-  confidence           Int
+  confidence           Int?
   // The strategy's own material evidence, its confirmations, and the
   // data-quality read — the three answers to "why did it enter?".
   evidence             Json?
@@ -5839,4 +5857,56 @@ model StructureSnapshot {
   lastClosedAt DateTime?
   scannedAt    DateTime
   evidence     Json
+}
+
+/// StartOva Intelligence (milestone 4) evidence record: one row per ENTRY.
+/// A record is every row sharing `recordKey` (symbol | side | zone), in `seq`
+/// order. Append-only: a database trigger rejects UPDATE and DELETE (see the
+/// migration), so history can never be rewritten. An entry is written only
+/// when the state or a check result changes; a stale scan writes nothing.
+/// Text fields describe price structure and never carry a price, an entry,
+/// a stop, a target or an instruction (ADR-002). Written only by the leader's
+/// structure scan. `zoneId` is server-only and never returned to customers.
+model DecisionRecord {
+  id          String   @id @default(uuid())
+  recordKey   String
+  seq         Int
+  symbol      String
+  /// 'bull' | 'bear'
+  side        String
+  /// StructureZone.id the record follows (server-only).
+  zoneId      String?
+  /// 'watching' | 'waiting_retest' | 'retest_in_progress' | 'invalidated'
+  state       String
+  prevState   String?
+  reasonCode  String
+  /// "What Sentinel sees", one sentence, no prices.
+  summary     String
+  /// [{ key, label, result: 'pass' | 'fail' | 'not_assessed', detail }]
+  checks      Json
+  /// string[]: what would move the record on.
+  moveOn      Json
+  /// string[]: what would invalidate it.
+  invalidate  Json
+  ruleVersion String
+  /// Open time of the newest closed candle the entry was assessed on.
+  candleAt    DateTime
+  scanAt      DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([recordKey, seq])
+  @@index([symbol, side, createdAt])
+}
+
+/// StartOva Intelligence (milestone 4): symbols a customer pinned to their
+/// watch from the evidence panel. Per user, at most 20; the user id always
+/// comes from the verified JWT, never from the request.
+model IntelligencePin {
+  id        String   @id @default(uuid())
+  userId    String
+  symbol    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, symbol])
+  @@index([userId, createdAt])
 }

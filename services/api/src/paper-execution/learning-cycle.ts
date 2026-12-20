@@ -81,7 +81,8 @@ export interface JournalRecord {
   rMultiple: number | null;
   realizedPnl: number;
   exitReason: string;
-  confidence: number;
+  /** Null for an agent with no confidence model (zone agent); left out of the confidence study. */
+  confidence: number | null;
   thesisCorrect: boolean | null;
   mfeR: number | null;
   maeR: number | null;
@@ -355,7 +356,11 @@ function propose(args: {
   // Only proposable UPWARD. The comparison is between trades above and below
   // the current floor + 5; if the lower band loses and the upper band does not,
   // the floor is in the wrong place.
-  const decided = history.filter((t) => t.rMultiple != null);
+  // Trades with no stated confidence (zone agent) say nothing about where the
+  // floor belongs, so they are left out rather than counted as 0%.
+  const decided = history.filter(
+    (t): t is typeof t & { confidence: number } => t.rMultiple != null && t.confidence != null,
+  );
   if (decided.length >= MIN_SAMPLE * 2) {
     const band = current.minConfidence + 5;
     const lower = decided.filter((t) => t.confidence < band);

@@ -103,6 +103,12 @@ export interface SideEvidence {
   /** Retests of the zone in `ob`: 0, 1, 2 (2 = two or more). */
   retest: 0 | 1 | 2;
   state: { key: StructureStateKey; label: string };
+  /**
+   * Formation time of the zone the state is about: the active zone, or for
+   * 'zone-broken' the zone broken this session; null otherwise. With the
+   * symbol, side and rule version it identifies the zone (milestone 4 records).
+   */
+  zoneFormedAt: number | null;
   /** Plain-language working, one line per chip. */
   working: string[];
 }
@@ -423,7 +429,8 @@ function sideEvidence(
   if (active) key = lastInZone && active.touches > 0 ? 'retest-in-progress' : active.touches === 0 ? 'fresh-untested' : 'retested';
   else key = newestBroken ? 'zone-broken' : 'no-zone';
   const label = key === 'retest-in-progress' && active?.touches === 1 ? 'First retest in progress' : STRUCTURE_STATE_LABEL[key];
-  return { vwap, ob, bos, fvg, sweep, retest, state: { key, label }, working };
+  const zoneFormedAt = active ? active.formedAt : key === 'zone-broken' && newestBroken ? newestBroken.formedAt : null;
+  return { vwap, ob, bos, fvg, sweep, retest, state: { key, label }, zoneFormedAt, working };
 }
 
 /** Everything the engine reads from one symbol's candles. */

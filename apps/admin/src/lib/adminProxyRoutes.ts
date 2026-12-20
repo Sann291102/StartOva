@@ -119,6 +119,10 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'GET', segments: ['execution', 'agents'] },
   { method: 'GET', segments: ['execution', 'journal'] },
   { method: 'GET', segments: ['execution', 'calibration'] },
+  // The agent paper book (M4-B): the zone agent's paper positions, closed
+  // paper trades and per-stock / per-check results. Read-only; admin only,
+  // because paper levels and results are never shown to customers.
+  { method: 'GET', segments: ['execution', 'zone-book'] },
   { method: 'GET', segments: ['execution', 'profiles', '*', 'authorization'] },
   { method: 'POST', segments: ['execution', 'accounts', '*', 'agent-trading'] },
   { method: 'POST', segments: ['execution', 'profiles'] },

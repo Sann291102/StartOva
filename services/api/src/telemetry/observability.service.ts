@@ -635,7 +635,7 @@ export class ObservabilityService {
         status: ok ? 'ok' : 'blocked',
         detail: `Intent ${i.status} (${i.strategyName ?? 'strategy'}) · conf ${i.confidence}%${i.rejectReason ? `: ${i.rejectReason}` : ''}`,
         error: i.rejectReason,
-        payload: { sentinelRunId: i.sentinelRunId, side: i.side, quantity: i.quantity, strike: Number(i.strike) },
+        payload: { sentinelRunId: i.sentinelRunId, side: i.side, quantity: i.quantity, strike: i.strike == null ? null : Number(i.strike) },
       });
     }
 

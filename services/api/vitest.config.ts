@@ -284,6 +284,19 @@ export default defineConfig({
       //    refuses a brain profile, so the operator hand-run route cannot step
       //    around it.
       'src/paper-execution/execution-ownership.spec.ts',
+      // M4-B: the zone agent's rules, short-position decisions, the switch and
+      // the no-broker boundary.
+      'src/paper-execution/zone-execution.spec.ts',
+      // Skipped unless TEST_DATABASE_URL names a throwaway database.
+      'src/paper-execution/zone-lifecycle.spec.ts',
+      // The agent paper book (M4-B phase 4): pure aggregation, bounds and read-only boundary.
+      'src/paper-execution/zone-book.spec.ts',
+      // M4-B orphaned-position recovery rules.
+      'src/paper-execution/zone-recovery.spec.ts',
+      // The MIS square-off sweep under failure: lease failover, restart, and
+      // duplicate sweeps closing a position once (real Postgres; skips without
+      // TEST_DATABASE_URL).
+      'src/sim/square-off-recovery.db.spec.ts',
       // Who is allowed to use a paid capability, and until when.
       // Active pricing served to every surface. Asserts across the API boundary
       // that no route can produce a withdrawn annual Sentinel term.
@@ -497,6 +510,14 @@ export default defineConfig({
       'src/workstation/structure-engine.spec.ts',
       // M3 scan: opt-in switch, lease, unavailable symbols stored with a reason, rows joined without invention.
       'src/workstation/structure-scan.spec.ts',
+      // M4 evidence records: every engine-state mapping, append-on-change only, terminal invalidation, wording rules.
+      'src/workstation/evidence-record.spec.ts',
+      // M4 writer and GET /workstation/evidence/:symbol: append-only, no change no entry, stale keeps state, no prices.
+      'src/workstation/evidence-record.service.spec.ts',
+      // M4: no path from the Intelligence code to orders or a broker; only the caller's own pins are written.
+      'src/workstation/workstation-boundaries.spec.ts',
+      // M4: UPDATE/DELETE/TRUNCATE rejected by the database trigger (needs INTELLIGENCE_DB_TEST_URL; skipped otherwise).
+      'src/workstation/evidence-record.db.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real

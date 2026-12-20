@@ -142,6 +142,15 @@ export interface PositionFacts {
    * will reject.
    */
   lotSize?: number | null;
+
+  /**
+   * Which way the position faces. Absent means `long` — every Sentinel option
+   * position, unchanged. `short` is the zone agent's MIS short on a stock
+   * (M4-B): stop ABOVE entry, target BELOW, and `lastPrice` is the ASK (what
+   * buying back costs). A short never trails and never takes a partial in
+   * this version; see `decideShortPosition`.
+   */
+  direction?: 'long' | 'short';
 }
 
 /**
@@ -152,6 +161,10 @@ export interface PositionFacts {
 export const HARD_SESSION_CLOSE_MINUTE = 15 * 60 + 30;
 
 export function decidePosition(facts: PositionFacts): PositionAction {
+  // A short is decided by its own mirror of the rules below, so the long path
+  // (every Sentinel position) stays exactly as it was.
+  if (facts.direction === 'short') return decideShortPosition(facts);
+
   // ---- 1. EMERGENCY -------------------------------------------------------
   //
   // Deliberately first, and deliberately an EXIT rather than a hold. Holding
@@ -306,6 +319,89 @@ export function decidePosition(facts: PositionFacts): PositionAction {
     detail:
       `Holding at ${price.toFixed(2)} (${unrealized >= 0 ? '+' : ''}${unrealized.toFixed(0)}); ` +
       `stop ${stop.toFixed(2)}${liveTrail != null && stop > facts.stopPrice ? ' (trailing)' : ''}, target ${facts.targetPrice.toFixed(2)}.`,
+  };
+}
+
+/**
+ * The same precedence for a SHORT position (zone agent, M4-B), mirrored.
+ *
+ *   1. EMERGENCY  — no price, dead feed, session closed: flatten.
+ *   2. STOP       — price at or ABOVE the stop.
+ *   3. TARGET     — price at or BELOW the target.
+ *   4. (no trail) — a short does not ratchet in this version. Its stop is a
+ *                   structural level beyond the zone, and moving it is a
+ *                   strategy decision that has not been made yet.
+ *   5. INVALIDATION — the evidence record behind it fired.
+ *   6. SQUARE_OFF — the session-time exit.
+ *   (no partial)  — never reduced; it is held whole or closed whole.
+ */
+function decideShortPosition(facts: PositionFacts): PositionAction {
+  if (facts.lastPrice == null || !(facts.lastPrice > 0)) {
+    return {
+      kind: 'exit',
+      reason: 'EMERGENCY',
+      trail: null,
+      detail: 'No live price could be read for this stock, so the stop and target are unenforceable. Buying back rather than holding an unmanaged short.',
+    };
+  }
+  if (!facts.feedFresh) {
+    return {
+      kind: 'exit',
+      reason: 'EMERGENCY',
+      trail: null,
+      detail: 'The market-data feed is not ticking, so the price this short would be managed against is stale. Buying back rather than managing on a frozen quote.',
+    };
+  }
+  if (facts.minuteOfDay >= HARD_SESSION_CLOSE_MINUTE) {
+    return {
+      kind: 'exit',
+      reason: 'EMERGENCY',
+      trail: null,
+      detail: `The session has closed (${formatIstMinute(facts.minuteOfDay)}); an intraday short must not be carried overnight.`,
+    };
+  }
+  if (!facts.marketOpen) {
+    return {
+      kind: 'exit',
+      reason: 'EMERGENCY',
+      trail: null,
+      detail: 'The venue reports the session closed while this short is still open. Buying back at the last available price.',
+    };
+  }
+
+  const price = facts.lastPrice;
+  if (price >= facts.stopPrice) {
+    return { kind: 'exit', reason: 'STOP', trail: null, detail: `Price ${price.toFixed(2)} is at or above the stop ${facts.stopPrice.toFixed(2)}.` };
+  }
+  if (price <= facts.targetPrice) {
+    return { kind: 'exit', reason: 'TARGET', trail: null, detail: `Price ${price.toFixed(2)} reached the target ${facts.targetPrice.toFixed(2)}.` };
+  }
+  if (facts.firedExitRules.length > 0) {
+    return {
+      kind: 'exit',
+      reason: 'INVALIDATED',
+      trail: null,
+      detail:
+        'The exit condition fired: ' +
+        facts.firedExitRules.map((r) => `${r.id} (${r.note})`).join('; ') +
+        '. The reasoning behind the position no longer holds.',
+    };
+  }
+  if (facts.minuteOfDay >= facts.squareOffMinute) {
+    return {
+      kind: 'exit',
+      reason: 'SQUARE_OFF',
+      trail: null,
+      detail: `${formatIstMinute(facts.minuteOfDay)} is at or past this profile's ${formatIstMinute(facts.squareOffMinute)} square-off.`,
+    };
+  }
+  const unrealized = (facts.entryPrice - price) * facts.quantity;
+  return {
+    kind: 'hold',
+    trail: null,
+    detail:
+      `Holding short at ${price.toFixed(2)} (${unrealized >= 0 ? '+' : ''}${unrealized.toFixed(0)}); ` +
+      `stop ${facts.stopPrice.toFixed(2)}, target ${facts.targetPrice.toFixed(2)}.`,
   };
 }
 

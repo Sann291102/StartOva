@@ -2,7 +2,9 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { Prisma } from '@prisma/client';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
-import { structureUniverse } from './market-intel';
+import { istDayKey } from '../sim/ist-time.util';
+import { BoardRanks, EvidenceRecordService, boardRanks } from './evidence-record.service';
+import { computeMarketIntel, structureUniverse } from './market-intel';
 import { MarketIntelService } from './market-intel.service';
 import { CANDLE_MS, STRUCTURE_RULES_VERSION, analyseStructure, type Candle, type Zone } from './structure-engine';
 import { structureScanEnabled } from './structure-view';
@@ -19,10 +21,35 @@ const CANDLE_TIMEOUT_MS = 10_000;
 const ZONES_PER_SYMBOL = 10;
 /** Intraday days asked of the bridge: <= 8 shares its canonical 8-day cache with the other scanners. */
 const CANDLE_DAYS = 5;
+/** While the market is open, candles older than this behind the clock are a stale read: no record entry is written. */
+const RECORD_STALE_CANDLES = 2;
+
+export interface ScanContext {
+  marketOpen: boolean;
+  /** Board ranks from the same bridge snapshot; null when the boards could not be computed. */
+  ranks: BoardRanks | null;
+}
+
+/** A scan result may write evidence-record entries only when its candles are current. */
+export function freshForRecords(lastClosedAt: number, now: number, marketOpen: boolean): boolean {
+  return !marketOpen || lastClosedAt >= lastClosedBucket(now) - RECORD_STALE_CANDLES * CANDLE_MS;
+}
 
 /** Open time of the newest candle that has closed (and settled) at `now`. */
 export function lastClosedBucket(now: number): number {
   return Math.floor((now - SETTLE_MS) / CANDLE_MS) * CANDLE_MS - CANDLE_MS;
+}
+
+/**
+ * The bridge answers 200 with no candles and `fault: 'auth'` (and
+ * `needsOperator`) when the Dhan access token has expired or been rejected.
+ * That is not "this symbol has no data": it is every symbol, until someone
+ * runs `npm run dhan:login`. Token expiry itself is watched by
+ * DhanCredentialMonitorService; the scan only needs to recognise it.
+ */
+export function isCredentialFault(body: unknown): boolean {
+  const b = body as { fault?: unknown; needsOperator?: unknown } | null;
+  return !!b && typeof b === 'object' && (b.fault === 'auth' || b.needsOperator === true);
 }
 
 /** Parse the bridge's `/candles` body; anything malformed is dropped, never repaired. */
@@ -51,6 +78,9 @@ export function parseCandles(body: unknown): Candle[] {
  *   A zone is never repainted.
  * - A symbol the bridge cannot serve is stored as unavailable with a reason
  *   code, never estimated.
+ * - Milestone 4: after a fresh read, appends evidence-record entries where a
+ *   side's state or a check result changed. A stale or unreadable read writes
+ *   no entry, so the record's state stays as it was.
  */
 @Injectable()
 export class StructureScanService implements OnModuleInit, OnModuleDestroy {
@@ -60,11 +90,14 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
   /** Per-process and safe to lose: a new leader simply scans once more. */
   private lastBucket: number | null = null;
   private scannedWhileClosed = false;
+  /** The last pass stopped on an expired or rejected Dhan token; retried every tick until it reads again. */
+  private waitingForLogin = false;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly leader: LeaderElectionService,
     private readonly market: MarketIntelService,
+    private readonly records: EvidenceRecordService,
   ) {}
 
   onModuleInit(): void {
@@ -94,7 +127,20 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
         return;
       }
       const symbols = structureUniverse(feed);
-      const done = await this.scan(symbols, now);
+      const intel = computeMarketIntel(feed, new Date(now), istDayKey(new Date(now)));
+      const done = await this.scan(symbols, now, { marketOpen: open, ranks: boardRanks(intel) });
+      if (done.credentialFault) {
+        // Not marked done: the next tick (30 s) probes again, so the scan
+        // resumes by itself once the token is renewed. The stored evidence is
+        // left as it was, and shows as stale, rather than overwritten.
+        if (!this.waitingForLogin) {
+          this.logger.warn('structure scan paused: the bridge reports a Dhan credential fault. Waiting for `npm run dhan:login`; retrying every 30 s.');
+        }
+        this.waitingForLogin = true;
+        return;
+      }
+      if (this.waitingForLogin) this.logger.log('structure scan resumed: the bridge serves candles again.');
+      this.waitingForLogin = false;
       this.lastBucket = bucket;
       if (!open) this.scannedWhileClosed = true;
       this.logger.log(`structure scan: ${done.ok}/${symbols.length} symbols read, ${done.unavailable} unavailable`);
@@ -106,35 +152,48 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Scan `symbols`; returns counts. Exposed for tests. */
-  async scan(symbols: string[], now: number): Promise<{ ok: number; unavailable: number }> {
+  async scan(
+    symbols: string[],
+    now: number,
+    ctx: ScanContext = { marketOpen: false, ranks: null },
+  ): Promise<{ ok: number; unavailable: number; credentialFault: boolean }> {
     let ok = 0;
     let unavailable = 0;
     let next = 0;
+    let credentialFault = false;
     const worker = async () => {
-      while (next < symbols.length) {
+      // A credential fault stops the pass: the token is account-wide, so the
+      // remaining symbols would fail the same way (and cost bridge calls).
+      while (next < symbols.length && !credentialFault) {
         const symbol = symbols[next++];
-        if ((await this.scanOne(symbol, now)) === 'ok') ok += 1;
+        const r = await this.scanOne(symbol, now, ctx);
+        if (r === 'ok') ok += 1;
+        else if (r === 'credential') credentialFault = true;
         else unavailable += 1;
       }
     };
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, symbols.length) }, worker));
-    return { ok, unavailable };
+    return { ok, unavailable, credentialFault };
   }
 
-  private async fetchCandles(symbol: string): Promise<Candle[] | null> {
+  private async fetchCandles(symbol: string): Promise<Candle[] | 'credential' | null> {
     const url = `${this.market.bridgeBase()}/candles?symbol=${encodeURIComponent(symbol)}&interval=5&days=${CANDLE_DAYS}`;
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(CANDLE_TIMEOUT_MS) });
       if (!res.ok) return null;
-      return parseCandles(await res.json());
+      const body = await res.json();
+      if (isCredentialFault(body)) return 'credential';
+      return parseCandles(body);
     } catch {
       return null;
     }
   }
 
-  private async scanOne(symbol: string, now: number): Promise<'ok' | 'unavailable'> {
+  private async scanOne(symbol: string, now: number, ctx: ScanContext): Promise<'ok' | 'unavailable' | 'credential'> {
     const candles = await this.fetchCandles(symbol);
     const scannedAt = new Date(now);
+    // Nothing is written: the last good evidence stays and ages into "stale".
+    if (candles === 'credential') return 'credential';
     if (candles === null) {
       await this.writeSnapshot(symbol, null, scannedAt, { unavailable: 'candles_unreachable' });
       return 'unavailable';
@@ -152,6 +211,14 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       bull: r.bull,
       bear: r.bear,
     });
+    if (freshForRecords(r.lastClosedAt, now, ctx.marketOpen)) {
+      try {
+        await this.records.writeForScan(symbol, r, ctx.ranks, now);
+      } catch (err) {
+        // A database without the M4 migration still scans; the record simply is not written.
+        this.records.warn(symbol, err);
+      }
+    }
     return 'ok';
   }
 

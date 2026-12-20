@@ -152,7 +152,7 @@ export class PositionManagerService {
             partialExitEnabled: true, partialExitRMultiple: true, partialExitPct: true,
           },
         },
-        intent: { select: { strategyId: true } },
+        intent: { select: { strategyId: true, side: true } },
       },
       orderBy: { entryAt: 'asc' },
     });
@@ -188,8 +188,10 @@ export class PositionManagerService {
     for (const position of positions) {
       summary.evaluated++;
       try {
-        const lastPrice = await this.readPremium(position.instrumentId);
+        const direction = directionOf(position);
+        const lastPrice = await this.readPremium(position.instrumentId, direction);
         const action = decidePosition({
+          direction,
           entryPrice: Number(position.entryPrice),
           stopPrice: Number(position.stopPrice),
           targetPrice: Number(position.targetPrice),
@@ -276,7 +278,7 @@ export class PositionManagerService {
             partialExitEnabled: true, partialExitRMultiple: true, partialExitPct: true,
           },
         },
-        intent: { select: { strategyId: true } },
+        intent: { select: { strategyId: true, side: true } },
       },
       orderBy: { entryAt: 'asc' },
     });
@@ -300,13 +302,9 @@ export class PositionManagerService {
       // A summary per position, so one position's failure is attributable and
       // never stops the rest — the same rule `manageAll` follows.
       const summary: ManageSummary = { evaluated: 0, held: 0, trailed: 0, exited: 0, reduced: 0, errors: 0, exits: [] };
-      const lastPrice = await this.readPremium(position.instrumentId);
-      const highWaterPrice =
-        lastPrice != null ? Math.max(Number(position.highWaterPrice), lastPrice) : Number(position.highWaterPrice);
-      const lowWaterPrice =
-        lastPrice != null ? Math.min(Number(position.lowWaterPrice), lastPrice) : Number(position.lowWaterPrice);
-      const unrealizedPnl =
-        lastPrice != null ? (lastPrice - Number(position.entryPrice)) * position.quantity : null;
+      const lastPrice = await this.readPremium(position.instrumentId, directionOf(position));
+      const { highWaterPrice, lowWaterPrice } = waterMarks(position, lastPrice);
+      const unrealizedPnl = unrealizedOf(position, lastPrice);
 
       await this.exit(position, 'KILL_SWITCH', detail, lastPrice, highWaterPrice, unrealizedPnl, now, summary, lowWaterPrice);
 
@@ -333,7 +331,7 @@ export class PositionManagerService {
    * here would leave every position after this one in the loop unmanaged for
    * the tick.
    */
-  private async readPremium(instrumentId: string): Promise<number | null> {
+  private async readPremium(instrumentId: string, direction: 'long' | 'short' = 'long'): Promise<number | null> {
     try {
       const instrument = await this.prisma.instrument.findUnique({ where: { id: instrumentId } });
       if (!instrument) return null;
@@ -341,8 +339,10 @@ export class PositionManagerService {
       // The BID, not the LTP: a long option is exited by SELLING, and the bid
       // is what that sale receives. Managing a stop against the LTP would
       // consistently trigger late by half the spread on the way out — which is
-      // the direction that costs money.
-      const exitable = price.bid > 0 ? price.bid : price.ltp;
+      // the direction that costs money. A SHORT (zone agent) is exited by
+      // BUYING back, so the same reasoning picks the ASK.
+      const side = direction === 'short' ? price.ask : price.bid;
+      const exitable = side > 0 ? side : price.ltp;
       return exitable > 0 ? exitable : null;
     } catch {
       return null;
@@ -373,16 +373,13 @@ export class PositionManagerService {
     now: Date,
     summary: ManageSummary,
   ): Promise<void> {
-    const highWaterPrice = lastPrice != null ? Math.max(Number(position.highWaterPrice), lastPrice) : Number(position.highWaterPrice);
-    // The mirror of the high-water mark, and the only source of MAE. It drives
-    // nothing — no exit, no trail, no sizing reads it — but it is not
-    // recoverable after the position closes, so it has to be sampled here on
-    // every tick or the journal simply cannot report how close the trade came
-    // to its stop.
-    const lowWaterPrice =
-      lastPrice != null ? Math.min(Number(position.lowWaterPrice), lastPrice) : Number(position.lowWaterPrice);
-    const unrealizedPnl =
-      lastPrice != null ? (lastPrice - Number(position.entryPrice)) * position.quantity : null;
+    // The low-water mark is the mirror of the high-water mark, and the only
+    // source of MAE. It drives nothing — no exit, no trail, no sizing reads it —
+    // but it is not recoverable after the position closes, so it has to be
+    // sampled here on every tick or the journal simply cannot report how close
+    // the trade came to its stop. Both are direction-aware (see `waterMarks`).
+    const { highWaterPrice, lowWaterPrice } = waterMarks(position, lastPrice);
+    const unrealizedPnl = unrealizedOf(position, lastPrice);
 
     if (action.trail) {
       // Conditional on `version`, so two managers that somehow both reached
@@ -623,6 +620,36 @@ export class PositionManagerService {
   }
 
   /**
+   * Close one position because the evidence it was opened on no longer holds
+   * (M4-B: the zone agent's record became Invalidated).
+   *
+   * Goes through `exit()`, so it inherits every guarantee of the managed exit:
+   * the atomic OPEN → EXITING claim (a position the 2-second loop is already
+   * exiting is left alone), the reason stamped before the order, and the
+   * revert-and-retry when the order throws. Returns whether this call closed it.
+   */
+  async requestExit(positionId: string, reason: ExitReason, detail: string, now: Date = new Date()): Promise<boolean> {
+    const position = await this.prisma.executionPosition.findFirst({
+      where: { id: positionId, state: ExecutionPositionState.OPEN },
+      include: {
+        profile: {
+          select: {
+            squareOffMinute: true, name: true, trailStepPoints: true, agent: true,
+            partialExitEnabled: true, partialExitRMultiple: true, partialExitPct: true,
+          },
+        },
+        intent: { select: { strategyId: true, side: true } },
+      },
+    });
+    if (!position) return false;
+    const summary: ManageSummary = { evaluated: 1, held: 0, trailed: 0, exited: 0, reduced: 0, errors: 0, exits: [] };
+    const lastPrice = await this.readPremium(position.instrumentId, directionOf(position));
+    const { highWaterPrice, lowWaterPrice } = waterMarks(position, lastPrice);
+    await this.exit(position, reason, detail, lastPrice, highWaterPrice, unrealizedOf(position, lastPrice), now, summary, lowWaterPrice);
+    return summary.exited === 1;
+  }
+
+  /**
    * Live state for the console, for every position not yet closed.
    *
    * Read-only and side-effect free — nothing here decides, exits or ratchets.
@@ -669,7 +696,8 @@ export class PositionManagerService {
         symbol: p.symbol,
         contractSymbol: p.contractSymbol,
         optionType: p.optionType,
-        strike: Number(p.intent.strike),
+        // Null for an EQUITY (zone) position, which has no strike.
+        strike: p.intent.strike == null ? null : Number(p.intent.strike),
         state: p.state,
         strategyId: p.intent.strategyId,
         strategyName: p.intent.strategyName,
@@ -740,9 +768,39 @@ type PositionRow = Prisma.ExecutionPositionGetPayload<{
         partialExitPct: true;
       };
     };
-    intent: { select: { strategyId: true } };
+    intent: { select: { strategyId: true; side: true } };
   };
 }>;
+
+/**
+ * Which way a managed position faces. Every Sentinel position is a long
+ * option (entry side BUY). The zone agent (M4-B) also opens MIS shorts on
+ * stocks, whose entry side is SELL.
+ */
+function directionOf(position: PositionRow): 'long' | 'short' {
+  return position.intent.side === 'SELL' ? 'short' : 'long';
+}
+
+/**
+ * The best and worst prices seen since entry, given the latest one.
+ * `highWaterPrice` is the FAVOURABLE extreme and `lowWaterPrice` the ADVERSE
+ * one (the columns' own documented meaning: best and worst seen), so for a
+ * short the best price is the LOWEST and the worst the HIGHEST.
+ */
+function waterMarks(position: PositionRow, lastPrice: number | null): { highWaterPrice: number; lowWaterPrice: number } {
+  const best = Number(position.highWaterPrice);
+  const worst = Number(position.lowWaterPrice);
+  if (lastPrice == null) return { highWaterPrice: best, lowWaterPrice: worst };
+  return directionOf(position) === 'short'
+    ? { highWaterPrice: Math.min(best, lastPrice), lowWaterPrice: Math.max(worst, lastPrice) }
+    : { highWaterPrice: Math.max(best, lastPrice), lowWaterPrice: Math.min(worst, lastPrice) };
+}
+
+function unrealizedOf(position: PositionRow, lastPrice: number | null): number | null {
+  if (lastPrice == null) return null;
+  const move = lastPrice - Number(position.entryPrice);
+  return (directionOf(position) === 'short' ? -move : move) * position.quantity;
+}
 
 /** Re-exported so the scheduler need not import the enum from Prisma directly. */
 export { ExecutionIntentStatus };

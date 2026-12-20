@@ -1544,10 +1544,16 @@ export class GraphProjectionService {
         id,
         kind: 'decision',
         label: `${intent.bias} ${intent.contractSymbol}`,
-        summary: intent.rejectReason ? `rejected — ${intent.rejectReason}` : `${intent.status} · confidence ${intent.confidence}`,
+        summary: intent.rejectReason
+          ? `rejected — ${intent.rejectReason}`
+          : intent.confidence == null
+            ? `${intent.status} · no confidence model`
+            : `${intent.status} · confidence ${intent.confidence}`,
         source: 'database',
         status: intent.status,
-        confidence: clamp01(intent.confidence / 100),
+        // A decision with no confidence model (zone agent) is drawn at the
+        // midpoint rather than at a fabricated 0 or 100.
+        confidence: intent.confidence == null ? 0.5 : clamp01(intent.confidence / 100),
         importance: 0.2,
         activity: recency(intent.decidedAt.getTime(), HALF_LIFE.run, ctx.now),
         lastSeen: intent.decidedAt.getTime(),

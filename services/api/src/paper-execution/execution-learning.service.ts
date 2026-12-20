@@ -636,7 +636,7 @@ function toRecord(row: {
   rMultiple: Prisma.Decimal | null;
   realizedPnl: Prisma.Decimal;
   exitReason: string;
-  confidence: number;
+  confidence: number | null;
   thesisCorrect: boolean | null;
   mfeR: Prisma.Decimal | null;
   maeR: Prisma.Decimal | null;
