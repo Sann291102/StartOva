@@ -102,7 +102,7 @@ export function CalendarClient() {
 
       <p className="text-[11px] text-faint">
         Trading-session status for today is on{' '}
-        <Link href="/dashboard" className="text-teal hover:underline">
+        <Link href="/dashboard" className="text-purple hover:underline">
           Home
         </Link>{' '}
         and in the market ticker above.

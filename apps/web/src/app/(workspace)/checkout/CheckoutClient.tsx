@@ -193,7 +193,7 @@ export function CheckoutClient() {
                   key={i.id}
                   className={cn(
                     'flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-sm',
-                    i.id === itemId ? 'border-teal bg-teal-bg' : 'border-border hover:bg-hover',
+                    i.id === itemId ? 'border-purple bg-purple-bg' : 'border-border hover:bg-hover',
                   )}
                 >
                   <span className="flex items-center gap-2.5">
@@ -333,7 +333,7 @@ export function CheckoutClient() {
                             disabled={c.expired}
                             checked={payWith === c.id}
                             onChange={() => setPayWith(c.id)}
-                            className="accent-teal"
+                            className="accent-purple"
                           />
                           {cardLabel(c)}
                           <span className="text-xs text-faint">
@@ -344,14 +344,14 @@ export function CheckoutClient() {
                         </label>
                       ))}
                       <label className="flex items-center gap-2 text-sm">
-                        <input type="radio" name="payWith" value="new" checked={payWith === 'new'} onChange={() => setPayWith('new')} className="accent-teal" />
+                        <input type="radio" name="payWith" value="new" checked={payWith === 'new'} onChange={() => setPayWith('new')} className="accent-purple" />
                         A new card
                       </label>
                     </fieldset>
                   )}
                   {item.kind === 'one_time' && payWith === 'new' && (
                     <label className="flex items-start gap-2 text-sm text-muted">
-                      <input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} className="mt-0.5 size-4 accent-teal" />
+                      <input type="checkbox" checked={saveCard} onChange={(e) => setSaveCard(e.target.checked)} className="mt-0.5 size-4 accent-purple" />
                       <span>
                         Save this card for future purchases.
                         <span className="block text-xs text-faint">Unticked, the card is used for this payment only and is not kept.</span>
@@ -395,7 +395,7 @@ export function CheckoutClient() {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="mx-auto max-w-5xl px-1 py-2">
-      <p className="text-[11px] font-bold uppercase tracking-wide text-teal">Checkout</p>
+      <p className="text-[11px] font-bold uppercase tracking-wide text-purple">Checkout</p>
       <h1 className="mb-5 mt-1 text-2xl font-extrabold text-text">Upgrade your StartOva workspace</h1>
       {children}
     </div>
