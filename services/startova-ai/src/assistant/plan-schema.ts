@@ -32,14 +32,13 @@
  * GENERATE them from one registry so the closed-union guarantee survives
  * without being retyped per capability.
  *
- * ── `analyzeMarket` IS IN THE VOCABULARY; `chartDetect` IS NOT ─────────────
+ * ── CHART & INDICATOR ACTIONS IN THE VOCABULARY ────────────────────────────
  *
- * Not an inconsistency. `analyzeMarket` names a symbol and a timeframe and
- * nothing else — every number in the resulting answer is fetched from the
- * canonical analysis route and rendered by deterministic client code, so a
- * hallucinated plan can pick the wrong market but cannot invent a price.
- * `chartDetect` runs a detector against the bars in the browser and is left to
- * the deterministic grammar, which already handles it without a round trip.
+ * `chartFocus`, `chartDetect` (`fvg`), `chartIndicator` (`support-resistance`),
+ * `chartClearDrawings` (tag-scoped), and `velaIndicator` (kebab-case id,
+ * verified against Vela's live registered catalog at execution) are admitted
+ * because none of them can place an order, touch account state, or invent a
+ * price — every value comes from the real candles or Vela's registered engine.
  */
 
 /** Routes the brain may navigate to. Anything else is dropped. */
@@ -80,6 +79,10 @@ const ASKS = new Set(['price', 'range', 'volume']);
  * claiming a success the user never sees.
  */
 const TIMEFRAMES = new Set(['1m', '5m', '15m', '1H', '1D', '1W']);
+const DETECTORS = new Set(['fvg']);
+const INDICATORS = new Set(['support-resistance']);
+const DRAWING_TAGS = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'user']);
+const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
 /** Hard ceiling on plan length, mirrored in the agent's guardrails. */
 export const MAX_STEPS = 8;
@@ -120,7 +123,7 @@ export function validateAction(a: unknown): Record<string, unknown> | null {
       if (!isStr(act.href)) return null;
       // Exact match against the allowlist. Not `startsWith`: that would admit
       // "/settings/../admin" and any open-redirect shaped like a path.
-      const href = act.href.split('?')[0]!.replace(/\/+$/, '') || '/';
+      const href = act.href.split(/[?#]/)[0]!.replace(/\/+$/, '') || '/';
       if (!(KNOWN_ROUTES as readonly string[]).includes(href)) return null;
       return { type: 'navigate', href: act.href };
     }
@@ -145,6 +148,23 @@ export function validateAction(a: unknown): Record<string, unknown> | null {
     case 'chartTimeframe':
       if (!isStr(act.timeframe) || !TIMEFRAMES.has(act.timeframe)) return null;
       return { type: 'chartTimeframe', timeframe: act.timeframe };
+    case 'chartFocus':
+      return { type: 'chartFocus' };
+    case 'chartDetect':
+      if (!isStr(act.detector) || !DETECTORS.has(act.detector)) return null;
+      return { type: 'chartDetect', detector: act.detector };
+    case 'chartIndicator':
+      if (!isStr(act.indicator) || !INDICATORS.has(act.indicator)) return null;
+      return { type: 'chartIndicator', indicator: act.indicator };
+    case 'chartClearDrawings':
+      if (!isStr(act.tag) || !DRAWING_TAGS.has(act.tag)) return null;
+      return { type: 'chartClearDrawings', tag: act.tag };
+    case 'velaIndicator': {
+      const id = isStr(act.indicator) ? act.indicator.trim().toLowerCase() : '';
+      const op = act.op === 'add' || act.op === 'remove' ? act.op : null;
+      if (!id || !VELA_INDICATOR_ID_RE.test(id) || !op) return null;
+      return { type: 'velaIndicator', indicator: id, op };
+    }
     case 'toggleSidebar':
       return { type: 'toggleSidebar' };
     case 'newWorkspaceTab':

@@ -58,6 +58,16 @@ export interface WorkspaceSnapshot {
    * arrived on it.
    */
   chartOnScreen: boolean;
+  /** The active chart's `seriesKey` (from `chartContext`), or null. */
+  chartSeriesKey: string | null;
+  /** True only when the active chart renders StartOva drawings on its bars. */
+  chartDrawable: boolean;
+  /** The `seriesKey` the stored `chartDrawings` belong to, or null. */
+  drawingsSeriesKey: string | null;
+  /** The `seriesKey` of the mounted Vela controller, or null. */
+  velaControllerSeriesKey: string | null;
+  /** Active native Vela indicator types reported by the mounted chart. */
+  velaIndicators: readonly string[];
 }
 
 export interface Verification {
@@ -163,6 +173,18 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
         : { ok: false, detail: 'no chart is on screen yet' };
 
     case 'chartIndicator':
+      if (!snap.chartOnScreen || !snap.chartDrawable) {
+        return {
+          ok: false,
+          detail: 'the chart on screen cannot be drawn on',
+        };
+      }
+      if (!snap.chartSeriesKey || snap.drawingsSeriesKey !== snap.chartSeriesKey) {
+        return {
+          ok: false,
+          detail: `${action.indicator} did not land on the active chart`,
+        };
+      }
       // Checked by SOURCE and by exact match. Several indicators share the
       // 'indicator' tag, so a tag check would report success because some
       // OTHER indicator is on the chart; a prefix match would report success
@@ -176,6 +198,18 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
           };
 
     case 'chartDetect':
+      if (!snap.chartOnScreen || !snap.chartDrawable) {
+        return {
+          ok: false,
+          detail: 'the chart on screen cannot be drawn on',
+        };
+      }
+      if (!snap.chartSeriesKey || snap.drawingsSeriesKey !== snap.chartSeriesKey) {
+        return {
+          ok: false,
+          detail: `${action.detector} zones did not land on the active chart`,
+        };
+      }
       return snap.drawingTags.includes(action.detector)
         ? { ok: true, detail: `${action.detector} zones are on the chart` }
         : {
@@ -190,6 +224,24 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
       return snap.drawingTags.includes(action.tag)
         ? { ok: false, detail: `${action.tag} drawings are still on the chart` }
         : { ok: true, detail: `${action.tag} drawings are cleared` };
+
+    case 'velaIndicator': {
+      if (!snap.velaControllerSeriesKey) {
+        return { ok: false, detail: 'no interactive chart is mounted' };
+      }
+      if (snap.chartSeriesKey && snap.velaControllerSeriesKey !== snap.chartSeriesKey) {
+        return { ok: false, detail: 'active chart controller does not match the chart on screen' };
+      }
+      const present = snap.velaIndicators.includes(action.indicator);
+      if (action.op === 'add') {
+        return present
+          ? { ok: true, detail: `${action.indicator} is active on the chart` }
+          : { ok: false, detail: `${action.indicator} is not on the chart` };
+      }
+      return present
+        ? { ok: false, detail: `${action.indicator} is still on the chart` }
+        : { ok: true, detail: `${action.indicator} removed from the chart` };
+    }
 
     // Nothing observable, or observable only as its own turn.
     case 'quote':

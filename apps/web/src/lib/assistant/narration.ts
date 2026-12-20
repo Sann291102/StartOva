@@ -92,6 +92,8 @@ export function explainAction(a: AssistantAction): string | null {
       return 'The textbook settings for most indicators were chosen for a different market decades ago, so I measure mine on the bars in front of me — and I check the result against bars I did not measure on, because a setting tuned to the same data it is judged by will always look brilliant and mean nothing. When nothing measures better than the standard, I keep the standard and tell you so.';
     case 'chartClearDrawings':
       return 'Drawings are grouped by what produced them, so clearing one group leaves anything you drew yourself exactly where it was.';
+    case 'velaIndicator':
+      return 'Built-in indicators run directly on the bars in front of you and stay synced with the chart legend, so you can tweak or remove them manually anytime.';
     case 'chartTimeframe':
       return 'Each timeframe is a separate request for bars, so the chart reloads rather than resampling what it already had — which is why the zones I drew are cleared with it.';
     case 'analyzeMarket':

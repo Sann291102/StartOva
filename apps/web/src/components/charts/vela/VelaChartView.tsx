@@ -28,6 +28,10 @@ import {
   loadPersistedDrawings,
   savePersistedDrawings,
 } from '@/lib/charts/vela/symbolSafety';
+import {
+  registerVelaController,
+  unregisterVelaController,
+} from '@/lib/charts/vela/chartControl';
 import { VelaErrorBoundary } from './VelaErrorBoundary';
 import { IndicatorPickerBar } from './IndicatorPickerBar';
 import type { ChartMarker, ChartPriceLine } from '@/lib/charts/types';
@@ -60,6 +64,8 @@ export interface VelaChartViewProps {
   persistenceScope?: string;
   /** Optional display symbol label passed to Vela. */
   symbol?: string;
+  /** Opt in to Tara's chart controller registry (only primary active chart). */
+  registerAssistantControl?: boolean;
   /** Optional callback giving parent access to the live Vela instance. */
   onChartReady?: (chart: Vela | null) => void;
 }
@@ -158,6 +164,7 @@ function VelaChartInner({
   indicatorPersistKey,
   persistenceScope = 'local',
   symbol = 'STARTOVA',
+  registerAssistantControl = false,
   onChartReady,
   ...aria
 }: VelaChartViewProps) {
@@ -310,6 +317,80 @@ function VelaChartInner({
     // Mount once; incremental updates flow through dedicated effects below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showDrawingToolbar]);
+
+  // Expose safe native-indicator control ONLY for primary charts that opt in,
+  // keyed by `fitKey` so sibling charts can never hijack Tara's active chart.
+  useEffect(() => {
+    if (!readyChart || !registerAssistantControl || !fitKey) return;
+    const key = fitKey;
+    const safePresent = (): string[] => {
+      try {
+        return readyChart.presentNativeIndicators();
+      } catch {
+        return [];
+      }
+    };
+    const controller = {
+      seriesKey: key,
+      addIndicator(type: string) {
+        try {
+          const presentBefore = safePresent();
+          if (presentBefore.includes(type)) {
+            return { ok: true, present: presentBefore };
+          }
+          readyChart.addNativeIndicator(type);
+          const present = safePresent();
+          return {
+            ok: present.includes(type),
+            error: present.includes(type) ? undefined : `Vela did not add "${type}"`,
+            present,
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            error: err instanceof Error ? err.message : `Failed to add "${type}"`,
+            present: safePresent(),
+          };
+        }
+      },
+      removeIndicator(type: string) {
+        try {
+          const matches = readyChart.indicators().filter((h) => h.nativeType === type);
+          for (const h of matches) h.remove();
+          const present = safePresent();
+          return { ok: !present.includes(type), removed: matches.length, present };
+        } catch {
+          return { ok: false, removed: 0, present: safePresent() };
+        }
+      },
+      listIndicators: safePresent,
+      async availableIndicators() {
+        try {
+          const list = await readyChart.availableNativeIndicators();
+          return list.map((i) => ({
+            type: i.type,
+            title: i.title,
+            supported: i.supported,
+            present: i.present,
+          }));
+        } catch {
+          return [];
+        }
+      },
+      clearManualDrawings() {
+        try {
+          readyChart.drawings.clear();
+          if (showDrawingToolbar && persistenceKey) {
+            savePersistedDrawings(persistenceScope, persistenceKey, readyChart.drawings.toJSON());
+          }
+        } catch {
+          // Chart may be tearing down.
+        }
+      },
+    };
+    registerVelaController(controller);
+    return () => unregisterVelaController(key, controller);
+  }, [readyChart, registerAssistantControl, fitKey, showDrawingToolbar, persistenceScope, persistenceKey]);
 
   // Toggle Vela's drawing toolbar live without destroying the chart.
   useEffect(() => {

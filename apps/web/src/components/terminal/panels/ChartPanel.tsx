@@ -394,19 +394,6 @@ export default function ChartPanel({
   };
   const { interval, days } = TF_CONFIG[tf];
   const { candles, status: candlesStatus, reason: candlesReason } = useCandles(q.symbol, interval, days);
-  // Publish the underlying series so "FVG" runs against these exact bars, and
-  // take back whatever the detector drew for it. Keyed identically to the
-  // chart's own `fitKey` — the two must not drift, or drawings silently stop
-  // rendering (see useChartDrawings).
-  const drawings = useChartDrawings(`${q.symbol}|${tf}`, candles, liveMatch?.ltp ?? q.ltp);
-  // ...and register it as the chart the user is looking at. Separate from the
-  // line above because a chart with no bars (the TradingView pane on
-  // /markets) must still be registrable — see `useActiveChart`.
-  //
-  // Deferred to just below `contract` and `view`, which are declared further
-  // down: this panel renders FIVE tabs through one component and only one of
-  // them is a chart, and when a contract is selected the chart on screen is
-  // the CE/PE series rather than the underlying published above.
   const { candles: dailyCandles } = useCandles(q.symbol, '1d', 300);
   const realCandles = candlesStatus === 'live';
 
@@ -447,6 +434,15 @@ export default function ChartPanel({
   /** Real traded premium from Dhan's chain, or null. Never theoretical. */
   const contractLtp = contract ? realOptionLtp : null;
 
+  // Publish whichever series is ACTUALLY on screen (option contract or
+  // underlying), keyed identically to that chart's own `fitKey`, so Tara's
+  // FVG and S&R drawings land on the exact bars the user is looking at —
+  // never on hidden underlying candles behind an option chart.
+  const activeSeriesKey = contract ? `${q.symbol}|${contractKey}|${tf}` : `${q.symbol}|${tf}`;
+  const activeSeriesCandles = view !== 'charts' ? null : contract ? contractCandles : candles;
+  const activeSeriesLastPrice = contract ? contractLtp : (liveMatch?.ltp ?? q.ltp);
+  const drawings = useChartDrawings(activeSeriesKey, activeSeriesCandles, activeSeriesLastPrice);
+
   /**
    * Which chart, if any, this panel currently has on screen — the thing the
    * assistant will describe.
@@ -456,12 +452,10 @@ export default function ChartPanel({
    *  - **Not the charts tab.** The option chain, depth, technicals and markets
    *    tabs render no chart at all. Publishing the underlying series from here
    *    would have Tara report "240 bars, live" over an option chain.
-   *  - **A contract chart.** Real traded bars for that CE/PE, so it is
-   *    described as itself — matching the caption and the chart's own
-   *    aria-label — and NOT as the underlying. `drawable: false`, because the
-   *    drawing layer above is keyed to `SYMBOL|timeframe` and the contract's
-   *    `TradeChart` is handed no `drawings`.
-   *  - **The underlying chart.** The one case where everything lines up.
+   *  - **A contract chart.** Real traded bars for that CE/PE, described as
+   *    itself and now wired to `useChartDrawings` + `drawings` on its own
+   *    `VelaChartView`. `drawable` is true iff those real bars are loaded.
+   *  - **The underlying chart.** True iff underlying bars are loaded.
    *
    * `seriesKey` mirrors each chart's own `fitKey` exactly, so the context and
    * the drawings can never be describing different bars.
@@ -471,24 +465,24 @@ export default function ChartPanel({
       ? null
       : contract
         ? {
-            seriesKey: `${q.symbol}|${contractKey}|${tf}`,
+            seriesKey: activeSeriesKey,
             symbol: `${q.symbol} ${contract.strike} ${contract.optionType}`,
             venue: instrumentBySymbol(q.symbol)?.venue ?? null,
             timeframe: tf,
             surface: 'native',
             dataMode: contractLtp != null ? 'live' : 'historical',
             barCount: contractCandles?.length ?? 0,
-            drawable: false,
+            drawable: hasRealContractCandles,
           }
         : {
-            seriesKey: `${q.symbol}|${tf}`,
+            seriesKey: activeSeriesKey,
             symbol: q.symbol,
             venue: instrumentBySymbol(q.symbol)?.venue ?? null,
             timeframe: tf,
             surface: 'native',
             dataMode: liveMatch?.ltp != null ? 'live' : 'historical',
             barCount: candles?.length ?? 0,
-            drawable: true,
+            drawable: !!candles?.length,
           };
   useActiveChart(activeChart);
 
@@ -753,11 +747,13 @@ export default function ChartPanel({
                     liveLast={contractLtp ?? undefined}
                     fitKey={`${q.symbol}|${contractKey}|${tf}`}
                     intervalMinutes={TF_MINUTES[tf]}
+                    drawings={drawings}
                     symbol={`${q.symbol} ${contract.strike} ${contract.optionType}`}
                     indicatorPersistKey={`${q.symbol}|${contractKey}`}
                     persistenceKey={`${q.symbol}|${contractKey}|${tf}`}
                     showDrawingToolbar
                     showIndicatorBar
+                    registerAssistantControl
                     aria-label={`${q.symbol} ${contract.strike} ${contract.optionType} chart`}
                   />
                 ) : optionCandlesStatus === 'loading' ? (
@@ -781,6 +777,7 @@ export default function ChartPanel({
                   indicatorPersistKey={q.symbol}
                   showDrawingToolbar
                   showIndicatorBar
+                  registerAssistantControl
                   persistenceKey={`${q.symbol}|${tf}`}
                   aria-label={`${q.symbol} ${tf} chart`}
                 />
