@@ -38,6 +38,8 @@ export function StrengthBoard({
   failed,
   fetchedAt,
   todayIst,
+  evidenceSymbol = null,
+  onEvidence,
 }: {
   side: BoardSide;
   intel: MarketIntel | undefined;
@@ -46,6 +48,10 @@ export function StrengthBoard({
   /** When the last good snapshot reached this browser (epoch ms, 0 = never). */
   fetchedAt: number;
   todayIst: string;
+  /** Milestone 4: the symbol the evidence panel shows, marked on its row. */
+  evidenceSymbol?: string | null;
+  /** Milestone 4: opening a row shows its evidence record. */
+  onEvidence?: (symbol: string, side: BoardSide) => void;
 }) {
   const bull = side === 'bull';
   const [query, setQuery] = useState('');
@@ -173,7 +179,11 @@ export function StrengthBoard({
                 change={rankChangeLabel(changes.get(r.symbol))}
                 nextRefresh={failedWithOld ? 0 : nextRefresh}
                 open={open === r.symbol}
-                onToggle={() => setOpen(open === r.symbol ? null : r.symbol)}
+                inEvidence={evidenceSymbol === r.symbol}
+                onToggle={() => {
+                  if (open !== r.symbol) onEvidence?.(r.symbol, side);
+                  setOpen(open === r.symbol ? null : r.symbol);
+                }}
               />
             ))}
             {rows.length === 0 && (
@@ -223,9 +233,12 @@ function BoardRow({
   nextRefresh,
   open,
   onToggle,
+  inEvidence = false,
 }: {
   row: StrengthRow;
   side: BoardSide;
+  /** This row is the one the evidence record panel shows. */
+  inEvidence?: boolean;
   /** "▲2", "▼1", "new" or '' (see rankChangeLabel). */
   change: string;
   nextRefresh: number;
@@ -241,9 +254,10 @@ function BoardRow({
   const stateTone = nearExtreme ? (bull ? 'bull' : 'bear') : crossedBack ? 'amber' : 'muted';
   return (
     <li
-      className={`rounded-xl border bg-[#0A1022]/80 ${open ? 'border-white/20' : 'border-white/[0.06]'}`}
+      className={`rounded-xl border bg-[#0A1022]/80 ${inEvidence ? 'border-[#9A86FF]/50' : open ? 'border-white/20' : 'border-white/[0.06]'}`}
       data-testid="intel-board-row"
       data-symbol={row.symbol}
+      data-in-evidence={inEvidence}
     >
       <button type="button" onClick={onToggle} aria-expanded={open} className="w-full p-2.5 text-left">
         <div className="flex items-start justify-between gap-2">

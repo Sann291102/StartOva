@@ -1,6 +1,6 @@
 'use client';
 
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { fetchQuotes, type LiveQuote } from '@/lib/marketData';
 
@@ -169,6 +169,8 @@ export const intelligenceKeys = {
   core: ['intelligence', 'core'] as const,
   activity: (f: ActivityFilter) => ['intelligence', 'activity', f.system, f.agent ?? '', f.symbol ?? '', f.limit ?? 25] as const,
   quotes: (symbols: string) => ['intelligence', 'quotes', symbols] as const,
+  evidence: (symbol: string) => ['intelligence', 'evidence', symbol] as const,
+  pins: ['intelligence', 'pins'] as const,
 };
 
 /** Agent states change within seconds while a pass runs; 10 s matches the Sentinel workspace's own cadence. */
@@ -242,5 +244,98 @@ export function useWorkstationMarket() {
     queryFn: () => api('/workstation/market') as Promise<MarketIntel>,
     refetchInterval: MARKET_POLL_MS,
     retry: 1,
+  });
+}
+
+// ------------------------------------------------------------ milestone 4
+
+export type RecordState = 'watching' | 'waiting_retest' | 'retest_in_progress' | 'invalidated';
+export type CheckResult = 'pass' | 'fail' | 'not_assessed';
+
+export interface RecordCheck {
+  key: string;
+  label: string;
+  result: CheckResult;
+  detail: string;
+}
+
+export interface EvidenceHistoryItem {
+  seq: number;
+  state: RecordState;
+  stateLabel: string;
+  prevState: RecordState | null;
+  reasonCode: string;
+  reasonLabel: string;
+  at: string;
+  candleAt: string;
+}
+
+/** Mirrors `EvidenceSide` in services/api/src/workstation/evidence-record.service.ts. */
+export type EvidenceSide =
+  | {
+      status: 'record' | 'live';
+      open: boolean;
+      state: RecordState;
+      stateLabel: string;
+      step: number;
+      summary: string;
+      tally: { pass: number; assessed: number; total: number };
+      checks: RecordCheck[];
+      moveOn: string[];
+      invalidate: string[];
+      since: string | null;
+      history: EvidenceHistoryItem[];
+    }
+  | { status: 'none'; reason: 'opposing_bos' | 'no_structure' | 'too_few_candles' | 'not_scanned' | 'old_rules'; note: string };
+
+export type EvidenceResponse =
+  | {
+      status: 'ok';
+      symbol: string;
+      ruleVersion: string;
+      freshness: { lastCandleAt: string | null; scannedAt: string | null; stale: boolean; staleSince: string | null; unreadable: boolean };
+      sides: { bull: EvidenceSide; bear: EvidenceSide };
+      context: {
+        available: boolean;
+        sessionLive: boolean;
+        breadth: { label: string; advancing: number; declining: number } | null;
+        board: { bull: number | null; bear: number | null; size: number } | null;
+      };
+    }
+  | { status: 'disabled'; reason: 'display_not_permitted' };
+
+export interface PinList {
+  pins: { symbol: string; pinnedAt: string }[];
+  max: number;
+}
+
+/** Records change at most once per closed 5-minute candle; 30 s keeps the panel within a candle. */
+export const EVIDENCE_POLL_MS = 30_000;
+
+export function useEvidence(symbol: string | null) {
+  return useQuery({
+    queryKey: intelligenceKeys.evidence(symbol ?? ''),
+    queryFn: () => api(`/workstation/evidence/${encodeURIComponent(symbol ?? '')}`) as Promise<EvidenceResponse>,
+    enabled: !!symbol,
+    refetchInterval: EVIDENCE_POLL_MS,
+    retry: 1,
+  });
+}
+
+export function usePins() {
+  return useQuery({
+    queryKey: intelligenceKeys.pins,
+    queryFn: () => api('/workstation/pins') as Promise<PinList>,
+    retry: 1,
+  });
+}
+
+/** Pin or unpin a symbol on the caller's own watch. */
+export function useTogglePin() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ symbol, pinned }: { symbol: string; pinned: boolean }) =>
+      api(`/workstation/pins/${encodeURIComponent(symbol)}`, { method: pinned ? 'DELETE' : 'PUT' }) as Promise<PinList>,
+    onSuccess: (list) => client.setQueryData(intelligenceKeys.pins, list),
   });
 }

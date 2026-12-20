@@ -1,15 +1,20 @@
-import { Controller, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { EvidenceRecordService } from './evidence-record.service';
+import { IntelligencePinsService } from './intelligence-pins.service';
 import { MarketIntelService } from './market-intel.service';
 import { WORKSTATION_SYSTEMS, WorkstationService, type WorkstationSystem } from './workstation.service';
 
 type AuthedRequest = { user: { sub: string } };
+
+/** Pin writes: a person clicking, never a loop. */
+const PIN_WRITE_LIMIT = { route: { ttl: 60_000, limit: 30 } };
 
 export class ActivityQuery {
   @ApiProperty({ required: false, minimum: 1, maximum: 100, default: 30 })
@@ -68,8 +73,9 @@ export class EvidenceParams {
  * preview for Sentinel subscribers. The user id always comes from the
  * verified JWT, never from a query parameter.
  *
- * Read-only. No route here writes, and no route can start, stop or steer an
- * agent, or place, prepare or prefill an order.
+ * Read-only, except the caller's own pins (milestone 4), which are scoped to
+ * the JWT's user id. No route can start, stop or steer an agent, or place,
+ * prepare or prefill an order.
  */
 @ApiTags('Intelligence (workstation)')
 @ApiBearerAuth(SECURITY.bearer)
@@ -83,6 +89,7 @@ export class WorkstationController {
     private readonly workstation: WorkstationService,
     private readonly marketIntel: MarketIntelService,
     private readonly evidenceRecords: EvidenceRecordService,
+    private readonly pins: IntelligencePinsService,
   ) {}
 
   /** Every agent on the roster with its current state. Polled by the screen. */
@@ -123,5 +130,26 @@ export class WorkstationController {
   @Get('evidence/:symbol')
   evidence(@Param() params: EvidenceParams) {
     return this.evidenceRecords.evidence(params.symbol);
+  }
+
+  /** The caller's pinned symbols, newest first (at most 20). */
+  @Get('pins')
+  listPins(@Req() req: AuthedRequest) {
+    return this.pins.list(req.user.sub);
+  }
+
+  /** Pin a symbol to the caller's watch. Idempotent; 409 past 20 pins. */
+  @Put('pins/:symbol')
+  @Throttle(PIN_WRITE_LIMIT)
+  @ApiResponse({ status: 409, description: 'Already at the pin limit.' })
+  pin(@Req() req: AuthedRequest, @Param() params: EvidenceParams) {
+    return this.pins.pin(req.user.sub, params.symbol);
+  }
+
+  /** Unpin a symbol from the caller's watch. Idempotent. */
+  @Delete('pins/:symbol')
+  @Throttle(PIN_WRITE_LIMIT)
+  unpin(@Req() req: AuthedRequest, @Param() params: EvidenceParams) {
+    return this.pins.unpin(req.user.sub, params.symbol);
   }
 }

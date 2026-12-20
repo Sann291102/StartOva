@@ -5879,3 +5879,16 @@ model DecisionRecord {
   @@unique([recordKey, seq])
   @@index([symbol, side, createdAt])
 }
+
+/// StartOva Intelligence (milestone 4): symbols a customer pinned to their
+/// watch from the evidence panel. Per user, at most 20; the user id always
+/// comes from the verified JWT, never from the request.
+model IntelligencePin {
+  id        String   @id @default(uuid())
+  userId    String
+  symbol    String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, symbol])
+  @@index([userId, createdAt])
+}

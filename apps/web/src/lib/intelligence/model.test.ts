@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CHECK_MARK,
+  EVIDENCE_DISCLAIMER,
+  RECORD_STEPS,
+  preferredSide,
+  stateColor,
+  tallyText,
   exclusionText,
   picksPerBand,
   structureChips,
@@ -204,5 +210,44 @@ describe('structure chips (milestone 3)', () => {
       ['SWP', false],
       ['RT2+', true],
     ]);
+  });
+});
+
+describe('evidence record (milestone 4)', () => {
+  it('has the four states in order with the design colours', () => {
+    expect(RECORD_STEPS.map((s) => [s.state, s.color])).toEqual([
+      ['watching', '#C8D1E6'],
+      ['waiting_retest', '#8CEBF3'],
+      ['retest_in_progress', '#C9BFFF'],
+      ['invalidated', '#FFB27A'],
+    ]);
+    expect(stateColor('invalidated')).toBe('#FFB27A');
+  });
+
+  it('marks check results with a glyph and a label, not colour alone', () => {
+    expect(CHECK_MARK.pass).toMatchObject({ glyph: '✓', color: '#7CF0B8' });
+    expect(CHECK_MARK.fail).toMatchObject({ glyph: '✕', color: '#FFB27A' });
+    expect(CHECK_MARK.not_assessed).toMatchObject({ glyph: '–', color: '#93A0BF' });
+  });
+
+  it('counts only assessed checks in the tally', () => {
+    expect(tallyText({ pass: 5, assessed: 7, total: 9 })).toBe('5 of 7 assessed checks hold · 2 not assessed');
+    expect(tallyText({ pass: 1, assessed: 1, total: 1 })).toBe('1 of 1 assessed check hold');
+  });
+
+  it('opens on the side with an open record unless the caller chose one', () => {
+    const none = { status: 'none' as const };
+    const open = { status: 'record' as const, open: true };
+    const closed = { status: 'record' as const, open: false };
+    expect(preferredSide({ bull: none, bear: open }, null)).toBe('bear');
+    expect(preferredSide({ bull: closed, bear: open }, null)).toBe('bear');
+    expect(preferredSide({ bull: closed, bear: none }, null)).toBe('bull');
+    expect(preferredSide({ bull: none, bear: none }, null)).toBe('bull');
+    expect(preferredSide({ bull: open, bear: none }, 'bear')).toBe('bear');
+  });
+
+  it('keeps the disclaimer as specified', () => {
+    expect(EVIDENCE_DISCLAIMER).toMatch(/^This record describes price structure\./);
+    expect(EVIDENCE_DISCLAIMER).toMatch(/not investment advice\.$/);
   });
 });

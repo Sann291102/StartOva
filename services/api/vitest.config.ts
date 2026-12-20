@@ -501,6 +501,10 @@ export default defineConfig({
       'src/workstation/evidence-record.spec.ts',
       // M4 writer and GET /workstation/evidence/:symbol: append-only, no change no entry, stale keeps state, no prices.
       'src/workstation/evidence-record.service.spec.ts',
+      // M4: no path from the Intelligence code to orders or a broker; only the caller's own pins are written.
+      'src/workstation/workstation-boundaries.spec.ts',
+      // M4: UPDATE/DELETE/TRUNCATE rejected by the database trigger (needs INTELLIGENCE_DB_TEST_URL; skipped otherwise).
+      'src/workstation/evidence-record.db.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real

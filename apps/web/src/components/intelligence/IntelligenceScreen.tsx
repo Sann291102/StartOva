@@ -3,10 +3,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LiveQuote } from '@/lib/marketData';
 import { useRailQuotes, useWorkstationAgents, useWorkstationCore, useWorkstationMarket } from '@/lib/intelligence/api';
-import { QUOTED_SYMBOLS, RAIL_MARKETS } from '@/lib/intelligence/model';
+import { QUOTED_SYMBOLS, RAIL_MARKETS, type BoardSide } from '@/lib/intelligence/model';
 import { ActivityStream } from './ActivityStream';
 import { AgentNetwork } from './AgentNetwork';
 import { CommandBar } from './CommandBar';
+import { EvidenceRecordPanel } from './EvidenceRecordPanel';
 import { MarketBrief, MarketRail } from './MarketRail';
 import { MarketIntelPanel } from './MarketIntelPanel';
 import { SentinelCore } from './SentinelCore';
@@ -23,12 +24,15 @@ import { INTEL, NotBuiltYet, Panel, fmtTimeIst } from './ui';
  * counts, the activity stream and the agent network. Milestone 2 adds the
  * Bullish Strength / Bearish Strength boards, market intelligence (breadth,
  * sectors, index strength) and stage 01 counts, all from one server snapshot
- * of the live feed. Every other panel keeps its place in the layout and says
- * what it needs, so the gaps stay visible.
+ * of the live feed. Milestone 4 adds the evidence record for the row a
+ * customer opens (or the top Bullish Strength row until they do). Every other
+ * panel keeps its place in the layout and says what it needs, so the gaps
+ * stay visible.
  */
 export function IntelligenceScreen() {
   const [selected, setSelected] = useState('NIFTY');
   const [openAgent, setOpenAgent] = useState<string | null>(null);
+  const [evidence, setEvidence] = useState<{ symbol: string; side: BoardSide | null } | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -50,6 +54,9 @@ export function IntelligenceScreen() {
   }, [quotesQ.data]);
 
   const market = RAIL_MARKETS.find((m) => m.symbol === selected) ?? RAIL_MARKETS[0];
+  // Until a row is opened, the evidence panel follows the top Bullish Strength row.
+  const evidenceSymbol = evidence?.symbol ?? intelOk?.boards.bull.rows[0]?.symbol ?? null;
+  const onEvidence = (symbol: string, side: BoardSide) => setEvidence({ symbol, side });
 
   return (
     <div className={`${INTEL.page} min-h-full`} data-testid="intel-screen">
@@ -82,7 +89,7 @@ export function IntelligenceScreen() {
             1320 px the core moves above the boards; under 820 px everything stacks. */}
         <div className="grid gap-4 min-[1320px]:grid-cols-[1fr_minmax(380px,0.95fr)_1fr]">
           <div className="order-2 min-[1320px]:order-1">
-            <StrengthBoard side="bull" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} fetchedAt={marketQ.dataUpdatedAt} todayIst={todayIst} />
+            <StrengthBoard side="bull" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} fetchedAt={marketQ.dataUpdatedAt} todayIst={todayIst} evidenceSymbol={evidenceSymbol} onEvidence={onEvidence} />
           </div>
           <div className="order-1 min-[1320px]:order-2">
             <SentinelCore
@@ -95,7 +102,7 @@ export function IntelligenceScreen() {
             />
           </div>
           <div className="order-3">
-            <StrengthBoard side="bear" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} fetchedAt={marketQ.dataUpdatedAt} todayIst={todayIst} />
+            <StrengthBoard side="bear" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} fetchedAt={marketQ.dataUpdatedAt} todayIst={todayIst} evidenceSymbol={evidenceSymbol} onEvidence={onEvidence} />
           </div>
         </div>
 
@@ -107,26 +114,19 @@ export function IntelligenceScreen() {
               milestone="Milestone 5"
             />
           </Panel>
-          <Panel title="Sentinel decision" testId="intel-decision">
-            <NotBuiltYet
-              what="The setup's state, the checks behind it and the agent evidence, as a persisted decision record."
-              needs="DecisionRecord persistence (states, reason codes, snapshot id, rule version). How levels and the paper action are shown is an open owner decision."
-              milestone="Milestone 4"
-            />
-          </Panel>
+          {/* Milestone 4: the evidence record. Its checks and record history
+              cover what the Conditions and reasoning-timeline placeholders held. */}
+          <EvidenceRecordPanel
+            symbol={evidenceSymbol}
+            side={evidence?.side ?? null}
+            onSide={(side) => evidenceSymbol && setEvidence({ symbol: evidenceSymbol, side })}
+            onSymbol={(symbol) => setEvidence({ symbol, side: null })}
+          />
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Panel title="Conditions" testId="intel-conditions">
-            <NotBuiltYet what="The structure checks for the selected setup, each with its evidence." needs="the structure engine and decision records." milestone="Milestones 3–4" />
-          </Panel>
-          <Panel title="Agent evidence" testId="intel-agent-evidence">
-            <NotBuiltYet what="Each agent's verdict on the selected setup: agrees, disagrees or no input." needs="decision records that store agent votes." milestone="Milestone 4" />
-          </Panel>
-          <Panel title="Changes · reasoning timeline" testId="intel-timeline">
-            <NotBuiltYet what="What changed since the last scan, and the reasoning timeline for the setup." needs="append-only decision records with a previous id." milestone="Milestone 4" />
-          </Panel>
-        </div>
+        <Panel title="Agent evidence" testId="intel-agent-evidence">
+          <NotBuiltYet what="Each agent's verdict on the selected setup: agrees, disagrees or no input." needs="evidence records that store agent votes." milestone="After milestone 4" />
+        </Panel>
 
         <div className="grid gap-4 xl:grid-cols-2">
           <MarketIntelPanel intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} todayIst={todayIst} />
