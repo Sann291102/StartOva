@@ -274,6 +274,8 @@ export interface ZoneOpenRow {
   positionId: string; intentId: string; profile: string; symbol: string; side: 'long' | 'short'; state: string;
   quantity: number; entryPrice: number | null; entryAt: string; stopPrice: number | null; targetPrice: number | null;
   lastPrice: number | null; lastPriceAt: string | null; unrealizedPnl: number | null; exitReason: string | null;
+  /** Recovery acts on this trade (ledger check ids), e.g. orphan-adopted, carried-over. Empty when none. */
+  recovery: string[];
   record: { seqAtEntry: number | null; newestSeq: number | null; newestState: string | null; newestSummary: string | null; newestAt: string | null };
 }
 export interface ZoneClosedRow {
@@ -281,7 +283,10 @@ export interface ZoneClosedRow {
   entryPrice: number | null; exitPrice: number | null; plannedStop: number | null; plannedTarget: number | null;
   realizedPnl: number; charges: number; rMultiple: number | null; result: string; exitReason: string;
   entryAt: string; exitAt: string; holdingSeconds: number | null; recordSeq: number | null;
+  exitDetail: string | null;
+  recovery: string[];
 }
+export interface ZoneRecoveryEvent { at: string; symbol: string; checkId: string; label: string; reason: string; intentId: string | null }
 export interface ZoneCheckRow { key: string; label: string; gating: boolean; pass: ZoneTally; fail: ZoneTally; notAssessed: ZoneTally; missing: number }
 export interface ZoneBook {
   at: string; days: number;
@@ -295,6 +300,7 @@ export interface ZoneBook {
   perStock: (ZoneTally & { symbol: string })[];
   perCheck: ZoneCheckRow[];
   refusals: { outcome: string; checkId: string | null; label: string | null; count: number; lastAt: string | null }[];
+  recovery: { counts: { checkId: string; label: string; count: number }[]; events: ZoneRecoveryEvent[] };
 }
 
 export interface CalibrationRow {

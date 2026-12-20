@@ -8,20 +8,43 @@
  * manager is watching. These rules say what recovery does with one, given
  * only facts read from the database, so they are tested without one.
  *
- * Recovery never opens anything. Its only acts are: link an order to its
- * intent, adopt a held position under management, cancel an unfilled
- * remainder, flatten a position it cannot manage, and close a position that
- * outlived its MIS session.
+ * Recovery never opens anything, and never attaches an order to a decision
+ * by guesswork: the only order-to-decision link is the one the OMS writes in
+ * the order's own transaction. Its only acts are: adopt a held position under
+ * management, cancel an unfilled remainder, flatten a position it cannot
+ * manage, and close a position that outlived its MIS session.
  */
+
+/**
+ * The evaluation-ledger check id each recovery act is recorded under, so the
+ * paper book can show exactly what recovery did and to which trade.
+ */
+export const RECOVERY_CHECKS = {
+  adopted: 'orphan-adopted',
+  booked: 'orphan-booked',
+  flattened: 'orphan-flattened',
+  abandoned: 'orphan-abandoned',
+  unowned: 'orphan-unowned',
+  carried: 'carried-over',
+} as const;
+
+export const RECOVERY_CHECK_IDS: string[] = Object.values(RECOVERY_CHECKS);
+
+/** Plain-language name of each recovery act, for the paper book. */
+export const RECOVERY_LABELS: Record<string, string> = {
+  [RECOVERY_CHECKS.adopted]: 'Filled but unmanaged: adopted under the position manager',
+  [RECOVERY_CHECKS.booked]: 'Filled but unmanaged, already flat: outcome booked',
+  [RECOVERY_CHECKS.flattened]: 'Filled but unmanaged, no stop to manage against: closed',
+  [RECOVERY_CHECKS.abandoned]: 'Order filled nothing: decision closed as failed',
+  [RECOVERY_CHECKS.unowned]: 'MIS position with no managed owner: closed',
+  [RECOVERY_CHECKS.carried]: 'Open past its session (API down at square-off): squared off next session',
+};
 
 /** A decision this young may still be in flight in the pass that made it. */
 export const ORPHAN_GRACE_MS = 30_000;
 
 /** How far back recovery looks for unfinished agent orders. */
 export const ORPHAN_LOOKBACK_MS = 36 * 60 * 60_000;
-
-/** An unlinked agent order is matched to an intent decided at most this long before it. */
-export const ORPHAN_LINK_WINDOW_MS = 2 * 60_000;
 
 const WORKING = new Set(['PENDING', 'OPEN', 'TRIGGER_PENDING', 'PARTIALLY_FILLED']);
 
@@ -37,6 +60,12 @@ export interface OrphanFacts {
   filledQuantity: number;
   /** The OMS position on that instrument and product, signed (short < 0). */
   omsQuantity: number;
+  /**
+   * Shares on that instrument already owned by OTHER managed positions on the
+   * account (same direction). Never adopted again: they belong to another
+   * decision. Defaults to 0.
+   */
+  managedQuantity?: number;
   /** The intent carries its planned structural stop. */
   hasStop: boolean;
   /** Time since the decision. */
@@ -70,7 +99,8 @@ export function decideOrphan(f: OrphanFacts): OrphanAction {
     return { kind: 'abandon', cancelRemainder, reason: 'The order filled nothing; any working remainder is cancelled and the decision is closed as failed.' };
   }
   const expected = f.side === 'BUY' ? 1 : -1;
-  const held = Math.sign(f.omsQuantity) === expected ? Math.abs(f.omsQuantity) : 0;
+  const onBook = Math.sign(f.omsQuantity) === expected ? Math.abs(f.omsQuantity) : 0;
+  const held = Math.max(0, onBook - Math.max(0, f.managedQuantity ?? 0));
   if (held === 0) {
     return { kind: 'book-closed', cancelRemainder, reason: 'The order filled but the paper position is already flat; the outcome is booked from the closing trades.' };
   }

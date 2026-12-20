@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ExecutionControlService } from './execution-control.service';
 import { ZONE_AGENT, zoneCheckLabel } from './zone-execution';
 import { ZoneExecutionService, squareOffSweepEnabled } from './zone-execution.service';
+import { RECOVERY_CHECK_IDS, RECOVERY_LABELS } from './zone-recovery';
 import {
   checksFromEvidence,
   perCheck,
@@ -19,6 +20,8 @@ const MAX_CLOSED = 2000;
 const RECENT_CLOSED = 100;
 /** At most this many open positions are listed (the profile itself caps it far lower). */
 const MAX_OPEN = 100;
+/** Newest recovery acts listed. */
+const MAX_RECOVERY_EVENTS = 50;
 
 function num(v: unknown): number | null {
   if (v == null) return null;
@@ -77,10 +80,13 @@ export class ZoneBookService {
     };
 
     if (profileIds.length === 0) {
-      return { at: now.toISOString(), days, switches, profiles: [], open: [], closed: [], closedTotal: 0, truncated: false, summary: summarize([]), perStock: [], perCheck: perCheck([]), refusals: [] };
+      return {
+        at: now.toISOString(), days, switches, profiles: [], open: [], closed: [], closedTotal: 0, truncated: false,
+        summary: summarize([]), perStock: [], perCheck: perCheck([]), refusals: [], recovery: { counts: [], events: [] },
+      };
     }
 
-    const [openRows, closedRows, refusalRows] = await Promise.all([
+    const [openRows, closedRows, refusalRows, recoveryCounts, recoveryEvents] = await Promise.all([
       this.prisma.executionPosition.findMany({
         where: { profileId: { in: profileIds }, state: { in: [ExecutionPositionState.OPEN, ExecutionPositionState.EXITING] } },
         select: {
@@ -99,17 +105,47 @@ export class ZoneBookService {
         select: {
           id: true, symbol: true, side: true, evidence: true, stopPrice: true, targetPrice: true, decisionRecordId: true, decisionRecordSeq: true, decidedAt: true,
           outcome: { select: { entryPrice: true, exitPrice: true, quantity: true, realizedPnl: true, charges: true, result: true, exitReason: true, entryAt: true, exitAt: true, holdingSeconds: true } },
+          position: { select: { exitDetail: true } },
         },
         orderBy: { decidedAt: 'desc' },
         take: MAX_CLOSED,
       }),
       this.prisma.executionEvaluationLog.groupBy({
         by: ['outcome', 'checkId'],
-        where: { profileId: { in: profileIds }, at: { gte: since } },
+        // Recovery acts are listed on their own below, not as refusals.
+        where: { profileId: { in: profileIds }, at: { gte: since }, OR: [{ checkId: null }, { checkId: { notIn: RECOVERY_CHECK_IDS } }] },
         _count: { _all: true },
         _max: { at: true },
       }),
+      this.prisma.executionEvaluationLog.groupBy({
+        by: ['checkId'],
+        where: { profileId: { in: profileIds }, at: { gte: since }, checkId: { in: RECOVERY_CHECK_IDS } },
+        _count: { _all: true },
+      }),
+      this.prisma.executionEvaluationLog.findMany({
+        where: { profileId: { in: profileIds }, at: { gte: since }, checkId: { in: RECOVERY_CHECK_IDS } },
+        select: { at: true, symbol: true, checkId: true, reason: true, intentId: true },
+        orderBy: { at: 'desc' },
+        take: MAX_RECOVERY_EVENTS,
+      }),
     ]);
+
+    // Which listed trades recovery touched (adopted, carried over, ...), from the same ledger.
+    const listedIds = [...openRows.map((p) => p.intentId), ...closedRows.slice(0, RECENT_CLOSED).map((r) => r.id)];
+    const flagRows = listedIds.length
+      ? await this.prisma.executionEvaluationLog.findMany({
+          where: { profileId: { in: profileIds }, checkId: { in: RECOVERY_CHECK_IDS }, intentId: { in: listedIds } },
+          select: { intentId: true, checkId: true },
+          take: 1000,
+        })
+      : [];
+    const recoveryOf = new Map<string, string[]>();
+    for (const f of flagRows) {
+      if (!f.intentId || !f.checkId) continue;
+      const list = recoveryOf.get(f.intentId) ?? [];
+      if (!list.includes(f.checkId)) list.push(f.checkId);
+      recoveryOf.set(f.intentId, list);
+    }
 
     // The record each open position came from, and that record's newest entry.
     const recordIds = openRows.map((p) => p.intent.decisionRecordId).filter((id): id is string => !!id);
@@ -149,6 +185,7 @@ export class ZoneBookService {
         lastPriceAt: p.lastPriceAt?.toISOString() ?? null,
         unrealizedPnl: num(p.unrealizedPnl),
         exitReason: p.exitReason,
+        recovery: recoveryOf.get(p.intentId) ?? [],
         record: {
           seqAtEntry: p.intent.decisionRecordSeq,
           newestSeq: newest?.seq ?? null,
@@ -194,6 +231,8 @@ export class ZoneBookService {
         exitAt: o.exitAt!.toISOString(),
         holdingSeconds: o.holdingSeconds,
         recordSeq: r.decisionRecordSeq,
+        exitDetail: r.position?.exitDetail ?? null,
+        recovery: recoveryOf.get(r.id) ?? [],
       };
     });
 
@@ -230,6 +269,20 @@ export class ZoneBookService {
       perStock: perStock(trades),
       perCheck: perCheck(trades),
       refusals,
+      recovery: {
+        counts: recoveryCounts
+          .filter((c) => c.checkId)
+          .map((c) => ({ checkId: c.checkId!, label: RECOVERY_LABELS[c.checkId!] ?? c.checkId!, count: c._count._all }))
+          .sort((a, b) => b.count - a.count),
+        events: recoveryEvents.map((e) => ({
+          at: e.at.toISOString(),
+          symbol: e.symbol,
+          checkId: e.checkId!,
+          label: RECOVERY_LABELS[e.checkId!] ?? e.checkId!,
+          reason: e.reason,
+          intentId: e.intentId,
+        })),
+      },
     };
   }
 }

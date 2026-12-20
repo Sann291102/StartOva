@@ -205,7 +205,7 @@ export default function PaperBookPage() {
                 {data.open.map((p) => (
                   <tr key={p.positionId}>
                     <Td className="font-medium">{p.symbol}</Td>
-                    <Td><Pill tone={p.side === 'long' ? 'good' : 'bad'}>{p.side}</Pill>{p.state !== 'OPEN' && <span className="ml-1"><Pill tone="warn">{p.state.toLowerCase()}</Pill></span>}</Td>
+                    <Td><Pill tone={p.side === 'long' ? 'good' : 'bad'}>{p.side}</Pill>{p.state !== 'OPEN' && <span className="ml-1"><Pill tone="warn">{p.state.toLowerCase()}</Pill></span>}<RecoveryPills ids={p.recovery} /></Td>
                     <Td className="num">{p.quantity}</Td>
                     <Td className="num">{price(p.entryPrice)}</Td>
                     <Td className="num">{price(p.stopPrice)}</Td>
@@ -223,6 +223,39 @@ export default function PaperBookPage() {
                 ))}
               </Table>
             )}
+          </Panel>
+
+          {/* -------------------------------------------------------- recovery */}
+          <Panel
+            title="Recovery"
+            subtitle="What orphan recovery did: orders that filled while the agent's own follow-up write failed, MIS positions with no managed owner, and positions still open after their session (the API was down at square-off). Read from the evaluation ledger."
+          >
+            <div data-testid="paper-book-recovery" className="space-y-3">
+              {data.recovery.counts.length === 0 ? (
+                <Empty>No recovery in this window: every agent order had its managed position, and nothing outlived its session.</Empty>
+              ) : (
+                <>
+                  <div className="flex flex-wrap gap-2">
+                    {data.recovery.counts.map((c) => (
+                      <span key={c.checkId} data-testid={`paper-book-recovery-${c.checkId}`}>
+                        <Pill tone="warn">{c.count.toLocaleString()} · {c.label}</Pill>
+                      </span>
+                    ))}
+                  </div>
+                  <Table head={<><Th>When</Th><Th>Symbol</Th><Th>What recovery did</Th><Th>Detail</Th><Th /></>}>
+                    {data.recovery.events.map((e, i) => (
+                      <tr key={`${e.at}:${e.symbol}:${e.checkId}:${i}`}>
+                        <Td title={new Date(e.at).toLocaleString()}>{fmtTime(e.at)} <span className="text-faint">{ago(e.at)}</span></Td>
+                        <Td className="font-medium">{e.symbol}</Td>
+                        <Td>{e.label}</Td>
+                        <Td className="max-w-[420px] truncate" title={e.reason}>{e.reason}</Td>
+                        <Td>{e.intentId ? <TraceButton onClick={() => setTraceId(e.intentId)} /> : null}</Td>
+                      </tr>
+                    ))}
+                  </Table>
+                </>
+              )}
+            </div>
           </Panel>
 
           {/* ------------------------------------------------------ per check */}
@@ -260,7 +293,7 @@ export default function PaperBookPage() {
                   <tr key={c.intentId}>
                     <Td title={new Date(c.exitAt).toLocaleString()}>{fmtTime(c.exitAt)} <span className="text-faint">{ago(c.exitAt)}</span></Td>
                     <Td className="font-medium">{c.symbol}</Td>
-                    <Td><Pill tone={c.side === 'long' ? 'good' : 'bad'}>{c.side}</Pill></Td>
+                    <Td><Pill tone={c.side === 'long' ? 'good' : 'bad'}>{c.side}</Pill><RecoveryPills ids={c.recovery} /></Td>
                     <Td className="num">{c.quantity}</Td>
                     <Td className="num">{price(c.entryPrice)}</Td>
                     <Td className="num">{price(c.exitPrice)}</Td>
@@ -268,7 +301,7 @@ export default function PaperBookPage() {
                     <Td className={`num ${pnlClass(c.realizedPnl)}`}>{money(c.realizedPnl)}</Td>
                     <Td className={`num ${pnlClass(c.rMultiple)}`}>{c.rMultiple == null ? '—' : `${c.rMultiple > 0 ? '+' : ''}${c.rMultiple.toFixed(2)}`}</Td>
                     <Td><Pill tone={c.result === 'WIN' ? 'good' : c.result === 'LOSS' ? 'bad' : 'neutral'}>{c.result}</Pill></Td>
-                    <Td>{c.exitReason}</Td>
+                    <Td title={c.exitDetail ?? undefined}>{c.exitReason}</Td>
                     <Td className="num">{held(c.holdingSeconds)}</Td>
                     <Td><TraceButton onClick={() => setTraceId(c.intentId)} /></Td>
                   </tr>
@@ -299,6 +332,29 @@ export default function PaperBookPage() {
 
       {traceId && <TraceDrawer intentId={traceId} onClose={() => setTraceId(null)} />}
     </div>
+  );
+}
+
+const RECOVERY_SHORT: Record<string, string> = {
+  'orphan-adopted': 'recovered',
+  'orphan-booked': 'recovered',
+  'orphan-flattened': 'recovered, closed',
+  'orphan-abandoned': 'recovered',
+  'orphan-unowned': 'unowned, closed',
+  'carried-over': 'carried overnight',
+};
+
+function RecoveryPills({ ids }: { ids: string[] }) {
+  if (!ids.length) return null;
+  const labels = ids.map((id) => RECOVERY_SHORT[id] ?? id).filter((l, i, all) => all.indexOf(l) === i);
+  return (
+    <>
+      {labels.map((l) => (
+        <span key={l} className="ml-1" data-testid="paper-book-recovery-flag">
+          <Pill tone="warn">{l}</Pill>
+        </span>
+      ))}
+    </>
   );
 }
 

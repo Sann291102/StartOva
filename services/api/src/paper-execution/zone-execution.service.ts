@@ -1,12 +1,12 @@
 import { withEdge } from '@startova/ai-core';
-import { Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ExecutionEvaluationOutcome, ExecutionIntentStatus, Prisma } from '@prisma/client';
 import { LeaderElectionService } from '../common/leader-election';
 import { omsLinkFailure } from '../connections/link-failure';
 import { isTradingDay } from '../discipline/market-calendar';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketPriceService } from '../sim/market-price.service';
-import { OrderService } from '../sim/order.service';
+import { OrderService, REDUCE_ONLY_REFUSED } from '../sim/order.service';
 import { ExecutionAccountService } from './execution-account.service';
 import { ExecutionControlService } from './execution-control.service';
 import { computeDailyDrawdown, computeExposure } from './execution-drawdown';
@@ -17,8 +17,8 @@ import { OMS_REJECTED, SESSION_OPEN_MINUTE, SUBMISSION_RAISED, type PolicyCheck 
 import { PositionManagerService } from './position-manager.service';
 import {
   ORPHAN_GRACE_MS,
-  ORPHAN_LINK_WINDOW_MS,
   ORPHAN_LOOKBACK_MS,
+  RECOVERY_CHECKS,
   carriedPastSession,
   decideOrphan,
   isWorkingOrder,
@@ -133,8 +133,6 @@ export interface ZonePassResult {
 
 /** What orphan recovery did on one pass. Zero everywhere is the normal case. */
 export interface ZoneRecoverySummary {
-  /** Unlinked agent orders tied back to their intent. */
-  linked: number;
   /** Held positions put under the position manager. */
   adopted: number;
   /** Filled-then-flat orders handed to the outcome reconciler to book. */
@@ -145,12 +143,10 @@ export interface ZoneRecoverySummary {
   flattened: number;
   /** Positions closed because they outlived their MIS session. */
   carried: number;
-  /** Agent orders recovery could not attribute to exactly one intent. */
-  unresolved: number;
 }
 
 function emptyRecovery(): ZoneRecoverySummary {
-  return { linked: 0, adopted: 0, booked: 0, cancelled: 0, flattened: 0, carried: 0, unresolved: 0 };
+  return { adopted: 0, booked: 0, cancelled: 0, flattened: 0, carried: 0 };
 }
 
 type ZoneProfile = Prisma.ExecutionProfileGetPayload<Record<string, never>>;
@@ -184,9 +180,6 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
    * restart only means one more ledger row per entry.
    */
   private readonly settledRefusals = new Set<string>();
-
-  /** Unattributable agent orders already reported, so each is logged once. Per process, safe to lose. */
-  private readonly reportedUnresolved = new Set<string>();
 
   /** The last pass per profile, for the console. In memory, like `agentState`. */
   private readonly lastPass = new Map<string, { at: Date; result: ZonePassResult }>();
@@ -369,23 +362,24 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
   /**
    * Reconcile this profile's orders, fills and positions. Never opens anything.
    *
-   *   1. link: an agent entry order with no intent link (written before the
-   *      atomic link, or by a path that lost it) is tied to the ONE intent it
-   *      matches by symbol, side, quantity and time; anything ambiguous is left
-   *      alone and counted as unresolved for an operator.
-   *   2. adopt: an intent whose order filled but has no managed position gets
+   * An order belongs to a decision ONLY through the link the OMS writes in the
+   * same transaction that creates the order (`Order.executionIntentId`, unique).
+   * Recovery never attaches an order to a decision by matching symbol, side,
+   * quantity or time: an agent order without that link is not adopted by any
+   * decision, and the position it left is handled by step 3 instead.
+   *
+   *   1. adopt: an intent whose order filled but has no managed position gets
    *      one (or is flattened / booked / abandoned, see `decideOrphan`). An
    *      unfilled remainder is cancelled first. `ExecutionPosition.intentId` is
    *      unique, so adoption cannot run twice for one intent.
-   *   3. unowned: any open MIS equity position on this SYSTEM_PAPER account
+   *   2. unowned: any open MIS equity position on this SYSTEM_PAPER account
    *      that no managed position owns is closed.
-   *   4. carried: a zone position opened on an earlier IST day is closed at the
+   *   3. carried: a zone position opened on an earlier IST day is closed at the
    *      first in-session pass (the API was down at its square-off).
    */
   private async recover(profile: ZoneProfile, now: Date): Promise<ZoneRecoverySummary> {
     const summary = emptyRecovery();
     const steps: [string, () => Promise<void>][] = [
-      ['link', () => this.linkUnlinkedOrders(profile, now, summary)],
       ['adopt', () => this.adoptUnmanaged(profile, now, summary)],
       ['unowned', () => this.flattenUnowned(profile, now, summary)],
       ['carried', () => this.exitCarriedOver(profile, now, summary)],
@@ -398,63 +392,11 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
         this.logger.error(`${profile.name}: orphan recovery step "${name}" raised — ${(err as Error).message}`);
       }
     }
-    const acted = summary.linked + summary.adopted + summary.booked + summary.cancelled + summary.flattened + summary.carried;
-    if (acted > 0 || summary.unresolved > 0) {
+    const acted = summary.adopted + summary.booked + summary.cancelled + summary.flattened + summary.carried;
+    if (acted > 0) {
       this.logger.warn(`${profile.name}: orphan recovery ${JSON.stringify(summary)}`);
     }
     return summary;
-  }
-
-  private async linkUnlinkedOrders(profile: ZoneProfile, now: Date, summary: ZoneRecoverySummary): Promise<void> {
-    const orders = await this.prisma.order.findMany({
-      where: {
-        userId: profile.accountUserId,
-        placedByAgent: profile.agent,
-        executionIntentId: null,
-        exitOfIntentId: null,
-        placedAt: { gte: new Date(now.getTime() - ORPHAN_LOOKBACK_MS), lte: new Date(now.getTime() - ORPHAN_GRACE_MS) },
-      },
-      select: { id: true, side: true, quantity: true, placedAt: true, instrument: { select: { symbol: true } } },
-      orderBy: { placedAt: 'asc' },
-      take: 50,
-    });
-    for (const order of orders) {
-      const matches = await this.prisma.executionIntent.findMany({
-        where: {
-          profileId: profile.id,
-          order: { is: null },
-          symbol: order.instrument.symbol,
-          side: order.side,
-          quantity: order.quantity,
-          // Never a policy refusal: that decision was not submitted.
-          status: { in: [ExecutionIntentStatus.PROPOSED, ExecutionIntentStatus.SUBMITTED, ExecutionIntentStatus.FAILED] },
-          // The intent row is written (database clock) just before the order is
-          // placed (database clock), so the two are compared on that one clock.
-          createdAt: { lte: order.placedAt, gte: new Date(order.placedAt.getTime() - ORPHAN_LINK_WINDOW_MS) },
-        },
-        select: { id: true },
-        take: 2,
-      });
-      if (matches.length !== 1) {
-        summary.unresolved++;
-        if (!this.reportedUnresolved.has(order.id)) {
-          this.reportedUnresolved.add(order.id);
-          this.logger.error(
-            `${profile.name}: agent order ${order.id} (${order.side} ${order.quantity} ${order.instrument.symbol}) has no intent and ` +
-              `${matches.length === 0 ? 'matches none' : 'matches more than one'}; left for the unowned-position check and an operator.`,
-          );
-        }
-        continue;
-      }
-      try {
-        const res = await this.prisma.order.updateMany({ where: { id: order.id, executionIntentId: null }, data: { executionIntentId: matches[0].id } });
-        if (res.count === 1) summary.linked++;
-      } catch (err) {
-        // P2002: that intent already owns an order. Leave this one unlinked.
-        if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
-        summary.unresolved++;
-      }
-    }
   }
 
   private async adoptUnmanaged(profile: ZoneProfile, now: Date, summary: ZoneRecoverySummary): Promise<void> {
@@ -481,12 +423,18 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
         where: { userId_instrumentId_productType: { userId: profile.accountUserId, instrumentId: order.instrumentId, productType: order.productType } },
         select: { quantity: true },
       });
+      // Shares other decisions already manage on this instrument are theirs.
+      const others = await this.prisma.executionPosition.findMany({
+        where: { userId: profile.accountUserId, instrumentId: order.instrumentId, state: { in: ['OPEN', 'EXITING'] }, intentId: { not: intent.id } },
+        select: { quantity: true },
+      });
       const action = decideOrphan({
         side: intent.side,
         orderStatus: order.status,
         orderQuantity: order.quantity,
         filledQuantity: order.filledQuantity,
         omsQuantity: oms?.quantity ?? 0,
+        managedQuantity: others.reduce((sum, o) => sum + o.quantity, 0),
         hasStop: intent.stopPrice != null,
         ageMs: now.getTime() - intent.decidedAt.getTime(),
       });
@@ -502,10 +450,13 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
       }
 
       if (action.kind === 'abandon') {
-        await this.prisma.executionIntent.updateMany({
+        const res = await this.prisma.executionIntent.updateMany({
           where: { id: intent.id, status: { not: ExecutionIntentStatus.FAILED } },
-          data: { status: ExecutionIntentStatus.FAILED, rejectReason: `Recovered: ${action.reason}`, rejectCheckId: 'orphan-recovery' },
+          data: { status: ExecutionIntentStatus.FAILED, rejectReason: `Recovered: ${action.reason}`, rejectCheckId: RECOVERY_CHECKS.abandoned },
         });
+        if (res.count === 1) {
+          this.ledger(profile, now, intent.symbol, ExecutionEvaluationOutcome.FAILED, `Recovered: ${action.reason}`, RECOVERY_CHECKS.abandoned, [], intent.id);
+        }
         continue;
       }
 
@@ -525,15 +476,14 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
       if (action.kind === 'book-closed') {
         await this.prisma.$transaction((tx) => bookEntry(tx, order.filledQuantity));
         summary.booked++;
-        this.ledger(profile, now, intent.symbol, ExecutionEvaluationOutcome.FILLED, `Recovered: ${action.reason}`, 'orphan-recovery', [], intent.id);
+        this.ledger(profile, now, intent.symbol, ExecutionEvaluationOutcome.FILLED, `Recovered: ${action.reason}`, RECOVERY_CHECKS.booked, [], intent.id);
         continue;
       }
 
       if (action.kind === 'flatten') {
         await this.prisma.$transaction((tx) => bookEntry(tx, action.quantity));
-        await this.closeAsAgent(profile, intent.symbol, intent.side === 'BUY' ? 'SELL' : 'BUY', action.quantity, intent.id);
-        summary.flattened++;
-        this.ledger(profile, now, intent.symbol, ExecutionEvaluationOutcome.FAILED, `Recovered: ${action.reason}`, 'orphan-recovery', [], intent.id);
+        if (await this.closeAsAgent(profile, intent.symbol, intent.side === 'BUY' ? 'SELL' : 'BUY', action.quantity, intent.id)) summary.flattened++;
+        this.ledger(profile, now, intent.symbol, ExecutionEvaluationOutcome.FAILED, `Recovered: ${action.reason}`, RECOVERY_CHECKS.flattened, [], intent.id);
         continue;
       }
 
@@ -571,7 +521,7 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
           });
         });
         summary.adopted++;
-        this.ledger(profile, now, intent.symbol, ExecutionEvaluationOutcome.FILLED, `Recovered ownership: ${action.reason}`, 'orphan-recovery', [], intent.id);
+        this.ledger(profile, now, intent.symbol, ExecutionEvaluationOutcome.FILLED, `Recovered ownership: ${action.reason}`, RECOVERY_CHECKS.adopted, [], intent.id);
       } catch (err) {
         // P2002: another pass adopted it first. Nothing to do.
         if (!(err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002')) throw err;
@@ -605,9 +555,10 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
       if (managed.has(p.instrumentId)) continue;
       const symbol = p.instrument.symbol;
       this.logger.error(`${profile.name}: open MIS position ${p.quantity} ${symbol} has no managed owner — closing it.`);
-      await this.closeAsAgent(profile, symbol, p.quantity > 0 ? 'SELL' : 'BUY', Math.abs(p.quantity), null);
+      // Reduce-only: if the square-off sweep (or anything else) closed it first, nothing is placed.
+      if (!(await this.closeAsAgent(profile, symbol, p.quantity > 0 ? 'SELL' : 'BUY', Math.abs(p.quantity), null))) continue;
       summary.flattened++;
-      this.ledger(profile, now, symbol, ExecutionEvaluationOutcome.FAILED, `Recovered: open MIS position ${p.quantity} ${symbol} had no managed owner and was closed.`, 'orphan-unowned', [], null);
+      this.ledger(profile, now, symbol, ExecutionEvaluationOutcome.FAILED, `Recovered: open MIS position ${p.quantity} ${symbol} had no managed owner and was closed.`, RECOVERY_CHECKS.unowned, [], null);
     }
   }
 
@@ -616,7 +567,7 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
     if (!isTradingDay(now) || minuteOfDay < SESSION_OPEN_MINUTE) return;
     const open = await this.prisma.executionPosition.findMany({
       where: { profileId: profile.id, state: 'OPEN', productType: 'MIS' },
-      select: { id: true, symbol: true, intent: { select: { decidedAt: true } } },
+      select: { id: true, symbol: true, intentId: true, intent: { select: { decidedAt: true } } },
     });
     for (const p of open) {
       // The decision's day on the pass's own clock: an MIS entry belongs to the
@@ -628,16 +579,41 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
         'carried-over: this MIS position outlived its session (the API was not running at its square-off), so it is closed at the first pass of the next session.',
         now,
       );
-      if (done) summary.carried++;
+      if (!done) continue;
+      summary.carried++;
+      this.ledger(
+        profile,
+        now,
+        p.symbol,
+        ExecutionEvaluationOutcome.FAILED,
+        `Recovered: MIS position decided ${p.intent.decidedAt.toISOString()} was still open in a later session (the API was not running at its square-off); squared off at this session's first pass.`,
+        RECOVERY_CHECKS.carried,
+        [],
+        p.intentId,
+      );
     }
   }
 
-  /** Close a quantity at market as the agent's own act. Never opens: the side is always the reducing one. */
-  private async closeAsAgent(profile: ZoneProfile, symbol: string, side: 'BUY' | 'SELL', quantity: number, exitOfIntentId: string | null): Promise<void> {
-    const order = await withEdge('api.zone-execution->api.paper-oms', () => this.orders.placeOrder(profile.accountUserId, {
-      symbol, side, type: 'MARKET', quantity, productType: 'MIS', placedByAgent: profile.agent,
-    }), { isLinkFailure: omsLinkFailure });
-    if (exitOfIntentId) await this.prisma.order.update({ where: { id: order.id }, data: { exitOfIntentId } });
+  /**
+   * Close a quantity at market as the agent's own act. Never opens: the order
+   * is reduce-only (the OMS locks the position row and refuses an order that
+   * would not purely reduce it), and the exit link is written in the order's
+   * own transaction. Returns false when someone else closed it first.
+   */
+  private async closeAsAgent(profile: ZoneProfile, symbol: string, side: 'BUY' | 'SELL', quantity: number, exitOfIntentId: string | null): Promise<boolean> {
+    try {
+      await withEdge('api.zone-execution->api.paper-oms', () => this.orders.placeOrder(profile.accountUserId, {
+        symbol, side, type: 'MARKET', quantity, productType: 'MIS', placedByAgent: profile.agent, reduceOnly: true,
+        ...(exitOfIntentId ? { exitOfIntentId } : {}),
+      }), { isLinkFailure: omsLinkFailure });
+      return true;
+    } catch (err) {
+      if (err instanceof ConflictException && err.message === REDUCE_ONLY_REFUSED) {
+        this.logger.log(`${profile.name}: ${symbol} was already closed by another path; nothing placed.`);
+        return false;
+      }
+      throw err;
+    }
   }
 
   /**

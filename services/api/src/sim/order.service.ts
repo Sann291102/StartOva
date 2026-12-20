@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Instrument, Order, OrderSide, OrderStatus, OrderType, OrderValidity, PaperWallet, Position, ProductType } from '@prisma/client';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -48,7 +48,26 @@ export interface PlaceOrderInput {
    * nothing changes.
    */
   executionIntentId?: string;
+  /**
+   * The execution intent whose position this order CLOSES, written in the same
+   * transaction (the counterpart of `executionIntentId`). Optional; agents only.
+   */
+  exitOfIntentId?: string;
+  /**
+   * MARKET only. The order may only reduce the position it closes: inside the
+   * fill's own transaction the position row is locked (`FOR UPDATE`) and the
+   * order is refused with 409 unless the position is on the opposite side and
+   * at least this large. Two closers racing for one position (the square-off
+   * sweep on two instances, the sweep and an agent's own exit, a double-clicked
+   * Exit) are then serialized: the first flattens, the second is refused,
+   * instead of both selling and flipping the account short. Never set by a
+   * person's order (`PlaceOrderDto` does not carry it); `exitPosition` sets it.
+   */
+  reduceOnly?: boolean;
 }
+
+/** The 409 a reduce-only order raises when the position is no longer there to reduce. */
+export const REDUCE_ONLY_REFUSED = 'reduce-only: the position is already closed or smaller than this exit';
 
 export interface ModifyOrderInput {
   quantity?: number;
@@ -279,6 +298,9 @@ export class OrderService {
     if ((input.type === 'SL' || input.type === 'SL_M') && (input.triggerPrice == null || input.triggerPrice <= 0)) {
       throw new BadRequestException(`${input.type} orders require a positive triggerPrice`);
     }
+    if (input.reduceOnly && input.type !== 'MARKET') {
+      throw new BadRequestException('reduceOnly is supported for MARKET orders only');
+    }
 
     const instrument = await this.marketPrice.resolveInstrument(input.symbol);
     if (input.quantity % instrument.lotSize !== 0) {
@@ -329,6 +351,7 @@ export class OrderService {
         return this.rejectNewOrder(userId, instrument, input, productType, validity, 'Insufficient margin');
       }
       return this.prisma.$transaction(async (tx) => {
+        if (input.reduceOnly) await this.assertReduces(tx, userId, instrument.id, productType, input.side, input.quantity);
         const order = await tx.order.create({
           data: {
             userId,
@@ -341,6 +364,7 @@ export class OrderService {
             quantity: input.quantity,
             placedByAgent: input.placedByAgent ?? null,
             executionIntentId: input.executionIntentId ?? null,
+            exitOfIntentId: input.exitOfIntentId ?? null,
           },
         });
         // Same transaction as the order: the trade counter can never drift
@@ -394,6 +418,7 @@ export class OrderService {
           expiresAt: validity === 'DAY' ? todayIstSessionEnd() : null,
           placedByAgent: input.placedByAgent ?? null,
           executionIntentId: input.executionIntentId ?? null,
+          exitOfIntentId: input.exitOfIntentId ?? null,
         },
       });
       await tx.paperWallet.update({
@@ -435,6 +460,7 @@ export class OrderService {
         // attribution here would hide it.
         placedByAgent: input.placedByAgent ?? null,
         executionIntentId: input.executionIntentId ?? null,
+        exitOfIntentId: input.exitOfIntentId ?? null,
       },
     });
     if (!input.placedByAgent) {
@@ -723,7 +749,34 @@ export class OrderService {
     });
   }
 
-  /** Flattens one position with a MARKET order in the opposite direction. */
+  /**
+   * Locks the position row for the rest of the transaction and refuses (409)
+   * unless `side`/`quantity` only reduces it. Postgres re-reads the row after
+   * waiting on the lock, so a second closer sees the first one's result.
+   */
+  private async assertReduces(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    instrumentId: string,
+    productType: ProductType,
+    side: OrderSide,
+    quantity: number,
+  ): Promise<void> {
+    const rows = await tx.$queryRaw<Array<{ quantity: number }>>`
+      SELECT "quantity" FROM "Position"
+      WHERE "userId" = ${userId} AND "instrumentId" = ${instrumentId} AND "productType" = ${productType}::"ProductType"
+      FOR UPDATE
+    `;
+    const held = Number(rows[0]?.quantity ?? 0);
+    const reduces = side === 'SELL' ? held >= quantity : -held >= quantity;
+    if (!reduces) throw new ConflictException(REDUCE_ONLY_REFUSED);
+  }
+
+  /**
+   * Flattens one position with a MARKET order in the opposite direction.
+   * Reduce-only: if another closer got there first, this is refused (409)
+   * rather than opening the opposite position.
+   */
   async exitPosition(userId: string, instrumentId: string, productType: ProductType = 'MIS'): Promise<Order> {
     const position = await this.prisma.position.findUnique({
       where: { userId_instrumentId_productType: { userId, instrumentId, productType } },
@@ -736,6 +789,7 @@ export class OrderService {
       type: 'MARKET',
       quantity: Math.abs(position.quantity),
       productType,
+      reduceOnly: true,
     });
   }
 

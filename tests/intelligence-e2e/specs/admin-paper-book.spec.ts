@@ -72,6 +72,13 @@ test.describe('Agent Paper Book (admin only)', () => {
     for (const row of book.perCheck) await expect(page.getByTestId(`paper-book-check-${row.key}`)).toBeVisible();
     if (!book.summary.enoughToJudge) await expect(page.getByTestId('paper-book-sample-note')).toBeVisible();
 
+    // Recovery is recorded on its own panel, one chip per act the ledger holds; never mixed into the refusals.
+    expect(Array.isArray(book.recovery.counts) && Array.isArray(book.recovery.events)).toBe(true);
+    await expect(page.getByTestId('paper-book-recovery')).toBeVisible();
+    for (const c of book.recovery.counts) await expect(page.getByTestId(`paper-book-recovery-${c.checkId}`)).toBeVisible();
+    const recoveryIds = ['orphan-adopted', 'orphan-booked', 'orphan-flattened', 'orphan-abandoned', 'orphan-unowned', 'carried-over'];
+    for (const r of book.refusals) expect(recoveryIds).not.toContain(r.checkId);
+
     // Read-only: the only buttons are the window picker and per-row Trace.
     const labels = (await page.getByTestId('paper-book').getByRole('button').allInnerTexts()).map((t) => t.trim());
     for (const label of labels) expect(['7d', '30d', '90d', 'Trace']).toContain(label);
