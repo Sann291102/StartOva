@@ -166,10 +166,11 @@ function VelaChartInner({
   const rendererRef = useRef<NativeRenderer | null>(null);
   const feedRef = useRef<InlineSeriesFeed | null>(null);
   const [readyChart, setReadyChart] = useState<Vela | null>(null);
-  // Auto-collapse the 79-tool drawing toolbar on narrow mobile viewports so
-  // candles and attribution have full room; users can toggle it via `Tools`.
+  // Auto-collapse the 79-tool drawing toolbar on narrow mobile viewports or
+  // compact stacked tiles (< 300px tall) so candles and attribution have full
+  // room; users can toggle it open anytime via `Tools`.
   const [toolsVisible, setToolsVisible] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.innerWidth >= 640 : true,
+    height >= 300 && (typeof window !== 'undefined' ? window.innerWidth >= 640 : true),
   );
 
   const lastSigRef = useRef<string>('');
@@ -317,15 +318,15 @@ function VelaChartInner({
     chart.drawings.showToolbar(toolsVisible);
   }, [showDrawingToolbar, toolsVisible]);
 
-  // Auto-collapse toolbar when viewport crosses below 640px (e.g. phone rotation).
+  // Auto-collapse toolbar when viewport crosses below 640px or height drops below 300px.
   useEffect(() => {
     if (!showDrawingToolbar || typeof window === 'undefined') return;
     const mq = window.matchMedia('(max-width: 639px)');
-    const sync = () => setToolsVisible(!mq.matches);
+    const sync = () => setToolsVisible(!mq.matches && height >= 300);
     sync();
     mq.addEventListener('change', sync);
     return () => mq.removeEventListener('change', sync);
-  }, [showDrawingToolbar]);
+  }, [showDrawingToolbar, height]);
 
   // Re-apply appearance booleans when Settings -> Appearance toggles change.
   useEffect(() => {

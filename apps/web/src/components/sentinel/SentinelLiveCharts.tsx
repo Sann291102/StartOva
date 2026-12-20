@@ -601,6 +601,10 @@ function ChartTile({
             fitKey={fitKey}
             intervalMinutes={intervalMinutes}
             symbol={title}
+            indicatorPersistKey={`sentinel:${title}`}
+            persistenceKey={`sentinel:${fitKey}`}
+            showDrawingToolbar
+            showIndicatorBar
             aria-label={`${title} chart`}
           />
         ) : status === 'loading' ? (

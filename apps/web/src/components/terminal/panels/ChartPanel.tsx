@@ -754,7 +754,9 @@ export default function ChartPanel({
                     fitKey={`${q.symbol}|${contractKey}|${tf}`}
                     intervalMinutes={TF_MINUTES[tf]}
                     symbol={`${q.symbol} ${contract.strike} ${contract.optionType}`}
-                    indicatorPersistKey={`${q.symbol}|opt`}
+                    indicatorPersistKey={`${q.symbol}|${contractKey}`}
+                    persistenceKey={`${q.symbol}|${contractKey}|${tf}`}
+                    showDrawingToolbar
                     showIndicatorBar
                     aria-label={`${q.symbol} ${contract.strike} ${contract.optionType} chart`}
                   />

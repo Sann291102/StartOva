@@ -282,6 +282,10 @@ export function MarketOverview() {
               intervalMinutes={intervalMinutes}
               fitKey={`${symbol}|${range}|${chartType}`}
               symbol={symbol}
+              indicatorPersistKey={`dashboard:${symbol}`}
+              persistenceKey={`dashboard:${symbol}|${range}`}
+              showDrawingToolbar
+              showIndicatorBar
               aria-label={`${symbol} ${chartType === 'line' ? 'line' : 'candlestick'} chart`}
             />
             <ChartExpandButton expanded={maximized} onToggle={() => setMaximized((m) => !m)} />
