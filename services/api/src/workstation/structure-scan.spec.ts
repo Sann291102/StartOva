@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CANDLE_MS, STRUCTURE_RULES_VERSION } from './structure-engine';
-import { StructureScanService, lastClosedBucket, parseCandles } from './structure-scan.service';
+import { StructureScanService, freshForRecords, lastClosedBucket, parseCandles } from './structure-scan.service';
 import { attachStructure, rowStructure, structureScanEnabled, type SnapshotRow } from './structure-view';
 
 // Unit fixtures only: hand-built rows for the pure join and a stubbed store.
@@ -113,10 +113,24 @@ describe('StructureScanService', () => {
     return { prisma, calls };
   }
   const market = { bridgeBase: () => 'http://bridge.test', feed: async () => ({ marketOpen: true, stocks: [] }) };
+  const records = { writeForScan: vi.fn(async () => 0), warn: vi.fn() };
+  afterEach(() => {
+    records.writeForScan.mockClear();
+    records.warn.mockClear();
+  });
+
+  /** 40 closed 5-minute candles ending at `lastOpen`, as the bridge serves them. */
+  function bridgeCandles(lastOpen: number) {
+    return Array.from({ length: 40 }, (_, i) => {
+      const t = lastOpen - (39 - i) * CANDLE_MS;
+      const base = 100 + Math.sin(i / 3) * 2;
+      return { timestamp: t, open: base, high: base + 1, low: base - 1, close: base + 0.2, volume: 1000 };
+    });
+  }
 
   it('does nothing unless this process holds the lease', async () => {
     const { prisma, calls } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => false, register: () => {} } as never, market as never);
+    const svc = new StructureScanService(prisma as never, { isLeader: () => false, register: () => {} } as never, market as never, records as never);
     await svc.tick(NOW);
     expect(calls.upserts).toHaveLength(0);
   });
@@ -124,7 +138,7 @@ describe('StructureScanService', () => {
   it('stores an unreachable symbol as unavailable, with no evidence invented', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
     const { prisma, calls } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never);
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
     const out = await svc.scan(['AAA'], NOW);
     expect(out).toEqual({ ok: 0, unavailable: 1 });
     expect(calls.upserts[0].create).toMatchObject({ symbol: 'AAA', lastClosedAt: null, evidence: { unavailable: 'candles_unreachable' } });
@@ -135,8 +149,54 @@ describe('StructureScanService', () => {
     const fetch = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ candles: [] }) }));
     vi.stubGlobal('fetch', fetch);
     const { prisma } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never);
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
     await svc.scan(['M&M'], NOW);
     expect(fetch.mock.calls[0][0]).toBe('http://bridge.test/candles?symbol=M%26M&interval=5&days=5');
+  });
+
+  it('a fresh read hands the result to the evidence records with the board ranks', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ candles: bridgeCandles(lastClosedBucket(NOW)) }) })));
+    const { prisma } = store();
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
+    const ranks = new Map([['AAA', { bull: 2, bear: null }]]);
+    await svc.scan(['AAA'], NOW, { marketOpen: true, ranks });
+    expect(records.writeForScan).toHaveBeenCalledTimes(1);
+    expect(records.writeForScan.mock.calls[0]).toEqual(['AAA', expect.objectContaining({ lastClosedAt: lastClosedBucket(NOW) }), ranks, NOW]);
+  });
+
+  it('a stale read while the market is open writes no record entry', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ candles: bridgeCandles(lastClosedBucket(NOW) - 6 * CANDLE_MS) }) })));
+    const { prisma, calls } = store();
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
+    await svc.scan(['AAA'], NOW, { marketOpen: true, ranks: null });
+    expect(calls.upserts).toHaveLength(1); // the snapshot still records what was read
+    expect(records.writeForScan).not.toHaveBeenCalled();
+  });
+
+  it('unreadable candles write no record entry', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
+    const { prisma } = store();
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
+    await svc.scan(['AAA'], NOW, { marketOpen: true, ranks: null });
+    expect(records.writeForScan).not.toHaveBeenCalled();
+  });
+
+  it('a record write failure never stops the scan', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ candles: bridgeCandles(lastClosedBucket(NOW)) }) })));
+    records.writeForScan.mockRejectedValueOnce(new Error('relation "DecisionRecord" does not exist'));
+    const { prisma } = store();
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
+    expect(await svc.scan(['AAA'], NOW, { marketOpen: true, ranks: null })).toEqual({ ok: 1, unavailable: 0 });
+    expect(records.warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('freshForRecords', () => {
+  it('accepts the newest candle and up to two behind while open; anything after close', () => {
+    const last = lastClosedBucket(NOW);
+    expect(freshForRecords(last, NOW, true)).toBe(true);
+    expect(freshForRecords(last - 2 * CANDLE_MS, NOW, true)).toBe(true);
+    expect(freshForRecords(last - 3 * CANDLE_MS, NOW, true)).toBe(false);
+    expect(freshForRecords(last - 100 * CANDLE_MS, NOW, false)).toBe(true);
   });
 });

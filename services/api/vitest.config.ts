@@ -497,6 +497,10 @@ export default defineConfig({
       'src/workstation/structure-engine.spec.ts',
       // M3 scan: opt-in switch, lease, unavailable symbols stored with a reason, rows joined without invention.
       'src/workstation/structure-scan.spec.ts',
+      // M4 evidence records: every engine-state mapping, append-on-change only, terminal invalidation, wording rules.
+      'src/workstation/evidence-record.spec.ts',
+      // M4 writer and GET /workstation/evidence/:symbol: append-only, no change no entry, stale keeps state, no prices.
+      'src/workstation/evidence-record.service.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real

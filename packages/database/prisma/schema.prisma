@@ -5840,3 +5840,42 @@ model StructureSnapshot {
   scannedAt    DateTime
   evidence     Json
 }
+
+/// StartOva Intelligence (milestone 4) evidence record: one row per ENTRY.
+/// A record is every row sharing `recordKey` (symbol | side | zone), in `seq`
+/// order. Append-only: a database trigger rejects UPDATE and DELETE (see the
+/// migration), so history can never be rewritten. An entry is written only
+/// when the state or a check result changes; a stale scan writes nothing.
+/// Text fields describe price structure and never carry a price, an entry,
+/// a stop, a target or an instruction (ADR-002). Written only by the leader's
+/// structure scan. `zoneId` is server-only and never returned to customers.
+model DecisionRecord {
+  id          String   @id @default(uuid())
+  recordKey   String
+  seq         Int
+  symbol      String
+  /// 'bull' | 'bear'
+  side        String
+  /// StructureZone.id the record follows (server-only).
+  zoneId      String?
+  /// 'watching' | 'waiting_retest' | 'retest_in_progress' | 'invalidated'
+  state       String
+  prevState   String?
+  reasonCode  String
+  /// "What Sentinel sees", one sentence, no prices.
+  summary     String
+  /// [{ key, label, result: 'pass' | 'fail' | 'not_assessed', detail }]
+  checks      Json
+  /// string[]: what would move the record on.
+  moveOn      Json
+  /// string[]: what would invalidate it.
+  invalidate  Json
+  ruleVersion String
+  /// Open time of the newest closed candle the entry was assessed on.
+  candleAt    DateTime
+  scanAt      DateTime
+  createdAt   DateTime @default(now())
+
+  @@unique([recordKey, seq])
+  @@index([symbol, side, createdAt])
+}

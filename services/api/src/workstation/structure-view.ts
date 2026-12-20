@@ -11,7 +11,7 @@ import { CANDLE_MS, STRUCTURE_RULES_VERSION, type SideEvidence } from './structu
 export const STRUCTURE_STALE_MS = 3 * CANDLE_MS;
 
 export type RowStructure =
-  | ({ status: 'ok'; lastClosedAt: string; scannedAt: string; stale: boolean } & SideEvidence)
+  | ({ status: 'ok'; lastClosedAt: string; scannedAt: string; stale: boolean } & Omit<SideEvidence, 'zoneFormedAt'>)
   | { status: 'unavailable'; reason: 'not_scanned' | 'scan_off' | 'old_rules' | 'candles_unreachable' | 'too_few_candles' | 'no_closed_candles' };
 
 export interface StructureSummary {
@@ -34,7 +34,8 @@ export interface SnapshotRow {
 
 const UNAVAILABLE_REASONS = new Set(['candles_unreachable', 'too_few_candles', 'no_closed_candles']);
 
-function isSide(v: unknown): v is SideEvidence {
+/** A stored side's evidence has the shape the engine writes (`zoneFormedAt` may be missing on M3 rows). */
+export function isSide(v: unknown): v is SideEvidence {
   const s = v as SideEvidence;
   return (
     !!s &&

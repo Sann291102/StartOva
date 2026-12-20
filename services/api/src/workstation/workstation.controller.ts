@@ -1,10 +1,11 @@
-import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
 import { SECURITY } from '../swagger/swagger.setup';
+import { EvidenceRecordService } from './evidence-record.service';
 import { MarketIntelService } from './market-intel.service';
 import { WORKSTATION_SYSTEMS, WorkstationService, type WorkstationSystem } from './workstation.service';
 
@@ -46,6 +47,14 @@ export class ActivityQuery {
   symbol?: string;
 }
 
+export class EvidenceParams {
+  @ApiProperty({ description: 'Instrument symbol as the boards show it (e.g. RELIANCE, M&M).' })
+  @IsString()
+  @MaxLength(30)
+  @Matches(/^[A-Z0-9&_-]+$/)
+  symbol!: string;
+}
+
 /**
  * Customer API for the StartOva Intelligence screen.
  *
@@ -73,6 +82,7 @@ export class WorkstationController {
   constructor(
     private readonly workstation: WorkstationService,
     private readonly marketIntel: MarketIntelService,
+    private readonly evidenceRecords: EvidenceRecordService,
   ) {}
 
   /** Every agent on the roster with its current state. Polled by the screen. */
@@ -101,5 +111,17 @@ export class WorkstationController {
   @Get('market')
   market() {
     return this.marketIntel.snapshot();
+  }
+
+  /**
+   * Milestone 4: the evidence record for one symbol, per side: the open
+   * record's latest entry and its history (newest first, at most 50), or what
+   * the latest scan shows when nothing is recorded. Describes price structure
+   * only: no price, zone edge, level, size or instruction is returned, and no
+   * paper trade. Market-wide and the same for every caller.
+   */
+  @Get('evidence/:symbol')
+  evidence(@Param() params: EvidenceParams) {
+    return this.evidenceRecords.evidence(params.symbol);
   }
 }

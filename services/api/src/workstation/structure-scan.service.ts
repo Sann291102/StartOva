@@ -2,7 +2,9 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { Prisma } from '@prisma/client';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
-import { structureUniverse } from './market-intel';
+import { istDayKey } from '../sim/ist-time.util';
+import { BoardRanks, EvidenceRecordService, boardRanks } from './evidence-record.service';
+import { computeMarketIntel, structureUniverse } from './market-intel';
 import { MarketIntelService } from './market-intel.service';
 import { CANDLE_MS, STRUCTURE_RULES_VERSION, analyseStructure, type Candle, type Zone } from './structure-engine';
 import { structureScanEnabled } from './structure-view';
@@ -19,6 +21,19 @@ const CANDLE_TIMEOUT_MS = 10_000;
 const ZONES_PER_SYMBOL = 10;
 /** Intraday days asked of the bridge: <= 8 shares its canonical 8-day cache with the other scanners. */
 const CANDLE_DAYS = 5;
+/** While the market is open, candles older than this behind the clock are a stale read: no record entry is written. */
+const RECORD_STALE_CANDLES = 2;
+
+export interface ScanContext {
+  marketOpen: boolean;
+  /** Board ranks from the same bridge snapshot; null when the boards could not be computed. */
+  ranks: BoardRanks | null;
+}
+
+/** A scan result may write evidence-record entries only when its candles are current. */
+export function freshForRecords(lastClosedAt: number, now: number, marketOpen: boolean): boolean {
+  return !marketOpen || lastClosedAt >= lastClosedBucket(now) - RECORD_STALE_CANDLES * CANDLE_MS;
+}
 
 /** Open time of the newest candle that has closed (and settled) at `now`. */
 export function lastClosedBucket(now: number): number {
@@ -51,6 +66,9 @@ export function parseCandles(body: unknown): Candle[] {
  *   A zone is never repainted.
  * - A symbol the bridge cannot serve is stored as unavailable with a reason
  *   code, never estimated.
+ * - Milestone 4: after a fresh read, appends evidence-record entries where a
+ *   side's state or a check result changed. A stale or unreadable read writes
+ *   no entry, so the record's state stays as it was.
  */
 @Injectable()
 export class StructureScanService implements OnModuleInit, OnModuleDestroy {
@@ -65,6 +83,7 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly leader: LeaderElectionService,
     private readonly market: MarketIntelService,
+    private readonly records: EvidenceRecordService,
   ) {}
 
   onModuleInit(): void {
@@ -94,7 +113,8 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
         return;
       }
       const symbols = structureUniverse(feed);
-      const done = await this.scan(symbols, now);
+      const intel = computeMarketIntel(feed, new Date(now), istDayKey(new Date(now)));
+      const done = await this.scan(symbols, now, { marketOpen: open, ranks: boardRanks(intel) });
       this.lastBucket = bucket;
       if (!open) this.scannedWhileClosed = true;
       this.logger.log(`structure scan: ${done.ok}/${symbols.length} symbols read, ${done.unavailable} unavailable`);
@@ -106,14 +126,14 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Scan `symbols`; returns counts. Exposed for tests. */
-  async scan(symbols: string[], now: number): Promise<{ ok: number; unavailable: number }> {
+  async scan(symbols: string[], now: number, ctx: ScanContext = { marketOpen: false, ranks: null }): Promise<{ ok: number; unavailable: number }> {
     let ok = 0;
     let unavailable = 0;
     let next = 0;
     const worker = async () => {
       while (next < symbols.length) {
         const symbol = symbols[next++];
-        if ((await this.scanOne(symbol, now)) === 'ok') ok += 1;
+        if ((await this.scanOne(symbol, now, ctx)) === 'ok') ok += 1;
         else unavailable += 1;
       }
     };
@@ -132,7 +152,7 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async scanOne(symbol: string, now: number): Promise<'ok' | 'unavailable'> {
+  private async scanOne(symbol: string, now: number, ctx: ScanContext): Promise<'ok' | 'unavailable'> {
     const candles = await this.fetchCandles(symbol);
     const scannedAt = new Date(now);
     if (candles === null) {
@@ -152,6 +172,14 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       bull: r.bull,
       bear: r.bear,
     });
+    if (freshForRecords(r.lastClosedAt, now, ctx.marketOpen)) {
+      try {
+        await this.records.writeForScan(symbol, r, ctx.ranks, now);
+      } catch (err) {
+        // A database without the M4 migration still scans; the record simply is not written.
+        this.records.warn(symbol, err);
+      }
+    }
     return 'ok';
   }
 
