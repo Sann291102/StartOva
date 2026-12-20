@@ -103,7 +103,7 @@ export default function AgentLabPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
           label="Lab state"
-          accent={h?.state === 'RUNNING' ? 'teal' : 'slate'}
+          accent={h?.state === 'RUNNING' ? 'purple' : 'slate'}
           value={h?.state ?? '—'}
           sub={h?.state === 'STOPPED' ? 'switched off' : h?.state === 'WAITING' ? 'dependency or session' : 'observing'}
           tone={stateTone(h) === 'idle' ? 'neutral' : stateTone(h)}
@@ -111,7 +111,7 @@ export default function AgentLabPage() {
         />
         <MetricCard
           label="Market session"
-          accent={h?.session.open ? 'teal' : 'slate'}
+          accent={h?.session.open ? 'purple' : 'slate'}
           value={h?.session.open ? 'Open' : 'Closed'}
           sub={h?.session.reason}
           tone={h?.session.open ? 'good' : 'neutral'}

@@ -316,14 +316,14 @@ export default function AdminAiPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <MetricCard
           label="Agents deciding / trading"
-          accent={erroring > 0 ? 'amber' : 'teal'}
+          accent={erroring > 0 ? 'amber' : 'purple'}
           live={working > 0}
           value={ecoRows.length ? `${working}/${ecoRows.length}` : '—'}
           sub={ecoRows.length ? `${analysing} analysing · ${aliveOnly} alive only · ${erroring} blocked/error · ${activeAgents} emitting activity` : 'made a decision or a paper trade'}
           tone={erroring > 0 ? 'warn' : 'neutral'}
         />
         <MetricCard label="AI calls" accent="violet" value={o ? fmtNum(o.ai.calls) : '—'} sub={`${hours >= 24 ? hours / 24 + 'd' : hours + 'h'} window`} />
-        <MetricCard label="Avg latency" accent={weightedLatency && weightedLatency > 8000 ? 'red' : 'teal'} value={weightedLatency != null ? fmtMs(weightedLatency) : '—'} tone={weightedLatency && weightedLatency > 8000 ? 'warn' : 'neutral'} />
+        <MetricCard label="Avg latency" accent={weightedLatency && weightedLatency > 8000 ? 'red' : 'purple'} value={weightedLatency != null ? fmtMs(weightedLatency) : '—'} tone={weightedLatency && weightedLatency > 8000 ? 'warn' : 'neutral'} />
         <MetricCard label="Model spend" accent="green" value={o ? fmtUsd(o.ai.costUsd) : '—'} sub="local rate card" />
         <MetricCard label="Success rate" accent={successRate != null && successRate < 95 ? 'amber' : 'green'} value={successRate != null ? `${successRate.toFixed(1)}%` : '—'} sub={totalCalls ? `${fmtNum(totalFailures)} failed` : undefined} tone={successRate != null && successRate < 95 ? 'warn' : 'good'} />
         <MetricCard label="Tokens" accent="slate" value={o ? fmtNum(o.ai.promptTokens + o.ai.completionTokens) : '—'} />
@@ -524,9 +524,9 @@ export default function AdminAiPage() {
           }
         >
           <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
-            <MetricCard label="Registered Agents" value={fmtNum(ecosystem.data.summary.totalRegisteredAgents)} accent="teal" />
+            <MetricCard label="Registered Agents" value={fmtNum(ecosystem.data.summary.totalRegisteredAgents)} accent="purple" />
             <MetricCard label="Process & Init OK" value={fmtNum(ecosystem.data.summary.runningAgents)} sub={`${ecosystem.data.summary.stoppedAgents} stopped · ${ecosystem.data.summary.dormantAgents ?? 0} dormant`} accent="green" />
-            <MetricCard label="Analysing Markets" value={fmtNum(ecosystem.data.summary.analysingMarkets)} accent="teal" />
+            <MetricCard label="Analysing Markets" value={fmtNum(ecosystem.data.summary.analysingMarkets)} accent="purple" />
             <MetricCard label="Waiting / Blocked" value={fmtNum(ecosystem.data.summary.waitingForOpportunities)} accent="amber" />
             <MetricCard label="Setups Detected" value={fmtNum(ecosystem.data.summary.processingSetups)} accent="violet" />
             <MetricCard label="Paper Execution" value={fmtNum(ecosystem.data.summary.executingPaperTrades)} accent="green" />

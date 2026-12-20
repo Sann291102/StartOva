@@ -44,7 +44,7 @@ export default function AdminSystemPage() {
         <div className="grid grid-cols-2 gap-3 lg:col-span-2">
           <MetricCard label="Database" accent={dbProbe?.status === 'up' ? 'green' : 'red'} value={dbProbe ? (dbProbe.status === 'up' ? 'Up' : 'Down') : '—'} sub={dbProbe ? `${fmtMs(dbProbe.latencyMs)} probe` : undefined} tone={dbProbe?.status === 'up' ? 'good' : 'bad'} live={dbProbe?.status === 'up'} />
           <MetricCard label="5xx / 5 min" accent={(h?.serverErrorsLast5m ?? 0) > 0 ? 'red' : 'green'} value={h ? fmtNum(Math.max(0, h.serverErrorsLast5m)) : '—'} tone={(h?.serverErrorsLast5m ?? 0) > 0 ? 'bad' : 'good'} />
-          <MetricCard label="API uptime" accent="teal" value={h ? formatUptime(h.uptimeSeconds) : '—'} sub={h ? `${h.memoryMb} MB · node ${h.nodeVersion}` : undefined} />
+          <MetricCard label="API uptime" accent="purple" value={h ? formatUptime(h.uptimeSeconds) : '—'} sub={h ? `${h.memoryMb} MB · node ${h.nodeVersion}` : undefined} />
           <MetricCard label="Oldest pending order" accent={h?.oldestPendingOrder ? 'amber' : 'green'} value={h?.oldestPendingOrder ? ago(h.oldestPendingOrder.placedAt) : 'None'} sub={h?.oldestPendingOrder ? 'possible stalled worker' : 'queue clear'} tone={h?.oldestPendingOrder ? 'warn' : 'good'} />
         </div>
         <Panel title="Services" subtitle={h ? `${h.services.filter((s) => s.status === 'up').length}/${h.services.length} up` : 'checking…'}>

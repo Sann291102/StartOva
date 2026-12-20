@@ -147,7 +147,7 @@ export default function AdminAuditPage() {
       </header>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <MetricCard label="Events" accent="teal" live value={fmtNum(visible.length)} sub={`of ${fmtNum(rows.length)} loaded`} />
+        <MetricCard label="Events" accent="purple" live value={fmtNum(visible.length)} sub={`of ${fmtNum(rows.length)} loaded`} />
         <MetricCard
           label="Operator actions"
           accent={operatorActions ? 'violet' : 'slate'}
