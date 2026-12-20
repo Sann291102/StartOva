@@ -96,7 +96,7 @@ export function StrategyPerformancePanel({ performance, segments }: Props) {
                   <span className="w-28 shrink-0 text-xs text-muted">{bucket.label}</span>
                   <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-hover">
                     <span
-                      className="block h-full rounded-full bg-teal"
+                      className="block h-full rounded-full bg-purple"
                       style={{ width: `${(bucket.observations / largest) * 100}%` }}
                     />
                   </span>
@@ -112,3 +112,4 @@ export function StrategyPerformancePanel({ performance, segments }: Props) {
     </section>
   );
 }
+

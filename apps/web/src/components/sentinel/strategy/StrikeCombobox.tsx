@@ -338,7 +338,7 @@ export function StrikeCombobox({
                     <span className="w-16 shrink-0 font-mono text-[12.5px] font-semibold text-text">{row.strike}</span>
                     <span className={cn('font-mono text-[12.5px] tabular-nums', tone)}>{formatLtp(row.ltp)}</span>
                     {row.strike === value && (
-                      <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-teal">Active</span>
+                      <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-purple">Active</span>
                     )}
                   </button>
                 ))

@@ -47,7 +47,7 @@ export function WatchCard({
     <div
       className={cn(
         'rounded-xl border p-3',
-        watch.state === 'CONFIRMED' ? 'border-teal bg-teal-bg' : 'border-border bg-bg',
+        watch.state === 'CONFIRMED' ? 'border-purple bg-purple-bg' : 'border-border bg-bg',
       )}
     >
       <div className="flex flex-wrap items-start gap-2">
@@ -145,3 +145,4 @@ function formatPlanned(watch: WatchSession): string {
   const ratio = plannedRatio(watch.entryPrice, watch.stopPrice, watch.targetPrice);
   return ratio === null ? 'no projected level' : `1 : ${ratio.toFixed(2)}`;
 }
+

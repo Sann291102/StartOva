@@ -109,7 +109,7 @@ export default function AdminKnowledgePage() {
       )}
 
       <div className="grid shrink-0 gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <MetricCard label="Nodes" accent="teal" value={meta ? fmtNum(meta.totals.nodes) : '—'} sub={`${fmtNum(stats.loaded)} loaded here`} live={graph.live} />
+        <MetricCard label="Nodes" accent="purple" value={meta ? fmtNum(meta.totals.nodes) : '—'} sub={`${fmtNum(stats.loaded)} loaded here`} live={graph.live} />
         <MetricCard label="Relationships" accent="violet" value={meta ? fmtNum(meta.totals.edges) : '—'} sub={`${fmtNum(stats.edges)} drawn`} />
         <MetricCard label="Active now" accent="green" value={fmtNum(stats.activeNodes)} sub="nodes with recent activity" live={graph.live} />
         <MetricCard
@@ -246,3 +246,4 @@ function EventFeed({ events, paused, onSelect }: { events: GraphEvent[]; paused:
     </ul>
   );
 }
+

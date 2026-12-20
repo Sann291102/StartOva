@@ -23,9 +23,10 @@ const preset: Partial<Config> = {
         text: 'var(--text)',
         muted: 'var(--muted)',
         faint: 'var(--faint)',
-        teal: {
-          DEFAULT: 'var(--teal)',
-          bg: 'var(--teal-bg)',
+        purple: {
+          DEFAULT: 'var(--brand-purple)',
+          light: 'var(--brand-purple-light)',
+          bg: 'var(--brand-purple-bg)',
         },
         // green/red are reserved strictly for market-data direction & sentiment
         // (DESIGN-SYSTEM.md §1) — never decorative.
@@ -76,6 +77,7 @@ const preset: Partial<Config> = {
         elev3: 'var(--elev-3)',
         elev4: 'var(--elev-4)',
         glowTeal: 'var(--glow-teal)',
+        glowPurple: 'var(--brand-purple-glow)',
         glowUp: 'var(--glow-up)',
         glowDown: 'var(--glow-down)',
       },

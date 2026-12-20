@@ -410,8 +410,7 @@ export function SentinelLiveCharts({
           <p className="text-[11px] font-bold uppercase tracking-wideTrack text-faint">
             {reading ? 'What Sentinel is reading' : 'Live Charts'}
           </p>
-          <p className="mt-1 text-[11.5px] text-muted">
-            {chartName} · {expiryLabel ? `${expiryLabel} expiry` : 'nearest expiry'}
+          <p className="mt-1 text-[11.5px] text-purple">{chartName} · {expiryLabel ? `${expiryLabel} expiry` : 'nearest expiry'}
             {reading ? ` · ${reading.series.interval} bars` : ''} — what Sentinel is watching, observation only
           </p>
         </div>
@@ -505,7 +504,7 @@ export function SentinelLiveCharts({
           fail independently: the data can be real and still be the wrong bars,
           which is precisely the state this panel used to be in. */}
       {reading && (
-        <p className="mt-3 text-[10.5px] leading-relaxed text-teal">{seriesNote(reading.series)}</p>
+        <p className="mt-3 text-[10.5px] leading-relaxed text-purple">{seriesNote(reading.series)}</p>
       )}
 
       {/*
@@ -589,7 +588,7 @@ function ChartTile({
     <div
       className={cn(
         'flex h-full flex-col overflow-hidden rounded-xl border bg-bg',
-        reading ? 'border-teal' : 'border-border',
+        reading ? 'border-purple' : 'border-border',
       )}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 border-b border-border px-3 py-2.5">
@@ -599,7 +598,7 @@ function ChartTile({
             · {interval} · {badge}
           </span>
           {reading && (
-            <span className="shrink-0 rounded bg-teal-bg px-1.5 py-px text-[9px] font-bold uppercase tracking-wideTrack text-teal">
+            <span className="shrink-0 rounded bg-purple-bg px-1.5 py-px text-[9px] font-bold uppercase tracking-wideTrack text-purple">
               Sentinel reads this
             </span>
           )}
@@ -645,3 +644,4 @@ function ChartTile({
     </div>
   );
 }
+

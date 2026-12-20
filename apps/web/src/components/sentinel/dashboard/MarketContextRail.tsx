@@ -62,8 +62,8 @@ export function MarketContextRail({
     <section className="flex h-full flex-col rounded-2xl border border-border bg-card p-5 shadow-elev2">
       <div className="mb-3 flex items-center justify-between gap-3">
         <h2 className="text-[13px] font-bold text-text">Market Context</h2>
-        <span className={cn('flex items-center gap-1.5 text-[10.5px]', live ? 'text-teal' : 'text-faint')}>
-          {live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-teal" aria-hidden />}
+        <span className={cn('flex items-center gap-1.5 text-[10.5px]', live ? 'text-purple' : 'text-faint')}>
+          {live && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-purple" aria-hidden />}
           {live ? 'Live' : 'Market closed'}
         </span>
       </div>
@@ -71,7 +71,7 @@ export function MarketContextRail({
       {tags.length > 0 && (
         <div className="mb-3 flex flex-wrap gap-1.5">
           {tags.slice(0, 4).map((t) => (
-            <span key={t} className="rounded-lg bg-teal-bg px-2 py-0.5 text-[10.5px] font-semibold text-teal">
+            <span key={t} className="rounded-lg bg-purple-bg px-2 py-0.5 text-[10.5px] font-semibold text-purple">
               {t}
             </span>
           ))}
@@ -153,7 +153,7 @@ export function MarketContextRail({
 function Row({ label, known, children }: { label: string; known?: boolean; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline gap-2">
-      <span className={cn('mt-1.5 h-1 w-1 shrink-0 rounded-full', known ? 'bg-teal' : 'bg-border2')} aria-hidden />
+      <span className={cn('mt-1.5 h-1 w-1 shrink-0 rounded-full', known ? 'bg-purple' : 'bg-border2')} aria-hidden />
       <dt className="shrink-0 text-[11.5px] text-muted">{label}:</dt>
       <dd className={cn('min-w-0 text-[11.5px] leading-snug', known ? 'font-semibold text-text' : 'italic text-faint')}>
         {children}
@@ -177,7 +177,7 @@ function FlowRow({ label, net }: { label: string; net: number | null }) {
       <span
         className={cn(
           'mt-1.5 h-1 w-1 shrink-0 rounded-full',
-          stance === 'buyer' ? 'bg-up' : stance === 'seller' ? 'bg-down' : stance ? 'bg-teal' : 'bg-border2',
+          stance === 'buyer' ? 'bg-up' : stance === 'seller' ? 'bg-down' : stance ? 'bg-purple' : 'bg-border2',
         )}
         aria-hidden
       />
@@ -195,3 +195,4 @@ function FlowRow({ label, net }: { label: string; net: number | null }) {
     </div>
   );
 }
+

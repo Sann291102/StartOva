@@ -33,7 +33,7 @@ export function SentinelHeader({
           </h1>
           <span
             title="Observation-only market safety layer"
-            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-bg text-teal"
+            className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-purple-bg text-purple"
           >
             <ShieldCheckIcon className="h-[15px] w-[15px]" />
           </span>
@@ -47,8 +47,8 @@ export function SentinelHeader({
         {mounted && premium && (
           <span
             className={cn(
-              'flex items-center gap-1.5 rounded-xl border border-teal bg-teal-bg px-3 py-2.5',
-              'text-[12px] font-bold text-teal shadow-elev1',
+              'flex items-center gap-1.5 rounded-xl border border-purple bg-purple-bg px-3 py-2.5',
+              'text-[12px] font-bold text-purple shadow-elev1',
             )}
           >
             <CrownIcon className="h-4 w-4" />

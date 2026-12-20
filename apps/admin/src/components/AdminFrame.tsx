@@ -98,7 +98,7 @@ export function AdminFrame({ children }: { children: ReactNode }) {
                     key={section.href}
                     href={section.href}
                     className={`relative rounded-md px-3 py-1.5 text-[12.5px] transition-colors ${
-                      active ? 'text-teal' : 'text-muted hover:text-text'
+                      active ? 'text-purple' : 'text-muted hover:text-text'
                     }`}
                   >
                     {section.label}
@@ -150,3 +150,4 @@ function Backdrop() {
     </div>
   );
 }
+

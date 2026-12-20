@@ -61,7 +61,7 @@ const GROUP_ACCENT: Record<NonNullable<PipelineStage['group']>, string> = {
 
 const STATUS_META: Record<StageStatus, { dot: string; ring: string; label: string; text: string }> = {
   live: { dot: 'bg-up', ring: 'border-up/40', label: 'Live', text: 'text-up' },
-  idle: { dot: 'bg-teal', ring: 'border-teal/25', label: 'Idle', text: 'text-teal' },
+  idle: { dot: 'bg-purple', ring: 'border-teal/25', label: 'Idle', text: 'text-purple' },
   offline: { dot: 'bg-down', ring: 'border-down/40', label: 'Offline', text: 'text-down' },
   unavailable: { dot: 'bg-slate-600', ring: 'border-dashed border-white/12', label: 'No source', text: 'text-faint' },
 };
@@ -165,3 +165,4 @@ function Legend({ dot, label }: { dot: string; label: string }) {
     </span>
   );
 }
+

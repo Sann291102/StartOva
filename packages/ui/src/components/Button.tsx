@@ -16,10 +16,10 @@ const base =
   'disabled:opacity-50 disabled:pointer-events-none';
 
 const variants: Record<ButtonVariant, string> = {
-  // primary brand action — teal fill (DESIGN-SYSTEM.md §1)
-  primary: 'bg-teal text-white hover:opacity-90',
-  outline: 'border border-teal text-teal hover:bg-teal hover:text-white',
-  ghost: 'text-muted hover:bg-hover hover:text-text',
+  // primary brand action — brand purple fill (StartOva Design System)
+  primary: 'bg-purple text-white hover:bg-purple-light shadow-sm transition-all',
+  outline: 'border border-purple text-purple hover:bg-purple hover:text-white',
+  ghost: 'text-muted hover:bg-purple-bg hover:text-purple',
   // reserved for genuinely destructive actions, not sell-side market context
   danger: 'border border-down text-down hover:bg-down hover:text-white',
 };
@@ -45,9 +45,9 @@ export function buttonClasses(opts?: {
 }
 
 /**
- * Button — the design-system button primitive. Faithful to the canonical
- * terminal's button styling (radius 8, teal actions) with proper keyboard
- * focus states (accessibility §5). forwardRef so it composes with menus/tooltips.
+ * Button — the design-system button primitive. Uses brand purple for primary
+ * actions, with proper keyboard focus states (accessibility §5). forwardRef so
+ * it composes with menus/tooltips.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'primary', size = 'md', className, type, ...props },

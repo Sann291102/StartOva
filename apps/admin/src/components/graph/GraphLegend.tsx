@@ -47,7 +47,7 @@ export function GraphLegend({ meta, domains }: { meta: GraphMeta | null; domains
               {meta.encoding.map((row) => (
                 <tr key={row.property} className="align-top">
                   <td className="whitespace-nowrap py-0.5 pr-2 text-[10px] text-[#c6d0e2]">{row.property}</td>
-                  <td className="whitespace-nowrap py-0.5 pr-2 font-mono text-[9.5px] text-teal">{row.field}</td>
+                  <td className="whitespace-nowrap py-0.5 pr-2 font-mono text-[9.5px] text-purple">{row.field}</td>
                   <td className="py-0.5 text-[10px] text-[#64769c]">{row.meaning}</td>
                 </tr>
               ))}

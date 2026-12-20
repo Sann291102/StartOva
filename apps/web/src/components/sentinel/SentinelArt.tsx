@@ -7,8 +7,8 @@
  * but wasn't would be a lie about the tape, which is exactly what the rest of
  * this workspace refuses to do (a panel with no reachable data says so).
  *
- * Colors come from the design tokens (`var(--teal)` etc., tokens.css) so the
- * art re-themes with the app instead of carrying baked hex values.
+ * Colors come from the design tokens (`var(--brand-purple)` etc., tokens.css)
+ * so the art re-themes with the StartOva brand identity.
  */
 
 /** Fixed candle geometry: [x, wickTop, wickBottom, bodyTop, bodyHeight, up]. */
@@ -34,13 +34,13 @@ export function ShieldHeroArt({ className }: { className?: string }) {
     <svg viewBox="0 0 300 190" className={className} aria-hidden="true" focusable="false">
       <defs>
         <radialGradient id="sentinel-hero-glow" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="var(--teal)" stopOpacity="0.30" />
-          <stop offset="55%" stopColor="var(--teal)" stopOpacity="0.10" />
-          <stop offset="100%" stopColor="var(--teal)" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--brand-purple)" stopOpacity="0.30" />
+          <stop offset="55%" stopColor="var(--brand-purple)" stopOpacity="0.10" />
+          <stop offset="100%" stopColor="var(--brand-purple)" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="sentinel-hero-shield" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor="var(--teal)" stopOpacity="0.30" />
-          <stop offset="100%" stopColor="var(--teal)" stopOpacity="0.06" />
+          <stop offset="0%" stopColor="var(--brand-purple)" stopOpacity="0.30" />
+          <stop offset="100%" stopColor="var(--brand-purple)" stopOpacity="0.06" />
         </linearGradient>
       </defs>
 
@@ -64,12 +64,12 @@ export function ShieldHeroArt({ className }: { className?: string }) {
 
       {/* glow + concentric rings */}
       <circle cx="196" cy="95" r="86" fill="url(#sentinel-hero-glow)" />
-      <circle cx="196" cy="95" r="70" fill="none" stroke="var(--teal)" strokeOpacity="0.16" />
-      <circle cx="196" cy="95" r="54" fill="none" stroke="var(--teal)" strokeOpacity="0.22" />
+      <circle cx="196" cy="95" r="70" fill="none" stroke="var(--brand-purple)" strokeOpacity="0.16" />
+      <circle cx="196" cy="95" r="54" fill="none" stroke="var(--brand-purple)" strokeOpacity="0.22" />
       <path
         d="M136 128a70 70 0 0 1 0-66M256 62a70 70 0 0 1 0 66"
         fill="none"
-        stroke="var(--teal)"
+        stroke="var(--brand-purple)"
         strokeOpacity="0.5"
         strokeWidth="2"
         strokeLinecap="round"
@@ -79,14 +79,14 @@ export function ShieldHeroArt({ className }: { className?: string }) {
       <path
         d="M196 44l34 14v29c0 21-14 40-34 47-20-7-34-26-34-47V58l34-14Z"
         fill="url(#sentinel-hero-shield)"
-        stroke="var(--teal)"
+        stroke="var(--brand-purple)"
         strokeWidth="2"
       />
       {/* pulse trace inside the shield */}
       <path
         d="M175 96h9l5-13 7 26 5-15 4 6h10"
         fill="none"
-        stroke="var(--teal)"
+        stroke="var(--brand-purple)"
         strokeWidth="2.2"
         strokeLinecap="round"
         strokeLinejoin="round"
@@ -118,14 +118,14 @@ export function TrainingRadarArt({ className }: { className?: string }) {
     <svg viewBox="0 0 200 120" className={className} aria-hidden="true" focusable="false">
       <defs>
         <radialGradient id="sentinel-training-glow" cx="50%" cy="60%" r="55%">
-          <stop offset="0%" stopColor="var(--teal)" stopOpacity="0.22" />
-          <stop offset="100%" stopColor="var(--teal)" stopOpacity="0" />
+          <stop offset="0%" stopColor="var(--brand-purple)" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="var(--brand-purple)" stopOpacity="0" />
         </radialGradient>
       </defs>
 
       <circle cx="100" cy="70" r="72" fill="url(#sentinel-training-glow)" />
 
-      <g fill="none" stroke="var(--teal)" strokeOpacity="0.22">
+      <g fill="none" stroke="var(--brand-purple)" strokeOpacity="0.22">
         <path d="M22 96a78 78 0 0 1 156 0" />
         <path d="M44 96a56 56 0 0 1 112 0" />
         <path d="M66 96a34 34 0 0 1 68 0" />

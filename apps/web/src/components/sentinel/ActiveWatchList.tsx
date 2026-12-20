@@ -22,7 +22,7 @@ const STATE_TONE: Record<string, string> = {
   IDLE: 'bg-hover text-muted',
   FORMING: 'bg-amber-bg text-amber',
   CONFIRMED: 'bg-up-bg text-up',
-  IN_TRADE: 'bg-teal-bg text-teal',
+  IN_TRADE: 'bg-purple-bg text-purple',
   EXITED: 'bg-hover text-faint',
 };
 
@@ -72,7 +72,7 @@ export function ActiveWatchList({
             data-testid={`watch-${watch.id}`}
             className={cn(
               'rounded-lg border bg-card p-3',
-              watch.id === focusedWatchId ? 'border-teal' : 'border-border',
+              watch.id === focusedWatchId ? 'border-purple' : 'border-border',
             )}
           >
             <div className="flex items-start justify-between gap-3">

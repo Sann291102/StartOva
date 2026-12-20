@@ -144,7 +144,7 @@ export default function NotebookAndQualityPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <MetricCard
           label="Trader CEO Mode"
-          accent="teal"
+          accent="purple"
           value={ceoStatus.data ? ceoStatus.data.mode.toUpperCase() : '—'}
           sub={ceoStatus.data ? `Engine ${ceoStatus.data.engineEnabled ? 'ARMED' : 'OFF'}` : undefined}
         />
@@ -395,7 +395,7 @@ export default function NotebookAndQualityPage() {
           {q ? (
             <>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                <MetricCard label="Closed Trades" accent="teal" value={fmtNum(q.outcomes.closedTrades)} sub={`${q.outcomes.wins}W / ${q.outcomes.losses}L`} />
+                <MetricCard label="Closed Trades" accent="purple" value={fmtNum(q.outcomes.closedTrades)} sub={`${q.outcomes.wins}W / ${q.outcomes.losses}L`} />
                 <MetricCard label="False Positive Rate" accent="red" value={q.outcomes.falsePositiveRate != null ? `${(q.outcomes.falsePositiveRate * 100).toFixed(1)}%` : '—'} sub={`${q.outcomes.falsePositives} losing entries`} />
                 <MetricCard label="Total Realized R" accent="green" value={`${q.outcomes.totalR >= 0 ? '+' : ''}${q.outcomes.totalR}R`} sub={`₹${fmtNum(q.outcomes.totalPnl)} net`} />
                 <MetricCard label="Brier Score" accent="violet" value={q.confidenceCalibration.brierScore != null ? String(q.confidenceCalibration.brierScore) : '—'} sub={`${q.confidenceCalibration.sample} calibrated sample(s)`} />
@@ -443,3 +443,4 @@ export default function NotebookAndQualityPage() {
     </div>
   );
 }
+

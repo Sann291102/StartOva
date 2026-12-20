@@ -101,7 +101,7 @@ function SentinelWorkspaceInner() {
             {fault.action && (
               <Link
                 href={fault.action.href}
-                className="mt-4 inline-block text-[12.5px] font-semibold text-teal hover:underline"
+                className="mt-4 inline-block text-[12.5px] font-semibold text-purple hover:underline"
               >
                 {fault.action.label}
               </Link>

@@ -296,7 +296,7 @@ function Fault({ message, onRetry }: { message: string; onRetry: () => Promise<v
       <button
         type="button"
         onClick={() => void onRetry()}
-        className="mt-2 text-[11.5px] font-semibold text-teal hover:underline"
+        className="mt-2 text-[11.5px] font-semibold text-purple hover:underline"
       >
         Try again
       </button>

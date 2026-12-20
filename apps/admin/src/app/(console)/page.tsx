@@ -127,10 +127,10 @@ export default function DashboardPage() {
 
       {/* Top — global KPIs. Real values, no fabricated deltas. */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-        <MetricCard label="API calls" accent="teal" live value={o ? fmtNum(o.api.total) : '—'} sub={o ? `${fmtMs(o.api.avgLatencyMs)} avg` : undefined} tone={errorRate > 5 ? 'bad' : errorRate > 1 ? 'warn' : 'neutral'} />
+        <MetricCard label="API calls" accent="purple" live value={o ? fmtNum(o.api.total) : '—'} sub={o ? `${fmtMs(o.api.avgLatencyMs)} avg` : undefined} tone={errorRate > 5 ? 'bad' : errorRate > 1 ? 'warn' : 'neutral'} />
         <MetricCard label="Error rate" accent={errorRate > 1 ? 'red' : 'green'} value={o ? `${errorRate.toFixed(2)}%` : '—'} sub={o ? `${fmtNum(o.api.errors)} of ${fmtNum(o.api.total)}` : undefined} tone={errorRate > 5 ? 'bad' : errorRate > 1 ? 'warn' : 'good'} />
         <MetricCard label="AI spend" accent="violet" value={o ? fmtUsd(o.ai.costUsd) : '—'} sub={o ? `${fmtNum(o.ai.calls)} calls` : undefined} />
-        <MetricCard label="Sentinel runs" accent="teal" value={o ? fmtNum(o.agents.runs) : '—'} sub={o ? `${fmtNum(o.agents.surfaced)} surfaced` : undefined} />
+        <MetricCard label="Sentinel runs" accent="purple" value={o ? fmtNum(o.agents.runs) : '—'} sub={o ? `${fmtNum(o.agents.surfaced)} surfaced` : undefined} />
         <MetricCard label="Orders" accent="green" value={o ? fmtNum(o.orders.total) : '—'} sub={o ? `${fmtNum(o.orders.trades)} fills` : undefined} tone={o && o.orders.rejected > o.orders.total * 0.1 ? 'warn' : 'neutral'} />
         <MetricCard label="Users" accent="slate" value={o ? fmtNum(o.users.total) : '—'} sub={o ? `+${fmtNum(o.users.new)} new` : undefined} />
       </div>
@@ -227,3 +227,4 @@ function Tile({ href, title, blurb, metric }: { href: string; title: string; blu
     </Link>
   );
 }
+

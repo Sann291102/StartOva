@@ -176,10 +176,10 @@ export default function AdminCognitionPage() {
       <div className="grid shrink-0 gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         <MetricCard label="Graph nodes" accent="violet" value={meta ? fmtNum(meta.totals.nodes) : '—'} sub={`${fmtNum(slice?.nodes.length ?? 0)} in view`} />
         <MetricCard label="Perceptors" accent="violet" value={fmtNum(sensors.length)} sub={`${sensors.filter((sensor) => sensor.enabled).length} enabled`} />
-        <MetricCard label="Percepts / hr" accent="teal" live={running} value={domains.data ? fmtNum(Math.round(totalPerHour)) : '—'} sub="derived, 24h" />
-        <MetricCard label="Synapses" accent="teal" value={fmtNum(snap?.synapses.total ?? 0)} sub={`${fmtNum(snap?.synapses.proven ?? 0)} proven`} />
+        <MetricCard label="Percepts / hr" accent="purple" live={running} value={domains.data ? fmtNum(Math.round(totalPerHour)) : '—'} sub="derived, 24h" />
+        <MetricCard label="Synapses" accent="purple" value={fmtNum(snap?.synapses.total ?? 0)} sub={`${fmtNum(snap?.synapses.proven ?? 0)} proven`} />
         <MetricCard label="Mean weight" accent="green" value={snap ? snap.synapses.meanWeight.toFixed(2) : '—'} sub="not per-node activation" />
-        <MetricCard label="Live events" accent="teal" live={graph.live} value={fmtNum(eventsPerMinute)} sub="per minute, real" />
+        <MetricCard label="Live events" accent="purple" live={graph.live} value={fmtNum(eventsPerMinute)} sub="per minute, real" />
         <MetricCard
           label="Errors seen"
           accent={errorEvents > 0 ? 'red' : 'slate'}
@@ -532,3 +532,4 @@ function shorten(endpoint: string): string {
   const [, ...rest] = endpoint.split(':');
   return rest.join(':') || endpoint;
 }
+

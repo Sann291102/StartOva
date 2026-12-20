@@ -32,3 +32,4 @@ export function EmotionMirror({ emotion }: { emotion: EmotionCard }) {
     </section>
   );
 }
+

@@ -18,9 +18,9 @@ export function SentinelActivatedToast({ onDismiss }: { onDismiss: () => void })
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-5 right-5 z-50 flex max-w-sm items-start gap-3 rounded-xl border border-teal bg-card p-3.5 shadow-elev3"
+      className="fixed bottom-5 right-5 z-50 flex max-w-sm items-start gap-3 rounded-xl border border-purple bg-card p-3.5 shadow-elev3"
     >
-      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal">
+      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-purple">
         <CheckIcon className="h-3 w-3 text-white" aria-hidden="true" />
       </span>
       <div className="min-w-0">
@@ -38,3 +38,4 @@ export function SentinelActivatedToast({ onDismiss }: { onDismiss: () => void })
     </div>
   );
 }
+

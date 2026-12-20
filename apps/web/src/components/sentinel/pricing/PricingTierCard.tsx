@@ -59,11 +59,11 @@ export function PricingTierCard({
     <div
       className={cn(
         'relative flex flex-col rounded-2xl border bg-card p-5 shadow-elev2 transition-colors',
-        tier.highlight ? 'border-teal' : 'border-border hover:border-border2',
+        tier.highlight ? 'border-purple' : 'border-border hover:border-border2',
       )}
     >
       {tier.highlight && (
-        <span className="absolute -top-2.5 left-5 rounded-full bg-teal px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+        <span className="absolute -top-2.5 left-5 rounded-full bg-purple px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
           Best value
         </span>
       )}

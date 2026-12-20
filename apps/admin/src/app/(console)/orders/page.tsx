@@ -97,7 +97,7 @@ export default function AdminOrdersPage() {
       </header>
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <MetricCard label="Orders placed" accent="teal" live value={fmtNum(total)} />
+        <MetricCard label="Orders placed" accent="purple" live value={fmtNum(total)} />
         <MetricCard label="Fills" accent="green" value={fmtNum(stats.data?.trades ?? 0)} />
         <MetricCard label="Working" accent="violet" value={fmtNum(open)} sub="open / partial / trigger" />
         <MetricCard
@@ -276,7 +276,7 @@ function ExecutionSummary({
       <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
         <MetricCard
           label="Armed profiles"
-          accent={stats.enabledProfiles ? 'teal' : 'slate'}
+          accent={stats.enabledProfiles ? 'purple' : 'slate'}
           value={fmtNum(stats.enabledProfiles)}
           // "Armed" is a database fact; whether anything TICKS is a fact about
           // the API process. Saying "may place paper orders" while the loop is
@@ -1185,7 +1185,7 @@ function StatusBars({ title, rows, total }: { title: string; rows: Array<{ label
                 <span className="num">{row.count.toLocaleString()}</span>
               </div>
               <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">
-                <div className={`h-full rounded-full ${row.label === 'REJECTED' ? 'bg-down' : row.label === 'PENDING' ? 'bg-amber' : 'bg-teal'}`}
+                <div className={`h-full rounded-full ${row.label === 'REJECTED' ? 'bg-down' : row.label === 'PENDING' ? 'bg-amber' : 'bg-purple'}`}
                   style={{ width: `${total ? (row.count / total) * 100 : 0}%` }} />
               </div>
             </li>
@@ -1195,3 +1195,4 @@ function StatusBars({ title, rows, total }: { title: string; rows: Array<{ label
     </div>
   );
 }
+

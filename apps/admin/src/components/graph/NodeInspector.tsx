@@ -389,3 +389,5 @@ function renderValue(value: unknown): React.ReactNode {
   if (typeof value === 'object') return <span className="font-mono text-[10px]">{JSON.stringify(value).slice(0, 120)}</span>;
   return <span className="font-mono text-[10px]">{String(value)}</span>;
 }
+
+

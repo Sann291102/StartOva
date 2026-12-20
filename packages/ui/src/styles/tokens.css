@@ -18,6 +18,11 @@
   --brand-from: #7c3aed;
   --brand-to: #0284c7;
   --brand-ink: #0b0f1a;
+  --brand-purple: #7c3aed;
+  --brand-purple-light: #8b5cf6;
+  --brand-purple-bg: rgba(124, 58, 237, 0.12);
+  --brand-purple-glow: 0 0 24px rgba(124, 58, 237, 0.35);
+
   --bg: #f5f7fb;
   --card: #ffffff;
   --border: #e6eaf2;
@@ -109,6 +114,10 @@
   --brand-from: #8b5cf6;
   --brand-to: #22b4ff;
   --brand-ink: #f8fafc;
+  --brand-purple: #8b5cf6;
+  --brand-purple-light: #a78bfa;
+  --brand-purple-bg: rgba(139, 92, 246, 0.15);
+  --brand-purple-glow: 0 0 28px rgba(139, 92, 246, 0.45);
   --bg: #0d1524;
   --card: #131e33;
   --border: #1e2c47;
