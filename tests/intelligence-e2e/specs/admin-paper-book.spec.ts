@@ -57,13 +57,13 @@ test.describe('Agent Paper Book (admin only)', () => {
     expect(res.status()).toBe(200);
     const book = await res.json();
     expect(book.days).toBe(7);
-    expect(Object.keys(book.switches).sort()).toEqual(['anyProfileEnabled', 'entriesHalted', 'paperExecutionEnabled', 'timerRunning', 'zonePaperExecution']);
+    expect(Object.keys(book.switches).sort()).toEqual(['anyProfileEnabled', 'entriesHalted', 'paperExecutionEnabled', 'squareOffSweep', 'timerRunning', 'zonePaperExecution']);
     expect(book.perCheck).toHaveLength(9);
 
     const switches = page.getByTestId('paper-book-switches');
     await expect(switches).toBeVisible();
     if (process.env.E2E_EXPECT_ZONE_ON === '1') {
-      expect(book.switches).toMatchObject({ zonePaperExecution: true, paperExecutionEnabled: true, timerRunning: true, anyProfileEnabled: true });
+      expect(book.switches).toMatchObject({ zonePaperExecution: true, paperExecutionEnabled: true, timerRunning: true, squareOffSweep: true, anyProfileEnabled: true });
       await expect(switches.getByText('running', { exact: true })).toBeVisible();
       await expect(switches.getByText('armed', { exact: true })).toBeVisible();
     }

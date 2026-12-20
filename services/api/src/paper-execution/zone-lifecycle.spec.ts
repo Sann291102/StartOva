@@ -47,7 +47,12 @@ const INV = `TESTZI${RUN}`;
 const NOQ = `TESTZN${RUN}`;
 const FEED = `TESTZF${RUN}`;
 const LATE = `TESTZL${RUN}`;
-const ALL_SYMBOLS = [BULL, BEAR, STALE, RISK, DUP, RAISE, OLD, INV, NOQ, FEED, LATE];
+// Orphan-recovery symbols.
+const LINK = `TESTZK${RUN}`;
+const PART = `TESTZP${RUN}`;
+const LOOSE = `TESTZU${RUN}`;
+const CARRY = `TESTZC${RUN}`;
+const ALL_SYMBOLS = [BULL, BEAR, STALE, RISK, DUP, RAISE, OLD, INV, NOQ, FEED, LATE, LINK, PART, LOOSE, CARRY];
 const PROFILE = `zone-lifecycle-${RUN}`;
 
 /** TEST DATA prices by symbol; the stub serves them as live quotes. */
@@ -107,6 +112,8 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
   let lifecycle: ExecutionLifecycleService;
   let control: ExecutionControlService;
   let orders: OrderService;
+  let marketPriceStub: MarketPriceService;
+  let leaderStub: LeaderElectionService;
   let profileId = '';
   let accountId = '';
 
@@ -138,6 +145,7 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     await prisma.$connect();
 
     const marketPrice = new StubMarketPrice(prisma) as unknown as MarketPriceService;
+    marketPriceStub = marketPrice;
     orders = new OrderService(prisma, marketPrice, new DisciplineService(prisma));
     const calibration = new ExecutionCalibrationService(prisma);
     const journal = new ExecutionJournalService(prisma, calibration);
@@ -145,6 +153,7 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     manager = new PositionManagerService(prisma, orders, marketPrice);
     control = new ExecutionControlService(prisma);
     const leader = { register: () => undefined, isLeader: () => true } as unknown as LeaderElectionService;
+    leaderStub = leader;
     zone = new ZoneExecutionService(prisma, orders, marketPrice, new ExecutionAccountService(prisma), manager, control, leader);
 
     // A SYSTEM_PAPER machine account (no password, no Google identity).
@@ -153,7 +162,7 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     const profile = await prisma.executionProfile.create({
       data: {
         name: PROFILE, agent: ZONE_AGENT, symbol: 'NSE_FNO_STOCKS', accountUserId: accountId, accountScope: 'SYSTEM_PAPER',
-        environment: 'PAPER', enabled: true, productType: 'MIS', orderType: 'MARKET', maxOpenPositions: 3, maxOrdersPerDay: 6,
+        environment: 'PAPER', enabled: true, productType: 'MIS', orderType: 'MARKET', maxOpenPositions: 10, maxOrdersPerDay: 20,
         maxLossPerDay: 10_000_000, capitalAllocationPct: 20, riskPerTradePct: 0.5, rewardPerTradePct: 1.5, trailStepPoints: 0, squareOffMinute: 910,
       },
     });
@@ -388,8 +397,11 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     await seedRecord(DUP, 'bull', 52, 50, at);
     prices.set(DUP, 51);
     const [a, b] = await Promise.all([zone.runZoneProfile(profileId, at), zone.runZoneProfile(profileId, at)]);
-    const outcomes = [a, b].map((p) => p.entries.find((e) => e.symbol === DUP)?.outcome).sort();
-    expect(outcomes).toEqual(['duplicate', 'executed']);
+    // Exactly one pass executes; the other either loses the unique-key race
+    // ('duplicate') or already sees the record as acted on and skips it.
+    const outcomes = [a, b].map((p) => p.entries.find((e) => e.symbol === DUP)?.outcome);
+    expect(outcomes.filter((o) => o === 'executed')).toHaveLength(1);
+    for (const o of outcomes) expect(['executed', 'duplicate', undefined]).toContain(o);
     expect(await prisma.order.count({ where: { userId: accountId, instrument: { symbol: DUP } } })).toBe(1);
     expect(await prisma.executionIntent.count({ where: { profileId, symbol: DUP } })).toBe(1);
 
@@ -424,9 +436,15 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     const next = marketHours(12 * 60 + 41);
     simulatedNow = next;
     const second = await zone.runZoneProfile(profileId, next);
-    // The record already has a (failed) submission, so it is not even a candidate again.
+    // The record already has a submission, so it is not a candidate again; the
+    // order carried its intent link from the OMS's own transaction, so recovery
+    // adopts the filled position under management instead.
     expect(second.entries.find((e) => e.symbol === RAISE)).toBeUndefined();
+    expect(second.recovery.adopted).toBe(1);
     expect(await prisma.order.count({ where: { userId: accountId, instrument: { symbol: RAISE } } })).toBe(1);
+    const adopted = await prisma.executionPosition.findFirst({ where: { profileId, symbol: RAISE } });
+    expect(adopted!.state).toBe('OPEN');
+    expect(Number(adopted!.stopPrice)).toBe(49.8);
   }, 60_000);
 
   it('does not enter on a record older than the latest closed candle (scan paused, e.g. expired Dhan login)', async () => {
@@ -481,6 +499,107 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     }
   }, 60_000);
 
+  // ---- Orphaned-position recovery (owner checklist, 2026-12-20) -----------
+
+  it('after a restart, links an agent order that lost its intent link, adopts it, and never re-enters', async () => {
+    const at = marketHours(14 * 60 + 15);
+    simulatedNow = at;
+    await seedRecord(LINK, 'bull', 52, 50, at);
+    prices.set(LINK, 51);
+    // The order fills WITHOUT its link (the pre-fix shape), then the call raises.
+    const real = orders.placeOrder.bind(orders);
+    orders.placeOrder = (async (userId: string, input: Parameters<OrderService['placeOrder']>[1]) => {
+      await real(userId, { ...input, executionIntentId: undefined });
+      throw new Error('TEST DATA: raised after the fill, link lost');
+    }) as OrderService['placeOrder'];
+    try {
+      expect((await zone.runZoneProfile(profileId, at)).entries.find((e) => e.symbol === LINK)?.outcome).toBe('failed');
+    } finally {
+      orders.placeOrder = real;
+    }
+    const order = await prisma.order.findFirst({ where: { userId: accountId, instrument: { symbol: LINK } } });
+    expect(order!.executionIntentId).toBeNull();
+    expect(await prisma.executionPosition.count({ where: { profileId, symbol: LINK } })).toBe(0);
+
+    // "Restart": a fresh executor with no memory, reading only the database.
+    const restarted = new ZoneExecutionService(prisma, orders, marketPriceStub, new ExecutionAccountService(prisma), manager, control, leaderStub);
+    const after = marketHours(14 * 60 + 17);
+    simulatedNow = after;
+    const pass = await restarted.runZoneProfile(profileId, after);
+    expect(pass.recovery).toMatchObject({ linked: 1, adopted: 1 });
+    const intent = await prisma.executionIntent.findFirst({ where: { profileId, symbol: LINK }, include: { order: true, position: true, outcome: true } });
+    expect(intent!.order!.id).toBe(order!.id);
+    expect(intent!.status).toBe('FILLED');
+    expect(intent!.position!.state).toBe('OPEN');
+    expect(intent!.position!.quantity).toBe(order!.filledQuantity);
+    expect(intent!.outcome!.result).toBe('OPEN');
+
+    // Idempotent: another pass adopts nothing and places nothing.
+    const again = await restarted.runZoneProfile(profileId, marketHours(14 * 60 + 18));
+    expect(again.recovery).toMatchObject({ linked: 0, adopted: 0, flattened: 0 });
+    expect(await prisma.order.count({ where: { userId: accountId, instrument: { symbol: LINK } } })).toBe(1);
+    expect(await prisma.executionPosition.count({ where: { profileId, symbol: LINK } })).toBe(1);
+
+    // And the database itself refuses a second order for the same intent: the
+    // whole fill rolls back, so the paper position does not grow.
+    const held = (await prisma.position.findFirst({ where: { userId: accountId, instrument: { symbol: LINK } } }))!.quantity;
+    await expect(
+      orders.placeOrder(accountId, { symbol: LINK, side: 'BUY', type: 'MARKET', quantity: 1, productType: 'MIS', placedByAgent: ZONE_AGENT, executionIntentId: intent!.id }),
+    ).rejects.toThrow();
+    expect(await prisma.order.count({ where: { userId: accountId, instrument: { symbol: LINK } } })).toBe(1);
+    expect((await prisma.position.findFirst({ where: { userId: accountId, instrument: { symbol: LINK } } }))!.quantity).toBe(held);
+  }, 60_000);
+
+  it('adopts only the filled part of a partially filled order, cancels the rest, and the manager can then exit it', async () => {
+    const at = marketHours(14 * 60 + 31);
+    simulatedNow = at;
+    await seedRecord(PART, 'bull', 52, 50, at);
+    prices.set(PART, 51);
+    const real = orders.placeOrder.bind(orders);
+    orders.placeOrder = (async (userId: string, input: Parameters<OrderService['placeOrder']>[1]) => {
+      const filled = await real(userId, input);
+      // TEST DATA: the OMS reports twice the size with only half filled.
+      await prisma.order.update({ where: { id: filled.id }, data: { quantity: filled.quantity * 2, status: 'PARTIALLY_FILLED' } });
+      throw new Error('TEST DATA: raised on a partial fill');
+    }) as OrderService['placeOrder'];
+    try {
+      await zone.runZoneProfile(profileId, at);
+    } finally {
+      orders.placeOrder = real;
+    }
+    const next = marketHours(14 * 60 + 32);
+    simulatedNow = next;
+    const pass = await zone.runZoneProfile(profileId, next);
+    expect(pass.recovery).toMatchObject({ adopted: 1, cancelled: 1 });
+    const intent = await prisma.executionIntent.findFirst({ where: { profileId, symbol: PART }, include: { order: true, position: true } });
+    expect(intent!.order!.status).toBe('CANCELLED');
+    expect(intent!.position!.quantity).toBe(intent!.order!.filledQuantity);
+    expect(intent!.position!.quantity).toBe(intent!.order!.quantity / 2);
+
+    // Monitoring is real: the position manager exits the adopted position.
+    prices.set(PART, 49.7); // below its 49.8 stop
+    await manager.manageAll(next);
+    await lifecycle.reconcile();
+    const closed = await prisma.executionPosition.findUnique({ where: { id: intent!.position!.id } });
+    expect(closed!.exitReason).toBe('STOP');
+    const oms = await prisma.position.findFirst({ where: { userId: accountId, instrument: { symbol: PART } } });
+    expect(oms!.quantity).toBe(0);
+  }, 60_000);
+
+  it('closes an open MIS position on the agent account that no managed position owns', async () => {
+    const at = marketHours(14 * 60 + 45);
+    simulatedNow = at;
+    prices.set(LOOSE, 40);
+    // TEST DATA: an MIS buy on the agent account with no intent at all.
+    await orders.placeOrder(accountId, { symbol: LOOSE, side: 'BUY', type: 'MARKET', quantity: 10, productType: 'MIS' });
+    const pass = await zone.runZoneProfile(profileId, at);
+    expect(pass.recovery.flattened).toBeGreaterThanOrEqual(1);
+    const oms = await prisma.position.findFirst({ where: { userId: accountId, instrument: { symbol: LOOSE } } });
+    expect(oms!.quantity).toBe(0);
+    const close = await prisma.order.findFirst({ where: { userId: accountId, instrument: { symbol: LOOSE }, side: 'SELL' } });
+    expect(close!.placedByAgent).toBe(ZONE_AGENT);
+  }, 60_000);
+
   it('opens nothing from the 15:10 square-off minute, and squares off every open MIS position then', async () => {
     const late = marketHours(15 * 60 + 10);
     simulatedNow = late;
@@ -490,9 +609,12 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     expect(await prisma.executionIntent.count({ where: { profileId, symbol: LATE } })).toBe(0);
 
     const open = await prisma.executionPosition.findMany({ where: { profileId, state: 'OPEN' } });
-    expect(open.map((p) => p.symbol).sort()).toEqual([DUP, RISK].sort());
-    const squareOff = marketHours(15 * 60 + 11);
-    simulatedNow = squareOff; // the feed is ticking at 15:11
+    // Including the two positions recovery adopted.
+    expect(open.map((p) => p.symbol).sort()).toEqual([DUP, LINK, RAISE, RISK].sort());
+    // The API was DOWN at 15:10 and comes back at 15:22: the first management
+    // pass squares every MIS position off (the platform sweep is the 15:25 backstop).
+    const squareOff = marketHours(15 * 60 + 22);
+    simulatedNow = squareOff;
     await manager.manageAll(squareOff);
     await lifecycle.reconcile();
     for (const p of open) {
@@ -504,6 +626,28 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
       expect(outcome!.exitReason).toBe('SQUARE_OFF');
       expect(outcome!.result).not.toBe('OPEN');
     }
+  }, 60_000);
+
+  it('closes a position that outlived its MIS session at the first pass of the next session', async () => {
+    // The next trading day (Tuesday), after Monday's positions were squared off.
+    const day = 86_400_000;
+    const at = new Date(marketHours(14 * 60 + 58).getTime() + day);
+    simulatedNow = at;
+    await seedRecord(CARRY, 'bull', 52, 50, at);
+    prices.set(CARRY, 51);
+    const opened = await zone.runZoneProfile(profileId, at);
+    expect(opened.entries.find((e) => e.symbol === CARRY)?.outcome).toBe('executed');
+    // The API is down from 14:59 to the next morning: nothing manages it.
+    const nextMorning = new Date(marketHours(9 * 60 + 20).getTime() + 2 * day);
+    simulatedNow = nextMorning;
+    const pass = await zone.runZoneProfile(profileId, nextMorning);
+    expect(pass.recovery.carried).toBe(1);
+    await lifecycle.reconcile();
+    const position = await prisma.executionPosition.findFirst({ where: { profileId, symbol: CARRY } });
+    expect(position!.exitReason).toBe('SQUARE_OFF');
+    expect(position!.exitDetail).toMatch(/^carried-over:/);
+    const oms = await prisma.position.findFirst({ where: { userId: accountId, instrument: { symbol: CARRY } } });
+    expect(oms!.quantity).toBe(0);
   }, 60_000);
 
   it('cannot rewrite the record a trade was taken on', async () => {

@@ -3,7 +3,7 @@ import { ExecutionPositionState } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ExecutionControlService } from './execution-control.service';
 import { ZONE_AGENT, zoneCheckLabel } from './zone-execution';
-import { ZoneExecutionService, zonePaperExecutionEnabled } from './zone-execution.service';
+import { ZoneExecutionService, squareOffSweepEnabled } from './zone-execution.service';
 import {
   checksFromEvidence,
   perCheck,
@@ -68,7 +68,10 @@ export class ZoneBookService {
     const switches = {
       zonePaperExecution: (process.env.ZONE_PAPER_EXECUTION ?? 'off').trim().toLowerCase() === 'on',
       paperExecutionEnabled: (process.env.PAPER_EXECUTION_ENABLED ?? 'false').trim().toLowerCase() === 'true',
-      timerRunning: zonePaperExecutionEnabled(),
+      // The pass (recovery and exits) runs whenever paper execution is on.
+      timerRunning: (process.env.PAPER_EXECUTION_ENABLED ?? 'false').trim().toLowerCase() === 'true',
+      // The platform MIS backstop; entries are blocked while it is off.
+      squareOffSweep: squareOffSweepEnabled(),
       entriesHalted: control.entriesHalted,
       anyProfileEnabled: profiles.some((p) => p.enabled),
     };

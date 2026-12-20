@@ -13,7 +13,7 @@ import {
   type ZoneEntryFacts,
   type ZonePolicyInput,
 } from './zone-execution';
-import { zonePaperExecutionEnabled } from './zone-execution.service';
+import { squareOffSweepEnabled, zoneEntriesAllowed, zonePaperExecutionEnabled } from './zone-execution.service';
 
 /**
  * M4-B, the zone agent. Pure rules only; the executor's wiring is exercised
@@ -192,6 +192,26 @@ describe('the zone switch is off unless both switches are on', () => {
   });
 });
 
+describe('entries also need the platform square-off sweep', () => {
+  const on = { ZONE_PAPER_EXECUTION: 'on', PAPER_EXECUTION_ENABLED: 'true' };
+  it.each([
+    [{}, true],
+    [{ SQUARE_OFF_SWEEP_ENABLED: 'true' }, true],
+    [{ SQUARE_OFF_SWEEP_ENABLED: 'false' }, false],
+    [{ SQUARE_OFF_SWEEP_ENABLED: ' FALSE ' }, false],
+  ])('sweep %o → %s', (env, expected) => {
+    expect(squareOffSweepEnabled(env as NodeJS.ProcessEnv)).toBe(expected);
+    expect(zoneEntriesAllowed({ ...on, ...env } as NodeJS.ProcessEnv).allowed).toBe(expected);
+  });
+  it('says why entries are blocked', () => {
+    expect(zoneEntriesAllowed({} as NodeJS.ProcessEnv)).toMatchObject({ allowed: false, reason: expect.stringMatching(/zone switch is off/) });
+    expect(zoneEntriesAllowed({ ...on, SQUARE_OFF_SWEEP_ENABLED: 'false' } as NodeJS.ProcessEnv)).toMatchObject({
+      allowed: false,
+      reason: expect.stringMatching(/SQUARE_OFF_SWEEP_ENABLED=false/),
+    });
+  });
+});
+
 describe('decidePosition for a short (zone agent), long path unchanged', () => {
   const short: PositionFacts = {
     direction: 'short', entryPrice: 199, stopPrice: 200.2, targetPrice: 195.4, quantity: 100,
@@ -258,8 +278,12 @@ describe('boundary: the zone executor has no path to a live broker', () => {
     const service = src[1];
     expect(service).toContain("from '../sim/order.service'");
     const calls = [...service.matchAll(/this\.orders\.(\w+)\(/g)].map((m) => m[1]);
-    expect(calls).toEqual(['placeOrder']);
-    expect(service).toMatch(/productType: 'MIS'/);
+    // placeOrder (entries, and recovery's reducing closes) and cancelOrder
+    // (recovery cancels an unfilled remainder). Nothing else on the OMS.
+    expect([...new Set(calls)].sort()).toEqual(['cancelOrder', 'placeOrder']);
+    // Every order it places is MIS.
+    const placements = calls.filter((c) => c === 'placeOrder').length;
+    expect(service.match(/productType: 'MIS'/g)!.length).toBeGreaterThanOrEqual(placements);
     expect(service).not.toMatch(/environment: 'LIVE'/);
   });
 });

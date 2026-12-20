@@ -285,7 +285,7 @@ export interface ZoneClosedRow {
 export interface ZoneCheckRow { key: string; label: string; gating: boolean; pass: ZoneTally; fail: ZoneTally; notAssessed: ZoneTally; missing: number }
 export interface ZoneBook {
   at: string; days: number;
-  switches: { zonePaperExecution: boolean; paperExecutionEnabled: boolean; timerRunning: boolean; entriesHalted: boolean; anyProfileEnabled: boolean };
+  switches: { zonePaperExecution: boolean; paperExecutionEnabled: boolean; timerRunning: boolean; squareOffSweep: boolean; entriesHalted: boolean; anyProfileEnabled: boolean };
   profiles: ZoneBookProfile[];
   open: ZoneOpenRow[];
   closed: ZoneClosedRow[];

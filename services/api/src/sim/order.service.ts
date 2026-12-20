@@ -39,6 +39,15 @@ export interface PlaceOrderInput {
    * attributing only entries under-reports agent activity by half.
    */
   placedByAgent?: string;
+  /**
+   * The execution intent this order submits, written on the order row in the
+   * SAME transaction that creates (and, for MARKET, fills) it. Optional and
+   * used only by agents that want the link to be atomic: an order then cannot
+   * exist without its owner, and `Order.executionIntentId` being unique means
+   * a second order for the same intent is refused by the database. Omitted,
+   * nothing changes.
+   */
+  executionIntentId?: string;
 }
 
 export interface ModifyOrderInput {
@@ -331,6 +340,7 @@ export class OrderService {
             status: 'PENDING',
             quantity: input.quantity,
             placedByAgent: input.placedByAgent ?? null,
+            executionIntentId: input.executionIntentId ?? null,
           },
         });
         // Same transaction as the order: the trade counter can never drift
@@ -383,6 +393,7 @@ export class OrderService {
           marginBlocked: margin,
           expiresAt: validity === 'DAY' ? todayIstSessionEnd() : null,
           placedByAgent: input.placedByAgent ?? null,
+          executionIntentId: input.executionIntentId ?? null,
         },
       });
       await tx.paperWallet.update({
@@ -423,6 +434,7 @@ export class OrderService {
         // refused is precisely the case someone needs to see, and dropping the
         // attribution here would hide it.
         placedByAgent: input.placedByAgent ?? null,
+        executionIntentId: input.executionIntentId ?? null,
       },
     });
     if (!input.placedByAgent) {

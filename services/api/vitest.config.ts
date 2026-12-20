@@ -291,6 +291,8 @@ export default defineConfig({
       'src/paper-execution/zone-lifecycle.spec.ts',
       // The agent paper book (M4-B phase 4): pure aggregation, bounds and read-only boundary.
       'src/paper-execution/zone-book.spec.ts',
+      // M4-B orphaned-position recovery rules.
+      'src/paper-execution/zone-recovery.spec.ts',
       // Who is allowed to use a paid capability, and until when.
       // Active pricing served to every surface. Asserts across the API boundary
       // that no route can produce a withdrawn annual Sentinel term.

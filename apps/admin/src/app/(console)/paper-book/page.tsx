@@ -136,10 +136,11 @@ export default function PaperBookPage() {
           {/* ------------------------------------------------------ switches */}
           <section className="space-y-2">
             <SectionTitle>Switches (all must be on for an entry)</SectionTitle>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5" data-testid="paper-book-switches">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-6" data-testid="paper-book-switches">
               <Switch label="Zone paper execution" on={data.switches.zonePaperExecution} detail="ZONE_PAPER_EXECUTION=on starts the zone agent's 30-second pass." />
               <Switch label="Paper execution" on={data.switches.paperExecutionEnabled} detail="PAPER_EXECUTION_ENABLED=true, the platform-wide paper switch." />
-              <Switch label="Zone timer" on={data.switches.timerRunning} onText="running" offText="not running" detail="Runs only when both switches above are on (read at API start)." />
+              <Switch label="Zone timer" on={data.switches.timerRunning} onText="running" offText="not running" detail="Runs whenever paper execution is on (read at API start): orphan recovery and exits every pass, entries only when every switch is on." />
+              <Switch label="Square-off sweep" on={data.switches.squareOffSweep} onText="on" offText="OFF: entries blocked" detail="SQUARE_OFF_SWEEP_ENABLED, the platform MIS backstop if the agent's own exit path is down. The zone agent opens nothing while it is off." />
               <Switch label="Zone profile" on={data.switches.anyProfileEnabled} onText="armed" offText="disarmed" detail="The profile's own enabled flag (npm run agents:zone -- --enable)." />
               <Switch label="Kill switch" on={!data.switches.entriesHalted} onText="entries allowed" offText="HALTED" detail="The operator halt on the Execution page. Halt stops entries; open positions are still managed." />
             </div>
