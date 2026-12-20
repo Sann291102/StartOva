@@ -112,6 +112,10 @@ export default defineConfig({
       // annotation stating a price level that was never detected, so the
       // placement rules are asserted rather than eyeballed.
       'src/lib/charts/drawings.test.ts',
+      // Vela Charts adapters (timeframe mapping, weekly aggregation, option
+      // ticker round-trip, persistence scoping, shortcut focus guard, zero-price
+      // customer M5 marker mapping).
+      'src/lib/charts/vela/*.test.ts',
       // Fair value gap detection. Three-bar arithmetic with one right answer,
       // and the failure modes (a gap mitigated by the candle that created it,
       // a bearish gap tested with the bullish rule) look correct on screen.

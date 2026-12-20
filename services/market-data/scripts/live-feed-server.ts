@@ -1365,7 +1365,11 @@ async function fetchDhanCandles(
     fromDate: istYmd(from),
     toDate: istYmd(to),
   };
-  if (!isDaily) body.interval = INTRADAY_INTERVAL[interval] ?? '5';
+  if (!isDaily) {
+    const mapped = INTRADAY_INTERVAL[interval];
+    if (!mapped) throw new Error(`Unsupported candle interval: ${interval}`);
+    body.interval = mapped;
+  }
 
   const endpoint = isDaily ? '/charts/historical' : '/charts/intraday';
   const data = (await dhanCoordinator.schedule(
@@ -2558,6 +2562,11 @@ async function main(): Promise<void> {
       res.setHeader('Content-Type', 'application/json');
       const symbol = url.searchParams.get('symbol') ?? '';
       const interval = url.searchParams.get('interval') ?? '5m';
+      if (interval !== '1d' && !INTRADAY_INTERVAL[interval]) {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ candles: [], source: 'error', error: `unsupported interval '${interval}'; expected 1m, 5m, 15m, 1h or 1d` }));
+        return;
+      }
       const days = Math.max(1, Math.min(3650, Number(url.searchParams.get('days') || 5)));
       const meta = ALL_INSTRUMENTS.find((i) => i.symbol === symbol);
       if (!meta) {
@@ -2602,6 +2611,11 @@ async function main(): Promise<void> {
       const strike = Number(url.searchParams.get('strike'));
       const type = (url.searchParams.get('type') ?? '').toUpperCase();
       const interval = url.searchParams.get('interval') ?? '5m';
+      if (interval !== '1d' && !INTRADAY_INTERVAL[interval]) {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ candles: [], source: 'error', error: `unsupported interval '${interval}'; expected 1m, 5m, 15m, 1h or 1d` }));
+        return;
+      }
       const days = Math.max(1, Math.min(90, Number(url.searchParams.get('days') || 5)));
 
       if (!symbol || !expiry || !Number.isFinite(strike) || (type !== 'CE' && type !== 'PE')) {
@@ -2645,7 +2659,7 @@ async function main(): Promise<void> {
       // footprint and had exactly the same "failures cost a call each" hole.
       candleGuard
         .get(cacheKey, async () => {
-          const candles = await fetchDhanCandles(
+          return await fetchDhanCandles(
             {
               symbol,
               displayName: `${symbol} ${strike} ${type}`,
@@ -2658,22 +2672,6 @@ async function main(): Promise<void> {
             to,
             consumer,
           );
-          const live = optionLtpBySecurityId.get(contract.securityId);
-          return candles.map((c) => {
-            if (c.close > 3000 || c.open > 3000) {
-              const lastClose = candles[candles.length - 1]?.close || 1;
-              const target = live && live > 0 ? live : 100;
-              const ratio = target / lastClose;
-              return {
-                ...c,
-                open: Number((c.open * ratio).toFixed(2)),
-                high: Number((c.high * ratio).toFixed(2)),
-                low: Number((c.low * ratio).toFixed(2)),
-                close: Number((c.close * ratio).toFixed(2)),
-              };
-            }
-            return c;
-          });
         })
         .then((candles) => {
           res.end(JSON.stringify({ candles, source: 'dhan' }));

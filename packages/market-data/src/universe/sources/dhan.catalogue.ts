@@ -68,6 +68,8 @@ const EXCHANGE_BY_SEGMENT: Readonly<Record<string, UniverseExchange>> = {
   BSE_EQ: 'BSE',
   BSE_FNO: 'BSE',
   BSE_CURRENCY: 'BSE',
+  // NOTE: UNIVERSE_EXCHANGES does not include 'MCX' yet (expanding it affects
+  // DB/API contracts outside this chart migration PR); keep 'NSE' until dedicated PR.
   MCX_COMM: 'NSE',
 };
 

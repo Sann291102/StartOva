@@ -13,7 +13,8 @@ import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useHasOptionChain } from '@/lib/hooks/useHasOptionChain';
 import { useOptionQuote } from '@/lib/hooks/useOptionQuote';
 import { useOptionCandles } from '@/lib/hooks/useOptionCandles';
-import { TradeChart, type ChartPriceLine } from '@/components/charts/TradeChart';
+import { VelaChartView } from '@/components/charts/vela/VelaChartView';
+import type { ChartPriceLine } from '@/lib/charts/types';
 import { MarketsTab } from './chart-tabs/MarketsTab';
 import { TechnicalsTab } from './chart-tabs/TechnicalsTab';
 import { OptionChainTab } from './chart-tabs/OptionChainTab';
@@ -198,10 +199,10 @@ export interface ChartPanelProps extends DockPanelContentProps {
   fillHeight?: boolean;
 }
 
-/** Chart height for callers that do not opt into `fillHeight`. */
-const DEFAULT_CHART_HEIGHT = 280;
-/** Floor for the measured height, so a mid-layout reading cannot collapse it. */
-const MIN_FILLED_CHART_HEIGHT = 260;
+/** Chart height for callers that do not opt into `fillHeight` (sized to fit Vela's drawing toolbar without clipping). */
+const DEFAULT_CHART_HEIGHT = 420;
+/** Floor for the measured height, so candles, toolbar, and attribution never crowd on desktop or mobile. */
+const MIN_FILLED_CHART_HEIGHT = 380;
 
 export default function ChartPanel({
   className,
@@ -735,7 +736,7 @@ export default function ChartPanel({
             ref={chartAreaRef}
             className={cn(
               'relative flex items-center justify-center',
-              fillHeight ? 'min-h-0 flex-1' : 'flex-1',
+              fillHeight ? 'min-h-[380px] flex-1 sm:min-h-[420px]' : 'flex-1',
             )}
           >
             <ChartExpandButton expanded={maximized} onToggle={() => setMaximized((m) => !m)} />
@@ -746,7 +747,19 @@ export default function ChartPanel({
             <div className={cn(fillHeight && !maximized && 'absolute inset-0')}>
               {contract ? (
                 contractCandles ? (
-                  <TradeChart candles={contractCandles} height={chartHeight} liveLast={contractLtp ?? undefined} fitKey={`${q.symbol}|${contractKey}|${tf}`} intervalMinutes={TF_MINUTES[tf]} aria-label={`${q.symbol} ${contract.strike} ${contract.optionType} chart`} />
+                  <VelaChartView
+                    candles={contractCandles}
+                    height={chartHeight}
+                    liveLast={contractLtp ?? undefined}
+                    fitKey={`${q.symbol}|${contractKey}|${tf}`}
+                    intervalMinutes={TF_MINUTES[tf]}
+                    symbol={`${q.symbol} ${contract.strike} ${contract.optionType}`}
+                    indicatorPersistKey={`${q.symbol}|${contractKey}`}
+                    persistenceKey={`${q.symbol}|${contractKey}|${tf}`}
+                    showDrawingToolbar
+                    showIndicatorBar
+                    aria-label={`${q.symbol} ${contract.strike} ${contract.optionType} chart`}
+                  />
                 ) : optionCandlesStatus === 'loading' ? (
                   <div className="w-full animate-pulse rounded bg-hover" style={{ height: chartHeight }} />
                 ) : (
@@ -756,7 +769,7 @@ export default function ChartPanel({
                   />
                 )
               ) : candles ? (
-                <TradeChart
+                <VelaChartView
                   candles={candles}
                   height={chartHeight}
                   liveLast={liveMatch?.ltp ?? undefined}
@@ -764,6 +777,11 @@ export default function ChartPanel({
                   intervalMinutes={TF_MINUTES[tf]}
                   priceLines={priceLines}
                   drawings={drawings}
+                  symbol={q.symbol}
+                  indicatorPersistKey={q.symbol}
+                  showDrawingToolbar
+                  showIndicatorBar
+                  persistenceKey={`${q.symbol}|${tf}`}
                   aria-label={`${q.symbol} ${tf} chart`}
                 />
               ) : candlesStatus === 'loading' ? (
@@ -796,7 +814,7 @@ export default function ChartPanel({
                      numbers are real. `candleProviderCopy` already answers
                      this correctly for the two failure states below; the
                      success state was the one place still guessing. */
-                  `${q.symbol} · ${tf} — real OHLC history from ${candleProviderCopy(q.symbol).name} (charting by TradingView's Lightweight Charts).`
+                  `${q.symbol} · ${tf} — real OHLC history from ${candleProviderCopy(q.symbol).name} (charting by Vela).`
                 : candlesStatus === 'loading'
                   ? `${q.symbol} · ${tf} — loading real history from ${candleProviderCopy(q.symbol).name}…`
                   : `${q.symbol} · ${tf} — no real data. Nothing is simulated.`}

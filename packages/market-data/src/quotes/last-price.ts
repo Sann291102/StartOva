@@ -245,10 +245,16 @@ export function mergeObservation(
   if (isValidCount(observation.volume) && observation.volume > 0) next.volume = observation.volume;
 
   if (hasLtp) {
-    next.ltp = observation.ltp as number;
-    next.session = day;
-    next.at = observation.at.toISOString();
-    next.source = source;
+    // Reject out-of-order older ticks within the same session so a delayed
+    // packet can never move LTP backwards over a newer trade.
+    const olderIntraSession =
+      !rolled && prev.session === day && prev.at !== null && observation.at.getTime() < Date.parse(prev.at);
+    if (!olderIntraSession) {
+      next.ltp = observation.ltp as number;
+      next.session = day;
+      next.at = observation.at.toISOString();
+      next.source = source;
+    }
   } else if (next.ltp === null && isValidPrice(next.previousClose)) {
     // No price has ever been observed, but the exchange has told us where the
     // instrument settled. That IS the last valid market price, and showing it

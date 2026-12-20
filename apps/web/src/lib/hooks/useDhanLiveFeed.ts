@@ -140,6 +140,18 @@ function subscribe(listener: Listener): () => void {
 }
 
 /**
+ * Raw subscription to the shared Dhan live-feed singleton for non-hook
+ * consumers (e.g. `lib/charts/vela/feedHub.ts`). Shares the exact same single
+ * EventSource connection so mounting multiple Vela charts never opens extra
+ * SSE sockets.
+ */
+export function subscribeDhanFeed(
+  listener: (state: { snapshot: DhanLiveSnapshot | null; status: DhanFeedStatus }) => void,
+): () => void {
+  return subscribe(listener);
+}
+
+/**
  * Subscribes to the shared Dhan live-feed connection (see singleton above).
  * Reports 'live' only when the exchange session is open and ticks are real;
  * 'closed' when the bridge is reachable and returning genuine last-session

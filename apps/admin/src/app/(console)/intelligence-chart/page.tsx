@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { admin, type IntelligenceChart, type IntelligenceChartOk, type IntelligenceChartTrade } from '@/lib/api';
 import { DEFAULT_LAYERS, LAYERS, LAYER_LABEL, fmtPrice, tradesOffChart, type ChartLayer } from '@/lib/intelligenceChart';
 import { Empty, Panel, Pill, SectionTitle, Table, Td, Th } from '@/components/ui';
-import { IntelligenceChartCanvas } from '@/components/intelligence/IntelligenceChartCanvas';
+import { AdminVelaChart } from '@/components/intelligence/vela/AdminVelaChart';
 import { TraceDrawer } from '@/components/TraceDrawer';
 
 /**
@@ -165,7 +165,7 @@ function ChartView({
           Price labels
         </label>
       </div>
-      <IntelligenceChartCanvas chart={chart} layers={layers} labels={labels} />
+      <AdminVelaChart chart={chart} layers={layers} labels={labels} />
 
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel>

@@ -11,7 +11,7 @@ import { resolveExpiry, mockIvPct, strikeStepFor, ATM_STRIKE, STRIKE_STEP } from
 import { resolveLegs } from '@/lib/learning/payoff';
 import { legMarker } from '@/lib/learning/describe';
 import type { Strategy } from '@/lib/learning/types';
-import type { ChartPriceLine } from '@/components/charts/TradeChart';
+import type { ChartPriceLine } from '@/lib/charts/types';
 import { StrategyOverlay } from './StrategyOverlay';
 import { LayoutMenu } from '@/components/workspace/LayoutMenu';
 import { ClosedPanelsMenu } from '@/components/workspace/ClosedPanelsMenu';

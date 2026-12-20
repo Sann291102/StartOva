@@ -205,10 +205,10 @@ export function AppearanceSection() {
               }
             />
             <SettingRow
-              label="Volume, indicator defaults, price-scale mode"
-              hint="Not exposed as preferences."
-              unavailable="The chart component takes no volume pane, no default indicator set and no price-scale mode, so there is nothing for a setting to change. Each would be a change to the charting layer first."
-              control={<span className="text-sm text-muted">—</span>}
+              label="Volume, indicators, price-scale mode"
+              hint="Controlled on the chart toolbar."
+              unavailable="Vela Charts exposes volume, built-in native indicators, and price-scale controls directly on each chart. Saving them as account-wide defaults is not yet wired to server preferences."
+              control={<span className="text-sm text-muted">On chart</span>}
             />
             <SettingRow
               label="Chart timezone"

@@ -183,7 +183,7 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
    * (M5 phase 2), which reads the same candles the scan reads.
    */
   async fetchCandles(symbol: string): Promise<Candle[] | 'credential' | null> {
-    const url = `${this.market.bridgeBase()}/candles?symbol=${encodeURIComponent(symbol)}&interval=5&days=${CANDLE_DAYS}`;
+    const url = `${this.market.bridgeBase()}/candles?symbol=${encodeURIComponent(symbol)}&interval=5m&days=${CANDLE_DAYS}`;
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(CANDLE_TIMEOUT_MS) });
       if (!res.ok) return null;
