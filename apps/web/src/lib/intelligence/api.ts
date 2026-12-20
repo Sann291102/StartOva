@@ -357,3 +357,27 @@ export function useChartEvents(symbol: string | null) {
     retry: 1,
   });
 }
+
+// ---------------------------------------------------------------- milestone 5, phase 3
+
+/** Mirrors `IntelligenceAccessService.mine` in services/api/src/workstation. */
+export interface IntelligenceAccess {
+  allowed: boolean;
+  reason: 'admin_grant' | 'admin_revoked' | 'sentinel' | 'addon_plan' | 'existing_sentinel' | 'addon_required' | 'no_sentinel';
+  gate: 'on' | 'off';
+  until: string | null;
+  text: string;
+  /** The add-on is not on sale yet. */
+  checkout: 'not_available';
+}
+
+/** The caller's own access decision; the API enforces the same rule on every /workstation route. */
+export function useIntelligenceAccess(enabled: boolean) {
+  return useQuery({
+    queryKey: ['intelligence', 'access'] as const,
+    queryFn: () => api('/workstation/access') as Promise<IntelligenceAccess>,
+    enabled,
+    staleTime: 60_000,
+    retry: 1,
+  });
+}

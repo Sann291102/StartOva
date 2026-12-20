@@ -39,6 +39,7 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/intelligence/quality',
     '/session/status',
     '/execution/zone-book',
+    '/intelligence-access',
   ];
   const POST = [
     '/users/set-admin',
@@ -52,6 +53,8 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/notebook/refresh',
     '/notebook/reconcile',
     '/session/run',
+    '/intelligence-access/grant',
+    '/intelligence-access/revoke',
   ];
 
   for (const p of GET) it(`allows GET ${p}`, () => expect(isAllowedAdminRoute('GET', seg(p))).toBe(true));

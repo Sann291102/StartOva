@@ -12,6 +12,7 @@ const SECTIONS = [
   { href: '/notebook', label: 'Notebook' },
   { href: '/execution', label: 'Execution' },
   { href: '/paper-book', label: 'Paper Book' },
+  { href: '/intelligence-access', label: 'Intelligence Access' },
   { href: '/orders', label: 'Orders' },
   { href: '/billing', label: 'Billing' },
   { href: '/cognition', label: 'Cognition' },

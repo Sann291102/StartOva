@@ -4,10 +4,11 @@ import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
-import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { ChartEventsService } from './chart-events.service';
 import { EvidenceRecordService } from './evidence-record.service';
+import { IntelligenceAccessGuard } from './intelligence-access.guard';
+import { IntelligenceAccessService } from './intelligence-access.service';
 import { IntelligencePinsService } from './intelligence-pins.service';
 import { MarketIntelService } from './market-intel.service';
 import { WORKSTATION_SYSTEMS, WorkstationService, type WorkstationSystem } from './workstation.service';
@@ -68,11 +69,11 @@ export class EvidenceParams {
  * Sentinel service's internal controller, and `sentinel-intelligence` /
  * `admin/intelligence` exist on this API (blueprint §4).
  *
- * Access: a signed-in user with the existing `sentinel` capability. The
- * blueprint's own `intelligence` capability needs the INR pass catalogue
- * (P2, blocked on the seller-entity decision D0); until then the screen is a
- * preview for Sentinel subscribers. The user id always comes from the
- * verified JWT, never from a query parameter.
+ * Access (M5 phase 3): IntelligenceAccessGuard. With the add-on gate off it
+ * is the existing `sentinel` capability; with it on, existing Sentinel
+ * subscribers keep access and new ones need the Intelligence add-on (see
+ * intelligence-access.ts). An admin grant or revoke wins either way. The user
+ * id always comes from the verified JWT, never from a query parameter.
  *
  * Read-only, except the caller's own pins (milestone 4), which are scoped to
  * the JWT's user id. No route can start, stop or steer an agent, or place,
@@ -81,9 +82,8 @@ export class EvidenceParams {
 @ApiTags('Intelligence (workstation)')
 @ApiBearerAuth(SECURITY.bearer)
 @ApiResponse({ status: 401, description: 'No valid access token.' })
-@ApiResponse({ status: 403, description: 'Missing the `sentinel` entitlement.' })
-@UseGuards(AuthGuard, CapabilityGuard)
-@RequiresCapability('sentinel')
+@ApiResponse({ status: 403, description: 'No Intelligence access (reason in the body).' })
+@UseGuards(AuthGuard, IntelligenceAccessGuard)
 @Controller('workstation')
 export class WorkstationController {
   constructor(
@@ -165,5 +165,25 @@ export class WorkstationController {
   @Throttle(PIN_WRITE_LIMIT)
   unpin(@Req() req: AuthedRequest, @Param() params: EvidenceParams) {
     return this.pins.unpin(req.user.sub, params.symbol);
+  }
+}
+
+/**
+ * The caller's own Intelligence access decision, for the screen's locked
+ * view (M5 phase 3). Signed-in users only, any plan: it says whether they
+ * have access and why, in words. It returns nothing about anyone else, and no
+ * checkout: the add-on is not on sale yet.
+ */
+@ApiTags('Intelligence (workstation)')
+@ApiBearerAuth(SECURITY.bearer)
+@ApiResponse({ status: 401, description: 'No valid access token.' })
+@UseGuards(AuthGuard)
+@Controller('workstation')
+export class WorkstationAccessController {
+  constructor(private readonly access: IntelligenceAccessService) {}
+
+  @Get('access')
+  mine(@Req() req: AuthedRequest) {
+    return this.access.mine(req.user.sub);
   }
 }

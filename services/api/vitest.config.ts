@@ -518,6 +518,11 @@ export default defineConfig({
       'src/workstation/workstation-boundaries.spec.ts',
       // M4: UPDATE/DELETE/TRUNCATE rejected by the database trigger (needs INTELLIGENCE_DB_TEST_URL; skipped otherwise).
       'src/workstation/evidence-record.db.spec.ts',
+      // M5: chart markers carry times, kinds and words only; board working lines never carry a price.
+      'src/workstation/chart-events.spec.ts',
+      // M5 phase 3: Intelligence access. Existing Sentinel subscribers keep it when the add-on gate goes on;
+      // a misconfigured gate stays off; admin grant/revoke needs a reason and expiry and is audited.
+      'src/workstation/intelligence-access.spec.ts',
     ],
     environment: 'node',
     // The suite is deterministic and clock-injected; a slow test means a real

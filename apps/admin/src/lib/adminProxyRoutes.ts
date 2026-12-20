@@ -123,6 +123,12 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   // paper trades and per-stock / per-check results. Read-only; admin only,
   // because paper levels and results are never shown to customers.
   { method: 'GET', segments: ['execution', 'zone-book'] },
+  // StartOva Intelligence access (M5 phase 3): look up one customer, and the
+  // two audited writes, each needing a reason and an expiry. Listed one by
+  // one, never a wildcard.
+  { method: 'GET', segments: ['intelligence-access'] },
+  { method: 'POST', segments: ['intelligence-access', 'grant'] },
+  { method: 'POST', segments: ['intelligence-access', 'revoke'] },
   { method: 'GET', segments: ['execution', 'profiles', '*', 'authorization'] },
   { method: 'POST', segments: ['execution', 'accounts', '*', 'agent-trading'] },
   { method: 'POST', segments: ['execution', 'profiles'] },

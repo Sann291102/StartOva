@@ -856,6 +856,19 @@ export interface SessionLifecycleStatus {
   runs: Array<{ id: string; sessionDate: string; venue: string; phase: string; lastError: string | null; updatedAt: string; readinessReport?: { summary?: string; ok?: boolean } | null }>;
 }
 
+/** Mirrors `AdminAccessView` in services/api/src/workstation/intelligence-access.service.ts. */
+export interface IntelligenceAccessView {
+  user: { id: string; email: string };
+  decision: {
+    allowed: boolean;
+    reason: 'admin_grant' | 'admin_revoked' | 'sentinel' | 'addon_plan' | 'existing_sentinel' | 'addon_required' | 'no_sentinel';
+    gate: 'on' | 'off';
+    until: string | null;
+    text: string;
+  };
+  history: Array<{ granted: boolean; reason: string; grantedBy: string; expiresAt: string | null; createdAt: string; inForce: boolean }>;
+}
+
 export const admin = {
   emailTemplates: () => adminApi<{ templates: EmailTemplateRow[] }>('/email-templates'),
   emailPreview: (key: string, vars?: Record<string, string>) =>
@@ -885,6 +898,14 @@ export const admin = {
   users: (q: Record<string, string | number | undefined> = {}) => adminApi<UserRow[]>(`/users?${qs(q)}`),
   audit: (q: Record<string, string | number | undefined> = {}) => adminApi<AuditRow[]>(`/audit?${qs(q)}`),
   setAdmin: (email: string, isAdmin: boolean) => adminApi('/users/set-admin', { method: 'POST', body: JSON.stringify({ email, isAdmin }) }),
+  // StartOva Intelligence access (M5 phase 3). Every change needs a reason and an expiry, and is audited.
+  intelligenceAccess: {
+    view: (email: string) => adminApi<IntelligenceAccessView>(`/intelligence-access?${qs({ email })}`),
+    grant: (email: string, reason: string, expiresAt: string) =>
+      adminApi<IntelligenceAccessView>('/intelligence-access/grant', { method: 'POST', body: JSON.stringify({ email, reason, expiresAt }) }),
+    revoke: (email: string, reason: string, expiresAt: string) =>
+      adminApi<IntelligenceAccessView>('/intelligence-access/revoke', { method: 'POST', body: JSON.stringify({ email, reason, expiresAt }) }),
+  },
   lab: {
     health: () => adminApi<LabHealth>('/lab/health'),
     profiles: () => adminApi<LabProfileRow[]>('/lab/profiles'),
