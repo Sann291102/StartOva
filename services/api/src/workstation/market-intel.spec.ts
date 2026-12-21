@@ -277,14 +277,38 @@ describe('MarketIntelService bridge grace', () => {
     vi.stubGlobal('fetch', fetch);
     const svc = new MarketIntelService({} as never);
     expect(await svc.feed()).toBe(good);
+    const live = await svc.feedMark();
+    expect(live.state).toBe('live');
+    expect(live.fingerprint).toMatch(/^[0-9a-f]{16}$/);
 
     fetch.mockImplementation(async () => {
       throw new Error('The operation was aborted due to timeout');
     });
     vi.advanceTimersByTime(10_000);
     expect(await svc.feed()).toBe(good);
+    // The live stream says the screen is showing the last good snapshot, not live data.
+    expect(await svc.feedMark()).toMatchObject({ state: 'stale', fingerprint: live.fingerprint, asOf: live.asOf });
 
     vi.advanceTimersByTime(SNAPSHOT_GRACE_MS);
     await expect(svc.feed()).rejects.toThrow('timeout');
+    expect(await svc.feedMark()).toMatchObject({ state: 'unavailable', fingerprint: null });
+  });
+
+  it('gives the same content the same fingerprint, changed stocks a new one, and ignores commodities', async () => {
+    const { MarketIntelService } = await import('./market-intel.service');
+    vi.useFakeTimers();
+    let body: Record<string, unknown> = { marketOpen: true, stocks: [{ symbol: 'A' }], commodities: [{ ltp: 1 }] };
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => body })));
+    const svc = new MarketIntelService({} as never);
+    const a = await svc.feedMark();
+    vi.advanceTimersByTime(5_000);
+    expect((await svc.feedMark()).fingerprint).toBe(a.fingerprint);
+    // MCX ticks in the evening; the boards do not read commodities, so nothing to announce.
+    body = { ...body, commodities: [{ ltp: 2 }] };
+    vi.advanceTimersByTime(5_000);
+    expect((await svc.feedMark()).fingerprint).toBe(a.fingerprint);
+    body = { marketOpen: true, stocks: [{ symbol: 'B' }] };
+    vi.advanceTimersByTime(5_000);
+    expect((await svc.feedMark()).fingerprint).not.toBe(a.fingerprint);
   });
 });

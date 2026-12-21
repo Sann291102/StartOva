@@ -8,6 +8,7 @@ import { EvidenceRecordService } from './evidence-record.service';
 import { IntelligenceAccessGuard } from './intelligence-access.guard';
 import { IntelligenceAccessService } from './intelligence-access.service';
 import { IntelligencePinsService } from './intelligence-pins.service';
+import { LiveEventsService } from './live-events.service';
 import { MarketIntelService } from './market-intel.service';
 import { SectorMapService } from './sector-map.service';
 import { StructureScanService } from './structure-scan.service';
@@ -32,6 +33,7 @@ import { WorkstationService } from './workstation.service';
     EvidenceRecordService,
     IntelligencePinsService,
     ChartEventsService,
+    LiveEventsService,
     IntelligenceAccessService,
     IntelligenceAccessGuard,
     AdminGuard,
