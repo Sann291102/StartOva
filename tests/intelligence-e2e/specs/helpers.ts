@@ -46,9 +46,10 @@ export async function passDisciplineGate(page: Page) {
       { noWaitAfter: true },
     );
   }
+  // The handler answers it: it runs before auto-waiting assertions too, so filling it here
+  // as well would race the handler and wait for buttons the handler already closed.
   if (await dialog.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await fillDisciplineGate(page);
-    await expect(dialog).toBeHidden();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
   }
 }
 
