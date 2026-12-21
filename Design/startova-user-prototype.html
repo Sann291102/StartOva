@@ -25,8 +25,8 @@
       --text: #1c2536;
       --muted: #6b7a99;
       --faint: #95a3bd;
-      --teal: #0d9488;
-      --teal-bg: #e6f7f5;
+      --teal: #7c3aed;
+      --teal-bg: rgba(124, 58, 237, 0.12);
       --green: #089981;
       --green-bg: #e8f6f3;
       --red: #e4573d;
@@ -38,7 +38,7 @@
       --navy: #1a2b4a;
       --hover: #f8fafd;
       --shadow: 0 10px 30px rgba(16, 24, 40, 0.14);
-      --focus-ring: rgba(13, 148, 136, 0.35);
+      --focus-ring: rgba(124, 58, 237, 0.35);
 
       --card-glass: rgba(255, 255, 255, 0.78);
       --card-glass-2: rgba(255, 255, 255, 0.9);
@@ -47,7 +47,7 @@
       --elev-1: 0 1px 3px rgba(16, 24, 40, 0.06);
       --elev-2: 0 4px 10px rgba(16, 24, 40, 0.08);
       --elev-4: 0 20px 50px rgba(16, 24, 40, 0.2);
-      --glow-teal: 0 0 24px rgba(13, 148, 136, 0.3);
+      --glow-teal: 0 0 24px rgba(124, 58, 237, 0.3);
 
       --dur-micro: 150ms;
       --dur-panel: 250ms;
@@ -63,6 +63,7 @@
       --intel-cyan: #39dceb;
       --intel-bull: #2fd68b;
       --intel-bear: #ff5470;
+      --on-accent: #ffffff;
     }
 
     :root[data-theme="dark"] {
@@ -80,8 +81,8 @@
       --text: #e2e8f0;
       --muted: #8ea0c4;
       --faint: #64769c;
-      --teal: #14b8a6;
-      --teal-bg: #12312f;
+      --teal: #8b5cf6;
+      --teal-bg: rgba(139, 92, 246, 0.15);
       --green: #26a69a;
       --green-bg: #0f2e2a;
       --red: #ef5350;
@@ -91,14 +92,15 @@
       --navy: #e2e8f0;
       --hover: #182642;
       --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-      --focus-ring: rgba(20, 184, 166, 0.4);
+      --focus-ring: rgba(139, 92, 246, 0.45);
       --card-glass: rgba(19, 30, 51, 0.78);
       --card-glass-2: rgba(19, 30, 51, 0.92);
       --glass-border: rgba(226, 232, 240, 0.08);
       --elev-1: 0 1px 3px rgba(0, 0, 0, 0.3);
       --elev-2: 0 4px 12px rgba(0, 0, 0, 0.4);
       --elev-4: 0 24px 60px rgba(0, 0, 0, 0.6);
-      --glow-teal: 0 0 24px rgba(20, 184, 166, 0.38);
+      --glow-teal: 0 0 24px rgba(139, 92, 246, 0.4);
+      --on-accent: #ffffff;
     }
 
     :root[data-theme="high-contrast"] {
@@ -112,8 +114,8 @@
       --text: #ffffff;
       --muted: #d6d6d6;
       --faint: #aaaaaa;
-      --teal: #00e5cc;
-      --teal-bg: #003630;
+      --teal: #a78bfa;
+      --teal-bg: #1a1430;
       --green: #00e676;
       --green-bg: #00291a;
       --red: #ff5252;
@@ -123,7 +125,7 @@
       --navy: #ffffff;
       --hover: #1a1a1a;
       --shadow: 0 0 0 1px #ffffff;
-      --focus-ring: rgba(0, 229, 204, 0.9);
+      --focus-ring: rgba(167, 139, 250, 0.9);
       --card-glass: #0a0a0a;
       --card-glass-2: #0a0a0a;
       --glass-blur: 0px;
@@ -131,7 +133,8 @@
       --elev-1: 0 0 0 1px #ffffff;
       --elev-2: 0 0 0 1px #ffffff;
       --elev-4: 0 0 0 2px #ffffff;
-      --glow-teal: 0 0 0 2px #00e5cc;
+      --glow-teal: 0 0 0 2px #a78bfa;
+      --on-accent: #000000;
     }
 
     *, *::before, *::after { box-sizing: border-box; }
@@ -195,7 +198,7 @@
       transition: all var(--dur-micro) var(--ease);
     }
     .proto-bar .pb-btn:hover { background: var(--hover); color: var(--text); }
-    .proto-bar .pb-btn.active { background: var(--teal); color: #041312; }
+    .proto-bar .pb-btn.active { background: var(--teal); color: var(--on-accent); }
     .proto-bar .pb-sep { width: 1px; height: 18px; background: var(--border2); margin: 0 2px; }
     .proto-bar .pb-tag {
       padding: 3px 8px;
@@ -223,7 +226,7 @@
       white-space: nowrap;
     }
     .badge-amber { background: var(--amber-bg); color: var(--amber); border-color: rgba(240, 165, 60, 0.35); }
-    .badge-teal { background: var(--teal-bg); color: var(--teal); border-color: rgba(20, 184, 166, 0.35); }
+    .badge-teal { background: var(--teal-bg); color: var(--teal); border-color: rgba(139, 92, 246, 0.35); }
     .badge-up { background: var(--green-bg); color: var(--green); border-color: rgba(38, 166, 154, 0.35); }
     .badge-down { background: var(--red-bg); color: var(--red); border-color: rgba(239, 83, 80, 0.35); }
     .badge-purple { background: var(--brand-purple-bg); color: var(--brand-purple-light); border-color: rgba(139, 92, 246, 0.35); }
@@ -241,14 +244,15 @@
       transition: all var(--dur-micro) var(--ease);
       white-space: nowrap;
     }
-    .btn-primary { background: var(--teal); color: #051614; box-shadow: var(--glow-teal); }
+    .btn-primary { background: linear-gradient(135deg, var(--brand-from), var(--brand-to)); color: var(--on-accent); box-shadow: var(--glow-teal); }
     .btn-primary:hover { opacity: 0.92; }
+    .lp-h1 .teal { background: linear-gradient(90deg, var(--brand-from), var(--brand-to)); -webkit-background-clip: text; background-clip: text; color: transparent; }
     .btn-secondary { border: 1px solid var(--border2); background: var(--card); color: var(--text); }
     .btn-secondary:hover { background: var(--hover); }
     .btn-ghost { color: var(--muted); }
     .btn-ghost:hover { background: var(--hover); color: var(--text); }
     .btn-outline-teal { border: 1px solid var(--teal); color: var(--teal); }
-    .btn-outline-teal:hover { background: var(--teal); color: #051614; }
+    .btn-outline-teal:hover { background: var(--teal); color: var(--on-accent); }
     .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
     .btn-up { background: var(--green); color: #fff; }
     .btn-down { background: var(--red); color: #fff; }
@@ -341,7 +345,7 @@
       inset: 0;
       pointer-events: none;
       background:
-        radial-gradient(ellipse 65% 50% at 50% 10%, rgba(20, 184, 166, 0.12), transparent 70%),
+        radial-gradient(ellipse 65% 50% at 50% 10%, rgba(34, 180, 255, 0.10), transparent 70%),
         radial-gradient(ellipse 50% 40% at 85% 30%, rgba(139, 92, 246, 0.10), transparent 70%);
     }
     .lp-hero-grid {
@@ -879,7 +883,7 @@
 
     /* Chat bubbles */
     .chat-msg { padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.5; max-width: 90%; }
-    .chat-user { align-self: flex-end; background: var(--teal); color: #051614; font-weight: 500; border-bottom-right-radius: 4px; }
+    .chat-user { align-self: flex-end; background: var(--teal); color: var(--on-accent); font-weight: 500; border-bottom-right-radius: 4px; }
     .chat-bot { align-self: flex-start; background: var(--hover); border: 1px solid var(--border); color: var(--text); border-bottom-left-radius: 4px; }
     .chat-refusal { align-self: flex-start; background: var(--amber-bg); border: 1px solid var(--amber); color: var(--text); border-bottom-left-radius: 4px; }
 
@@ -1913,7 +1917,7 @@
           </nav>
           <div class="sidebar-foot">
             <button class="nav-item" onclick="navigate('/profile')" style="margin-bottom:4px">
-              <span style="width:28px;height:28px;border-radius:99px;background:var(--teal);color:#041413;display:grid;place-items:center;font-size:11px;font-weight:800;flex-shrink:0">DT</span>
+              <span style="width:28px;height:28px;border-radius:99px;background:var(--teal);color:var(--on-accent);display:grid;place-items:center;font-size:11px;font-weight:800;flex-shrink:0">DT</span>
               <span class="sb-hide" style="min-width:0;overflow:hidden">
                 <span style="display:block;font-size:11.5px;font-weight:700;color:var(--text);text-overflow:ellipsis;overflow:hidden;white-space:nowrap">demo.trader@example.com</span>
                 <span style="display:block;font-size:10px;color:var(--faint)">Paper trading account</span>
@@ -1952,7 +1956,7 @@
                 ${ICONS.bell}
                 ${unread > 0 ? `<span style="position:absolute;top:2px;right:2px;min-width:15px;height:15px;border-radius:99px;background:var(--red);color:#fff;font-size:9px;font-weight:800;display:grid;place-items:center;padding:0 3px">${unread}</span>` : ''}
               </button>
-              <button onclick="navigate('/profile')" style="width:32px;height:32px;border-radius:99px;background:var(--teal);color:#041413;font-size:11px;font-weight:800" title="demo.trader@example.com">DT</button>
+              <button onclick="navigate('/profile')" style="width:32px;height:32px;border-radius:99px;background:var(--teal);color:var(--on-accent);font-size:11px;font-weight:800" title="demo.trader@example.com">DT</button>
             </div>
           </header>
 
@@ -2702,7 +2706,7 @@
     function viewProfile() {
       return `<div class="card" style="max-width:560px">
         <div style="display:flex;align-items:center;gap:14px;margin-bottom:18px">
-          <div style="width:52px;height:52px;border-radius:99px;background:var(--teal);color:#041413;display:grid;place-items:center;font-weight:800;font-size:18px">DT</div>
+          <div style="width:52px;height:52px;border-radius:99px;background:var(--teal);color:var(--on-accent);display:grid;place-items:center;font-weight:800;font-size:18px">DT</div>
           <div><h2 style="margin:0;font-size:18px;color:var(--navy)">Demo Trader</h2><div class="mono muted" style="font-size:12.5px">demo.trader@example.com</div></div>
           <span class="badge badge-amber" style="margin-left:auto">PAPER ACCOUNT</span>
         </div>
