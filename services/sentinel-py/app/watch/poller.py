@@ -32,6 +32,10 @@ SWEEP_JOB_NAME = "sentinel-py-watch-sweep"
 
 _task: asyncio.Task | None = None
 _lease: JobLease | None = None
+# PR E: while retired, a slow loop only tells the admin registry the poller is switched off.
+_retired_task: asyncio.Task | None = None
+RETIRED_BEAT_SECONDS = 600
+RETIRED_DETAIL = "retired: the customer Sentinel workspace moved into StartOva Intelligence (SENTINEL_CUSTOMER_SURFACE is not 'on')"
 
 
 def _interval_seconds() -> int:
@@ -501,10 +505,23 @@ def customer_surface_retired() -> bool:
     return os.environ.get("SENTINEL_CUSTOMER_SURFACE", "").strip().lower() != "on"
 
 
+async def _retired_loop() -> None:
+    """PR E: report 'disabled' so the admin registry shows the poller as
+    switched off, not as dormant or silent. The registry reads a non-API
+    process's switch only from its heartbeats. Repeated every 10 minutes so the
+    beat stays the newest one and survives the API being down at boot. Sends
+    nothing else and touches no watch row."""
+    while True:
+        await telemetry.heartbeat(COMPONENT_ID, "disabled", detail=RETIRED_DETAIL)
+        await asyncio.sleep(RETIRED_BEAT_SECONDS)
+
+
 def start() -> None:
-    global _task, _lease
+    global _task, _lease, _retired_task
     if customer_surface_retired():
         logger.info("watch sweep loop off: customer Sentinel is retired (SENTINEL_CUSTOMER_SURFACE is not 'on')")
+        if _retired_task is None or _retired_task.done():
+            _retired_task = asyncio.create_task(_retired_loop())
         return
     if os.environ.get("SENTINEL_PY_SWEEP_ENABLED", "true").lower() in ("0", "false", "no"):
         logger.info("watch sweep loop disabled by SENTINEL_PY_SWEEP_ENABLED")
@@ -515,7 +532,14 @@ def start() -> None:
 
 
 async def stop() -> None:
-    global _task, _lease
+    global _task, _lease, _retired_task
+    if _retired_task is not None and not _retired_task.done():
+        _retired_task.cancel()
+        try:
+            await _retired_task
+        except asyncio.CancelledError:
+            pass
+    _retired_task = None
     if _task is not None and not _task.done():
         _task.cancel()
         try:

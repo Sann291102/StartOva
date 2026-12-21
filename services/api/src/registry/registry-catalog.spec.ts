@@ -10,6 +10,7 @@ import {
   connectionById,
   gateIsOn,
 } from '@startova/ai-core';
+import { sentinelCustomerRetired } from '../sentinel/sentinel-retired';
 
 /**
  * Pins the component registry to the code. Each test reads the SOURCE, not a
@@ -145,6 +146,15 @@ describe('component registry ↔ code', () => {
     expect(gateIsOn(activeOnly, { TRADER_CEO_MODE: 'shadow' })).toBe(false);
     expect(gateIsOn(activeOnly, { TRADER_CEO_MODE: 'active' })).toBe(true);
     expect(gateIsOn({ env: 'X', defaultOn: false }, { X: 'true' })).toBe(true);
+  });
+
+  it('PR E: the watch poller shows as switched off exactly while customer Sentinel is retired', () => {
+    const poller = componentById('sentinel-py.watch-poller');
+    expect(poller?.gate?.env).toBe('SENTINEL_CUSTOMER_SURFACE');
+    for (const v of [undefined, '', 'off', 'true', 'on', ' ON ']) {
+      const env = v === undefined ? {} : { SENTINEL_CUSTOMER_SURFACE: v };
+      expect(gateIsOn(poller?.gate, env)).toBe(!sentinelCustomerRetired(env));
+    }
   });
 });
 

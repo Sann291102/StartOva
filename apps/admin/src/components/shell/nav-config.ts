@@ -46,6 +46,7 @@ export const WORKING_NAV: AdminNavItem[] = [
   { href: '/paper-book', label: 'Agent Paper Book', description: 'The zone agent: its paper positions with levels, closed paper trades, and results per stock and per evidence check. Owner and admins only.' },
   { href: '/intelligence-chart', label: 'Intelligence Chart', description: 'One stock on 5-minute candles with every structure overlay and its price (zones, gaps, breaks, sweeps, VWAP) and the zone agent\'s paper trades with entry, stop and target. Owner and admins only.' },
   { href: '/intelligence-access', label: 'Intelligence Access', description: 'Who can open StartOva Intelligence and why. Grant or revoke it for one customer, with a reason and an expiry; every change is audited.' },
+  { href: '/intelligence-ops', label: 'Intelligence Operations', description: 'Is Intelligence running: the scan, its passes and their timings, live push, customer pins, and what is left of the retired customer Sentinel workspace (row counts and the carry-over preview). Read only.' },
   { href: '/execution', label: 'Execution & Why Not Trading', description: 'The timers, the gate that refused each setup, the live profiles and open positions — for both executors.' },
   { href: '/system', label: 'Users / System', description: 'Users, admin grants, audit trail, API health and route latency.' },
   { href: '/audit', label: 'Audit & Compliance', description: 'Every authentication event and every privileged operator action.' },

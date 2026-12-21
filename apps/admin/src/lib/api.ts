@@ -869,6 +869,48 @@ export interface IntelligenceAccessView {
   history: Array<{ granted: boolean; reason: string; grantedBy: string; expiresAt: string | null; createdAt: string; inForce: boolean }>;
 }
 
+/** Mirrors `IntelligenceOps` in services/api/src/workstation/intelligence-ops.service.ts (PR E). Counts and timings only. */
+export interface IntelligenceOpsRun {
+  runId: string;
+  trigger: string;
+  status: string;
+  marketOpen: boolean;
+  candleAt: string | null;
+  stage: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+  decisions: number | null;
+  outcome: { setups: number; waiting: number; retesting: number; ready: number; invalidated: number } | null;
+}
+
+export interface IntelligenceOps {
+  generatedAt: string;
+  switches: { structureScan: boolean; marketDisplay: boolean; customerSentinel: 'retired' | 'on' };
+  scan: { symbols: number; newestScanAt: string | null; oldestScanAt: string | null };
+  runs: {
+    last24h: { running: number; ok: number; error: number; credential: number; other: number; total: number };
+    medianDurationMs: number | null;
+    lastOkAt: string | null;
+    recent: IntelligenceOpsRun[];
+  };
+  livePush: { subscribersThisReplica: number; note: string };
+  pins: { total: number; customers: number };
+  sentinelRetirement: {
+    note: string;
+    legacyRows: { watchSessions: number; journalEntries: number; userStrategies: number; watchObservationsApprox: number };
+    lastWatchObservationAt: string | null;
+    carryOver: {
+      watchesRead: number;
+      truncated: boolean;
+      customers: number;
+      customersToPin: number;
+      toPin: number;
+      skipped: { not_scanned: number; invalid_symbol: number; already_pinned: number; pin_limit: number };
+    };
+  };
+}
+
 /** Mirrors `AdminChartService.chart` in services/api/src/intelligence-admin/admin-chart.service.ts. Times are epoch ms unless named ISO. */
 export interface IntelligenceChartTrade {
   intentId: string;
@@ -954,6 +996,8 @@ export const admin = {
     revoke: (email: string, reason: string, expiresAt: string) =>
       adminApi<IntelligenceAccessView>('/intelligence-access/revoke', { method: 'POST', body: JSON.stringify({ email, reason, expiresAt }) }),
   },
+  // PR E: how Intelligence is running and what is left of the retired customer Sentinel workspace. Read-only.
+  intelligenceOps: () => adminApi<IntelligenceOps>('/intelligence-ops'),
   // StartOva Intelligence admin chart (M5 phase 2): overlays with prices and the zone agent's paper trades. Read-only.
   intelligenceChart: (symbol: string) => adminApi<IntelligenceChart>(`/intelligence-chart/${encodeURIComponent(symbol)}`),
   lab: {

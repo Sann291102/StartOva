@@ -129,6 +129,9 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'GET', segments: ['intelligence-access'] },
   { method: 'POST', segments: ['intelligence-access', 'grant'] },
   { method: 'POST', segments: ['intelligence-access', 'revoke'] },
+  // PR E: Intelligence operations (scan, passes, live push, pins, the retired
+  // Sentinel workspace's row counts and carry-over preview). Read-only.
+  { method: 'GET', segments: ['intelligence-ops'] },
   // StartOva Intelligence admin chart (M5 phase 2): one symbol's structure
   // overlays with prices and the zone agent's paper trades. Read-only.
   { method: 'GET', segments: ['intelligence-chart', '*'] },

@@ -3,10 +3,12 @@ import { AdminAccessGuard } from '../admin/admin-access.guard';
 import { AdminGuard } from '../admin/admin.guard';
 import { OperatorService } from '../admin/operator/operator.service';
 import { AdminIntelligenceAccessController } from './admin-intelligence-access.controller';
+import { AdminIntelligenceOpsController } from './admin-intelligence-ops.controller';
 import { ChartEventsService } from './chart-events.service';
 import { EvidenceRecordService } from './evidence-record.service';
 import { IntelligenceAccessGuard } from './intelligence-access.guard';
 import { IntelligenceAccessService } from './intelligence-access.service';
+import { IntelligenceOpsService } from './intelligence-ops.service';
 import { IntelligencePinsService } from './intelligence-pins.service';
 import { LiveEventsService } from './live-events.service';
 import { MarketIntelService } from './market-intel.service';
@@ -17,14 +19,15 @@ import { WorkstationService } from './workstation.service';
 
 /**
  * Read-only customer projection for the StartOva Intelligence screen, plus
- * its access decision (M5 phase 3) and the admin grant / revoke for it.
+ * its access decision (M5 phase 3), the admin grant / revoke for it, and the
+ * admin operations view (PR E).
  *
  * The admin guards are re-provided here, as GraphModule and KnowledgeModule
  * do: AdminModule exports nothing, and the admin routes stay behind the same
  * composed double factor (operator token + admin identity).
  */
 @Module({
-  controllers: [WorkstationController, WorkstationAccessController, AdminIntelligenceAccessController],
+  controllers: [WorkstationController, WorkstationAccessController, AdminIntelligenceAccessController, AdminIntelligenceOpsController],
   providers: [
     WorkstationService,
     MarketIntelService,
@@ -36,6 +39,7 @@ import { WorkstationService } from './workstation.service';
     LiveEventsService,
     IntelligenceAccessService,
     IntelligenceAccessGuard,
+    IntelligenceOpsService,
     AdminGuard,
     OperatorService,
     AdminAccessGuard,

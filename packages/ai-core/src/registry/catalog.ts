@@ -1074,7 +1074,10 @@ const RAW_COMPONENTS: ComponentSpec[] = [
     kind: 'background-worker',
     layer: 'intelligence',
     process: 'sentinel-py',
-    responsibilities: ["Every 15 s evaluates each user's active strategy watch and alerts on state changes"],
+    responsibilities: [
+      "Every 15 s evaluates each user's active strategy watch and alerts on state changes",
+      'Retired with the customer Sentinel workspace (PR D, 2026-12-21): runs only while SENTINEL_CUSTOMER_SURFACE=on, the rollback',
+    ],
     source: 'services/sentinel-py/app/watch/poller.py',
     trigger: '15 s loop under lease sentinel-py-watch-sweep',
     cadenceMs: 15_000,
@@ -1085,6 +1088,8 @@ const RAW_COMPONENTS: ComponentSpec[] = [
     analysesMarket: true,
     findings: 'watch state (IDLE / FORMING / CONFIRMED / IN_TRADE)',
     decisionPath: 'User notifications only; not wired to any execution path',
+    // Same switch services/api/src/sentinel/sentinel-retired.ts and the poller read.
+    gate: { env: 'SENTINEL_CUSTOMER_SURFACE', defaultOn: false, onValues: ['on'] },
     telemetry: { heartbeat: true, leaseJob: 'sentinel-py-watch-sweep', probed: true },
   },
   {
