@@ -17,10 +17,13 @@ import {
   type RecordCheck,
   type RecordHead,
   type RecordState,
+  type SideContextVotes,
   type SideView,
 } from './evidence-record';
 import { CANDLE_MS, STRUCTURE_RULES_VERSION, sessionKey, type Side, type SideEvidence, type StructureResult } from './structure-engine';
 import { STRUCTURE_STALE_MS, isSide } from './structure-view';
+import { votesFromChecks, type Consensus } from './pipeline-run';
+import type { CheckOutcome } from './context-signals';
 
 /** Newest rows read per side to find the open record; see `writeForScan`. */
 const HEAD_ROWS = 40;
@@ -36,6 +39,8 @@ export function boardRanks(intel: MarketIntel): BoardRanks | null {
   const out: BoardRanks = new Map();
   for (const side of SIDES) {
     for (const row of intel.boards[side].rows) {
+      // The board-rank check means "in the top BOARD_SIZE", whichever cut the caller asked for.
+      if (row.rank > BOARD_SIZE) continue;
       const cur = out.get(row.symbol) ?? { bull: null, bear: null };
       cur[side] = row.rank;
       out.set(row.symbol, cur);
@@ -65,6 +70,21 @@ function readChecks(v: unknown): RecordCheck[] {
     .filter((c): c is RecordCheck => !!c && typeof c === 'object' && typeof c.key === 'string' && typeof c.label === 'string' && typeof c.detail === 'string' && VALID_RESULTS.has(c.result))
     .slice(0, 12)
     .map((c) => ({ key: c.key, label: c.label, result: c.result, detail: c.detail }));
+}
+
+function readOutcome(v: unknown): CheckOutcome | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as { result?: unknown; detail?: unknown };
+  if (!VALID_RESULTS.has(o.result as CheckResult) || typeof o.detail !== 'string') return undefined;
+  return { result: o.result as CheckOutcome['result'], detail: o.detail.slice(0, 200) };
+}
+
+/** The context votes the scan stored with a snapshot, validated; anything malformed is dropped. */
+export function readContext(v: unknown, side: Side): SideContextVotes | undefined {
+  const s = (v as Record<string, unknown> | null)?.[side];
+  if (!s || typeof s !== 'object') return undefined;
+  const x = s as Record<string, unknown>;
+  return { sector: readOutcome(x.sector), timeframes: readOutcome(x.timeframes), volume: readOutcome(x.volume) };
 }
 
 function readTexts(v: unknown): string[] {
@@ -98,6 +118,8 @@ export type EvidenceSide =
       summary: string;
       tally: { pass: number; assessed: number; total: number };
       checks: RecordCheck[];
+      /** The checks as agent votes: which pipeline agents agree, which disagree, which abstained. */
+      consensus: Consensus;
       moveOn: string[];
       invalidate: string[];
       since: string | null;
@@ -164,11 +186,24 @@ export class EvidenceRecordService {
   ) {}
 
   /** Append what changed for `symbol` after a fresh scan. Returns the number of entries written. */
-  async writeForScan(symbol: string, result: StructureResult, ranks: BoardRanks | null, now: number): Promise<number> {
+  async writeForScan(
+    symbol: string,
+    result: StructureResult,
+    ranks: BoardRanks | null,
+    now: number,
+    context?: Partial<Record<Side, SideContextVotes>>,
+  ): Promise<number> {
     let written = 0;
     for (const side of SIDES) {
       const other: Side = side === 'bull' ? 'bear' : 'bull';
-      const view = assessSide({ side, evidence: result[side], opposing: result[other], boardRank: rankFor(ranks, symbol, side), boardSize: BOARD_SIZE });
+      const view = assessSide({
+        side,
+        evidence: result[side],
+        opposing: result[other],
+        boardRank: rankFor(ranks, symbol, side),
+        boardSize: BOARD_SIZE,
+        context: context?.[side],
+      });
       // The newest rows of this side. Only one record per side is ever open and
       // nothing newer is written on the side until it closes, so the open
       // record's newest entry is always among them.
@@ -276,7 +311,14 @@ export class EvidenceRecordService {
       else if (unavailable === 'too_few_candles' || unavailable === 'no_closed_candles') none = 'too_few_candles';
       else if (unavailable || !isSide(ev?.[side]) || !isSide(ev?.[other])) none = 'not_scanned';
       else {
-        const view = assessSide({ side, evidence: ev[side] as SideEvidence, opposing: ev[other] as SideEvidence, boardRank: rankFor(ranks, symbol, side), boardSize: BOARD_SIZE });
+        const view = assessSide({
+          side,
+          evidence: ev[side] as SideEvidence,
+          opposing: ev[other] as SideEvidence,
+          boardRank: rankFor(ranks, symbol, side),
+          boardSize: BOARD_SIZE,
+          context: readContext((ev as { context?: unknown }).context, side),
+        });
         const recorded = view.kind === 'zone' ? byKey.get(recordKey(symbol, side, view.zoneFormedAt, STRUCTURE_RULES_VERSION)) : undefined;
         if (recorded) {
           await show(recorded, false);
@@ -344,6 +386,7 @@ export class EvidenceRecordService {
       summary: head.summary,
       tally: tally(checks),
       checks,
+      consensus: votesFromChecks(checks),
       moveOn: readTexts(head.moveOn),
       invalidate: readTexts(head.invalidate),
       since: first ? isoSecond(first.createdAt) : null,
@@ -372,6 +415,7 @@ export class EvidenceRecordService {
       summary: a.summary,
       tally: tally(a.checks),
       checks: a.checks,
+      consensus: votesFromChecks(a.checks),
       moveOn: a.moveOn,
       invalidate: a.invalidate,
       since: null,

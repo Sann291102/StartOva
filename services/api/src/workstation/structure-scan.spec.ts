@@ -142,10 +142,10 @@ describe('headline index structure (market brief)', () => {
 });
 
 describe('StructureScanService', () => {
-  function store() {
+  function store(prev: { lastClosedAt: Date | null; ruleVersion: string } | null = null) {
     const calls = { upserts: [] as any[], created: [] as any[], updates: [] as any[] };
     const prisma = {
-      structureSnapshot: { upsert: async (a: any) => void calls.upserts.push(a) },
+      structureSnapshot: { upsert: async (a: any) => void calls.upserts.push(a), findUnique: async () => prev },
       structureZone: {
         createMany: async (a: any) => void calls.created.push(a),
         findMany: async () => [],
@@ -156,6 +156,7 @@ describe('StructureScanService', () => {
   }
   const market = { bridgeBase: () => 'http://bridge.test', feed: async () => ({ marketOpen: true, stocks: [] }) };
   const records = { writeForScan: vi.fn(async () => 0), warn: vi.fn() };
+  const sectors = { sectorOf: async () => new Map<string, string>() };
   afterEach(() => {
     records.writeForScan.mockClear();
     records.warn.mockClear();
@@ -172,7 +173,7 @@ describe('StructureScanService', () => {
 
   it('does nothing unless this process holds the lease', async () => {
     const { prisma, calls } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => false, register: () => {} } as never, market as never, records as never);
+    const svc = new StructureScanService(prisma as never, { isLeader: () => false, register: () => {} } as never, market as never, records as never, sectors as never);
     await svc.tick(NOW);
     expect(calls.upserts).toHaveLength(0);
   });
@@ -180,37 +181,52 @@ describe('StructureScanService', () => {
   it('stores an unreachable symbol as unavailable, with no evidence invented', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
     const { prisma, calls } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never);
     const out = await svc.scan(['AAA'], NOW);
-    expect(out).toEqual({ ok: 0, unavailable: 1, credentialFault: false });
+    expect(out.counts).toEqual({ ok: 0, unavailable: 1, credentialFault: false });
     expect(calls.upserts[0].create).toMatchObject({ symbol: 'AAA', lastClosedAt: null, evidence: { unavailable: 'candles_unreachable' } });
     expect(calls.created).toHaveLength(0);
+  });
+
+  it('keeps the last good read when a fetch fails, so a rate limit never blanks the board', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
+    const { prisma, calls } = store({ lastClosedAt: new Date(NOW - 10 * CANDLE_MS), ruleVersion: STRUCTURE_RULES_VERSION });
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never);
+    const out = await svc.scan(['AAA'], NOW);
+    expect(out.counts.unavailable).toBe(1);
+    expect(calls.upserts).toHaveLength(0);
   });
 
   it('asks the bridge for the symbol URL-encoded, on the fixed host', async () => {
     const fetch = vi.fn(async (_url: string) => ({ ok: true, json: async () => ({ candles: [] }) }));
     vi.stubGlobal('fetch', fetch);
     const { prisma } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never);
     await svc.scan(['M&M'], NOW);
-    expect(fetch.mock.calls[0][0]).toBe('http://bridge.test/candles?symbol=M%26M&interval=5m&days=5');
+    expect(fetch.mock.calls[0][0]).toBe('http://bridge.test/candles?symbol=M%26M&interval=5m&days=8');
   });
 
   it('a fresh read hands the result to the evidence records with the board ranks', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ candles: bridgeCandles(lastClosedBucket(NOW)) }) })));
     const { prisma } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never);
     const ranks = new Map([['AAA', { bull: 2, bear: null }]]);
-    await svc.scan(['AAA'], NOW, { marketOpen: true, ranks });
+    await svc.runPipeline(['AAA'], NOW, { marketOpen: true, ranks }, 'candle', lastClosedBucket(NOW));
     expect(records.writeForScan).toHaveBeenCalledTimes(1);
-    expect(records.writeForScan.mock.calls[0]).toEqual(['AAA', expect.objectContaining({ lastClosedAt: lastClosedBucket(NOW) }), ranks, NOW]);
+    expect(records.writeForScan.mock.calls[0]).toEqual([
+      'AAA',
+      expect.objectContaining({ lastClosedAt: lastClosedBucket(NOW) }),
+      ranks,
+      NOW,
+      expect.objectContaining({ bull: expect.objectContaining({ timeframes: expect.any(Object) }), bear: expect.any(Object) }),
+    ]);
   });
 
   it('a stale read while the market is open writes no record entry', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ candles: bridgeCandles(lastClosedBucket(NOW) - 6 * CANDLE_MS) }) })));
     const { prisma, calls } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
-    await svc.scan(['AAA'], NOW, { marketOpen: true, ranks: null });
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never);
+    await svc.runPipeline(['AAA'], NOW, { marketOpen: true, ranks: null }, 'candle', lastClosedBucket(NOW));
     expect(calls.upserts).toHaveLength(1); // the snapshot still records what was read
     expect(records.writeForScan).not.toHaveBeenCalled();
   });
@@ -218,16 +234,16 @@ describe('StructureScanService', () => {
   it('unreadable candles write no record entry', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
     const { prisma } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
-    await svc.scan(['AAA'], NOW, { marketOpen: true, ranks: null });
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never);
+    await svc.runPipeline(['AAA'], NOW, { marketOpen: true, ranks: null }, 'candle', lastClosedBucket(NOW));
     expect(records.writeForScan).not.toHaveBeenCalled();
   });
 
   it('stores an index read but writes it no evidence record, so no agent can act on an index', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ candles: bridgeCandles(lastClosedBucket(NOW)) }) })));
     const { prisma, calls } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
-    const out = await svc.scan(['NIFTY', 'AAA'], NOW, { marketOpen: true, ranks: null, contextOnly: new Set(['NIFTY']) });
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never);
+    const out = await svc.runPipeline(['NIFTY', 'AAA'], NOW, { marketOpen: true, ranks: null, contextOnly: new Set(['NIFTY']) }, 'candle', lastClosedBucket(NOW));
     expect(out).toEqual({ ok: 2, unavailable: 0, credentialFault: false });
     expect(calls.upserts.map((u) => u.create.symbol).sort()).toEqual(['AAA', 'NIFTY']);
     expect(records.writeForScan).toHaveBeenCalledTimes(1);
@@ -246,7 +262,7 @@ describe('StructureScanService', () => {
         stocks: [{ symbol: 'RELIANCE', ltp: 1500, instrumentId: 'r1' }],
       }),
     };
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, feedMarket as never, records as never);
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, feedMarket as never, records as never, sectors as never);
     await svc.tick(NOW);
     const asked = fetch.mock.calls.map((c) => new URL(c[0]).searchParams.get('symbol'));
     expect(asked.slice(0, 2).sort()).toEqual(['NIFTY', 'SENSEX']);
@@ -258,8 +274,8 @@ describe('StructureScanService', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ candles: bridgeCandles(lastClosedBucket(NOW)) }) })));
     records.writeForScan.mockRejectedValueOnce(new Error('relation "DecisionRecord" does not exist'));
     const { prisma } = store();
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
-    expect(await svc.scan(['AAA'], NOW, { marketOpen: true, ranks: null })).toEqual({ ok: 1, unavailable: 0, credentialFault: false });
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never);
+    expect(await svc.runPipeline(['AAA'], NOW, { marketOpen: true, ranks: null }, 'candle', lastClosedBucket(NOW))).toEqual({ ok: 1, unavailable: 0, credentialFault: false });
     expect(records.warn).toHaveBeenCalledTimes(1);
   });
 });
@@ -283,14 +299,15 @@ describe('Dhan credential fault', () => {
     };
     const market = { bridgeBase: () => 'http://bridge.test', feed: async () => ({ marketOpen: false, stocks: [] }) };
     const records = { writeForScan: vi.fn(async () => 0), warn: vi.fn() };
-    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never);
+    const sectors = { sectorOf: async () => new Map<string, string>() };
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never);
     return { svc, fetch, upserts };
   }
 
   it('stops the pass at the first fault and overwrites no stored evidence', async () => {
     const { svc, fetch, upserts } = setup([]);
     const out = await svc.scan(['AAA', 'BBB', 'CCC', 'DDD', 'EEE'], NOW);
-    expect(out.credentialFault).toBe(true);
+    expect(out.counts.credentialFault).toBe(true);
     expect(fetch.mock.calls.length).toBeLessThanOrEqual(2); // two workers, then stop
     expect(upserts).toHaveLength(0);
   });
@@ -298,7 +315,7 @@ describe('Dhan credential fault', () => {
   it('is not marked done, so the scan resumes by itself after login', async () => {
     const { svc } = setup([]);
     const scan = vi
-      .spyOn(svc, 'scan')
+      .spyOn(svc, 'runPipeline')
       .mockResolvedValueOnce({ ok: 0, unavailable: 0, credentialFault: true })
       .mockResolvedValueOnce({ ok: 0, unavailable: 0, credentialFault: true })
       .mockResolvedValueOnce({ ok: 3, unavailable: 0, credentialFault: false });

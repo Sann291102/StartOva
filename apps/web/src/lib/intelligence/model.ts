@@ -202,6 +202,18 @@ export const AGENT_CODE: Record<string, string> = {
   'historical-pattern-intelligence': 'HIS',
   'compliance-intelligence': 'CMP',
   'learning-intelligence': 'LRN',
+  // The Intelligence pipeline (services/api/src/workstation/pipeline-run.ts).
+  'universe-scan': 'SCN',
+  'sector-strength': 'SEC',
+  'structure-engine': 'BOS',
+  'relative-volume': 'VOL',
+  'zone-detector': 'OB',
+  'gap-detector': 'FVG',
+  'liquidity-sweep': 'LIQ',
+  'timeframe-confirm': 'MTF',
+  'setup-validator': 'SET',
+  'risk-checks': 'GAT',
+  'decision-synthesis': 'SYN',
 };
 
 export function agentCode(name: string): string {
@@ -221,29 +233,53 @@ export interface ProposedAgent {
   needs: string;
 }
 
-export const PROPOSED_AGENTS: ProposedAgent[] = [
-  { code: 'SEC', label: 'Sector Strength Analyzer', id: 'sector-strength', stage: 'Stage 1: market scan', inputs: 'Sector map on the instrument master · constituent moves', needs: 'A sector field on instruments and a SectorSnapshot table.' },
-  { code: 'VOL', label: 'Volume Intelligence', id: 'volume-intelligence', stage: 'Stage 2: market structure', inputs: 'Volume vs 20-session average · OI change', needs: 'Volume baselines per symbol from backfilled history.' },
-  { code: 'OB', label: 'Order Block Detector', id: 'order-block-detector', stage: 'Stage 3: OB / FVG detect', inputs: 'Closed 5m candles · swing points', needs: 'Completed candles only, never repaint zones; store formation time and rule version.' },
-  { code: 'FVG', label: 'FVG Detector', id: 'fvg-detector', stage: 'Stage 3: OB / FVG detect', inputs: 'Closed candles', needs: 'Three-candle imbalance on closed candles; tracks fill status over time.' },
-  { code: 'MTF', label: 'Multi-Timeframe Analyst', id: 'multi-timeframe', stage: 'Stage 5: MTF confirm', inputs: '15m · 1h · daily closed candles', needs: '15m/1h/daily candles from the same snapshot.' },
-];
+/**
+ * Every role the design proposed (SEC, VOL, OB, FVG, MTF) is now a pipeline
+ * agent with real telemetry, so the list is empty. The type stays for the
+ * next role the design proposes before it is built.
+ */
+export const PROPOSED_AGENTS: ProposedAgent[] = [];
 
 /**
- * The eight pipeline stages and the agents drawn beside each. Real agents
- * are named by roster id; proposed ones by their proposed code. Stage counts
- * need the ranking engine (milestone 2) and show as "—" until then.
+ * The core's spine: the eight stages of one Intelligence pass (the server's
+ * PIPELINE_STAGES), with the agents drawn beside each. `left` are the pipeline
+ * agents that run inside the pass and report a frame for it. `right` are
+ * Sentinel research agents that sit beside the stage; they light only from
+ * their own telemetry and are never shown as part of the pass.
  */
-export const PIPELINE: Array<{ n: string; label: string; agents: string[]; proposed: string[] }> = [
-  { n: '01', label: 'Market scan', agents: ['autonomous-setup-scanner'], proposed: ['SEC'] },
-  { n: '02', label: 'Market structure', agents: ['market-intelligence', 'market-technical'], proposed: ['VOL'] },
-  { n: '03', label: 'OB / FVG detect', agents: [], proposed: ['OB', 'FVG'] },
-  { n: '04', label: 'Liquidity check', agents: ['trap-intelligence', 'options-chain-intelligence'], proposed: [] },
-  { n: '05', label: 'MTF confirm', agents: ['historical-pattern-intelligence'], proposed: ['MTF'] },
-  { n: '06', label: 'Strategy valid.', agents: ['strategy-intelligence', 'news-intelligence'], proposed: [] },
-  { n: '07', label: 'Risk approval', agents: ['risk-intelligence', 'emotion-intelligence', 'compliance-intelligence'], proposed: [] },
-  { n: '08', label: 'Sentinel decision', agents: ['orchestrator', 'trader-ceo', 'learning-intelligence'], proposed: [] },
+export interface SpineStage {
+  n: string;
+  key: 'market_scan' | 'market_structure' | 'zone_detect' | 'liquidity' | 'timeframes' | 'setup' | 'risk' | 'decision';
+  label: string;
+  left: string[];
+  right: string[];
+}
+
+export const PIPELINE: SpineStage[] = [
+  { n: '01', key: 'market_scan', label: 'Market scan', left: ['universe-scan'], right: ['sector-strength'] },
+  { n: '02', key: 'market_structure', label: 'Market structure', left: ['structure-engine'], right: ['relative-volume'] },
+  { n: '03', key: 'zone_detect', label: 'OB / FVG detect', left: ['zone-detector'], right: ['gap-detector'] },
+  { n: '04', key: 'liquidity', label: 'Liquidity check', left: ['liquidity-sweep'], right: ['options-chain-intelligence'] },
+  { n: '05', key: 'timeframes', label: 'MTF confirm', left: ['timeframe-confirm'], right: ['historical-pattern-intelligence'] },
+  { n: '06', key: 'setup', label: 'Setup validation', left: ['setup-validator'], right: ['news-intelligence'] },
+  { n: '07', key: 'risk', label: 'Risk checks', left: ['risk-checks'], right: ['emotion-intelligence', 'compliance-intelligence'] },
+  { n: '08', key: 'decision', label: 'Decision', left: ['decision-synthesis'], right: ['orchestrator', 'learning-intelligence'] },
 ];
+/** Every agent that runs inside an Intelligence pass (on either side of the spine in stages 01–03, left from 04). */
+/** Agents that run inside an Intelligence pass (left of the spine). */
+export const PASS_AGENTS: ReadonlySet<string> = new Set([
+  'universe-scan',
+  'sector-strength',
+  'structure-engine',
+  'relative-volume',
+  'zone-detector',
+  'gap-detector',
+  'liquidity-sweep',
+  'timeframe-confirm',
+  'setup-validator',
+  'risk-checks',
+  'decision-synthesis',
+]);
 
 export interface CoreCounts {
   built: number;
@@ -573,3 +609,78 @@ export function preferredSide(sides: { bull: SideLike; bear: SideLike }, wanted:
  */
 export const EVIDENCE_DISCLAIMER =
   "This record describes price structure. It never tells you what to buy or sell. Sentinel's agents test their own analysis with simulated paper trades to learn; those trades never reach a broker and are not shown here. No confidence score is shown: it is not calibrated. Research only, not investment advice.";
+
+// ------------------------------------------------------------ the core's pass view
+
+export type StageView = 'done' | 'active' | 'pending' | 'idle';
+type StageKeyOf = SpineStage['key'];
+
+interface PassStage {
+  key: StageKeyOf;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+/**
+ * How each stage of one recorded pass is drawn. In a live pass a stage is
+ * active between its recorded start and finish; in a finished pass a stage
+ * that never finished (the pass stopped early) is idle, never "done".
+ */
+export function stageViews(stages: readonly PassStage[], live: boolean): Record<StageKeyOf, StageView> {
+  const out = {} as Record<StageKeyOf, StageView>;
+  for (const s of PIPELINE) out[s.key] = live ? 'pending' : 'idle';
+  for (const s of stages) {
+    if (!(s.key in out)) continue;
+    if (s.finishedAt) out[s.key] = 'done';
+    else if (s.startedAt) out[s.key] = live ? 'active' : 'idle';
+  }
+  return out;
+}
+
+/**
+ * The steps of a replay: the stages of a recorded pass in the order they
+ * started, stages that started together (02–05 run as one phase) in one step.
+ * Only stages that actually finished are replayed.
+ */
+export function replaySteps(stages: readonly PassStage[]): StageKeyOf[][] {
+  const done = stages.filter((s) => s.startedAt && s.finishedAt);
+  const order = PIPELINE.map((p) => p.key);
+  done.sort((a, b) => Date.parse(a.startedAt!) - Date.parse(b.startedAt!) || order.indexOf(a.key) - order.indexOf(b.key));
+  const steps: StageKeyOf[][] = [];
+  let last: string | null = null;
+  for (const s of done) {
+    if (s.startedAt === last && steps.length) steps[steps.length - 1].push(s.key);
+    else steps.push([s.key]);
+    last = s.startedAt;
+  }
+  return steps;
+}
+
+/** The view of every stage at one step of a replay (step = steps.length means finished). */
+export function replayViews(steps: readonly StageKeyOf[][], step: number): Record<StageKeyOf, StageView> {
+  const out = {} as Record<StageKeyOf, StageView>;
+  for (const s of PIPELINE) out[s.key] = 'pending';
+  steps.forEach((keys, i) => {
+    for (const k of keys) out[k] = i < step ? 'done' : i === step ? 'active' : 'pending';
+  });
+  return out;
+}
+
+/** "420 ms", "3.4 s", "2 min 5 s". */
+export function fmtDuration(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms) || ms < 0) return '—';
+  if (ms < 1000) return `${Math.round(ms)} ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
+  const m = Math.floor(ms / 60_000);
+  return `${m} min ${Math.round((ms % 60_000) / 1000)} s`;
+}
+
+/** Feed freshness for the core: seconds since the newest bridge tick, one decimal. */
+export function feedFreshness(status: string, newestTickAt: string | null, now: number): string {
+  if (status === 'unreachable') return 'unreachable';
+  if (status === 'closed') return 'market closed';
+  if (!newestTickAt) return '—';
+  const ms = now - Date.parse(newestTickAt);
+  if (!Number.isFinite(ms)) return '—';
+  return fmtDuration(Math.max(0, ms));
+}

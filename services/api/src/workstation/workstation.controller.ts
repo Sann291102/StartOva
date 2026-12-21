@@ -18,6 +18,13 @@ type AuthedRequest = { user: { sub: string } };
 /** Pin writes: a person clicking, never a loop. */
 const PIN_WRITE_LIMIT = { route: { ttl: 60_000, limit: 30 } };
 
+export class MarketQuery {
+  @ApiProperty({ required: false, enum: ['top', 'all'], default: 'top', description: 'top: 25 rows per board; all: every candidate.' })
+  @IsOptional()
+  @IsIn(['top', 'all'])
+  rows?: 'top' | 'all';
+}
+
 export class ActivityQuery {
   @ApiProperty({ required: false, minimum: 1, maximum: 100, default: 30 })
   @IsOptional()
@@ -106,6 +113,12 @@ export class WorkstationController {
     return this.workstation.activity(req.user.sub, query);
   }
 
+  /** The Intelligence pipeline: stage definitions, the latest pass (live counts while it runs), the last good pass, history. */
+  @Get('pipeline')
+  pipeline() {
+    return this.workstation.pipeline();
+  }
+
   /** Today's run counts and the last good run, for the Sentinel Core panel. */
   @Get('core')
   core() {
@@ -115,11 +128,12 @@ export class WorkstationController {
   /**
    * Breadth, sector strength, index strength and the Bullish Strength /
    * Bearish Strength boards, all from one live-feed snapshot (milestone 2).
-   * Market-wide and the same for every caller; takes no parameters.
+   * Market-wide and the same for every caller. `rows=all` lists every
+   * candidate on each board instead of the top 25 (same ranks).
    */
   @Get('market')
-  market() {
-    return this.marketIntel.snapshot();
+  market(@Query() q: MarketQuery) {
+    return this.marketIntel.snapshot(new Date(), { allRows: q.rows === 'all' });
   }
 
   /**

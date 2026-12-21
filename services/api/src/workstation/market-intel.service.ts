@@ -1,13 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { istDayKey } from '../sim/ist-time.util';
-import { MARKET_RULES_VERSION, computeMarketIntel, structureIndexUniverse, type FeedSnapshot, type MarketIntel } from './market-intel';
+import { MARKET_RULES_VERSION, computeMarketIntel, structureIndexUniverse, type FeedSnapshot, type MarketIntel, type MarketIntelOptions } from './market-intel';
 import { attachStructure, indexStructures, structureScanEnabled, type SnapshotRow } from './structure-view';
 
 /** How long one bridge snapshot is reused. Per process and safe to lose: it only saves bridge round trips. */
 const SNAPSHOT_TTL_MS = 3_000;
 /** The bridge answers from memory in milliseconds; this only stops a hung bridge from hanging the request. */
 const BRIDGE_TIMEOUT_MS = 5_000;
+/**
+ * When one bridge call fails, the last good snapshot is served for this long
+ * instead of blanking the boards. It is a real snapshot with its own tick
+ * times, so the screen still says when it was last updated, and the stale rule
+ * (no tick while the market is open) still applies. Past this, "unavailable".
+ */
+export const SNAPSHOT_GRACE_MS = 30_000;
 
 /**
  * Whether derived market intelligence may be shown at all.
@@ -65,6 +72,13 @@ export class MarketIntelService {
           const snapshot = body as FeedSnapshot;
           this.cache = { at: Date.now(), snapshot };
           return snapshot;
+        } catch (err) {
+          // A bridge that stalls for a few seconds should not blank every screen.
+          if (this.cache && Date.now() - this.cache.at < SNAPSHOT_GRACE_MS) {
+            this.logger.warn(`live-feed bridge call failed (${(err as Error).message}); serving the snapshot from ${Math.round((Date.now() - this.cache.at) / 1000)} s ago`);
+            return this.cache.snapshot;
+          }
+          throw err;
         } finally {
           this.inflight = null;
         }
@@ -78,7 +92,7 @@ export class MarketIntelService {
     return (await this.compute(now)).intel;
   }
 
-  private async compute(now: Date): Promise<{ intel: MarketIntel; feed: FeedSnapshot | null }> {
+  private async compute(now: Date, opts: MarketIntelOptions = {}): Promise<{ intel: MarketIntel; feed: FeedSnapshot | null }> {
     if (!marketDisplayEnabled()) {
       return { intel: { status: 'disabled', reason: 'display_not_permitted', rulesVersion: MARKET_RULES_VERSION }, feed: null };
     }
@@ -90,13 +104,13 @@ export class MarketIntelService {
       this.logger.warn(`market intel: live-feed bridge unreachable (${(err as Error).message})`);
       return { intel: { status: 'unavailable', reason: 'feed_unreachable', snapshotAt: now.toISOString(), rulesVersion: MARKET_RULES_VERSION }, feed: null };
     }
-    return { intel: computeMarketIntel(feed, now, istDayKey(now)), feed };
+    return { intel: computeMarketIntel(feed, now, istDayKey(now), opts), feed };
   }
 
-  async snapshot(now: Date = new Date()): Promise<MarketIntel> {
-    const { intel, feed } = await this.compute(now);
+  async snapshot(now: Date = new Date(), rowOpts: MarketIntelOptions = {}): Promise<MarketIntel> {
+    const { intel, feed } = await this.compute(now, rowOpts);
     if (intel.status !== 'ok' || !feed) return intel;
-    // Milestone 3: structure evidence for the board rows (<= 50 symbols), plus
+    // Milestone 3: structure evidence for the board rows (<= 50 symbols, or the whole ranked universe with `allRows`), plus
     // the headline indices for the market brief (<= 6), in one query.
     const indices = structureIndexUniverse(feed);
     const symbols = [...intel.boards.bull.rows, ...intel.boards.bear.rows].map((r) => r.symbol).concat(indices);

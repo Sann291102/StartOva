@@ -17,7 +17,7 @@ export type AgentRunState = 'idle' | 'running' | 'error';
 
 /** Mirrors `WorkstationAgent` in services/api/src/workstation/workstation.service.ts. */
 export interface WorkstationAgent {
-  system: 'sentinel' | 'autonomous';
+  system: 'intelligence' | 'sentinel' | 'autonomous';
   name: string;
   label: string;
   role: string;
@@ -103,8 +103,19 @@ export type RowStructure =
       lastClosedAt: string;
       scannedAt: string;
       stale: boolean;
+      /** Sector, relative volume and higher-timeframe trend read with the structure. Absent on older API builds. */
+      context?: RowContext;
     }
   | { status: 'unavailable'; reason: string };
+
+/** Mirrors `RowContext` in services/api/src/workstation/structure-view.ts. */
+export interface RowContext {
+  sector: string | null;
+  rvol: number | null;
+  rvolSessions: number | null;
+  tf15: 'up' | 'down' | null;
+  tf1h: 'up' | 'down' | null;
+}
 
 /** One headline index's structure for the market brief: both sides, read like a board row. */
 export interface IndexStructure {
@@ -117,6 +128,8 @@ export interface StrengthBoard {
   side: 'bull' | 'bear';
   candidates: number;
   fullEvidence: number;
+  /** Rows cut to the top 25, or null when every candidate is listed (`rows=all`). Absent on older API builds. */
+  limit?: number | null;
   rows: StrengthRow[];
 }
 
@@ -174,7 +187,8 @@ export type MarketIntel =
   | { status: 'disabled'; reason: 'display_not_permitted'; rulesVersion: string };
 
 export const intelligenceKeys = {
-  market: ['intelligence', 'market'] as const,
+  market: (rows: 'top' | 'all' = 'top') => ['intelligence', 'market', rows] as const,
+  pipeline: ['intelligence', 'pipeline'] as const,
   agents: ['intelligence', 'agents'] as const,
   core: ['intelligence', 'core'] as const,
   activity: (f: ActivityFilter) => ['intelligence', 'activity', f.system, f.agent ?? '', f.symbol ?? '', f.limit ?? 25] as const,
@@ -211,7 +225,7 @@ export function useWorkstationCore() {
  * again on the server; with either set the server reads the last 24 h only.
  */
 export interface ActivityFilter {
-  system: 'all' | 'sentinel' | 'autonomous';
+  system: 'all' | 'intelligence' | 'sentinel' | 'autonomous';
   agent?: string;
   symbol?: string;
   limit?: number;
@@ -249,11 +263,65 @@ export function useRailQuotes(symbols: string[]) {
 /** Breadth, sectors and both strength boards come from ONE server snapshot, so they always agree. */
 export const MARKET_POLL_MS = 10_000;
 
-export function useWorkstationMarket() {
+/**
+ * `rows: 'all'` lists every candidate on both boards (same ranks as the top
+ * 25); the screen asks for it only while someone is searching or has chosen
+ * "Show all", so the usual poll stays small.
+ */
+export function useWorkstationMarket(rows: 'top' | 'all' = 'top') {
   return useQuery({
-    queryKey: intelligenceKeys.market,
-    queryFn: () => api('/workstation/market') as Promise<MarketIntel>,
+    queryKey: intelligenceKeys.market(rows),
+    queryFn: () => api(rows === 'all' ? '/workstation/market?rows=all' : '/workstation/market') as Promise<MarketIntel>,
     refetchInterval: MARKET_POLL_MS,
+    retry: 1,
+    placeholderData: (prev) => prev,
+  });
+}
+
+// ------------------------------------------------------------ pipeline
+
+/** Mirrors `PipelineView` in services/api/src/workstation/workstation.service.ts. */
+export type StageKey = 'market_scan' | 'market_structure' | 'zone_detect' | 'liquidity' | 'timeframes' | 'setup' | 'risk' | 'decision';
+
+export interface PipelineStageState {
+  n: string;
+  key: StageKey;
+  count: number;
+  of: number | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface PipelineRun {
+  runId: string;
+  trigger: string;
+  status: 'running' | 'ok' | 'error' | 'credential' | 'abandoned';
+  marketOpen: boolean;
+  candleAt: string | null;
+  stage: StageKey | null;
+  stages: PipelineStageState[];
+  outcome: { setups: number; waiting: number; retesting: number; ready: number; invalidatedToday: number } | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface PipelineView {
+  status: 'ok' | 'unavailable';
+  stages: Array<{ n: string; key: StageKey; label: string; counts: string; agents: string[] }>;
+  latest: PipelineRun | null;
+  lastOk: PipelineRun | null;
+  history: Array<{ runId: string; status: PipelineRun['status']; startedAt: string; finishedAt: string | null; read: number; setups: number | null }>;
+}
+
+/** While a pass runs its counts move every few seconds; between passes nothing changes for minutes. */
+export const PIPELINE_POLL_RUNNING_MS = 3_000;
+export const PIPELINE_POLL_IDLE_MS = 15_000;
+
+export function usePipeline() {
+  return useQuery({
+    queryKey: intelligenceKeys.pipeline,
+    queryFn: () => api('/workstation/pipeline') as Promise<PipelineView>,
+    refetchInterval: (q) => (q.state.data?.latest?.status === 'running' ? PIPELINE_POLL_RUNNING_MS : PIPELINE_POLL_IDLE_MS),
     retry: 1,
   });
 }
@@ -268,6 +336,24 @@ export interface RecordCheck {
   label: string;
   result: CheckResult;
   detail: string;
+}
+
+/** Mirrors `Consensus` in services/api/src/workstation/pipeline-run.ts. */
+export interface AgentVote {
+  agent: string;
+  check: string;
+  label: string;
+  vote: 'agree' | 'disagree' | 'abstain';
+  detail: string;
+}
+
+export interface Consensus {
+  votes: AgentVote[];
+  agree: number;
+  disagree: number;
+  abstain: number;
+  /** Share of the agents that voted which agree, 0–100. Not a probability. */
+  agreementPct: number | null;
 }
 
 export interface EvidenceHistoryItem {
@@ -292,6 +378,8 @@ export type EvidenceSide =
       summary: string;
       tally: { pass: number; assessed: number; total: number };
       checks: RecordCheck[];
+      /** The checks as agent votes. Absent on older API builds. */
+      consensus?: Consensus;
       moveOn: string[];
       invalidate: string[];
       since: string | null;

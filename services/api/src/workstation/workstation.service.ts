@@ -1,6 +1,7 @@
 import { COMPONENTS, ROSTER_DISPLAY } from '@startova/ai-core';
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { PIPELINE_STAGES, type RunOutcome, type StageState } from './pipeline-run';
 
 /**
  * The read-only, user-scoped projection behind the StartOva Intelligence
@@ -22,12 +23,16 @@ import { PrismaService } from '../prisma/prisma.service';
  * Nothing here writes, and nothing here can start, stop or steer an agent.
  */
 
-/** Systems whose agents the screen shows. `startova-ai` (Tara) is excluded on purpose. */
-export const WORKSTATION_SYSTEMS = ['sentinel', 'autonomous'] as const;
+/**
+ * Systems whose agents the screen shows. `startova-ai` (Tara) is excluded on
+ * purpose. `intelligence` is the closed-candle pipeline (the structure scan's
+ * stage agents), run by the API itself on every closed 5-minute candle.
+ */
+export const WORKSTATION_SYSTEMS = ['intelligence', 'sentinel', 'autonomous'] as const;
 export type WorkstationSystem = (typeof WORKSTATION_SYSTEMS)[number];
 
 /** Same windows the console uses (`RECENCY_SECONDS` in admin.service.ts). */
-const RECENCY_SECONDS: Record<WorkstationSystem, number> = { sentinel: 30, autonomous: 150 };
+const RECENCY_SECONDS: Record<WorkstationSystem, number> = { intelligence: 90, sentinel: 30, autonomous: 150 };
 /** How far back the agent and market activity filters look (the screen's "this session"). */
 export const ACTIVITY_FILTER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
@@ -137,39 +142,64 @@ export class WorkstationService {
     return { OR: [{ userId: null }, { userId }] };
   }
 
+  private async visibleRunIds(userId: string, runIds: string[]): Promise<Set<string>> {
+    const ids = [...new Set(runIds)];
+    if (!ids.length) return new Set();
+    const runs = await this.prisma.agentRun.findMany({ where: { runId: { in: ids }, ...this.visibleRuns(userId) }, select: { runId: true } });
+    return new Set(runs.map((r) => r.runId));
+  }
+
   async agents(userId: string): Promise<WorkstationAgent[]> {
     const roster = workstationRoster();
     const since24h = new Date(Date.now() - 24 * 3_600_000);
 
-    const [recent, totals] = await Promise.all([
-      this.prisma.agentActivity.findMany({
-        where: { system: { in: [...WORKSTATION_SYSTEMS] }, createdAt: { gte: since24h } },
-        orderBy: { createdAt: 'desc' },
-        take: 500,
-        select: { runId: true, system: true, agent: true, state: true, detail: true, createdAt: true },
-      }),
-      this.prisma.agentActivity.groupBy({
-        by: ['system', 'agent'],
-        where: { system: { in: [...WORKSTATION_SYSTEMS] }, createdAt: { gte: since24h } },
-        _count: { _all: true },
-      }),
-    ]);
-
-    // Which of those runs may the caller see? One batched query, no N+1.
-    const runIds = [...new Set(recent.map((r) => r.runId))];
-    const runs = runIds.length
-      ? await this.prisma.agentRun.findMany({
-          where: { runId: { in: runIds }, ...this.visibleRuns(userId) },
-          select: { runId: true },
+    // Latest transition per agent, found by its time rather than by reading
+    // the newest N rows: the pipeline agents report every five minutes and
+    // would otherwise push a quieter agent's last transition out of the window.
+    const totals = await this.prisma.agentActivity.groupBy({
+      by: ['system', 'agent'],
+      where: { system: { in: [...WORKSTATION_SYSTEMS] }, createdAt: { gte: since24h } },
+      _count: { _all: true },
+      _max: { createdAt: true },
+    });
+    const latestRows = totals.length
+      ? await this.prisma.agentActivity.findMany({
+          where: {
+            OR: totals
+              .filter((t) => t._max.createdAt)
+              .map((t) => ({ system: t.system, agent: t.agent, createdAt: t._max.createdAt as Date })),
+          },
+          select: { runId: true, system: true, agent: true, state: true, detail: true, createdAt: true },
         })
       : [];
-    const visible = new Set(runs.map((r) => r.runId));
 
-    const latest = new Map<string, (typeof recent)[number]>();
-    for (const row of recent) {
-      if (!visible.has(row.runId)) continue;
+    // Which of those runs may the caller see? One batched query, no N+1.
+    const visible = await this.visibleRunIds(userId, latestRows.map((r) => r.runId));
+    const latest = new Map<string, (typeof latestRows)[number]>();
+    const hidden: Array<{ system: string; agent: string }> = [];
+    for (const row of latestRows) {
       const key = `${row.system}|${row.agent}`;
-      if (!latest.has(key)) latest.set(key, row);
+      if (!visible.has(row.runId)) {
+        hidden.push({ system: row.system, agent: row.agent });
+        continue;
+      }
+      const cur = latest.get(key);
+      if (!cur || cur.createdAt < row.createdAt) latest.set(key, row);
+    }
+    // An agent whose newest transition belongs to another user's run (the
+    // per-trader agents) shows its newest market-wide or own one instead.
+    if (hidden.length) {
+      const older = await this.prisma.agentActivity.findMany({
+        where: { OR: hidden, createdAt: { gte: since24h } },
+        orderBy: { createdAt: 'desc' },
+        take: 200,
+        select: { runId: true, system: true, agent: true, state: true, detail: true, createdAt: true },
+      });
+      const olderVisible = await this.visibleRunIds(userId, older.map((r) => r.runId));
+      for (const row of older) {
+        const key = `${row.system}|${row.agent}`;
+        if (olderVisible.has(row.runId) && !latest.has(key)) latest.set(key, row);
+      }
     }
     const totalByKey = new Map(totals.map((t) => [`${t.system}|${t.agent}`, t._count._all]));
 
@@ -289,4 +319,113 @@ export class WorkstationService {
       since: since.toISOString(),
     };
   }
+  /**
+   * The Intelligence pipeline for the core panel: the stage definitions, the
+   * latest pass (live counts while it runs), the last finished pass and the
+   * recent history. Market-wide; nothing user-scoped. A pass still marked
+   * running after ABANDONED_AFTER_MS is reported as abandoned (its process
+   * stopped mid-pass), never as running.
+   */
+  async pipeline(now: number = Date.now()): Promise<PipelineView> {
+    const stages = PIPELINE_STAGES.map((s) => ({ n: s.n, key: s.key, label: s.label, counts: s.counts, agents: [...s.agents] }));
+    let rows: PipelineRunRow[];
+    try {
+      rows = await this.prisma.intelligenceRun.findMany({
+        orderBy: { startedAt: 'desc' },
+        take: PIPELINE_HISTORY,
+        select: { runId: true, trigger: true, status: true, marketOpen: true, candleAt: true, stage: true, stages: true, outcome: true, startedAt: true, finishedAt: true },
+      });
+    } catch {
+      return { status: 'unavailable', stages, latest: null, lastOk: null, history: [] };
+    }
+    const view = rows.map((r) => toPipelineRun(r, now));
+    return {
+      status: 'ok',
+      stages,
+      latest: view[0] ?? null,
+      lastOk: view.find((r) => r.status === 'ok') ?? null,
+      history: view.map((r) => ({ runId: r.runId, status: r.status, startedAt: r.startedAt, finishedAt: r.finishedAt, read: r.stages[1]?.count ?? 0, setups: r.outcome?.setups ?? null })),
+    };
+  }
+}
+
+const PIPELINE_HISTORY = 12;
+/** A pass takes about a minute; one still "running" after ten has lost its process. */
+export const ABANDONED_AFTER_MS = 10 * 60_000;
+
+interface PipelineRunRow {
+  runId: string;
+  trigger: string;
+  status: string;
+  marketOpen: boolean;
+  candleAt: Date | null;
+  stage: string | null;
+  stages: unknown;
+  outcome: unknown;
+  startedAt: Date;
+  finishedAt: Date | null;
+}
+
+export interface PipelineRun {
+  runId: string;
+  trigger: string;
+  status: 'running' | 'ok' | 'error' | 'credential' | 'abandoned';
+  marketOpen: boolean;
+  candleAt: string | null;
+  stage: string | null;
+  stages: StageState[];
+  outcome: RunOutcome | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface PipelineView {
+  status: 'ok' | 'unavailable';
+  stages: Array<{ n: string; key: string; label: string; counts: string; agents: string[] }>;
+  latest: PipelineRun | null;
+  lastOk: PipelineRun | null;
+  history: Array<{ runId: string; status: PipelineRun['status']; startedAt: string; finishedAt: string | null; read: number; setups: number | null }>;
+}
+
+const RUN_STATUSES = new Set(['running', 'ok', 'error', 'credential']);
+const STAGE_KEYS = new Set(PIPELINE_STAGES.map((s) => s.key));
+
+function readStages(v: unknown): StageState[] {
+  if (!Array.isArray(v)) return [];
+  const iso = (x: unknown) => (typeof x === 'string' && !Number.isNaN(Date.parse(x)) ? new Date(x).toISOString() : null);
+  return v
+    .filter((s): s is Record<string, unknown> => !!s && typeof s === 'object' && STAGE_KEYS.has((s as { key?: string }).key as StageState['key']))
+    .slice(0, PIPELINE_STAGES.length)
+    .map((s) => ({
+      n: String(s.n).slice(0, 2),
+      key: s.key as StageState['key'],
+      count: typeof s.count === 'number' && Number.isFinite(s.count) ? Math.max(0, Math.floor(s.count)) : 0,
+      of: typeof s.of === 'number' && Number.isFinite(s.of) ? Math.max(0, Math.floor(s.of)) : null,
+      startedAt: iso(s.startedAt),
+      finishedAt: iso(s.finishedAt),
+    }));
+}
+
+function readOutcome(v: unknown): RunOutcome | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const n = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? Math.max(0, Math.floor(x)) : 0);
+  return { setups: n(o.setups), waiting: n(o.waiting), retesting: n(o.retesting), ready: n(o.ready), invalidatedToday: n(o.invalidatedToday) };
+}
+
+export function toPipelineRun(r: PipelineRunRow, now: number): PipelineRun {
+  const raw = RUN_STATUSES.has(r.status) ? (r.status as Exclude<PipelineRun['status'], 'abandoned'>) : 'error';
+  const abandoned = raw === 'running' && now - r.startedAt.getTime() > ABANDONED_AFTER_MS;
+  return {
+    runId: r.runId,
+    trigger: r.trigger === 'closed-market' ? 'closed-market' : 'candle',
+    status: abandoned ? 'abandoned' : raw,
+    marketOpen: r.marketOpen,
+    candleAt: r.candleAt ? r.candleAt.toISOString() : null,
+    stage: raw === 'running' && !abandoned && STAGE_KEYS.has(r.stage as StageState['key']) ? r.stage : null,
+    stages: readStages(r.stages),
+    outcome: readOutcome(r.outcome),
+    startedAt: r.startedAt.toISOString(),
+    finishedAt: r.finishedAt ? r.finishedAt.toISOString() : null,
+  };
 }

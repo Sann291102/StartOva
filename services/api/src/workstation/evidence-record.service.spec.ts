@@ -147,8 +147,8 @@ describe('EvidenceRecordService.evidence (GET /workstation/evidence/:symbol)', (
     expect(bull).toMatchObject({ status: 'record', open: true, state: 'retest_in_progress', stateLabel: 'Retest in progress', step: 3 });
     if (bull.status === 'none') return;
     expect(bull.history.map((h) => h.seq)).toEqual([2, 1]);
-    expect(bull.checks).toHaveLength(9);
-    expect(bull.tally).toMatchObject({ total: 9 });
+    expect(bull.checks).toHaveLength(10);
+    expect(bull.tally).toMatchObject({ total: 10 });
     expect(out.sides.bear).toMatchObject({ status: 'none', reason: 'opposing_bos' });
     expect(out.context).toMatchObject({ available: true, breadth: { label: 'Broad advance' }, board: { bull: 4, bear: null } });
   });

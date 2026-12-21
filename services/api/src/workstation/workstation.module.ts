@@ -9,6 +9,7 @@ import { IntelligenceAccessGuard } from './intelligence-access.guard';
 import { IntelligenceAccessService } from './intelligence-access.service';
 import { IntelligencePinsService } from './intelligence-pins.service';
 import { MarketIntelService } from './market-intel.service';
+import { SectorMapService } from './sector-map.service';
 import { StructureScanService } from './structure-scan.service';
 import { WorkstationAccessController, WorkstationController } from './workstation.controller';
 import { WorkstationService } from './workstation.service';
@@ -27,6 +28,7 @@ import { WorkstationService } from './workstation.service';
     WorkstationService,
     MarketIntelService,
     StructureScanService,
+    SectorMapService,
     EvidenceRecordService,
     IntelligencePinsService,
     ChartEventsService,

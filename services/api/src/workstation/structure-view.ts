@@ -10,8 +10,18 @@ import { CANDLE_MS, STRUCTURE_RULES_VERSION, type SideEvidence } from './structu
 /** Evidence older than this, while the market is open, is labelled stale. */
 export const STRUCTURE_STALE_MS = 3 * CANDLE_MS;
 
+/** Per-stock context the scan read with the structure: sector, relative volume, higher-timeframe trend. */
+export interface RowContext {
+  sector: string | null;
+  /** Volume so far today over the prior sessions' mean to the same time; null when not read. */
+  rvol: number | null;
+  rvolSessions: number | null;
+  tf15: 'up' | 'down' | null;
+  tf1h: 'up' | 'down' | null;
+}
+
 export type RowStructure =
-  | ({ status: 'ok'; lastClosedAt: string; scannedAt: string; stale: boolean } & Omit<SideEvidence, 'zoneFormedAt'>)
+  | ({ status: 'ok'; lastClosedAt: string; scannedAt: string; stale: boolean; context: RowContext } & Omit<SideEvidence, 'zoneFormedAt'>)
   | { status: 'unavailable'; reason: 'not_scanned' | 'scan_off' | 'old_rules' | 'candles_unreachable' | 'too_few_candles' | 'no_closed_candles' };
 
 export interface StructureSummary {
@@ -80,6 +90,23 @@ export function rowStructure(side: 'bull' | 'bear', snap: SnapshotRow | undefine
     lastClosedAt: snap.lastClosedAt.toISOString(),
     scannedAt: snap.scannedAt.toISOString(),
     stale: opts.marketOpen && opts.now - closeAt > STRUCTURE_STALE_MS,
+    context: rowContext(ev?.meta),
+  };
+}
+
+/** The scan's per-stock context, validated field by field; anything missing reads as not known. */
+export function rowContext(v: unknown): RowContext {
+  const m = (v ?? {}) as Record<string, unknown>;
+  const rv = (m.rvol ?? null) as { ratio?: unknown; sessions?: unknown } | null;
+  const tf = (m.tf ?? {}) as Record<string, unknown>;
+  const trend = (x: unknown): 'up' | 'down' | null => (x === 'up' || x === 'down' ? x : null);
+  const ratio = rv && typeof rv.ratio === 'number' && Number.isFinite(rv.ratio) ? rv.ratio : null;
+  return {
+    sector: typeof m.sector === 'string' && m.sector.length <= 80 ? m.sector : null,
+    rvol: ratio,
+    rvolSessions: ratio !== null && typeof rv?.sessions === 'number' ? rv.sessions : null,
+    tf15: trend(tf.m15),
+    tf1h: trend(tf.h1),
   };
 }
 

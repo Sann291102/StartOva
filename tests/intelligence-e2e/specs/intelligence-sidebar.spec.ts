@@ -55,6 +55,7 @@ test.describe('Intelligence in the sidebar', () => {
   test('signed out: the page bounces to sign-in and the API refuses', async ({ page, request }) => {
     expect(await anonStatus(request, `${API}/workstation/market`)).toBe(401);
     expect(await anonStatus(request, `${API}/workstation/access`)).toBe(401);
+    expect(await anonStatus(request, `${API}/workstation/pipeline`)).toBe(401);
     await page.goto('/intelligence');
     await expect(page).not.toHaveURL(/\/intelligence$/);
   });
@@ -140,7 +141,7 @@ test.describe('Intelligence in the sidebar', () => {
     const access = await page.request.get(`${API}/workstation/access`, auth);
     expect(access.status()).toBe(200);
     expect((await access.json()).allowed).toBe(false);
-    for (const path of ['/workstation/market', '/workstation/agents', '/workstation/core', '/workstation/chart/NIFTY', '/workstation/evidence/RELIANCE']) {
+    for (const path of ['/workstation/market', '/workstation/market?rows=all', '/workstation/pipeline', '/workstation/agents', '/workstation/core', '/workstation/chart/NIFTY', '/workstation/evidence/RELIANCE']) {
       expect((await page.request.get(`${API}${path}`, auth)).status(), path).toBe(403);
     }
     await page.screenshot({ path: 'test-results/sidebar-03-locked.png' });

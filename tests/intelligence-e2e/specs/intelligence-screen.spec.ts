@@ -164,16 +164,14 @@ test.describe('StartOva Intelligence screen', () => {
     await expect(stream.getByText('Yours').first()).toBeVisible();
     await expect(stream.locator('li').getByText('FINNIFTY', { exact: true })).toHaveCount(0);
 
-    // Agent network: roster cards, five proposed cards, the drawer.
+    // Agent network: roster cards and the drawer. Every role the design proposed is
+    // now a pipeline agent, so no proposed card is left.
     const network = page.getByTestId('intel-agent-network');
-    await expect(network.locator('[data-testid^="intel-proposed-card-"]')).toHaveCount(5);
+    await expect(network.locator('[data-testid^="intel-proposed-card-"]')).toHaveCount(0);
+    await expect(network.getByTestId('intel-agent-card-zone-detector')).toBeVisible();
     await expect(network.getByTestId('intel-agent-card-orchestrator')).toBeVisible();
     await expect(network.getByTestId('intel-agent-card-emotion')).toContainText(`E2E market-wide detail ${tag}`);
     await expect(page.getByText(`E2E OTHER USER detail ${tag}`)).toHaveCount(0);
-    await network.getByTestId('intel-proposed-card-OB').click();
-    await expect(page.getByTestId('intel-agent-drawer')).toContainText('Proposed. Not in the repository.');
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('intel-agent-drawer')).toHaveCount(0);
     // A built agent's drawer: catalog inputs and outputs, and its run history.
     await network.getByTestId('intel-agent-card-orchestrator').click();
     await expect(page.getByTestId('intel-agent-drawer')).toContainText('Inputs');
@@ -192,7 +190,8 @@ test.describe('StartOva Intelligence screen', () => {
     await expect(page.getByTestId('intel-board-bull').getByTestId('not-built-yet')).toHaveCount(0);
     // Milestone 4 replaced the decision placeholder with the evidence record (intelligence-m4-evidence.spec.ts).
     await expect(page.getByTestId('intel-evidence')).toBeVisible();
-    await expect(page.getByTestId('intel-agent-evidence').getByTestId('not-built-yet')).toBeVisible();
+    // Agent votes replaced the agent-evidence placeholder (intelligence-core.spec.ts).
+    await expect(page.getByTestId('intel-agent-evidence').getByTestId('not-built-yet')).toHaveCount(0);
     // No placeholder may claim a milestone that has shipped (M3 structure, M4 records).
     await expect(page.getByTestId('intel-screen').getByText(/^(Milestone 3|Milestones 3–4|After milestone 4)$/)).toHaveCount(0);
     await expect(page.getByText(/sample data/i)).toHaveCount(0);
@@ -202,7 +201,7 @@ test.describe('StartOva Intelligence screen', () => {
     await page.getByTestId('intel-command-bar').screenshot({ path: 'test-results/m1-01-command-bar.png' });
     await page.getByTestId('intel-market-rail').screenshot({ path: 'test-results/m1-02-market-rail.png' });
     await page.getByTestId('intel-market-brief').screenshot({ path: 'test-results/m1-03-market-brief.png' });
-    await page.getByTestId('intel-sentinel-core').screenshot({ path: 'test-results/m1-04-sentinel-core.png' });
+    await page.getByTestId('intel-core').screenshot({ path: 'test-results/m1-04-core.png' });
     await page.getByTestId('intel-activity').screenshot({ path: 'test-results/m1-05-activity.png' });
     await page.getByTestId('intel-agent-network').screenshot({ path: 'test-results/m1-06-agent-network.png' });
 
