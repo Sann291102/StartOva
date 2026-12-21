@@ -8,7 +8,7 @@ import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { initials } from '@/lib/format';
 import { NAV_ITEMS, type NavItem } from './nav-config';
-import { ChevronIcon } from './icons';
+import { ChevronIcon, CloseIcon, LayoutIcon } from './icons';
 
 function NavLink({
   item,
@@ -83,14 +83,24 @@ export function Sidebar() {
     .sort((a, b) => b.length - a.length)[0];
   const isActive = (href: string) => href === activeHref;
 
+  const handleRailClick = (e: React.MouseEvent<HTMLElement>) => {
+    if (!collapsed) return;
+    const target = e.target as HTMLElement;
+    if (target.closest('a, button')) return;
+    toggleSidebar();
+  };
+
   return (
     <motion.aside
       aria-label="Primary navigation"
       initial={false}
       animate={{ width }}
       transition={reduce ? { duration: 0 } : { duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
+      onClick={handleRailClick}
+      title={collapsed ? 'Click empty space to open sidebar' : undefined}
       className={cn(
         'z-40 flex h-full shrink-0 flex-col border-r border-border bg-card',
+        collapsed && 'lg:cursor-pointer',
         // desktop: static rail; mobile: fixed drawer
         'max-lg:fixed max-lg:inset-y-0 max-lg:left-0',
         mobileOpen ? 'max-lg:translate-x-0' : 'max-lg:-translate-x-full',
@@ -99,7 +109,7 @@ export function Sidebar() {
       style={{ width }}
     >
       {/* brand — clicking the wordmark always returns to the Market Workspace landing page */}
-      <div className="flex h-14 shrink-0 items-center gap-2 px-4">
+      <div className={cn('flex h-14 shrink-0 items-center gap-2', collapsed ? 'justify-center px-2' : 'px-4')}>
         <Link
           href="/dashboard"
           aria-label="StartOva dashboard"
@@ -116,6 +126,27 @@ export function Sidebar() {
             PAPER
           </Badge>
         )}
+        {/* Desktop Close/Collapse button at top — always reachable, never covered by Next's bottom-left dev badge */}
+        {!collapsed && (
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label="Close sidebar"
+            title="Close sidebar"
+            className="ml-auto hidden h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors duration-micro hover:bg-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:inline-flex"
+          >
+            <LayoutIcon className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
+        {/* Mobile close drawer button */}
+        <button
+          type="button"
+          onClick={() => setMobileNavOpen(false)}
+          aria-label="Close navigation"
+          className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted transition-colors duration-micro hover:bg-hover hover:text-text lg:hidden"
+        >
+          <CloseIcon className="h-4 w-4" aria-hidden="true" />
+        </button>
       </div>
 
       {/* nav */}
@@ -181,7 +212,8 @@ export function Sidebar() {
         <button
           type="button"
           onClick={toggleSidebar}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Open sidebar' : 'Close sidebar'}
+          title={collapsed ? 'Open sidebar' : 'Close sidebar'}
           aria-expanded={!collapsed}
           className={cn(
             'mt-1 hidden w-full items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold text-muted lg:flex',
@@ -191,7 +223,7 @@ export function Sidebar() {
           )}
         >
           <ChevronIcon className={cn('h-4 w-4 transition-transform duration-panel', !collapsed && 'rotate-180')} aria-hidden="true" />
-          {!collapsed && <span>Collapse</span>}
+          {!collapsed && <span>Close sidebar</span>}
         </button>
       </div>
     </motion.aside>
