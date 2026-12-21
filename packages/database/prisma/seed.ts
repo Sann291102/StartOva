@@ -127,6 +127,29 @@ async function seedPlans() {
         { capability: 'neural_brain', quotaMetric: 'ai_requests', quotaLimit: 300, quotaPeriod: 'DAY' },
       ],
     },
+    // Owner pricing 2026-12-22 (also inserted by migration 20261222090000 for production).
+    {
+      code: 'intelligence',
+      name: 'StartOva Intelligence',
+      description: "Live market structure, the agents' reading and the evidence behind it. Prepaid pass.",
+      trialDays: 0,
+      graceDays: 0,
+      grants: [
+        { capability: 'sentinel', quotaMetric: 'sentinel_requests', quotaLimit: 500, quotaPeriod: 'DAY' },
+        { capability: 'intelligence_addon' },
+        { capability: 'paper_trading' },
+        { capability: 'advanced_market_intelligence' },
+        { capability: 'neural_brain', quotaMetric: 'ai_requests', quotaLimit: 300, quotaPeriod: 'DAY' },
+      ],
+    },
+    {
+      code: 'autonomous_paper',
+      name: 'Autonomous Paper Trading',
+      description: 'Add-on to StartOva Intelligence: the agent opens and closes simulated (paper) trades from Intelligence research. Paper only. Prepaid pass.',
+      trialDays: 0,
+      graceDays: 0,
+      grants: [{ capability: 'paper_autopilot' }],
+    },
     {
       code: 'startova_ultimate',
       name: 'StartOva Ultimate',

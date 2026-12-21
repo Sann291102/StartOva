@@ -123,10 +123,18 @@ export function autopilotProfileData(userId: string, m: AutopilotMandate) {
   };
 }
 
-/** Why entries are closed for an autopilot profile this pass, or null when open. */
-export function autopilotEntryBlock(input: { enabled: boolean; access: { allowed: boolean; reason: string } }): string | null {
+/** The add-on capability (owner pricing 2026-12-22): Autonomous Paper Trading is sold on top of Intelligence. */
+export const AUTOPILOT_ADDON_CAPABILITY = 'paper_autopilot';
+
+/**
+ * Why entries are closed for an autopilot profile this pass, or null when open.
+ * The autopilot only ever acts on Intelligence evidence records (it is the
+ * zone agent), so it needs both: Intelligence access, and the paid add-on.
+ */
+export function autopilotEntryBlock(input: { enabled: boolean; access: { allowed: boolean; reason: string }; addon: boolean }): string | null {
   if (!input.enabled) return 'PAPER_AUTOPILOT is not "on": customer autopilot entries are off platform-wide (exits and recovery still run).';
   if (!input.access.allowed) return `The customer has no Intelligence access (${input.access.reason}): no new paper entries (exits and recovery still run).`;
+  if (!input.addon) return 'The customer has no Autonomous Paper Trading add-on: no new paper entries (exits and recovery still run).';
   return null;
 }
 

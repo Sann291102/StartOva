@@ -179,11 +179,23 @@ export class BillingFulfilmentService {
       return;
     }
 
-    const expiresAt = addDays(new Date(), item.days ?? 0);
     const txOutcome = await this.prisma.$transaction(async (tx) => {
       if (!(await this.markPaid(tx, order.id, { paymentStatus: pi.status, stripePaymentIntentId: pi.id }))) {
         return { kind: 'already_paid' as const };
       }
+      // A prepaid pass bought while another pass of the same plan still runs
+      // starts where that one ends, so buying early never loses paid days.
+      // The once-only trial keeps starting now, as it always has.
+      let from = new Date();
+      if (!item.oncePerUser) {
+        const running = await tx.subscription.findFirst({
+          where: { userId: order.userId, plan: { code: item.planCode }, status: { in: ['ACTIVE', 'TRIALING'] }, expiresAt: { gt: from } },
+          orderBy: { expiresAt: 'desc' },
+          select: { expiresAt: true },
+        });
+        if (running?.expiresAt) from = running.expiresAt;
+      }
+      const expiresAt = addDays(from, item.days ?? 0);
       await this.recordCharge(tx, order.id, idOf(pi.latest_charge) ?? pi.id, pi.amount_received, pi.currency);
 
       if (item.oncePerUser && item.claimMetric) {
@@ -199,10 +211,11 @@ export class BillingFulfilmentService {
       const sub = await this.entitlements.activate(order.userId, item.planCode, { trial: true, expiresAt }, tx);
       await tx.subscription.update({
         where: { id: sub.id },
-        data: { billingProvider: 'stripe', billingReference: pi.id, trialEndsAt: expiresAt },
+        // Only the once-only trial is a trial; a paid pass is plain access until it expires.
+        data: { billingProvider: 'stripe', billingReference: pi.id, trialEndsAt: item.oncePerUser ? expiresAt : null },
       });
       await tx.billingOrder.update({ where: { id: order.id }, data: { subscriptionId: sub.id } });
-      return { kind: 'fulfilled' as const };
+      return { kind: 'fulfilled' as const, expiresAt };
     });
 
     if (txOutcome.kind === 'already_paid') return;
@@ -239,7 +252,7 @@ export class BillingFulfilmentService {
     }
 
     await billingAudit(this.prisma, 'order.paid', order.userId, { orderId: order.id, piId: pi.id, totalMinor: order.totalMinor });
-    await this.sendPaidEmails(order, item, expiresAt, pi.id, false);
+    await this.sendPaidEmails(order, item, txOutcome.expiresAt, pi.id, false);
   }
 
   async onPaymentIntentFailed(pi: Stripe.PaymentIntent) {

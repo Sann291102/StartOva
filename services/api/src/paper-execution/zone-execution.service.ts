@@ -275,15 +275,17 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
     const base = zoneEntriesAllowed();
     if (!base.allowed || !isAutopilotProfile(p)) return base;
     let access: { allowed: boolean; reason: string } = { allowed: false, reason: 'access check unavailable' };
+    let addon = false;
     if (autopilotEnabled() && this.intelligenceAccess) {
       try {
         const d = await this.intelligenceAccess.decide(p.accountUserId);
         access = { allowed: d.allowed, reason: d.reason };
+        addon = await this.intelligenceAccess.hasAutopilotAddon(p.accountUserId);
       } catch (err) {
         access = { allowed: false, reason: `access check failed: ${(err as Error).message}` };
       }
     }
-    const block = autopilotEntryBlock({ enabled: autopilotEnabled(), access });
+    const block = autopilotEntryBlock({ enabled: autopilotEnabled(), access, addon });
     return block ? { allowed: false, reason: block } : base;
   }
 

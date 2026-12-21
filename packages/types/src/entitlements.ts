@@ -22,13 +22,20 @@ export enum Capability {
   PORTFOLIO_INTELLIGENCE = 'portfolio_intelligence',
   PREMIUM_AGENTS = 'premium_agents',
   PAPER_TRADING = 'paper_trading',
+  /** The Autonomous Paper Trading add-on (owner pricing 2026-12-22): the zone agent may trade the customer's PAPER account. */
+  PAPER_AUTOPILOT = 'paper_autopilot',
 }
 
 /** Known plan codes. Plans are DB rows, not logic — these are just well-known ids. */
 export enum PlanCode {
   FREE = 'free',
   STARTOVA_PRO = 'startova_pro',
+  /** Legacy: earlier subscriptions keep it; no longer sold. */
   SENTINEL_PRO = 'sentinel_pro',
+  /** StartOva Intelligence passes (owner pricing 2026-12-22). */
+  INTELLIGENCE = 'intelligence',
+  /** The Autonomous Paper Trading add-on passes. */
+  AUTONOMOUS_PAPER = 'autonomous_paper',
   STARTOVA_ULTIMATE = 'startova_ultimate',
   ENTERPRISE = 'enterprise',
 }

@@ -1,8 +1,13 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
+  AUTONOMOUS_PAPER_PASSES,
   CURRENCY,
   DEMO_PASSES,
+  GST_NOTE,
+  INTELLIGENCE_PASSES,
+  passPerDayInr,
+  type PassTerm,
   FREE_PAPER_ORDERS_PER_DAY,
   LEARNING_MONTHLY,
   SENTINEL_TERMS,
@@ -44,13 +49,17 @@ export class PricingController {
   @ApiResponse({
     status: 200,
     description:
-      'The active price list. Sentinel has exactly three terms — 1, 3 and 6 months. There is no annual term.',
+      'The active price list: StartOva Intelligence and the Autonomous Paper Trading add-on as prepaid INR passes (GST extra), Learning, and the legacy Sentinel terms kept for existing subscribers (no annual term).',
   })
   @Get()
   get() {
     const billingEnabled = this.stripe.enabled;
     return {
       currency: CURRENCY,
+      // Owner pricing 2026-12-22: the products on sale. Whole rupees, GST extra.
+      intelligence: { currency: 'INR', gstNote: GST_NOTE, passes: INTELLIGENCE_PASSES.map(withPerDay) },
+      autonomousPaper: { currency: 'INR', gstNote: GST_NOTE, requires: 'intelligence', passes: AUTONOMOUS_PAPER_PASSES.map(withPerDay) },
+      // Legacy: the earlier Sentinel Pro terms, no longer sold, kept so existing subscribers' plans still read correctly.
       sentinel: SENTINEL_TERMS.map((t) => ({ ...t, saving: sentinelSaving(t) })),
       learning: { monthly: LEARNING_MONTHLY },
       demoPasses: DEMO_PASSES,
@@ -66,4 +75,8 @@ export class PricingController {
       ...(billingEnabled ? {} : { notice: 'Payments are not enabled yet. No account can be charged.' }),
     };
   }
+}
+
+function withPerDay(t: PassTerm) {
+  return { ...t, perDayInr: passPerDayInr(t) };
 }

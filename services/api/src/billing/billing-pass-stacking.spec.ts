@@ -1,0 +1,84 @@
+import { describe, expect, it, vi } from 'vitest';
+import { BillingFulfilmentService } from './billing-fulfilment.service';
+
+/**
+ * A StartOva Intelligence pass bought while another pass of the same plan is
+ * still running starts where that one ends (owner pricing 2026-12-22), so
+ * buying early never loses paid days. Unit level: the transaction is a stub
+ * that records what fulfilment asked for.
+ */
+
+const DAY = 86_400_000;
+
+function harness(running: Date | null, itemId = 'intelligence_monthly') {
+  const order = {
+    id: 'o1',
+    userId: 'u1',
+    itemId,
+    kind: 'one_time',
+    status: 'pending',
+    totalMinor: 221200,
+    subtotalMinor: 221200,
+    taxMinor: 0,
+    currency: 'inr',
+    taxCalculationId: null,
+    savePaymentMethod: false,
+  };
+  const findFirst = vi.fn(async () => (running ? { expiresAt: running } : null));
+  const subUpdate = vi.fn(async () => ({}));
+  const tx = {
+    billingOrder: { updateMany: vi.fn(async () => ({ count: 1 })), update: vi.fn(async () => ({})) },
+    billingTransaction: { createMany: vi.fn(async () => ({ count: 1 })) },
+    subscription: { findFirst, update: subUpdate },
+    usageCounter: { createMany: vi.fn(async () => ({ count: 1 })) },
+  };
+  const prisma = {
+    billingOrder: { findUnique: vi.fn(async () => order), update: vi.fn(async () => ({})) },
+    $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
+    user: { findUnique: vi.fn(async () => null) },
+    auditEvent: { create: vi.fn(async () => ({})) },
+    billingAuditEvent: { create: vi.fn(async () => ({})) },
+  };
+  const activate = vi.fn(async () => ({ id: 's-new' }));
+  const svc = new BillingFulfilmentService(
+    prisma as never,
+    { enabled: false } as never,
+    { activate } as never,
+    {} as never,
+    {} as never,
+    {} as never,
+  );
+  const pi = { id: 'pi_1', amount_received: 221200, currency: 'inr', status: 'succeeded', latest_charge: 'ch_1', metadata: {} };
+  return { svc, pi, findFirst, activate, subUpdate };
+}
+
+describe('Intelligence pass stacking', () => {
+  it('a first pass runs for its days from now', async () => {
+    const h = harness(null);
+    const before = Date.now();
+    await h.svc.onPaymentIntentSucceeded(h.pi as never).catch(() => undefined);
+    const [, plan, opts] = h.activate.mock.calls[0] as unknown as [string, string, { expiresAt: Date }];
+    expect(plan).toBe('intelligence');
+    const ms = opts.expiresAt.getTime() - before;
+    expect(ms).toBeGreaterThanOrEqual(28 * DAY - 5_000);
+    expect(ms).toBeLessThanOrEqual(28 * DAY + 5_000);
+    // Looked only for a running pass of the same plan.
+    expect(h.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ userId: 'u1', plan: { code: 'intelligence' }, status: { in: ['ACTIVE', 'TRIALING'] } }) }),
+    );
+  });
+
+  it('a second pass starts where the running one ends', async () => {
+    const ends = new Date(Date.now() + 10 * DAY);
+    const h = harness(ends);
+    await h.svc.onPaymentIntentSucceeded(h.pi as never).catch(() => undefined);
+    const [, , opts] = h.activate.mock.calls[0] as unknown as [string, string, { expiresAt: Date }];
+    expect(opts.expiresAt.getTime()).toBe(ends.getTime() + 28 * DAY);
+  });
+
+  it('a paid pass is not recorded as a trial', async () => {
+    const h = harness(null);
+    await h.svc.onPaymentIntentSucceeded(h.pi as never).catch(() => undefined);
+    expect(h.subUpdate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ trialEndsAt: null }) }));
+  });
+});

@@ -59,9 +59,11 @@ describe('paper autopilot rules (M5 phase 4)', () => {
   });
 
   it('blocks entries while the switch is off or the customer has no access', () => {
-    expect(autopilotEntryBlock({ enabled: false, access: { allowed: true, reason: 'sentinel' } })).toMatch(/PAPER_AUTOPILOT/);
-    expect(autopilotEntryBlock({ enabled: true, access: { allowed: false, reason: 'addon_required' } })).toMatch(/addon_required/);
-    expect(autopilotEntryBlock({ enabled: true, access: { allowed: true, reason: 'sentinel' } })).toBeNull();
+    expect(autopilotEntryBlock({ enabled: false, access: { allowed: true, reason: 'sentinel' }, addon: true })).toMatch(/PAPER_AUTOPILOT/);
+    expect(autopilotEntryBlock({ enabled: true, access: { allowed: false, reason: 'addon_required' }, addon: true })).toMatch(/addon_required/);
+    // Owner pricing 2026-12-22: Intelligence access alone is not enough; the paid add-on is needed too.
+    expect(autopilotEntryBlock({ enabled: true, access: { allowed: true, reason: 'sentinel' }, addon: false })).toMatch(/Autonomous Paper Trading add-on/);
+    expect(autopilotEntryBlock({ enabled: true, access: { allowed: true, reason: 'sentinel' }, addon: true })).toBeNull();
   });
 
   it('describes a pass in fixed words only', () => {
@@ -83,7 +85,7 @@ describe('paper autopilot rules (M5 phase 4)', () => {
 describe('zone executor entry gate for autopilot profiles', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  function zone(access?: { decide: (id: string) => Promise<{ allowed: boolean; reason: string }> }) {
+  function zone(access?: { decide: (id: string) => Promise<{ allowed: boolean; reason: string }>; hasAutopilotAddon?: (id: string) => Promise<boolean> }) {
     const none = {} as never;
     return new ZoneExecutionService(none, none, none, none, none, none, none, access as never);
   }
@@ -129,13 +131,25 @@ describe('zone executor entry gate for autopilot profiles', () => {
     expect((await zone({ decide: boom }).entryGate(autopilot)).allowed).toBe(false);
   });
 
-  it('allows autopilot entries only with the switch on, access, and the platform open', async () => {
+  it('refuses autopilot entries without the paid add-on, even with Intelligence access', async () => {
     platformOn();
     vi.stubEnv('PAPER_AUTOPILOT', 'on');
     const decide = vi.fn(async () => ({ allowed: true, reason: 'sentinel' }));
-    expect((await zone({ decide }).entryGate(autopilot)).allowed).toBe(true);
+    const hasAutopilotAddon = vi.fn(async () => false);
+    const g = await zone({ decide, hasAutopilotAddon }).entryGate(autopilot);
+    expect(g.allowed).toBe(false);
+    expect(g.reason).toMatch(/Autonomous Paper Trading add-on/);
+    expect(hasAutopilotAddon).toHaveBeenCalledWith(USER);
+  });
+
+  it('allows autopilot entries only with the switch on, access, the add-on, and the platform open', async () => {
+    platformOn();
+    vi.stubEnv('PAPER_AUTOPILOT', 'on');
+    const decide = vi.fn(async () => ({ allowed: true, reason: 'sentinel' }));
+    const hasAutopilotAddon = vi.fn(async () => true);
+    expect((await zone({ decide, hasAutopilotAddon }).entryGate(autopilot)).allowed).toBe(true);
     vi.stubEnv('ZONE_PAPER_EXECUTION', 'off');
-    expect((await zone({ decide }).entryGate(autopilot)).allowed).toBe(false);
+    expect((await zone({ decide, hasAutopilotAddon }).entryGate(autopilot)).allowed).toBe(false);
   });
 });
 

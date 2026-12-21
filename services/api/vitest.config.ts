@@ -315,6 +315,8 @@ export default defineConfig({
       // and, with STRIPE_TEST_SECRET_KEY, the real Stripe test-mode API.
       // Skipped, not simulated, when either is absent.
       'src/billing/billing-catalog.spec.ts',
+      // Owner pricing 2026-12-22: a pass bought early starts where the running one ends.
+      'src/billing/billing-pass-stacking.spec.ts',
       'src/billing/billing-integration.spec.ts',
       // Bearer-token parsing: the gate in front of every authenticated route.
       'src/auth/auth.guard.spec.ts',
