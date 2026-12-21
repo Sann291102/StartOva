@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   BOARD_SIZE,
   computeMarketIntel,
@@ -260,5 +260,31 @@ describe('marketDisplayEnabled (blueprint D14)', () => {
     expect(marketDisplayEnabled({ NODE_ENV: 'production' })).toBe(false);
     expect(marketDisplayEnabled({ NODE_ENV: 'production', WORKSTATION_MARKET_DISPLAY: 'on' })).toBe(true);
     expect(marketDisplayEnabled({ NODE_ENV: 'development', WORKSTATION_MARKET_DISPLAY: 'off' })).toBe(false);
+  });
+});
+
+describe('MarketIntelService bridge grace', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('serves the last good snapshot through a short bridge stall, then reports unavailable', async () => {
+    const { MarketIntelService, SNAPSHOT_GRACE_MS } = await import('./market-intel.service');
+    vi.useFakeTimers();
+    const good = { marketOpen: true, stocks: [] };
+    const fetch = vi.fn(async () => ({ ok: true, json: async () => good }));
+    vi.stubGlobal('fetch', fetch);
+    const svc = new MarketIntelService({} as never);
+    expect(await svc.feed()).toBe(good);
+
+    fetch.mockImplementation(async () => {
+      throw new Error('The operation was aborted due to timeout');
+    });
+    vi.advanceTimersByTime(10_000);
+    expect(await svc.feed()).toBe(good);
+
+    vi.advanceTimersByTime(SNAPSHOT_GRACE_MS);
+    await expect(svc.feed()).rejects.toThrow('timeout');
   });
 });

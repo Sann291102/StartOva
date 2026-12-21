@@ -8,6 +8,13 @@ import { attachStructure, indexStructures, structureScanEnabled, type SnapshotRo
 const SNAPSHOT_TTL_MS = 3_000;
 /** The bridge answers from memory in milliseconds; this only stops a hung bridge from hanging the request. */
 const BRIDGE_TIMEOUT_MS = 5_000;
+/**
+ * When one bridge call fails, the last good snapshot is served for this long
+ * instead of blanking the boards. It is a real snapshot with its own tick
+ * times, so the screen still says when it was last updated, and the stale rule
+ * (no tick while the market is open) still applies. Past this, "unavailable".
+ */
+export const SNAPSHOT_GRACE_MS = 30_000;
 
 /**
  * Whether derived market intelligence may be shown at all.
@@ -65,6 +72,13 @@ export class MarketIntelService {
           const snapshot = body as FeedSnapshot;
           this.cache = { at: Date.now(), snapshot };
           return snapshot;
+        } catch (err) {
+          // A bridge that stalls for a few seconds should not blank every screen.
+          if (this.cache && Date.now() - this.cache.at < SNAPSHOT_GRACE_MS) {
+            this.logger.warn(`live-feed bridge call failed (${(err as Error).message}); serving the snapshot from ${Math.round((Date.now() - this.cache.at) / 1000)} s ago`);
+            return this.cache.snapshot;
+          }
+          throw err;
         } finally {
           this.inflight = null;
         }
