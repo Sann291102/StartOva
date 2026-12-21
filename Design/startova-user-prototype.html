@@ -162,11 +162,9 @@
     .amber { color: var(--amber); }
     .hidden { display: none !important; }
 
-    /* Scrollbars */
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }
-    ::-webkit-scrollbar-thumb:hover { background: var(--faint); }
+    /* Scrollbars — hidden visually; native wheel/trackpad/touch scrolling stays active */
+    * { scrollbar-width: none; -ms-overflow-style: none; }
+    *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
     /* Prototype Switcher Strip (subtle top ribbon for feedback reviewers) */
     .proto-bar {

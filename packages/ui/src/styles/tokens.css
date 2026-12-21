@@ -258,3 +258,37 @@
     --dur-tick: 0ms;
   }
 }
+
+/* Hide visible scrollbars globally across apps/web and apps/admin while keeping
+ * native mouse-wheel, laptop trackpad, touch, and keyboard scrolling intact. */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+*::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Opt-in helper for any wide table or panel that explicitly needs a slim bar. */
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border2) transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+  height: 6px;
+}
+
+.scrollbar-thin::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background: var(--border2);
+  border-radius: 999px;
+}
