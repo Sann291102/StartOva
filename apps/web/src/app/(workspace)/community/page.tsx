@@ -17,7 +17,7 @@ export default function CommunityPage() {
   return (
     <NotBuiltYet
       title="Community"
-      intent="Where StartOva traders will compare notes — on strategies, on what the Sentinel flagged, and on what they are learning."
+      intent="Where StartOva traders will compare notes — on strategies, on what StartOva Intelligence found, and on what they are learning."
       status={
         <>
           There is no community backend in StartOva today. No posts, threads, replies, profiles,
@@ -27,10 +27,10 @@ export default function CommunityPage() {
       }
       planned={[
         'Trader discussions, scoped to instruments and to market sessions',
-        'Strategy discussion threads linked to the strategies in AI Sentinel',
+        'Strategy discussion threads linked to your saved strategies',
         'Learning discussions attached to specific concepts and courses',
         'Sharing research findings from the Research workspace',
-        'Sentinel insights a trader chooses to publish',
+        'Intelligence readings a trader chooses to publish',
         'Moderation, reporting and the rules that have to exist before any of the above',
       ]}
       instead={[

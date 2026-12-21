@@ -54,7 +54,7 @@ const PLATFORM_PROVIDERS = [
   { name: 'Binance', purpose: 'Crypto prices on the Crypto workspace.' },
   { name: 'Twelve Data', purpose: 'Foreign-exchange rates on the Forex workspace.' },
   { name: 'Newswires', purpose: 'Market news on the News Feed, with symbol association.' },
-  { name: 'Model providers', purpose: 'The language and reasoning models behind AI Sentinel and the assistant.' },
+  { name: 'Model providers', purpose: 'The language and reasoning models behind StartOva Intelligence and the assistant.' },
   { name: 'Stripe', purpose: 'Subscriptions, saved cards, sales tax and payment confirmation.' },
 ];
 

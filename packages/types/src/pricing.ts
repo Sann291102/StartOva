@@ -167,6 +167,68 @@ export const DEMO_PASSES = [
   { id: 'demo_month', term: '30 days', days: 30, price: 199 },
 ] as const;
 
+/**
+ * ── STARTOVA INTELLIGENCE AND THE AUTONOMOUS PAPER TRADING ADD-ON ──────────
+ *
+ * Owner-approved prices, 2026-12-22. StartOva Intelligence is the primary
+ * product; Autonomous Paper Trading is an optional add-on that only consumes
+ * Intelligence research and places simulated (paper) trades.
+ *
+ * Sold as prepaid passes in INDIAN RUPEES. `priceInr` is whole rupees, the way
+ * the price is written; checkout charges `priceInr * 100` paise. GST is NOT
+ * included: it is calculated at checkout and added on top.
+ *
+ * Durations as approved: Daily, Monthly, Quarterly and Half-Yearly, of 24
+ * HOURS (one day), 28, 84 and 168 days. The approval wrote "24, 28, 84 and 168
+ * days"; "24" is read as 24 hours, because a ₹79 Daily pass lasting 24 days
+ * would cost less per day than every longer term (₹3.29 against ₹79). If 24
+ * days was meant, change `days` on the Daily rows and nothing else.
+ *
+ * Typed, not derived: these are the approved figures. `pricing.spec.ts` pins
+ * every one of them.
+ */
+export interface PassTerm {
+  /** Stable id: the checkout item id, safe in URLs and metadata. */
+  id: string;
+  term: 'Daily' | 'Monthly' | 'Quarterly' | 'Half-Yearly';
+  /** Access granted, in days (Daily = 24 hours). */
+  days: 1 | 28 | 84 | 168;
+  /** Whole rupees, before GST. */
+  priceInr: number;
+}
+
+export const INTELLIGENCE_PASSES: ReadonlyArray<PassTerm> = [
+  { id: 'intelligence_daily', term: 'Daily', days: 1, priceInr: 79 },
+  { id: 'intelligence_monthly', term: 'Monthly', days: 28, priceInr: 2212 },
+  { id: 'intelligence_quarterly', term: 'Quarterly', days: 84, priceInr: 5796 },
+  { id: 'intelligence_half_yearly', term: 'Half-Yearly', days: 168, priceInr: 9912 },
+];
+
+export const AUTONOMOUS_PAPER_PASSES: ReadonlyArray<PassTerm> = [
+  { id: 'autonomous_paper_daily', term: 'Daily', days: 1, priceInr: 259 },
+  { id: 'autonomous_paper_monthly', term: 'Monthly', days: 28, priceInr: 7252 },
+  { id: 'autonomous_paper_quarterly', term: 'Quarterly', days: 84, priceInr: 21756 },
+  { id: 'autonomous_paper_half_yearly', term: 'Half-Yearly', days: 168, priceInr: 35112 },
+];
+
+/** Shown beside every Intelligence and add-on price. */
+export const GST_NOTE = 'GST extra, added at checkout.';
+
+/** Per-day equivalent in rupees, rounded to the rupee, for "₹59/day" labels. */
+export function passPerDayInr(t: PassTerm): number {
+  return Math.round(t.priceInr / t.days);
+}
+
+/** The cheapest per-day rate in a ladder (the "from" price on summary cards). */
+export function cheapestPerDayInr(terms: ReadonlyArray<PassTerm>): number {
+  return Math.min(...terms.map(passPerDayInr));
+}
+
+/** "1 day" / "28 days". */
+export function passDuration(t: PassTerm): string {
+  return t.days === 1 ? '24 hours' : `${t.days} days`;
+}
+
 /** Free-tier paper order allowance per day (SUBSCRIPTIONS.md §1). */
 export const FREE_PAPER_ORDERS_PER_DAY = 2;
 

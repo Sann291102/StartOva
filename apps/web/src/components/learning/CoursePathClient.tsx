@@ -123,7 +123,7 @@ function LockedCourse({ course }: { course: CourseCard }) {
       <Link href="/learning" className="text-[12px] text-accent hover:underline">← Learning</Link>
       <div className="mx-auto mt-4 max-w-lg rounded-card border border-amber/40 bg-amber/5 p-6 text-center">
         <div className="mb-2 text-2xl">🔒</div>
-        <h1 className="text-base font-bold text-text">Requires Learning Pro or Sentinel Pro</h1>
+        <h1 className="text-base font-bold text-text">Requires Learning Pro or StartOva Intelligence</h1>
         <p className="mt-1 text-[12.5px] text-muted">{course.name} is a premium course. Upgrade to unlock:</p>
         <ul className="mx-auto mt-3 grid max-w-xs grid-cols-1 gap-1.5 text-left text-[12.5px] text-text">
           {unlocks.map((u) => (
@@ -140,10 +140,10 @@ function LockedCourse({ course }: { course: CourseCard }) {
             Unlock Learning Pro
           </Link>
           <Link
-            href="/sentinel"
+            href="/intelligence/plans"
             className="inline-block rounded-lg border border-border px-4 py-2 text-[13px] font-semibold text-text hover:bg-hover"
           >
-            See Sentinel Pro
+            See StartOva Intelligence
           </Link>
         </div>
       </div>

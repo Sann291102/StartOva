@@ -172,7 +172,7 @@ export const SEARCH_PROVIDERS: SearchProvider[] = [
   commandsProvider,
   stubProvider('portfolio', 'Portfolio', PortfolioIcon, ['portfolio', 'holdings', 'position']),
   stubProvider('research', 'Research', ResearchIcon, ['research', 'fundamentals', 'company']),
-  stubProvider('sentinel', 'Sentinel', SentinelIcon, ['sentinel', 'observation', 'risk']),
+  stubProvider('sentinel', 'Intelligence', SentinelIcon, ['sentinel', 'observation', 'risk']),
   // 'knowledge' removed 2026-08-03 — the route moved to /admin/knowledge and
   // the public command palette must not advertise a surface its user cannot
   // reach. Searching "knowledge" now falls through to the other providers.

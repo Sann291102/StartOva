@@ -88,7 +88,7 @@ export const FOOTER_GROUPS: FooterGroup[] = [
       // literal for the registry doc to be reviewable against it. The landing
       // page and this list are asserted to agree by links.test.ts.
       { label: 'Tara', href: '/#assistant', verifiedOn: V },
-      { label: 'Sentinel', href: '/#sentinel', verifiedOn: V },
+      { label: 'StartOva Intelligence', href: '/#startova-intelligence', verifiedOn: V },
       { label: 'Learning Hub', href: '/#learning', verifiedOn: V },
     ],
   },

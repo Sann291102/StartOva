@@ -100,15 +100,14 @@ test('customer Sentinel routes answer 410 with where the feature went', async ({
   if (before !== null && usageAfter.ok()) expect(JSON.stringify(await usageAfter.json())).toBe(before);
 });
 
-test('a customer without the plan still reaches the plans, which no longer offer retired features', async ({ page }) => {
+test('a customer without the plan is sent from /sentinel to the Intelligence plans, which no longer offer retired features', async ({ page }) => {
   test.setTimeout(180_000);
   await registerAndVerify(page, newPerson('noplan'));
   await page.goto('/sentinel');
   await passDisciplineGate(page);
-  await expect(page.getByRole('heading', { name: 'A second set of eyes on the market.' })).toBeVisible({ timeout: 30_000 });
-  await expect(page).toHaveURL(/\/sentinel/);
-  await expect(page.getByText('This plan unlocks StartOva Intelligence')).toBeVisible();
-  for (const gone of ['Your own strategy, watched for you', 'It watches your behaviour too', 'It reaches you when the tab is closed']) {
+  await expect(page).toHaveURL(/\/intelligence\/plans/, { timeout: 30_000 });
+  await expect(page.getByTestId('intelligence-plans')).toBeVisible({ timeout: 30_000 });
+  for (const gone of ['Your own strategy, watched for you', 'It watches your behaviour too', 'It reaches you when the tab is closed', 'AI Sentinel', 'Sentinel Pro']) {
     await expect(page.getByText(gone)).toHaveCount(0);
   }
 });

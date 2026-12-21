@@ -12,7 +12,7 @@ import { AUTH_COPY, readAuthMode, type AuthMode } from '@/lib/auth-mode';
 import { SiteFooter } from '@/components/footer/SiteFooter';
 import { NameYourAI } from './NameYourAI';
 import {
-  SentinelIcon,
+  IntelligenceIcon,
   ResearchIcon,
   LearningIcon,
   MarketsIcon,
@@ -22,7 +22,9 @@ import {
   FREE_PAPER_ORDERS_PER_DAY,
   LEARNING_MONTHLY,
   LEARNING_MONTHLY_INR,
-  SENTINEL_TERMS,
+  INTELLIGENCE_PASSES,
+  AUTONOMOUS_PAPER_PASSES,
+  cheapestPerDayInr,
   inr,
   usd,
 } from '@startova/types';
@@ -162,15 +164,15 @@ function Reveal({
 
 const SURFACES = [
   {
-    icon: SentinelIcon,
-    name: 'Sentinel',
+    icon: IntelligenceIcon,
+    name: 'StartOva Intelligence',
     premium: true,
-    body: 'The premium intelligence workspace. Watches structure, liquidity and exposure in the background, and shows its reasoning whenever it raises something.',
+    body: 'The premium research workstation. StartOva’s agents read live market structure through the session, and every reading keeps the evidence it was built from.',
     points: [
-      'A day classification — trend, selective, choppy, trap-prone or quiet — with the signals behind it',
-      'Market context: volatility, momentum, trap probability, structure',
-      'A live safety feed of plain-language cards, each openable into its evidence',
-      'The lesson tied to whatever today is actually teaching you',
+      'Market structure across the indices and stocks StartOva scans, read live in market hours',
+      'An evidence record behind each reading: the levels, the candles and the agents that agreed or disagreed',
+      'Symbols you pin, kept on one watch list',
+      'The Learning Hub included',
     ],
   },
   {
@@ -228,8 +230,8 @@ const BRIEF = [
     body: 'Ask for a screen and it opens it; ask what a chart or an option chain is doing and it reads it back to you in plain language. It can reach every feature your account can reach — and no order path, ever.',
   },
   {
-    title: 'A second pair of eyes on your behaviour',
-    body: 'Sentinel watches structure and your own trading patterns side by side — chasing, revenge trades, size drift, low-conviction breakouts — and says something before the mistake, not in the monthly review.',
+    title: 'Research that shows its working',
+    body: 'StartOva Intelligence runs a team of research agents over live market structure. Each reading is stored with the evidence behind it, so you can see what was seen and why, and nothing is filled in when data is missing.',
   },
   {
     title: 'Learning attached to the thing you just did',
@@ -290,9 +292,9 @@ const CURRICULUM = [
 /** The onboarding sequence, in order — `ONBOARDING.md` §2. */
 const ONBOARDING = [
   ['Tell us where you are', 'Experience level, what you are here for, and the markets you care about.'],
-  ['Set a risk profile', 'Conservative, moderate or aggressive — the baseline Sentinel reasons from before you have any history with us.'],
+  ['Set a risk profile', 'Conservative, moderate or aggressive — the baseline StartOva reasons from before you have any history with us.'],
   ['Choose your workspace', 'Which surface you want to open into every day.'],
-  ['Take the tour', 'The shell, the search, and a straight explanation of what Sentinel is and is not — before it ever raises something.'],
+  ['Take the tour', 'The shell, the search, and a straight explanation of what StartOva Intelligence is and is not — before it ever raises something.'],
   ['Start on paper', 'You land in your workspace, on simulated execution, with nothing connected to real money.'],
 ];
 
@@ -309,7 +311,9 @@ const ONBOARDING = [
  * marketing page and the in-app upgrade screen end up disagreeing. The numbers
  * now come from the same list `GET /pricing` serves.
  */
-const SENTINEL_CHEAPEST = SENTINEL_TERMS.reduce((a, b) => (b.monthly < a.monthly ? b : a));
+const INTELLIGENCE_DAILY = INTELLIGENCE_PASSES[0]!;
+const INTELLIGENCE_FROM_PER_DAY = cheapestPerDayInr(INTELLIGENCE_PASSES);
+const ADDON_DAILY = AUTONOMOUS_PAPER_PASSES[0]!;
 
 const PLANS = [
   {
@@ -343,16 +347,16 @@ const PLANS = [
     ],
   },
   {
-    name: 'Sentinel',
-    price: usd(SENTINEL_CHEAPEST.monthly),
-    note: `per month on the ${SENTINEL_CHEAPEST.term.toLowerCase()} term · ${usd(
-      SENTINEL_TERMS[0]!.monthly,
-    )} monthly`,
+    name: 'StartOva Intelligence',
+    price: inr(INTELLIGENCE_DAILY.priceInr),
+    note: `+ GST for 24 hours · from about ${inr(INTELLIGENCE_FROM_PER_DAY)}/day on longer passes`,
     highlight: true,
     points: [
-      'Live observations, day classification and trap detection',
-      'The evidence panel behind every card',
-      'Longer terms cost less per month',
+      `Passes of 28, 84 and 168 days: ${INTELLIGENCE_PASSES.slice(1)
+        .map((p) => inr(p.priceInr))
+        .join(', ')} + GST`,
+      'Live market-structure research with its evidence, and the Learning Hub',
+      `Autonomous Paper Trading add-on from ${inr(ADDON_DAILY.priceInr)} + GST a day, paper only`,
     ],
   },
 ];
@@ -364,7 +368,7 @@ const FAQ = [
   },
   {
     q: 'Can the AI place trades?',
-    a: 'Only simulated ones. StartOva’s autonomous agents place paper orders through the same order engine and validation as a manual order, after data-quality, strategy and risk checks, and every decision — taken or refused — is recorded with its evidence. Agent trading is off by default: an agent trades your own paper account only once consent has been recorded on your account, and its orders are labelled as agent orders. Tara and Sentinel’s observation surfaces cannot place orders at all, and nothing on the platform can move real money.',
+    a: 'Only simulated ones. StartOva’s autonomous agents place paper orders through the same order engine and validation as a manual order, after data-quality, strategy and risk checks, and every decision — taken or refused — is recorded with its evidence. Agent trading is off by default: an agent trades your own paper account only once consent has been recorded on your account, and its orders are labelled as agent orders. Tara and the Intelligence research screens cannot place orders at all, and nothing on the platform can move real money.',
   },
   {
     q: 'Do I need a broker account to start?',
@@ -372,7 +376,7 @@ const FAQ = [
   },
   {
     q: 'What does it actually cost to try?',
-    a: `Nothing. A free account gets the workspace, research and ${FREE_PAPER_ORDERS_PER_DAY} paper executions a day. Paid plans for Learning Hub and AI Sentinel are billed through Checkout when you choose to upgrade.`,
+    a: `Nothing. A free account gets the workspace, research and ${FREE_PAPER_ORDERS_PER_DAY} paper executions a day. Paid plans for the Learning Hub and StartOva Intelligence are bought through Checkout when you choose to upgrade.`,
   },
   {
     q: 'Which markets does it cover?',
@@ -728,36 +732,35 @@ export function LandingPage() {
           </div>
         </section>
 
-        {/* ------------------------------------------------------------ Sentinel */}
-        <section id="sentinel" className="scroll-mt-16 border-t border-border px-6 py-24">
+        {/* ------------------------------------------------------------ StartOva Intelligence */}
+        <section id="startova-intelligence" className="scroll-mt-16 border-t border-border px-6 py-24">
           <div className="mx-auto max-w-5xl">
             <Reveal>
               <span className="inline-flex items-center gap-2 rounded-full border border-border2 px-3 py-1 text-fs2xs uppercase tracking-wideTrack text-amber">
                 Premium
               </span>
               <h2 className="mt-5 text-balance text-fs2xl font-bold tracking-tightTrack text-navy sm:text-fs3xl">
-                Sentinel asks the question you won’t.
+                StartOva Intelligence shows how the market is structured, and why.
               </h2>
               <p className="mt-4 max-w-2xl text-fsSm leading-normal2 text-muted">
-                Research answers “what does this mean?”. Sentinel answers “am I about to do
-                something I’ll regret?” — reading market structure and your own trading
-                behaviour together, in the background, while you work.
+                A team of research agents reads live market structure through the session: where
+                the levels are, what price did at them, and whether the agents agree. It explains
+                what it sees. It never tells you what to buy or sell.
               </p>
             </Reveal>
 
             <Reveal delay={0.06} className="mt-12">
               <div className="rounded-2xl border border-border bg-card p-7">
                 <p className="text-fs2xs font-semibold uppercase tracking-wideTrack text-faint">
-                  What an observation sounds like
+                  What a reading sounds like
                 </p>
                 <p className="mt-4 text-fsSm leading-normal2 text-text">
-                  “Price has broken above resistance, but volume is below the 20-day average
-                  and open interest is declining. This resembles a low-conviction breakout.
-                  Consider waiting for confirmation.”
+                  “Price is testing the level it broke out from yesterday. Volume is below the
+                  20-day average and open interest is declining, so the retest has thin
+                  participation so far.”
                 </p>
                 <p className="mt-4 text-fs2xs leading-normal2 text-faint">
-                  Evidence first, then the pattern it resembles, then a soft suggestion.
-                  Never “don’t buy this”.
+                  Evidence first, then the structure it describes. Never “buy this” or “sell that”.
                 </p>
               </div>
             </Reveal>
@@ -767,10 +770,10 @@ export function LandingPage() {
                 <div className="h-full rounded-2xl border border-border bg-card p-7">
                   <h3 className="text-fsMd font-semibold text-navy">Corroboration, not triggers</h3>
                   <p className="mt-3 text-fsXs leading-normal2 text-muted">
-                    Each signal below is a piece of evidence, not a verdict. Sentinel only
-                    raises something when several of them agree — a breakout <em>and</em> thin
-                    volume <em>and</em> falling open interest — which is why it stays quiet
-                    most of the day instead of crying wolf every hour.
+                    Each signal below is a piece of evidence, not a verdict. A reading is
+                    published only when several of them agree — a breakout <em>and</em> thin
+                    volume <em>and</em> falling open interest — and the agents that disagreed
+                    are shown beside the ones that agreed.
                   </p>
                   <ul className="mt-5 flex flex-wrap gap-1.5">
                     {TRAP_SIGNALS.map((t) => (
@@ -789,16 +792,16 @@ export function LandingPage() {
                 <div className="h-full rounded-2xl border border-border bg-card p-7">
                   <h3 className="text-fsMd font-semibold text-navy">Show me why</h3>
                   <p className="mt-3 text-fsXs leading-normal2 text-muted">
-                    Every card opens into the evidence behind it: the readings it drew on,
-                    how confident it is, and what kind of signal it was — structural or
-                    behavioural. Nothing arrives as an assertion you are asked to take on
-                    faith, and any reading without a real signal behind it is reported as
-                    unavailable rather than filled in.
+                    Every reading opens into its evidence record: the levels and candles it
+                    drew on and which agents agreed. Nothing arrives as an assertion you are
+                    asked to take on faith, and any reading without real market data behind
+                    it is shown as unavailable rather than filled in.
                   </p>
                   <p className="mt-5 rounded-xl border border-border2 px-4 py-3 text-fs2xs leading-normal2 text-muted">
-                    <b className="text-text">It is never a gate.</b> Sentinel comments in
-                    parallel with your order flow. It cannot block, delay or veto a trade,
-                    and it never sees your order before you place it.
+                    <b className="text-text">Paper only.</b> With the optional Autonomous
+                    Paper Trading add-on, an agent can open and close simulated trades in your
+                    paper account from this research, inside limits you set. No real order is
+                    ever placed, and no broker is involved.
                   </p>
                 </div>
               </Reveal>
@@ -969,9 +972,11 @@ export function LandingPage() {
                   every tier including free.
                 </p>
                 <p className="text-fs2xs leading-normal2 text-faint">
-                  Learning and Sentinel are billed in US dollars by Stripe, before sales tax,
-                  and renew until you cancel. The Demo Pass is shown in rupees and is not sold
-                  online yet.
+                  Learning is billed in US dollars by Stripe, before sales tax, and renews until
+                  you cancel. StartOva Intelligence and its Autonomous Paper Trading add-on are
+                  prepaid passes in rupees with GST added at checkout; they do not renew by
+                  themselves, and the add-on is sold only once it is open to customers. The
+                  Demo Pass is shown in rupees and is not sold online yet.
                 </p>
               </div>
             </Reveal>

@@ -18,6 +18,9 @@ import { ZONE_AGENT } from '../paper-execution/zone-execution';
 import { ZoneExecutionService, zoneEntriesAllowed } from '../paper-execution/zone-execution.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_TEXT } from '../workstation/intelligence-access';
+
+/** Plain words for a customer without the add-on. No price here: the plans page states it. */
+const ADDON_TEXT = 'Autonomous Paper Trading is an add-on to StartOva Intelligence. Add it from the Intelligence plans to let the agent trade your paper account.';
 import { IntelligenceAccessService } from '../workstation/intelligence-access.service';
 
 /** The consent string written to `User.agentPaperTradingGrantedBy` by the customer's own act. */
@@ -69,10 +72,18 @@ export class PaperAutopilotService {
   private async requireAccess(userId: string) {
     const d = await this.access.decide(userId);
     if (!d.allowed) throw new ForbiddenException({ message: 'No access to StartOva Intelligence', reason: d.reason, detail: ACCESS_TEXT[d.reason] });
+    if (!(await this.access.hasAutopilotAddon(userId))) {
+      throw new ForbiddenException({ message: 'No Autonomous Paper Trading add-on', reason: 'addon_missing', detail: ADDON_TEXT });
+    }
   }
 
   async status(userId: string, now: Date = new Date()) {
-    const [decision, consent, profile] = await Promise.all([this.access.decide(userId, now), this.consentOf(userId), this.profile(userId)]);
+    const [decision, consent, profile, addon] = await Promise.all([
+      this.access.decide(userId, now),
+      this.consentOf(userId),
+      this.profile(userId),
+      this.access.hasAutopilotAddon(userId),
+    ]);
     const dayStart = new Date(`${istParts(now).dayKey}T00:00:00+05:30`);
     const [openedToday, openNow] = profile
       ? await Promise.all([
@@ -87,6 +98,7 @@ export class PaperAutopilotService {
       paperOnly: true as const,
       terms: { version: AUTOPILOT_TERMS_VERSION, text: AUTOPILOT_TERMS },
       access: { allowed: decision.allowed, reason: decision.reason, text: ACCESS_TEXT[decision.reason] },
+      addon: { held: addon, text: addon ? null : ADDON_TEXT },
       consent,
       mandate: profile
         ? {

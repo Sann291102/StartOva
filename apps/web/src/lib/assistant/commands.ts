@@ -68,7 +68,7 @@ const VIEW_ALIASES: ReadonlyArray<{ view: string; label: string; aliases: string
 const PANEL_ALIASES: ReadonlyArray<{ panel: PanelKind; label: string; aliases: string[]; needsPanelWord?: boolean }> = [
   { panel: 'blotter', label: 'Blotter', aliases: ['blotter', 'trade blotter'] },
   { panel: 'news', label: 'News', aliases: ['news feed', 'news'] },
-  { panel: 'sentinel', label: 'Sentinel', aliases: ['sentinel'], needsPanelWord: true },
+  { panel: 'sentinel', label: 'Intelligence', aliases: ['sentinel'], needsPanelWord: true },
 ];
 
 const THEME_ALIASES: ReadonlyArray<{ theme: ThemeName; aliases: string[]; label: string }> = [

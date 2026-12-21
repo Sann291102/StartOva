@@ -47,7 +47,7 @@ export function ActivityStream({ agents }: { agents: Array<{ name: string; label
                 system === s ? 'border-[#9A86FF]/60 bg-[#9A86FF]/15 text-[#C9BEFF]' : 'border-white/10 text-slate-400 hover:text-slate-200'
               }`}
             >
-              {s === 'all' ? 'All' : s === 'intelligence' ? 'Intelligence' : s === 'sentinel' ? 'Sentinel' : 'Autonomous (paper)'}
+              {s === 'all' ? 'All' : s === 'intelligence' ? 'Intelligence' : s === 'sentinel' ? 'Research agents' : 'Autonomous (paper)'}
             </button>
           ))}
         </div>
@@ -86,7 +86,7 @@ export function ActivityStream({ agents }: { agents: Array<{ name: string; label
       )}
       {!q.isLoading && !q.isError && items.length === 0 && !filtered && (
         <p data-testid="intel-activity-empty" className="rounded-lg border border-white/[0.06] p-4 text-[12px] text-slate-400">
-          No agent runs recorded yet. Runs appear here as soon as Sentinel or the paper agents report one; nothing is shown in their place.
+          No agent runs recorded yet. Runs appear here as soon as the research agents or the paper agents report one; nothing is shown in their place.
         </p>
       )}
       <ul className="max-h-[440px] space-y-1.5 overflow-y-auto pr-1">
@@ -123,7 +123,7 @@ function RunRow({ run }: { run: import('@/lib/intelligence/api').WorkstationRun 
             {run.own && <Badge tone="violet">Yours</Badge>}
           </span>
           <span className="mt-0.5 block text-[11px] text-slate-500">
-            {run.system === 'autonomous' ? 'Autonomous (paper)' : run.system === 'intelligence' ? 'Intelligence pass' : 'Sentinel'} · {run.agentsRan.length} agents reported ·{' '}
+            {run.system === 'autonomous' ? 'Autonomous (paper)' : run.system === 'intelligence' ? 'Intelligence pass' : 'Research agents'} · {run.agentsRan.length} agents reported ·{' '}
             {run.failed ? <span className="text-[#FF9AAB]">failed</span> : run.status === 'running' ? <span className="text-[#9EF2F9]">running</span> : <span className="text-[#7CF0B8]">completed</span>}
             {run.durationMs !== null ? ` · ${(run.durationMs / 1000).toFixed(1)} s` : ''}
           </span>

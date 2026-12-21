@@ -136,7 +136,7 @@ export function PrivacySection() {
         </p>
         <p className="mt-2 max-w-prose text-[11px] leading-relaxed text-amber">
           This is your account data, not everything StartOva holds. Server-side audit rows, API call
-          logs and Sentinel&apos;s internal memory are not exposed to account holders by any route,
+          logs and the research agents&apos; internal memory are not exposed to account holders by any route,
           so they are not in the file — and this page will not claim they are.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-3">

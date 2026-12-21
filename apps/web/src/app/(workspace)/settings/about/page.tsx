@@ -41,7 +41,7 @@ export default function AboutPage() {
       <Card title="StartOva">
         <p className="max-w-prose text-xs leading-relaxed text-muted">
           Autonomous market research and paper execution for Indian markets: live market data, a
-          paper-trading order engine, AI Sentinel, and agents that evaluate strategies and place
+          paper-trading order engine, StartOva Intelligence, and agents that evaluate strategies and place
           simulated orders with every decision recorded. Every order in StartOva is paper. Nothing
           here is investment advice.
         </p>

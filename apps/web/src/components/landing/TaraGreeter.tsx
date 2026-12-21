@@ -56,8 +56,8 @@ const EXCHANGES: Exchange[] = [
     a: "One workspace for markets, research, risk and learning. Charts, option chains, your portfolio and order entry sit in the same place as the research and the lessons — so moving between analysing something and acting on it isn't a context switch.",
   },
   {
-    q: 'What is Sentinel?',
-    a: "The premium layer. It watches market structure and your own trading behaviour together — chasing, revenge trades, low-conviction breakouts — and says something before the mistake rather than in the monthly review. It shows the evidence behind every card, and it never blocks or delays an order.",
+    q: 'What is StartOva Intelligence?',
+    a: "The premium research layer. StartOva's agents read live market structure through the session and keep the evidence behind every reading, so you can see what they saw and why. It explains; it never tells you what to buy or sell, and it never blocks or delays an order.",
   },
   {
     q: 'Can you place trades for me?',

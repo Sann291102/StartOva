@@ -381,8 +381,8 @@ export function BillingSection() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       {s.provider === 'stripe' && (s.status === 'ACTIVE' || s.status === 'TRIALING') && !s.renews && !s.cancelAtPeriodEnd && (
-                        <Link href="/checkout?item=sentinel_1m" className={buttonClasses({ size: 'sm', variant: 'outline' })}>
-                          Upgrade to subscription
+                        <Link href="/intelligence/plans" className={buttonClasses({ size: 'sm', variant: 'outline' })}>
+                          Buy another pass
                         </Link>
                       )}
                       {s.provider === 'stripe' && (s.renews || s.cancelAtPeriodEnd) && catalog && (

@@ -211,7 +211,7 @@ function AgentDrawer({ built, proposed, onClose }: { built?: WorkstationAgent; p
 
 const SYSTEM_LABEL: Record<WorkstationAgent['system'], string> = {
   intelligence: 'Intelligence pass',
-  sentinel: 'Sentinel research',
+  sentinel: 'Research agents',
   autonomous: 'Autonomous paper loop',
 };
 

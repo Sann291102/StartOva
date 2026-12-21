@@ -56,6 +56,11 @@ export class IntelligenceAccessService implements OnModuleInit {
     return accessGate(process.env, now);
   }
 
+  /** Whether the customer holds the Autonomous Paper Trading add-on (plan grant or admin override). */
+  async hasAutopilotAddon(userId: string): Promise<boolean> {
+    return (await this.entitlements.check(userId, 'paper_autopilot')).allowed;
+  }
+
   async decide(userId: string, now: Date = new Date()): Promise<AccessDecision> {
     const gate = this.gate(now);
     const override = await this.prisma.entitlementOverride.findFirst({

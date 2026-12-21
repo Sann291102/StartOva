@@ -1,4 +1,14 @@
-import { LEARNING_MONTHLY, LEARNING_MONTHLY_INR, SENTINEL_TERMS, SENTINEL_TRIAL, usd } from '@startova/types';
+import {
+  AUTONOMOUS_PAPER_PASSES,
+  INTELLIGENCE_PASSES,
+  LEARNING_MONTHLY,
+  LEARNING_MONTHLY_INR,
+  SENTINEL_TERMS,
+  SENTINEL_TRIAL,
+  passDuration,
+  usd,
+  type PassTerm,
+} from '@startova/types';
 
 /**
  * What StartOva sells through Stripe, and what each purchase grants.
@@ -11,7 +21,7 @@ import { LEARNING_MONTHLY, LEARNING_MONTHLY_INR, SENTINEL_TERMS, SENTINEL_TRIAL,
  * fails closed instead of charging an amount nobody displayed.
  */
 
-export type BillingProductKey = 'learning' | 'sentinel_pro';
+export type BillingProductKey = 'learning' | 'sentinel_pro' | 'intelligence' | 'autonomous_paper';
 
 export interface BillingProduct {
   key: BillingProductKey;
@@ -35,6 +45,18 @@ export const BILLING_PRODUCTS: Record<BillingProductKey, BillingProduct> = {
     taxCode: 'txcd_10000000', // General: Electronically Supplied Services
     productIdEnv: 'STRIPE_PRODUCT_SENTINEL_PRO',
   },
+  intelligence: {
+    key: 'intelligence',
+    name: 'StartOva Intelligence',
+    taxCode: 'txcd_10000000', // General: Electronically Supplied Services
+    productIdEnv: 'STRIPE_PRODUCT_INTELLIGENCE',
+  },
+  autonomous_paper: {
+    key: 'autonomous_paper',
+    name: 'Autonomous Paper Trading',
+    taxCode: 'txcd_10000000', // General: Electronically Supplied Services
+    productIdEnv: 'STRIPE_PRODUCT_AUTONOMOUS_PAPER',
+  },
 };
 
 export interface BillingItem {
@@ -45,9 +67,9 @@ export interface BillingItem {
   /** Database `Plan.code` activated on payment. */
   planCode: string;
   kind: 'recurring' | 'one_time';
-  /** Charged per billing period (recurring) or once (one_time), in US cents. */
+  /** Charged per billing period (recurring) or once (one_time), in the minor unit of `currency` (US cents or paise). */
   amountMinor: number;
-  currency: 'usd';
+  currency: 'usd' | 'inr';
   /** Recurring items: renew every `intervalCount` months. */
   intervalCount?: number;
   /** One-time items: access granted, in days. */
@@ -65,6 +87,18 @@ export interface BillingItem {
   claimMetric?: string;
   /** Where the purchase is used, for the confirmation email CTA. */
   accessPath: string;
+  /**
+   * False for items kept only so existing subscriptions and orders still
+   * resolve (the earlier Sentinel Pro terms and pass). They are not listed in
+   * the catalog and a new checkout for them is refused.
+   */
+  offered: boolean;
+  /**
+   * An add-on: sold only to a customer who already has this capability
+   * (Autonomous Paper Trading needs StartOva Intelligence), checked on the
+   * server at quote and at checkout.
+   */
+  requiresCapability?: string;
 }
 
 /** Metric and period under which a consumed one-time trial is recorded. */
@@ -85,6 +119,7 @@ export const LEARNING_ITEM: BillingItem = {
   lookupKey: 'startova_learning_monthly_usd',
   localPrices: [{ country: 'IN', currency: 'inr', amountMinor: LEARNING_MONTHLY_INR }],
   accessPath: '/learning',
+  offered: true,
 };
 
 export const SENTINEL_ITEMS: ReadonlyArray<BillingItem> = SENTINEL_TERMS.map((t) => ({
@@ -97,7 +132,10 @@ export const SENTINEL_ITEMS: ReadonlyArray<BillingItem> = SENTINEL_TERMS.map((t)
   currency: BILLING_CURRENCY,
   intervalCount: t.months,
   lookupKey: `startova_${t.id}_usd`,
-  accessPath: '/sentinel',
+  accessPath: '/intelligence',
+  // Legacy (owner pricing 2026-12-22): renewals and plan changes of existing
+  // subscriptions still resolve these; nobody can start a new one.
+  offered: false,
 }));
 
 /** The 7-day pass: a one-time PaymentIntent, not a subscription. */
@@ -112,10 +150,53 @@ export const TRIAL_ITEM: BillingItem = {
   days: SENTINEL_TRIAL.days,
   oncePerUser: true,
   claimMetric: TRIAL_CLAIM_METRIC,
-  accessPath: '/sentinel',
+  accessPath: '/intelligence',
+  // Legacy: replaced by the Intelligence Daily pass.
+  offered: false,
 };
 
-export const BILLING_ITEMS: ReadonlyArray<BillingItem> = [LEARNING_ITEM, ...SENTINEL_ITEMS, TRIAL_ITEM];
+/** The Intelligence capability an add-on requires (the one Intelligence access is built on). */
+export const INTELLIGENCE_CAPABILITY = 'sentinel';
+
+function passItem(t: PassTerm, product: 'intelligence' | 'autonomous_paper', label: string, planCode: string, extra: Partial<BillingItem>): BillingItem {
+  return {
+    id: t.id,
+    label: `${label}, ${t.term} (${passDuration(t)})`,
+    product,
+    planCode,
+    kind: 'one_time',
+    amountMinor: t.priceInr * 100,
+    currency: 'inr',
+    days: t.days,
+    accessPath: '/intelligence',
+    offered: true,
+    ...extra,
+  };
+}
+
+/**
+ * Owner pricing 2026-12-22: prepaid passes in rupees, GST added by Stripe Tax
+ * at checkout. One-time PaymentIntents, so no Stripe Price object has to
+ * exist; the amount is this catalog's, checked again when Stripe reports the
+ * payment (`BillingFulfilmentService`).
+ */
+export const INTELLIGENCE_ITEMS: ReadonlyArray<BillingItem> = INTELLIGENCE_PASSES.map((t) =>
+  passItem(t, 'intelligence', 'StartOva Intelligence', 'intelligence', {}),
+);
+
+export const AUTONOMOUS_PAPER_ITEMS: ReadonlyArray<BillingItem> = AUTONOMOUS_PAPER_PASSES.map((t) =>
+  passItem(t, 'autonomous_paper', 'Autonomous Paper Trading add-on', 'autonomous_paper', { requiresCapability: INTELLIGENCE_CAPABILITY }),
+);
+
+export const BILLING_ITEMS: ReadonlyArray<BillingItem> = [
+  LEARNING_ITEM,
+  ...INTELLIGENCE_ITEMS,
+  ...AUTONOMOUS_PAPER_ITEMS,
+  ...SENTINEL_ITEMS,
+  TRIAL_ITEM,
+];
+/** What a customer can start buying today. */
+export const OFFERED_ITEMS = BILLING_ITEMS.filter((i) => i.offered);
 export const RECURRING_ITEMS = BILLING_ITEMS.filter((i) => i.kind === 'recurring');
 
 /**
@@ -135,7 +216,7 @@ export function billingItem(id: string): BillingItem | undefined {
 
 /** Display label for a catalog item's price. */
 export function priceLabel(item: BillingItem): string {
-  if (item.kind === 'one_time') return usd(item.amountMinor);
+  if (item.kind === 'one_time') return item.currency === 'inr' ? `${formatMinor(item.amountMinor, 'inr')} + GST for ${item.days === 1 ? '24 hours' : `${item.days} days`}` : usd(item.amountMinor);
   return item.intervalCount === 1 ? `${usd(item.amountMinor)}/month` : `${usd(item.amountMinor)} every ${item.intervalCount} months`;
 }
 
