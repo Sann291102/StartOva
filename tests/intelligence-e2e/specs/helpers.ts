@@ -15,14 +15,37 @@ export function newPerson(tag: string) {
   };
 }
 
-/** Same discipline gate as billing-e2e: an existing feature, filled the way a user would. */
+async function fillDisciplineGate(page: Page) {
+  await page.getByRole('button', { name: '30m', exact: true }).click();
+  await page.getByRole('button', { name: '3', exact: true }).first().click();
+  await page.getByRole('button', { name: /1,000/ }).first().click();
+  await page.getByRole('button', { name: 'Start the session' }).click();
+}
+
+const gateHandled = new WeakSet<Page>();
+
+/**
+ * Same discipline gate as billing-e2e: an existing feature, filled the way a user would.
+ * The gate can open seconds after the page (it waits for the session to load), so it is
+ * also answered whenever it appears in front of a later action.
+ */
 export async function passDisciplineGate(page: Page) {
   const dialog = page.getByText('Set your limits for today');
+  if (!gateHandled.has(page)) {
+    gateHandled.add(page);
+    // The modal itself (role=dialog), so the handler only fires while it is open.
+    const modal = page.getByRole('dialog').filter({ hasText: 'Set your limits for today' });
+    await page.addLocatorHandler(
+      modal,
+      async () => {
+        await fillDisciplineGate(page);
+        await modal.waitFor({ state: 'hidden', timeout: 15_000 }).catch(() => {});
+      },
+      { noWaitAfter: true },
+    );
+  }
   if (await dialog.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await page.getByRole('button', { name: '30m', exact: true }).click();
-    await page.getByRole('button', { name: '3', exact: true }).first().click();
-    await page.getByRole('button', { name: /1,000/ }).first().click();
-    await page.getByRole('button', { name: 'Start the session' }).click();
+    await fillDisciplineGate(page);
     await expect(dialog).toBeHidden();
   }
 }

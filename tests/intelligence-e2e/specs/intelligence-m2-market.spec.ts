@@ -126,33 +126,37 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     // ---- the screen, as subscriber A
     await page.goto('/intelligence');
     await passDisciplineGate(page);
+    // In a live market the ranking moves every few seconds, so the screen is compared
+    // with the snapshot the API serves now, not the one checked above a minute ago.
+    // (Run outside market hours for a fully stable comparison.)
+    const ms = await market(request, tokenA);
     const bull = page.getByTestId('intel-board-bull');
     const bear = page.getByTestId('intel-board-bear');
     await expect(bull.getByRole('heading', { name: /Bullish Strength/ })).toBeVisible();
     await expect(bear.getByRole('heading', { name: /Bearish Strength/ })).toBeVisible();
-    await expect(page.getByTestId('intel-board-bull-count')).toHaveText(`${m.boards.bull.rows.length} / ${m.boards.bull.candidates}`);
-    await expect(page.getByTestId('intel-board-bear-count')).toHaveText(`${m.boards.bear.rows.length} / ${m.boards.bear.candidates}`);
+    await expect(page.getByTestId('intel-board-bull-count')).toHaveText(`${ms.boards.bull.rows.length} / ${ms.boards.bull.candidates}`);
+    await expect(page.getByTestId('intel-board-bear-count')).toHaveText(`${ms.boards.bear.rows.length} / ${ms.boards.bear.candidates}`);
 
     const firstBull = bull.getByTestId('intel-board-row').first();
-    await expect(firstBull).toHaveAttribute('data-symbol', m.boards.bull.rows[0].symbol);
-    await expect(bear.getByTestId('intel-board-row').first()).toHaveAttribute('data-symbol', m.boards.bear.rows[0].symbol);
+    await expect(firstBull).toHaveAttribute('data-symbol', ms.boards.bull.rows[0].symbol);
+    await expect(bear.getByTestId('intel-board-row').first()).toHaveAttribute('data-symbol', ms.boards.bear.rows[0].symbol);
 
     // Opening a row shows the prices it was computed from.
     await firstBull.getByRole('button').click();
     const working = firstBull.getByTestId('intel-board-row-working');
     await expect(working).toContainText('Why ranked here');
     await expect(firstBull.getByTestId('intel-board-row-structure')).toBeVisible();
-    if (m.boards.bull.rows[0]?.structure?.status === 'ok') {
+    if (ms.boards.bull.rows[0]?.structure?.status === 'ok') {
       await expect(working.getByTestId('intel-board-row-structure-working')).toContainText('closed 5-minute candles');
     }
     await expect(working.getByTestId('intel-board-row-footer')).toContainText(/Evidence \d\/\d · updated/);
     await expect(working).toContainText('Prev close');
-    await expect(working).toContainText(m.boards.bull.rows[0].inputs.previousClose.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+    await expect(working).toContainText(ms.boards.bull.rows[0].inputs.previousClose.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     await expect(working).toContainText('not a probability');
     await page.screenshot({ path: 'test-results/m2-01-triptych.png', clip: (await page.getByTestId('intel-board-bull').boundingBox())! });
 
     // Search narrows the board to the one symbol.
-    const second = m.boards.bull.rows[1].symbol;
+    const second = ms.boards.bull.rows[1].symbol;
     await bull.getByRole('searchbox').fill(second);
     await expect(bull.getByTestId('intel-board-row')).toHaveCount(1);
     await expect(bull.getByTestId('intel-board-row').first()).toHaveAttribute('data-symbol', second);
@@ -160,23 +164,23 @@ test.describe('StartOva Intelligence, milestone 2', () => {
 
     // %Chg re-sorts on screen; the server rank stays on the row.
     await bull.getByRole('button', { name: '%Chg', exact: true }).click();
-    const top = [...m.boards.bull.rows].sort((x: Row, y: Row) => y.changePct - x.changePct || x.rank - y.rank)[0];
+    const top = [...ms.boards.bull.rows].sort((x: Row, y: Row) => y.changePct - x.changePct || x.rank - y.rank)[0];
     await expect(bull.getByTestId('intel-board-row').first()).toHaveAttribute('data-symbol', top.symbol);
     await expect(bull.getByTestId('intel-board-row').first()).toContainText(`#${top.rank}`);
 
     // Market intelligence shows the same snapshot's figures.
     const panel = page.getByTestId('intel-market-intel');
-    await expect(page.getByTestId('intel-breadth-adv')).toContainText(`${b.advancing} advancing`);
-    await expect(page.getByTestId('intel-breadth-dec')).toContainText(`${b.declining} declining`);
-    await expect(page.getByTestId('intel-breadth-label')).toHaveText(b.label);
+    await expect(page.getByTestId('intel-breadth-adv')).toContainText(`${ms.breadth.advancing} advancing`);
+    await expect(page.getByTestId('intel-breadth-dec')).toContainText(`${ms.breadth.declining} declining`);
+    await expect(page.getByTestId('intel-breadth-label')).toHaveText(ms.breadth.label);
     // Today's picks (top 5 of each board) are marked on the distribution.
     const pickBands = await page.getByTestId('intel-breadth-pick').count();
-    if (m.boards.bull.rows.length + m.boards.bear.rows.length > 0) expect(pickBands).toBeGreaterThan(0);
-    await expect(panel.getByTestId('intel-sector-tile')).toHaveCount(m.sectors.length);
-    await expect(page.getByTestId('intel-index-strength').locator('li')).toHaveCount(m.indices.length);
+    if (ms.boards.bull.rows.length + ms.boards.bear.rows.length > 0) expect(pickBands).toBeGreaterThan(0);
+    await expect(panel.getByTestId('intel-sector-tile')).toHaveCount(ms.sectors.length);
+    await expect(page.getByTestId('intel-index-strength').locator('li')).toHaveCount(ms.indices.length);
     // The core's stage counts come from the Intelligence pass record (intelligence-core.spec.ts).
     // The structure funnel counts the board rows the scan read, or says plainly that none was read.
-    const rowsAll = [...m.boards.bull.rows, ...m.boards.bear.rows];
+    const rowsAll = [...ms.boards.bull.rows, ...ms.boards.bear.rows];
     const read = rowsAll.filter((r) => r.structure?.status === 'ok');
     if (read.length > 0) {
       await expect(page.getByTestId('intel-structure-funnel-read')).toContainText(`${read.length}`);
@@ -190,7 +194,7 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     } else {
       await expect(page.getByTestId('intel-structure-funnel-empty')).toBeVisible();
     }
-    await expect(page.getByTestId('intel-brief-breadth')).toContainText(`${b.advancing} of ${m.universe.ranked} F&O up`);
+    await expect(page.getByTestId('intel-brief-breadth')).toContainText(`${ms.breadth.advancing} of ${ms.universe.ranked} F&O up`);
     await panel.scrollIntoViewIfNeeded();
     await panel.screenshot({ path: 'test-results/m2-02-market-intel.png' });
     await page.getByTestId('intel-core').screenshot({ path: 'test-results/m2-03-core.png' });

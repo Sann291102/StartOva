@@ -82,7 +82,10 @@ test.describe('StartOva Intelligence, milestone 4', () => {
           continue;
         }
         expect(STATES).toContain(s.state);
-        expect(s.checks).toHaveLength(9);
+        // Records are append-only: an entry written before the tenth check (volume
+        // participation) keeps its nine. A new entry carries all ten.
+        expect([9, 10]).toContain(s.checks.length);
+        if (s.checks.length === 10) expect(s.checks[9].key).toBe('volume_participation');
         expect(s.history.length).toBeLessThanOrEqual(50);
         const seqs = s.history.map((h: { seq: number }) => h.seq);
         expect(seqs).toEqual([...seqs].sort((a, b) => b - a));
@@ -131,7 +134,7 @@ test.describe('StartOva Intelligence, milestone 4', () => {
       await page.getByTestId(`intel-evidence-side-${side}`).click();
       await expect(body).toHaveAttribute('data-state', state);
       await expect(page.getByTestId('intel-evidence-steps').locator('[aria-current="step"]')).toHaveCount(1);
-      await expect(page.getByTestId('intel-evidence-checks').getByTestId('intel-evidence-check')).toHaveCount(9);
+      await expect(page.getByTestId('intel-evidence-checks').getByTestId('intel-evidence-check')).toHaveCount(ev.sides[side].checks.length);
 
       // The only actions: Pin to my watch and Open the 5m chart (milestone 5: scrolls to the chart on this screen).
       const actions = page.getByTestId('intel-evidence-actions');
