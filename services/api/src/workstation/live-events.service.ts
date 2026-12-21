@@ -183,10 +183,23 @@ export class LiveEventsService implements OnModuleDestroy {
       if (!fresh.length) return;
       const runIds = [...new Set(fresh.map((r) => r.runId))];
       const runs = await this.prisma.agentRun.findMany({ where: { runId: { in: runIds } }, select: { runId: true, userId: true } });
-      const audience = agentAudience(fresh, new Map(runs.map((r) => [r.runId, r.userId])));
-      const at = fresh[fresh.length - 1].createdAt.toISOString();
+      const owners = new Map(runs.map((r) => [r.runId, r.userId]));
+      const audience = agentAudience(fresh, owners);
+      // Each subscriber is told the time of the newest row THEY may see, never a
+      // time that only another user's private run could account for.
+      const newest = new Map<string | null, Date>();
+      for (const r of fresh) {
+        if (!owners.has(r.runId)) continue;
+        const owner = owners.get(r.runId) ?? null;
+        const cur = newest.get(owner);
+        if (!cur || r.createdAt > cur) newest.set(owner, r.createdAt);
+      }
       for (const s of this.subs.values()) {
-        if (audience.all || audience.users.has(s.userId)) this.send(s, 'agents', { at });
+        if (!audience.all && !audience.users.has(s.userId)) continue;
+        const market = newest.get(null);
+        const own = newest.get(s.userId);
+        const at = market && own ? (market > own ? market : own) : (market ?? own);
+        if (at) this.send(s, 'agents', { at: at.toISOString() });
       }
     } catch (err) {
       // The screen keeps its own polling; a failed read just means no notice this round.

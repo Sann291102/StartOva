@@ -194,6 +194,13 @@ describe('LiveEventsService', () => {
     expect(theirs.events()).toEqual(['hello', 'agents']);
     // The notice carries a time only: no agent, run, symbol or detail.
     expect(Object.keys(theirs.frames()[1].data)).toEqual(['at']);
+
+    // A private run of u1 in the same round as a market-wide one: u2 hears the market-wide time, not u1's.
+    w.activity.push({ id: 'a3', runId: 'market', createdAt: new Date(NOW + 3000) });
+    w.activity.push({ id: 'a4', runId: 'own', createdAt: new Date(NOW + 3500) });
+    await svc.pollDatabase();
+    expect(theirs.frames().at(-1)?.data).toEqual({ at: new Date(NOW + 3000).toISOString() });
+    expect(mine.frames().at(-1)?.data).toEqual({ at: new Date(NOW + 3500).toISOString() });
   });
 
   it('announces a market change and a feed state change, not an unchanged snapshot', async () => {
