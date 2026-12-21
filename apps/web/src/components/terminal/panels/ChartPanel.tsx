@@ -580,7 +580,7 @@ export default function ChartPanel({
                     onClick={() => setTf(t)}
                     className={cn(
                       'rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                      tf === t ? 'bg-accent-bg text-accent' : 'text-muted hover:text-text',
+                      tf === t ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:text-text',
                     )}
                   >
                     {t}
@@ -617,7 +617,7 @@ export default function ChartPanel({
             onClick={() => setView(v)}
             className={cn(
               'shrink-0 rounded px-2.5 py-1 text-xs font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-              view === v ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
+              view === v ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:bg-hover hover:text-text',
             )}
           >
             {VIEW_LABEL[v]}
@@ -634,7 +634,7 @@ export default function ChartPanel({
                   onClick={() => setTf(t)}
                   className={cn(
                     'rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                    tf === t ? 'bg-accent-bg text-accent' : 'text-muted hover:text-text',
+                    tf === t ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:text-text',
                   )}
                 >
                   {t}

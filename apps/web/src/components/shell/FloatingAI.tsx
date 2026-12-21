@@ -139,7 +139,7 @@ export function FloatingAI() {
           // z-[120], above the discipline gate's z-[110]. See the note on the
           // dock's own z-index below for why the assistant outranks that gate.
           'fixed bottom-5 right-5 z-[120] flex h-12 w-12 items-center justify-center rounded-full',
-          'bg-accent text-accent-on shadow-card transition-transform duration-micro',
+          'bg-accent-gradient text-accent-on shadow-glowAccent transition-transform duration-micro',
           'hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
           open && 'pointer-events-none opacity-0',
         )}
@@ -178,7 +178,7 @@ export function FloatingAI() {
              * the order ticket, the command palette. Only the observation-only
              * assistant sits above it.
              */
-            className="fixed bottom-5 right-5 z-[120] flex h-[560px] max-h-[calc(100vh-2.5rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-card border border-border bg-card shadow-card"
+            className="fixed bottom-5 right-5 z-[120] flex h-[560px] max-h-[calc(100vh-2.5rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-card border border-accent bg-card shadow-glowAccent"
           >
             <header className="flex items-center gap-2 border-b border-border px-4 py-3">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-on">

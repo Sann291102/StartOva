@@ -196,7 +196,7 @@ export function MarketOverview() {
               onClick={() => setRange(r)}
               className={cn(
                 'rounded-md px-2 py-1 text-xs font-bold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                range === r ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
+                range === r ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {r}
@@ -215,7 +215,7 @@ export function MarketOverview() {
               onClick={() => onAssetTab(t.key)}
               className={cn(
                 'rounded-lg px-2.5 py-1 text-xs font-bold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                assetTab === t.key ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
+                assetTab === t.key ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {t.label}

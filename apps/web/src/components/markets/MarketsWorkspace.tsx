@@ -224,7 +224,7 @@ function CurrencySwitch({
           onClick={() => onChange(o.id)}
           className={cn(
             'rounded-md px-2.5 py-1 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-            value === o.id ? 'bg-accent-bg text-accent' : 'text-muted hover:text-text',
+            value === o.id ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:text-text',
           )}
         >
           {o.label}
@@ -432,7 +432,7 @@ export function MarketsWorkspace() {
               }}
               className={cn(
                 'rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                cat === c ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
+                cat === c ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {c}

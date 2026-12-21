@@ -495,7 +495,7 @@ export function LandingPage() {
             <Reveal delay={0.1}>
               <h1 className="mt-6 text-balance text-5xl font-extrabold leading-tight2 tracking-tightTrack text-navy sm:text-6xl">
                 Your next chapter in the markets
-                <br className="hidden sm:block" /> starts <span className="text-accent">here</span>.
+                <br className="hidden sm:block" /> starts <span className="bg-accent-gradient bg-clip-text text-transparent">here</span>.
               </h1>
             </Reveal>
 
@@ -537,7 +537,7 @@ export function LandingPage() {
                 <a
                   href="#auth"
                   onClick={() => goToAuth('signup')}
-                  className="rounded-xl bg-accent px-6 py-3 text-fsSm font-semibold text-accent-on shadow-glowAccent transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="rounded-xl bg-accent-gradient px-6 py-3 text-fsSm font-semibold text-accent-on shadow-glowAccent transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   Create your account
                 </a>
