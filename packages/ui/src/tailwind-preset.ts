@@ -28,6 +28,17 @@ const preset: Partial<Config> = {
           light: 'var(--brand-purple-light)',
           bg: 'var(--brand-purple-bg)',
         },
+        accent: {
+          DEFAULT: 'var(--accent)',
+          bg: 'var(--accent-bg)',
+          on: 'var(--on-accent)',
+        },
+        // Deprecated alias kept temporarily until Step 4 codemod finishes replacing
+        // every *-teal* / teal-bg reference with *-accent*. Remove once grep is empty.
+        teal: {
+          DEFAULT: 'var(--accent)',
+          bg: 'var(--accent-bg)',
+        },
         // green/red are reserved strictly for market-data direction & sentiment
         // (DESIGN-SYSTEM.md §1) — never decorative.
         up: {
@@ -69,6 +80,9 @@ const preset: Partial<Config> = {
           'monospace',
         ],
       },
+      backgroundImage: {
+        'accent-gradient': 'var(--accent-gradient)',
+      },
       boxShadow: {
         card: 'var(--shadow)',
         // v2 — progressive elevation ramp for "glass + elevation hierarchy"
@@ -77,6 +91,7 @@ const preset: Partial<Config> = {
         elev3: 'var(--elev-3)',
         elev4: 'var(--elev-4)',
         glowTeal: 'var(--glow-teal)',
+        glowAccent: 'var(--glow-teal)',
         glowPurple: 'var(--brand-purple-glow)',
         glowUp: 'var(--glow-up)',
         glowDown: 'var(--glow-down)',
