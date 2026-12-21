@@ -9,7 +9,7 @@ import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { initials } from '@/lib/format';
 import { NAV_ITEMS } from './nav-config';
 import { ThemeMenu } from './ThemeMenu';
-import { MenuIcon, SearchIcon, BellIcon, IntelligenceIcon, CommandIcon } from './icons';
+import { MenuIcon, SearchIcon, BellIcon, IntelligenceIcon, CommandIcon, LayoutIcon } from './icons';
 import { MascotMark } from '@/components/brand/MascotMark';
 import { ASSISTANT_TRIGGER_LABEL } from '@/lib/assistant/identity';
 
@@ -116,6 +116,8 @@ function MarketStatus() {
 
 export function TopBar() {
   const pathname = usePathname();
+  const sidebarCollapsed = useWorkspaceStore((s) => s.sidebarCollapsed);
+  const toggleSidebar = useWorkspaceStore((s) => s.toggleSidebar);
   const setMobileNavOpen = useWorkspaceStore((s) => s.setMobileNavOpen);
   const setAiDockOpen = useWorkspaceStore((s) => s.setAiDockOpen);
   const setCommandPaletteOpen = useWorkspaceStore((s) => s.setCommandPaletteOpen);
@@ -128,6 +130,17 @@ export function TopBar() {
       {/* mobile menu */}
       <IconButton aria-label="Open navigation" className="lg:hidden" onClick={() => setMobileNavOpen(true)}>
         <MenuIcon />
+      </IconButton>
+
+      {/* desktop sidebar toggle — always visible at top-left whether sidebar is open or collapsed */}
+      <IconButton
+        aria-label={sidebarCollapsed ? 'Open sidebar' : 'Close sidebar'}
+        title={sidebarCollapsed ? 'Open sidebar' : 'Close sidebar'}
+        aria-expanded={!sidebarCollapsed}
+        className="hidden lg:inline-flex"
+        onClick={toggleSidebar}
+      >
+        <LayoutIcon />
       </IconButton>
 
       <h1 className="text-sm font-bold text-text">{pageTitle(pathname)}</h1>

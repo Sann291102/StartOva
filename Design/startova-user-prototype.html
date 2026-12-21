@@ -162,11 +162,9 @@
     .amber { color: var(--amber); }
     .hidden { display: none !important; }
 
-    /* Scrollbars */
-    ::-webkit-scrollbar { width: 8px; height: 8px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 99px; }
-    ::-webkit-scrollbar-thumb:hover { background: var(--faint); }
+    /* Scrollbars — hidden visually; native wheel/trackpad/touch scrolling stays active */
+    * { scrollbar-width: none; -ms-overflow-style: none; }
+    *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
     /* Prototype Switcher Strip (subtle top ribbon for feedback reviewers) */
     .proto-bar {
@@ -1903,12 +1901,13 @@
       document.getElementById('root-app').innerHTML = `
       <div id="view-app">
         <div class="sidebar-backdrop ${state.mobileNavOpen ? 'open' : ''}" onclick="state.mobileNavOpen=false;renderAppShell()"></div>
-        <aside class="sidebar ${state.sidebarCollapsed ? 'collapsed' : ''} ${state.mobileNavOpen ? 'mobile-open' : ''}" aria-label="Primary navigation">
+        <aside class="sidebar ${state.sidebarCollapsed ? 'collapsed' : ''} ${state.mobileNavOpen ? 'mobile-open' : ''}" aria-label="Primary navigation" onclick="if(state.sidebarCollapsed && !event.target.closest('button,a')){state.sidebarCollapsed=false;renderAppShell()}" style="${state.sidebarCollapsed ? 'cursor:pointer' : ''}">
           <div class="sidebar-brand">
             <button onclick="navigate('/dashboard')" style="display:flex;align-items:center" aria-label="StartOva home">
               ${state.sidebarCollapsed ? renderLogo('symbol', 26) : renderLogo('horizontal', 23)}
             </button>
             ${!state.sidebarCollapsed ? '<span class="badge badge-amber sb-hide" style="font-size:9px;padding:1px 5px">PAPER</span>' : ''}
+            ${!state.sidebarCollapsed ? `<button class="icon-btn sb-hide" style="margin-left:auto;width:28px;height:28px" title="Close sidebar" aria-label="Close sidebar" onclick="state.sidebarCollapsed=true;renderAppShell()">${ICONS.chevron.replace('width="16" height="16"','width="15" height="15" style="transform:rotate(180deg)"')}</button>` : ''}
           </div>
           <nav class="sidebar-nav">
             ${primary.map(navBtn).join('')}
@@ -1933,6 +1932,7 @@
         <div class="app-main">
           <header class="topbar">
             <button class="icon-btn mobile-only" aria-label="Open navigation" onclick="state.mobileNavOpen=true;renderAppShell()">${ICONS.menu}</button>
+            <button class="icon-btn" title="${state.sidebarCollapsed ? 'Open sidebar' : 'Close sidebar'}" aria-label="${state.sidebarCollapsed ? 'Open sidebar' : 'Close sidebar'}" onclick="state.sidebarCollapsed=!state.sidebarCollapsed;renderAppShell()">${ICONS.menu}</button>
             <h1 style="margin:0;font-size:14.5px;font-weight:800;white-space:nowrap">${navItem.label}</h1>
             ${marketPillHTML()}
             <button class="topbar-search" onclick="openCommandPalette()" aria-label="Open command palette">
