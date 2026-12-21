@@ -155,11 +155,15 @@ export class WorkstationService {
     return { OR: [{ userId: null }, { userId }] };
   }
 
-  private async visibleRunIds(userId: string, runIds: string[]): Promise<Set<string>> {
+  /** The runs among `runIds` the caller may see, with each run's own status. */
+  private async visibleRunIds(userId: string, runIds: string[]): Promise<Map<string, string>> {
     const ids = [...new Set(runIds)];
-    if (!ids.length) return new Set();
-    const runs = await this.prisma.agentRun.findMany({ where: { runId: { in: ids }, ...this.visibleRuns(userId) }, select: { runId: true } });
-    return new Set(runs.map((r) => r.runId));
+    if (!ids.length) return new Map();
+    const runs = await this.prisma.agentRun.findMany({
+      where: { runId: { in: ids }, ...this.visibleRuns(userId) },
+      select: { runId: true, status: true },
+    });
+    return new Map(runs.map((r) => [r.runId, r.status]));
   }
 
   async agents(userId: string): Promise<WorkstationAgent[]> {
@@ -211,7 +215,10 @@ export class WorkstationService {
       const olderVisible = await this.visibleRunIds(userId, older.map((r) => r.runId));
       for (const row of older) {
         const key = `${row.system}|${row.agent}`;
-        if (olderVisible.has(row.runId) && !latest.has(key)) latest.set(key, row);
+        if (olderVisible.has(row.runId) && !latest.has(key)) {
+          latest.set(key, row);
+          visible.set(row.runId, olderVisible.get(row.runId) as string);
+        }
       }
     }
     const totalByKey = new Map(totals.map((t) => [`${t.system}|${t.agent}`, t._count._all]));
@@ -220,10 +227,14 @@ export class WorkstationService {
     return roster.map((a) => {
       const row = latest.get(`${a.system}|${a.name}`);
       const fresh = row ? now - row.createdAt.getTime() <= RECENCY_SECONDS[a.system] * 1000 : false;
+      // A run that has finished is not running, whatever its last transition
+      // said: Sentinel's agents end on "sending", with no closing transition.
+      const runFinished = row ? visible.get(row.runId) !== 'running' : true;
+      const recent = fresh ? toRunState(row?.state) : row?.state === 'error' ? 'error' : 'idle';
       return {
         ...a,
         // Beyond the recency window an agent is reported idle, as the console does.
-        state: fresh ? toRunState(row?.state) : row?.state === 'error' ? 'error' : 'idle',
+        state: recent === 'running' && runFinished ? 'idle' : recent,
         lastSeen: row ? row.createdAt.toISOString() : null,
         // An `error` transition's detail is the raw exception message
         // (`trackAgent` in ai-core's telemetry bus): database hosts, provider

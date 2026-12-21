@@ -122,7 +122,9 @@ export function agentIdentity(system: string, agent: string): AgentIdentity | nu
     schedule: {
       cadenceMs: c.cadenceMs,
       trigger: customerText(c.trigger),
-      sessionBound: c.sessionBound === true || SESSION_BOUND_SYSTEMS.has(system),
+      // The session bounds a scheduled run only: an agent that runs when
+      // something asks (cadence null) runs whenever it is asked, market open or not.
+      sessionBound: c.cadenceMs != null && (c.sessionBound === true || SESSION_BOUND_SYSTEMS.has(system)),
     },
     produces: customerText(c.findings),
   };

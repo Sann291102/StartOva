@@ -195,6 +195,11 @@ describe('agent identity a customer may read', () => {
     }
     expect(agentIdentity('intelligence', 'no-such-agent')).toBeNull();
   });
+
+  it('does not bind an agent that runs when asked to the session: it runs whenever it is asked', () => {
+    const id = agentIdentity('sentinel', 'market-intelligence');
+    expect(id?.schedule).toMatchObject({ cadenceMs: null, sessionBound: false });
+  });
 });
 
 // ------------------------------------------------------------------ service

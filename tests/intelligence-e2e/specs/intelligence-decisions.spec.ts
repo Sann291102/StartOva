@@ -172,4 +172,81 @@ test.describe('Decisions and agent detail', () => {
     expect((await page.request.get(`${API}/workstation/agents/intelligence/no-such-agent`, auth)).status()).toBe(404);
     expect((await page.request.get(`${API}/workstation/agents/live-broker/orders`, auth)).status()).toBe(400);
   });
+
+  /**
+   * A Sentinel agent's drawer shows a run that really happened: the subscriber
+   * asks Sentinel one question through the API, Sentinel's agents report to
+   * the API's telemetry ingest, and the drawer reads that run back (Sentinel
+   * reports the question as it understood it, so the run is matched by time).
+   * A second subscriber sees the agent's health but never the first one's run.
+   * Needs the stack's Sentinel service running; without it the test is skipped
+   * and says so.
+   */
+  test("a Sentinel agent's drawer shows the subscriber's own real run, and no one else's", async ({ page, browser, baseURL }) => {
+    test.setTimeout(600_000);
+    await new Promise((r) => setTimeout(r, 15_000));
+    const token = await subscriber(page, 'sentinel-run');
+    const auth = { headers: { Authorization: `Bearer ${token}` } };
+    const askedAt = Date.now();
+    const asked = await page.request.post(`${API}/sentinel-intelligence/reason`, {
+      ...auth,
+      data: { symbol: 'NIFTY', timeframe: '15m', query: 'How is NIFTY structured on the 15 minute chart?' },
+      timeout: 180_000,
+    });
+    test.skip(asked.status() >= 500, `Sentinel is not reachable from this stack (HTTP ${asked.status()})`);
+    expect(asked.status(), await asked.text()).toBeLessThan(300);
+    const run = (await asked.json()) as { runId: string };
+    expect(run.runId).toBeTruthy();
+
+    // Telemetry is forwarded asynchronously: wait for the run to land.
+    type Detail = {
+      health: { status: string; runs24h: number; lastRunAt: string | null };
+      findings: Array<{ at: string; detail: string }>;
+      votes: unknown;
+    };
+    const path = '/workstation/agents/sentinel/market-intelligence';
+    const ours = (f: { at: string }) => new Date(f.at).getTime() >= askedAt - 2_000;
+    let detail: Detail | null = null;
+    await expect
+      .poll(
+        async () => {
+          const res = await page.request.get(`${API}${path}`, auth);
+          if (res.status() !== 200) return false;
+          detail = (await res.json()) as Detail;
+          return detail.findings.some(ours);
+        },
+        { timeout: 60_000, intervals: [1_000, 2_000, 5_000] },
+      )
+      .toBe(true);
+    const d = detail as unknown as Detail;
+    expect(d.health.status).toBe('reporting');
+    expect(new Date(d.health.lastRunAt ?? 0).getTime()).toBeGreaterThanOrEqual(askedAt - 2_000);
+    const mine = d.findings.filter(ours);
+    expect(d.votes).toBeNull(); // a Sentinel agent owns no gating check
+
+    await page.goto('/intelligence');
+    await passDisciplineGate(page);
+    await page.getByTestId('intel-agent-card-market-intelligence').click();
+    const drawer = page.getByTestId('intel-agent-drawer');
+    await expect(drawer).toBeVisible();
+    await expect(drawer.getByTestId('intel-agent-health')).toHaveAttribute('data-status', 'reporting');
+    await expect(drawer.getByTestId('intel-agent-findings')).toContainText(mine[0].detail);
+    await expect(drawer.getByTestId('intel-agent-votes')).toHaveCount(0);
+    expect(PRICE_SHAPED.test(await drawer.innerText())).toBe(false);
+    await drawer.screenshot({ path: 'test-results/decisions-04-sentinel-drawer.png' });
+
+    // Another subscriber: the same agent, the same health counts, not the question.
+    await new Promise((r) => setTimeout(r, 15_000));
+    const other = await browser.newContext({ baseURL });
+    const otherPage = await other.newPage();
+    const otherToken = await subscriber(otherPage, 'sentinel-other');
+    const theirs = await otherPage.request.get(`${API}${path}`, { headers: { Authorization: `Bearer ${otherToken}` } });
+    expect(theirs.status()).toBe(200);
+    const theirDetail = (await theirs.json()) as Detail;
+    expect(theirDetail.health.runs24h).toBeGreaterThan(0);
+    // Sentinel's watch sweep runs market-wide only in market hours; this
+    // stack's subscriber asked after the close, so any line from it is a leak.
+    expect(theirDetail.findings.filter(ours)).toEqual([]);
+    await other.close();
+  });
 });
