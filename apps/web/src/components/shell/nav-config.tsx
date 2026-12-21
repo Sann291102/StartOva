@@ -6,6 +6,7 @@ import {
   PortfolioIcon,
   LearningIcon,
   SentinelIcon,
+  IntelligenceIcon,
   SettingsIcon,
   ProfileIcon,
   ResearchIcon,
@@ -60,6 +61,13 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/markets', label: 'Markets', icon: MarketsIcon, group: 'primary' },
   { href: '/portfolio', label: 'Portfolio', icon: PortfolioIcon, group: 'primary' },
   { href: '/trade', label: 'Trade', icon: TradeIcon, group: 'primary' },
+  // StartOva Intelligence, the primary customer-facing intelligence product
+  // (owner direction 2026-12-21). Sits with the core areas, ahead of AI
+  // Sentinel. `premium` like Sentinel: always visible, gated at use. The page
+  // asks `GET /workstation/access` which view to draw, and every
+  // `/workstation/*` route enforces the same rule server-side
+  // (IntelligenceAccessGuard), so this row grants nothing by itself.
+  { href: '/intelligence', label: 'Intelligence', icon: IntelligenceIcon, premium: true, group: 'primary' },
   // Named "AI Sentinel" here; the route, the service and every internal symbol
   // stay `sentinel`. Deliberately NOT a Watchlist: StartOva has no watchlist
   // feature, and inventing one to fill a slot would be a lie in the nav.

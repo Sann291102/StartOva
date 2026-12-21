@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bridgeRailQuote,
+  mergeRailQuotes,
+  type BridgeQuote,
   CHECK_MARK,
   EVIDENCE_DISCLAIMER,
   RECORD_STEPS,
@@ -75,11 +78,45 @@ describe('sessionPhase (IST)', () => {
   });
 });
 
+describe('rail quotes: live-feed bridge first, stored quote as the labelled fallback', () => {
+  const bridge = (over: Partial<BridgeQuote> = {}): BridgeQuote => ({
+    instrumentId: 'i', symbol: 'NIFTY', displayName: 'Nifty 50', ltp: 24000.5, previousClose: 23900, change: 100.5, changePct: 0.42,
+    open: 23950, high: 24050, low: 23900, close: 23900, bid: null, ask: null, volume: null, marketStatus: 'open',
+    updatedAt: '2026-12-21T04:00:00.000Z', ...over,
+  });
+  const stored = (symbol: string, source = 'simulated') => ({ symbol, ltp: 1, source });
+
+  it('uses the bridge price, labelled dhan, wherever the bridge has one', () => {
+    const m = mergeRailQuotes(['NIFTY', 'SENSEX'], [stored('NIFTY'), stored('SENSEX')], [bridge()]);
+    expect(m.get('NIFTY')).toMatchObject({ ltp: 24000.5, source: 'dhan', close: 23900, marketStatus: 'open' });
+    expect(m.get('SENSEX')).toMatchObject({ source: 'simulated' });
+  });
+
+  it('never turns a missing bridge price into a number, and keeps the stored row instead', () => {
+    expect(bridgeRailQuote(bridge({ ltp: null }))).toBeNull();
+    expect(bridgeRailQuote(bridge({ updatedAt: null }))).toBeNull();
+    const q = bridgeRailQuote(bridge({ open: null, previousClose: null, change: null }))!;
+    expect(Number.isNaN(q.open) && Number.isNaN(q.close) && Number.isNaN(q.change)).toBe(true);
+    const m = mergeRailQuotes(['NIFTY'], [stored('NIFTY')], [bridge({ ltp: null })]);
+    expect(m.get('NIFTY')).toMatchObject({ source: 'simulated' });
+  });
+
+  it('ignores symbols the rail does not show, and an unreachable bridge', () => {
+    const m = mergeRailQuotes(['NIFTY'], [stored('RELIANCE')], [bridge({ symbol: 'INDIAVIX' })]);
+    expect(m.size).toBe(0);
+    expect(mergeRailQuotes(['NIFTY'], undefined, null).size).toBe(0);
+  });
+});
+
 describe('rail and agent maps', () => {
   it('never requests a quote for a disabled market', () => {
     const disabled = RAIL_MARKETS.filter((m) => m.disabledReason).map((m) => m.symbol);
-    expect(disabled.length).toBe(2);
     for (const s of disabled) expect(QUOTED_SYMBOLS).not.toContain(s);
+  });
+
+  it('quotes BANKEX and MIDCAP SELECT now that the feed carries them', () => {
+    expect(RAIL_MARKETS).toHaveLength(11);
+    expect(QUOTED_SYMBOLS).toEqual(expect.arrayContaining(['NIFTY', 'BANKNIFTY', 'SENSEX', 'BANKEX', 'MIDCPNIFTY']));
   });
 
   it('gives every pipeline agent a three-letter code and every proposed code a card', () => {

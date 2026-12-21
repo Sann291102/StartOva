@@ -1,9 +1,9 @@
 'use client';
 
-import type { MarketIntelOk } from '@/lib/intelligence/api';
+import type { MarketIntelOk, RowStructure } from '@/lib/intelligence/api';
 import type { LiveQuote } from '@/lib/marketData';
-import { HISTORY_BACKFILLED, RAIL_MARKETS, quoteFreshness, type Freshness, type RailMarket } from '@/lib/intelligence/model';
-import { Badge, INTEL, NotBuiltYet, Panel, fmtAge, fmtPct, fmtPrice, fmtTimeIst } from './ui';
+import { HISTORY_BACKFILLED, RAIL_MARKETS, STRUCTURE_REASON, quoteFreshness, structureChips, type Freshness, type RailMarket } from '@/lib/intelligence/model';
+import { Badge, INTEL, Panel, fmtAge, fmtPct, fmtPrice, fmtTimeIst } from './ui';
 
 const FRESH_BADGE: Record<Freshness, { tone: 'cyan' | 'amber' | 'muted' | 'bear'; text: string }> = {
   live: { tone: 'cyan', text: 'Live' },
@@ -139,21 +139,25 @@ function MarketTile({
 }
 
 /**
- * The selected market's brief. Price facts are real today. The Sentinel read,
- * levels, structure, order blocks and liquidity need the closed-candle
- * structure engine, so they say so instead of showing sample values.
+ * The selected market's brief. Price facts come from the quote route. For an
+ * index, the structure read (VWAP side, zones, breaks of structure, sweeps,
+ * retests) comes from the same closed-candle scan as the boards, for both
+ * sides, as evidence chips and a state: never a level or a price.
  */
 export function MarketBrief({
   market,
   quote,
   now,
   intel,
+  onChart,
 }: {
   market: RailMarket;
   quote: LiveQuote | undefined;
   now: number;
-  /** The milestone 2 market snapshot, for breadth and relative strength. */
+  /** The milestone 2 market snapshot, for breadth, relative strength and index structure. */
   intel?: MarketIntelOk | null;
+  /** Put this market on the chart workspace. */
+  onChart?: (symbol: string) => void;
 }) {
   const idx = intel && market.kind === 'IDX' ? intel.indices.find((i) => i.symbol === market.symbol) : undefined;
   const breadth =
@@ -207,15 +211,109 @@ export function MarketBrief({
             <Fact label="Relative strength" value={relative} />
           </div>
           <div className="col-span-2 sm:col-span-4">
-            <NotBuiltYet
-              what="A structure read for this index itself: VWAP side, zones, breaks of structure and liquidity."
-              needs="index candles in the structure scan. The scan (M3) reads the F&O stocks; their structure is on the Bullish and Bearish Strength boards below."
-              milestone="Not scheduled yet"
-            />
+            <IndexStructureRead market={market} intel={intel} onChart={onChart} />
           </div>
         </div>
       </div>
     </Panel>
+  );
+}
+
+/**
+ * Structure of the selected index, both sides, from the closed-candle scan.
+ * MCX markets are not scanned and say so; an index the scan has not read
+ * gives the reason, never a filled-in read.
+ */
+function IndexStructureRead({
+  market,
+  intel,
+  onChart,
+}: {
+  market: RailMarket;
+  intel?: MarketIntelOk | null;
+  onChart?: (symbol: string) => void;
+}) {
+  if (market.kind !== 'IDX') {
+    return (
+      <div className="rounded-lg border border-dashed border-white/10 p-2.5 text-[11.5px] text-slate-500" data-testid="intel-brief-structure" data-status="not_scanned_market">
+        Structure is read for the NSE and BSE indices and the F&amp;O stocks. MCX commodities are not in the structure scan.
+      </div>
+    );
+  }
+  const read = intel?.indexStructure?.find((s) => s.symbol === market.symbol);
+  const why = !intel
+    ? 'The market snapshot is not available right now, so there is no structure read.'
+    : !read
+      ? 'This index is not in the structure scan on this server.'
+      : null;
+  return (
+    <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] p-2.5" data-testid="intel-brief-structure" data-status={read ? 'read' : 'none'}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className={INTEL.label}>Structure · 5m closed candles</div>
+        {read && onChart && (
+          <a
+            href="#intel-chart"
+            onClick={() => onChart(market.symbol)}
+            data-testid="intel-brief-chart"
+            className="rounded-md border border-white/15 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-white/5"
+            title="Show this index on the chart workspace, with the structure events marked on its closed 5-minute candles."
+          >
+            Chart this index
+          </a>
+        )}
+      </div>
+      {why ? (
+        <p className="mt-1.5 text-[11.5px] text-slate-500">{why}</p>
+      ) : (
+        read && (
+          <div className="mt-1.5 grid gap-2 md:grid-cols-2">
+            <SideRead label="Bullish side" side="bull" s={read.bull} />
+            <SideRead label="Bearish side" side="bear" s={read.bear} />
+          </div>
+        )
+      )}
+    </div>
+  );
+}
+
+function SideRead({ label, side, s }: { label: string; side: 'bull' | 'bear'; s: RowStructure }) {
+  const chips = structureChips(s);
+  const lit = side === 'bull' ? 'border-[#7CF0B8]/40 text-[#7CF0B8]' : 'border-[#FF9AAB]/40 text-[#FF9AAB]';
+  return (
+    <div className="rounded-md border border-white/[0.05] p-2" data-testid={`intel-brief-structure-${side}`} data-status={s.status}>
+      <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <span className="text-[11px] font-semibold text-slate-300">{label}</span>
+        {s.status === 'ok' ? (
+          <Badge tone={s.stale ? 'amber' : 'muted'}>{s.stale ? `${s.state.label} · stale` : s.state.label}</Badge>
+        ) : (
+          <span className="text-[10.5px] text-slate-500">{STRUCTURE_REASON[s.reason] ?? 'Not available'}</span>
+        )}
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-1">
+        {chips.map((c) => (
+          <span
+            key={c.key}
+            title={c.title}
+            data-met={String(c.met)}
+            className={`rounded border px-1 py-px text-[9px] font-bold tracking-wide ${
+              c.met === true ? lit : c.met === null ? 'border-dashed border-white/15 text-slate-600' : 'border-white/10 text-slate-600'
+            }`}
+          >
+            {c.label}
+          </span>
+        ))}
+      </div>
+      {s.status === 'ok' && (
+        <>
+          <ul className="mt-1.5 space-y-0.5 text-[10.5px] text-slate-400">
+            {s.working.slice(0, 4).map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+          <p className="mt-1 text-[10px] text-slate-500">Last closed candle {fmtTimeIst(new Date(Date.parse(s.lastClosedAt) + 5 * 60_000), false)} IST</p>
+        </>
+      )}
+    </div>
   );
 }
 

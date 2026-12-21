@@ -145,11 +145,10 @@ test.describe('StartOva Intelligence screen', () => {
     await expect(page.getByRole('heading', { name: 'StartOva Intelligence' })).toBeVisible();
     await expect(page.getByTestId('intel-paper-mode')).toContainText('live execution off');
 
-    // Rail: eleven tiles, two disabled with the reason.
+    // Rail: eleven tiles, all selectable (BANKEX and MIDCAP SELECT are carried by the feed now).
     const rail = page.getByTestId('intel-market-rail');
     await expect(rail.locator('[data-testid^="intel-tile-"]')).toHaveCount(11);
-    await expect(page.getByTestId('intel-tile-BANKEX')).toContainText("Not in StartOva's instrument map yet");
-    await expect(page.getByTestId('intel-tile-MIDCPNIFTY')).toHaveAttribute('aria-disabled', 'true');
+    await expect(rail.locator('[aria-disabled="true"]')).toHaveCount(0);
 
     // Selecting a market moves the brief.
     await page.getByTestId('intel-tile-BANKNIFTY').click();

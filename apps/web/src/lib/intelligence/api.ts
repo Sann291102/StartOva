@@ -106,6 +106,13 @@ export type RowStructure =
     }
   | { status: 'unavailable'; reason: string };
 
+/** One headline index's structure for the market brief: both sides, read like a board row. */
+export interface IndexStructure {
+  symbol: string;
+  bull: RowStructure;
+  bear: RowStructure;
+}
+
 export interface StrengthBoard {
   side: 'bull' | 'bear';
   candidates: number;
@@ -156,6 +163,8 @@ export interface MarketIntelOk {
   unavailable: { what: string; needs: string }[];
   /** Milestone 3 scan summary; absent from older APIs. */
   structure?: { enabled: boolean; rulesVersion: string; lastScanAt: string | null; withEvidence: number };
+  /** Structure of the headline indices (both sides), from the same closed-candle scan. Never carries a price. */
+  indexStructure?: IndexStructure[];
 }
 
 /** Mirrors `MarketIntel`: an honest snapshot, or the reason there is none. */

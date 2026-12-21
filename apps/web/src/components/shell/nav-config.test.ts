@@ -55,6 +55,25 @@ describe('the four removed pages', () => {
   });
 });
 
+describe('StartOva Intelligence in the sidebar', () => {
+  it('is a primary item with the core areas, ahead of AI Sentinel', () => {
+    const primary = NAV_ITEMS.filter((i) => i.group === 'primary').map((i) => i.href);
+    const at = primary.indexOf('/intelligence');
+    expect(at, 'Intelligence is missing from the primary rail').toBeGreaterThanOrEqual(0);
+    for (const core of ['/dashboard', '/markets', '/portfolio', '/trade']) {
+      expect(primary.indexOf(core), `${core} should come before Intelligence`).toBeLessThan(at);
+    }
+    expect(at).toBeLessThan(primary.indexOf('/sentinel'));
+  });
+
+  it('is labelled Intelligence and marked premium (gated at use, not hidden)', () => {
+    const item = NAV_ITEMS.find((i) => i.href === '/intelligence');
+    expect(item?.label).toBe('Intelligence');
+    expect(item?.premium).toBe(true);
+    expect(item?.comingSoon).toBeFalsy();
+  });
+});
+
 describe('the sidebar itself', () => {
   it('still renders both groups, Profile last', () => {
     expect(NAV_ITEMS.filter((i) => i.group === 'primary').length).toBeGreaterThan(0);

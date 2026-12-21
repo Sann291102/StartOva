@@ -298,6 +298,8 @@ export interface MarketIntelOk {
   boards: { bull: Board; bear: Board };
   stages: { scanned: number; bullCandidates: number; bearCandidates: number; fullEvidenceBull: number; fullEvidenceBear: number };
   unavailable: { what: string; needs: string }[];
+  /** Headline index structure for the market brief, joined by MarketIntelService (never a price). */
+  indexStructure?: import('./structure-view').IndexStructure[];
 }
 
 export interface MarketIntelUnavailable {
@@ -492,6 +494,18 @@ export function structureUniverse(snapshot: FeedSnapshot): string[] {
     out.push(q.symbol);
   }
   return out.sort();
+}
+
+/**
+ * The headline indices the structure scan reads as well as the stocks: those
+ * of STRENGTH_INDICES the bridge carries, in that order (candles, not the
+ * current price, are what the scan needs, so a closed market still counts). Their
+ * structure is market context for the brief and the chart only: the scan
+ * writes no evidence record for an index, so no agent acts on one.
+ */
+export function structureIndexUniverse(snapshot: FeedSnapshot): string[] {
+  const carried = new Set(group(snapshot.indices).map((q) => q.symbol));
+  return STRENGTH_INDICES.filter((s) => carried.has(s));
 }
 
 export function computeMarketIntel(snapshot: FeedSnapshot, now: Date, todayIst: string): MarketIntelOk | MarketIntelUnavailable {
