@@ -55,6 +55,8 @@ test.describe('StartOva Intelligence, milestone 5', () => {
 
     // ---- the boards: working lines carry no price (the leak this milestone closed)
     const marketRes = await request.get(`${API}/workstation/market`, auth(tokenA));
+    // Say what came back when it is not the snapshot (seen once after other journeys: status undefined).
+    expect(marketRes.status(), (await marketRes.text()).slice(0, 300)).toBe(200);
     const market = await marketRes.json();
     expect(market.status, 'the live-feed bridge must be reachable for this journey').toBe('ok');
     const rows = [...market.boards.bull.rows, ...market.boards.bear.rows] as Array<{ symbol: string; structure?: { status: string; working?: string[] } }>;

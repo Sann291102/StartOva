@@ -161,6 +161,11 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     await expect(bull.getByTestId('intel-board-row')).toHaveCount(1);
     await expect(bull.getByTestId('intel-board-row').first()).toHaveAttribute('data-symbol', second);
     await bull.getByRole('searchbox').fill('');
+    // A search lists every candidate, and the list stays that way until asked back
+    // to the top 25. Back to the top 25, so the figures below are the snapshot's.
+    const backToTop = bull.getByRole('button', { name: 'Show top 25' });
+    if (await backToTop.isVisible()) await backToTop.click();
+    await expect(page.getByTestId('intel-board-bull-count')).toHaveText(`${ms.boards.bull.rows.length} / ${ms.boards.bull.candidates}`);
 
     // %Chg re-sorts on screen; the server rank stays on the row.
     await bull.getByRole('button', { name: '%Chg', exact: true }).click();
