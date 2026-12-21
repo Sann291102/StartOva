@@ -180,7 +180,7 @@ function LineChart({ candles }: { candles: Candle[] }) {
     .join(' ');
   return (
     <svg viewBox={`0 0 ${width} ${height}`} className="mt-3 h-44 w-full rounded bg-bg/40">
-      <polyline fill="none" stroke="currentColor" strokeWidth="2" className="text-teal" points={points} />
+      <polyline fill="none" stroke="currentColor" strokeWidth="2" className="text-accent" points={points} />
     </svg>
   );
 }
@@ -195,7 +195,7 @@ function VolumeBars({ candles }: { candles: Candle[] }) {
         const barWidth = width / candles.length;
         const x = index * barWidth;
         const barHeight = (candle.volume / maxVolume) * height;
-        return <rect key={`${candle.timestamp}-${index}`} x={x} y={height - barHeight} width={Math.max(barWidth - 1, 1)} height={barHeight} className="fill-teal/60" />;
+        return <rect key={`${candle.timestamp}-${index}`} x={x} y={height - barHeight} width={Math.max(barWidth - 1, 1)} height={barHeight} className="fill-accent/60" />;
       })}
     </svg>
   );

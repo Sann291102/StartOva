@@ -38,7 +38,7 @@ export default async function LessonPage({ params: paramsPromise }: { params: Pr
   return (
     <div className="mx-auto max-w-[820px] space-y-4 p-4">
       <div>
-        <Link href="/learning" className="text-[11px] font-semibold text-teal hover:underline">
+        <Link href="/learning" className="text-[11px] font-semibold text-accent hover:underline">
           ← All lessons
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -92,7 +92,7 @@ export default async function LessonPage({ params: paramsPromise }: { params: Pr
             '[&_table]:mb-3 [&_table]:w-full [&_table]:text-left [&_table]:text-[11.5px]',
             '[&_th]:border-b [&_th]:border-border [&_th]:pb-1 [&_th]:pr-3 [&_th]:font-semibold [&_th]:text-text',
             '[&_td]:border-b [&_td]:border-border [&_td]:py-1 [&_td]:pr-3 [&_td]:align-top',
-            '[&_a]:text-teal hover:[&_a]:underline',
+            '[&_a]:text-accent hover:[&_a]:underline',
             '[&_blockquote]:border-l-2 [&_blockquote]:border-border2 [&_blockquote]:pl-3 [&_blockquote]:italic',
           ].join(' ')}
         >

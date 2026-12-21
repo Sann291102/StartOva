@@ -117,11 +117,11 @@ export function PrivacySection() {
         </ul>
         <p className="mt-3 text-[11px] text-faint">
           The full statement is in the{' '}
-          <Link href="/settings/legal/data-policy" className="text-teal hover:underline">
+          <Link href="/settings/legal/data-policy" className="text-accent hover:underline">
             Data Policy
           </Link>{' '}
           and the{' '}
-          <Link href="/settings/legal/privacy-policy" className="text-teal hover:underline">
+          <Link href="/settings/legal/privacy-policy" className="text-accent hover:underline">
             Privacy Policy
           </Link>
           .
@@ -238,11 +238,11 @@ export function PrivacySection() {
 
         <p className="mt-3 max-w-prose text-[11px] leading-relaxed text-faint">
           To have your account closed today, contact support from{' '}
-          <Link href="/settings/help" className="text-teal hover:underline">
+          <Link href="/settings/help" className="text-accent hover:underline">
             Help &amp; Support
           </Link>
           . In the meantime you can export everything above and sign out of every device from{' '}
-          <Link href="/settings/account#sessions" className="text-teal hover:underline">
+          <Link href="/settings/account#sessions" className="text-accent hover:underline">
             Active sessions
           </Link>
           .

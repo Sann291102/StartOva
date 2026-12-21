@@ -309,7 +309,7 @@ export function OrchestratorNetwork({ system }: { system: string }) {
 
           <div className="ml-auto flex items-center gap-2">
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Find agent…" aria-label="Find agent"
-              className="w-[150px] rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none placeholder:text-faint focus:border-teal" />
+              className="w-[150px] rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none placeholder:text-faint focus:border-accent" />
             <div className="flex overflow-hidden rounded-md border border-white/10">
               <IconButton label="Zoom out" onClick={() => canvasRef.current?.zoomBy(1 / 1.25)}>−</IconButton>
               <IconButton label="Fit to view" onClick={() => canvasRef.current?.fit()}>⤢</IconButton>
@@ -460,7 +460,7 @@ function Chip({ active, onClick, label, value, color }: { active: boolean; onCli
   return (
     <button type="button" onClick={onClick} aria-pressed={active}
       className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
-        active ? 'border-teal/40 bg-teal/10 text-text' : 'border-white/[0.08] text-muted hover:border-white/20 hover:text-text'
+        active ? 'border-accent bg-accent-bg text-text' : 'border-white/[0.08] text-muted hover:border-white/20 hover:text-text'
       }`}>
       {color && <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} aria-hidden />}
       {label}

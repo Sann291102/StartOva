@@ -27,13 +27,13 @@ export default function HelpPage() {
       <Card title="In the product">
         <ul className="space-y-2 text-xs text-muted">
           <li>
-            <Link href="/settings/how-to-use" className="font-semibold text-teal hover:underline">
+            <Link href="/settings/how-to-use" className="font-semibold text-accent hover:underline">
               How to use StartOva
             </Link>{' '}
             — what each workspace does, and what it deliberately does not.
           </li>
           <li>
-            <Link href="/learning" className="font-semibold text-teal hover:underline">
+            <Link href="/learning" className="font-semibold text-accent hover:underline">
               Learning
             </Link>{' '}
             — courses and concepts on trading itself, rather than on the software.
@@ -53,7 +53,7 @@ export default function HelpPage() {
         {SUPPORT_EMAIL ? (
           <p className="text-xs text-muted">
             Email{' '}
-            <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-teal hover:underline">
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="font-semibold text-accent hover:underline">
               {SUPPORT_EMAIL}
             </a>
             . Include your account email and, if it is about an order, the order id from Orders.
@@ -78,7 +78,7 @@ export default function HelpPage() {
         <p className="max-w-prose text-xs leading-relaxed text-muted">
           Two things make a report actionable: what you did, and what you saw instead. If it
           involves an order, the order id from{' '}
-          <Link href="/portfolio" className="text-teal hover:underline">
+          <Link href="/portfolio" className="text-accent hover:underline">
             Portfolio → Orders
           </Link>{' '}
           is the fastest way to find it server-side — every order carries its own reject reason and

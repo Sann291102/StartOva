@@ -33,7 +33,7 @@ export function ChartExpandButton({
       className={cn(
         'absolute bottom-2 right-2 z-20 flex h-8 w-8 items-center justify-center rounded-lg',
         'border border-border2 bg-card/90 text-muted backdrop-blur-sm',
-        'transition-colors duration-micro hover:text-text hover:border-teal',
+        'transition-colors duration-micro hover:text-text hover:border-accent',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
         className,
       )}

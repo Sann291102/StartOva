@@ -22,7 +22,7 @@ export function ViewAsTraderButton() {
       href={`${webUrl}/sentinel`}
       target="_blank"
       rel="noopener noreferrer"
-      className="block w-full rounded border border-accent/40 px-2.5 py-1.5 text-center text-[11.5px] font-medium text-accent transition-colors hover:bg-accent/10"
+      className="block w-full rounded border border-accent px-2.5 py-1.5 text-center text-[11.5px] font-medium text-accent transition-colors hover:bg-accent-bg"
     >
       View as Trader ↗
     </a>

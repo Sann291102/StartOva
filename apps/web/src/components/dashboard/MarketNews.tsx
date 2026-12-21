@@ -31,7 +31,7 @@ export function MarketNews() {
     <Card
       title="Market News"
       actions={
-        <Link href="/news" className="text-xs font-semibold text-teal hover:underline">
+        <Link href="/news" className="text-xs font-semibold text-accent hover:underline">
           View All
         </Link>
       }
@@ -68,7 +68,7 @@ export function MarketNews() {
                   <Badge tone={CATEGORY_TONE[n.category] ?? 'neutral'} className="px-1.5 py-0 text-[9px]">
                     {n.category}
                   </Badge>
-                  <span className="line-clamp-2 text-sm text-text group-hover:text-teal">{n.title}</span>
+                  <span className="line-clamp-2 text-sm text-text group-hover:text-accent">{n.title}</span>
                 </div>
                 <div className="mt-1 font-mono text-[10px] tabular-nums text-faint">
                   {newsTime(n.publishedAt)} · {n.publisher}

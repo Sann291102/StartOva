@@ -20,7 +20,7 @@ export function ResearchMiniPanel({ className, actions, collapsed }: DockPanelCo
           </Badge>
         ))}
       </div>
-      <Link href="/research" className="mt-3 inline-block text-[11px] font-semibold text-teal hover:underline">
+      <Link href="/research" className="mt-3 inline-block text-[11px] font-semibold text-accent hover:underline">
         Open Research workspace →
       </Link>
     </Panel>

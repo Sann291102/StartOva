@@ -41,7 +41,7 @@ export function StatCard({ label, value, delta, deltaTone, icon, className, ...p
       {...props}
     >
       <div className="flex items-center gap-2 text-faint">
-        {icon && <span className="shrink-0 text-teal">{icon}</span>}
+        {icon && <span className="shrink-0 text-accent">{icon}</span>}
         <span className="text-[11px] font-semibold uppercase tracking-wide">{label}</span>
       </div>
       <div className="font-mono text-xl font-bold tabular-nums text-text">{value}</div>

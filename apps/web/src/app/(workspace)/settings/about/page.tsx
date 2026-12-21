@@ -64,7 +64,7 @@ export default function AboutPage() {
         <ul className="grid gap-1.5 sm:grid-cols-2">
           {LEGAL_DOCUMENTS.map((doc) => (
             <li key={doc.slug}>
-              <Link href={`/settings/legal/${doc.slug}`} className="text-xs text-teal hover:underline">
+              <Link href={`/settings/legal/${doc.slug}`} className="text-xs text-accent hover:underline">
                 {doc.title}
               </Link>
             </li>

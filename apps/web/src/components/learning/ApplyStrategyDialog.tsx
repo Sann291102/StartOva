@@ -149,7 +149,7 @@ export function ApplyStrategyDialog({ strategyId, strategyName, legCount, onClos
                 className={cn(
                   'flex items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors duration-micro',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                  symbol === u.symbol ? 'border-teal bg-teal-bg' : 'border-border hover:border-teal',
+                  symbol === u.symbol ? 'border-accent bg-accent-bg' : 'border-border hover:border-accent',
                 )}
               >
                 <span>

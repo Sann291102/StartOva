@@ -154,7 +154,7 @@ export default function HowToUsePage() {
         {GUIDE.map((entry) => (
           <Card key={entry.href} className="flex flex-col">
             <div className="flex flex-wrap items-center gap-2">
-              <Link href={entry.href} className="text-sm font-bold text-text hover:text-teal">
+              <Link href={entry.href} className="text-sm font-bold text-text hover:text-accent">
                 {entry.title}
               </Link>
               {entry.state === 'not-built' && (

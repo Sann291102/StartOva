@@ -14,7 +14,7 @@ export function SentinelBriefing() {
     <Link href="/sentinel" className="block">
       <Surface elevation={3} interactive className="p-4">
         <div className="flex items-center gap-2">
-          <SentinelIcon className="h-4 w-4 text-teal" />
+          <SentinelIcon className="h-4 w-4 text-accent" />
           <h2 className="text-sm font-semibold text-text">Sentinel Daily Briefing</h2>
           <Badge tone="brand" className="ml-auto px-1.5 py-0 text-[9px]">
             {Math.round(SENTINEL_BRIEFING.confidence * 100)}% confidence

@@ -44,7 +44,7 @@ function NavLink({ href, label, active, planned }: { href: string; label: string
     <Link
       href={href}
       className={`flex items-center justify-between rounded px-2.5 py-1.5 text-[12.5px] transition-colors ${
-        active ? 'bg-accent/15 font-semibold text-text' : 'text-muted hover:bg-accent/5 hover:text-text'
+        active ? 'bg-accent-bg font-semibold text-text' : 'text-muted hover:bg-accent-bg hover:text-text'
       }`}
     >
       <span>{label}</span>

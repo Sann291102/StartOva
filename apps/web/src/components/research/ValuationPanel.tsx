@@ -57,7 +57,7 @@ export function ValuationPanel({ symbol, periodType }: { symbol: string; periodT
           </div>
 
           <section>
-            <h3 className="text-xs font-bold uppercase tracking-wide text-teal">Scenario analysis</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wide text-accent">Scenario analysis</h3>
             <div className="mt-2 grid gap-3 md:grid-cols-3">
               {data.scenarios.map((scenario) => (
                 <div key={scenario.label} className="rounded-lg border border-border px-3 py-2.5">
@@ -74,7 +74,7 @@ export function ValuationPanel({ symbol, periodType }: { symbol: string; periodT
           </section>
 
           <section>
-            <h3 className="text-xs font-bold uppercase tracking-wide text-teal">Unavailable today</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wide text-accent">Unavailable today</h3>
             <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-faint">
               {data.unavailableDetails.map((detail, index) => (
                 <li key={index}>{detail}</li>

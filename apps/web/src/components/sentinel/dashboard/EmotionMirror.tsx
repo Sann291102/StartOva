@@ -24,7 +24,7 @@ export function EmotionMirror({ emotion }: { emotion: EmotionCard }) {
         <path
           d="M0 32 Q20 30 40 28 T80 30 Q100 20 120 26 T160 24 Q185 34 210 22 T260 26 Q280 18 300 22"
           fill="none"
-          stroke="var(--teal)"
+          stroke="var(--accent)"
           strokeWidth="1.6"
           opacity="0.7"
         />

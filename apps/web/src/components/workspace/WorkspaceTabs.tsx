@@ -37,7 +37,7 @@ function TabButton({ id, name, active }: { id: string; name: string; active: boo
           }
         }}
         aria-label="Workspace tab name"
-        className="w-28 rounded-md border border-teal bg-bg px-2 py-1 text-xs font-semibold text-text focus-visible:outline-none"
+        className="w-28 rounded-md border border-accent bg-bg px-2 py-1 text-xs font-semibold text-text focus-visible:outline-none"
       />
     );
   }
@@ -57,7 +57,7 @@ function TabButton({ id, name, active }: { id: string; name: string; active: boo
       className={cn(
         'group flex cursor-pointer items-center gap-1.5 rounded-t-md border-b-2 px-3 py-1.5 text-xs font-semibold',
         'transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-        active ? 'border-teal text-teal' : 'border-transparent text-muted hover:text-text',
+        active ? 'border-accent text-accent' : 'border-transparent text-muted hover:text-text',
       )}
     >
       <span className="max-w-[120px] truncate">{name}</span>

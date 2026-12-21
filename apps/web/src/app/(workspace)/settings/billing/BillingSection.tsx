@@ -360,7 +360,7 @@ export function BillingSection() {
             {subs.length === 0 ? (
               <p className="text-sm text-muted">
                 No plans yet.{' '}
-                <Link href="/checkout" className="text-teal hover:underline">
+                <Link href="/checkout" className="text-accent hover:underline">
                   See plans
                 </Link>
               </p>
@@ -465,7 +465,7 @@ export function BillingSection() {
                       <tr key={o.id}>
                         <td className="py-2 pr-3 text-muted">{new Date(o.createdAt).toLocaleDateString()}</td>
                         <td className="py-2 pr-3">
-                          <Link href={`/checkout/orders/${o.id}`} className="text-teal hover:underline">
+                          <Link href={`/checkout/orders/${o.id}`} className="text-accent hover:underline">
                             {o.label}
                           </Link>
                         </td>
@@ -477,12 +477,12 @@ export function BillingSection() {
                         <td className="py-2 text-xs">
                           <div className="flex flex-wrap gap-2">
                             {o.hostedInvoiceUrl && (
-                              <a href={o.hostedInvoiceUrl} target="_blank" rel="noreferrer" className="text-teal hover:underline">
+                              <a href={o.hostedInvoiceUrl} target="_blank" rel="noreferrer" className="text-accent hover:underline">
                                 Invoice
                               </a>
                             )}
                             {o.invoicePdf && (
-                              <a href={o.invoicePdf} target="_blank" rel="noreferrer" className="text-teal hover:underline">
+                              <a href={o.invoicePdf} target="_blank" rel="noreferrer" className="text-accent hover:underline">
                                 PDF
                               </a>
                             )}

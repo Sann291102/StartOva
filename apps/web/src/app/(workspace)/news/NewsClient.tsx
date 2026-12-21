@@ -193,7 +193,7 @@ export function NewsClient() {
               onClick={() => setActiveCat(cat)}
               className={cn(
                 'rounded-lg px-3 py-1.5 text-xs font-bold transition-colors duration-micro',
-                activeCat === cat ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+                activeCat === cat ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {cat}
@@ -239,10 +239,10 @@ export function NewsClient() {
           {filteredItems && (
             <div className="space-y-3">
               {filteredItems.map((n, idx) => (
-                <Card key={n.id} className="p-3 transition-colors hover:border-teal/50">
+                <Card key={n.id} className="p-3 transition-colors hover:border-accent">
                   <div className="flex flex-col gap-3 sm:flex-row">
                     <div className="h-24 w-full shrink-0 overflow-hidden rounded-lg bg-border/40 sm:w-36">
-                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-navy/30 to-teal/10 text-xl font-bold text-teal/40">
+                      <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-navy/30 to-accent-bg text-xl font-bold text-accent">
                         {n.category.slice(0, 3)}
                       </div>
                     </div>
@@ -257,7 +257,7 @@ export function NewsClient() {
                         <HeadlineLink
                           url={n.url}
                           className="mt-1 block text-sm font-bold leading-snug text-text transition-colors"
-                          linkClassName="hover:text-teal"
+                          linkClassName="hover:text-accent"
                         >
                           {n.title}
                         </HeadlineLink>
@@ -311,7 +311,7 @@ export function NewsClient() {
                 ))}
               </div>
             )}
-            <a href="/markets" className="mt-3 block text-center text-xs font-bold text-teal hover:underline">
+            <a href="/markets" className="mt-3 block text-center text-xs font-bold text-accent hover:underline">
               View More Market Data →
             </a>
           </Card>

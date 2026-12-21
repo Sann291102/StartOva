@@ -52,7 +52,7 @@ export function MarketBackdrop() {
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 55% 45% at 50% 28%, var(--teal-bg), transparent 70%)',
+            'radial-gradient(ellipse 55% 45% at 50% 28%, var(--accent-bg), transparent 70%)',
           opacity: 0.55,
         }}
       />
@@ -105,7 +105,7 @@ export function MarketBackdrop() {
         <motion.path
           d="M0 26 C 12 16, 24 34, 38 26 S 62 14, 76 24 S 100 34, 114 24 S 138 14, 152 24 S 176 34, 200 22"
           fill="none"
-          stroke="var(--teal)"
+          stroke="var(--accent)"
           strokeWidth="0.4"
           opacity="0.4"
           animate={reduce ? undefined : { x: [0, -100] }}
@@ -114,7 +114,7 @@ export function MarketBackdrop() {
         <motion.path
           d="M0 32 C 14 24, 26 38, 40 32 S 64 22, 80 30 S 104 38, 120 30 S 144 22, 160 30 S 184 38, 200 30"
           fill="none"
-          stroke="var(--teal)"
+          stroke="var(--accent)"
           strokeWidth="0.3"
           opacity="0.22"
           animate={reduce ? undefined : { x: [0, -100] }}

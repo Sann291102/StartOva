@@ -144,7 +144,7 @@ function AnalysisBody({
       <div className="grid gap-3 sm:grid-cols-2">
         {analysis.sections.map((s) => (
           <section key={s.heading} className="rounded-lg border border-border px-3 py-2.5">
-            <h3 className="text-[11px] font-bold uppercase tracking-wide text-teal">{s.heading}</h3>
+            <h3 className="text-[11px] font-bold uppercase tracking-wide text-accent">{s.heading}</h3>
             <p className="mt-1 text-[11.5px] leading-relaxed text-muted">{s.body}</p>
           </section>
         ))}

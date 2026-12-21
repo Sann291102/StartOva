@@ -111,14 +111,14 @@ export function SavedResearchPanel({
             value={title}
             onChange={(event) => setTitle(event.target.value)}
             placeholder="Title"
-            className="mt-3 w-full rounded-lg border border-border2 bg-card px-3 py-2 text-xs text-text focus:border-teal focus:outline-none"
+            className="mt-3 w-full rounded-lg border border-border2 bg-card px-3 py-2 text-xs text-text focus:border-accent focus:outline-none"
           />
           <textarea
             value={body}
             onChange={(event) => setBody(event.target.value)}
             placeholder="Write the thesis, finding, or note exactly as you want it saved."
             rows={5}
-            className="mt-2 w-full rounded-lg border border-border2 bg-card px-3 py-2 text-xs text-text focus:border-teal focus:outline-none"
+            className="mt-2 w-full rounded-lg border border-border2 bg-card px-3 py-2 text-xs text-text focus:border-accent focus:outline-none"
           />
           <div className="mt-2 flex items-center justify-between gap-2">
             <p className="text-[10.5px] text-faint">Saved research is persisted in your account preferences for this session.</p>

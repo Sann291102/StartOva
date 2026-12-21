@@ -279,7 +279,7 @@ export function WatchCreator({
               type="checkbox"
               checked={underlyingOnly}
               onChange={(e) => setUnderlying(e.target.checked)}
-              className="h-3.5 w-3.5 accent-teal"
+              className="h-3.5 w-3.5 accent-accent"
             />
             Watch {symbol} itself instead of an option
           </label>
@@ -416,7 +416,7 @@ export function WatchCreator({
                 type="checkbox"
                 checked={underlyingOnly}
                 onChange={(e) => setUnderlying(e.target.checked)}
-                className="h-3.5 w-3.5 accent-teal"
+                className="h-3.5 w-3.5 accent-accent"
               />
               Watch {symbol} itself instead of an option
             </label>

@@ -30,7 +30,7 @@ export default function LegalIndexPage() {
           <Link
             key={doc.slug}
             href={`/settings/legal/${doc.slug}`}
-            className="flex flex-col rounded-card border border-border bg-card p-4 shadow-card transition-colors duration-micro hover:border-teal hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="flex flex-col rounded-card border border-border bg-card p-4 shadow-card transition-colors duration-micro hover:border-accent hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold text-text">{doc.title}</span>
@@ -39,7 +39,7 @@ export default function LegalIndexPage() {
               )}
             </div>
             <p className="mt-1 text-xs text-muted">{doc.summary}</p>
-            <span className="mt-2 text-xs font-semibold text-teal">Read →</span>
+            <span className="mt-2 text-xs font-semibold text-accent">Read →</span>
           </Link>
         ))}
       </div>

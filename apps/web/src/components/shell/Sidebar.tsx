@@ -33,14 +33,14 @@ function NavLink({
           'group relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold',
           'transition-colors duration-micro ease-standard',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-          active ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+          active ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
         )}
       >
         {/* active indicator rail */}
         <span
           aria-hidden="true"
           className={cn(
-            'absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-teal transition-opacity duration-micro',
+            'absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-accent transition-opacity duration-micro',
             active ? 'opacity-100' : 'opacity-0',
           )}
         />
@@ -144,7 +144,7 @@ export function Sidebar() {
             )}
             title={sessionUser.email}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal text-xs font-bold text-white">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-on">
               {initials(sessionUser.email)}
             </span>
             {!collapsed && (
@@ -173,7 +173,7 @@ export function Sidebar() {
             {!collapsed && (
               <div className="min-w-0">
                 <div className="truncate text-xs font-bold text-text">Guest</div>
-                <div className="truncate text-[10px] text-teal">Sign in →</div>
+                <div className="truncate text-[10px] text-accent">Sign in →</div>
               </div>
             )}
           </Link>

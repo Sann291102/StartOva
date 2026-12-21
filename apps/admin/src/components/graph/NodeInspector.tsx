@@ -133,7 +133,7 @@ export function NodeInspector({ nodeId, onFocus, onExpand, onSelect, onAsk }: Pr
             type="button"
             onClick={() => setTab(value)}
             className={`flex-1 px-2 py-1.5 text-[10.5px] uppercase tracking-[0.08em] transition-colors ${
-              tab === value ? 'border-b border-teal text-teal' : 'text-[#64769c] hover:text-[#8ea0c4]'
+              tab === value ? 'border-b border-accent text-accent' : 'text-[#64769c] hover:text-[#8ea0c4]'
             }`}
           >
             {value}
@@ -312,7 +312,7 @@ function RelationList({ title, rows, onSelect }: { title: string; rows: NodeRela
                   {/* Edge strength as a miniature bar — the same quantity the
                       canvas renders as line width. */}
                   <span className="h-1 w-6 shrink-0 overflow-hidden rounded-full bg-white/[0.08]">
-                    <span className="block h-full rounded-full bg-teal" style={{ width: `${Math.round(row.edge.strength * 100)}%` }} />
+                    <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.round(row.edge.strength * 100)}%` }} />
                   </span>
                 </button>
               </li>

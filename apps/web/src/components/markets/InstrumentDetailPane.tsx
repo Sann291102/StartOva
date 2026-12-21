@@ -192,7 +192,7 @@ export function InstrumentDetailPane({
                   className={cn(
                     'rounded-md px-2.5 py-1 text-[11px] font-semibold transition-colors duration-micro',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                    interval === tf ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+                    interval === tf ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
                   )}
                 >
                   {tf}

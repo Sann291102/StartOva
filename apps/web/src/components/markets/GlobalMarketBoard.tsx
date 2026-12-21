@@ -190,7 +190,7 @@ export function GlobalMarketBoard({
                     className={cn(
                       'flex w-full items-center justify-between gap-3 rounded-lg border bg-bg px-3 py-2 transition-colors duration-micro',
                       'hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                      selected ? 'border-teal bg-teal-bg' : 'border-border2',
+                      selected ? 'border-accent bg-accent-bg' : 'border-border2',
                     )}
                   >
                     {body}

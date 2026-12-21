@@ -23,6 +23,12 @@
   --brand-purple-bg: rgba(124, 58, 237, 0.12);
   --brand-purple-glow: 0 0 24px rgba(124, 58, 237, 0.35);
 
+  /* Semantic accent tokens — bound to the StartOva logo purple/blue palette. */
+  --accent: var(--brand-purple);
+  --accent-bg: var(--brand-purple-bg);
+  --on-accent: #ffffff;
+  --accent-gradient: linear-gradient(135deg, var(--brand-from), var(--brand-to));
+
   --bg: #f5f7fb;
   --card: #ffffff;
   --border: #e6eaf2;
@@ -30,8 +36,9 @@
   --text: #1c2536;
   --muted: #6b7a99;
   --faint: #95a3bd;
-  --teal: #0d9488;
-  --teal-bg: #e6f7f5;
+  /* Deprecated aliases kept for compatibility — use --accent / --accent-bg. */
+  --teal: var(--accent);
+  --teal-bg: var(--accent-bg);
   --green: #089981;
   --green-bg: #e8f6f3;
   --red: #e4573d;
@@ -55,8 +62,8 @@
   --hover: #f8fafd;
   --shadow: 0 10px 30px rgba(16, 24, 40, 0.14);
 
-  /* focus ring, from the canonical input:focus rule (rgba of --teal light) */
-  --focus-ring: rgba(13, 148, 136, 0.35);
+  /* focus ring — brand purple */
+  --focus-ring: rgba(124, 58, 237, 0.35);
 
   /* motion tokens — mirror GENESIS-V2-BLUEPRINT.md §3 duration budget */
   --dur-micro: 150ms;
@@ -75,7 +82,8 @@
   --elev-2: 0 4px 10px rgba(16, 24, 40, 0.08);
   --elev-3: var(--shadow);
   --elev-4: 0 20px 50px rgba(16, 24, 40, 0.2);
-  --glow-teal: 0 0 24px rgba(13, 148, 136, 0.35);
+  /* Deprecated alias kept for compatibility — mirrors --brand-purple-glow. */
+  --glow-teal: 0 0 24px rgba(124, 58, 237, 0.35);
   --glow-up: 0 0 24px rgba(8, 153, 129, 0.35);
   --glow-down: 0 0 24px rgba(228, 87, 61, 0.35);
 
@@ -118,6 +126,10 @@
   --brand-purple-light: #a78bfa;
   --brand-purple-bg: rgba(139, 92, 246, 0.15);
   --brand-purple-glow: 0 0 28px rgba(139, 92, 246, 0.45);
+  --accent: var(--brand-purple);
+  --accent-bg: var(--brand-purple-bg);
+  --on-accent: #ffffff;
+  --accent-gradient: linear-gradient(135deg, var(--brand-from), var(--brand-to));
   --bg: #0d1524;
   --card: #131e33;
   --border: #1e2c47;
@@ -125,8 +137,9 @@
   --text: #e2e8f0;
   --muted: #8ea0c4;
   --faint: #64769c;
-  --teal: #14b8a6;
-  --teal-bg: #12312f;
+  /* Deprecated aliases kept for compatibility — use --accent / --accent-bg. */
+  --teal: var(--accent);
+  --teal-bg: var(--accent-bg);
   --green: #26a69a;
   --green-bg: #0f2e2a;
   --red: #ef5350;
@@ -149,7 +162,7 @@
   --navy: #e2e8f0;
   --hover: #182642;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  --focus-ring: rgba(20, 184, 166, 0.4);
+  --focus-ring: rgba(139, 92, 246, 0.45);
 
   /* v2 additions — dark-theme glass + elevation + glow overrides */
   --card-glass: rgba(19, 30, 51, 0.72);
@@ -160,7 +173,8 @@
   --elev-2: 0 4px 12px rgba(0, 0, 0, 0.4);
   --elev-3: var(--shadow);
   --elev-4: 0 24px 60px rgba(0, 0, 0, 0.6);
-  --glow-teal: 0 0 24px rgba(20, 184, 166, 0.45);
+  /* Deprecated alias kept for compatibility — mirrors --brand-purple-glow. */
+  --glow-teal: 0 0 28px rgba(139, 92, 246, 0.45);
   --glow-up: 0 0 24px rgba(38, 166, 154, 0.45);
   --glow-down: 0 0 24px rgba(239, 83, 80, 0.45);
 }
@@ -175,6 +189,14 @@
   --brand-from: #a78bfa;
   --brand-to: #38bdf8;
   --brand-ink: #ffffff;
+  --brand-purple: #a78bfa;
+  --brand-purple-light: #c4b5fd;
+  --brand-purple-bg: #1a1430;
+  --brand-purple-glow: 0 0 0 2px #a78bfa;
+  --accent: var(--brand-purple);
+  --accent-bg: #1a1430;
+  --on-accent: #000000;
+  --accent-gradient: linear-gradient(135deg, var(--brand-from), var(--brand-to));
   --bg: #000000;
   --card: #0a0a0a;
   --border: #ffffff;
@@ -182,8 +204,9 @@
   --text: #ffffff;
   --muted: #d6d6d6;
   --faint: #aaaaaa;
-  --teal: #00e5cc;
-  --teal-bg: #003630;
+  /* Deprecated aliases kept for compatibility — use --accent / --accent-bg. */
+  --teal: var(--accent);
+  --teal-bg: var(--accent-bg);
   --green: #00e676;
   --green-bg: #00291a;
   --red: #ff5252;
@@ -206,7 +229,7 @@
   --navy: #ffffff;
   --hover: #1a1a1a;
   --shadow: 0 0 0 1px #ffffff;
-  --focus-ring: rgba(0, 229, 204, 0.9);
+  --focus-ring: rgba(167, 139, 250, 0.9);
 
   /* v2 additions — high-contrast: glass degrades to solid (translucency would
    * break AAA contrast), elevation becomes outline-based, glow becomes a
@@ -219,7 +242,8 @@
   --elev-2: 0 0 0 1px #ffffff;
   --elev-3: var(--shadow);
   --elev-4: 0 0 0 2px #ffffff;
-  --glow-teal: 0 0 0 2px #00e5cc;
+  /* Deprecated alias kept for compatibility — mirrors --brand-purple-glow. */
+  --glow-teal: 0 0 0 2px #a78bfa;
   --glow-up: 0 0 0 2px #00e676;
   --glow-down: 0 0 0 2px #ff5252;
 }

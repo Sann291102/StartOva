@@ -55,13 +55,13 @@ export function LessonClient({ courseId, conceptId }: { courseId: string; concep
   if (error)
     return (
       <Shell>
-        <Link href={`/learning/${courseId}`} className="text-[12px] text-teal hover:underline">← Back to course</Link>
+        <Link href={`/learning/${courseId}`} className="text-[12px] text-accent hover:underline">← Back to course</Link>
         <div className="mt-4 space-y-3 rounded-card border border-border bg-card p-6 text-center text-[13px] text-muted">
           <p>{error}</p>
           {error.includes('Pro') && (
             <Link
               href="/checkout?item=learning_monthly"
-              className="inline-block rounded-lg bg-teal px-4 py-1.5 text-[12px] font-semibold text-white hover:opacity-90"
+              className="inline-block rounded-lg bg-accent px-4 py-1.5 text-[12px] font-semibold text-accent-on hover:opacity-90"
             >
               Upgrade to Learning Pro
             </Link>
@@ -74,7 +74,7 @@ export function LessonClient({ courseId, conceptId }: { courseId: string; concep
 
   return (
     <Shell>
-      <Link href={`/learning/${courseId}`} className="text-[12px] text-teal hover:underline">← Back to course</Link>
+      <Link href={`/learning/${courseId}`} className="text-[12px] text-accent hover:underline">← Back to course</Link>
       <h1 className="mt-2 text-lg font-bold text-text">{lesson.title}</h1>
       <p className="mt-1 text-[13px] leading-relaxed text-muted">{lesson.introduction}</p>
 
@@ -144,14 +144,14 @@ export function LessonClient({ courseId, conceptId }: { courseId: string; concep
 
       {lesson.practice && (
         <Section title="Practice on the live market">
-          <div className="rounded-lg border border-teal/40 bg-teal-bg/40 p-4">
+          <div className="rounded-lg border border-accent bg-accent-bg p-4">
             <div className="text-[13px] font-semibold text-text">{lesson.practice.title}</div>
             <p className="mt-1 text-[12.5px] text-muted">{lesson.practice.task}</p>
             <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-faint">You’re looking for</div>
             <ul className="mt-1 space-y-1">{lesson.practice.successCriteria.map((s, i) => <Bullet key={i}>{s}</Bullet>)}</ul>
             <div className="mt-3 flex flex-wrap gap-2">
               {lesson.practice.suggestedSymbols.map((sym) => (
-                <Link key={sym} href={`/sentinel`} className="rounded-lg border border-border bg-card px-2.5 py-1 text-[12px] font-semibold text-teal hover:border-teal">
+                <Link key={sym} href={`/sentinel`} className="rounded-lg border border-border bg-card px-2.5 py-1 text-[12px] font-semibold text-accent hover:border-accent">
                   Practice on live {sym} →
                 </Link>
               ))}
@@ -168,7 +168,7 @@ export function LessonClient({ courseId, conceptId }: { courseId: string; concep
           disabled={completed}
           className={cn(
             'rounded-lg px-4 py-2 text-[13px] font-semibold transition-colors',
-            completed ? 'bg-teal-bg text-teal' : 'bg-teal text-white hover:opacity-90',
+            completed ? 'bg-accent-bg text-accent' : 'bg-accent text-accent-on hover:opacity-90',
           )}
         >
           {completed ? '✓ Completed' : 'Mark complete'}
@@ -176,7 +176,7 @@ export function LessonClient({ courseId, conceptId }: { courseId: string; concep
         {lesson.nextLesson && (
           <Link
             href={`/learning/${courseId}/${encodeURIComponent(lesson.nextLesson.conceptId)}`}
-            className="rounded-lg border border-border bg-card px-4 py-2 text-[13px] font-semibold text-text transition-colors hover:border-teal"
+            className="rounded-lg border border-border bg-card px-4 py-2 text-[13px] font-semibold text-text transition-colors hover:border-accent"
           >
             Next: {lesson.nextLesson.title} →
           </Link>
@@ -215,7 +215,7 @@ function AskSentinel({ lessonId }: { lessonId: string }) {
           placeholder="Ask a question about this lesson…"
           className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-[13px] text-text placeholder:text-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         />
-        <button type="button" onClick={ask} disabled={loading} className="rounded-lg bg-teal px-4 py-2 text-[13px] font-semibold text-white hover:opacity-90 disabled:opacity-60">
+        <button type="button" onClick={ask} disabled={loading} className="rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-60">
           {loading ? '…' : 'Ask'}
         </button>
       </div>
@@ -270,7 +270,7 @@ function QuizPanel({ lessonId }: { lessonId: string }) {
   if (!open)
     return (
       <Section title="Quiz">
-        <button type="button" onClick={load} className="rounded-lg border border-border bg-card px-4 py-2 text-[13px] font-semibold text-teal hover:border-teal">
+        <button type="button" onClick={load} className="rounded-lg border border-border bg-card px-4 py-2 text-[13px] font-semibold text-accent hover:border-accent">
           Take the quiz
         </button>
       </Section>
@@ -299,7 +299,7 @@ function QuizPanel({ lessonId }: { lessonId: string }) {
                       onClick={() => setPicks((p) => ({ ...p, [question.id]: oi }))}
                       className={cn(
                         'flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left text-[12.5px] transition-colors',
-                        !show && 'border-border bg-card hover:border-teal',
+                        !show && 'border-border bg-card hover:border-accent',
                         show && isCorrect && 'border-up/50 bg-up/5 text-text',
                         show && chosen && !isCorrect && 'border-down/50 bg-down/5 text-text',
                         show && !isCorrect && !chosen && 'border-border bg-card text-muted',
@@ -321,7 +321,7 @@ function QuizPanel({ lessonId }: { lessonId: string }) {
         })}
         <div className="flex items-center gap-3">
           {!submitted ? (
-            <button type="button" onClick={finish} className="rounded-lg bg-teal px-4 py-2 text-[13px] font-semibold text-white hover:opacity-90">
+            <button type="button" onClick={finish} className="rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-accent-on hover:opacity-90">
               Finish quiz
             </button>
           ) : (
@@ -353,7 +353,7 @@ function FlashcardsPanel({ lessonId }: { lessonId: string }) {
   if (!open)
     return (
       <Section title="Flashcards">
-        <button type="button" onClick={load} className="rounded-lg border border-border bg-card px-4 py-2 text-[13px] font-semibold text-teal hover:border-teal">
+        <button type="button" onClick={load} className="rounded-lg border border-border bg-card px-4 py-2 text-[13px] font-semibold text-accent hover:border-accent">
           Review flashcards
         </button>
       </Section>
@@ -372,7 +372,7 @@ function FlashcardsPanel({ lessonId }: { lessonId: string }) {
               key={card.id}
               type="button"
               onClick={() => setFlipped((f) => ({ ...f, [card.id]: !f[card.id] }))}
-              className="min-h-[90px] rounded-lg border border-border bg-card p-3.5 text-left transition-colors hover:border-teal"
+              className="min-h-[90px] rounded-lg border border-border bg-card p-3.5 text-left transition-colors hover:border-accent"
             >
               <div className="text-[10px] font-semibold uppercase tracking-wide text-faint">{card.category}{isFlipped ? ' · answer' : ' · tap to flip'}</div>
               <div className="mt-1 text-[13px] text-text">{isFlipped ? card.back : card.front}</div>
@@ -397,7 +397,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Bullet({ children, tone }: { children: React.ReactNode; tone?: 'up' | 'down' }) {
   return (
     <li className="flex gap-2 text-[12.5px] leading-relaxed text-text">
-      <span className={cn('mt-1.5 h-1 w-1 shrink-0 rounded-full', tone === 'up' ? 'bg-up' : tone === 'down' ? 'bg-down' : 'bg-teal')} />
+      <span className={cn('mt-1.5 h-1 w-1 shrink-0 rounded-full', tone === 'up' ? 'bg-up' : tone === 'down' ? 'bg-down' : 'bg-accent')} />
       <span>{children}</span>
     </li>
   );

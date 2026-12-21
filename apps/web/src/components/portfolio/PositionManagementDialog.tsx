@@ -64,7 +64,7 @@ export function PositionManagementDialog({
               onClick={() => setAction(a)}
               className={cn(
                 'rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors duration-micro',
-                action === a ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+                action === a ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {{ convert: 'Convert', add: 'Add Quantity', 'partial-exit': 'Partial Exit', 'full-exit': 'Full Exit' }[a]}

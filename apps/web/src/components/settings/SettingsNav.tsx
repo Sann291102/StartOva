@@ -37,7 +37,7 @@ export function SettingsNav() {
                   className={cn(
                     'flex items-center gap-2.5 rounded-lg px-3 py-2 transition-colors duration-micro',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                    active ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+                    active ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
                   )}
                 >
                   <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
