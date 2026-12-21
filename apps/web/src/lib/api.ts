@@ -163,6 +163,16 @@ function refreshAccessToken(): Promise<boolean> {
 }
 
 /**
+ * The same shared refresh, for a caller that does not go through `api()`:
+ * the Intelligence live stream, whose fetch is long-lived and reads its own
+ * 401. Shares the one in-flight refresh, so it never races `api()` for the
+ * single-use refresh token.
+ */
+export function refreshSessionToken(): Promise<boolean> {
+  return refreshAccessToken();
+}
+
+/**
  * An API call that reached the server and came back non-OK. Carries the HTTP
  * status so callers can tell "not signed in" (401) from "the service behind
  * this route is down" (5xx) — a distinction the UI must surface accurately

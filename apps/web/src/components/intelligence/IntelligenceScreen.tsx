@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { LiveQuote } from '@/lib/marketData';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { usePipeline, useRailQuotes, useWorkstationAgents, useWorkstationCore, useWorkstationMarket } from '@/lib/intelligence/api';
+import { useIntelligenceLive } from '@/lib/intelligence/live';
 import { QUOTED_SYMBOLS, RAIL_MARKETS, mergeRailQuotes, structureFunnel, type BoardSide } from '@/lib/intelligence/model';
 import { ActivityStream } from './ActivityStream';
 import { AgentNetwork } from './AgentNetwork';
@@ -16,6 +17,7 @@ import { MarketBrief, MarketRail } from './MarketRail';
 import { MarketIntelPanel } from './MarketIntelPanel';
 import { PaperAutopilotPanel } from './PaperAutopilotPanel';
 import { IntelligenceCore } from './IntelligenceCore';
+import { FeedReadBanner, LiveStatus } from './LiveStatus';
 import { StrengthBoard } from './StrengthBoard';
 import { INTEL, fmtTimeIst } from './ui';
 
@@ -51,6 +53,8 @@ export function IntelligenceScreen() {
     return () => clearInterval(t);
   }, []);
 
+  // M6: change notices pushed from the API; the screen's polling slows while they arrive.
+  useIntelligenceLive(true);
   const quotesQ = useRailQuotes(QUOTED_SYMBOLS);
   // The live-feed bridge, over the one shared connection the ticker and dashboard use.
   const feed = useDhanLiveFeed();
@@ -87,6 +91,8 @@ export function IntelligenceScreen() {
     <div className={`${INTEL.page} min-h-full`} data-testid="intel-screen">
       <main className="mx-auto max-w-[1680px] space-y-4 px-3 py-4 sm:px-5">
         <CommandBar reference={quotes.get('NIFTY')} quotesFailed={quotesFailed} />
+        <LiveStatus />
+        <FeedReadBanner />
 
         {intelOk?.stale && (
           <div

@@ -1,5 +1,5 @@
-import { Controller, Delete, Get, Param, Put, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Controller, Delete, Get, Param, Put, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiExcludeEndpoint, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
@@ -10,6 +10,7 @@ import { EvidenceRecordService } from './evidence-record.service';
 import { IntelligenceAccessGuard } from './intelligence-access.guard';
 import { IntelligenceAccessService } from './intelligence-access.service';
 import { IntelligencePinsService } from './intelligence-pins.service';
+import { LiveEventsService } from './live-events.service';
 import { MarketIntelService } from './market-intel.service';
 import { WORKSTATION_SYSTEMS, WorkstationService, type WorkstationSystem } from './workstation.service';
 
@@ -17,6 +18,17 @@ type AuthedRequest = { user: { sub: string } };
 
 /** Pin writes: a person clicking, never a loop. */
 const PIN_WRITE_LIMIT = { route: { ttl: 60_000, limit: 30 } };
+/** Live stream opens: a tab connecting and reconnecting, never a storm. */
+const STREAM_OPEN_LIMIT = { route: { ttl: 60_000, limit: 20 } };
+
+type StreamRequest = { user: { sub: string; exp?: number }; on(event: 'close', fn: () => void): void };
+type StreamResponse = {
+  writeHead(status: number, headers: Record<string, string>): void;
+  write(chunk: string): boolean;
+  end(body?: string): void;
+  writableLength?: number;
+  flushHeaders?: () => void;
+};
 
 export class MarketQuery {
   @ApiProperty({ required: false, enum: ['top', 'all'], default: 'top', description: 'top: 25 rows per board; all: every candidate.' })
@@ -111,7 +123,42 @@ export class WorkstationController {
     private readonly evidenceRecords: EvidenceRecordService,
     private readonly pins: IntelligencePinsService,
     private readonly chart: ChartEventsService,
+    private readonly live: LiveEventsService,
   ) {}
+
+  /**
+   * M6 live push: a Server-Sent Events stream of change notices for the
+   * Intelligence screen (`pass`, `agents`, `market`), never data. The screen
+   * re-reads the matching route on each notice, so every guard still applies.
+   * Bearer header only (the web reads it with fetch), never a token in a URL.
+   * The stream ends when the access token expires, when access is revoked
+   * (checked every minute) or on shutdown; the screen reconnects with a fresh
+   * token and keeps polling meanwhile. 503 when this replica is full.
+   */
+  // Not in the reference: "Try it out" on an endless stream never returns.
+  @ApiExcludeEndpoint()
+  @Throttle(STREAM_OPEN_LIMIT)
+  @Get('stream')
+  stream(@Req() req: StreamRequest, @Res() res: StreamResponse): void {
+    const result = this.live.subscribe(req.user.sub, req.user.exp, {
+      write: (chunk) => res.write(chunk),
+      end: () => res.end(),
+      buffered: () => res.writableLength ?? 0,
+    }, Date.now(), () =>
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-store, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      }),
+    );
+    if (!result.ok) {
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '30' });
+      res.end(JSON.stringify({ statusCode: 503, message: 'Live updates are busy on this server; the screen keeps refreshing on its own.' }));
+      return;
+    }
+    req.on('close', result.close);
+  }
 
   /** Every agent on the roster with its current state. Polled by the screen. */
   @Get('agents')

@@ -4,6 +4,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import { api } from '@/lib/api';
 import { fetchQuotes, type LiveQuote } from '@/lib/marketData';
 import type { ChartEventsResponse } from './chart';
+import { liveInterval, liveState } from './live';
 
 /**
  * Data hooks for the StartOva Intelligence screen.
@@ -208,7 +209,7 @@ export function useWorkstationAgents() {
   return useQuery({
     queryKey: intelligenceKeys.agents,
     queryFn: () => api('/workstation/agents') as Promise<WorkstationAgent[]>,
-    refetchInterval: AGENT_POLL_MS,
+    refetchInterval: liveInterval(AGENT_POLL_MS),
     retry: 1,
   });
 }
@@ -217,7 +218,7 @@ export function useWorkstationCore() {
   return useQuery({
     queryKey: intelligenceKeys.core,
     queryFn: () => api('/workstation/core') as Promise<WorkstationCore>,
-    refetchInterval: 30_000,
+    refetchInterval: liveInterval(30_000),
     retry: 1,
   });
 }
@@ -246,7 +247,7 @@ export function useWorkstationActivity(filter: ActivityFilter) {
       return api(`/workstation/activity?${params}`) as Promise<{ items: WorkstationRun[]; nextCursor: string | null }>;
     },
     getNextPageParam: (last) => last.nextCursor ?? undefined,
-    refetchInterval: 15_000,
+    refetchInterval: liveInterval(15_000),
     retry: 1,
   });
 }
@@ -274,7 +275,7 @@ export function useWorkstationMarket(rows: 'top' | 'all' = 'top') {
   return useQuery({
     queryKey: intelligenceKeys.market(rows),
     queryFn: () => api(rows === 'all' ? '/workstation/market?rows=all' : '/workstation/market') as Promise<MarketIntel>,
-    refetchInterval: MARKET_POLL_MS,
+    refetchInterval: liveInterval(MARKET_POLL_MS),
     retry: 1,
     placeholderData: (prev) => prev,
   });
@@ -323,7 +324,13 @@ export function usePipeline() {
   return useQuery({
     queryKey: intelligenceKeys.pipeline,
     queryFn: () => api('/workstation/pipeline') as Promise<PipelineView>,
-    refetchInterval: (q) => (q.state.data?.latest?.status === 'running' ? PIPELINE_POLL_RUNNING_MS : PIPELINE_POLL_IDLE_MS),
+    // While live, each stage change arrives as a notice; polling is only the safety net.
+    refetchInterval: (q) =>
+      liveState().status === 'live'
+        ? 60_000
+        : q.state.data?.latest?.status === 'running'
+          ? PIPELINE_POLL_RUNNING_MS
+          : PIPELINE_POLL_IDLE_MS,
     retry: 1,
   });
 }
@@ -396,7 +403,7 @@ export function useDecisions() {
   return useQuery({
     queryKey: intelligenceKeys.decisions,
     queryFn: () => api('/workstation/decisions') as Promise<WorkstationDecisions>,
-    refetchInterval: DECISIONS_POLL_MS,
+    refetchInterval: liveInterval(DECISIONS_POLL_MS),
     retry: 1,
   });
 }
@@ -441,7 +448,7 @@ export function useAgentDetail(system: WorkstationAgent['system'] | null, name: 
     queryKey: intelligenceKeys.agentDetail(system ?? '', name ?? ''),
     queryFn: () => api(`/workstation/agents/${encodeURIComponent(system ?? '')}/${encodeURIComponent(name ?? '')}`) as Promise<WorkstationAgentDetail>,
     enabled: !!system && !!name,
-    refetchInterval: AGENT_POLL_MS * 3,
+    refetchInterval: liveInterval(AGENT_POLL_MS * 3),
     retry: 1,
   });
 }
@@ -511,7 +518,7 @@ export function useEvidence(symbol: string | null) {
     queryKey: intelligenceKeys.evidence(symbol ?? ''),
     queryFn: () => api(`/workstation/evidence/${encodeURIComponent(symbol ?? '')}`) as Promise<EvidenceResponse>,
     enabled: !!symbol,
-    refetchInterval: EVIDENCE_POLL_MS,
+    refetchInterval: liveInterval(EVIDENCE_POLL_MS),
     retry: 1,
   });
 }
@@ -545,7 +552,7 @@ export function useChartEvents(symbol: string | null) {
     queryKey: intelligenceKeys.chart(symbol ?? ''),
     queryFn: () => api(`/workstation/chart/${encodeURIComponent(symbol ?? '')}`) as Promise<ChartEventsResponse>,
     enabled: !!symbol,
-    refetchInterval: CHART_EVENTS_POLL_MS,
+    refetchInterval: liveInterval(CHART_EVENTS_POLL_MS),
     retry: 1,
   });
 }

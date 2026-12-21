@@ -195,28 +195,44 @@ export function venueSession(venue: MarketVenue): VenueSessionSpec {
   return SPECS[venue];
 }
 
+/**
+ * One formatter per zone, built once. Building an `Intl.DateTimeFormat` loads
+ * time-zone data and costs far more than formatting with it: the feed bridge
+ * asks whether a venue is open for every instrument in every snapshot (601
+ * instruments, several snapshots a second), and building a formatter on each
+ * call spent a quarter of its CPU there, stalling its event loop for seconds.
+ * Formatters are stateless, so sharing them changes no result.
+ */
+const TIME_FORMATS = new Map<string, Intl.DateTimeFormat>();
+const DATE_FORMATS = new Map<string, Intl.DateTimeFormat>();
+
+function timeFormat(timeZone: string): Intl.DateTimeFormat {
+  let f = TIME_FORMATS.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hour12: false });
+    TIME_FORMATS.set(timeZone, f);
+  }
+  return f;
+}
+
+function dateFormat(timeZone: string): Intl.DateTimeFormat {
+  let f = DATE_FORMATS.get(timeZone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    DATE_FORMATS.set(timeZone, f);
+  }
+  return f;
+}
+
 /** Minute-of-day for `at` in an arbitrary IANA zone. */
 function minuteOfDayIn(at: Date, timeZone: string): number {
-  const [h, m] = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  })
-    .format(at)
-    .split(':')
-    .map(Number);
+  const [h, m] = timeFormat(timeZone).format(at).split(':').map(Number);
   return h * 60 + m;
 }
 
 /** 'YYYY-MM-DD' for `at` in an arbitrary IANA zone. */
 function dateKeyIn(at: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(at);
+  return dateFormat(timeZone).format(at);
 }
 
 /** Weekday index (0 = Sunday) for `at` in an arbitrary IANA zone. */

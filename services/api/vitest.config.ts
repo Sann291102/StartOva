@@ -527,6 +527,8 @@ export default defineConfig({
       'src/workstation/intelligence-pipeline.spec.ts',
       // Decisions (gating checks, stage 06-08 list) and the agent drawer (schedule, health from runs, votes, no leaks).
       'src/workstation/decisions.spec.ts',
+      // M6 live push: notices per user, token expiry, access revocation, limits.
+      'src/workstation/live-events.spec.ts',
       // M5 phase 2: the admin chart view (prices and paper trades, admin only).
       'src/intelligence-admin/admin-chart.spec.ts',
       // M5 phase 4: customer paper autopilot (owner decision O-C), off unless PAPER_AUTOPILOT=on:
