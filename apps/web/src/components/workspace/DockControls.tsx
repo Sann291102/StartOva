@@ -59,7 +59,7 @@ export function DockControls({ panel, canMoveUp, canMoveDown }: DockControlsProp
         aria-label={panel.pinned ? `Unpin ${panel.kind} panel` : `Pin ${panel.kind} panel`}
         aria-pressed={panel.pinned}
         onClick={() => togglePin(panel.id)}
-        className={cn(btn, panel.pinned && 'text-teal')}
+        className={cn(btn, panel.pinned && 'text-accent')}
       >
         <PinIcon className="h-3.5 w-3.5" />
       </IconButton>

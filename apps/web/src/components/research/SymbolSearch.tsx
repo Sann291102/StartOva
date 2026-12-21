@@ -122,7 +122,7 @@ export function SymbolSearch({
         onKeyDown={onKeyDown}
         onFocus={() => hits && setOpen(true)}
         placeholder={`Search a company or symbol (showing ${currentSymbol})`}
-        className="w-full rounded-lg border border-border2 bg-card px-3 py-2 text-xs font-semibold text-text placeholder:font-normal placeholder:text-faint focus:border-teal focus:outline-none"
+        className="w-full rounded-lg border border-border2 bg-card px-3 py-2 text-xs font-semibold text-text placeholder:font-normal placeholder:text-faint focus:border-accent focus:outline-none"
       />
 
       {open && (
@@ -166,7 +166,7 @@ export function SymbolSearch({
                 onClick={() => choose(hit)}
                 className={cn(
                   'flex w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors',
-                  i === cursor ? 'bg-teal-bg' : 'hover:bg-hover',
+                  i === cursor ? 'bg-accent-bg' : 'hover:bg-hover',
                 )}
               >
                 <span className="min-w-0">

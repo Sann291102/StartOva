@@ -89,7 +89,7 @@ export default function ResetPage() {
           </form>
         ) : (
           <form onSubmit={submitReset} className="mt-6 space-y-3">
-            {notice && <p className="rounded-lg border border-teal/40 bg-panel px-3 py-2 text-xs text-faint">{notice}</p>}
+            {notice && <p className="rounded-lg border border-accent bg-panel px-3 py-2 text-xs text-faint">{notice}</p>}
             <label className="block text-sm">
               <span className="text-faint">6-digit code</span>
               <input
@@ -119,7 +119,7 @@ export default function ResetPage() {
         )}
 
         <div className="mt-4 text-sm">
-          <Link className="text-teal hover:underline" href="/login">
+          <Link className="text-accent hover:underline" href="/login">
             ← Back to log in
           </Link>
         </div>

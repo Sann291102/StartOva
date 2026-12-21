@@ -187,7 +187,7 @@ export function ResearchClient() {
                 onClick={() => setStatement(s.key)}
                 className={cn(
                   'rounded-lg px-3 py-1.5 text-xs font-bold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                  statement === s.key ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+                  statement === s.key ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
                 )}
               >
                 {s.label}
@@ -275,7 +275,7 @@ function Shell({
               className={cn(
                 'rounded-lg px-3 py-1.5 text-xs font-bold transition-colors duration-micro disabled:opacity-40',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                section === s.key ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+                section === s.key ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {s.label}
@@ -295,7 +295,7 @@ function Shell({
               onClick={() => setParam({ period: p })}
               className={cn(
                 'rounded-md px-2.5 py-1 text-[11px] font-bold capitalize transition-colors disabled:opacity-40',
-                periodType === p ? 'bg-teal-bg text-teal' : 'text-muted hover:text-text',
+                periodType === p ? 'bg-accent-bg text-accent' : 'text-muted hover:text-text',
               )}
             >
               {p}
@@ -320,7 +320,7 @@ function OverviewPane({ snapshot, onGoTo }: { snapshot: ResearchSnapshot; onGoTo
           <button
             type="button"
             onClick={() => onGoTo('financials')}
-            className="text-xs font-semibold text-teal hover:underline"
+            className="text-xs font-semibold text-accent hover:underline"
           >
             All statements →
           </button>

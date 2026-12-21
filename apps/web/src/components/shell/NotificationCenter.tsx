@@ -75,7 +75,7 @@ export function NotificationCenter() {
             className="fixed bottom-0 right-0 top-14 z-[95] flex w-full max-w-sm flex-col overflow-hidden border-l border-border bg-card shadow-card"
           >
             <header className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
-              <InboxIcon className="h-4 w-4 text-teal" />
+              <InboxIcon className="h-4 w-4 text-accent" />
               <h2 className="text-sm font-bold text-text">Notifications</h2>
               {unread > 0 && (
                 <Badge tone="negative" className="px-1.5 py-0 text-[9px]">
@@ -86,7 +86,7 @@ export function NotificationCenter() {
                 type="button"
                 onClick={handleAllRead}
                 disabled={unread === 0}
-                className="ml-auto text-[11px] font-semibold text-teal hover:underline disabled:pointer-events-none disabled:text-faint disabled:no-underline"
+                className="ml-auto text-[11px] font-semibold text-accent hover:underline disabled:pointer-events-none disabled:text-faint disabled:no-underline"
               >
                 Mark all read
               </button>
@@ -133,7 +133,7 @@ export function NotificationCenter() {
                         {r !== null && (
                           <span className="font-mono text-[10px] font-bold text-muted">{formatRMultiple(r)}</span>
                         )}
-                        {!n.read && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-teal" />}
+                        {!n.read && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />}
                         <span className="ml-auto text-[10px] text-faint">{n.time}</span>
                       </div>
                       <div className="text-xs font-semibold text-text">{n.title}</div>

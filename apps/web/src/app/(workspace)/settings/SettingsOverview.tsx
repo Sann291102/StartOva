@@ -52,17 +52,17 @@ function TileLink({
       href={href}
       className={cn(
         'flex flex-col rounded-card border border-border bg-card p-4 shadow-card',
-        'transition-colors duration-micro hover:border-teal hover:bg-hover',
+        'transition-colors duration-micro hover:border-accent hover:bg-hover',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
       )}
     >
       <div className="flex items-center gap-2">
-        <span className="text-teal">{icon}</span>
+        <span className="text-accent">{icon}</span>
         <span className="text-sm font-bold text-text">{title}</span>
         {status && <span className="ml-auto">{status}</span>}
       </div>
       <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted">{body}</p>
-      {cta && <span className="mt-2.5 text-xs font-semibold text-teal">{cta} →</span>}
+      {cta && <span className="mt-2.5 text-xs font-semibold text-accent">{cta} →</span>}
     </Link>
   );
 }
@@ -84,7 +84,7 @@ export function SettingsOverview() {
         {status === 'authenticated' && user ? (
           <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-teal text-sm font-bold text-white">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-bold text-accent-on">
                 {initials(user.email)}
               </span>
               <div className="min-w-0">
@@ -117,7 +117,7 @@ export function SettingsOverview() {
         ) : (
           <p className="text-sm text-muted">
             You are not signed in. Settings live on your StartOva account —{' '}
-            <Link href="/" className="text-teal hover:underline">
+            <Link href="/" className="text-accent hover:underline">
               sign in
             </Link>{' '}
             to see and change them.
@@ -188,7 +188,7 @@ export function SettingsOverview() {
           <Card
             title="Candle colours"
             actions={
-              <Link href="/settings/appearance" className="text-xs font-semibold text-teal hover:underline">
+              <Link href="/settings/appearance" className="text-xs font-semibold text-accent hover:underline">
                 Customise →
               </Link>
             }
@@ -201,7 +201,7 @@ export function SettingsOverview() {
           <Card
             title="Theme"
             actions={
-              <Link href="/settings/appearance" className="text-xs font-semibold text-teal hover:underline">
+              <Link href="/settings/appearance" className="text-xs font-semibold text-accent hover:underline">
                 Change →
               </Link>
             }
@@ -233,7 +233,7 @@ export function SettingsOverview() {
           ))}
         </div>
         <p className="mt-2 text-[11px] text-faint">
-          <Link href="/settings/legal" className="text-teal hover:underline">
+          <Link href="/settings/legal" className="text-accent hover:underline">
             All policies
           </Link>{' '}
           · every document is marked as awaiting legal review, because none of it has been through

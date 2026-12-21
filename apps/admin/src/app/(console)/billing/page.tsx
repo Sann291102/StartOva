@@ -84,7 +84,7 @@ export default function AdminBillingPage() {
       </header>
 
       {notice && (
-        <div className="rounded-md border border-teal/40 bg-teal/10 px-3 py-2 text-[12px] text-text">{notice}</div>
+        <div className="rounded-md border border-accent bg-accent-bg px-3 py-2 text-[12px] text-text">{notice}</div>
       )}
 
       <SectionTitle>Platform announcement broadcast</SectionTitle>
@@ -96,7 +96,7 @@ export default function AdminBillingPage() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Scheduled maintenance window"
-              className="w-full rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5 text-[12px] text-text outline-none focus:border-teal"
+              className="w-full rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5 text-[12px] text-text outline-none focus:border-accent"
               required
             />
           </label>
@@ -106,19 +106,19 @@ export default function AdminBillingPage() {
               value={body}
               onChange={(e) => setBody(e.target.value)}
               placeholder="Short announcement body shown in Notifications"
-              className="w-full rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5 text-[12px] text-text outline-none focus:border-teal"
+              className="w-full rounded-md border border-white/10 bg-black/40 px-2.5 py-1.5 text-[12px] text-text outline-none focus:border-accent"
               required
             />
           </label>
           <div className="flex items-center gap-3">
             <label className="flex items-center gap-1.5 text-[11.5px] text-muted">
-              <input type="checkbox" checked={sendEmail} onChange={(e) => setSendEmail(e.target.checked)} className="accent-teal" />
+              <input type="checkbox" checked={sendEmail} onChange={(e) => setSendEmail(e.target.checked)} className="accent-accent" />
               Also send email
             </label>
             <button
               type="submit"
               disabled={broadcastBusy}
-              className="rounded-md bg-teal px-3 py-1.5 text-[12px] font-semibold text-black hover:opacity-90 disabled:opacity-50"
+              className="rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-50"
             >
               {broadcastBusy ? 'Sending…' : 'Broadcast'}
             </button>
@@ -134,7 +134,7 @@ export default function AdminBillingPage() {
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal"
+            className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-accent"
           >
             <option value="">All statuses</option>
             <option value="paid">Paid</option>
@@ -178,7 +178,7 @@ export default function AdminBillingPage() {
                         type="button"
                         disabled={busyId === o.id}
                         onClick={() => void issueRefund(o)}
-                        className="rounded border border-white/15 px-2 py-0.5 text-[11px] hover:border-teal disabled:opacity-50"
+                        className="rounded border border-white/15 px-2 py-0.5 text-[11px] hover:border-accent disabled:opacity-50"
                       >
                         {busyId === o.id ? 'Refunding…' : 'Refund'}
                       </button>
@@ -229,7 +229,7 @@ export default function AdminBillingPage() {
                       type="button"
                       disabled={busyId === ev.eventId}
                       onClick={() => void retryWebhook(ev.eventId)}
-                      className="rounded border border-white/15 px-2 py-0.5 text-[11px] hover:border-teal disabled:opacity-50"
+                      className="rounded border border-white/15 px-2 py-0.5 text-[11px] hover:border-accent disabled:opacity-50"
                     >
                       {busyId === ev.eventId ? 'Retrying…' : 'Retry'}
                     </button>

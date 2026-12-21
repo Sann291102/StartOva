@@ -26,7 +26,7 @@ export default function LearningStrategiesPage() {
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-4 p-4">
-      <Link href="/learning" className="text-[12px] text-teal hover:underline">← Learning</Link>
+      <Link href="/learning" className="text-[12px] text-accent hover:underline">← Learning</Link>
 
       <Card title="Continue learning" subtitle="· your paths">
         <div className="grid gap-3 sm:grid-cols-3">
@@ -34,7 +34,7 @@ export default function LearningStrategiesPage() {
             <div key={p.name} className="rounded-lg border border-border bg-bg p-3">
               <div className="text-sm font-semibold text-text">{p.name}</div>
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-border2">
-                <div className="h-full rounded-full bg-teal" style={{ width: `${p.pct}%` }} />
+                <div className="h-full rounded-full bg-accent" style={{ width: `${p.pct}%` }} />
               </div>
               <div className="mt-1 text-[11px] text-faint">{p.pct > 0 ? `${p.pct}% complete` : 'Not started'}</div>
             </div>
@@ -62,7 +62,7 @@ export default function LearningStrategiesPage() {
               <Link
                 key={lesson.id}
                 href={`/learning/strategy/${lesson.id}`}
-                className="rounded-lg border border-border bg-card p-3 shadow-card transition-colors duration-micro hover:border-teal"
+                className="rounded-lg border border-border bg-card p-3 shadow-card transition-colors duration-micro hover:border-accent"
               >
                 <div className="flex items-center gap-1.5">
                   <span className="text-sm font-semibold text-text">{lesson.name}</span>
@@ -85,10 +85,10 @@ export default function LearningStrategiesPage() {
               key={c.name}
               className={cn(
                 'flex flex-col gap-2 rounded-card border border-border bg-card p-4 shadow-card',
-                'transition-colors duration-micro hover:border-teal',
+                'transition-colors duration-micro hover:border-accent',
               )}
             >
-              <span className="text-teal">
+              <span className="text-accent">
                 <LearningIcon className="h-5 w-5" />
               </span>
               <div className="text-sm font-semibold text-text">{c.name}</div>

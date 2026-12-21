@@ -37,7 +37,7 @@ export function EarningsIntelligencePanel({ symbol, periodType }: { symbol: stri
       {query.data?.available && (
         <div className="space-y-4">
           <section>
-            <h3 className="text-xs font-bold uppercase tracking-wide text-teal">History</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wide text-accent">History</h3>
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-[560px] text-[11px]">
                 <thead className="text-faint">
@@ -77,7 +77,7 @@ export function EarningsIntelligencePanel({ symbol, periodType }: { symbol: stri
 
           <section className="grid gap-4 lg:grid-cols-2">
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wide text-teal">Upcoming events</h3>
+              <h3 className="text-xs font-bold uppercase tracking-wide text-accent">Upcoming events</h3>
               <div className="mt-2 space-y-2">
                 {query.data.data.upcoming.length === 0 && (
                   <p className="text-[11px] text-faint">No upcoming earnings-related corporate events were found in the current NSE calendar.</p>
@@ -94,7 +94,7 @@ export function EarningsIntelligencePanel({ symbol, periodType }: { symbol: stri
             </div>
 
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wide text-teal">Recent earnings articles</h3>
+              <h3 className="text-xs font-bold uppercase tracking-wide text-accent">Recent earnings articles</h3>
               <div className="mt-2 space-y-2">
                 {query.data.data.recentEarningsNews.length === 0 && (
                   <p className="text-[11px] text-faint">No recent earnings-tagged articles were found in the current company news feed.</p>
@@ -110,7 +110,7 @@ export function EarningsIntelligencePanel({ symbol, periodType }: { symbol: stri
           </section>
 
           <section>
-            <h3 className="text-xs font-bold uppercase tracking-wide text-teal">Unavailable today</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wide text-accent">Unavailable today</h3>
             <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-faint">
               {query.data.data.unavailableDetails.map((detail, index) => (
                 <li key={index}>{detail}</li>

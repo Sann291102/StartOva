@@ -130,7 +130,7 @@ export function TradingSection() {
             <span className="font-semibold text-text">Risk and session limits.</span> Your daily loss
             limit, trade count and cooling-off live in the discipline system, where exceeding one
             requires a typed reason that is recorded.{' '}
-            <Link href="/discipline" className="text-teal hover:underline">
+            <Link href="/discipline" className="text-accent hover:underline">
               Open discipline
             </Link>
             .

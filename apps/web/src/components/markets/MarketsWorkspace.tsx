@@ -142,7 +142,7 @@ function RowActions({ symbol }: { symbol: string }) {
         title={`Open ${symbol} chart`}
         aria-label={`Open ${symbol} chart`}
         onClick={() => router.push(`/trade?symbol=${symbol}`)}
-        className="flex h-6 w-6 items-center justify-center rounded-full text-teal transition-colors duration-micro hover:bg-teal-bg"
+        className="flex h-6 w-6 items-center justify-center rounded-full text-accent transition-colors duration-micro hover:bg-accent-bg"
       >
         <TradeIcon className="h-3.5 w-3.5" />
       </button>
@@ -167,7 +167,7 @@ function QuoteList({ rows, emptyMessage }: { rows: QuoteRow[]; emptyMessage: str
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-semibold text-text">
                 {r.symbol}
-                {r.isLive && <span className="ml-1.5 text-[9px] font-normal text-teal">●</span>}
+                {r.isLive && <span className="ml-1.5 text-[9px] font-normal text-accent">●</span>}
               </div>
               <div className="truncate text-[11px] text-faint">{r.name}</div>
             </div>
@@ -224,7 +224,7 @@ function CurrencySwitch({
           onClick={() => onChange(o.id)}
           className={cn(
             'rounded-md px-2.5 py-1 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-            value === o.id ? 'bg-teal-bg text-teal' : 'text-muted hover:text-text',
+            value === o.id ? 'bg-accent-bg text-accent' : 'text-muted hover:text-text',
           )}
         >
           {o.label}
@@ -432,7 +432,7 @@ export function MarketsWorkspace() {
               }}
               className={cn(
                 'rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                cat === c ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+                cat === c ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {c}
@@ -511,7 +511,7 @@ export function MarketsWorkspace() {
           cat === 'Stocks' && sector ? (
             <div className="flex items-center gap-2">
               <LiveBadge status={status} />
-              <button onClick={() => setSector(null)} className="text-xs font-semibold text-teal hover:underline">
+              <button onClick={() => setSector(null)} className="text-xs font-semibold text-accent hover:underline">
                 ← All sectors
               </button>
             </div>
@@ -522,7 +522,7 @@ export function MarketsWorkspace() {
                 value={indexFilter}
                 onChange={(e) => setIndexFilter(e.target.value)}
                 placeholder="Filter indices…"
-                className="w-40 rounded-lg border border-border2 bg-bg px-2.5 py-1 text-xs text-text placeholder:text-faint focus:border-teal focus:outline-none"
+                className="w-40 rounded-lg border border-border2 bg-bg px-2.5 py-1 text-xs text-text placeholder:text-faint focus:border-accent focus:outline-none"
               />
             </div>
           ) : cat === 'Stocks' && !sector ? (
@@ -532,7 +532,7 @@ export function MarketsWorkspace() {
                 value={stockFilter}
                 onChange={(e) => setStockFilter(e.target.value)}
                 placeholder="Filter stocks…"
-                className="w-40 rounded-lg border border-border2 bg-bg px-2.5 py-1 text-xs text-text placeholder:text-faint focus:border-teal focus:outline-none"
+                className="w-40 rounded-lg border border-border2 bg-bg px-2.5 py-1 text-xs text-text placeholder:text-faint focus:border-accent focus:outline-none"
               />
             </div>
           ) : cat === 'ETFs' ? (
@@ -542,7 +542,7 @@ export function MarketsWorkspace() {
                 value={etfFilter}
                 onChange={(e) => setEtfFilter(e.target.value)}
                 placeholder="Filter ETFs…"
-                className="w-40 rounded-lg border border-border2 bg-bg px-2.5 py-1 text-xs text-text placeholder:text-faint focus:border-teal focus:outline-none"
+                className="w-40 rounded-lg border border-border2 bg-bg px-2.5 py-1 text-xs text-text placeholder:text-faint focus:border-accent focus:outline-none"
               />
             </div>
           ) : cat === 'Commodities' ? (
@@ -592,7 +592,7 @@ export function MarketsWorkspace() {
                     <tr key={idx.name} className="group border-b border-border">
                       <td className="py-2 font-sans font-semibold text-text">
                         {idx.name}
-                        {isLive && <span className="ml-1.5 text-[9px] font-normal text-teal">●</span>}
+                        {isLive && <span className="ml-1.5 text-[9px] font-normal text-accent">●</span>}
                       </td>
                       <td className="py-2 text-right text-text">{fmt(current)}</td>
                       <td className={cn('py-2 text-right', changePct == null ? 'text-faint' : up ? 'text-up' : 'text-down')}>

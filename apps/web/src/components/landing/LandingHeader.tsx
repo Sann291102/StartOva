@@ -107,7 +107,7 @@ export function LandingHeader({ onAuthIntent }: LandingHeaderProps = {}) {
             <a
               href="#auth"
               onClick={() => onAuthIntent?.('signup')}
-              className="rounded-lg bg-teal px-4 py-2 text-sm font-semibold text-bg transition-opacity hover:opacity-90"
+              className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-on transition-opacity hover:opacity-90"
             >
               Get started
             </a>

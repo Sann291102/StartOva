@@ -22,7 +22,7 @@ export function QuickLinks() {
       {LINKS.map(({ label, href, icon: Icon }) => (
         <Link key={label} href={href}>
           <Surface elevation={1} interactive className="flex flex-col items-center gap-1.5 px-3 py-3 text-center">
-            <Icon className="h-5 w-5 text-teal" />
+            <Icon className="h-5 w-5 text-accent" />
             <span className="text-xs font-semibold text-text">{label}</span>
           </Surface>
         </Link>

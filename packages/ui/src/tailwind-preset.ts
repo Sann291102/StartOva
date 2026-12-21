@@ -33,12 +33,6 @@ const preset: Partial<Config> = {
           bg: 'var(--accent-bg)',
           on: 'var(--on-accent)',
         },
-        // Deprecated alias kept temporarily until Step 4 codemod finishes replacing
-        // every *-teal* / teal-bg reference with *-accent*. Remove once grep is empty.
-        teal: {
-          DEFAULT: 'var(--accent)',
-          bg: 'var(--accent-bg)',
-        },
         // green/red are reserved strictly for market-data direction & sentiment
         // (DESIGN-SYSTEM.md §1) — never decorative.
         up: {

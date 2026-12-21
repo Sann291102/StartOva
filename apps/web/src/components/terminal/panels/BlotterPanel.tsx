@@ -107,7 +107,7 @@ export function BlotterPanel({ className, actions, collapsed }: DockPanelContent
               onClick={() => setTab(t)}
               className={cn(
                 'rounded px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                tab === t ? 'bg-teal-bg text-teal' : 'text-muted hover:text-text',
+                tab === t ? 'bg-accent-bg text-accent' : 'text-muted hover:text-text',
               )}
             >
               {t}

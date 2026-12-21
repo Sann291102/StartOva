@@ -487,7 +487,7 @@ export function LandingPage() {
 
             <Reveal delay={0.05}>
               <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-border2 px-3 py-1 text-xs uppercase tracking-wideTrack text-muted">
-                <span className="size-1.5 rounded-full bg-teal" />
+                <span className="size-1.5 rounded-full bg-accent" />
                 Autonomous research · paper execution
               </span>
             </Reveal>
@@ -495,7 +495,7 @@ export function LandingPage() {
             <Reveal delay={0.1}>
               <h1 className="mt-6 text-balance text-5xl font-extrabold leading-tight2 tracking-tightTrack text-navy sm:text-6xl">
                 Your next chapter in the markets
-                <br className="hidden sm:block" /> starts <span className="text-teal">here</span>.
+                <br className="hidden sm:block" /> starts <span className="text-accent">here</span>.
               </h1>
             </Reveal>
 
@@ -537,7 +537,7 @@ export function LandingPage() {
                 <a
                   href="#auth"
                   onClick={() => goToAuth('signup')}
-                  className="rounded-xl bg-teal px-6 py-3 text-fsSm font-semibold text-bg shadow-glowTeal transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="rounded-xl bg-accent px-6 py-3 text-fsSm font-semibold text-accent-on shadow-glowAccent transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   Create your account
                 </a>
@@ -575,7 +575,7 @@ export function LandingPage() {
         <section id="brief" className="scroll-mt-16 border-t border-border px-6 py-24">
           <div className="mx-auto max-w-6xl">
             <Reveal>
-              <p className="text-fs2xs font-semibold uppercase tracking-wideTrack text-teal">
+              <p className="text-fs2xs font-semibold uppercase tracking-wideTrack text-accent">
                 Before you sign up
               </p>
               <h2 className="mt-4 max-w-3xl text-balance text-fs2xl font-bold tracking-tightTrack text-navy sm:text-fs3xl">
@@ -591,7 +591,7 @@ export function LandingPage() {
               {BRIEF.map((b, i) => (
                 <Reveal key={b.title} delay={i * 0.05}>
                   <div className="h-full border-t border-border pt-6">
-                    <span className="font-mono text-fs2xs text-teal">
+                    <span className="font-mono text-fs2xs text-accent">
                       {String(i + 1).padStart(2, '0')}
                     </span>
                     <h3 className="mt-3 text-fsMd font-semibold text-navy">{b.title}</h3>
@@ -627,7 +627,7 @@ export function LandingPage() {
                     }}
                   >
                     <div className="flex items-center gap-3">
-                      <span className="grid size-10 place-items-center rounded-xl bg-teal-bg text-teal">
+                      <span className="grid size-10 place-items-center rounded-xl bg-accent-bg text-accent">
                         <s.icon width={20} height={20} />
                       </span>
                       <h3 className="text-fsMd font-semibold text-navy">{s.name}</h3>
@@ -645,7 +645,7 @@ export function LandingPage() {
                     <ul className="mt-5 space-y-2.5 border-t border-border pt-5">
                       {s.points.map((p) => (
                         <li key={p} className="flex gap-2.5 text-fs2xs leading-normal2 text-muted">
-                          <span aria-hidden="true" className="mt-1.5 size-1 shrink-0 rounded-full bg-teal" />
+                          <span aria-hidden="true" className="mt-1.5 size-1 shrink-0 rounded-full bg-accent" />
                           <span>{p}</span>
                         </li>
                       ))}
@@ -699,7 +699,7 @@ export function LandingPage() {
                     <ul className="mt-6 grid gap-x-8 gap-y-4 border-t border-border pt-6 sm:grid-cols-2">
                       {AI_AGENTS.map(([name, job]) => (
                         <li key={name}>
-                          <span className="text-fs2xs font-semibold text-teal">{name}</span>
+                          <span className="text-fs2xs font-semibold text-accent">{name}</span>
                           <p className="mt-1 text-fs2xs leading-normal2 text-muted">{job}</p>
                         </li>
                       ))}
@@ -876,7 +876,7 @@ export function LandingPage() {
               {PRINCIPLES.map((p, i) => (
                 <Reveal key={p.title} delay={i * 0.07}>
                   <div className="rounded-2xl border border-border bg-card p-7 sm:flex sm:gap-8">
-                    <h3 className="shrink-0 text-fsMd font-semibold text-teal sm:w-64">
+                    <h3 className="shrink-0 text-fsMd font-semibold text-accent sm:w-64">
                       {p.title}
                     </h3>
                     <p className="mt-3 text-fsXs leading-normal2 text-muted sm:mt-0">{p.body}</p>
@@ -906,7 +906,7 @@ export function LandingPage() {
                 <Reveal key={title} delay={i * 0.05}>
                   <li className="flex flex-col gap-2 border-t border-border py-6 sm:flex-row sm:gap-8">
                     <div className="flex shrink-0 items-baseline gap-3 sm:w-72">
-                      <span className="font-mono text-fs2xs text-teal">
+                      <span className="font-mono text-fs2xs text-accent">
                         {String(i + 1).padStart(2, '0')}
                       </span>
                       <h3 className="text-fsMd font-semibold text-navy">{title}</h3>
@@ -937,7 +937,7 @@ export function LandingPage() {
                 <Reveal key={p.name} delay={i * 0.05}>
                   <div
                     className={`flex h-full flex-col rounded-2xl border p-7 ${
-                      p.highlight ? 'border-teal bg-card shadow-glowTeal' : 'border-border bg-card'
+                      p.highlight ? 'border-accent bg-card shadow-glowAccent' : 'border-border bg-card'
                     }`}
                   >
                     <h3 className="text-fsXs font-semibold uppercase tracking-wideTrack text-muted">
@@ -948,7 +948,7 @@ export function LandingPage() {
                     <ul className="mt-6 space-y-2.5 border-t border-border pt-6">
                       {p.points.map((pt) => (
                         <li key={pt} className="flex gap-2.5 text-fs2xs leading-normal2 text-muted">
-                          <span aria-hidden="true" className="mt-1.5 size-1 shrink-0 rounded-full bg-teal" />
+                          <span aria-hidden="true" className="mt-1.5 size-1 shrink-0 rounded-full bg-accent" />
                           <span>{pt}</span>
                         </li>
                       ))}
@@ -1003,7 +1003,7 @@ export function LandingPage() {
                       strokeWidth={2}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      className="mt-0.5 shrink-0 text-teal"
+                      className="mt-0.5 shrink-0 text-accent"
                       aria-hidden="true"
                     >
                       <path d="m4 12.5 5 5L20 6.5" />
@@ -1025,7 +1025,7 @@ export function LandingPage() {
                 and holds no formal security certification — the{' '}
                 <a
                   href="/legal/security"
-                  className="rounded-sm text-teal underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="rounded-sm text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   Security page
                 </a>{' '}
@@ -1056,7 +1056,7 @@ export function LandingPage() {
                       <span className="flex-1">{f.q}</span>
                       <span
                         aria-hidden="true"
-                        className="mt-0.5 shrink-0 text-fsMd font-normal text-teal transition-transform duration-panel group-open:rotate-45"
+                        className="mt-0.5 shrink-0 text-fsMd font-normal text-accent transition-transform duration-panel group-open:rotate-45"
                       >
                         +
                       </span>
@@ -1078,7 +1078,7 @@ export function LandingPage() {
             className="pointer-events-none absolute inset-0"
             style={{
               background:
-                'radial-gradient(ellipse 50% 60% at 50% 100%, var(--teal-bg), transparent 70%)',
+                'radial-gradient(ellipse 50% 60% at 50% 100%, var(--accent-bg), transparent 70%)',
             }}
             aria-hidden="true"
           />

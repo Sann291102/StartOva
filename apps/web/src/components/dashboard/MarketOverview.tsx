@@ -196,7 +196,7 @@ export function MarketOverview() {
               onClick={() => setRange(r)}
               className={cn(
                 'rounded-md px-2 py-1 text-xs font-bold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                range === r ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+                range === r ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {r}
@@ -215,7 +215,7 @@ export function MarketOverview() {
               onClick={() => onAssetTab(t.key)}
               className={cn(
                 'rounded-lg px-2.5 py-1 text-xs font-bold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                assetTab === t.key ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+                assetTab === t.key ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {t.label}
@@ -231,7 +231,7 @@ export function MarketOverview() {
                 aria-pressed={symbol === q.symbol}
                 className={cn(
                   'rounded-md border px-2 py-0.5 text-[11px] font-semibold transition-colors duration-micro',
-                  symbol === q.symbol ? 'border-teal text-teal' : 'border-border2 text-faint hover:text-muted',
+                  symbol === q.symbol ? 'border-accent text-accent' : 'border-border2 text-faint hover:text-muted',
                 )}
               >
                 {q.label}
@@ -247,7 +247,7 @@ export function MarketOverview() {
             title="Option-contract charts live on the Trade screen"
             description="F&O charting needs a contract (underlying, expiry, strike, type) — pick one from the option chain to see its real chart."
             action={
-              <Link href="/trade" className="text-xs font-bold text-teal hover:underline">
+              <Link href="/trade" className="text-xs font-bold text-accent hover:underline">
                 Open Trade →
               </Link>
             }
@@ -307,7 +307,7 @@ export function MarketOverview() {
                 onClick={() => setChartType('line')}
                 className={cn(
                   'flex h-6 w-6 items-center justify-center rounded-md transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                  chartType === 'line' ? 'bg-teal-bg text-teal' : 'text-faint hover:bg-hover hover:text-muted',
+                  chartType === 'line' ? 'bg-accent-bg text-accent' : 'text-faint hover:bg-hover hover:text-muted',
                 )}
               >
                 <LineChartIcon />
@@ -321,7 +321,7 @@ export function MarketOverview() {
                 onClick={() => setChartType('candles')}
                 className={cn(
                   'flex h-6 w-6 items-center justify-center rounded-md transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                  chartType === 'candles' ? 'bg-teal-bg text-teal' : 'text-faint hover:bg-hover hover:text-muted',
+                  chartType === 'candles' ? 'bg-accent-bg text-accent' : 'text-faint hover:bg-hover hover:text-muted',
                 )}
               >
                 <CandlestickIcon />

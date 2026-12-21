@@ -152,7 +152,7 @@ export function CommandPalette() {
                             result.disabled
                               ? 'cursor-not-allowed text-faint'
                               : active
-                                ? 'bg-teal-bg text-teal'
+                                ? 'bg-accent-bg text-accent'
                                 : 'text-text hover:bg-hover',
                           )}
                         >

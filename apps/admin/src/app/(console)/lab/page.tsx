@@ -91,7 +91,7 @@ export default function AgentLabPage() {
           <button
             onClick={() => void runNow()}
             disabled={ticking}
-            className="rounded-md border border-teal/50 bg-teal/10 px-3 py-1.5 text-[11.5px] text-teal hover:bg-teal/20 disabled:opacity-40"
+            className="rounded-md border border-accent bg-accent-bg px-3 py-1.5 text-[11.5px] text-accent hover:bg-accent-bg disabled:opacity-40"
             title="Runs the same observation pass the timer runs, subject to the same health gate."
           >
             {ticking ? 'Observing…' : 'Observe now'}

@@ -14,7 +14,7 @@ import type { ReactNode } from 'react';
  *
  * With a null that renders as `<a>` with no `href`, which is not an inert
  * element: it is still focusable in some engines, it still looks like a link
- * under every one of these components' `hover:text-teal` classes, and a click
+ * under every one of these components' `hover:text-accent` classes, and a click
  * does nothing. "Looks clickable, isn't" is a worse outcome than "plainly not
  * a link", and it would have appeared only on Dhan items — the ones least
  * likely to be in front of whoever tested the change.

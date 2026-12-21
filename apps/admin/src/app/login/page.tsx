@@ -79,7 +79,7 @@ function LoginForm() {
           <button
             type="submit"
             disabled={submitting || email.length === 0 || password.length === 0}
-            className="w-full rounded bg-teal px-3 py-2 text-[13px] font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="w-full rounded bg-accent px-3 py-2 text-[13px] font-semibold text-accent-on transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {submitting ? 'Signing in…' : 'Sign in'}
           </button>

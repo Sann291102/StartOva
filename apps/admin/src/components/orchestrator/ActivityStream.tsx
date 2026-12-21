@@ -73,7 +73,7 @@ export function ActivityStream({ entries, labels, connected, onSelectAgent }: {
                     {e.kind === 'run' ? (
                       <span className="truncate text-[11.5px] font-medium text-muted">trigger · {e.agent}</span>
                     ) : (
-                      <button type="button" onClick={() => onSelectAgent(e.agent)} className="truncate text-left text-[11.5px] font-medium hover:text-teal">
+                      <button type="button" onClick={() => onSelectAgent(e.agent)} className="truncate text-left text-[11.5px] font-medium hover:text-accent">
                         {labels[e.agent] ?? e.agent}
                       </button>
                     )}

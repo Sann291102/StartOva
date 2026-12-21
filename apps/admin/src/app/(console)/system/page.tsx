@@ -57,7 +57,7 @@ export default function AdminSystemPage() {
       <Panel title="Accounts" subtitle={`${users.data?.length ?? 0} shown`}
         right={
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search email…"
-            className="w-48 rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal" />
+            className="w-48 rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-accent" />
         }>
         {users.data && users.data.length > 0 ? (
           <Table head={<>

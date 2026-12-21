@@ -49,7 +49,7 @@ export function LayoutMenu() {
               className={cn(
                 'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-semibold',
                 'transition-colors duration-micro hover:bg-hover',
-                l.id === tab.activeLayoutId ? 'text-teal' : 'text-text',
+                l.id === tab.activeLayoutId ? 'text-accent' : 'text-text',
               )}
             >
               {l.name}

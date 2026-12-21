@@ -108,7 +108,7 @@ export function AdminFrame({ children }: { children: ReactNode }) {
                     {active && (
                       <motion.span
                         layoutId="admin-nav-underline"
-                        className="absolute inset-x-2 -bottom-[13px] h-px bg-teal"
+                        className="absolute inset-x-2 -bottom-[13px] h-px bg-accent"
                         transition={{ duration: reduce ? 0 : 0.25 }}
                       />
                     )}

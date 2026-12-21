@@ -124,7 +124,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
     <div className="grid gap-10 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] lg:items-start lg:gap-14">
       <div className="text-center lg:sticky lg:top-24 lg:text-left">
         <Mascot size={180} className="mx-auto lg:mx-0" />
-        <p className="mt-6 text-fs2xs font-semibold uppercase tracking-wideTrack text-teal">
+        <p className="mt-6 text-fs2xs font-semibold uppercase tracking-wideTrack text-accent">
           Meet {ASSISTANT_NAME}
         </p>
         <h2 className="mt-3 text-balance text-fs2xl font-bold tracking-tightTrack text-navy">
@@ -152,7 +152,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
               aria-label={speechOn ? `Mute ${ASSISTANT_NAME}` : `Let ${ASSISTANT_NAME} speak`}
               aria-pressed={speechOn}
               className={`ml-auto rounded-lg p-1.5 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-                speechOn ? 'text-teal hover:bg-hover' : 'text-faint hover:bg-hover hover:text-text'
+                speechOn ? 'text-accent hover:bg-hover' : 'text-faint hover:bg-hover hover:text-text'
               }`}
             >
               {speechOn ? <SpeakerIcon className="h-4 w-4" /> : <SpeakerOffIcon className="h-4 w-4" />}
@@ -164,7 +164,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
           <p className="rounded-card rounded-tl-sm border border-border bg-bg px-4 py-3 text-fsXs leading-normal2 text-text">
             {typed}
             {!reduce && typed.length < GREETING.length && (
-              <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-teal align-middle" />
+              <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-accent align-middle" />
             )}
           </p>
 
@@ -177,7 +177,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
                 transition={{ duration: 0.25 }}
                 className="space-y-2"
               >
-                <p className="ml-auto w-fit max-w-[85%] rounded-card rounded-br-sm bg-teal px-3.5 py-2 text-fsXs text-white">
+                <p className="ml-auto w-fit max-w-[85%] rounded-card rounded-br-sm bg-accent px-3.5 py-2 text-fsXs text-accent-on">
                   {x.q}
                 </p>
                 <p className="rounded-card rounded-tl-sm border border-border bg-bg px-4 py-3 text-fsXs leading-normal2 text-text">
@@ -197,7 +197,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
               key={x.q}
               type="button"
               onClick={() => ask(x)}
-              className="rounded-full border border-border2 px-3 py-1.5 text-fs2xs font-semibold text-muted transition-colors duration-micro hover:border-teal hover:text-teal focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="rounded-full border border-border2 px-3 py-1.5 text-fs2xs font-semibold text-muted transition-colors duration-micro hover:border-accent hover:text-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               {x.q}
             </button>
@@ -206,7 +206,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
             <a
               href="#auth"
               onClick={() => onAuthIntent?.('signup')}
-              className="rounded-full bg-teal px-4 py-1.5 text-fs2xs font-semibold text-bg transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="rounded-full bg-accent px-4 py-1.5 text-fs2xs font-semibold text-accent-on transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               That&rsquo;s everything I can answer out here — create an account to really talk to me →
             </a>

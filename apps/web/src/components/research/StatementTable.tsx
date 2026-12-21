@@ -108,7 +108,7 @@ export function StatementTable({
               onClick={() => setScaleKey(opt.key)}
               className={cn(
                 'rounded-md px-2 py-0.5 text-[10.5px] font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                scale.key === opt.key ? 'bg-teal-bg text-teal' : 'text-muted hover:text-text',
+                scale.key === opt.key ? 'bg-accent-bg text-accent' : 'text-muted hover:text-text',
               )}
             >
               {opt.label}
@@ -137,7 +137,7 @@ export function StatementTable({
                 scope="col"
                 className={cn(
                   'whitespace-nowrap px-3 py-2 text-[11px] font-bold',
-                  i === 0 ? 'text-teal' : 'text-muted',
+                  i === 0 ? 'text-accent' : 'text-muted',
                 )}
               >
                 {periodLabel(p)}
@@ -196,7 +196,7 @@ export function StatementTable({
                             className={cn(
                               'whitespace-nowrap px-3 py-1.5 font-mono tabular-nums',
                               spec.total && 'font-bold',
-                              i === 0 ? 'bg-teal-bg/30 text-text' : 'text-muted',
+                              i === 0 ? 'bg-accent-bg/30 text-text' : 'text-muted',
                               fact && fact.value < 0 && 'text-down',
                             )}
                           >

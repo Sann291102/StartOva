@@ -45,7 +45,7 @@ export function ResetBalanceCard() {
       </p>
 
       {done && (
-        <p role="status" className="mt-3 rounded-lg bg-teal-bg px-3 py-2 text-xs text-teal">
+        <p role="status" className="mt-3 rounded-lg bg-accent-bg px-3 py-2 text-xs text-accent">
           Balance reset to {inr(done.balance, 0)} — {done.closedPositions} position(s) closed, {done.cancelledOrders} order(s)
           cancelled.
         </p>

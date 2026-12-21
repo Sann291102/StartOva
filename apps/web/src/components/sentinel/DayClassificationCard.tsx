@@ -54,7 +54,7 @@ export function DayClassificationCard({
       {/* ambient brand wash behind the hero — decorative, token-driven */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_78%_18%,var(--teal-bg),transparent_58%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_78%_18%,var(--accent-bg),transparent_58%)]"
       />
 
       <div className="relative grid grid-cols-1 gap-3 p-4 sm:p-5 lg:grid-cols-[minmax(0,1fr)_200px] lg:items-center lg:gap-5">

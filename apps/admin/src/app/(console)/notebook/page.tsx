@@ -121,7 +121,7 @@ export default function NotebookAndQualityPage() {
             type="button"
             disabled={busy}
             onClick={() => void reconcileOutcomes()}
-            className="rounded-md border border-white/15 px-3 py-1.5 text-[11.5px] font-medium hover:border-teal disabled:opacity-50"
+            className="rounded-md border border-white/15 px-3 py-1.5 text-[11.5px] font-medium hover:border-accent disabled:opacity-50"
           >
             Reconcile Outcomes
           </button>
@@ -129,7 +129,7 @@ export default function NotebookAndQualityPage() {
             type="button"
             disabled={busy}
             onClick={() => void refreshBrief()}
-            className="rounded-md bg-teal px-3 py-1.5 text-[11.5px] font-semibold text-black hover:opacity-90 disabled:opacity-50"
+            className="rounded-md bg-accent px-3 py-1.5 text-[11.5px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-50"
           >
             {busy ? 'Working…' : 'Rebuild Daily Brief'}
           </button>
@@ -137,7 +137,7 @@ export default function NotebookAndQualityPage() {
       </header>
 
       {notice && (
-        <div className="rounded-md border border-teal/40 bg-teal/10 px-3 py-2 text-[12px] text-text">{notice}</div>
+        <div className="rounded-md border border-accent bg-accent-bg px-3 py-2 text-[12px] text-text">{notice}</div>
       )}
 
       {/* Session & CEO Header */}
@@ -189,7 +189,7 @@ export default function NotebookAndQualityPage() {
             type="button"
             onClick={() => setTab(k)}
             className={`rounded-md px-3 py-1.5 text-[12px] font-medium transition-colors ${
-              tab === k ? 'bg-teal/20 text-teal border border-teal/40' : 'text-muted hover:text-text border border-white/[0.06]'
+              tab === k ? 'bg-accent-bg text-accent border border-accent' : 'text-muted hover:text-text border border-white/[0.06]'
             }`}
           >
             {label}
@@ -204,7 +204,7 @@ export default function NotebookAndQualityPage() {
               <Panel title={`Daily Brief · ${brief.sessionDate}`} subtitle={`Phase ${brief.phaseReached} · updated ${ago(brief.updatedAt)}`}>
                 <div className="space-y-4 p-4 text-[12.5px]">
                   <div>
-                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-teal">1. What happened in the market &amp; 6. Trader CEO conclusion</div>
+                    <div className="text-[10.5px] font-semibold uppercase tracking-wider text-accent">1. What happened in the market &amp; 6. Trader CEO conclusion</div>
                     <p className="mt-1 text-text">{brief.marketNarrative}</p>
                   </div>
 
@@ -384,7 +384,7 @@ export default function NotebookAndQualityPage() {
             <select
               value={days}
               onChange={(e) => setDays(Number(e.target.value))}
-              className="rounded-md border border-white/10 bg-black/40 px-2.5 py-1 text-[12px] outline-none focus:border-teal"
+              className="rounded-md border border-white/10 bg-black/40 px-2.5 py-1 text-[12px] outline-none focus:border-accent"
             >
               <option value={7}>Last 7 days</option>
               <option value={30}>Last 30 days</option>

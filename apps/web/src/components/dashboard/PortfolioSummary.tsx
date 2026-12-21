@@ -55,7 +55,7 @@ export function PortfolioSummary() {
           title="Sign in to see your paper account"
           description="Investment, P&L and margin appear here once you're signed in."
           action={
-            <Link href="/login" className="text-xs font-bold text-teal hover:underline">
+            <Link href="/login" className="text-xs font-bold text-accent hover:underline">
               Sign in →
             </Link>
           }

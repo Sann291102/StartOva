@@ -38,7 +38,7 @@ export function PortfolioMiniPanel({ className, actions, collapsed }: DockPanelC
           <div className="font-mono text-sm tabular-nums text-text">{P.openPositions}</div>
         </div>
       </div>
-      <Link href="/portfolio" className="mt-3 inline-block text-[11px] font-semibold text-teal hover:underline">
+      <Link href="/portfolio" className="mt-3 inline-block text-[11px] font-semibold text-accent hover:underline">
         Open full Portfolio workspace →
       </Link>
     </Panel>

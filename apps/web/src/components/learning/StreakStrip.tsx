@@ -71,7 +71,7 @@ export function StreakStrip({ streak, lastActivityAt, className }: StreakStripPr
             className={cn(
               'flex h-9 w-9 items-center justify-center rounded-full border text-xs font-bold',
               d.active
-                ? 'border-teal bg-teal-bg text-teal'
+                ? 'border-accent bg-accent-bg text-accent'
                 : 'border-border2 bg-bg text-faint',
               d.isToday && (d.active ? 'ring-2 ring-amber ring-offset-2 ring-offset-card' : 'border-amber text-amber'),
             )}

@@ -34,7 +34,7 @@ export function PortfolioSubNav({ active, onChange }: { active: PortfolioSection
             className={cn(
               'shrink-0 rounded-md px-3.5 py-1.5 text-xs font-bold transition-colors duration-micro',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-              active === s.id ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+              active === s.id ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
             )}
           >
             {s.label}

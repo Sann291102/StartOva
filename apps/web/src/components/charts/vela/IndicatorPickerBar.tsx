@@ -225,7 +225,7 @@ export function IndicatorPickerBar({
             onClick={onToggleTools}
             className={cn(
               'shrink-0 rounded border px-1.5 py-0.5 text-[10.5px] font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-              toolsVisible ? 'border-teal bg-teal-bg text-teal' : 'border-border2 text-muted hover:bg-hover hover:text-text',
+              toolsVisible ? 'border-accent bg-accent-bg text-accent' : 'border-border2 text-muted hover:bg-hover hover:text-text',
             )}
           >
             Tools
@@ -241,7 +241,7 @@ export function IndicatorPickerBar({
               onClick={() => toggle(type)}
               className={cn(
                 'shrink-0 rounded border px-1.5 py-0.5 text-[10.5px] font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                on ? 'border-teal bg-teal-bg text-teal' : 'border-border text-muted hover:bg-hover hover:text-text',
+                on ? 'border-accent bg-accent-bg text-accent' : 'border-border text-muted hover:bg-hover hover:text-text',
               )}
             >
               {SHORT_LABELS[type] ?? type}
@@ -270,7 +270,7 @@ export function IndicatorPickerBar({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search indicators…"
-            className="mb-2 w-full rounded border border-border bg-bg px-2 py-1 text-[11.5px] text-text placeholder:text-faint focus:border-teal focus:outline-none"
+            className="mb-2 w-full rounded border border-border bg-bg px-2 py-1 text-[11.5px] text-text placeholder:text-faint focus:border-accent focus:outline-none"
           />
           <ul className="max-h-56 space-y-0.5 overflow-y-auto">
             {filtered.slice(0, 40).map((item) => {
@@ -282,7 +282,7 @@ export function IndicatorPickerBar({
                     onClick={() => toggle(item.type)}
                     className={cn(
                       'flex w-full items-center justify-between rounded px-2 py-1 text-left text-[11px] hover:bg-hover',
-                      on ? 'font-semibold text-teal' : 'text-text',
+                      on ? 'font-semibold text-accent' : 'text-text',
                     )}
                   >
                     <span className="truncate">{item.title}</span>

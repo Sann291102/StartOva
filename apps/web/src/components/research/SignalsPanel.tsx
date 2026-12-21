@@ -82,7 +82,7 @@ export function SignalsPanel({ snapshot }: { snapshot: ResearchSnapshot }) {
         </div>
 
         <section>
-          <h3 className="text-[11px] font-bold uppercase tracking-wide text-teal">Supporting evidence</h3>
+          <h3 className="text-[11px] font-bold uppercase tracking-wide text-accent">Supporting evidence</h3>
           <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-muted">
             {reasons.map((reason) => (
               <li key={reason}>{reason}</li>
@@ -91,7 +91,7 @@ export function SignalsPanel({ snapshot }: { snapshot: ResearchSnapshot }) {
         </section>
 
         <section>
-          <h3 className="text-[11px] font-bold uppercase tracking-wide text-teal">Risk factors</h3>
+          <h3 className="text-[11px] font-bold uppercase tracking-wide text-accent">Risk factors</h3>
           <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-muted">
             {(risks.length > 0 ? risks : ['No major ratio-derived risk factors were triggered, but absence of a flag is not a guarantee.']).map((risk) => (
               <li key={risk}>{risk}</li>
@@ -100,7 +100,7 @@ export function SignalsPanel({ snapshot }: { snapshot: ResearchSnapshot }) {
         </section>
 
         <section>
-          <h3 className="text-[11px] font-bold uppercase tracking-wide text-teal">Invalidation conditions</h3>
+          <h3 className="text-[11px] font-bold uppercase tracking-wide text-accent">Invalidation conditions</h3>
           <ul className="mt-2 list-disc space-y-1 pl-4 text-[11px] text-muted">
             {(invalidation.length > 0
               ? invalidation

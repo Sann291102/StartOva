@@ -55,12 +55,12 @@ export function StrategyBrowser({ strategies }: { strategies: Strategy[] }) {
                   key={strategy.id}
                   className={cn(
                     'flex flex-col gap-2 rounded-lg border border-border bg-bg p-3',
-                    'transition-colors duration-micro hover:border-teal sm:flex-row sm:items-start sm:gap-3',
+                    'transition-colors duration-micro hover:border-accent sm:flex-row sm:items-start sm:gap-3',
                   )}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <Link href={`/learning/strategy/${strategy.id}`} className="text-sm font-semibold text-text hover:text-teal hover:underline">
+                      <Link href={`/learning/strategy/${strategy.id}`} className="text-sm font-semibold text-text hover:text-accent hover:underline">
                         {strategy.name}
                       </Link>
                       <Badge tone={TIER_TONE[strategy.tier]} className="px-1.5 py-0 text-[9px]">

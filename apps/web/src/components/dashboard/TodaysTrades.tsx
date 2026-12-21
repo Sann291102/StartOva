@@ -48,7 +48,7 @@ export function TodaysTrades() {
       title="Today's Trades"
       className="flex h-full flex-col"
       actions={
-        <Link href="/portfolio" className="text-xs font-semibold text-teal hover:underline">
+        <Link href="/portfolio" className="text-xs font-semibold text-accent hover:underline">
           View All
         </Link>
       }
