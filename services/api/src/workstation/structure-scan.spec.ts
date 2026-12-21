@@ -142,10 +142,10 @@ describe('headline index structure (market brief)', () => {
 });
 
 describe('StructureScanService', () => {
-  function store() {
+  function store(prev: { lastClosedAt: Date | null; ruleVersion: string } | null = null) {
     const calls = { upserts: [] as any[], created: [] as any[], updates: [] as any[] };
     const prisma = {
-      structureSnapshot: { upsert: async (a: any) => void calls.upserts.push(a) },
+      structureSnapshot: { upsert: async (a: any) => void calls.upserts.push(a), findUnique: async () => prev },
       structureZone: {
         createMany: async (a: any) => void calls.created.push(a),
         findMany: async () => [],
@@ -186,6 +186,15 @@ describe('StructureScanService', () => {
     expect(out.counts).toEqual({ ok: 0, unavailable: 1, credentialFault: false });
     expect(calls.upserts[0].create).toMatchObject({ symbol: 'AAA', lastClosedAt: null, evidence: { unavailable: 'candles_unreachable' } });
     expect(calls.created).toHaveLength(0);
+  });
+
+  it('keeps the last good read when a fetch fails, so a rate limit never blanks the board', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
+    const { prisma, calls } = store({ lastClosedAt: new Date(NOW - 10 * CANDLE_MS), ruleVersion: STRUCTURE_RULES_VERSION });
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never);
+    const out = await svc.scan(['AAA'], NOW);
+    expect(out.counts.unavailable).toBe(1);
+    expect(calls.upserts).toHaveLength(0);
   });
 
   it('asks the bridge for the symbol URL-encoded, on the fixed host', async () => {

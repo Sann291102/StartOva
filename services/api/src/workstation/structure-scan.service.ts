@@ -495,7 +495,10 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     // Nothing is written: the last good evidence stays and ages into "stale".
     if (candles === 'credential') return 'credential';
     if (candles === null) {
-      await this.writeSnapshot(symbol, null, scannedAt, { unavailable: 'candles_unreachable' });
+      // A failed fetch (timeout, or the shared Dhan rate limit) is transient: a last good read
+      // stays on the board and ages into "stale" by its own candle time. Only a symbol with no
+      // good read is marked unreachable. Nothing is invented either way.
+      if (!(await this.hasGoodRead(symbol))) await this.writeSnapshot(symbol, null, scannedAt, { unavailable: 'candles_unreachable' });
       return 'unavailable';
     }
     // The structure engine reads the same five days it always has; the context reads below use all eight.
@@ -538,6 +541,16 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     };
     const fresh = stock && freshForRecords(r.lastClosedAt, now, ctx.marketOpen) ? { symbol, result: r, context } : null;
     return { result: r, stock, rvol, outcome, fresh };
+  }
+
+  /** True when the stored snapshot holds a read under the current rules. False when it cannot be read. */
+  private async hasGoodRead(symbol: string): Promise<boolean> {
+    try {
+      const prev = await this.prisma.structureSnapshot.findUnique({ where: { symbol }, select: { lastClosedAt: true, ruleVersion: true } });
+      return !!prev?.lastClosedAt && prev.ruleVersion === STRUCTURE_RULES_VERSION;
+    } catch {
+      return false;
+    }
   }
 
   private async writeSnapshot(symbol: string, lastClosedAt: Date | null, scannedAt: Date, evidence: Record<string, unknown>) {
