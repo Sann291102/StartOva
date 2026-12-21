@@ -1272,8 +1272,20 @@ export function useAssistant() {
             const toolLines = (done.toolTraces ?? []).map(
               (t) => `${t.tool} · ${t.status} (${t.freshness})`,
             );
+            const researchLine = done.research
+              ? `Evidence: ${done.research.agreement}${
+                  done.research.contradictions > 0
+                    ? ` · ${done.research.contradictions} contradiction(s)`
+                    : ''
+                }${
+                  done.research.missingSources > 0
+                    ? ` · ${done.research.missingSources} source(s) unavailable`
+                    : ''
+                }`
+              : null;
             const rawSteps = [
               `Answered via Tara chat (${done.specialist})`,
+              ...(researchLine ? [researchLine] : []),
               ...toolLines,
             ];
             const steps = mode === 'silent' ? [] : rawSteps;

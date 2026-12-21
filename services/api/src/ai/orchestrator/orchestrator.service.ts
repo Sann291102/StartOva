@@ -25,6 +25,7 @@ import {
   type ToolTraceEntry,
 } from '../tools/tool-envelope';
 import { classify, type Classification, type Specialist } from './intent';
+import { ResearchCoordinatorService, type ResearchBundleSummary } from './research-coordinator';
 import type { ComplianceVerdict } from '../compliance/compliance.rules';
 
 /** What the client sends. `pageContext` is what makes "explain this" resolvable. */
@@ -55,6 +56,12 @@ export interface AskResult {
   toolTraces?: ToolTraceEntry[];
   /** Validated UI actions requested via `execute_ui_action` (never order actions). */
   requestedActions?: RequestedUiAction[];
+  /** Present when the Phase 4 Research Coordinator gathered multi-source evidence. */
+  research?: {
+    agreement: ResearchBundleSummary['agreement'];
+    contradictions: number;
+    missingSources: number;
+  } | null;
   compliance: ComplianceVerdict;
   conversationId: string;
   /** True when the answer is limited by missing infrastructure, not by policy. */
@@ -106,6 +113,7 @@ export class OrchestratorService {
     private readonly market: MarketContextService,
     private readonly compliance: ComplianceGate,
     @Optional() private readonly tools?: TaraToolsService,
+    @Optional() private readonly coordinator?: ResearchCoordinatorService,
   ) {
     this.providers = createProviderManager(loadProvidersConfigFromEnv());
     this.prompts = createDefaultPromptLibrary();
@@ -213,6 +221,23 @@ export class OrchestratorService {
     let raw: string;
     const toolCtx = this.tools?.createContext(input.userId, input.pageContext);
     const toolSpecs = this.tools?.specs();
+    let coordinatorBlock = '';
+    let researchSummary: ResearchBundleSummary | null = null;
+
+    if (this.tools && toolCtx && this.coordinator?.shouldCoordinate(input.text, classification.specialist)) {
+      const planned = this.coordinator.planTools(input.text);
+      const settled = await Promise.allSettled(
+        planned.map((p) => this.tools!.invoke(p.name, p.args, toolCtx)),
+      );
+      const envelopes = settled
+        .filter((s): s is PromiseFulfilledResult<Awaited<ReturnType<TaraToolsService['invoke']>>> => s.status === 'fulfilled')
+        .map((s) => s.value);
+      if (envelopes.length > 0) {
+        researchSummary = this.coordinator.audit(envelopes);
+        coordinatorBlock = this.coordinator.toPromptBlock(envelopes, researchSummary);
+      }
+    }
+
     try {
       const messages = await this.buildMessages({
         personaName,
@@ -221,6 +246,7 @@ export class OrchestratorService {
         pageContext: input.pageContext,
         history,
         question: input.text,
+        coordinatorBlock,
       });
 
       let completionText = '';
@@ -322,6 +348,7 @@ export class OrchestratorService {
     return this.finish(input, classification, raw, evidence, now, {
       toolTraces: toolCtx?.traces,
       requestedActions: toolCtx?.requestedActions,
+      research: researchSummary,
     });
   }
 
@@ -342,6 +369,7 @@ export class OrchestratorService {
       degraded?: boolean;
       toolTraces?: ToolTraceEntry[];
       requestedActions?: RequestedUiAction[];
+      research?: ResearchBundleSummary | null;
     } = {},
   ): Promise<AskResult> {
     // ---- 5. comply ---------------------------------------------------------
@@ -349,11 +377,19 @@ export class OrchestratorService {
 
     const toolTraces = opts.toolTraces?.length ? opts.toolTraces : undefined;
     const requestedActions = opts.requestedActions?.length ? opts.requestedActions : undefined;
+    const research = opts.research
+      ? {
+          agreement: opts.research.agreement,
+          contradictions: opts.research.contradictions.length,
+          missingSources: opts.research.missingSources.length,
+        }
+      : undefined;
     const provenancePayload =
-      evidence?.provenance || toolTraces
+      evidence?.provenance || toolTraces || opts.research
         ? {
             ...(evidence?.provenance ?? {}),
             ...(toolTraces ? { toolTraces } : {}),
+            ...(opts.research ? { research: opts.research } : {}),
           }
         : undefined;
 
@@ -380,6 +416,7 @@ export class OrchestratorService {
       provenance: evidence?.provenance ?? null,
       ...(toolTraces ? { toolTraces } : {}),
       ...(requestedActions ? { requestedActions } : {}),
+      ...(research ? { research } : {}),
       compliance: gated.verdict,
       conversationId: message.conversationId,
       degraded: opts.degraded,
@@ -456,8 +493,9 @@ export class OrchestratorService {
     pageContext?: PageContext;
     history: Array<{ role: string; content: string }>;
     question: string;
+    coordinatorBlock?: string;
   }): Promise<ChatMessage[]> {
-    const { personaName, classification, evidence, pageContext, history, question } = args;
+    const { personaName, classification, evidence, pageContext, history, question, coordinatorBlock } = args;
 
     const isMarketStateQuery =
       /\b(doing|trading|today|right now|current price|ltp|level|quote|volume|range|weak|strong|up|down|move|moved)\b/i.test(
@@ -473,10 +511,14 @@ export class OrchestratorService {
       : TARA_PROMPT_IDS.marketAnalysis;
     const modeGuidance = (await this.prompts.get(modeTemplateId))?.template ?? '';
 
+    const marketEvidence = coordinatorBlock
+      ? `${MarketContextService.toPromptBlock(evidence)}\n\n${coordinatorBlock}`
+      : MarketContextService.toPromptBlock(evidence);
+
     const system = await this.prompts.render(TARA_PROMPT_IDS.core, {
       personaName,
       specialist: classification.specialist,
-      marketEvidence: MarketContextService.toPromptBlock(evidence),
+      marketEvidence,
       pageContext: pageContext ? JSON.stringify(pageContext) : 'none reported',
       modeGuidance,
     });

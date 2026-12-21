@@ -1,4 +1,4 @@
-import { API_URL, api, getToken } from '../api';
+import { API_URL, api, getToken, refreshSessionToken } from '../api';
 import { EXPLAIN_RE } from './concepts';
 
 export interface SseEvent {
@@ -23,6 +23,12 @@ export interface ChatToolTrace {
   asOf: string | null;
 }
 
+export interface ChatResearchSummary {
+  agreement: 'High agreement' | 'Mixed evidence' | 'Insufficient data';
+  contradictions: number;
+  missingSources: number;
+}
+
 export interface ChatMeta {
   conversationId: string;
   intent: string;
@@ -30,6 +36,7 @@ export interface ChatMeta {
   degraded: boolean;
   disclaimer: boolean;
   toolTraces?: ChatToolTrace[];
+  research?: ChatResearchSummary | null;
 }
 
 export interface ChatDone {
@@ -40,6 +47,7 @@ export interface ChatDone {
   degraded?: boolean;
   disclaimer?: boolean;
   toolTraces?: ChatToolTrace[];
+  research?: ChatResearchSummary | null;
 }
 
 export type ChatStreamResult =
@@ -126,13 +134,12 @@ export async function streamChatTurn(
   const token = getToken();
   if (!token) return { status: 'unauthenticated' };
 
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}/ai/chat`, {
+  const doFetch = (bearer: string) =>
+    fetch(`${API_URL}/ai/chat`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${bearer}`,
       },
       body: JSON.stringify({
         text: args.text,
@@ -141,6 +148,17 @@ export async function streamChatTurn(
       }),
       signal: args.signal,
     });
+
+  let res: Response;
+  try {
+    res = await doFetch(token);
+    if (res.status === 401) {
+      const refreshed = await refreshSessionToken();
+      const nextToken = getToken();
+      if (refreshed && nextToken) {
+        res = await doFetch(nextToken);
+      }
+    }
   } catch {
     return { status: 'unavailable' };
   }

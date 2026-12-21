@@ -206,6 +206,7 @@ export class AiController {
         provenance: safeResult.provenance ?? null,
         toolTraces: safeResult.toolTraces ?? [],
         requestedActions: safeResult.requestedActions ?? [],
+        research: safeResult.research ?? null,
         degraded: Boolean(safeResult.degraded),
         disclaimer: Boolean(safeResult.disclaimer),
       });
