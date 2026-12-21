@@ -251,6 +251,19 @@ describe('WorkstationService.agents', () => {
     expect(orchestrator?.lastSeen).not.toBeNull();
   });
 
+  it('reports running only while the run itself is running, not after it finished', async () => {
+    // Sentinel's agents end a run on "sending" with no closing transition.
+    const now = Date.now();
+    const activity: Activity[] = [
+      { runId: 'done', system: 'sentinel', agent: 'market-intelligence', state: 'sending', detail: null, createdAt: new Date(now - 2000) },
+      { runId: 'live', system: 'sentinel', agent: 'risk-intelligence', state: 'thinking', detail: null, createdAt: new Date(now - 2000) },
+    ];
+    const runs = [run({ runId: 'done', status: 'ok' }), run({ runId: 'live', status: 'running', finishedAt: null })];
+    const agents = await new WorkstationService(stub(activity, runs)).agents(ME);
+    expect(agents.find((a) => a.name === 'market-intelligence')?.state).toBe('idle');
+    expect(agents.find((a) => a.name === 'risk-intelligence')?.state).toBe('running');
+  });
+
   it('lists a roster agent that never reported, as idle with no last-seen time', async () => {
     const svc = new WorkstationService(stub([], []));
     const agents = await svc.agents(ME);

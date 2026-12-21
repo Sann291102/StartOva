@@ -73,6 +73,20 @@ export const CHECK_KEYS = [
 ] as const;
 export type CheckKey = (typeof CHECK_KEYS)[number];
 
+/** Each check's label, as `recordChecks` writes it (pinned equal by a spec). */
+export const CHECK_LABEL: Record<CheckKey, string> = {
+  board_rank: 'Board rank',
+  vwap_side: 'VWAP side',
+  latest_bos: 'Latest break of structure',
+  zone_unbroken: 'Unbroken zone on a closed candle',
+  impulse_gap: 'Gap left by the move',
+  recent_sweep: 'Sweep in the last hour',
+  zone_fresh: 'Zone fresh',
+  sector_agrees: 'Sector agrees',
+  timeframes_agree: 'Higher timeframes agree',
+  volume_participation: 'Volume participation',
+};
+
 /**
  * The checks the zone paper agent gates an entry on (`BOOK_CHECKS` in
  * paper-execution/zone-book.ts, pinned equal by a spec). The pipeline's risk

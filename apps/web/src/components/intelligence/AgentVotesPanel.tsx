@@ -1,8 +1,8 @@
 'use client';
 
-import { useEvidence, type AgentVote } from '@/lib/intelligence/api';
+import { useEvidence, type AgentVote, type GateView } from '@/lib/intelligence/api';
 import { agentCode, preferredSide, type BoardSide } from '@/lib/intelligence/model';
-import { Badge, INTEL, Panel, Unavailable } from './ui';
+import { Badge, INTEL, Panel, Unavailable, fmtTimeIst } from './ui';
 
 const VOTE_TONE: Record<AgentVote['vote'], 'bull' | 'bear' | 'muted'> = { agree: 'bull', disagree: 'bear', abstain: 'muted' };
 const VOTE_LABEL: Record<AgentVote['vote'], string> = { agree: 'agrees', disagree: 'disagrees', abstain: 'no input' };
@@ -89,6 +89,13 @@ export function AgentVotesPanel({ symbol, side: wanted }: { symbol: string | nul
         {sideLabel} · {s.status === 'live' ? 'live read' : 'recorded'} · {c.agree} agree, {c.disagree} disagree, {c.abstain} no input. Agreement counts
         votes; it is not a probability and not a reason to trade.
       </p>
+      {s.assessedAt && (
+        <p className={`mb-2 text-[11px] text-slate-500 ${INTEL.mono}`} data-testid="intel-votes-assessed">
+          assessed {fmtTimeIst(s.assessedAt)} IST{s.candleAt ? ` on the ${fmtTimeIst(s.candleAt, false)} IST closed candle` : ''}
+        </p>
+      )}
+      {s.gate && <GateSummary gate={s.gate} />}
+      <AgentGroups votes={c.votes} />
       <ul className="grid gap-1.5 sm:grid-cols-2" data-testid="intel-votes">
         {c.votes.map((v) => (
           <li
@@ -111,5 +118,55 @@ export function AgentVotesPanel({ symbol, side: wanted }: { symbol: string | nul
         ))}
       </ul>
     </Panel>
+  );
+}
+
+/**
+ * The four gating checks the zone paper agent gates on: how many hold, and,
+ * when not all do, which ones hold the record back and why. What has to happen
+ * next is in the evidence record's "what would move it on".
+ */
+function GateSummary({ gate }: { gate: GateView }) {
+  return (
+    <div
+      className={`mb-2 rounded-lg border p-2 text-[11.5px] ${gate.allHeld ? 'border-[#2FD68B]/30 bg-[#2FD68B]/[0.04]' : 'border-amber-400/30 bg-amber-400/[0.04]'}`}
+      data-testid="intel-votes-gate"
+      data-held={gate.held}
+      data-of={gate.of}
+    >
+      <p className="text-slate-200">
+        Gating checks: <span className={INTEL.mono}>{gate.held} of {gate.of}</span> hold
+        {gate.allHeld ? '. Nothing in the gating checks holds this record back.' : '. Held back by:'}
+      </p>
+      {!gate.allHeld && (
+        <ul className="mt-1 space-y-0.5 text-slate-400" data-testid="intel-votes-blocking">
+          {gate.blocking.map((b) => (
+            <li key={b.key} data-check={b.key}>
+              <span className="text-slate-500">{agentCode(b.agent)}</span> {b.label}: {b.detail}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** Which agents agree and which disagree, by name, before the per-check detail. */
+function AgentGroups({ votes }: { votes: AgentVote[] }) {
+  const names = (v: AgentVote['vote']) => Array.from(new Set(votes.filter((x) => x.vote === v).map((x) => agentCode(x.agent))));
+  const agree = names('agree');
+  const disagree = names('disagree');
+  const abstain = names('abstain');
+  return (
+    <p className="mb-2 text-[11.5px] text-slate-400" data-testid="intel-votes-groups">
+      <span className="text-[#7CF0B8]">Agree</span> {agree.length ? agree.join(', ') : 'none'} ·{' '}
+      <span className="text-[#FF9AAB]">Disagree</span> {disagree.length ? disagree.join(', ') : 'none'}
+      {abstain.length > 0 && (
+        <>
+          {' '}
+          · No input {abstain.join(', ')}
+        </>
+      )}
+    </p>
   );
 }

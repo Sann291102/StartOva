@@ -131,8 +131,10 @@ export function ChartWorkspace({ symbol, now }: { symbol: string | null; now: nu
                   <p className="mt-1 text-[12px] text-slate-500">No structure events in the last two sessions.</p>
                 ) : (
                   <ul className="mt-1 space-y-0.5 text-[12px] text-slate-300">
-                    {listed.map((e) => (
-                      <li key={`${e.at}|${e.kind}|${e.side}`} data-testid="intel-chart-event">
+                    {/* Two zones on one side can both see a retest on the same candle: the
+                        event is the same time, kind and side, so the position keeps keys unique. */}
+                    {listed.map((e, i) => (
+                      <li key={`${e.at}|${e.kind}|${e.side}|${i}`} data-testid="intel-chart-event">
                         <span className={`text-slate-500 ${INTEL.mono}`}>
                           {fmtDateIst(new Date(e.at))} {fmtTimeIst(e.at, false)}
                         </span>{' '}

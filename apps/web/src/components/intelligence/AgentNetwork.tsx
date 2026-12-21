@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useWorkstationActivity, type WorkstationAgent } from '@/lib/intelligence/api';
+import { useAgentDetail, useWorkstationActivity, type WorkstationAgent, type WorkstationAgentDetail } from '@/lib/intelligence/api';
 import { PROPOSED_AGENTS, agentCode, type ProposedAgent } from '@/lib/intelligence/model';
 import { Badge, INTEL, Panel, Unavailable, fmtAge, fmtTimeIst } from './ui';
 
@@ -188,6 +188,7 @@ function AgentDrawer({ built, proposed, onClose }: { built?: WorkstationAgent; p
             <Row k="Transitions, 24 h" v={`${built.transitions24h}`} mono />
             <Row k="Inputs" v={built.inputs.length ? built.inputs.join(' · ') : '—'} />
             <Row k="Outputs" v={built.outputs.length ? built.outputs.join(' · ') : '—'} />
+            <AgentDetailSections system={built.system} agent={built.name} />
             <AgentRuns system={built.system} agent={built.name} />
             <p className="rounded-lg border border-white/[0.06] p-3 text-[11.5px] text-slate-500">
               Upstream and downstream dependencies are not recorded for agents yet. Read-only: nothing here can start, stop or steer an agent.
@@ -259,5 +260,99 @@ function Row({ k, v, mono }: { k: string; v: string; mono?: boolean }) {
       <dt className={INTEL.label}>{k}</dt>
       <dd className={`mt-0.5 text-slate-200 ${mono ? INTEL.mono : ''}`}>{v}</dd>
     </div>
+  );
+}
+
+const HEALTH_TONE: Record<WorkstationAgentDetail['health']['status'], 'bull' | 'bear' | 'amber' | 'muted'> = {
+  reporting: 'bull',
+  failing: 'bear',
+  overdue: 'amber',
+  quiet: 'muted',
+};
+
+function fmtCadence(ms: number | null): string {
+  if (!ms) return 'When something asks for it (no fixed interval)';
+  const min = ms / 60_000;
+  return min >= 1 ? `Every ${min % 1 === 0 ? min : min.toFixed(1)} min` : `Every ${Math.round(ms / 1000)} s`;
+}
+
+function fmtMs(ms: number | null): string {
+  if (ms === null) return '—';
+  return ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`;
+}
+
+/**
+ * What the agent is doing and why, from its own runs: health over 24 h, its
+ * schedule, what it reported, and (pipeline agents) how it voted in the last
+ * pass. Nothing here is inferred from the schedule alone.
+ */
+function AgentDetailSections({ system, agent }: { system: WorkstationAgent['system']; agent: string }) {
+  const q = useAgentDetail(system, agent);
+  if (q.isError && !q.data) return <p className="text-[11.5px] text-slate-500">Agent health is unavailable right now. Nothing is shown in its place.</p>;
+  const d = q.data;
+  if (!d) return <div className="h-16 animate-pulse rounded-md bg-white/[0.04]" />;
+  const h = d.health;
+  return (
+    <>
+      <div data-testid="intel-agent-health" data-status={h.status}>
+        <dt className={INTEL.label}>Health · last 24 h, from its own runs</dt>
+        <dd className="mt-1 space-y-1">
+          <Badge tone={HEALTH_TONE[h.status]}>{h.status}</Badge> <span className="text-[11.5px] text-slate-300">{h.statusLabel}</span>
+          <p className={`text-[11.5px] text-slate-400 ${INTEL.mono}`} data-testid="intel-agent-health-counts">
+            {h.runs24h} runs · {h.ok24h} ok · {h.failed24h} failed{h.running ? ` · ${h.running} running` : ''} · median {fmtMs(h.medianMs)}
+          </p>
+          <p className="text-[11.5px] text-slate-500">
+            last run {h.lastRunAt ? `${fmtTimeIst(h.lastRunAt)} IST` : '—'} · last ok {h.lastOkAt ? `${fmtTimeIst(h.lastOkAt)} IST` : '—'}
+            {h.lastFailedAt ? ` · last failure ${fmtTimeIst(h.lastFailedAt)} IST` : ''}
+          </p>
+        </dd>
+      </div>
+      <div data-testid="intel-agent-schedule">
+        <dt className={INTEL.label}>Schedule</dt>
+        <dd className="mt-0.5 text-slate-200">
+          {fmtCadence(d.schedule.cadenceMs)}
+          {d.schedule.sessionBound ? ', in market hours' : ''}
+          {d.schedule.sessionBound && !d.inSession ? ' (market closed now, so no run is due)' : ''}
+          {d.schedule.trigger && <span className="block text-[11.5px] text-slate-500">{d.schedule.trigger}</span>}
+        </dd>
+      </div>
+      {d.produces && <Row k="Produces" v={d.produces} />}
+      {d.votes && (
+        <div data-testid="intel-agent-votes" data-setups={d.votes.setups}>
+          <dt className={INTEL.label}>Votes in the last pass · {d.votes.setups} open setups</dt>
+          <dd className="mt-1 space-y-1 text-[11.5px]">
+            {d.votes.byCheck.map((c) => (
+              <p key={c.check} className="text-slate-300" data-testid={`intel-agent-vote-${c.check}`}>
+                {c.label}
+                {c.gating ? <span className="text-slate-500"> (gating)</span> : null}:{' '}
+                <span className={`text-[#7CF0B8] ${INTEL.mono}`}>{c.agree}</span> agree ·{' '}
+                <span className={`text-[#FF9AAB] ${INTEL.mono}`}>{c.disagree}</span> disagree · <span className={INTEL.mono}>{c.abstain}</span> no input
+              </p>
+            ))}
+            <p className="text-slate-500">
+              Pass on the {fmtTimeIst(d.votes.pass.candleAt, false)} IST candle. A vote is this agent&apos;s check on each open setup; it is a count, not a
+              probability.
+            </p>
+          </dd>
+        </div>
+      )}
+      <div data-testid="intel-agent-findings">
+        <dt className={INTEL.label}>What it reported · newest first</dt>
+        <dd className="mt-1">
+          {d.findings.length === 0 ? (
+            <p className="text-[11.5px] text-slate-500">No report lines in the last 24 hours that you can see.</p>
+          ) : (
+            <ul className="space-y-0.5 text-[11.5px]">
+              {d.findings.map((f, i) => (
+                <li key={`${f.at}-${i}`} className="flex gap-2 text-slate-300" data-testid="intel-agent-finding">
+                  <span className={`shrink-0 text-slate-500 ${INTEL.mono}`}>{fmtTimeIst(f.at)}</span>
+                  <span className={f.state === 'done' ? '' : 'text-slate-400'}>{f.detail}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </dd>
+      </div>
+    </>
   );
 }

@@ -67,7 +67,8 @@ describe('higher timeframes', () => {
 
   it('reads the trend against a 20-bar average, and abstains without enough bars', () => {
     expect(ema([1, 2, 3], 20)).toBeNull();
-    const up = [...session('2026-12-16', 75, 10, 0.2), ...session('2026-12-17', 75, 10, 0.2), ...session('2026-12-18', 75, 10, 0.2)];
+    // Six complete hourly bars a session, so four sessions are needed for a 20-bar 1-hour average.
+    const up = ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'].flatMap((d) => session(d, 75, 10, 0.2));
     // A rising session restarts at 100 each day, so take one long climb instead.
     const climb = up.map((c, i) => ({ ...c, o: 100 + i * 0.1, h: 101 + i * 0.1, l: 99 + i * 0.1, c: 100 + i * 0.1 }));
     const tfs = higherTimeframes(climb);

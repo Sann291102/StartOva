@@ -61,6 +61,18 @@ export class ActivityQuery {
   symbol?: string;
 }
 
+export class AgentParams {
+  @ApiProperty({ enum: WORKSTATION_SYSTEMS })
+  @IsIn([...WORKSTATION_SYSTEMS])
+  system!: WorkstationSystem;
+
+  @ApiProperty({ description: 'Agent id as the roster gives it (e.g. zone-detector).' })
+  @IsString()
+  @MaxLength(60)
+  @Matches(/^[a-z0-9-]+$/)
+  name!: string;
+}
+
 export class EvidenceParams {
   @ApiProperty({ description: 'Instrument symbol as the boards show it (e.g. RELIANCE, M&M).' })
   @IsString()
@@ -105,6 +117,28 @@ export class WorkstationController {
   @Get('agents')
   agents(@Req() req: AuthedRequest) {
     return this.workstation.agents(req.user.sub);
+  }
+
+  /**
+   * One agent in detail: schedule, health from its own runs (24 h), its recent
+   * report lines (market-wide or the caller's own runs; never an error text)
+   * and, for a pipeline agent, its votes across the last pass's open setups.
+   * 404 for an agent not on the roster.
+   */
+  @Get('agents/:system/:name')
+  @ApiResponse({ status: 404, description: 'No such agent on the roster.' })
+  agentDetail(@Req() req: AuthedRequest, @Param() params: AgentParams) {
+    return this.workstation.agentDetail(req.user.sub, params.system, params.name);
+  }
+
+  /**
+   * The decision list: every open setup of the last finished pass, how far it
+   * got through the gating checks, which checks hold it back, and its vote
+   * counts. Evidence only: no price, level, size or instruction. Market-wide.
+   */
+  @Get('decisions')
+  decisions() {
+    return this.workstation.decisions();
   }
 
   /** Agent runs, newest first, cursor-paginated. Market-wide runs plus the caller's own. */

@@ -56,6 +56,8 @@ test.describe('Intelligence in the sidebar', () => {
     expect(await anonStatus(request, `${API}/workstation/market`)).toBe(401);
     expect(await anonStatus(request, `${API}/workstation/access`)).toBe(401);
     expect(await anonStatus(request, `${API}/workstation/pipeline`)).toBe(401);
+    expect(await anonStatus(request, `${API}/workstation/decisions`)).toBe(401);
+    expect(await anonStatus(request, `${API}/workstation/agents/intelligence/zone-detector`)).toBe(401);
     await page.goto('/intelligence');
     await expect(page).not.toHaveURL(/\/intelligence$/);
   });
@@ -93,8 +95,11 @@ test.describe('Intelligence in the sidebar', () => {
     const market = await page.request.get(`${API}/workstation/market`, { headers: { Authorization: `Bearer ${token}` } });
     expect(market.status()).toBe(200);
 
-    // Collapsed rail: the icon stays, with the label as its tooltip.
-    await nav.getByRole('button', { name: 'Collapse sidebar' }).click();
+    // Collapsed rail: the icon stays, with the label as its tooltip. Keyboard, not a click:
+    // in `next dev` the framework's dev-tools badge (wider when it lists issues) sits over this corner.
+    const collapse = nav.getByRole('button', { name: 'Collapse sidebar' });
+    await collapse.focus();
+    await collapse.press('Enter');
     await expect(nav.locator('a[href="/intelligence"]')).toHaveAttribute('title', 'Intelligence');
     await expect(nav.locator('a[href="/intelligence"]')).toHaveAttribute('aria-current', 'page');
     // Keyboard, not a click: in `next dev` the framework's dev-tools badge sits over this corner.
@@ -141,7 +146,7 @@ test.describe('Intelligence in the sidebar', () => {
     const access = await page.request.get(`${API}/workstation/access`, auth);
     expect(access.status()).toBe(200);
     expect((await access.json()).allowed).toBe(false);
-    for (const path of ['/workstation/market', '/workstation/market?rows=all', '/workstation/pipeline', '/workstation/agents', '/workstation/core', '/workstation/chart/NIFTY', '/workstation/evidence/RELIANCE']) {
+    for (const path of ['/workstation/market', '/workstation/market?rows=all', '/workstation/pipeline', '/workstation/agents', '/workstation/core', '/workstation/chart/NIFTY', '/workstation/evidence/RELIANCE', '/workstation/decisions', '/workstation/agents/intelligence/zone-detector']) {
       expect((await page.request.get(`${API}${path}`, auth)).status(), path).toBe(403);
     }
     await page.screenshot({ path: 'test-results/sidebar-03-locked.png' });
