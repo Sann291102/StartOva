@@ -105,7 +105,7 @@ export function PerformanceSection() {
             onClick={() => setTab(t)}
             className={cn(
               'rounded-lg px-3 py-1.5 text-sm font-semibold transition-colors duration-micro',
-              tab === t ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+              tab === t ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
             )}
           >
             {t}
@@ -205,7 +205,7 @@ function RangeTabs<T extends string>({ ranges, active, onChange }: { ranges: T[]
           onClick={() => onChange(r)}
           className={cn(
             'rounded-md px-2 py-1 text-[11px] font-semibold transition-colors duration-micro',
-            active === r ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+            active === r ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
           )}
         >
           {r}

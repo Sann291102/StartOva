@@ -26,7 +26,7 @@ export function RadialProgress({
   size = 132,
   strokeWidth = 12,
   trackColor = 'var(--border2)',
-  fillColor = 'var(--teal)',
+  fillColor = 'var(--accent)',
   className,
   children,
   'aria-label': ariaLabel,

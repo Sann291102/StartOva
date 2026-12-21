@@ -153,7 +153,7 @@ export default function AdminOrdersPage() {
             <select
               value={source}
               onChange={(e) => setSource(e.target.value as SourceFilter)}
-              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal"
+              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-accent"
             >
               {(Object.keys(SOURCE_LABELS) as SourceFilter[]).map((s) => (
                 <option key={s} value={s}>{SOURCE_LABELS[s]}</option>
@@ -162,7 +162,7 @@ export default function AdminOrdersPage() {
             <select
               value={status}
               onChange={(e) => setStatus(e.target.value)}
-              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal"
+              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-accent"
             >
               <option value="">All statuses</option>
               {Object.keys(STATUS_TONE).map((s) => <option key={s} value={s}>{s}</option>)}
@@ -222,7 +222,7 @@ export default function AdminOrdersPage() {
                       <Link
                         href={`/ai?trace=${encodeURIComponent(corrId)}`}
                         onClick={(e) => e.stopPropagation()}
-                        className="ml-2 font-mono text-[10px] text-teal hover:underline"
+                        className="ml-2 font-mono text-[10px] text-accent hover:underline"
                       >
                         Trace →
                       </Link>
@@ -652,7 +652,7 @@ function LoopIndicator({ status, armed }: { status: ExecutionLoopStatus | null; 
         tone={overdue ? 'bad' : 'good'}
         pulse={!overdue}
       />
-      {status.evaluating && <span className="text-[11px] text-teal">pass in flight</span>}
+      {status.evaluating && <span className="text-[11px] text-accent">pass in flight</span>}
     </div>
   );
 }
@@ -708,7 +708,7 @@ function RejectionBreakdown({
             </div>
             <div className="h-[18px] overflow-hidden rounded-sm bg-white/[0.04]">
               <div
-                className={`h-full ${b.checkId === 'daily-loss-limit' || b.checkId === 'submission-raised' ? 'bg-down/60' : 'bg-teal/50'}`}
+                className={`h-full ${b.checkId === 'daily-loss-limit' || b.checkId === 'submission-raised' ? 'bg-down/60' : 'bg-accent-bg'}`}
                 style={{ width: `${Math.max(4, (b.count / max) * 100)}%` }}
               />
             </div>
@@ -820,7 +820,7 @@ function ExecutionProfiles({
                     <button
                       disabled={busy === p.id}
                       onClick={() => void runNow(p)}
-                      className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-muted hover:border-teal hover:text-white disabled:opacity-40"
+                      className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-muted hover:border-accent hover:text-white disabled:opacity-40"
                     >
                       Run pass
                     </button>
@@ -895,7 +895,7 @@ function ExecutionAccounts({ onChanged }: { onChanged: () => void }) {
       right={
         <button
           onClick={() => setOpen(!open)}
-          className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-muted hover:border-teal hover:text-white"
+          className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-muted hover:border-accent hover:text-white"
         >
           {open ? 'Hide' : 'Show accounts'}
         </button>
@@ -913,7 +913,7 @@ function ExecutionAccounts({ onChanged }: { onChanged: () => void }) {
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Filter by email…"
-              className="w-full max-w-[320px] rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal"
+              className="w-full max-w-[320px] rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-accent"
             />
           </div>
           {accounts.data && accounts.data.length > 0 ? (
@@ -942,7 +942,7 @@ function ExecutionAccounts({ onChanged }: { onChanged: () => void }) {
                       <button
                         disabled={busy === a.id}
                         onClick={() => setBinding(a)}
-                        className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-muted hover:border-teal hover:text-white disabled:opacity-40"
+                        className="rounded-md border border-white/10 px-2 py-1 text-[11px] text-muted hover:border-accent hover:text-white disabled:opacity-40"
                       >
                         Bind profile
                       </button>
@@ -1047,7 +1047,7 @@ function BindProfileDialog({
 
         <div className="mt-5 flex justify-end gap-2">
           <button onClick={onClose} className="rounded-md border border-white/10 px-3 py-1.5 text-[11.5px] text-muted hover:text-white">Cancel</button>
-          <button disabled={saving} onClick={() => void save()} className="rounded-md border border-teal/50 bg-teal/10 px-3 py-1.5 text-[11.5px] text-teal hover:bg-teal/20 disabled:opacity-40">
+          <button disabled={saving} onClick={() => void save()} className="rounded-md border border-accent bg-accent-bg px-3 py-1.5 text-[11.5px] text-accent hover:bg-accent-bg disabled:opacity-40">
             {saving ? 'Saving…' : 'Save profile'}
           </button>
         </div>
@@ -1056,7 +1056,7 @@ function BindProfileDialog({
   );
 }
 
-const inputCls = 'w-full rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-[12px] outline-none focus:border-teal';
+const inputCls = 'w-full rounded-md border border-white/10 bg-black/40 px-2 py-1.5 text-[12px] outline-none focus:border-accent';
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -1147,7 +1147,7 @@ function TraceStageRow({
       {!last && <span className="absolute left-[5px] top-4 h-full w-px bg-white/10" aria-hidden />}
       <span
         className={`absolute left-0 top-[7px] h-[11px] w-[11px] rounded-full border-2 ${
-          stage.present ? 'border-teal bg-teal/30' : 'border-white/20 bg-transparent'
+          stage.present ? 'border-accent bg-accent-bg' : 'border-white/20 bg-transparent'
         }`}
         aria-hidden
       />

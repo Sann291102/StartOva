@@ -36,8 +36,8 @@ export function Mascot({ size = 160, className }: { size?: number; className?: s
           </linearGradient>
           <radialGradient id="tw-mascot-eye">
             <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
-            <stop offset="55%" stopColor="var(--teal)" />
-            <stop offset="100%" stopColor="var(--teal)" />
+            <stop offset="55%" stopColor="var(--accent)" />
+            <stop offset="100%" stopColor="var(--accent)" />
           </radialGradient>
           <filter id="tw-mascot-glow" x="-60%" y="-60%" width="220%" height="220%">
             <feGaussianBlur stdDeviation="3.2" result="blur" />
@@ -59,7 +59,7 @@ export function Mascot({ size = 160, className }: { size?: number; className?: s
           cy="150"
           rx="38"
           ry="5"
-          fill="var(--teal)"
+          fill="var(--accent)"
           style={{ transformOrigin: '80px 150px' }}
           animate={reduce ? undefined : { scaleX: [1, 0.86, 1], opacity: [0.16, 0.1, 0.16] }}
           initial={{ opacity: 0.16 }}
@@ -78,7 +78,7 @@ export function Mascot({ size = 160, className }: { size?: number; className?: s
           height="42"
           rx="16"
           fill="url(#tw-mascot-body)"
-          stroke="var(--teal)"
+          stroke="var(--accent)"
           strokeOpacity="0.45"
         />
 
@@ -89,7 +89,7 @@ export function Mascot({ size = 160, className }: { size?: number; className?: s
           height="60"
           rx="19"
           fill="url(#tw-mascot-head)"
-          stroke="var(--teal)"
+          stroke="var(--accent)"
           strokeOpacity="0.55"
         />
 
@@ -103,10 +103,10 @@ export function Mascot({ size = 160, className }: { size?: number; className?: s
             transition={{ duration: 9, repeat: Infinity, ease: 'linear' }}
             style={{ transformOrigin: '0px 0px' }}
           >
-            <line x1="-8" y1="-10" x2="-8" y2="10" stroke="var(--teal)" strokeWidth="1.3" strokeLinecap="round" opacity="0.7" />
-            <rect x="-11" y="-5" width="6" height="11" rx="2" fill="var(--teal)" />
-            <line x1="8" y1="-10" x2="8" y2="10" stroke="var(--teal)" strokeWidth="1.3" strokeLinecap="round" opacity="0.7" />
-            <rect x="5" y="-7" width="6" height="9" rx="2" fill="var(--teal)" opacity="0.55" />
+            <line x1="-8" y1="-10" x2="-8" y2="10" stroke="var(--accent)" strokeWidth="1.3" strokeLinecap="round" opacity="0.7" />
+            <rect x="-11" y="-5" width="6" height="11" rx="2" fill="var(--accent)" />
+            <line x1="8" y1="-10" x2="8" y2="10" stroke="var(--accent)" strokeWidth="1.3" strokeLinecap="round" opacity="0.7" />
+            <rect x="5" y="-7" width="6" height="9" rx="2" fill="var(--accent)" opacity="0.55" />
           </motion.g>
         </g>
 
@@ -138,7 +138,7 @@ export function Mascot({ size = 160, className }: { size?: number; className?: s
             height="24"
             rx="4"
             fill="var(--bg)"
-            stroke="var(--teal)"
+            stroke="var(--accent)"
             strokeOpacity="0.4"
           />
           <motion.rect
@@ -147,14 +147,14 @@ export function Mascot({ size = 160, className }: { size?: number; className?: s
             width="36"
             height="16"
             rx="2"
-            fill="var(--teal)"
+            fill="var(--accent)"
             animate={reduce ? undefined : { opacity: [0.22, 0.42, 0.22] }}
             transition={{ duration: 2.8, repeat: Infinity, ease: 'easeInOut' }}
           />
           <path
             d="M54 122 L106 122 L116 132 L44 132 Z"
             fill="var(--card)"
-            stroke="var(--teal)"
+            stroke="var(--accent)"
             strokeOpacity="0.4"
           />
         </g>
@@ -165,7 +165,7 @@ export function Mascot({ size = 160, className }: { size?: number; className?: s
           cy="116"
           r="6"
           fill="var(--card)"
-          stroke="var(--teal)"
+          stroke="var(--accent)"
           strokeOpacity="0.4"
           animate={reduce ? undefined : { y: [0, -3, 0] }}
           transition={{ duration: 0.5, repeat: Infinity, ease: 'easeInOut' }}
@@ -175,7 +175,7 @@ export function Mascot({ size = 160, className }: { size?: number; className?: s
           cy="116"
           r="6"
           fill="var(--card)"
-          stroke="var(--teal)"
+          stroke="var(--accent)"
           strokeOpacity="0.4"
           animate={reduce ? undefined : { y: [0, -3, 0] }}
           transition={{ duration: 0.5, repeat: Infinity, ease: 'easeInOut', delay: 0.25 }}

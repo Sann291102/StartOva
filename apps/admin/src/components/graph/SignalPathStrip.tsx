@@ -70,7 +70,7 @@ export function SignalPathStrip({ onSelectNode }: { onSelectNode: (id: string) =
             value={requestId}
             onChange={(event) => setRequestId(event.target.value)}
             placeholder="request id…"
-            className="w-[190px] rounded-md border border-white/10 bg-black/40 px-2 py-0.5 font-mono text-[10.5px] outline-none placeholder:text-[#4b5b7d] focus:border-teal"
+            className="w-[190px] rounded-md border border-white/10 bg-black/40 px-2 py-0.5 font-mono text-[10.5px] outline-none placeholder:text-[#4b5b7d] focus:border-accent"
           />
           <button
             type="submit"
@@ -114,7 +114,7 @@ export function SignalPathStrip({ onSelectNode }: { onSelectNode: (id: string) =
             {path.steps.map((step, index) => (
               <li key={`${step.nodeId}-${index}`} className="flex items-stretch gap-1">
                 {index > 0 && (
-                  <span className="flex items-center px-0.5 text-[13px] text-teal" aria-hidden>
+                  <span className="flex items-center px-0.5 text-[13px] text-accent" aria-hidden>
                     →
                   </span>
                 )}
@@ -122,7 +122,7 @@ export function SignalPathStrip({ onSelectNode }: { onSelectNode: (id: string) =
                   type="button"
                   onClick={() => onSelectNode(step.nodeId)}
                   title={step.evidence}
-                  className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-2.5 py-1.5 text-left transition-colors hover:border-teal/40 hover:bg-teal/[0.06]"
+                  className="rounded-lg border border-white/[0.08] bg-white/[0.02] px-2.5 py-1.5 text-left transition-colors hover:border-accent hover:bg-accent-bg"
                 >
                   <div className="text-[10px] uppercase tracking-[0.08em] text-faint">
                     {step.kind}

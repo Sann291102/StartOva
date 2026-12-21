@@ -61,7 +61,7 @@ const GROUP_ACCENT: Record<NonNullable<PipelineStage['group']>, string> = {
 
 const STATUS_META: Record<StageStatus, { dot: string; ring: string; label: string; text: string }> = {
   live: { dot: 'bg-up', ring: 'border-up/40', label: 'Live', text: 'text-up' },
-  idle: { dot: 'bg-purple', ring: 'border-teal/25', label: 'Idle', text: 'text-purple' },
+  idle: { dot: 'bg-purple', ring: 'border-accent', label: 'Idle', text: 'text-purple' },
   offline: { dot: 'bg-down', ring: 'border-down/40', label: 'Offline', text: 'text-down' },
   unavailable: { dot: 'bg-slate-600', ring: 'border-dashed border-white/12', label: 'No source', text: 'text-faint' },
 };
@@ -79,7 +79,7 @@ export function SystemPipeline({ stages, title = 'System Signal Flow', subtitle 
         </div>
         <div className="flex flex-wrap items-center gap-3 text-[10px] text-faint">
           <Legend dot="bg-up" label="Live" />
-          <Legend dot="bg-teal" label="Idle" />
+          <Legend dot="bg-accent" label="Idle" />
           <Legend dot="bg-down" label="Offline" />
           <Legend dot="bg-slate-600" label="No source yet" />
         </div>
@@ -150,8 +150,8 @@ function StageNode({ stage, selected, onSelect }: { stage: PipelineStage; select
 function Connector({ flowing }: { flowing: boolean }) {
   return (
     <div className="relative flex w-7 items-center self-center" aria-hidden>
-      <div className={`h-px w-full ${flowing ? 'bg-teal/50' : 'bg-white/10'}`} />
-      {flowing && <span className="absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-teal" />}
+      <div className={`h-px w-full ${flowing ? 'bg-accent-bg' : 'bg-white/10'}`} />
+      {flowing && <span className="absolute left-1/2 top-1/2 h-1 w-1 -translate-x-1/2 -translate-y-1/2 animate-ping rounded-full bg-accent" />}
       <span className={`absolute right-0 top-1/2 -translate-y-1/2 border-y-[3px] border-l-[4px] border-y-transparent ${flowing ? 'border-l-teal/60' : 'border-l-white/15'}`} />
     </div>
   );

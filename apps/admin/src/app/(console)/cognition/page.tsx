@@ -301,7 +301,7 @@ export default function AdminCognitionPage() {
             <select
               value={proposalStatus}
               onChange={(event) => setProposalStatus(event.target.value)}
-              className="rounded-md border border-white/10 bg-black/40 px-2 py-0.5 text-[11px] outline-none focus:border-teal"
+              className="rounded-md border border-white/10 bg-black/40 px-2 py-0.5 text-[11px] outline-none focus:border-accent"
             >
               <option value="pending">Pending</option>
               <option value="accepted">Accepted</option>
@@ -444,7 +444,7 @@ function PerceptorRowView({
     <tr className="hover:bg-white/[0.02]">
       <Td className="max-w-[280px]">
         <button type="button" onClick={onInspect} className="block max-w-full text-left" title="Show this sensor on the network">
-          <div className="truncate text-[12px] hover:text-teal">{sensor.label}</div>
+          <div className="truncate text-[12px] hover:text-accent">{sensor.label}</div>
           <div className="truncate text-[10px] text-faint" title={sensor.description}>{sensor.description}</div>
         </button>
       </Td>
@@ -495,7 +495,7 @@ function ProposalCard({
             <span className="text-[10.5px] text-faint">{proposal.domain}</span>
             <span className="num text-[10.5px] text-faint">{(proposal.confidence * 100).toFixed(0)}%</span>
           </div>
-          <div className="mt-1 text-[12px] hover:text-teal">{proposal.title}</div>
+          <div className="mt-1 text-[12px] hover:text-accent">{proposal.title}</div>
           <div className="mt-0.5 text-[10.5px] text-faint">
             {proposal.perceptIds.length} percept{proposal.perceptIds.length === 1 ? '' : 's'} · {ago(proposal.createdAt)}
           </div>

@@ -45,7 +45,7 @@ export function DockSlot({ slot, panels, className, emptyHint = 'Drop a panel he
       onDrop={onDrop}
       className={cn(
         'flex min-h-0 flex-col gap-3 rounded-card transition-colors duration-micro',
-        dropHover && 'outline outline-2 outline-dashed outline-teal outline-offset-2',
+        dropHover && 'outline outline-2 outline-dashed outline-accent outline-offset-2',
         className,
       )}
     >

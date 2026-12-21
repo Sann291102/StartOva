@@ -111,13 +111,13 @@ export default function DashboardPage() {
             <MiniStat label="Live feed" value={bridgeReport?.ticksLastMinute != null ? `${fmtNum(bridgeReport.ticksLastMinute)}/m` : '—'} sub={bridgeReport?.feedStatus ?? 'offline/idle'} />
           </div>
         </Panel>
-        <Panel title="Layer 2 · Intelligence" subtitle={`${operationalComps} operational of ${totalComps} discovered`} right={<Link href="/ai" className="text-[11px] text-teal hover:underline">Network →</Link>}>
+        <Panel title="Layer 2 · Intelligence" subtitle={`${operationalComps} operational of ${totalComps} discovered`} right={<Link href="/ai" className="text-[11px] text-accent hover:underline">Network →</Link>}>
           <div className="grid grid-cols-2 gap-px bg-white/[0.04]">
             <MiniStat label="Components" value={totalComps ? `${operationalComps}/${totalComps}` : '—'} sub={`${compCounts.failed ?? 0} failed · ${compCounts.stale ?? 0} stale`} />
             <MiniStat label="Edge Links" value={conn ? `${healthyEdges}/${conn.items.length}` : '—'} sub={`${failedEdges} degraded/stale`} />
           </div>
         </Panel>
-        <Panel title="Layer 3 · Decision & Session" subtitle={ceo ? `Trader CEO · ${ceo.mode.toUpperCase()}` : 'Checking Trader CEO'} right={<Link href="/notebook" className="text-[11px] text-teal hover:underline">Notebook →</Link>}>
+        <Panel title="Layer 3 · Decision & Session" subtitle={ceo ? `Trader CEO · ${ceo.mode.toUpperCase()}` : 'Checking Trader CEO'} right={<Link href="/notebook" className="text-[11px] text-accent hover:underline">Notebook →</Link>}>
           <div className="grid grid-cols-2 gap-px bg-white/[0.04]">
             <MiniStat label="CEO 24h" value={ceo ? fmtNum(ceo24hTotal) : '—'} sub={ceo ? `${ceo.last24h?.GO ?? 0} GO · ${ceo.last24h?.WAIT ?? 0} WAIT · ${ceo.last24h?.REJECT ?? 0} REJ` : undefined} />
             <MiniStat label="Session" value={sess?.expected?.NSE ?? '—'} sub={sess ? `MCX ${sess.expected?.MCX ?? '—'} · ${sess.sessionDate}` : undefined} />
@@ -159,7 +159,7 @@ export default function DashboardPage() {
 
       {/* Lower — cognition status + recent agent activity. */}
       <div className="grid gap-3 lg:grid-cols-3">
-        <Panel title="Perceptors & Neural" subtitle={cog ? (cogRunning ? 'network running' : 'registered — not leading') : 'loading…'} right={<Link href="/cognition" className="text-[11px] text-teal hover:underline">Open →</Link>}>
+        <Panel title="Perceptors & Neural" subtitle={cog ? (cogRunning ? 'network running' : 'registered — not leading') : 'loading…'} right={<Link href="/cognition" className="text-[11px] text-accent hover:underline">Open →</Link>}>
           <div className="grid grid-cols-2 gap-px bg-white/[0.04]">
             <MiniStat label="Perceptors" value={cog ? fmtNum(cog.perceptors.length) : '—'} sub={cog ? `${healthyPerceptors} healthy` : undefined} />
             <MiniStat label="Synapses" value={cog ? fmtNum(cog.synapses.total) : '—'} sub={cog ? `${fmtNum(cog.synapses.proven)} proven` : undefined} />
@@ -168,7 +168,7 @@ export default function DashboardPage() {
           </div>
         </Panel>
 
-        <Panel title="Recent Sentinel runs" subtitle="Live agent activity" className="lg:col-span-2" right={<Link href="/ai" className="text-[11px] text-teal hover:underline">AI room →</Link>}>
+        <Panel title="Recent Sentinel runs" subtitle="Live agent activity" className="lg:col-span-2" right={<Link href="/ai" className="text-[11px] text-accent hover:underline">AI room →</Link>}>
           <ActivityFeed
             emptyLabel="No Sentinel runs in this window."
             items={(runs.data ?? []).map((r) => {
@@ -213,7 +213,7 @@ function MiniStat({ label, value, sub }: { label: string; value: string; sub?: s
 
 function Tile({ href, title, blurb, metric }: { href: string; title: string; blurb: string; metric: string }) {
   return (
-    <Link href={href} className="admin-tile group relative block overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 backdrop-blur-sm hover:border-teal/30">
+    <Link href={href} className="admin-tile group relative block overflow-hidden rounded-xl border border-white/[0.07] bg-white/[0.02] p-4 backdrop-blur-sm hover:border-accent">
       <span className="admin-tile__sheen" aria-hidden />
       <div className="relative">
         <div className="flex items-center gap-2">
@@ -222,7 +222,7 @@ function Tile({ href, title, blurb, metric }: { href: string; title: string; blu
           <h3 className="text-[13px] font-semibold">{title}</h3>
         </div>
         <p className="mt-1.5 text-[11.5px] leading-relaxed text-muted">{blurb}</p>
-        <p className="num mt-3 text-[12px] text-teal">{metric}</p>
+        <p className="num mt-3 text-[12px] text-accent">{metric}</p>
       </div>
     </Link>
   );

@@ -60,7 +60,7 @@ export function NewsAndEventsPanel({ symbol }: { symbol: string }) {
                 href={item.url}
                 target="_blank"
                 rel="noreferrer"
-                className="mt-2 block text-sm font-semibold text-text hover:text-teal hover:underline"
+                className="mt-2 block text-sm font-semibold text-text hover:text-accent hover:underline"
               >
                 {item.title}
               </a>

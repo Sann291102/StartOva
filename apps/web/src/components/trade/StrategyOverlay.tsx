@@ -128,9 +128,9 @@ export function StrategyOverlay({
           </g>
         ))}
 
-        <line x1={geometry.x(spot)} y1={PAD_Y / 2} x2={geometry.x(spot)} y2={CHART_HEIGHT - PAD_Y / 2} stroke="var(--teal)" strokeWidth="1" />
+        <line x1={geometry.x(spot)} y1={PAD_Y / 2} x2={geometry.x(spot)} y2={CHART_HEIGHT - PAD_Y / 2} stroke="var(--accent)" strokeWidth="1" />
         {profile.breakevens.map((be) => (
-          <circle key={be} cx={geometry.x(be)} cy={geometry.zeroY} r="3" fill="var(--teal)" />
+          <circle key={be} cx={geometry.x(be)} cy={geometry.zeroY} r="3" fill="var(--accent)" />
         ))}
 
         <polyline points={geometry.curve} fill="none" stroke="var(--text)" strokeWidth="1.75" strokeLinejoin="round" />
@@ -187,7 +187,7 @@ export function StrategyOverlay({
       </table>
 
       <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-2">
-        <Link href={`/learning/strategy/${strategy.id}`} className="text-[11px] font-semibold text-teal hover:underline">
+        <Link href={`/learning/strategy/${strategy.id}`} className="text-[11px] font-semibold text-accent hover:underline">
           Read the full lesson →
         </Link>
         <span className="text-[10px] text-faint">including how this structure typically fails</span>

@@ -60,7 +60,7 @@ export function MarketMovers() {
             onClick={() => setTab(t.key)}
             className={cn(
               'rounded-lg px-2.5 py-1 text-xs font-bold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-              tab === t.key ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+              tab === t.key ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
             )}
           >
             {t.label}

@@ -345,7 +345,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
               setError('');
             }}
             className={`rounded-lg px-3 py-2 text-fs2xs font-medium transition-colors ${
-              tab === t.id ? 'bg-teal text-bg' : 'text-muted hover:bg-hover hover:text-text'
+              tab === t.id ? 'bg-accent text-accent-on' : 'text-muted hover:bg-hover hover:text-text'
             }`}
           >
             {t.label}
@@ -442,15 +442,15 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
                   required
                   checked={acceptTerms}
                   onChange={(e) => setAcceptTerms(e.target.checked)}
-                  className="mt-0.5 size-4 accent-teal"
+                  className="mt-0.5 size-4 accent-accent"
                 />
                 <span>
                   I agree to the{' '}
-                  <Link href="/legal/terms" target="_blank" className="text-teal hover:underline">
+                  <Link href="/legal/terms" target="_blank" className="text-accent hover:underline">
                     Terms of Service
                   </Link>{' '}
                   and{' '}
-                  <Link href="/legal/privacy" target="_blank" className="text-teal hover:underline">
+                  <Link href="/legal/privacy" target="_blank" className="text-accent hover:underline">
                     Privacy Policy
                   </Link>
                   .
@@ -462,7 +462,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
           <button
             type="submit"
             disabled={busy}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal px-4 py-3 text-fsXs font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-fsXs font-semibold text-accent-on transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {busy && <CandleLoader size="sm" decorative />}
             {busy
@@ -481,7 +481,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
                 setMode(mode === 'login' ? 'signup' : 'login');
                 setError('');
               }}
-              className="text-teal hover:underline"
+              className="text-accent hover:underline"
             >
               {mode === 'login' ? 'Need an account?' : 'Already have an account?'}
             </button>
@@ -498,8 +498,8 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
           {methods && !methods.google ? (
             <p className="rounded-xl border border-border bg-card px-4 py-5 text-fs2xs leading-normal2 text-muted">
               Google sign-in is not configured on this server. Set{' '}
-              <code className="text-teal">GOOGLE_CLIENT_ID</code> and{' '}
-              <code className="text-teal">GOOGLE_CLIENT_SECRET</code> to enable it, or use email
+              <code className="text-accent">GOOGLE_CLIENT_ID</code> and{' '}
+              <code className="text-accent">GOOGLE_CLIENT_SECRET</code> to enable it, or use email
               or phone.
             </p>
           ) : (
@@ -550,7 +550,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
               <button
                 type="submit"
                 disabled={busy}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal px-4 py-3 text-fsXs font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-fsXs font-semibold text-accent-on transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {busy && <CandleLoader size="sm" decorative />}
                 {busy ? 'Sending…' : 'Send code'}
@@ -582,14 +582,14 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
               {devCode && (
                 <p className="rounded-xl border border-border bg-card px-3.5 py-2.5 text-fs2xs text-muted">
                   SMS is unconfigured, so here is the code:{' '}
-                  <span className="font-mono text-teal">{devCode}</span>
+                  <span className="font-mono text-accent">{devCode}</span>
                 </p>
               )}
 
               <button
                 type="submit"
                 disabled={busy}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-teal px-4 py-3 text-fsXs font-semibold text-bg transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-fsXs font-semibold text-accent-on transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {busy && <CandleLoader size="sm" decorative />}
                 {busy ? 'Verifying…' : 'Verify and continue'}

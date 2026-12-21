@@ -440,7 +440,7 @@ export function OptionChainTab({ underlyingSymbol = 'NIFTY', spotPrice, initialE
               onClick={() => setExpiryIdx(i)}
               className={cn(
                 'shrink-0 rounded px-2.5 py-1 text-[11px] font-bold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                expiryIdx === i ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+                expiryIdx === i ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {e.label}
@@ -497,7 +497,7 @@ export function OptionChainTab({ underlyingSymbol = 'NIFTY', spotPrice, initialE
                   ref={isPrimaryAtm ? atmRowRef : undefined}
                   className={cn(
                     'border-b border-border/40 hover:bg-hover/50 transition-colors',
-                    isAtm && 'bg-teal-bg/60 font-bold',
+                    isAtm && 'bg-accent-bg/60 font-bold',
                   )}
                 >
                   {/* CALLS SIDE: OI | LTP | Change | IV | Delta */}
@@ -524,7 +524,7 @@ export function OptionChainTab({ underlyingSymbol = 'NIFTY', spotPrice, initialE
                   <td className="py-1 pr-2 text-right text-faint">{realCallGreeks.delta.toFixed(2)}</td>
 
                   {/* STRIKE CENTER */}
-                  <td className={cn('py-1 text-center font-bold bg-hover/20 border-x border-border/40', isAtm ? 'text-teal' : 'text-text')}>
+                  <td className={cn('py-1 text-center font-bold bg-hover/20 border-x border-border/40', isAtm ? 'text-accent' : 'text-text')}>
                     {r.strike.toLocaleString('en-IN')}
                   </td>
 

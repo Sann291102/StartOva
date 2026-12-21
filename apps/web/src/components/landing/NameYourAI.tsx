@@ -70,9 +70,9 @@ export function NameYourAI({ onNamed }: { onNamed?: (name: string) => void }) {
 
   if (confirmed) {
     return (
-      <div className="rounded-card border border-teal bg-card p-4">
+      <div className="rounded-card border border-accent bg-card p-4">
         <p className="text-sm text-text">
-          I’m <strong className="font-bold text-teal">{confirmed}</strong>. Create an account below
+          I’m <strong className="font-bold text-accent">{confirmed}</strong>. Create an account below
           and I’ll be there when you land.
         </p>
         <button
@@ -81,7 +81,7 @@ export function NameYourAI({ onNamed }: { onNamed?: (name: string) => void }) {
             setConfirmed(null);
             setTimeout(() => inputRef.current?.focus(), 0);
           }}
-          className="mt-2 text-[11px] font-semibold text-muted underline underline-offset-2 hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className="mt-2 text-[11px] font-semibold text-muted underline underline-offset-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           Call me something else
         </button>
@@ -122,7 +122,7 @@ export function NameYourAI({ onNamed }: { onNamed?: (name: string) => void }) {
         <button
           type="submit"
           disabled={!name.trim() || busy}
-          className="rounded-lg bg-teal px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-on hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           {busy ? '…' : 'That’s you'}
         </button>
@@ -142,7 +142,7 @@ export function NameYourAI({ onNamed }: { onNamed?: (name: string) => void }) {
               key={s}
               type="button"
               onClick={() => void submit(s)}
-              className="rounded-full border border-border2 px-2.5 py-1 text-[11px] font-semibold text-muted transition-colors duration-micro hover:border-teal hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="rounded-full border border-border2 px-2.5 py-1 text-[11px] font-semibold text-muted transition-colors duration-micro hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               {s}
             </button>

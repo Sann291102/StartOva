@@ -139,7 +139,7 @@ export function FloatingAI() {
           // z-[120], above the discipline gate's z-[110]. See the note on the
           // dock's own z-index below for why the assistant outranks that gate.
           'fixed bottom-5 right-5 z-[120] flex h-12 w-12 items-center justify-center rounded-full',
-          'bg-teal text-white shadow-card transition-transform duration-micro',
+          'bg-accent-gradient text-accent-on shadow-glowAccent transition-transform duration-micro',
           'hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
           open && 'pointer-events-none opacity-0',
         )}
@@ -178,10 +178,10 @@ export function FloatingAI() {
              * the order ticket, the command palette. Only the observation-only
              * assistant sits above it.
              */
-            className="fixed bottom-5 right-5 z-[120] flex h-[560px] max-h-[calc(100vh-2.5rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-card border border-border bg-card shadow-card"
+            className="fixed bottom-5 right-5 z-[120] flex h-[560px] max-h-[calc(100vh-2.5rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-card border border-accent bg-card shadow-glowAccent"
           >
             <header className="flex items-center gap-2 border-b border-border px-4 py-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-teal text-white">
+              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-on">
                 <MascotMark size={18} />
               </span>
               <div className="min-w-0">
@@ -202,7 +202,7 @@ export function FloatingAI() {
                   title={speech.voiceName ? `Voice: ${speech.voiceName}` : undefined}
                   className={cn(
                     'ml-auto rounded-lg p-1.5 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                    speechOn ? 'text-teal hover:bg-hover' : 'text-faint hover:bg-hover hover:text-text',
+                    speechOn ? 'text-accent hover:bg-hover' : 'text-faint hover:bg-hover hover:text-text',
                   )}
                 >
                   {speechOn ? <SpeakerIcon className="h-4 w-4" /> : <SpeakerOffIcon className="h-4 w-4" />}
@@ -250,7 +250,7 @@ export function FloatingAI() {
                   // `mt-[3px]` centres the dot on the first LINE, not on a
                   // block that may now be two lines tall.
                   'mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full',
-                  chartContext?.surface === 'native' ? 'bg-teal' : 'bg-faint',
+                  chartContext?.surface === 'native' ? 'bg-accent' : 'bg-faint',
                 )}
               />
               <span className="sr-only">Chart Tara is reading: </span>
@@ -275,7 +275,7 @@ export function FloatingAI() {
                   className={cn(
                     'rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                     mode === m.id
-                      ? 'bg-teal text-white'
+                      ? 'bg-accent text-accent-on'
                       : 'text-muted hover:bg-hover hover:text-text',
                   )}
                 >
@@ -307,7 +307,7 @@ export function FloatingAI() {
                   key={c}
                   type="button"
                   onClick={() => submit(c)}
-                  className="rounded-full border border-border2 px-2.5 py-1 text-[11px] font-semibold text-muted transition-colors duration-micro hover:border-teal hover:text-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="rounded-full border border-border2 px-2.5 py-1 text-[11px] font-semibold text-muted transition-colors duration-micro hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   {c}
                 </button>
@@ -340,8 +340,8 @@ export function FloatingAI() {
                   className={cn(
                     'shrink-0 rounded-lg border p-2 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                     voice.listening
-                      ? 'border-teal bg-teal text-white'
-                      : 'border-border2 text-muted hover:border-teal hover:text-teal',
+                      ? 'border-accent bg-accent text-accent-on'
+                      : 'border-border2 text-muted hover:border-accent hover:text-accent',
                   )}
                 >
                   <MicIcon className="h-4 w-4" />
@@ -350,7 +350,7 @@ export function FloatingAI() {
               <button
                 type="submit"
                 disabled={!draft.trim()}
-                className="rounded-lg bg-teal px-3 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-on hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 Send
               </button>
@@ -386,7 +386,7 @@ function Turn({
 }) {
   if (turn.role === 'user') {
     return (
-      <div className="ml-auto max-w-[85%] rounded-card rounded-br-sm bg-teal px-3 py-2 text-sm text-white">
+      <div className="ml-auto max-w-[85%] rounded-card rounded-br-sm bg-accent px-3 py-2 text-sm text-accent-on">
         {turn.text}
       </div>
     );
@@ -433,7 +433,7 @@ function Turn({
             <button
               type="button"
               onClick={onConfirm}
-              className="rounded-lg bg-teal px-3 py-1.5 text-[11px] font-semibold text-white hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-accent-on hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               Yes, do it
             </button>
@@ -452,7 +452,7 @@ function Turn({
         <ul className="space-y-0.5 pl-1 text-[11px] text-faint">
           {turn.steps.map((s, i) => (
             <li key={i} className="flex gap-1.5">
-              <span aria-hidden className="text-teal">
+              <span aria-hidden className="text-accent">
                 ›
               </span>
               <span>{s}</span>

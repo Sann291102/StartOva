@@ -106,7 +106,7 @@ export function NotificationsSection() {
         />
         <p className="pt-3 max-w-prose text-[11px] leading-relaxed text-faint">
           Muting a category hides it from your bell count and your{' '}
-          <Link href="/notifications" className="text-teal hover:underline">
+          <Link href="/notifications" className="text-accent hover:underline">
             Alerts feed
           </Link>
           . It does not stop the event being recorded on your account — there is no per-category

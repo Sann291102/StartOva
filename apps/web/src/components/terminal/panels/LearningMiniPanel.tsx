@@ -12,12 +12,12 @@ export function LearningMiniPanel({ className, actions, collapsed }: DockPanelCo
           <div key={p.name}>
             <div className="text-xs font-semibold text-text">{p.name}</div>
             <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-border2">
-              <div className="h-full rounded-full bg-teal" style={{ width: `${p.pct}%` }} />
+              <div className="h-full rounded-full bg-accent" style={{ width: `${p.pct}%` }} />
             </div>
           </div>
         ))}
       </div>
-      <Link href="/learning" className="mt-3 inline-block text-[11px] font-semibold text-teal hover:underline">
+      <Link href="/learning" className="mt-3 inline-block text-[11px] font-semibold text-accent hover:underline">
         Open Learning Hub →
       </Link>
     </Panel>

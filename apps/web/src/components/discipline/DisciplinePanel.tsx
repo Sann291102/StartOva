@@ -203,7 +203,7 @@ function Field({
               'min-h-[36px] rounded-lg border px-3 text-xs font-semibold transition-colors duration-micro',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
               value === p.value
-                ? 'border-teal bg-teal-bg text-teal'
+                ? 'border-accent bg-accent-bg text-accent'
                 : 'border-border2 bg-bg text-muted hover:bg-hover hover:text-text',
             )}
           >

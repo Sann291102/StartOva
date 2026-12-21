@@ -147,7 +147,7 @@ export default function ExecutionPage() {
                 () => admin.execution.setHalt(!ctrl?.halted, ctrl?.halted ? 'Operator resumed from console' : 'Operator emergency halt'),
               )
             }
-            className="rounded border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] hover:border-teal disabled:opacity-50"
+            className="rounded border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] hover:border-accent disabled:opacity-50"
           >
             {ctrl?.halted ? 'Resume entries' : 'Halt entries'}
           </button>
@@ -168,7 +168,7 @@ export default function ExecutionPage() {
         </div>
       </div>
       {actionMsg && (
-        <div className="rounded border border-teal/30 bg-teal/10 px-3 py-1.5 text-[11px] text-teal">{actionMsg}</div>
+        <div className="rounded border border-accent bg-accent-bg px-3 py-1.5 text-[11px] text-accent">{actionMsg}</div>
       )}
 
       {/* --------------------------------------------------- runtime history */}
@@ -602,7 +602,7 @@ export default function ExecutionPage() {
               type="button"
               disabled={actionBusy != null}
               onClick={() => runOp('Run learning pass', null, () => admin.execution.learningRun())}
-              className="rounded border border-white/15 bg-white/[0.04] px-2.5 py-0.5 text-[11px] hover:border-teal disabled:opacity-50"
+              className="rounded border border-white/15 bg-white/[0.04] px-2.5 py-0.5 text-[11px] hover:border-accent disabled:opacity-50"
             >
               Run learning cycle
             </button>
@@ -610,7 +610,7 @@ export default function ExecutionPage() {
               type="button"
               disabled={actionBusy != null}
               onClick={() => runOp('Validate shadow rules', null, () => admin.execution.learningValidate())}
-              className="rounded border border-white/15 bg-white/[0.04] px-2.5 py-0.5 text-[11px] hover:border-teal disabled:opacity-50"
+              className="rounded border border-white/15 bg-white/[0.04] px-2.5 py-0.5 text-[11px] hover:border-accent disabled:opacity-50"
             >
               Validate proposals
             </button>
@@ -641,7 +641,7 @@ export default function ExecutionPage() {
                             type="button"
                             disabled={actionBusy != null}
                             onClick={() => runOp(`Promote ${label}`, `Promote ${label} into active execution policy?`, () => admin.execution.promoteImprovement(imp.id))}
-                            className="rounded border border-teal/40 bg-teal/10 px-2 py-0.5 text-[10px] text-teal hover:bg-teal/20"
+                            className="rounded border border-accent bg-accent-bg px-2 py-0.5 text-[10px] text-accent hover:bg-accent-bg"
                           >
                             Promote
                           </button>

@@ -142,7 +142,7 @@ export function TopBar() {
         id="topbar-search"
         onClick={() => setCommandPaletteOpen(true)}
         aria-label="Search stocks, indices, F&O — opens the command palette"
-        className="relative ml-auto hidden max-w-sm flex-1 items-center rounded-lg border border-border2 bg-bg py-2 pl-9 pr-12 text-left text-sm text-faint transition-colors duration-micro hover:border-teal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:flex"
+        className="relative ml-auto hidden max-w-sm flex-1 items-center rounded-lg border border-border2 bg-bg py-2 pl-9 pr-12 text-left text-sm text-faint transition-colors duration-micro hover:border-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus md:flex"
       >
         <SearchIcon className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-faint" />
         Search stocks, indices, F&amp;O…
@@ -158,7 +158,7 @@ export function TopBar() {
             Visually present; wired in later milestones. */}
         {/* Same assistant, same mascot as the floating trigger — this opens the
             identical dock, so it must not wear a different icon. */}
-        <IconButton aria-label={ASSISTANT_TRIGGER_LABEL} onClick={() => setAiDockOpen(true)} className="text-teal">
+        <IconButton aria-label={ASSISTANT_TRIGGER_LABEL} onClick={() => setAiDockOpen(true)} className="text-accent">
           <MascotMark size={20} />
         </IconButton>
         <Link
@@ -170,7 +170,7 @@ export function TopBar() {
         </Link>
         <Link
           href="/settings/billing"
-          className="hidden items-center rounded-lg border border-teal px-2.5 py-1.5 text-xs font-bold text-teal transition-colors duration-micro hover:bg-teal hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:inline-flex"
+          className="hidden items-center rounded-lg border border-accent px-2.5 py-1.5 text-xs font-bold text-accent transition-colors duration-micro hover:bg-accent hover:text-accent-on focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:inline-flex"
         >
           Upgrade
         </Link>
@@ -191,7 +191,7 @@ export function TopBar() {
           title={sessionUser?.email}
           className={cn(
             'flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-            sessionUser ? 'bg-teal text-white' : 'border border-dashed border-border2 text-faint',
+            sessionUser ? 'bg-accent text-accent-on' : 'border border-dashed border-border2 text-faint',
           )}
         >
           {sessionUser ? initials(sessionUser.email) : '?'}

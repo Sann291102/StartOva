@@ -82,7 +82,7 @@ export function DashboardHero() {
       <div className="relative flex flex-col justify-center gap-1 px-5 py-6 sm:px-6">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,var(--teal-bg),transparent_60%)]"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,var(--accent-bg),transparent_60%)]"
         />
         <h1 className="relative text-xl font-bold text-text">
           {greeting ?? 'Welcome'}, {name}! <span aria-hidden="true">👋</span>
@@ -95,7 +95,7 @@ export function DashboardHero() {
       </div>
 
       <div className="flex flex-col justify-center gap-2 border-t border-border px-5 py-5 sm:border-l sm:border-t-0 sm:px-6">
-        <Link href="/trade?symbol=NIFTY" className="text-[11px] font-semibold uppercase tracking-wide text-faint hover:text-teal">
+        <Link href="/trade?symbol=NIFTY" className="text-[11px] font-semibold uppercase tracking-wide text-faint hover:text-accent">
           NIFTY 50
         </Link>
         {nifty ? (

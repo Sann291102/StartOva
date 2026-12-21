@@ -53,7 +53,7 @@ export function HistoryChart({ section }: { section: ResearchSection<ResearchHis
             onClick={() => setActive(i)}
             className={cn(
               'rounded-lg px-2.5 py-1 text-[11px] font-bold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-              i === active ? 'bg-teal-bg text-teal' : 'text-muted hover:bg-hover hover:text-text',
+              i === active ? 'bg-accent-bg text-accent' : 'text-muted hover:bg-hover hover:text-text',
             )}
           >
             {s.label}
@@ -120,7 +120,7 @@ function Bars({ series }: { series: ResearchHistorySeries }) {
               width={barW}
               height={Math.max(height, 0.4)}
               rx={0.6}
-              className={p.value >= 0 ? 'fill-teal' : 'fill-down'}
+              className={p.value >= 0 ? 'fill-accent' : 'fill-down'}
               opacity={i === series.points.length - 1 ? 1 : 0.62}
             >
               <title>{`${p.fiscalYear}${p.fiscalQuarter ? ` Q${p.fiscalQuarter}` : ''}: ${fmt(p.value)}`}</title>

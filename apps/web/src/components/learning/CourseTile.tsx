@@ -25,13 +25,13 @@ export function CourseTile({ course, className }: CourseTileProps) {
       href={`/learning/${course.id}`}
       className={cn(
         'group flex flex-col gap-2.5 rounded-card border border-border bg-card p-4 shadow-card',
-        'transition-all duration-micro ease-standard hover:-translate-y-0.5 hover:border-teal hover:shadow-elev3',
+        'transition-all duration-micro ease-standard hover:-translate-y-0.5 hover:border-accent hover:shadow-elev3',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
         className,
       )}
     >
       <div className="flex items-start justify-between">
-        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-bg text-teal">
+        <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-accent-bg text-accent">
           <Icon />
         </span>
         {course.locked ? (
@@ -46,14 +46,14 @@ export function CourseTile({ course, className }: CourseTileProps) {
       </div>
 
       <div>
-        <div className="text-sm font-semibold leading-tight text-text group-hover:text-teal">{course.name}</div>
+        <div className="text-sm font-semibold leading-tight text-text group-hover:text-accent">{course.name}</div>
         <p className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-muted">{course.summary}</p>
       </div>
 
       {started && (
         <div className="mt-auto space-y-1">
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-border2">
-            <div className="h-full rounded-full bg-teal transition-[width] duration-panel" style={{ width: `${course.progress.pct}%` }} />
+            <div className="h-full rounded-full bg-accent transition-[width] duration-panel" style={{ width: `${course.progress.pct}%` }} />
           </div>
           <div className="text-[10.5px] text-faint">{course.progress.pct}% complete</div>
         </div>

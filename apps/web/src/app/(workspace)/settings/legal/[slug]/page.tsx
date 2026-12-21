@@ -24,7 +24,7 @@ export default async function LegalDocumentPage({ params: paramsPromise }: { par
   return (
     <div className="space-y-4">
       <nav className="text-xs text-faint">
-        <Link href="/settings/legal" className="text-teal hover:underline">
+        <Link href="/settings/legal" className="text-accent hover:underline">
           Legal &amp; policies
         </Link>{' '}
         / {doc.title}
@@ -64,7 +64,7 @@ export default async function LegalDocumentPage({ params: paramsPromise }: { par
 
       <p className="text-[11px] text-faint">
         Questions about any of this belong in{' '}
-        <Link href="/settings/help" className="text-teal hover:underline">
+        <Link href="/settings/help" className="text-accent hover:underline">
           Help &amp; Support
         </Link>
         .

@@ -87,7 +87,7 @@ export function AgentInspector({ agent, system, topology, cycles, labels, onClos
         <section>
           <Label>Current task</Label>
           {agent.detail ? (
-            <p className="rounded-md border border-white/[0.06] bg-black/30 px-2.5 py-1.5 font-mono text-[10.5px] text-teal">{agent.detail}</p>
+            <p className="rounded-md border border-white/[0.06] bg-black/30 px-2.5 py-1.5 font-mono text-[10.5px] text-accent">{agent.detail}</p>
           ) : (
             <p className="text-faint">Nothing reported inside the live window.</p>
           )}

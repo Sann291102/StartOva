@@ -26,7 +26,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
         'hover:bg-hover hover:text-text',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
         'disabled:pointer-events-none disabled:opacity-40',
-        active && 'bg-teal-bg text-teal',
+        active && 'bg-accent-bg text-accent',
         className,
       )}
       {...props}

@@ -132,7 +132,7 @@ export function SubscriptionSection() {
                 key={t.term}
                 className={cn(
                   'relative flex flex-col rounded-card border bg-card p-4',
-                  t.popular ? 'border-teal' : 'border-border',
+                  t.popular ? 'border-accent' : 'border-border',
                 )}
               >
                 {t.popular && (
@@ -160,7 +160,7 @@ export function SubscriptionSection() {
           </div>
           <p className="mt-2 text-[11px] text-faint">
             Sentinel shares observations only — never investment advice. Checkout is handled at{' '}
-            <Link href="/checkout" className="text-teal hover:underline">
+            <Link href="/checkout" className="text-accent hover:underline">
               /checkout
             </Link>
             , which is the only payment path in the app.
@@ -209,7 +209,7 @@ export function SubscriptionSection() {
           <li>
             <span className="font-semibold text-text">Cancel or downgrade in-app.</span> There is no
             self-service cancellation route. Contact support from{' '}
-            <Link href="/settings/help" className="text-teal hover:underline">
+            <Link href="/settings/help" className="text-accent hover:underline">
               Help &amp; Support
             </Link>
             .

@@ -173,12 +173,12 @@ export default function AdminAuditPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search email, IP, metadata…"
-              className="w-[210px] rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none placeholder:text-faint focus:border-teal"
+              className="w-[210px] rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none placeholder:text-faint focus:border-accent"
             />
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value as Category)}
-              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal"
+              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-accent"
             >
               {(Object.keys(CATEGORY_LABELS) as Category[]).map((c) => (
                 <option key={c} value={c}>{CATEGORY_LABELS[c]}</option>
@@ -187,7 +187,7 @@ export default function AdminAuditPage() {
             <select
               value={eventType}
               onChange={(e) => setEventType(e.target.value)}
-              className="max-w-[220px] rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal"
+              className="max-w-[220px] rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-accent"
             >
               <option value="">All event types</option>
               {/* The current selection is kept even if it has aged out of the

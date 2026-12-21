@@ -155,7 +155,7 @@ function FooterColumn({ group }: { group: FooterGroup }) {
             look foldable in the first place. */}
         <span
           aria-hidden="true"
-          className="text-fsXs font-normal text-teal transition-transform duration-panel group-open:rotate-45 sm:hidden"
+          className="text-fsXs font-normal text-accent transition-transform duration-panel group-open:rotate-45 sm:hidden"
         >
           +
         </span>
@@ -205,7 +205,7 @@ export function SiteFooter() {
           {FOOTER_RISK_NOTICE}{' '}
           <Link
             href="/legal/risk-disclosure"
-            className="rounded-sm text-teal underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="rounded-sm text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             Read the full Risk Disclosure
           </Link>

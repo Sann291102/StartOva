@@ -233,7 +233,7 @@ export default function AdminAiPage() {
           <StatusIndicator label={streamLabel} tone={streamTone} pulse={streamTone === 'good'} />
           <span className="num text-[11px] text-faint">updated {stamp ? fmtTime(stamp) : '—'}</span>
           <select value={system} onChange={(e) => setSystem(e.target.value)}
-            className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal">
+            className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-accent">
             <option value="sentinel">Sentinel</option>
             {/*
               The parallel brain. Listed because it is the only system here
@@ -265,7 +265,7 @@ export default function AdminAiPage() {
               </div>
               <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-muted">
                 <span>Clock: <b className="text-ink">{ind.istTime}</b></span>
-                <span>Next: <b className="text-teal">{ind.nextPhase}</b> @ {ind.nextTransitionIst}</span>
+                <span>Next: <b className="text-accent">{ind.nextPhase}</b> @ {ind.nextTransitionIst}</span>
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-[10.5px] text-muted">
@@ -294,7 +294,7 @@ export default function AdminAiPage() {
             {preOpen && (
               <div className="border-t border-white/[0.06] pt-2 text-[10.5px] text-muted space-y-1">
                 <div>
-                  <b className="text-teal">Pre-Open Observation ({preOpen.subPhase})</b> ·{' '}
+                  <b className="text-accent">Pre-Open Observation ({preOpen.subPhase})</b> ·{' '}
                   {preOpen.indicativeOrderBook.reason}
                 </div>
                 <div className="flex flex-wrap gap-3">
@@ -385,7 +385,7 @@ export default function AdminAiPage() {
                 type="button"
                 disabled={sessionRunning}
                 onClick={triggerSessionTick}
-                className="rounded border border-teal/40 bg-teal/10 px-2 py-0.5 text-[10px] text-teal hover:bg-teal/20 disabled:opacity-50"
+                className="rounded border border-accent bg-accent-bg px-2 py-0.5 text-[10px] text-accent hover:bg-accent-bg disabled:opacity-50"
               >
                 {sessionRunning ? 'Running tick…' : 'Run session tick'}
               </button>
@@ -412,7 +412,7 @@ export default function AdminAiPage() {
               <div className="rounded border border-white/[0.06] bg-white/[0.02] p-2 text-[10.5px]">
                 <div className="flex items-center justify-between font-medium">
                   <span>Dhan Market Bridge</span>
-                  <span className="text-teal">{distribution.data.bridge.reported?.feedStatus ?? distribution.data.bridge.status}</span>
+                  <span className="text-accent">{distribution.data.bridge.reported?.feedStatus ?? distribution.data.bridge.status}</span>
                 </div>
                 <div className="mt-0.5 text-muted">
                   Ticks/min: {distribution.data.bridge.reported?.ticksLastMinute ?? 0} · Credential:{' '}
@@ -435,7 +435,7 @@ export default function AdminAiPage() {
         <Panel
           title="Trader CEO · Central Verdicts"
           subtitle={traderCeo.data ? `Mode: ${traderCeo.data.mode.toUpperCase()} · ${traderCeo.data.effect}` : 'Loading Trader CEO…'}
-          right={<Link href="/notebook" className="text-[11px] text-teal hover:underline">Full notebook →</Link>}
+          right={<Link href="/notebook" className="text-[11px] text-accent hover:underline">Full notebook →</Link>}
         >
           {ceoDecisions.data && ceoDecisions.data.items.length > 0 ? (
             <div className="divide-y divide-white/[0.05]">
@@ -467,7 +467,7 @@ export default function AdminAiPage() {
           {selectedDecisionTrace && (
             <div className="border-t border-white/[0.08] bg-black/40 p-3 text-[10.5px]">
               <div className="mb-1 flex items-center justify-between">
-                <span className="font-semibold text-teal">Selected Verdict Reasoning Trace</span>
+                <span className="font-semibold text-accent">Selected Verdict Reasoning Trace</span>
                 <button type="button" onClick={() => setSelectedDecisionTrace(null)} className="text-faint hover:text-ink">Close</button>
               </div>
               <pre className="max-h-44 overflow-auto whitespace-pre-wrap text-[10px] text-muted">
@@ -654,7 +654,7 @@ export default function AdminAiPage() {
                       {selectedAgentTimeline.timeline.slice(0, 30).map((ev) => (
                         <div key={ev.id} className="rounded border border-white/[0.06] bg-white/[0.02] p-2 text-[10.5px]">
                           <div className="flex items-center justify-between gap-1">
-                            <span className="font-semibold text-teal">{ev.eventType}</span>
+                            <span className="font-semibold text-accent">{ev.eventType}</span>
                             <span className="num text-faint">{fmtTime(ev.timestamp)}</span>
                           </div>
                           <div className="text-muted mt-0.5">{ev.detail}</div>
@@ -662,7 +662,7 @@ export default function AdminAiPage() {
                             <button
                               type="button"
                               onClick={() => runCorrelationTrace(ev.correlationId!)}
-                              className="mt-1 text-[9.5px] font-mono text-teal hover:underline"
+                              className="mt-1 text-[9.5px] font-mono text-accent hover:underline"
                             >
                               Trace corr: {ev.correlationId}
                             </button>
@@ -690,12 +690,12 @@ export default function AdminAiPage() {
                 value={eventSymbolFilter}
                 onChange={(e) => setEventSymbolFilter(e.target.value)}
                 placeholder="Symbol (NIFTY…)"
-                className="w-28 rounded border border-white/10 bg-black/40 px-2 py-0.5 text-[11px] outline-none focus:border-teal"
+                className="w-28 rounded border border-white/10 bg-black/40 px-2 py-0.5 text-[11px] outline-none focus:border-accent"
               />
               <select
                 value={eventTypeFilter}
                 onChange={(e) => setEventTypeFilter(e.target.value)}
-                className="rounded border border-white/10 bg-black/40 px-2 py-0.5 text-[11px] outline-none focus:border-teal"
+                className="rounded border border-white/10 bg-black/40 px-2 py-0.5 text-[11px] outline-none focus:border-accent"
               >
                 <option value="">All event types</option>
                 <option value="MARKET_DATA_RECEIVED">MARKET_DATA_RECEIVED</option>
@@ -729,7 +729,7 @@ export default function AdminAiPage() {
                       <button
                         type="button"
                         onClick={() => runCorrelationTrace(ev.correlationId!)}
-                        className="font-mono text-[10px] text-teal hover:underline"
+                        className="font-mono text-[10px] text-accent hover:underline"
                         title={ev.correlationId}
                       >
                         {ev.correlationId.slice(0, 8)}…
@@ -754,11 +754,11 @@ export default function AdminAiPage() {
                 value={traceQuery}
                 onChange={(e) => setTraceQuery(e.target.value)}
                 placeholder="Paste runId, decisionId, intentId, orderId…"
-                className="flex-1 rounded border border-white/15 bg-black/40 px-2.5 py-1 text-[11px] font-mono outline-none focus:border-teal"
+                className="flex-1 rounded border border-white/15 bg-black/40 px-2.5 py-1 text-[11px] font-mono outline-none focus:border-accent"
               />
               <button
                 type="submit"
-                className="rounded border border-teal/40 bg-teal/10 px-2.5 py-1 text-[11px] text-teal hover:bg-teal/20"
+                className="rounded border border-accent bg-accent-bg px-2.5 py-1 text-[11px] text-accent hover:bg-accent-bg"
               >
                 Trace
               </button>
@@ -781,7 +781,7 @@ export default function AdminAiPage() {
                   {traceResult.stages.map((st) => (
                     <div
                       key={st.stage}
-                      className={`rounded border p-2 ${st.present ? 'border-teal/25 bg-teal/[0.04]' : 'border-white/[0.06] bg-white/[0.01] opacity-60'}`}
+                      className={`rounded border p-2 ${st.present ? 'border-accent bg-accent-bg' : 'border-white/[0.06] bg-white/[0.01] opacity-60'}`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold">{st.present ? '●' : '○'} {st.stage}</span>
@@ -809,7 +809,7 @@ export default function AdminAiPage() {
           <select
             value={compFilter}
             onChange={(e) => setCompFilter(e.target.value)}
-            className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal"
+            className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-accent"
           >
             <option value="">All components</option>
             <option value="intelligence">Intelligence layer</option>
@@ -859,7 +859,7 @@ export default function AdminAiPage() {
                 <p className="text-muted">{selectedCompDetail.reason}</p>
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-faint">Source</span>
-                  <div className="font-mono text-[10.5px] text-teal break-all">{selectedCompDetail.source}</div>
+                  <div className="font-mono text-[10.5px] text-accent break-all">{selectedCompDetail.source}</div>
                 </div>
                 <div>
                   <span className="text-[10px] uppercase tracking-wider text-faint">Responsibilities</span>
@@ -920,7 +920,7 @@ export default function AdminAiPage() {
         <Panel title="Raw AI calls" subtitle="Every LLM call, newest first" className="lg:col-span-2"
           right={
             <select value={callFilter} onChange={(e) => setCallFilter(e.target.value)}
-              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-teal">
+              className="rounded-md border border-white/10 bg-black/40 px-2 py-1 text-[11.5px] outline-none focus:border-accent">
               <option value="">All calls</option>
               <option value="errors">Failures only</option>
               <option value="ok">Successful only</option>

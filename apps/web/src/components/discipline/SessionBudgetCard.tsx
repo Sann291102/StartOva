@@ -171,7 +171,7 @@ function Row({
       </div>
       <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-bg" aria-hidden="true">
         <div
-          className={cn('h-full rounded-full transition-[width] duration-panel ease-standard', breached ? 'bg-amber' : 'bg-teal')}
+          className={cn('h-full rounded-full transition-[width] duration-panel ease-standard', breached ? 'bg-amber' : 'bg-accent')}
           style={{ width: `${pctWidth}%` }}
         />
       </div>

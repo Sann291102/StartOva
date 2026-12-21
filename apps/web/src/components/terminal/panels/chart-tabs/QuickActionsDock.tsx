@@ -21,7 +21,7 @@ const TONE_CLASS: Record<NonNullable<QuickAction['tone']>, string> = {
   up: 'text-up hover:bg-up-bg',
   down: 'text-down hover:bg-down-bg',
   neutral: 'text-muted hover:bg-hover hover:text-text',
-  teal: 'text-teal hover:bg-teal-bg',
+  teal: 'text-accent hover:bg-accent-bg',
 };
 
 /**
@@ -56,7 +56,7 @@ export function QuickActionsDock({ visible, actions }: { visible: boolean; actio
             className={cn(
               'flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition-colors duration-micro',
               TONE_CLASS[a.tone ?? 'neutral'],
-              a.active && 'bg-teal-bg text-teal',
+              a.active && 'bg-accent-bg text-accent',
             )}
           >
             {a.icon}

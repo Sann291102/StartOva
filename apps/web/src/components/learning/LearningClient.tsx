@@ -200,7 +200,7 @@ export function LearningClient() {
                   )}
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-border2">
-                  <div className="h-full rounded-full bg-teal transition-[width] duration-panel" style={{ width: `${continueCourse.progress.pct}%` }} />
+                  <div className="h-full rounded-full bg-accent transition-[width] duration-panel" style={{ width: `${continueCourse.progress.pct}%` }} />
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-faint">
                   <span>{continueCourse.progress.pct}% complete</span>
@@ -326,7 +326,7 @@ export function LearningClient() {
 
       {/* Strategies catalog — preserved existing feature, unchanged route/copy */}
       <motion.div variants={item}>
-        <Link href="/learning/strategies" className="block rounded-card border border-border bg-card p-4 shadow-card transition-colors duration-micro hover:border-teal">
+        <Link href="/learning/strategies" className="block rounded-card border border-border bg-card p-4 shadow-card transition-colors duration-micro hover:border-accent">
           <div className="text-sm font-semibold text-text">Browse strategies →</div>
           <p className="mt-1 text-[11.5px] text-muted">14 single/multi-leg strategies explained, each drawable against live prices.</p>
         </Link>
@@ -339,7 +339,7 @@ function StatRow({ icon, label, value, comingSoon }: { icon?: React.ReactNode; l
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="flex items-center gap-2 text-[12.5px] text-muted">
-        {icon && <span className="text-teal">{icon}</span>}
+        {icon && <span className="text-accent">{icon}</span>}
         {label}
       </span>
       {comingSoon ? (
@@ -357,8 +357,8 @@ function ContinueThumb({ course }: { course: CourseCard }) {
   const Icon = iconForCourse(`${course.name} ${course.summary}`);
   return (
     <div className="relative flex h-28 w-full shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-bg sm:w-36">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,var(--teal-bg),transparent_70%)]" />
-      <span className="relative text-teal">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_right,var(--accent-bg),transparent_70%)]" />
+      <span className="relative text-accent">
         <Icon width={34} height={34} />
       </span>
     </div>
@@ -373,7 +373,7 @@ function FeaturedRow({ course }: { course: CourseCard }) {
       href={`/learning/${course.id}`}
       className="flex items-center gap-3 py-3 first:pt-0 last:pb-0 transition-colors duration-micro hover:bg-hover -mx-1 px-1 rounded-lg"
     >
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-teal-bg text-teal">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent-bg text-accent">
         <Icon />
       </span>
       <div className="min-w-0 flex-1">
@@ -386,7 +386,7 @@ function FeaturedRow({ course }: { course: CourseCard }) {
         <p className="truncate text-[11px] text-muted">{course.summary}</p>
         {started && (
           <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-border2">
-            <div className="h-full rounded-full bg-teal" style={{ width: `${course.progress.pct}%` }} />
+            <div className="h-full rounded-full bg-accent" style={{ width: `${course.progress.pct}%` }} />
           </div>
         )}
       </div>
@@ -401,7 +401,7 @@ function FeaturedRow({ course }: { course: CourseCard }) {
 function QuickPracticeRow({ icon, title, subtitle, href, cta }: { icon: React.ReactNode; title: string; subtitle: string; href: string; cta: string }) {
   return (
     <Link href={href} className={cn('flex items-center gap-3 rounded-lg px-1 py-2.5 transition-colors duration-micro hover:bg-hover')}>
-      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-teal-bg text-teal">{icon}</span>
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-bg text-accent">{icon}</span>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12.5px] font-semibold text-text">{title}</div>
         <div className="truncate text-[11px] text-faint">{subtitle}</div>

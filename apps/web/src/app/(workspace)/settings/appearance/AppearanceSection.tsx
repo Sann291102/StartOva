@@ -91,7 +91,7 @@ export function AppearanceSection() {
                 className={cn(
                   'relative flex flex-col items-center gap-1.5 rounded-lg border px-3 py-4 transition-colors duration-micro',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                  active ? 'border-teal bg-teal-bg text-teal' : 'border-border text-muted hover:bg-hover hover:text-text',
+                  active ? 'border-accent bg-accent-bg text-accent' : 'border-border text-muted hover:bg-hover hover:text-text',
                 )}
               >
                 {active && (

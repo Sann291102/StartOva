@@ -173,7 +173,7 @@ export function AccountSection() {
     <SettingsSection title="Account" description="Your profile and the security of your StartOva account.">
       <Card title="Profile">
         <div className="mb-4 flex items-center gap-3">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-teal text-sm font-bold text-white">
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-bold text-accent-on">
             {user ? initials(user.email) : '??'}
           </span>
           <div className="min-w-0">
@@ -197,7 +197,7 @@ export function AccountSection() {
           hint="StartOva does not store avatars. Your initials are derived from your email address."
           unavailable="No avatar storage exists — there is no upload endpoint and no field on the account."
           control={
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-teal text-xs font-bold text-white">
+            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-on">
               {user ? initials(user.email) : '??'}
             </span>
           }
@@ -328,7 +328,7 @@ export function AccountSection() {
         </form>
         <p className="mt-3 text-[11px] text-faint">
           Signed in with Google or a phone code and have no password?{' '}
-          <Link href="/reset" className="text-teal hover:underline">
+          <Link href="/reset" className="text-accent hover:underline">
             Set one through the reset flow
           </Link>
           .

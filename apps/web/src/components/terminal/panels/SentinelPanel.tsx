@@ -54,7 +54,7 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
       collapsed={collapsed}
       title={
         <span className="flex items-center gap-1.5 normal-case">
-          <IntelligenceIcon className="h-4 w-4 text-teal" />
+          <IntelligenceIcon className="h-4 w-4 text-accent" />
           Intelligence
         </span>
       }
@@ -118,7 +118,7 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
           </form>
 
           <p className="text-[10px] bg-hover px-2 py-1 rounded text-faint border border-border">
-            Use code <span className="font-mono text-teal font-semibold">HashtagStartOvaSetup100</span> for 1 Month 100% Free PRO
+            Use code <span className="font-mono text-accent font-semibold">HashtagStartOvaSetup100</span> for 1 Month 100% Free PRO
           </p>
 
           <p className="text-[10px] text-faint">Observation only — never investment advice.</p>

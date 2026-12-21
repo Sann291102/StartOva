@@ -124,7 +124,7 @@ export function VerifyEmailClient() {
       <Card className="w-full max-w-md">
         <div className="p-2">
           <StartOvaLogo height={26} />
-          <p className="mt-3 text-[11px] font-bold uppercase tracking-wide text-teal">Account</p>
+          <p className="mt-3 text-[11px] font-bold uppercase tracking-wide text-accent">Account</p>
 
           {state.kind === 'verifying' && (
             <div className="mt-4 flex items-center gap-3" role="status" aria-live="polite">
@@ -183,7 +183,7 @@ export function VerifyEmailClient() {
               <p className="mt-5 text-xs text-faint">Didn&apos;t get it? Check spam, or send a new one.</p>
               {resendForm}
               {getToken() && (
-                <Link href="/dashboard" className="mt-4 block text-center text-sm text-teal hover:underline">
+                <Link href="/dashboard" className="mt-4 block text-center text-sm text-accent hover:underline">
                   Continue to the dashboard
                 </Link>
               )}
