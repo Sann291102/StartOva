@@ -134,7 +134,7 @@ export function AppearanceSection() {
           >
             <p className="mb-3 max-w-prose text-xs leading-relaxed text-muted">
               These colours are written to the document as CSS custom properties and read by the
-              chart engine, so a change here repaints the charts on Trade, Markets, Sentinel and
+              chart engine, so a change here repaints the charts on Trade, Markets, Intelligence and
               Home — not just the preview below.
             </p>
 

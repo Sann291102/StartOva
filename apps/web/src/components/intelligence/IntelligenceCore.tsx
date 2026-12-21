@@ -270,7 +270,7 @@ export function IntelligenceCore({
           : mode === 'replay'
             ? 'Replay of a recorded pass: the stages in the order they ran, with the counts they recorded.'
             : 'The last pass, as it finished. A pass runs on every closed 5-minute candle while the market is open.'}{' '}
-        Stages 01–03 have a pass agent on both sides. From stage 04 the agents on the right (OPT, HIS, NWS, EMO, CMP, ORC, LRN) are Sentinel
+        Stages 01–03 have a pass agent on both sides. From stage 04 the agents on the right (OPT, HIS, NWS, EMO, CMP, ORC, LRN) are
         research agents: they are not part of the pass, light only when their own run is reported, and a dashed line means none in the last 24
         hours.
       </p>

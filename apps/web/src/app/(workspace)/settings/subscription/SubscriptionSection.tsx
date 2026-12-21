@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Badge, Card, buttonClasses, cn } from '@startova/ui';
-import { SENTINEL_TERMS, sentinelSaving, usd } from '@startova/types';
+import { GST_NOTE, INTELLIGENCE_PASSES, inr, passDuration } from '@startova/types';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { SignInRequired } from '@/components/settings/controls';
@@ -12,7 +12,7 @@ import { SignInRequired } from '@/components/settings/controls';
  * Settings → Subscription.
  *
  * This is the old `/settings` page's real content, moved rather than rewritten:
- * the entitlement state from `GET /entitlements/me`, the Sentinel term list
+ * the entitlement state from `GET /entitlements/me`, the Intelligence pass list
  * from `@startova/types` (one source, also served by `GET /pricing`), and the
  * coupon redemption that goes through `POST /entitlements/redeem`. The
  * behaviour is unchanged; what changed is that it now lives on a route named
@@ -27,17 +27,10 @@ import { SignInRequired } from '@/components/settings/controls';
  * renewal date. Checkout itself lives at `/checkout`, which is where the real
  * payment flow is; there is no second payment path here.
  */
-const SENTINEL_TIERS = SENTINEL_TERMS.map((t) => ({
-  ...t,
-  save: sentinelSaving(t),
-  // 6 months is the longest term now that annual is withdrawn, so it carries
-  // the badge the 6-month tier already had.
-  popular: t.months === 6,
-}));
-
 /** Capabilities the app actually gates on, with what each unlocks. */
 const CAPABILITY_LABELS: Record<string, string> = {
-  sentinel: 'AI Sentinel — live observations, strategy watches and the Sentinel panel',
+  sentinel: 'StartOva Intelligence — live market-structure research with its evidence, and the Learning Hub',
+  paper_autopilot: 'Autonomous Paper Trading add-on — agent paper trades in your paper account, paper only',
   ai_research: 'AI-assisted research in the Research workspace',
 };
 
@@ -79,7 +72,7 @@ export function SubscriptionSection() {
       <Card title="Current access">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-bold text-text">
-            {hasSentinel ? 'Sentinel is active on your account' : 'Free — paper trading and market data'}
+            {hasSentinel ? 'StartOva Intelligence is active on your account' : 'Free — paper trading and market data'}
           </span>
           <Badge tone={hasSentinel ? 'positive' : 'neutral'} className="px-1.5 py-0 text-[9px]">
             {hasSentinel ? 'ACTIVE' : 'FREE'}
@@ -90,7 +83,7 @@ export function SubscriptionSection() {
           <div className="text-[11px] font-bold uppercase tracking-wide text-faint">Entitlements</div>
           {capabilities.length === 0 ? (
             <p className="mt-1 text-xs text-muted">
-              No premium capabilities on this account. Everything outside AI Sentinel — markets,
+              No premium capabilities on this account. Everything outside StartOva Intelligence — markets,
               portfolio, paper trading, orders, positions, learning, research, news — is included.
             </p>
           ) : (
@@ -118,52 +111,32 @@ export function SubscriptionSection() {
       {hasSentinel ? (
         <Card className="border-up bg-up-bg">
           <p className="text-sm text-text">
-            Your plan unlocks StartOva Intelligence, where AI Sentinel&apos;s market reading now lives.
+            Your plan unlocks StartOva Intelligence. Another pass adds its days after the one running.
           </p>
           <Link href="/intelligence" className={cn('mt-3 inline-flex', buttonClasses({ variant: 'primary', size: 'sm' }))}>
             Open Intelligence →
           </Link>
         </Card>
       ) : (
-        <Card title="AI Sentinel" subtitle="· premium intelligence">
+        <Card title="StartOva Intelligence" subtitle="· premium research">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {SENTINEL_TIERS.map((t) => (
-              <div
-                key={t.term}
-                className={cn(
-                  'relative flex flex-col rounded-card border bg-card p-4',
-                  t.popular ? 'border-accent' : 'border-border',
-                )}
-              >
-                {t.popular && (
-                  <Badge tone="brand" className="absolute -top-2 right-3 px-1.5 py-0 text-[9px]">
-                    POPULAR
-                  </Badge>
-                )}
-                <div className="text-sm font-semibold text-text">{t.term}</div>
+            {INTELLIGENCE_PASSES.map((p) => (
+              <div key={p.id} className="flex flex-col rounded-card border border-border bg-card p-4">
+                <div className="text-sm font-semibold text-text">{p.term}</div>
                 <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-text">
-                  {usd(t.monthly)}
-                  <span className="text-xs font-normal text-faint">/mo</span>
+                  {inr(p.priceInr)}
+                  <span className="text-xs font-normal text-faint"> + GST</span>
                 </div>
-                <div className="text-[11px] text-faint">Total {usd(t.total)}</div>
-                <div className="mt-1 h-4 text-[11px] font-semibold text-up">
-                  {t.save > 0 ? `Save ${usd(t.save)}` : ''}
-                </div>
-                <Link
-                  href={`/checkout?item=sentinel_${t.months}m`}
-                  className={cn('mt-3', buttonClasses({ variant: t.popular ? 'primary' : 'outline', size: 'sm' }))}
-                >
-                  Choose plan
-                </Link>
+                <div className="text-[11px] text-faint">{passDuration(p)}</div>
               </div>
             ))}
           </div>
+          <Link href="/intelligence/plans" className={cn('mt-3 inline-flex', buttonClasses({ variant: 'primary', size: 'sm' }))}>
+            See plans →
+          </Link>
           <p className="mt-2 text-[11px] text-faint">
-            Sentinel shares observations only — never investment advice. Checkout is handled at{' '}
-            <Link href="/checkout" className="text-accent hover:underline">
-              /checkout
-            </Link>
-            , which is the only payment path in the app.
+            Prepaid passes in rupees; {GST_NOTE.charAt(0).toLowerCase() + GST_NOTE.slice(1)} StartOva Intelligence explains
+            market structure; it is never investment advice. Checkout is the only payment path in the app.
           </p>
         </Card>
       )}

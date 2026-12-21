@@ -72,7 +72,7 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
       {isEntitled ? (
         <div className="flex flex-col items-center gap-3 p-4 text-center" data-testid="trade-intelligence-panel">
           <p className="text-xs text-muted">
-            AI Sentinel has moved into StartOva Intelligence: market structure, the agents&apos; reading and your pinned symbols, in one screen.
+            StartOva Intelligence: market structure, the agents&apos; reading and your pinned symbols, in one screen.
           </p>
           <Link href="/intelligence" className={buttonClasses({ variant: 'primary', size: 'sm' })}>
             Open Intelligence
@@ -85,11 +85,8 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
           </p>
 
           <div className="flex flex-wrap justify-center gap-2">
-            <Link href="/checkout?item=sentinel_1m" className={buttonClasses({ variant: 'primary', size: 'sm' })}>
-              Upgrade to Sentinel Pro
-            </Link>
-            <Link href="/sentinel" className={buttonClasses({ variant: 'outline', size: 'sm' })}>
-              See plans
+            <Link href="/intelligence/plans" className={buttonClasses({ variant: 'primary', size: 'sm' })}>
+              See StartOva Intelligence plans
             </Link>
           </div>
 

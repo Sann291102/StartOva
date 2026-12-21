@@ -3,7 +3,7 @@ import { CheckoutClient } from './CheckoutClient';
 
 export const metadata = {
   title: 'Checkout · StartOva',
-  description: 'Subscribe to Learning Pro or Sentinel Pro.',
+  description: 'Buy Learning Pro or a StartOva Intelligence pass.',
 };
 
 export default function CheckoutPage() {

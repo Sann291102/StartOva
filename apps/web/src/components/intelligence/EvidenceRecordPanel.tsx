@@ -234,7 +234,7 @@ function RecordBody({ s }: { s: Exclude<EvidenceSide, { status: 'none' }> }) {
       </ol>
 
       <section>
-        <h3 className={INTEL.label}>What Sentinel sees</h3>
+        <h3 className={INTEL.label}>What the research agents see</h3>
         <p className="mt-1 text-[13px] leading-snug text-slate-200" data-testid="intel-evidence-summary">
           {s.summary}
         </p>

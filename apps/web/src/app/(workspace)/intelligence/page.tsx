@@ -62,10 +62,10 @@ export default function IntelligencePage() {
           </p>
           {a?.reason === 'no_sentinel' && (
             <Link
-              href="/sentinel"
+              href="/intelligence/plans"
               className="mt-6 inline-flex rounded-lg border border-[#9A86FF]/50 bg-[#9A86FF]/15 px-4 py-2 text-sm text-[#C9BEFF] hover:bg-[#9A86FF]/25"
             >
-              See AI Sentinel plans
+              See StartOva Intelligence plans
             </Link>
           )}
         </main>

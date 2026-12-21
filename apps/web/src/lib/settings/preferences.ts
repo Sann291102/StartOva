@@ -184,7 +184,7 @@ export interface NotificationPreferences {
 export const NOTIFICATION_CATEGORY_LABELS: Record<NotificationCategory, { label: string; hint: string }> = {
   trade: { label: 'Trading', hint: 'Order placed, filled, rejected or cancelled' },
   portfolio: { label: 'Portfolio', hint: 'Position and P&L movements on your paper account' },
-  sentinel: { label: 'AI Sentinel', hint: 'Observations, safety warnings and behaviour alerts' },
+  sentinel: { label: 'StartOva Intelligence', hint: 'Research readings and market-structure alerts' },
   research: { label: 'Research', hint: 'Research output and market analysis' },
   learning: { label: 'Learning', hint: 'Course progress and new concepts' },
   broker: { label: 'Broker', hint: 'Connection state and token expiry for a linked broker' },

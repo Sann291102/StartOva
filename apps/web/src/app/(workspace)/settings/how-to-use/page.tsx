@@ -25,7 +25,7 @@ const GUIDE: GuideEntry[] = [
   {
     href: '/dashboard',
     title: 'Home',
-    what: 'The market workspace you land on: indices, movers, sector heat, your portfolio summary and the Sentinel briefing in one view.',
+    what: 'The market workspace you land on: indices, movers, sector heat, your portfolio summary and the Intelligence briefing in one view.',
     does: [
       'Live index and instrument prices from the market feed',
       'Your paper account summary, read from the same endpoint the Portfolio page uses',
@@ -65,7 +65,7 @@ const GUIDE: GuideEntry[] = [
   {
     href: '/intelligence',
     title: 'Intelligence',
-    what: 'StartOva Intelligence: how the market is structured right now, and why. AI Sentinel now lives here.',
+    what: 'StartOva Intelligence: how the market is structured right now, and why.',
     does: [
       'Bullish and bearish structure boards across the F&O universe',
       'The evidence behind each reading, and pins for the symbols you follow',
@@ -102,7 +102,7 @@ const GUIDE: GuideEntry[] = [
   {
     href: '/notifications',
     title: 'Alerts',
-    what: 'Everything StartOva has notified you about: order updates, Sentinel observations, broker state, announcements.',
+    what: 'Everything StartOva has notified you about: order updates, Intelligence readings, broker state, announcements.',
     does: ['Real notifications from your account', 'Per-category muting in Settings → Notifications'],
   },
   {
@@ -144,8 +144,8 @@ export default function HowToUsePage() {
             pick an instrument, and use the order ticket. Fills land in Orders and Positions.
           </li>
           <li>
-            <span className="font-semibold text-text">4. Watch a strategy.</span> AI Sentinel turns a
-            described strategy into a live watch and tells you what it sees.
+            <span className="font-semibold text-text">4. Open Intelligence.</span> StartOva Intelligence
+            shows how the market is structured and the evidence behind each reading.
           </li>
         </ol>
       </Card>

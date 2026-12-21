@@ -15,7 +15,7 @@ import type { AuthMode } from '@/lib/auth-mode';
 const NAV = [
   { label: 'Platform', href: '#platform' },
   { label: ASSISTANT_NAME, href: '#assistant' },
-  { label: 'Sentinel', href: '#sentinel' },
+  { label: 'Intelligence', href: '#startova-intelligence' },
   { label: 'Pricing', href: '#pricing' },
   { label: 'Security', href: '#security' },
 ];

@@ -33,7 +33,7 @@ export function LessonClient({ courseId, conceptId }: { courseId: string; concep
         if (r.found && r.lesson) setLesson(r.lesson);
         else setError('Lesson not found.');
       })
-      .catch((e) => !cancelled && setError(e?.status === 403 ? 'This course requires Learning Pro or Sentinel Pro.' : 'Could not load this lesson.'));
+      .catch((e) => !cancelled && setError(e?.status === 403 ? 'This course requires Learning Pro or StartOva Intelligence.' : 'Could not load this lesson.'));
     return () => {
       cancelled = true;
     };
@@ -199,14 +199,14 @@ function AskSentinel({ lessonId }: { lessonId: string }) {
     try {
       setAnswer(await learningApi.ask(lessonId, q.trim()));
     } catch {
-      setAnswer({ answer: 'Sentinel could not answer right now.', usedInternalKnowledge: false, sources: [], lessonConceptId: null });
+      setAnswer({ answer: 'This lesson’s assistant could not answer right now.', usedInternalKnowledge: false, sources: [], lessonConceptId: null });
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <Section title="Ask Sentinel">
+    <Section title="Ask about this lesson">
       <div className="flex gap-2">
         <input
           value={q}

@@ -98,7 +98,7 @@ export default function HelpPage() {
         <p className="mt-2 max-w-prose text-xs leading-relaxed text-muted">
           The API exposes a health endpoint for its own monitoring, but nothing publishes an
           incident history or component status to users. Where a service is down, the surface that
-          depends on it says so where you are looking — the market ticker, the Sentinel connection
+          depends on it says so where you are looking — the market ticker, the Intelligence connection
           banner and the portfolio error state each report their own dependency.
         </p>
       </Card>

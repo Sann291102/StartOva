@@ -608,7 +608,7 @@ export function preferredSide(sides: { bull: SideLike; bear: SideLike }, wanted:
  * never does, so it is the one text on the panel exempt from the wording rules.
  */
 export const EVIDENCE_DISCLAIMER =
-  "This record describes price structure. It never tells you what to buy or sell. Sentinel's agents test their own analysis with simulated paper trades to learn; those trades never reach a broker and are not shown here. No confidence score is shown: it is not calibrated. Research only, not investment advice.";
+  "This record describes price structure. It never tells you what to buy or sell. StartOva's research agents test their own analysis with simulated paper trades to learn; those trades never reach a broker and are not shown here. No confidence score is shown: it is not calibrated. Research only, not investment advice.";
 
 // ------------------------------------------------------------ the core's pass view
 

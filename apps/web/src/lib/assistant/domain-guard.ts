@@ -277,7 +277,7 @@ export function guardHardBoundaries(text: string): AssistantPlan | null {
       return null;
     }
     return refusalPlan(
-      "Sentinel's conclusions — what it has published, which side it has in focus, what it advises — are the premium product, so I don't relay or explain those. Say \"open Intelligence\" and I'll take you to it. I can still read you the underlying measurements myself: ask me to analyse the symbol and you'll get the price, indicators, structure and option context off the same engine.",
+      "StartOva Intelligence's conclusions — what it has published, which side it has in focus, what it advises — are the premium product, so I don't relay or explain those. Say \"open Intelligence\" and I'll take you to it. I can still read you the underlying measurements myself: ask me to analyse the symbol and you'll get the price, indicators, structure and option context off the same engine.",
       'sentinel-boundary',
     );
   }

@@ -69,7 +69,7 @@ const CAPABILITY_REPLY = [
   '',
   "Still coming: teaching concepts from a sourced knowledge base, and interpreting what a move MEANS. I describe what is there; I don't tell you what it implies.",
   '',
-  "What I won't do: place or cancel orders, give you trade calls or targets, relay Sentinel's premium analysis, or talk about anything outside markets and this app.",
+  "What I won't do: place or cancel orders, give you trade calls or targets, relay StartOva Intelligence's premium analysis, or talk about anything outside markets and this app.",
 ].join('\n');
 
 /** Resolve one utterance into an executable, displayable plan. */
