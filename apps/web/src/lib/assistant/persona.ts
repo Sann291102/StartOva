@@ -94,6 +94,7 @@ export async function fetchPersona(): Promise<{ name: string | null } | null> {
   try {
     const data = (await api('/ai/persona')) as { name: string | null };
     if (data.name) writeLocalPersonaName(data.name);
+    else clearLocalPersonaName();
     return data;
   } catch {
     return null;

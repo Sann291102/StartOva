@@ -392,6 +392,20 @@ export default defineConfig({
       'src/ai/conversation/trading-day.spec.ts',
       // Intent classification upstream of the agents.
       'src/ai/orchestrator/intent.spec.ts',
+      // Orchestrator prompt-history dedupe and empty-completion guard.
+      'src/ai/orchestrator/orchestrator.service.spec.ts',
+      // Tara SSE chat controller guards, chunking and safe error handling.
+      'src/ai/ai.controller.spec.ts',
+      // AssistantApiService ComplianceGate wrapping on /assistant/interpret.
+      'src/assistant/assistant.service.spec.ts',
+      // Phase 2: 15-tool registry, zero forbidden tools, deterministic math & UI allowlist.
+      'src/ai/tools/tara-tools.service.spec.ts',
+      // Phase 3: Customer-safe hybrid RAG over ConceptNode/Brief/DecisionRecord.
+      'src/ai/knowledge/hybrid-knowledge.service.spec.ts',
+      // Phase 4: Research Coordinator contradiction audit & ordinal agreement bands.
+      'src/ai/orchestrator/research-coordinator.spec.ts',
+      // Phase 5: 32-scenario Tara evaluation suite & deterministic scorer.
+      'src/ai/eval/eval-runner.spec.ts',
       // End-to-end: the assistant pipeline as exercised through its service
       // surface, including direct-API attempts that bypass the UI.
       'src/ai/assistant.e2e.spec.ts',

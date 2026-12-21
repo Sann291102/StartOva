@@ -48,6 +48,11 @@ export interface ProvidersConfig {
   anthropicWebSearch?: { apiKey?: string; model?: string };
 }
 
+const ANTHROPIC_DEFAULT_MODELS: TierModels = {
+  fast: 'claude-haiku-4-5-20251001',
+  balanced: 'claude-sonnet-5',
+  deep: 'claude-opus-4-8',
+};
 const OPENAI_DEFAULT_MODELS: TierModels = { fast: 'gpt-4o-mini', balanced: 'gpt-4o', deep: 'o3' };
 /**
  * Measured on the NIM free tier 2026-07-23, not chosen by parameter count.
@@ -77,6 +82,7 @@ export function createProviderManager(config: ProvidersConfig): ProviderManager 
         baseUrl: config.openai.baseUrl ?? 'https://api.openai.com/v1',
         apiKey: config.openai.apiKey,
         models: config.openai.models ?? OPENAI_DEFAULT_MODELS,
+        timeoutMs: 30_000,
       }),
     );
     if (config.openai.embeddingModel) {
@@ -101,7 +107,7 @@ export function createProviderManager(config: ProvidersConfig): ProviderManager 
         models: config.nvidiaNim.models ?? NIM_DEFAULT_MODELS,
         ...(config.nvidiaNim.extraBody ? { extraBody: config.nvidiaNim.extraBody } : {}),
         ...(config.nvidiaNim.topP !== undefined ? { defaultTopP: config.nvidiaNim.topP } : {}),
-        timeoutMs: config.nvidiaNim.timeoutMs ?? 300_000,
+        timeoutMs: config.nvidiaNim.timeoutMs ?? 45_000,
         // NIM runs vLLM, which rejects bare {type:'json_object'} with a 400 and
         // demands a json_schema/guided_json. We have no schema on the request,
         // so drop the flag and rely on the prompt (which already asks for JSON).
@@ -129,6 +135,7 @@ export function createProviderManager(config: ProvidersConfig): ProviderManager 
         name: 'ollama',
         baseUrl: config.ollama.baseUrl ?? 'http://localhost:11434/v1',
         models: config.ollama.models ?? OLLAMA_DEFAULT_MODELS,
+        timeoutMs: 45_000,
       }),
     );
   }
@@ -196,7 +203,14 @@ export function loadProvidersConfigFromEnv(env: Record<string, string | undefine
     return overridden ? models : undefined;
   };
 
+  const anthropicModels = tierModels('ANTHROPIC', ANTHROPIC_DEFAULT_MODELS);
+  const openaiModels = tierModels('OPENAI', OPENAI_DEFAULT_MODELS);
   const nimModels = tierModels('NVIDIA_NIM', NIM_DEFAULT_MODELS);
+  const ollamaModels = tierModels('OLLAMA', OLLAMA_DEFAULT_MODELS);
+
+  // Never register nvidia-nim when API key is blank even if BASE_URL is set
+  // (blank keys pass boot and cause 401 on every LLM call).
+  const nimKey = env.NVIDIA_NIM_API_KEY?.trim();
 
   return {
     selection: {
@@ -207,21 +221,28 @@ export function loadProvidersConfigFromEnv(env: Record<string, string | undefine
     // ANTHROPIC_TIMEOUT_MS is overridable but never absent — the provider
     // defaults it, because a completion with no ceiling defeats the caller's
     // fallback rather than merely slowing it. See `AnthropicConfig.timeoutMs`.
-    ...(env.ANTHROPIC_API_KEY
+    ...(env.ANTHROPIC_API_KEY?.trim()
       ? {
           anthropic: {
-            apiKey: env.ANTHROPIC_API_KEY,
+            apiKey: env.ANTHROPIC_API_KEY.trim(),
+            ...(anthropicModels ? { models: anthropicModels } : {}),
             ...(env.ANTHROPIC_TIMEOUT_MS ? { timeoutMs: Number(env.ANTHROPIC_TIMEOUT_MS) } : {}),
           },
         }
       : {}),
-    ...(env.OPENAI_API_KEY
-      ? { openai: { apiKey: env.OPENAI_API_KEY, embeddingModel: env.OPENAI_EMBEDDING_MODEL ?? 'text-embedding-3-small' } }
+    ...(env.OPENAI_API_KEY?.trim()
+      ? {
+          openai: {
+            apiKey: env.OPENAI_API_KEY.trim(),
+            ...(openaiModels ? { models: openaiModels } : {}),
+            embeddingModel: env.OPENAI_EMBEDDING_MODEL ?? 'text-embedding-3-small',
+          },
+        }
       : {}),
-    ...(env.NVIDIA_NIM_API_KEY || env.NVIDIA_NIM_BASE_URL
+    ...(nimKey
       ? {
           nvidiaNim: {
-            apiKey: env.NVIDIA_NIM_API_KEY,
+            apiKey: nimKey,
             baseUrl: env.NVIDIA_NIM_BASE_URL,
             ...(env.NVIDIA_NIM_EMBEDDING_MODEL ? { embeddingModel: env.NVIDIA_NIM_EMBEDDING_MODEL } : {}),
             ...(num(env.NVIDIA_NIM_EMBEDDING_DIM) !== undefined ? { embeddingDim: num(env.NVIDIA_NIM_EMBEDDING_DIM) } : {}),
@@ -236,7 +257,14 @@ export function loadProvidersConfigFromEnv(env: Record<string, string | undefine
           },
         }
       : {}),
-    ...(env.OLLAMA_BASE_URL ? { ollama: { baseUrl: env.OLLAMA_BASE_URL } } : {}),
+    ...(env.OLLAMA_BASE_URL?.trim()
+      ? {
+          ollama: {
+            baseUrl: env.OLLAMA_BASE_URL.trim(),
+            ...(ollamaModels ? { models: ollamaModels } : {}),
+          },
+        }
+      : {}),
     ...(env.VOYAGE_API_KEY ? { voyage: { apiKey: env.VOYAGE_API_KEY, model: env.VOYAGE_MODEL } } : {}),
     ...(env.TAVILY_API_KEY ? { tavily: { apiKey: env.TAVILY_API_KEY } } : {}),
     ...(env.BRAVE_API_KEY ? { brave: { apiKey: env.BRAVE_API_KEY } } : {}),

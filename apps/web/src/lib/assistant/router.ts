@@ -148,12 +148,16 @@ export function resolveUtterance(text: string, today = new Date()): AssistantPla
    */
   const concept = resolveConceptQuestion(t);
   if (concept) {
+    // Do NOT mark final: when Tara's conversational backend (/ai/chat) is
+    // reachable, let the versioned concept-education prompt answer directly.
+    // conceptReply stays as the honest fallback if /ai/chat is offline or
+    // has no model provider configured — and never resolves to navigation.
     return analysisPlan(conceptReply(concept), [
       'Classified → concept question',
       concept.unsourced.length
-        ? `Not in the knowledge base: ${concept.unsourced.join(', ')}`
-        : 'No sourced explanation in the knowledge base',
-    ], true);
+        ? `No KB citation yet (LLM fallback allowed): ${concept.unsourced.join(', ')}`
+        : 'Educational question → deferred to Tara chat',
+    ], false);
   }
 
   const outOfDomain = guardDomain(t);

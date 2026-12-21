@@ -1,0 +1,108 @@
+import { BadRequestException } from '@nestjs/common';
+import { GUARDS_METADATA } from '@nestjs/common/constants';
+import { describe, expect, it, vi } from 'vitest';
+import { AuthGuard } from '../auth/auth.guard';
+import { AiController } from './ai.controller';
+import type { ConversationService } from './conversation/conversation.service';
+import type { OrchestratorService } from './orchestrator/orchestrator.service';
+import type { PersonaService } from './persona/persona.service';
+
+function makeMockRes() {
+  const chunks: string[] = [];
+  const headers: Record<string, string> = {};
+  const res = {
+    writableEnded: false,
+    destroyed: false,
+    setHeader: vi.fn((k: string, v: string) => {
+      headers[k] = v;
+    }),
+    flushHeaders: vi.fn(),
+    write: vi.fn((chunk: string) => {
+      chunks.push(chunk);
+      return true;
+    }),
+    end: vi.fn(() => {
+      res.writableEnded = true;
+    }),
+  };
+  return { res, chunks, headers };
+}
+
+function makeController(askImpl: OrchestratorService['ask']) {
+  const persona = {} as PersonaService;
+  const conversations = {} as ConversationService;
+  const orchestrator = { ask: vi.fn(askImpl) } as unknown as OrchestratorService;
+  return { ctrl: new AiController(persona, conversations, orchestrator), orchestrator };
+}
+
+describe('AiController POST /ai/chat', () => {
+  it('enforces AuthGuard and throttler metadata on chat and ask handlers', () => {
+    const chatGuards = Reflect.getMetadata(GUARDS_METADATA, AiController.prototype.chat);
+    const askGuards = Reflect.getMetadata(GUARDS_METADATA, AiController.prototype.ask);
+    expect(chatGuards).toContain(AuthGuard);
+    expect(askGuards).toContain(AuthGuard);
+
+    const chatThrottleLimit = Reflect.getMetadata('THROTTLER:LIMITroute', AiController.prototype.chat);
+    const askThrottleLimit = Reflect.getMetadata('THROTTLER:LIMITroute', AiController.prototype.ask);
+    expect(chatThrottleLimit).toBeGreaterThan(0);
+    expect(askThrottleLimit).toBeGreaterThan(0);
+  });
+
+  it('rejects blank and oversized messages before starting SSE', async () => {
+    const { ctrl } = makeController(vi.fn());
+    const { res } = makeMockRes();
+    await expect(ctrl.chat({ user: { sub: 'u-1' } }, res, { text: '   ' })).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    await expect(
+      ctrl.chat({ user: { sub: 'u-1' } }, res, { text: 'x'.repeat(4001) }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('streams meta, token, and done events matching the compliance-gated reply', async () => {
+    const reply = 'NIFTY traded in a narrow range with muted breadth across large caps.';
+    const { ctrl } = makeController(async () => ({
+      reply,
+      intent: 'analysis',
+      specialist: 'technical',
+      provenance: null,
+      compliance: {
+        decision: 'allow',
+        findings: [],
+        gateVersion: '1',
+        evaluatedAt: new Date().toISOString(),
+      },
+      conversationId: 'conv-123',
+      disclaimer: true,
+    }));
+    const { res, chunks, headers } = makeMockRes();
+
+    await ctrl.chat({ user: { sub: 'u-1' } }, res, { text: 'Why is NIFTY rangebound?' });
+
+    expect(headers['Content-Type']).toContain('text/event-stream');
+    const joined = chunks.join('');
+    expect(joined).toContain('event: meta\n');
+    expect(joined).toContain('event: token\n');
+    expect(joined).toContain('event: done\n');
+
+    const tokenText = chunks
+      .filter((c) => c.startsWith('event: token\n'))
+      .map((c) => JSON.parse(c.split('data: ')[1]!.trim()).delta as string)
+      .join('');
+    expect(tokenText).toBe(reply);
+    expect(res.end).toHaveBeenCalledTimes(1);
+  });
+
+  it('emits a generic error event without leaking internal exception messages', async () => {
+    const { ctrl } = makeController(async () => {
+      throw new Error('SECRET_DB_PASSWORD_LEAK');
+    });
+    const { res, chunks } = makeMockRes();
+
+    await ctrl.chat({ user: { sub: 'u-1' } }, res, { text: 'Hello Tara' });
+    const joined = chunks.join('');
+    expect(joined).toContain('event: error\n');
+    expect(joined).not.toContain('SECRET_DB_PASSWORD_LEAK');
+    expect(res.end).toHaveBeenCalledTimes(1);
+  });
+});

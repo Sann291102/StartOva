@@ -132,7 +132,7 @@ const DOMAIN_VOCAB = [
   'ema', 'sma', 'rsi', 'macd', 'bollinger', 'fibonacci', 'pivot', 'gap',
   'breadth', 'advance decline',
   // participants, venues, regulators
-  'fii', 'dii', 'sector', 'nse', 'bse', 'mcx', 'sebi', 'rbi',
+  'fii', 'dii', 'sector', 'sectors', 'nse', 'bse', 'mcx', 'sebi', 'rbi',
   // book and performance
   'portfolio', 'holding', 'position', 'p&l', 'pnl', 'profit', 'loss',
   'trade', 'trading', 'trader', 'broker', 'margin', 'leverage',

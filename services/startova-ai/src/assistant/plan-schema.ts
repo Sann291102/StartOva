@@ -82,6 +82,7 @@ const TIMEFRAMES = new Set(['1m', '5m', '15m', '1H', '1D', '1W']);
 const DETECTORS = new Set(['fvg']);
 const INDICATORS = new Set(['support-resistance']);
 const DRAWING_TAGS = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'user']);
+const LAYOUT_IDS = new Set(['scalping', 'swing', 'options', 'learning', 'research', 'minimal']);
 const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
 /** Hard ceiling on plan length, mirrored in the agent's guardrails. */
@@ -143,7 +144,7 @@ export function validateAction(a: unknown): Record<string, unknown> | null {
       if (!isStr(act.panel) || !PANELS.has(act.panel)) return null;
       return { type: act.type, panel: act.panel };
     case 'applyLayout':
-      if (!isStr(act.layoutId)) return null;
+      if (!isStr(act.layoutId) || !LAYOUT_IDS.has(act.layoutId)) return null;
       return { type: 'applyLayout', layoutId: act.layoutId };
     case 'chartTimeframe':
       if (!isStr(act.timeframe) || !TIMEFRAMES.has(act.timeframe)) return null;

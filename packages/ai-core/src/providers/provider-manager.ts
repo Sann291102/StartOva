@@ -1,5 +1,15 @@
 import { instrumentLlmProvider } from '../telemetry/instrument';
 import { EmbeddingProvider, LlmProvider, ResearchProvider } from './interfaces';
+import type { CompletionRequest, CompletionResponse } from './types';
+
+function isRetryableError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /\b(429|500|502|503|504)\b|rate.?limit|timeout|timed out|ECONNRESET|ETIMEDOUT|fetch failed|AbortError/i.test(msg);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
 
 /**
  * ProviderManager — the single place providers are registered and selected.
@@ -69,6 +79,48 @@ export class ProviderManager {
 
   getLlm(): LlmProvider {
     return this.pick('LLM', this.selection.llm, this.llms);
+  }
+
+  /** All registered LLM providers in configured preference order. */
+  getAllLlms(): LlmProvider[] {
+    return this.selection.llm
+      .map((name) => this.llms.get(name))
+      .filter((p): p is LlmProvider => Boolean(p));
+  }
+
+  /**
+   * Execute an LLM completion with bounded retry (on 429/5xx/timeout/network)
+   * and automatic failover across registered providers in configured order.
+   */
+  async completeWithFallback(
+    request: CompletionRequest,
+    opts: { maxRetriesPerProvider?: number; baseBackoffMs?: number } = {},
+  ): Promise<CompletionResponse> {
+    const candidates = this.getAllLlms();
+    if (candidates.length === 0) {
+      throw new ProviderNotAvailableError('LLM', this.selection.llm);
+    }
+    const maxRetries = opts.maxRetriesPerProvider ?? 1;
+    const baseBackoffMs = opts.baseBackoffMs ?? 400;
+    const errors: string[] = [];
+
+    for (const provider of candidates) {
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          return await provider.complete(request);
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          errors.push(`${provider.name}[#${attempt + 1}]: ${msg}`);
+          if (attempt < maxRetries && isRetryableError(err)) {
+            const jitter = Math.floor(Math.random() * 150);
+            await sleep(baseBackoffMs * Math.pow(2, attempt) + jitter);
+            continue;
+          }
+          break;
+        }
+      }
+    }
+    throw new Error(`All configured LLM providers failed. ${errors.join(' | ')}`);
   }
 
   getEmbedding(): EmbeddingProvider {

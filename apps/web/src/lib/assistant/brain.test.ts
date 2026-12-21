@@ -182,4 +182,12 @@ describe('validateAction — panels must actually exist', () => {
       panel: 'optionChain',
     });
   });
+
+  it('drops an unknown layoutId and allows built-in layouts', () => {
+    expect(validateAction({ type: 'applyLayout', layoutId: 'evil-layout' })).toBeNull();
+    expect(validateAction({ type: 'applyLayout', layoutId: 'scalping' })).toEqual({
+      type: 'applyLayout',
+      layoutId: 'scalping',
+    });
+  });
 });

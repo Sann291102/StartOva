@@ -67,11 +67,13 @@ describe('router integration — the reported bug', () => {
     expect(plan.intent).toBe('analysis');
   });
 
-  it('is marked final, so the brain cannot replace it with "Open Research"', () => {
-    // Without this the plan has analysis intent and no steps, which is exactly
-    // the condition that sends an utterance to the conversation brain — and the
-    // brain is what produced the navigation answer in the first place.
-    expect(plan.final).toBe(true);
+  it('is NOT marked final so Tara /ai/chat can answer while keeping conceptReply as fallback', () => {
+    // Phase 1 unblocks concept questions so they reach the versioned
+    // concept-education prompt on POST /ai/chat. It still never emits a
+    // navigation action, and conceptReply remains the honest fallback if
+    // /ai/chat is unreachable or unconfigured.
+    expect(plan.final).toBe(false);
+    expect(plan.actions).toEqual([]);
   });
 
   it('carries the observation-only disclaimer', () => {
