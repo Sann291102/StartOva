@@ -1,7 +1,8 @@
 'use client';
 
 /**
- * Opens the exact trader-facing Sentinel workspace apps/web ships, in a new
+ * Opens the exact trader-facing StartOva Intelligence screen apps/web ships
+ * (the customer Sentinel workspace retired into it in PR D), in a new
  * tab, with the operator's own session in apps/web (separate sign-in — this
  * button does not smuggle the admin token into the trader app; the two apps
  * have entirely different auth boundaries by design).
@@ -19,7 +20,7 @@ export function ViewAsTraderButton() {
 
   return (
     <a
-      href={`${webUrl}/sentinel`}
+      href={`${webUrl}/intelligence`}
       target="_blank"
       rel="noopener noreferrer"
       className="block w-full rounded border border-accent px-2.5 py-1.5 text-center text-[11.5px] font-medium text-accent transition-colors hover:bg-accent-bg"

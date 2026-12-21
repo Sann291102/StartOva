@@ -14,6 +14,7 @@ const SECTIONS = [
   { href: '/paper-book', label: 'Paper Book' },
   { href: '/intelligence-chart', label: 'Intelligence Chart' },
   { href: '/intelligence-access', label: 'Intelligence Access' },
+  { href: '/intelligence-ops', label: 'Intelligence Ops' },
   { href: '/orders', label: 'Orders' },
   { href: '/billing', label: 'Billing' },
   { href: '/cognition', label: 'Cognition' },
