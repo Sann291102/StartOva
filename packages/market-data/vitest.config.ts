@@ -71,6 +71,10 @@ export default defineConfig({
       'src/providers/fundamentals/dhan.ownership.spec.ts',
       // Session lifecycle clock + Indian scope + WS reconnect zero-duplicate verification
       'src/calendar/indian-session.spec.ts',
+      // The venue clock the feed bridge asks per instrument per snapshot. It
+      // built a time-zone formatter on every call, which stalled the bridge's
+      // event loop for seconds at a time; same answers, built once.
+      'src/calendar/venue-session.spec.ts',
       'src/providers/dhan/dhan-feed-reconnect.spec.ts',
       // Token lifecycle: advisory expiry, forced refresh, and swapping a renewed
       // token into the running WebSocket without a process restart.
