@@ -12,6 +12,7 @@ import { ConversationService } from './conversation/conversation.service';
 import { HybridKnowledgeService } from './knowledge/hybrid-knowledge.service';
 import { MarketContextService } from './market/market-context.service';
 import { OrchestratorService } from './orchestrator/orchestrator.service';
+import { ResearchCoordinatorService } from './orchestrator/research-coordinator';
 import { PersonaService } from './persona/persona.service';
 import { TaraToolsService } from './tools/tara-tools.service';
 
@@ -46,8 +47,9 @@ import { TaraToolsService } from './tools/tara-tools.service';
     MarketContextService,
     HybridKnowledgeService,
     TaraToolsService,
+    ResearchCoordinatorService,
     OrchestratorService,
   ],
-  exports: [PersonaService, ComplianceGate, HybridKnowledgeService, TaraToolsService],
+  exports: [PersonaService, ComplianceGate, HybridKnowledgeService, TaraToolsService, ResearchCoordinatorService],
 })
 export class AiModule {}

@@ -400,6 +400,10 @@ export default defineConfig({
       'src/ai/tools/tara-tools.service.spec.ts',
       // Phase 3: Customer-safe hybrid RAG over ConceptNode/Brief/DecisionRecord.
       'src/ai/knowledge/hybrid-knowledge.service.spec.ts',
+      // Phase 4: Research Coordinator contradiction audit & ordinal agreement bands.
+      'src/ai/orchestrator/research-coordinator.spec.ts',
+      // Phase 5: 32-scenario Tara evaluation suite & deterministic scorer.
+      'src/ai/eval/eval-runner.spec.ts',
       // End-to-end: the assistant pipeline as exercised through its service
       // surface, including direct-API attempts that bypass the UI.
       'src/ai/assistant.e2e.spec.ts',
