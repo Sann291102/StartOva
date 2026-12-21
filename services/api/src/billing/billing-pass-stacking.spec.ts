@@ -76,6 +76,49 @@ describe('Intelligence pass stacking', () => {
     expect(opts.expiresAt.getTime()).toBe(ends.getTime() + 28 * DAY);
   });
 
+  it('a full refund of a pass takes its unused days out of the pass stacked after it', async () => {
+    const now = Date.now();
+    // Pass A: 168 days bought 10 days ago, so 158 days left. Pass B (1 day) was stacked after A.
+    const aEnds = new Date(now + 158 * DAY);
+    const bEnds = new Date(aEnds.getTime() + 1 * DAY);
+    const order = { id: 'oA', userId: 'u1', itemId: 'intelligence_half_yearly', subscriptionId: 'sA', refundedMinor: 0 };
+    const updates: Array<{ id: string; expiresAt: Date }> = [];
+    const tx = {
+      subscription: {
+        update: vi.fn(async ({ where, data }: { where: { id: string }; data: { expiresAt: Date } }) => {
+          updates.push({ id: where.id, expiresAt: data.expiresAt });
+          return {};
+        }),
+        findMany: vi.fn(async () => [{ id: 'sB', expiresAt: bEnds }]),
+      },
+    };
+    const prisma = {
+      billingOrder: { findUnique: vi.fn(async () => order), update: vi.fn(async () => ({})) },
+      billingTransaction: { createMany: vi.fn(async () => ({ count: 1 })) },
+      subscription: { findUnique: vi.fn(async () => ({ id: 'sA', planId: 'p-int', expiresAt: aEnds, billingReference: 'pi_A' })) },
+      $transaction: vi.fn(async (fn: (t: typeof tx) => unknown) => fn(tx)),
+      auditEvent: { create: vi.fn(async () => ({})) },
+      user: { findUnique: vi.fn(async () => null) },
+    };
+    const svc = new BillingFulfilmentService(
+      prisma as never,
+      { enabled: false } as never,
+      {} as never,
+      { dispatch: vi.fn() } as never,
+      { create: vi.fn(async () => ({})) } as never,
+      {} as never,
+    );
+    await svc.onChargeRefunded({ id: 'ch_A', payment_intent: 'pi_A', amount_refunded: 991200, amount: 991200, currency: 'inr' } as never);
+    expect(tx.subscription.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ userId: 'u1', planId: 'p-int', id: { not: 'sA' } }) }),
+    );
+    const b = updates.find((u) => u.id === 'sB')!;
+    // B now ends about 1 day from now, not 159 days from now.
+    expect(b.expiresAt.getTime() - now).toBeGreaterThan(1 * DAY - 60_000);
+    expect(b.expiresAt.getTime() - now).toBeLessThan(1 * DAY + 60_000);
+    expect(updates.find((u) => u.id === 'sA')!.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
   it('a paid pass is not recorded as a trial', async () => {
     const h = harness(null);
     await h.svc.onPaymentIntentSucceeded(h.pi as never).catch(() => undefined);

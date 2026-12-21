@@ -543,7 +543,34 @@ export class BillingFulfilmentService {
     if (full && order.subscriptionId) {
       const ent = await this.prisma.subscription.findUnique({ where: { id: order.subscriptionId } });
       if (ent) {
-        await this.prisma.subscription.update({ where: { id: ent.id }, data: { status: 'CANCELED', canceledAt: new Date(), expiresAt: new Date(), cancelAtPeriodEnd: false } });
+        const now = new Date();
+        await this.prisma.$transaction(async (tx) => {
+          await tx.subscription.update({ where: { id: ent.id }, data: { status: 'CANCELED', canceledAt: now, expiresAt: now, cancelAtPeriodEnd: false } });
+          // A prepaid pass bought while this one ran was stacked after it
+          // (onPaymentIntentSucceeded). Taking this pass back must also take
+          // its unused days out of every later pass of the same plan, or a
+          // refund would leave them inside the pass stacked on top.
+          if (item?.kind === 'one_time' && item.days && ent.expiresAt && ent.expiresAt > now) {
+            const ownStart = new Date(ent.expiresAt.getTime() - item.days * 86_400_000);
+            const removedMs = ent.expiresAt.getTime() - Math.max(now.getTime(), ownStart.getTime());
+            if (removedMs > 0) {
+              const later = await tx.subscription.findMany({
+                where: {
+                  userId: order.userId,
+                  planId: ent.planId,
+                  id: { not: ent.id },
+                  status: { in: ['ACTIVE', 'TRIALING'] },
+                  expiresAt: { gt: ent.expiresAt },
+                },
+                select: { id: true, expiresAt: true },
+              });
+              for (const s of later) {
+                const shifted = new Date(Math.max(now.getTime(), s.expiresAt!.getTime() - removedMs));
+                await tx.subscription.update({ where: { id: s.id }, data: { expiresAt: shifted } });
+              }
+            }
+          }
+        });
         if (ent.billingReference?.startsWith('sub_') && this.gateway.enabled) {
           await this.gateway.stripe.subscriptions.cancel(ent.billingReference).catch((e) =>
             this.logger.warn(`cancel after refund failed for ${ent.billingReference}: ${describeStripeError(e)}`),
