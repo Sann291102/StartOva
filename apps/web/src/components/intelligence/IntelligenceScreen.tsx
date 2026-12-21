@@ -10,6 +10,7 @@ import { AgentNetwork } from './AgentNetwork';
 import { AgentVotesPanel } from './AgentVotesPanel';
 import { ChartWorkspace } from './ChartWorkspace';
 import { CommandBar } from './CommandBar';
+import { DecisionBoard } from './DecisionBoard';
 import { EvidenceRecordPanel } from './EvidenceRecordPanel';
 import { MarketBrief, MarketRail } from './MarketRail';
 import { MarketIntelPanel } from './MarketIntelPanel';
@@ -157,6 +158,9 @@ export function IntelligenceScreen() {
             />
           </div>
         </div>
+
+        {/* Every open setup from the last finished pass, and what holds each one back. A row opens its record below. */}
+        <DecisionBoard onOpen={onEvidence} />
 
         <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
           {/* Milestone 5: the evidence symbol on StartOva's chart, with event

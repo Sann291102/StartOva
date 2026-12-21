@@ -196,6 +196,8 @@ export const intelligenceKeys = {
   evidence: (symbol: string) => ['intelligence', 'evidence', symbol] as const,
   pins: ['intelligence', 'pins'] as const,
   chart: (symbol: string) => ['intelligence', 'chart', symbol] as const,
+  decisions: ['intelligence', 'decisions'] as const,
+  agentDetail: (system: string, name: string) => ['intelligence', 'agent', system, name] as const,
 };
 
 /** Agent states change within seconds while a pass runs; 10 s matches the Sentinel workspace's own cadence. */
@@ -356,6 +358,94 @@ export interface Consensus {
   agreementPct: number | null;
 }
 
+/** Mirrors `GateView` in services/api/src/workstation/decisions.ts. */
+export interface GateView {
+  held: number;
+  of: number;
+  allHeld: boolean;
+  blocking: Array<{ key: string; label: string; agent: string; result: CheckResult; detail: string }>;
+}
+
+export type DecisionStage = 'setup' | 'risk' | 'decision';
+
+/** Mirrors `DecisionRow` in services/api/src/workstation/decisions.ts. */
+export interface DecisionRow {
+  symbol: string;
+  side: 'bull' | 'bear';
+  sector: string | null;
+  state: 'waiting_retest' | 'retest_in_progress';
+  stateLabel: string;
+  stage: DecisionStage;
+  stageLabel: string;
+  gate: { held: number; of: number; blocking: Array<{ key: string; label: string; agent: string; result: CheckResult }> };
+  votes: { agree: number; disagree: number; abstain: number };
+}
+
+/** Mirrors `WorkstationDecisions` in services/api/src/workstation/workstation.service.ts. */
+export interface WorkstationDecisions {
+  status: 'ok' | 'no_pass' | 'not_recorded' | 'unavailable';
+  pass: { runId: string; candleAt: string | null; finishedAt: string | null } | null;
+  counts: { setups: number; risk: number; ready: number; heldBackBy: Array<{ key: string; label: string; count: number }> } | null;
+  rows: DecisionRow[];
+}
+
+/** A finished pass changes the list at most once per closed candle. */
+export const DECISIONS_POLL_MS = 30_000;
+
+export function useDecisions() {
+  return useQuery({
+    queryKey: intelligenceKeys.decisions,
+    queryFn: () => api('/workstation/decisions') as Promise<WorkstationDecisions>,
+    refetchInterval: DECISIONS_POLL_MS,
+    retry: 1,
+  });
+}
+
+/** Mirrors `WorkstationAgentDetail` in services/api/src/workstation/workstation.service.ts. */
+export interface WorkstationAgentDetail {
+  system: WorkstationAgent['system'];
+  name: string;
+  label: string;
+  role: string;
+  inputs: string[];
+  outputs: string[];
+  kind: string;
+  schedule: { cadenceMs: number | null; trigger: string | null; sessionBound: boolean };
+  produces: string | null;
+  inSession: boolean;
+  health: {
+    status: 'reporting' | 'failing' | 'overdue' | 'quiet';
+    statusLabel: string;
+    runs24h: number;
+    ok24h: number;
+    failed24h: number;
+    running: number;
+    lastRunAt: string | null;
+    lastOkAt: string | null;
+    lastFailedAt: string | null;
+    medianMs: number | null;
+  };
+  findings: Array<{ at: string; state: 'working' | 'done'; detail: string }>;
+  votes: {
+    setups: number;
+    agree: number;
+    disagree: number;
+    abstain: number;
+    byCheck: Array<{ check: string; label: string; gating: boolean; agree: number; disagree: number; abstain: number }>;
+    pass: { runId: string; candleAt: string | null; finishedAt: string | null };
+  } | null;
+}
+
+export function useAgentDetail(system: WorkstationAgent['system'] | null, name: string | null) {
+  return useQuery({
+    queryKey: intelligenceKeys.agentDetail(system ?? '', name ?? ''),
+    queryFn: () => api(`/workstation/agents/${encodeURIComponent(system ?? '')}/${encodeURIComponent(name ?? '')}`) as Promise<WorkstationAgentDetail>,
+    enabled: !!system && !!name,
+    refetchInterval: AGENT_POLL_MS * 3,
+    retry: 1,
+  });
+}
+
 export interface EvidenceHistoryItem {
   seq: number;
   state: RecordState;
@@ -380,6 +470,11 @@ export type EvidenceSide =
       checks: RecordCheck[];
       /** The checks as agent votes. Absent on older API builds. */
       consensus?: Consensus;
+      /** The four gating checks: how many hold, which hold the record back. Absent on older API builds. */
+      gate?: GateView;
+      /** When the checks were assessed, and on which closed candle. Absent on older API builds. */
+      assessedAt?: string | null;
+      candleAt?: string | null;
       moveOn: string[];
       invalidate: string[];
       since: string | null;
