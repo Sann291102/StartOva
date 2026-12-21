@@ -45,7 +45,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
     >
       {hasHeader && (
         <div className="mb-3 flex items-center gap-2">
-          {icon && <span className="text-teal shrink-0">{icon}</span>}
+          {icon && <span className="text-accent shrink-0">{icon}</span>}
           {title != null && (
             <h2 className="text-base font-semibold leading-tight">
               {title}

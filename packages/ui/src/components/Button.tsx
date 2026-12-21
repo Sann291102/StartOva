@@ -16,10 +16,10 @@ const base =
   'disabled:opacity-50 disabled:pointer-events-none';
 
 const variants: Record<ButtonVariant, string> = {
-  // primary brand action — brand purple fill (StartOva Design System)
-  primary: 'bg-purple text-white hover:bg-purple-light shadow-sm transition-all',
-  outline: 'border border-purple text-purple hover:bg-purple hover:text-white',
-  ghost: 'text-muted hover:bg-purple-bg hover:text-purple',
+  // primary brand action — StartOva logo purple→blue gradient
+  primary: 'bg-accent-gradient text-accent-on hover:opacity-90 shadow-glowAccent transition-all',
+  outline: 'border border-accent text-accent hover:bg-accent hover:text-accent-on',
+  ghost: 'text-muted hover:bg-accent-bg hover:text-accent',
   // reserved for genuinely destructive actions, not sell-side market context
   danger: 'border border-down text-down hover:bg-down hover:text-white',
 };
@@ -45,8 +45,8 @@ export function buttonClasses(opts?: {
 }
 
 /**
- * Button — the design-system button primitive. Uses brand purple for primary
- * actions, with proper keyboard focus states (accessibility §5). forwardRef so
+ * Button — the design-system button primitive. Uses the StartOva accent
+ * palette for primary actions, with proper keyboard focus states (a11y §5). forwardRef so
  * it composes with menus/tooltips.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
