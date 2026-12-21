@@ -1,55 +1,43 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { Skeleton } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { SentinelPricingView } from '@/components/sentinel/SentinelPricingView';
-import { SentinelWorkspace } from '@/components/sentinel/SentinelWorkspace';
-import { SentinelActivatedToast } from '@/components/sentinel/SentinelActivatedToast';
 
 /**
- * `/sentinel` — one route, two views, no navigation between them.
+ * `/sentinel` after the customer AI Sentinel workspace was retired (PR D,
+ * owner decision 2026-12-21).
  *
- * Which one renders is a function of the `sentinel` capability in the session
- * store, so buying it does not redirect anywhere: the entitlement refresh that
- * follows a payment re-renders this component and the pricing view is replaced
- * by the workspace in place, with the sidebar untouched.
+ * - A customer with the `sentinel` capability goes to `/intelligence`, where
+ *   Sentinel's market reading now lives (their watched symbols are carried
+ *   over as pins by `services/api/scripts/sentinel-carry-over.ts`). Their
+ *   journal, strategies and watch levels stay in the database, untouched, and
+ *   are no longer shown.
+ * - A customer without it still sees the plans, because the same capability
+ *   unlocks Intelligence and Intelligence's locked view links here. What the
+ *   plan is called and where it is sold is the owner's open decision; until
+ *   then this page stays the purchase path. Buying it lands on Intelligence.
  *
- * This replaced a standalone public `/sentinel/pricing` route (archived
- * 2026-08-15). Auth is handled where it already was — `proxy.ts` bounces a
- * signed-out visitor to `/?next=%2Fsentinel#auth`, the repo's sign-in path
- * (`/login` is itself only a redirect to `/#auth`).
- *
- * THE THIRD STATE MATTERS. Until the session resolves, `hasCapability` is false
- * for everyone, so branching on it alone would show the pricing page to paying
- * subscribers for one frame on every load. 'idle'/'loading' therefore renders
- * neither view.
+ * Auth is unchanged: `proxy.ts` bounces a signed-out visitor to
+ * `/?next=%2Fsentinel#auth`. Until the session resolves, `hasCapability` is
+ * false for everyone, so 'idle'/'loading' renders neither view (a subscriber
+ * must not see the pricing page for a frame).
  */
 export default function SentinelPage() {
+  const router = useRouter();
   const status = useSessionStore((s) => s.status);
   const hasSentinel = useSessionStore((s) => s.hasCapability('sentinel'));
-  const [justActivated, setJustActivated] = useState(false);
+  const resolved = status !== 'idle' && status !== 'loading';
 
-  const onActivated = useCallback(() => setJustActivated(true), []);
-
-  // The toast belongs to the workspace that replaces the pricing view, so it
-  // outlives the component that triggered it.
   useEffect(() => {
-    if (!justActivated) return;
-    const t = setTimeout(() => setJustActivated(false), 6000);
-    return () => clearTimeout(t);
-  }, [justActivated]);
+    if (resolved && hasSentinel) router.replace('/intelligence');
+  }, [resolved, hasSentinel, router]);
 
-  if (status === 'idle' || status === 'loading') return <SentinelResolving />;
+  if (!resolved || hasSentinel) return <SentinelResolving />;
 
-  if (!hasSentinel) return <SentinelPricingShell onActivated={onActivated} />;
-
-  return (
-    <>
-      {justActivated && <SentinelActivatedToast onDismiss={() => setJustActivated(false)} />}
-      <SentinelWorkspace />
-    </>
-  );
+  return <SentinelPricingShell onActivated={() => router.replace('/intelligence')} />;
 }
 
 function SentinelPricingShell({ onActivated }: { onActivated: () => void }) {

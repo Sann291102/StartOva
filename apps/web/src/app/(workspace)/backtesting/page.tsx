@@ -37,10 +37,9 @@ export default function BacktestingPage() {
         'Fills produced by the existing paper matching engine, not by approximation',
         'Equity curve, drawdown, win rate, expectancy and per-trade detail',
         'Comparison across strategies and across parameter sets',
-        'Promotion of a validated strategy into an AI Sentinel watch',
       ]}
       instead={[
-        { href: '/sentinel', label: 'AI Sentinel', hint: 'Define a strategy and watch it forward, live' },
+        { href: '/intelligence', label: 'Intelligence', hint: 'Market structure and the agents’ reading, live' },
         { href: '/portfolio', label: 'Portfolio → Performance', hint: 'Realised performance of your paper account' },
         { href: '/research', label: 'Research', hint: 'Historical analysis of instruments and market structure' },
       ]}

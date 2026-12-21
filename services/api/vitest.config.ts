@@ -529,6 +529,10 @@ export default defineConfig({
       'src/workstation/decisions.spec.ts',
       // M6 live push: notices per user, token expiry, access revocation, limits.
       'src/workstation/live-events.spec.ts',
+      // PR D: Sentinel watches carried into Intelligence pins (scanned only, newest first, within the limit).
+      'src/workstation/sentinel-carry-over.spec.ts',
+      // PR D: customer Sentinel routes answer 410 while retired; SENTINEL_CUSTOMER_SURFACE=on rolls back.
+      'src/sentinel/sentinel-retired.spec.ts',
       // M5 phase 2: the admin chart view (prices and paper trades, admin only).
       'src/intelligence-admin/admin-chart.spec.ts',
       // M5 phase 4: customer paper autopilot (owner decision O-C), off unless PAPER_AUTOPILOT=on:

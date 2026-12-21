@@ -151,7 +151,7 @@ export function LessonClient({ courseId, conceptId }: { courseId: string; concep
             <ul className="mt-1 space-y-1">{lesson.practice.successCriteria.map((s, i) => <Bullet key={i}>{s}</Bullet>)}</ul>
             <div className="mt-3 flex flex-wrap gap-2">
               {lesson.practice.suggestedSymbols.map((sym) => (
-                <Link key={sym} href={`/sentinel`} className="rounded-lg border border-border bg-card px-2.5 py-1 text-[12px] font-semibold text-accent hover:border-accent">
+                <Link key={sym} href="/intelligence" className="rounded-lg border border-border bg-card px-2.5 py-1 text-[12px] font-semibold text-accent hover:border-accent">
                   Practice on live {sym} →
                 </Link>
               ))}

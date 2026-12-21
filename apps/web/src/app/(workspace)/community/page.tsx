@@ -35,7 +35,7 @@ export default function CommunityPage() {
       ]}
       instead={[
         { href: '/learning', label: 'Learning', hint: 'Courses and concepts, with real progress tracking' },
-        { href: '/sentinel', label: 'AI Sentinel', hint: 'Live observations on the markets you follow' },
+        { href: '/intelligence', label: 'Intelligence', hint: 'Live market structure and the agents’ reading' },
         { href: '/research', label: 'Research', hint: 'Market research and analysis' },
         { href: '/news', label: 'News Feed', hint: 'Real newswire coverage, filtered by symbol' },
       ]}

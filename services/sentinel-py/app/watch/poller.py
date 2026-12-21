@@ -493,8 +493,19 @@ async def _loop(lease: JobLease) -> None:
         await asyncio.sleep(interval)
 
 
+def customer_surface_retired() -> bool:
+    """PR D (owner decision 2026-12-21): the customer AI Sentinel workspace is
+    retired and its watches are no longer evaluated, so their rows stay exactly
+    as they are. `SENTINEL_CUSTOMER_SURFACE=on` is the rollback; it is the same
+    switch `services/api/src/sentinel/sentinel-retired.ts` reads."""
+    return os.environ.get("SENTINEL_CUSTOMER_SURFACE", "").strip().lower() != "on"
+
+
 def start() -> None:
     global _task, _lease
+    if customer_surface_retired():
+        logger.info("watch sweep loop off: customer Sentinel is retired (SENTINEL_CUSTOMER_SURFACE is not 'on')")
+        return
     if os.environ.get("SENTINEL_PY_SWEEP_ENABLED", "true").lower() in ("0", "false", "no"):
         logger.info("watch sweep loop disabled by SENTINEL_PY_SWEEP_ENABLED")
         return

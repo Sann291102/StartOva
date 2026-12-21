@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 from app.core.auth import require_service_token
 from app.watch import store
-from app.watch.poller import sweep_once
+from app.watch.poller import customer_surface_retired, sweep_once
 from app.watch.timeline import build_timeline
 
 router = APIRouter(prefix="/watch", tags=["watch"], dependencies=[Depends(require_service_token)])
@@ -132,7 +132,10 @@ async def observations(watch_id: str, limit: int = 50) -> list[dict]:
 async def sweep_now() -> dict:
     """Runs one sweep immediately, ignoring the loop's schedule. Exists for
     tests and the admin portal's 'check now' control — the background loop is
-    the normal path."""
+    the normal path. Refused while the customer surface is retired, so a
+    retired watch's rows are never written."""
+    if customer_surface_retired():
+        raise HTTPException(status_code=status.HTTP_410_GONE, detail="customer Sentinel is retired")
     evaluated = await sweep_once()
     return {"evaluated": evaluated}
 

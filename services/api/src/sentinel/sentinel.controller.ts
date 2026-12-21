@@ -7,6 +7,7 @@ import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { SECURITY } from '../swagger/swagger.setup';
 import { SentinelApiService } from './sentinel.service';
+import { SentinelRetiredGuard } from './sentinel-retired';
 
 type AuthedRequest = { user: { sub: string } };
 
@@ -104,7 +105,8 @@ class JournalEntryBody {
 // thundering herd against the Sentinel service and the Brain, not a
 // billing question.
 @Throttle(EXPENSIVE_LIMIT)
-@UseGuards(AuthGuard, CapabilityGuard)
+// PR D: retired for customers (410) unless SENTINEL_CUSTOMER_SURFACE=on.
+@UseGuards(AuthGuard, SentinelRetiredGuard, CapabilityGuard)
 @RequiresCapability('sentinel')
 @Controller('sentinel')
 export class SentinelController {

@@ -9,7 +9,7 @@ import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { initials } from '@/lib/format';
 import { NAV_ITEMS } from './nav-config';
 import { ThemeMenu } from './ThemeMenu';
-import { MenuIcon, SearchIcon, BellIcon, SentinelIcon, CommandIcon } from './icons';
+import { MenuIcon, SearchIcon, BellIcon, IntelligenceIcon, CommandIcon } from './icons';
 import { MascotMark } from '@/components/brand/MascotMark';
 import { ASSISTANT_TRIGGER_LABEL } from '@/lib/assistant/identity';
 
@@ -162,11 +162,11 @@ export function TopBar() {
           <MascotMark size={20} />
         </IconButton>
         <Link
-          href="/sentinel"
-          aria-label="Open Sentinel"
+          href="/intelligence"
+          aria-label="Open Intelligence"
           className="hidden h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors duration-micro hover:bg-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus sm:inline-flex"
         >
-          <SentinelIcon />
+          <IntelligenceIcon />
         </Link>
         <Link
           href="/settings/billing"

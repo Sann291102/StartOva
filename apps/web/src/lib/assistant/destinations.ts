@@ -101,8 +101,8 @@ const VENUES: Destination[] = [
  * sidebar entry cannot silently orphan its short name.
  */
 const PAGE_SHORT_NAMES: Record<string, readonly string[]> = {
-  '/sentinel': ['sentinel'],
-  '/intelligence': ['startova intelligence'],
+  // PR D: AI Sentinel retired into Intelligence, so its names lead there.
+  '/intelligence': ['startova intelligence', 'sentinel', 'ai sentinel'],
 };
 
 /** Pages, derived from the sidebar exactly as before — one contributor now. */

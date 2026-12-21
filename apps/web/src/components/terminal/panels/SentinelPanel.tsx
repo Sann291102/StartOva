@@ -3,18 +3,22 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Panel, Badge, buttonClasses } from '@startova/ui';
-import { OBSERVATION_ONLY_DISCLAIMER } from '@/lib/sentinel/types';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { useSentinel } from '@/lib/sentinel/useSentinel';
-import { extractSafetyFeed, pushworthyCards } from '@/lib/sentinel/deriveContext';
-import { SafetyCard } from '@/components/sentinel/SafetyCard';
-import { SentinelIcon } from '../../shell/icons';
+import { IntelligenceIcon } from '../../shell/icons';
 import type { DockPanelContentProps } from './types';
 
+/** The observation-only guardrail, shown to a customer without the plan (never a buy/sell instruction). */
+const OBSERVATION_ONLY = 'StartOva Intelligence shows how the market is structured and why — never a buy/sell instruction.';
+
 /**
- * Sentinel slot in the terminal — always visible, but premium reasoning is
- * entitlement-gated (SUBSCRIPTIONS.md §4, STARTOVA-OS.md §5). Shows live safety
- * feed when entitled, or coupon upgrade form when locked.
+ * The `sentinel` slot in the trade workspace. The panel kind keeps its name so
+ * saved layouts still load.
+ *
+ * PR D (owner decision 2026-12-21): the customer AI Sentinel workspace is
+ * retired and its market reading lives in StartOva Intelligence, so a customer
+ * with the plan gets a way there and nothing here calls a Sentinel route (they
+ * answer 410 now). A customer without the plan still sees the plan and coupon
+ * path, because the same `sentinel` capability unlocks Intelligence.
  */
 export function SentinelPanel({ className, actions, collapsed }: DockPanelContentProps) {
   const [mounted, setMounted] = useState(false);
@@ -30,16 +34,6 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
 
   const isEntitled = mounted && hasSentinel;
 
-  // Gated on the entitlement, not just the rendering below it. This panel is
-  // mounted on /trade for every user, and it used to run the observation for
-  // all of them — a request that can only return 403 for an account without
-  // the capability, and that still spends the per-IP rate-limit budget of the
-  // entitled users on the same network before any guard sees it. The locked
-  // state below reads nothing from this hook.
-  const { data, loading } = useSentinel('NIFTY', { enabled: isEntitled });
-  const observations = data?.observations ?? [];
-  const safetyCards = extractSafetyFeed(observations, data?.synthesis ?? null, data?.sideInFocus ?? null);
-  const feedCards = pushworthyCards(safetyCards);
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -60,8 +54,8 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
       collapsed={collapsed}
       title={
         <span className="flex items-center gap-1.5 normal-case">
-          <SentinelIcon className="h-4 w-4 text-accent" />
-          Sentinel
+          <IntelligenceIcon className="h-4 w-4 text-accent" />
+          Intelligence
         </span>
       }
       actions={
@@ -76,34 +70,18 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
       }
     >
       {isEntitled ? (
-        <div className="space-y-3 p-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold uppercase tracking-wide text-faint">
-              Live Safety Feed ({feedCards.length})
-            </span>
-            <Link href="/sentinel" className="text-[11px] text-accent hover:underline font-medium">
-              Open Workspace →
-            </Link>
-          </div>
-
-          {loading ? (
-            <div className="py-6 text-center text-xs text-muted">Loading live observations...</div>
-          ) : feedCards.length > 0 ? (
-            <ul className="max-h-[280px] space-y-2.5 overflow-y-auto pr-1">
-              {feedCards.map((card) => (
-                <SafetyCard key={card.id} card={card} />
-              ))}
-            </ul>
-          ) : (
-            <div className="py-6 text-center text-xs text-muted">
-              No safety alerts right now. Sentinel is actively observing live tape in the background.
-            </div>
-          )}
+        <div className="flex flex-col items-center gap-3 p-4 text-center" data-testid="trade-intelligence-panel">
+          <p className="text-xs text-muted">
+            AI Sentinel has moved into StartOva Intelligence: market structure, the agents&apos; reading and your pinned symbols, in one screen.
+          </p>
+          <Link href="/intelligence" className={buttonClasses({ variant: 'primary', size: 'sm' })}>
+            Open Intelligence
+          </Link>
         </div>
       ) : (
         <div className="flex flex-col items-center gap-3 p-4 text-center">
           <p className="text-xs text-muted">
-            {OBSERVATION_ONLY_DISCLAIMER} Unlock premium reasoning to see live observations here.
+            {OBSERVATION_ONLY} Unlock it to see the live reading.
           </p>
 
           <div className="flex flex-wrap justify-center gap-2">

@@ -48,6 +48,8 @@ export default defineConfig({
       // into the auth wall, on a legal page that is not publicly reachable, and
       // on a landing anchor that no section declares any more.
       'src/lib/footer/links.test.ts',
+      // PR D (2026-12-21): the customer Sentinel workspace's component tests were archived
+      // privately with the workspace; the helpers that remain keep their tests here.
       // Option-chain strike selection and formatting: pure, no DOM.
       'src/lib/sentinel/**/*.test.ts',
       // The assistant's utterance resolver. Belongs under the "a mistake here is
@@ -97,10 +99,6 @@ export default defineConfig({
       // The forming candle. Regression cover for a chart whose last-price line
       // sat at yesterday's close while the card beside it showed today's price.
       'src/lib/hooks/liveCandle.test.ts',
-      // The strategy-contract leak test. Renders two unrelated strategies
-      // through the same components and fails if any of them names a template
-      // id — the guard that keeps P7 from becoming ten dashboards.
-      'src/components/sentinel/genericStrategyRendering.test.tsx',
       // The research render path. Every failure mode here is a number on a
       // fundamental-research page that no provider produced — an absent metric
       // rendered as 0, a half-known range shown as a range, a derived figure
@@ -168,41 +166,6 @@ export default defineConfig({
       // value gaps" (draw) and "what is a fair value gap" (explain), which
       // reach the same matcher with the same words.
       'src/lib/assistant/detect.test.ts',
-      // The engine's reading of the chart beside it. Every failure mode here
-      // is a confident statement about bars: a measurement the sweep never
-      // produced, or a stale one presented as current after the bridge died.
-      'src/components/sentinel/SentinelChartReading.test.tsx',
-      // The other engine's reading — what `/observe` read across the index and
-      // both option legs. Same class of failure as the strip above, plus the
-      // one this surface adds by naming a strike and a side together: it is
-      // the only place in the workspace where a recommendation could be
-      // implied by layout alone, so Rule 2 is asserted here.
-      'src/components/sentinel/SentinelContractReading.test.tsx',
-      // The strategy contract read back to the user. A card full of price
-      // levels on a surface forbidden from recommending any is only safe
-      // because every number on it came from the user — so the boundary is
-      // asserted, including that the reference mock's position-size
-      // recommendation never appears.
-      'src/components/sentinel/StrategyConditionsPanel.test.tsx',
-      // The one invariant the whole workspace is built on: the contract the
-      // operator selected is the contract the charts draw, and the "Sentinel
-      // reads this" badge appears only where the engine actually read it. Both
-      // failed silently for a week when the dashboard passed literal null
-      // strikes and the engine's own at-the-money pick decided what was drawn.
-      'src/components/sentinel/SentinelLiveCharts.test.tsx',
-      // The two strike selectors. The property under test is the one that makes
-      // them a PAIR rather than one control with a side switch: a control can
-      // only return a strike from the ladder it was given, so a CE box cannot
-      // reach a PE contract by any path — default list, search, or typed input.
-      // Asserted with deliberately ASYMMETRIC ladders, because two identical
-      // ladders let every cross-side bug pass.
-      'src/components/sentinel/strategy/StrikeCombobox.test.tsx',
-      // The Strategy Feed's four states. It used to render NOTHING while its
-      // watch list was in flight — a hole in the dashboard band, reported as
-      // 'the strategy feed is missing' — and to present a FAILED watch query as
-      // an empty one, telling the user to start a watch when the service could
-      // not be reached.
-      'src/components/sentinel/strategyFeedStates.test.tsx',
       // The auth screen's mode. Regression cover for a panel that offered to
       // create an account above a sign-in form: the heading and the form are
       // now driven by one value, and this pins the copy pairs and the URL

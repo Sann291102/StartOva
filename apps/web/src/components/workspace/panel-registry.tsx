@@ -16,7 +16,7 @@ import {
   TradeIcon,
   MarketsIcon,
   PortfolioIcon,
-  SentinelIcon,
+  IntelligenceIcon,
   KnowledgeIcon,
   LearningIcon,
   ResearchIcon,
@@ -52,7 +52,8 @@ export const PANEL_REGISTRY: Record<PanelKind, PanelRegistryEntry> = {
   optionChain: { title: 'Option Chain', icon: MarketsIcon, Component: OptionChainPanel },
   orderTicket: { title: 'Orders', icon: TradeIcon, Component: OrdersPanel },
   depth: { title: 'Market Depth', icon: MarketsIcon, Component: DepthPanel },
-  sentinel: { title: 'Sentinel', icon: SentinelIcon, Component: SentinelPanel },
+  // PR D: the `sentinel` kind stays so saved layouts load; it now leads to Intelligence.
+  sentinel: { title: 'Intelligence', icon: IntelligenceIcon, Component: SentinelPanel },
   news: { title: 'News', icon: KnowledgeIcon, Component: NewsPanel },
   portfolio: { title: 'Portfolio', icon: PortfolioIcon, Component: PortfolioMiniPanel },
   learning: { title: 'Learning', icon: LearningIcon, Component: LearningMiniPanel },

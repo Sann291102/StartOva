@@ -4,6 +4,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { SentinelPyService } from './sentinel-py.service';
+import { SentinelRetiredGuard } from './sentinel-retired';
 
 type AuthedRequest = { user: { sub: string } };
 
@@ -21,7 +22,8 @@ type AuthedRequest = { user: { sub: string } };
  */
 @ApiTags('sentinel-py')
 @ApiBearerAuth(SECURITY.bearer)
-@UseGuards(AuthGuard, CapabilityGuard)
+// PR D: retired for customers (410) unless SENTINEL_CUSTOMER_SURFACE=on.
+@UseGuards(AuthGuard, SentinelRetiredGuard, CapabilityGuard)
 @RequiresCapability('sentinel')
 @Controller('sentinel-py')
 export class SentinelPyProxyController {
