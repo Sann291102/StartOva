@@ -6,6 +6,8 @@ import {
   createProviderManager,
   loadProvidersConfigFromEnv,
   type ChatMessage,
+  type CompletionRequest,
+  type CompletionResponse,
   type LlmProvider,
   type PromptLibrary,
   type ProviderManager,
@@ -124,6 +126,20 @@ export class OrchestratorService {
     }
   }
 
+  /**
+   * Run one completion through ProviderManager failover when providers are
+   * registered, falling back to `llmOrNull()` so test subclasses that stub it
+   * keep working without touching process env or the network.
+   */
+  protected async completeModel(request: CompletionRequest): Promise<CompletionResponse> {
+    if (this.providers.getAllLlms().length > 0) {
+      return this.providers.completeWithFallback(request);
+    }
+    const stub = this.llmOrNull();
+    if (stub) return stub.complete(request);
+    return this.providers.completeWithFallback(request);
+  }
+
   async ask(input: AskInput, now: Date = new Date()): Promise<AskResult> {
     // One heartbeat per answered (or failed) question, emitted where the work
     // ends — so "active" in the registry means someone was actually answered.
@@ -216,7 +232,7 @@ export class OrchestratorService {
           exhausted = true;
           break;
         }
-        const completion = await this.providers.completeWithFallback({
+        const completion = await this.completeModel({
           messages,
           tier: 'balanced',
           maxTokens: 1200,

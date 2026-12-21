@@ -58,7 +58,8 @@ function makeOrchestrator(completion: CompletionResponse) {
     },
   };
   (svc as unknown as { llmOrNull: () => typeof fakeLlm }).llmOrNull = () => fakeLlm;
-  (svc as unknown as { providers: { completeWithFallback: (req: { messages: ChatMessage[] }) => Promise<CompletionResponse> } }).providers = {
+  (svc as unknown as { providers: { getAllLlms: () => (typeof fakeLlm)[]; completeWithFallback: (req: { messages: ChatMessage[] }) => Promise<CompletionResponse> } }).providers = {
+    getAllLlms: () => [fakeLlm],
     completeWithFallback: vi.fn(async (req: { messages: ChatMessage[] }) => {
       capturedMessages = req.messages;
       return completion;
@@ -133,7 +134,8 @@ describe('OrchestratorService', () => {
     (svc as unknown as { llmOrNull: () => typeof fakeLlm }).llmOrNull = () => fakeLlm;
 
     let step = 0;
-    (svc as unknown as { providers: { completeWithFallback: (req: { messages: ChatMessage[] }) => Promise<CompletionResponse> } }).providers = {
+    (svc as unknown as { providers: { getAllLlms: () => (typeof fakeLlm)[]; completeWithFallback: (req: { messages: ChatMessage[] }) => Promise<CompletionResponse> } }).providers = {
+      getAllLlms: () => [fakeLlm],
       completeWithFallback: vi.fn(async () => {
         step++;
         if (step === 1) {
