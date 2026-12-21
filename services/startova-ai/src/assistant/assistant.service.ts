@@ -5,8 +5,8 @@ import {
   AgentDefinition,
   DefaultAgentRuntime,
   DefaultToolRegistry,
-  InMemoryPromptLibrary,
   SimpleContextManager,
+  createDefaultPromptLibrary,
   createProviderManager,
   loadProvidersConfigFromEnv,
   emitHeartbeat,
@@ -46,7 +46,7 @@ export class AssistantService {
       const providers = createProviderManager(providersConfig);
       this.runtime = new DefaultAgentRuntime({
         providers,
-        prompts: new InMemoryPromptLibrary(),
+        prompts: createDefaultPromptLibrary(),
         tools: new DefaultToolRegistry(),
         context: new SimpleContextManager(),
       });

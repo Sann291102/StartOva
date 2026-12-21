@@ -1,4 +1,5 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { ComplianceGate } from '../ai/compliance/compliance.gate';
 
 /**
  * services/api side of the StartOva AI conversation brain — the ONLY caller of
@@ -22,6 +23,8 @@ import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } 
 @Injectable()
 export class AssistantApiService {
   private readonly log = new Logger(AssistantApiService.name);
+
+  constructor(private readonly compliance: ComplianceGate) {}
 
   private get baseUrl(): string {
     return (process.env.STARTOVA_AI_SERVICE_URL || 'http://127.0.0.1:4020').replace(/\/$/, '');
@@ -76,12 +79,57 @@ export class AssistantApiService {
       throw new BadGatewayException('assistant returned an error');
     }
 
-    return (await res.json()) as {
+    const raw = (await res.json()) as {
       goal: string;
       steps: { describe: string; action: Record<string, unknown> }[];
       needsAnalysis: boolean;
       unsupported: string | null;
       dropped: number;
+    };
+
+    // Every assistant-authored string leaving services/api passes ComplianceGate,
+    // including planner goal/unsupported copy and step descriptions.
+    const goal = typeof raw.goal === 'string' ? raw.goal : '';
+    const unsupported = typeof raw.unsupported === 'string' ? raw.unsupported : null;
+    const goalCheck = goal ? this.compliance.guard(goal) : null;
+    const unsupportedCheck = unsupported ? this.compliance.guard(unsupported) : null;
+    const rawSteps = Array.isArray(raw.steps) ? raw.steps : [];
+    const safeSteps: { describe: string; action: Record<string, unknown> }[] = [];
+    let blockedSteps = 0;
+
+    for (const s of rawSteps) {
+      if (!s || typeof s !== 'object') {
+        blockedSteps++;
+        continue;
+      }
+      const desc = typeof s.describe === 'string' ? s.describe : '';
+      const descCheck = desc ? this.compliance.guard(desc) : null;
+      if (descCheck?.blocked) {
+        // Drop the entire step so an advisory description can never carry an executable action.
+        blockedSteps++;
+        continue;
+      }
+      safeSteps.push({ describe: desc, action: s.action });
+    }
+
+    const baseDropped = typeof raw.dropped === 'number' && Number.isFinite(raw.dropped) ? raw.dropped : 0;
+
+    if (goalCheck?.blocked || unsupportedCheck?.blocked) {
+      return {
+        goal: '',
+        steps: [],
+        needsAnalysis: false,
+        unsupported: ComplianceGate.BLOCKED_REPLY,
+        dropped: baseDropped + rawSteps.length,
+      };
+    }
+
+    return {
+      goal,
+      steps: safeSteps,
+      needsAnalysis: Boolean(raw.needsAnalysis),
+      unsupported,
+      dropped: baseDropped + blockedSteps,
     };
   }
 }

@@ -94,6 +94,7 @@ const DETECTORS_SET = new Set(['fvg']);
 const INDICATORS_SET = new Set(['support-resistance']);
 const DRAWING_TAGS_SET = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'user']);
 const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
+const LAYOUT_IDS = new Set(['scalping', 'swing', 'options', 'learning', 'research', 'minimal']);
 const SYMBOL_RE = /^[A-Z0-9&_-]{1,24}$/;
 
 function str(v: unknown): v is string {
@@ -137,7 +138,9 @@ export function validateAction(raw: unknown): AssistantAction | null {
     case 'hidePanel':
       return str(a.panel) && PANELS.has(a.panel) ? { type: 'hidePanel', panel: a.panel as never } : null;
     case 'applyLayout':
-      return str(a.layoutId) ? { type: 'applyLayout', layoutId: a.layoutId } : null;
+      return str(a.layoutId) && LAYOUT_IDS.has(a.layoutId)
+        ? { type: 'applyLayout', layoutId: a.layoutId }
+        : null;
     case 'chartTimeframe':
       return str(a.timeframe) && TIMEFRAMES_SET.has(a.timeframe)
         ? { type: 'chartTimeframe', timeframe: a.timeframe as ChartTimeframe }

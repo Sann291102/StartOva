@@ -21,6 +21,10 @@ export default defineConfig({
       // The cross-process telemetry forwarder: bounded, drop-oldest, never a
       // default destination, never throws into the caller.
       'src/telemetry/forwarder.spec.ts', 'src/telemetry/edges.spec.ts',
+      // Provider failover, retry policy, blank-key guard and per-tier env overrides.
+      'src/providers/provider-manager.spec.ts',
+      // Default versioned Tara & planner prompt library.
+      'src/prompts/tara-prompts.spec.ts',
     ],
     environment: 'node',
     testTimeout: 5_000,

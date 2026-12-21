@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceStore, type ChartTimeframe } from '../store/workspaceStore';
 import { DETECTORS } from '../charts/detectors';
@@ -15,6 +15,13 @@ import { narrate } from './narration';
 import { ASSISTANT_NAME } from './identity';
 import { riskOf } from './safety';
 import { askBrain, type BrainPlan } from './brain';
+import {
+  restoreTodayConversation,
+  shouldPreferChat,
+  streamChatTurn,
+  type ChatPageContext,
+} from './chatClient';
+import { fetchPersona, readLocalPersonaName } from './persona';
 import { traceLine, verifyAction, type WorkspaceSnapshot } from './verify';
 import type { QuoteAsk } from './quotes';
 import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
@@ -54,6 +61,8 @@ export interface AssistantTurn {
   pendingPlan?: MultiStepPlan;
   /** Per-step outcome, shown after a multi-step plan runs. */
   planSteps?: PlanStep[];
+  /** True while SSE tokens are actively streaming into this turn. */
+  streaming?: boolean;
 }
 
 /**
@@ -124,7 +133,25 @@ const MARKET_PHASE: Record<LiveQuote['marketStatus'], string> = {
  * So: live bridge first, simulated engine only as a labelled fallback. If both
  * fail the caller says so rather than inventing a number.
  */
-async function loadQuotes(symbols: string[]): Promise<LiveQuote[]> {
+interface AssistantQuote {
+  symbol: string;
+  displayName: string;
+  ltp: number;
+  change: number;
+  changePct: number;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  bid: number | null;
+  ask: number | null;
+  volume: number | null;
+  updatedAt: string | null;
+  marketStatus: LiveQuote['marketStatus'];
+  source: string;
+}
+
+async function loadQuotes(symbols: string[]): Promise<AssistantQuote[]> {
   const wanted = new Set(symbols.map((s) => s.toUpperCase()));
 
   try {
@@ -140,20 +167,25 @@ async function loadQuotes(symbols: string[]): Promise<LiveQuote[]> {
         wanted.has(q.symbol.toUpperCase()) && typeof q.ltp === 'number' && typeof q.change === 'number' && typeof q.changePct === 'number',
     );
     if (hits.length) {
-      // The bridge leaves open/high/low/close nullable (no intraday history
-      // before the first tick of a session); LiveQuote wants numbers. Fall back
-      // to ltp rather than rendering "null" at the user.
-      return hits.map<LiveQuote>((q) => ({
-        ...q,
-        open: q.open ?? q.ltp,
-        high: q.high ?? q.ltp,
-        low: q.low ?? q.ltp,
-        close: q.close ?? q.ltp,
-        bid: q.bid ?? q.ltp,
-        ask: q.ask ?? q.ltp,
-        volume: q.volume ?? 0,
-        updatedAt: q.updatedAt ?? new Date().toISOString(),
+      // Preserve null fields honestly: the bridge leaves open/high/low/close,
+      // volume and updatedAt nullable when not yet reported in this session.
+      // Never substitute ltp, 0 or Date.now() for missing market data.
+      return hits.map<AssistantQuote>((q) => ({
+        symbol: q.symbol,
+        displayName: q.displayName,
+        ltp: q.ltp,
+        change: q.change,
+        changePct: q.changePct,
+        open: typeof q.open === 'number' ? q.open : null,
+        high: typeof q.high === 'number' ? q.high : null,
+        low: typeof q.low === 'number' ? q.low : null,
+        close: typeof q.close === 'number' ? q.close : null,
+        bid: typeof q.bid === 'number' ? q.bid : null,
+        ask: typeof q.ask === 'number' ? q.ask : null,
+        volume: typeof q.volume === 'number' ? q.volume : null,
+        updatedAt: typeof q.updatedAt === 'string' && q.updatedAt ? q.updatedAt : null,
         marketStatus: q.marketStatus,
+        source: q.source,
       }));
     }
   } catch {
@@ -163,7 +195,11 @@ async function loadQuotes(symbols: string[]): Promise<LiveQuote[]> {
   return fetchQuotes(symbols);
 }
 
-function formatQuotes(quotes: LiveQuote[], ask: QuoteAsk): string {
+function fmtOptInr(v: number | null): string {
+  return v === null ? 'not reported' : inr.format(v);
+}
+
+function formatQuotes(quotes: AssistantQuote[], ask: QuoteAsk): string {
   const lines: string[] = [];
 
   for (const q of quotes) {
@@ -173,22 +209,26 @@ function formatQuotes(quotes: LiveQuote[], ask: QuoteAsk): string {
 
     if (ask === 'range' || ask === 'volume') {
       lines.push(
-        `Open ${inr.format(q.open)} · High ${inr.format(q.high)} · Low ${inr.format(q.low)} · Prev close ${inr.format(q.close)}`,
+        `Open ${fmtOptInr(q.open)} · High ${fmtOptInr(q.high)} · Low ${fmtOptInr(q.low)} · Prev close ${fmtOptInr(q.close)}`,
       );
     }
     if (ask === 'volume') {
-      lines.push(`Volume ${new Intl.NumberFormat('en-IN').format(q.volume)}`);
+      lines.push(
+        `Volume ${q.volume === null ? 'not reported' : new Intl.NumberFormat('en-IN').format(q.volume)}`,
+      );
     }
 
-    const when = new Date(q.updatedAt).toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const when = q.updatedAt
+      ? `as of ${new Date(q.updatedAt).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}`
+      : 'timestamp not reported';
     const provenance =
       q.source === 'simulated'
         ? "StartOva's simulated market engine — not a live exchange feed"
         : `live feed (${q.source})`;
-    lines.push(`${MARKET_PHASE[q.marketStatus]} · ${provenance} · as of ${when}`);
+    lines.push(`${MARKET_PHASE[q.marketStatus]} · ${provenance} · ${when}`);
     lines.push('');
   }
 
@@ -241,6 +281,21 @@ function contextSnapshot(): Record<string, unknown> {
         }
       : null,
   };
+}
+
+function buildChatPageContext(): ChatPageContext {
+  const s = useWorkspaceStore.getState();
+  const activeTab = s.workspaceTabs.find((t) => t.id === s.activeTabId);
+  const indicators = s.chartContext
+    ? getVelaController(s.chartContext.seriesKey)?.listIndicators() ?? []
+    : [];
+  const ctx: ChatPageContext = {
+    route: typeof window !== 'undefined' ? window.location.pathname : undefined,
+    symbol: s.chartContext?.symbol ?? activeTab?.selectedSymbol ?? undefined,
+    timeframe: s.chartContext?.timeframe ?? activeTab?.chartTimeframe ?? undefined,
+    indicators: indicators.length ? indicators.slice(0, 12) : undefined,
+  };
+  return ctx;
 }
 
 /**
@@ -348,6 +403,42 @@ export function useAssistant() {
   const clearChartDrawings = useWorkspaceStore((s) => s.clearChartDrawings);
 
   const [turns, setTurns] = useState<AssistantTurn[]>([GREETING]);
+  const [personaName, setPersonaName] = useState<string>(ASSISTANT_NAME);
+
+  useEffect(() => {
+    const cached = readLocalPersonaName();
+    if (cached) setPersonaName(cached);
+    let active = true;
+    void fetchPersona().then((p) => {
+      if (!active) return;
+      if (p?.name) setPersonaName(p.name);
+      else if (p) setPersonaName(ASSISTANT_NAME);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void restoreTodayConversation(30).then((messages) => {
+      if (!active || !messages?.length) return;
+      // Do not overwrite if the user already started chatting before restore settled.
+      if (turnsRef.current.length > 1 || turnsRef.current[0]?.id !== 'greeting') return;
+      setTurns(
+        messages.map((m) => ({
+          id: m.id,
+          role: m.role === 'user' ? 'user' : 'assistant',
+          text: m.content,
+          intent: (m.intent as AssistantIntent | undefined) ?? undefined,
+          disclaimer: m.role === 'assistant' && m.intent === 'analysis',
+        })),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // `confirmPlan` needs the turn it is resolving, but must not be rebuilt on
   // every transcript change — that would re-render the dock on each turn and
@@ -978,8 +1069,11 @@ export function useAssistant() {
             ? { ...s, status: 'failed' as const, error: v.detail }
             : s;
         });
+        const newlyFailed = verified.filter(
+          (s, i) => s.status === 'failed' && steps[i]?.status !== 'failed',
+        );
         const trace = [
-          ...steps.map((s) =>
+          ...verified.map((s) =>
             s.status === 'pending'
               ? `· ${s.describe} (waiting for chart)`
               : traceLine(
@@ -993,16 +1087,21 @@ export function useAssistant() {
         ];
 
         setTurns((prev) =>
-          prev.map((t) =>
-            t.id === turnIdToPatch
-              ? {
-                  ...t,
-                  rawSteps: trace,
-                  steps: t.steps?.length ? trace : t.steps,
-                  planSteps: t.planSteps ? verified : undefined,
-                }
-              : t,
-          ),
+          prev.map((t) => {
+            if (t.id !== turnIdToPatch) return t;
+            const nextText = newlyFailed.length
+              ? `Verification failed: ${newlyFailed
+                  .map((s) => `${s.describe} (${s.error ?? 'state did not update'})`)
+                  .join('; ')}.`
+              : t.text;
+            return {
+              ...t,
+              text: nextText,
+              rawSteps: trace,
+              steps: t.steps?.length ? trace : t.steps,
+              planSteps: t.planSteps ? verified : undefined,
+            };
+          }),
         );
       }, delayMs);
     },
@@ -1137,24 +1236,123 @@ export function useAssistant() {
           { id: placeholderId, role: 'assistant', text: 'Working that out…', intent: 'command' },
         ]);
 
+        const runChatFallback = async (fallbackText: string, fallbackSteps: string[]) => {
+          let streamedAny = false;
+          const result = await streamChatTurn(
+            { text, pageContext: buildChatPageContext() },
+            {
+              onMeta: (meta) => {
+                setTurns((prev) =>
+                  prev.map((t) =>
+                    t.id === placeholderId
+                      ? {
+                          ...t,
+                          intent: (meta.intent as AssistantIntent) || 'analysis',
+                          disclaimer: meta.disclaimer,
+                          streaming: true,
+                          text: '',
+                        }
+                      : t,
+                  ),
+                );
+              },
+              onToken: (_delta, accumulated) => {
+                streamedAny = true;
+                setTurns((prev) =>
+                  prev.map((t) =>
+                    t.id === placeholderId ? { ...t, text: accumulated, streaming: true } : t,
+                  ),
+                );
+              },
+            },
+          );
+
+          if (result.status === 'ok') {
+            const done = result.done;
+            const toolLines = (done.toolTraces ?? []).map(
+              (t) => `${t.tool} · ${t.status} (${t.freshness})`,
+            );
+            const rawSteps = [
+              `Answered via Tara chat (${done.specialist})`,
+              ...toolLines,
+            ];
+            const steps = mode === 'silent' ? [] : rawSteps;
+            setTurns((prev) =>
+              prev.map((t) =>
+                t.id === placeholderId
+                  ? {
+                      ...t,
+                      text: done.reply || (streamedAny ? t.text : fallbackText),
+                      intent: (done.intent as AssistantIntent) || 'analysis',
+                      disclaimer: Boolean(done.disclaimer),
+                      steps,
+                      rawSteps,
+                      streaming: false,
+                    }
+                  : t,
+              ),
+            );
+            return;
+          }
+
+          if (result.status === 'rate-limited') {
+            setTurns((prev) =>
+              prev.map((t) =>
+                t.id === placeholderId
+                  ? {
+                      ...t,
+                      intent: 'analysis',
+                      text: 'Too many requests in a short window — please wait a moment and try again.',
+                      steps: mode === 'silent' ? [] : ['Tara chat → rate limited (429)'],
+                      rawSteps: ['Tara chat → rate limited (429)'],
+                      streaming: false,
+                    }
+                  : t,
+              ),
+            );
+            return;
+          }
+
+          setTurns((prev) =>
+            prev.map((t) =>
+              t.id === placeholderId
+                ? {
+                    ...t,
+                    intent: plan.intent,
+                    refusalReason: plan.refusalReason,
+                    disclaimer: plan.disclaimer,
+                    text: fallbackText,
+                    steps: mode === 'silent' ? [] : fallbackSteps,
+                    rawSteps: fallbackSteps,
+                    streaming: false,
+                  }
+                : t,
+            ),
+          );
+        };
+
+        // Educational and analytical questions go directly to POST /ai/chat so
+        // the navigation planner can never substitute "✓ Open Research" for an
+        // answer.
+        if (shouldPreferChat(text, plan.intent)) {
+          void runChatFallback(plan.reply, [
+            'Tara chat → unavailable (using local fallback)',
+          ]);
+          return;
+        }
+
         void askBrain(text, contextSnapshot()).then((brain) => {
-          /**
-           * The brain answered, or it did not — and those are different facts.
-           *
-           * ── THE BUG THIS BRANCH FIXES ────────────────────────────────────
-           *
-           * When `askBrain` returned null this fell back to `plan.reply`,
-           * which for an unmatched utterance is the fast path's "I didn't
-           * understand" copy. That copy used to describe the analysis engine
-           * as unbuilt, so an unreachable or unconfigured runtime was reported
-           * to the user as a missing product feature. "Open crypto" produced
-           * exactly that: a comprehension miss, published as a roadmap.
-           *
-           * A refusal is different and still falls through unchanged — an
-           * out-of-domain judgement the brain could not reconsider is still an
-           * out-of-domain judgement, and saying "I couldn't reach my language
-           * understanding" there would be the same mistake in reverse.
-           */
+          // If the navigation planner recognises this needs analysis or has no
+          // concrete app steps (and no unsupported refusal), hand it to Tara's
+          // conversational backend instead of rendering the old stub message.
+          if (brain && (brain.needsAnalysis || (brain.steps.length === 0 && !brain.unsupported))) {
+            void runChatFallback(plan.reply, [
+              'Fast path → no match',
+              'Tara chat → unavailable (using local fallback)',
+            ]);
+            return;
+          }
+
           const replacement: AssistantTurn[] = brain
             ? brainTurns(brain, mode)
             : plan.intent === 'refusal'
@@ -1350,7 +1548,7 @@ export function useAssistant() {
   const reset = useCallback(() => setTurns([GREETING]), []);
 
   return useMemo(
-    () => ({ turns, send, reset, confirmPlan, cancelPlan }),
-    [turns, send, reset, confirmPlan, cancelPlan],
+    () => ({ turns, personaName, send, reset, confirmPlan, cancelPlan }),
+    [turns, personaName, send, reset, confirmPlan, cancelPlan],
   );
 }

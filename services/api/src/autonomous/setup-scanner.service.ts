@@ -63,10 +63,8 @@ import { BinanceSource } from './binance.source';
  * decide, journal and learn while holding no authority whatsoever, so this
  * switch now guards ONLY the order path.
  *
- * Nothing reads it yet: there is no order path in the autonomous engine at all.
- * It exists so that the thing which eventually places an order has a switch
- * that was always about placing orders, rather than inheriting one that used to
- * mean something else.
+ * This switch gates `AutonomousExecutionService`'s simulated paper-order path
+ * (`SimModule` -> `OrderService.placeOrder`, paper only — never a live broker).
  *
  * Whether the brain may RUN is `AUTONOMOUS_OBSERVER_ENABLED`, in
  * `brain-observer.service.ts`.

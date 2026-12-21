@@ -48,6 +48,7 @@ import { WorkstationService } from './workstation.service';
   // scan's own bridge call, so the bridge URL is still built in one place.
   // IntelligenceAccessService: the customer paper autopilot (M5 phase 4) needs
   // the same access decision, in its own routes and in the zone executor.
-  exports: [StructureScanService, IntelligenceAccessService],
+  // WorkstationService & MarketIntelService: reused by Tara AI read-only tools.
+  exports: [StructureScanService, IntelligenceAccessService, WorkstationService, MarketIntelService],
 })
 export class WorkstationModule {}

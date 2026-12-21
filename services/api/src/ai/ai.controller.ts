@@ -3,22 +3,38 @@ import {
   Body,
   Controller,
   Get,
+  Logger,
   Param,
   Post,
   Put,
   Query,
   Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard';
+import { EXPENSIVE_LIMIT } from '../common/throttling';
 import { SECURITY } from '../swagger/swagger.setup';
 import { ConversationService } from './conversation/conversation.service';
 import { OrchestratorService, type PageContext } from './orchestrator/orchestrator.service';
 import { PersonaService } from './persona/persona.service';
 import { SUGGESTED_NAMES, validatePersonaName } from './persona/persona-name.filter';
 
-type AuthedRequest = { user: { sub: string; email?: string } };
+type AuthedRequest = {
+  user: { sub: string; email?: string };
+  on?(event: string, listener: () => void): void;
+  off?(event: string, listener: () => void): void;
+};
+type SseResponse = {
+  writableEnded?: boolean;
+  destroyed?: boolean;
+  setHeader(name: string, value: string): void;
+  flushHeaders?(): void;
+  write(chunk: string): unknown;
+  end(): unknown;
+};
 
 /** Documentation models only — the handlers keep their inline types. */
 class AskBody {
@@ -53,6 +69,8 @@ class PersonaBody {
 @ApiTags('StartOva AI')
 @Controller('ai')
 export class AiController {
+  private readonly log = new Logger(AiController.name);
+
   constructor(
     private readonly persona: PersonaService,
     private readonly conversations: ConversationService,
@@ -99,6 +117,7 @@ export class AiController {
   // ---------------------------------------------------------------- assistant
 
   @Post('ask')
+  @Throttle(EXPENSIVE_LIMIT)
   @UseGuards(AuthGuard)
   @ApiBearerAuth(SECURITY.bearer)
   @ApiOperation({
@@ -123,6 +142,91 @@ export class AiController {
       inputMode,
       pageContext: sanitizePageContext(body?.pageContext),
     });
+  }
+
+  @Post('chat')
+  @Throttle(EXPENSIVE_LIMIT)
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth(SECURITY.bearer)
+  @ApiOperation({
+    summary: 'Conversational streaming endpoint for Tara (SSE).',
+    description:
+      'Runs the same OrchestratorService pipeline as /ai/ask — persistent AiConversation/AiMessage memory, deduplicated history, market evidence, provider failover, and ComplianceGate. Streams text chunks ONLY after ComplianceGate passes so no unchecked token ever reaches the browser.',
+  })
+  @ApiBody({ type: AskBody })
+  async chat(
+    @Req() req: AuthedRequest,
+    @Res() res: SseResponse,
+    @Body() body: { text?: unknown; inputMode?: unknown; pageContext?: unknown },
+  ) {
+    const text = body?.text;
+    if (typeof text !== 'string' || text.trim().length === 0) {
+      throw new BadRequestException('text is required');
+    }
+    if (text.length > 4000) {
+      throw new BadRequestException('text is too long (max 4000 characters)');
+    }
+    const inputMode = body?.inputMode === 'voice' ? 'voice' : 'text';
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    let clientClosed = false;
+    const onClose = () => {
+      clientClosed = true;
+    };
+    req.on?.('close', onClose);
+
+    const sendEvent = (event: string, data: unknown) => {
+      if (clientClosed || res.writableEnded || res.destroyed) return;
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    };
+
+    try {
+      const result = await this.orchestrator.ask({
+        userId: req.user.sub,
+        text,
+        inputMode,
+        pageContext: sanitizePageContext(body?.pageContext),
+      });
+
+      if (clientClosed || res.writableEnded || res.destroyed) return;
+
+      // Strip internal error detail if ComplianceGate ever failed closed.
+      const { error: _internalErr, ...safeCompliance } = result.compliance;
+      const safeResult = { ...result, compliance: safeCompliance };
+
+      sendEvent('meta', {
+        conversationId: safeResult.conversationId,
+        intent: safeResult.intent,
+        specialist: safeResult.specialist,
+        provenance: safeResult.provenance ?? null,
+        toolTraces: safeResult.toolTraces ?? [],
+        requestedActions: safeResult.requestedActions ?? [],
+        degraded: Boolean(safeResult.degraded),
+        disclaimer: Boolean(safeResult.disclaimer),
+      });
+
+      for (const delta of chunkReply(safeResult.reply)) {
+        if (clientClosed || res.writableEnded || res.destroyed) break;
+        sendEvent('token', { delta });
+      }
+
+      sendEvent('done', safeResult);
+    } catch (err) {
+      this.log.error(
+        `SSE chat failed for user ${req.user.sub}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      sendEvent('error', {
+        message: 'Unable to process chat request right now.',
+      });
+    } finally {
+      req.off?.('close', onClose);
+      if (!res.writableEnded) res.end();
+    }
   }
 
   // ------------------------------------------------------------- conversation
@@ -155,6 +259,22 @@ export class AiController {
   }
 }
 
+function chunkReply(text: string, maxChars = 48): string[] {
+  if (!text) return [];
+  const chunks: string[] = [];
+  let i = 0;
+  while (i < text.length) {
+    let end = Math.min(text.length, i + maxChars);
+    if (end < text.length) {
+      const ws = text.lastIndexOf(' ', end);
+      if (ws > i + 12) end = ws + 1;
+    }
+    chunks.push(text.slice(i, end));
+    i = end;
+  }
+  return chunks;
+}
+
 function clampLimit(raw: string | undefined, fallback: number, max: number): number {
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0) return fallback;
@@ -168,18 +288,24 @@ function clampLimit(raw: string | undefined, fallback: number, max: number): num
  * understand.
  */
 function sanitizePageContext(raw: unknown): PageContext | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
   const r = raw as Record<string, unknown>;
   const str = (v: unknown, max = 64) =>
     typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined;
 
+  const rawSymbol = str(r.symbol, 24);
+  const symbol = rawSymbol && /^[A-Z0-9&_-]{1,24}$/i.test(rawSymbol) ? rawSymbol.toUpperCase() : undefined;
+
   const indicators = Array.isArray(r.indicators)
-    ? r.indicators.filter((i): i is string => typeof i === 'string').slice(0, 12).map((i) => i.slice(0, 32))
+    ? r.indicators
+        .filter((i): i is string => typeof i === 'string' && i.trim().length > 0)
+        .map((i) => i.trim().slice(0, 32))
+        .slice(0, 12)
     : undefined;
 
   const ctx: PageContext = {
     route: str(r.route, 128),
-    symbol: str(r.symbol, 32),
+    symbol,
     timeframe: str(r.timeframe, 16),
     panel: str(r.panel, 48),
     ...(indicators?.length ? { indicators } : {}),
