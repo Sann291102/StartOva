@@ -1269,7 +1269,14 @@ export function useAssistant() {
 
           if (result.status === 'ok') {
             const done = result.done;
-            const steps = mode === 'silent' ? [] : [`Answered via Tara chat (${done.specialist})`];
+            const toolLines = (done.toolTraces ?? []).map(
+              (t) => `${t.tool} · ${t.status} (${t.freshness})`,
+            );
+            const rawSteps = [
+              `Answered via Tara chat (${done.specialist})`,
+              ...toolLines,
+            ];
+            const steps = mode === 'silent' ? [] : rawSteps;
             setTurns((prev) =>
               prev.map((t) =>
                 t.id === placeholderId
@@ -1279,7 +1286,7 @@ export function useAssistant() {
                       intent: (done.intent as AssistantIntent) || 'analysis',
                       disclaimer: Boolean(done.disclaimer),
                       steps,
-                      rawSteps: [`Answered via Tara chat (${done.specialist})`],
+                      rawSteps,
                       streaming: false,
                     }
                   : t,

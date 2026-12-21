@@ -14,12 +14,22 @@ export interface ChatPageContext {
   indicators?: string[];
 }
 
+export interface ChatToolTrace {
+  tool: string;
+  status: string;
+  source: string;
+  freshness: string;
+  durationMs: number;
+  asOf: string | null;
+}
+
 export interface ChatMeta {
   conversationId: string;
   intent: string;
   specialist: string;
   degraded: boolean;
   disclaimer: boolean;
+  toolTraces?: ChatToolTrace[];
 }
 
 export interface ChatDone {
@@ -29,6 +39,7 @@ export interface ChatDone {
   specialist: string;
   degraded?: boolean;
   disclaimer?: boolean;
+  toolTraces?: ChatToolTrace[];
 }
 
 export type ChatStreamResult =

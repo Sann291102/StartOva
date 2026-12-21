@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import {
   emitHeartbeat,
   TARA_PROMPT_IDS,
@@ -14,6 +14,14 @@ import { ComplianceGate } from '../compliance/compliance.gate';
 import { ConversationService } from '../conversation/conversation.service';
 import { MarketContextService, type MarketEvidence } from '../market/market-context.service';
 import { PersonaService } from '../persona/persona.service';
+import { TaraToolsService } from '../tools/tara-tools.service';
+import {
+  MAX_TOOL_CALLS_PER_ROUND,
+  MAX_TOOL_LOOP_MS,
+  MAX_TOOL_ROUNDS,
+  type RequestedUiAction,
+  type ToolTraceEntry,
+} from '../tools/tool-envelope';
 import { classify, type Classification, type Specialist } from './intent';
 import type { ComplianceVerdict } from '../compliance/compliance.rules';
 
@@ -41,6 +49,10 @@ export interface AskResult {
   refusalReason?: string;
   /** Non-null for analysis turns; drives the provenance chip in the UI. */
   provenance?: MarketEvidence['provenance'] | null;
+  /** Compact audit trail of read-only tools invoked during this turn. */
+  toolTraces?: ToolTraceEntry[];
+  /** Validated UI actions requested via `execute_ui_action` (never order actions). */
+  requestedActions?: RequestedUiAction[];
   compliance: ComplianceVerdict;
   conversationId: string;
   /** True when the answer is limited by missing infrastructure, not by policy. */
@@ -91,6 +103,7 @@ export class OrchestratorService {
     private readonly conversations: ConversationService,
     private readonly market: MarketContextService,
     private readonly compliance: ComplianceGate,
+    @Optional() private readonly tools?: TaraToolsService,
   ) {
     this.providers = createProviderManager(loadProvidersConfigFromEnv());
     this.prompts = createDefaultPromptLibrary();
@@ -182,6 +195,8 @@ export class OrchestratorService {
     }
 
     let raw: string;
+    const toolCtx = this.tools?.createContext(input.userId, input.pageContext);
+    const toolSpecs = this.tools?.specs();
     try {
       const messages = await this.buildMessages({
         personaName,
@@ -191,25 +206,85 @@ export class OrchestratorService {
         history,
         question: input.text,
       });
-      const completion = await this.providers.completeWithFallback({
-        messages,
-        tier: 'balanced',
-        maxTokens: 1200,
-        temperature: 0.3,
-      });
-      // `text` only. `reasoning` is chain-of-thought and is never surfaced —
-      // the same rule Sentinel follows (CompletionResponse's own comment).
-      raw = (completion.text ?? '').trim();
-      if (!raw) {
-        this.log.warn(`empty completion.text from "${completion.servedBy?.provider ?? llm.name}" (stopReason=${completion.stopReason})`);
-        return this.finish(
-          input,
-          classification,
-          `My reasoning model returned an empty answer (it may have hit its output budget while thinking). ${this.dataILookedAt(evidence)}`.trim(),
-          evidence,
-          now,
-          { degraded: true },
-        );
+
+      let completionText = '';
+      let exhausted = false;
+      const loopDeadline = Date.now() + MAX_TOOL_LOOP_MS;
+
+      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        if (Date.now() >= loopDeadline) {
+          exhausted = true;
+          break;
+        }
+        const completion = await this.providers.completeWithFallback({
+          messages,
+          tier: 'balanced',
+          maxTokens: 1200,
+          temperature: 0.3,
+          ...(toolSpecs?.length ? { tools: toolSpecs } : {}),
+        });
+
+        const calls = completion.toolCalls ?? [];
+        if (this.tools && toolCtx && completion.stopReason === 'tool_use' && calls.length > 0) {
+          const capped = calls.slice(0, MAX_TOOL_CALLS_PER_ROUND);
+          messages.push({
+            role: 'assistant',
+            content: completion.text ?? '',
+            toolCalls: capped,
+          });
+          for (const call of capped) {
+            if (Date.now() >= loopDeadline) {
+              exhausted = true;
+              break;
+            }
+            let parsedArgs: Record<string, unknown> = {};
+            try {
+              const maybe = JSON.parse(call.arguments || '{}');
+              if (maybe && typeof maybe === 'object' && !Array.isArray(maybe)) {
+                parsedArgs = maybe as Record<string, unknown>;
+              }
+            } catch {
+              parsedArgs = {};
+            }
+            const envelope = await this.tools.invoke(call.name, parsedArgs, toolCtx);
+            messages.push({
+              role: 'tool',
+              toolCallId: call.id,
+              content: JSON.stringify(envelope).slice(0, 12_000),
+            });
+          }
+          if (exhausted || round === MAX_TOOL_ROUNDS - 1) {
+            exhausted = true;
+            break;
+          }
+          continue;
+        }
+
+        // `text` only. `reasoning` is chain-of-thought and is never surfaced.
+        completionText = (completion.text ?? '').trim();
+        if (!completionText) {
+          this.log.warn(`empty completion.text from "${completion.servedBy?.provider ?? llm.name}" (stopReason=${completion.stopReason})`);
+          return this.finish(
+            input,
+            classification,
+            `My reasoning model returned an empty answer (it may have hit its output budget while thinking). ${this.dataILookedAt(evidence)}`.trim(),
+            evidence,
+            now,
+            {
+              degraded: true,
+              toolTraces: toolCtx?.traces,
+              requestedActions: toolCtx?.requestedActions,
+            },
+          );
+        }
+        break;
+      }
+
+      if (exhausted && !completionText) {
+        const names = Array.from(new Set(toolCtx?.traces.map((t) => t.tool) ?? []));
+        raw = `I gathered data using ${names.join(', ') || 'multiple tools'}, but hit the per-turn tool limit before completing a synthesis. Try narrowing the question to one symbol or topic.`;
+      } else {
+        raw = completionText;
       }
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
@@ -220,11 +295,18 @@ export class OrchestratorService {
         `My reasoning engine didn't come back just then — that's on my side, not yours. ${this.dataILookedAt(evidence)}`.trim(),
         evidence,
         now,
-        { degraded: true },
+        {
+          degraded: true,
+          toolTraces: toolCtx?.traces,
+          requestedActions: toolCtx?.requestedActions,
+        },
       );
     }
 
-    return this.finish(input, classification, raw, evidence, now);
+    return this.finish(input, classification, raw, evidence, now, {
+      toolTraces: toolCtx?.traces,
+      requestedActions: toolCtx?.requestedActions,
+    });
   }
 
   /**
@@ -240,10 +322,24 @@ export class OrchestratorService {
     candidate: string,
     evidence: MarketEvidence | null,
     now: Date,
-    opts: { degraded?: boolean } = {},
+    opts: {
+      degraded?: boolean;
+      toolTraces?: ToolTraceEntry[];
+      requestedActions?: RequestedUiAction[];
+    } = {},
   ): Promise<AskResult> {
     // ---- 5. comply ---------------------------------------------------------
     const gated = this.compliance.guard(candidate);
+
+    const toolTraces = opts.toolTraces?.length ? opts.toolTraces : undefined;
+    const requestedActions = opts.requestedActions?.length ? opts.requestedActions : undefined;
+    const provenancePayload =
+      evidence?.provenance || toolTraces
+        ? {
+            ...(evidence?.provenance ?? {}),
+            ...(toolTraces ? { toolTraces } : {}),
+          }
+        : undefined;
 
     // ---- 6. respond --------------------------------------------------------
     const message = await this.conversations.append(
@@ -253,8 +349,9 @@ export class OrchestratorService {
         content: gated.text,
         inputMode: input.inputMode ?? 'text',
         intent: classification.intent,
+        actions: requestedActions as unknown as object,
         complianceVerdict: gated.verdict as unknown as object,
-        provenance: (evidence?.provenance ?? undefined) as unknown as object,
+        provenance: provenancePayload as unknown as object,
       },
       now,
     );
@@ -265,6 +362,8 @@ export class OrchestratorService {
       specialist: classification.specialist,
       refusalReason: classification.refusalReason,
       provenance: evidence?.provenance ?? null,
+      ...(toolTraces ? { toolTraces } : {}),
+      ...(requestedActions ? { requestedActions } : {}),
       compliance: gated.verdict,
       conversationId: message.conversationId,
       degraded: opts.degraded,

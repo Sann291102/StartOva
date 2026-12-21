@@ -1,40 +1,53 @@
 import { Module } from '@nestjs/common';
+import { EntitlementsModule } from '../entitlements/entitlements.module';
 import { MarketDataModule } from '../market-data/market-data.module';
+import { NewsModule } from '../news/news.module';
 import { PrismaModule } from '../prisma/prisma.module';
+import { ResearchModule } from '../research/research.module';
 import { SimModule } from '../sim/sim.module';
+import { WorkstationModule } from '../workstation/workstation.module';
 import { AiController } from './ai.controller';
 import { ComplianceGate } from './compliance/compliance.gate';
 import { ConversationService } from './conversation/conversation.service';
+import { HybridKnowledgeService } from './knowledge/hybrid-knowledge.service';
 import { MarketContextService } from './market/market-context.service';
 import { OrchestratorService } from './orchestrator/orchestrator.service';
 import { PersonaService } from './persona/persona.service';
+import { TaraToolsService } from './tools/tara-tools.service';
 
 /**
  * StartOva AI — the assistant's runtime inside `services/api`.
  *
- * Not `services/startova-ai`: that folder is still a README, and the doc
- * (`services/startova-ai/README.md`) already says to treat `packages/ai-core` as
- * the real implementation location until it is extracted. This module composes
- * ai-core's primitives with the api layer's user identity, conversation store
- * and market reads — which is exactly where `STARTOVA-OS.md` §2.4 puts
- * orchestration. Extracting the reasoning half into its own service later is a
- * transport change, not a redesign: `OrchestratorService` is the seam.
+ * Composes `@startova/ai-core` primitives with user identity, conversation
+ * storage, the 15-tool scoped read registry (`TaraToolsService`), and
+ * customer-safe hybrid RAG (`HybridKnowledgeService`).
  *
- * `PersonaService` is exported because `AuthModule` needs it to carry a
- * pre-signup name onto a new account.
+ * `PersonaService` and `ComplianceGate` are exported because `AuthModule` and
+ * `AssistantModule` consume them.
  */
 @Module({
-  // SimModule for MarketPriceService: the AI chat reads live prices from the
-  // same bridge the OMS fills against, not only the stored Quote table.
-  imports: [PrismaModule, MarketDataModule, SimModule],
+  // SimModule for MarketPriceService: live prices from the OMS bridge.
+  // WorkstationModule, ResearchModule, NewsModule, EntitlementsModule:
+  // reused read-only by TaraToolsService (zero duplicated market logic).
+  imports: [
+    PrismaModule,
+    MarketDataModule,
+    SimModule,
+    WorkstationModule,
+    ResearchModule,
+    NewsModule,
+    EntitlementsModule,
+  ],
   controllers: [AiController],
   providers: [
     ComplianceGate,
     PersonaService,
     ConversationService,
     MarketContextService,
+    HybridKnowledgeService,
+    TaraToolsService,
     OrchestratorService,
   ],
-  exports: [PersonaService, ComplianceGate],
+  exports: [PersonaService, ComplianceGate, HybridKnowledgeService, TaraToolsService],
 })
 export class AiModule {}

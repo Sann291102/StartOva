@@ -204,6 +204,8 @@ export class AiController {
         intent: safeResult.intent,
         specialist: safeResult.specialist,
         provenance: safeResult.provenance ?? null,
+        toolTraces: safeResult.toolTraces ?? [],
+        requestedActions: safeResult.requestedActions ?? [],
         degraded: Boolean(safeResult.degraded),
         disclaimer: Boolean(safeResult.disclaimer),
       });
