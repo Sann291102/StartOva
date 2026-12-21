@@ -63,7 +63,8 @@ export function FloatingAI() {
   const mode = useWorkspaceStore((s) => s.assistantMode);
   const setMode = useWorkspaceStore((s) => s.setAssistantMode);
   const reduce = useReducedMotion();
-  const { turns, send, confirmPlan, cancelPlan } = useAssistant();
+  const { turns, personaName, send, confirmPlan, cancelPlan } = useAssistant();
+  const displayName = personaName || ASSISTANT_NAME;
 
   /**
    * The chart she is reading, read straight from the store rather than passed
@@ -119,6 +120,7 @@ export function FloatingAI() {
   useEffect(() => {
     const last = turns[turns.length - 1];
     if (!last || last.role !== 'assistant') return;
+    if (last.streaming || last.text === 'Working that out…') return;
     if (spokenRef.current === last.id) return;
     spokenRef.current = last.id;
     // The greeting is not spoken: the dock opens on a click, and a voice
@@ -152,7 +154,7 @@ export function FloatingAI() {
           <motion.aside
             key="ai-dock"
             role="dialog"
-            aria-label={`${ASSISTANT_NAME} assistant`}
+            aria-label={`${displayName} assistant`}
             initial={reduce ? { opacity: 0 } : { opacity: 0, x: 24, y: 8 }}
             animate={{ opacity: 1, x: 0, y: 0 }}
             exit={reduce ? { opacity: 0 } : { opacity: 0, x: 24, y: 8 }}
@@ -185,7 +187,7 @@ export function FloatingAI() {
                 <MascotMark size={18} />
               </span>
               <div className="min-w-0">
-                <div className="text-sm font-bold text-text">{ASSISTANT_NAME}</div>
+                <div className="text-sm font-bold text-text">{displayName}</div>
                 <div className="flex items-center gap-1 text-[11px] text-muted">
                   <span className="h-1.5 w-1.5 rounded-full bg-up" /> Online
                 </div>
@@ -197,7 +199,7 @@ export function FloatingAI() {
                     if (speechOn) speech.cancel();
                     setSpeechOn(!speechOn);
                   }}
-                  aria-label={speechOn ? `Mute ${ASSISTANT_NAME}` : `Let ${ASSISTANT_NAME} speak`}
+                  aria-label={speechOn ? `Mute ${displayName}` : `Let ${displayName} speak`}
                   aria-pressed={speechOn}
                   title={speech.voiceName ? `Voice: ${speech.voiceName}` : undefined}
                   className={cn(
@@ -322,8 +324,8 @@ export function FloatingAI() {
               className="flex items-center gap-2 border-t border-border p-3"
             >
               <input
-                aria-label={`Message ${ASSISTANT_NAME}`}
-                placeholder={voice.listening ? 'Listening…' : `Ask ${ASSISTANT_NAME}…`}
+                aria-label={`Message ${displayName}`}
+                placeholder={voice.listening ? 'Listening…' : `Ask ${displayName}…`}
                 value={voice.interim || draft}
                 onChange={(e) => setDraft(e.target.value)}
                 className="min-w-0 flex-1 rounded-lg border border-border2 bg-bg px-3 py-2 text-sm text-text placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
@@ -335,7 +337,7 @@ export function FloatingAI() {
                 <button
                   type="button"
                   onClick={() => (voice.listening ? voice.stop() : voice.start())}
-                  aria-label={voice.listening ? 'Stop listening' : `Speak to ${ASSISTANT_NAME}`}
+                  aria-label={voice.listening ? 'Stop listening' : `Speak to ${displayName}`}
                   aria-pressed={voice.listening}
                   className={cn(
                     'shrink-0 rounded-lg border p-2 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
@@ -411,6 +413,9 @@ function Turn({
             {renderInlineBold(line)}
           </p>
         ))}
+        {turn.streaming && (
+          <span aria-hidden className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-accent align-middle" />
+        )}
       </div>
 
       {/* The safety gate (lib/assistant/safety.ts). The plan is shown in full

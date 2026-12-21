@@ -89,30 +89,47 @@ export class AssistantApiService {
 
     // Every assistant-authored string leaving services/api passes ComplianceGate,
     // including planner goal/unsupported copy and step descriptions.
-    const goalCheck = raw.goal ? this.compliance.guard(raw.goal) : null;
-    const unsupportedCheck = raw.unsupported ? this.compliance.guard(raw.unsupported) : null;
-    const safeSteps = Array.isArray(raw.steps)
-      ? raw.steps.map((s) => {
-          const descCheck = s.describe ? this.compliance.guard(s.describe) : null;
-          return descCheck?.blocked
-            ? { ...s, describe: 'Blocked by compliance boundary' }
-            : s;
-        })
-      : [];
+    const goal = typeof raw.goal === 'string' ? raw.goal : '';
+    const unsupported = typeof raw.unsupported === 'string' ? raw.unsupported : null;
+    const goalCheck = goal ? this.compliance.guard(goal) : null;
+    const unsupportedCheck = unsupported ? this.compliance.guard(unsupported) : null;
+    const rawSteps = Array.isArray(raw.steps) ? raw.steps : [];
+    const safeSteps: { describe: string; action: Record<string, unknown> }[] = [];
+    let blockedSteps = 0;
+
+    for (const s of rawSteps) {
+      if (!s || typeof s !== 'object') {
+        blockedSteps++;
+        continue;
+      }
+      const desc = typeof s.describe === 'string' ? s.describe : '';
+      const descCheck = desc ? this.compliance.guard(desc) : null;
+      if (descCheck?.blocked) {
+        // Drop the entire step so an advisory description can never carry an executable action.
+        blockedSteps++;
+        continue;
+      }
+      safeSteps.push({ describe: desc, action: s.action });
+    }
+
+    const baseDropped = typeof raw.dropped === 'number' && Number.isFinite(raw.dropped) ? raw.dropped : 0;
 
     if (goalCheck?.blocked || unsupportedCheck?.blocked) {
       return {
-        goal: goalCheck?.blocked ? '' : raw.goal,
+        goal: '',
         steps: [],
         needsAnalysis: false,
         unsupported: ComplianceGate.BLOCKED_REPLY,
-        dropped: (raw.dropped ?? 0) + safeSteps.length,
+        dropped: baseDropped + rawSteps.length,
       };
     }
 
     return {
-      ...raw,
+      goal,
       steps: safeSteps,
+      needsAnalysis: Boolean(raw.needsAnalysis),
+      unsupported,
+      dropped: baseDropped + blockedSteps,
     };
   }
 }

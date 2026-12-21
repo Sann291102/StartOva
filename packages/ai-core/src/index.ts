@@ -44,6 +44,7 @@ export * from './context/interfaces';
 export * from './context/impl';
 export * from './prompts/interfaces';
 export * from './prompts/impl';
+export * from './prompts/tara-prompts';
 export * from './tools/interfaces';
 export * from './tools/impl';
 export * from './agents/interfaces';

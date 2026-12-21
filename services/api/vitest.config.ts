@@ -392,6 +392,10 @@ export default defineConfig({
       'src/ai/orchestrator/intent.spec.ts',
       // Orchestrator prompt-history dedupe and empty-completion guard.
       'src/ai/orchestrator/orchestrator.service.spec.ts',
+      // Tara SSE chat controller guards, chunking and safe error handling.
+      'src/ai/ai.controller.spec.ts',
+      // AssistantApiService ComplianceGate wrapping on /assistant/interpret.
+      'src/assistant/assistant.service.spec.ts',
       // End-to-end: the assistant pipeline as exercised through its service
       // surface, including direct-API attempts that bypass the UI.
       'src/ai/assistant.e2e.spec.ts',
