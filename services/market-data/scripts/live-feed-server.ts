@@ -1942,7 +1942,14 @@ async function main(): Promise<void> {
   const commoditySymbols = new Set(commodities.map((m) => m.symbol));
   const sectorSymbols = new Set(sectors.map((m) => m.symbol));
 
+  // The exchange segment decides first. A bare symbol is not unique across
+  // groups: NSE lists an ETF whose trading symbol is `SILVER`, the same name
+  // as the MCX front-month contract. Checked by symbol alone, both landed on
+  // `etf:SILVER`, so the ETF row carried the futures contract's name and id
+  // while two instruments' ticks wrote one price, and MCX silver never
+  // reached the commodities group.
   function kindOf(meta: InstrumentMeta): QuoteKind {
+    if (meta.exchangeSegment === 'MCX_COMM') return 'commodity';
     if (stockSymbols.has(meta.symbol)) return 'stock';
     if (etfSymbols.has(meta.symbol)) return 'etf';
     if (commoditySymbols.has(meta.symbol)) return 'commodity';
@@ -2568,7 +2575,10 @@ async function main(): Promise<void> {
         return;
       }
       const days = Math.max(1, Math.min(3650, Number(url.searchParams.get('days') || 5)));
-      const meta = ALL_INSTRUMENTS.find((i) => i.symbol === symbol);
+      // `kind` picks one group when a symbol exists in two (the `SILVER` ETF
+      // and MCX silver). Without it the first match wins, as before.
+      const kind = url.searchParams.get('kind');
+      const meta = ALL_INSTRUMENTS.find((i) => i.symbol === symbol && (!kind || kindOf(i) === kind));
       if (!meta) {
         res.end(JSON.stringify({ candles: [], source: 'none' }));
         return;
@@ -2578,7 +2588,8 @@ async function main(): Promise<void> {
       // and web charts share ONE upstream call and slice locally.
       const isCanonicalIntraday = interval !== '1d' && days <= 8;
       const fetchDays = isCanonicalIntraday ? 8 : days;
-      const cacheKey = `${symbol}:${interval}:${fetchDays}`;
+      // Keyed by segment as well as symbol, so two instruments sharing a symbol never share cached candles.
+      const cacheKey = `${meta.exchangeSegment}:${symbol}:${interval}:${fetchDays}`;
       const to = new Date();
       const requestedFromMs = istMidnightDaysAgo(to, days - 1).getTime();
       const from = istMidnightDaysAgo(to, fetchDays - 1);
