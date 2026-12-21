@@ -175,6 +175,36 @@ function layerA(agent: string, name: string, responsibility: string, extra: Part
   };
 }
 
+/**
+ * A stage agent of the StartOva Intelligence pipeline: deterministic rules
+ * run by the API's structure scan on every closed 5-minute candle. Each
+ * reports real transitions under telemetry system `intelligence`, and each
+ * evidence-record check is the vote of one of them.
+ */
+function pipelineAgent(agent: string, name: string, responsibility: string, inputs: string[], outputs: string[], findings: string): ComponentSpec {
+  return {
+    id: `api.intelligence.${agent}`,
+    name,
+    kind: 'deterministic-agent',
+    layer: 'intelligence',
+    process: 'api',
+    responsibilities: [responsibility],
+    source: 'services/api/src/workstation/structure-scan.service.ts',
+    trigger: 'Each Intelligence pipeline pass (one per newly closed 5 m candle while the market is open; once after boot while closed)',
+    cadenceMs: 300_000,
+    inputs,
+    outputs,
+    storesIn: [],
+    marketData: ['dhan'],
+    analysesMarket: true,
+    findings,
+    decisionPath: 'Pipeline stage count -> IntelligenceRun; check vote -> DecisionRecord.checks -> /intelligence evidence panel',
+    gate: { env: 'WORKSTATION_STRUCTURE_SCAN', defaultOn: false, onValues: ['on'] },
+    telemetry: { system: 'intelligence', agent },
+    parent: 'api.workstation-structure-scan',
+  };
+}
+
 /** Layer B engines tracked by the /observe orchestrator under `trackAgent`. */
 function layerB(agent: string, name: string, responsibility: string, source: string, extra: Partial<ComponentSpec> = {}): ComponentSpec {
   return {
@@ -427,6 +457,29 @@ const RAW_COMPONENTS: ComponentSpec[] = [
     decisionPath: null,
     gate: { env: 'WORKSTATION_STRUCTURE_SCAN', defaultOn: false, onValues: ['on'] },
     telemetry: { leaseJob: 'workstation-structure-scan' },
+  },
+  {
+    id: 'api.workstation-sector-map',
+    name: 'Intelligence Sector Map',
+    kind: 'background-worker',
+    layer: 'intelligence',
+    process: 'api',
+    responsibilities: [
+      "Classifies each NSE F&O stock into Dhan's sector and industry (company info, CO metrics), 30 stocks a minute, refreshed weekly",
+      'Stops for the minute on a rate-limit or credential fault, so it never competes with the feed for the Dhan budget',
+    ],
+    source: 'services/api/src/workstation/sector-map.service.ts',
+    trigger: '60 s timer while the structure scan is on, under lease workstation-sector-map',
+    cadenceMs: 60_000,
+    inputs: ['Dhan bridge (:4600/companyinfo)'],
+    outputs: ['StockSector'],
+    storesIn: ['StockSector'],
+    marketData: ['dhan'],
+    analysesMarket: false,
+    findings: 'The sector each board row shows, and the sector-breadth vote in the evidence record',
+    decisionPath: 'StockSector -> sector breadth -> sector_agrees check (non-gating)',
+    gate: { env: 'WORKSTATION_STRUCTURE_SCAN', defaultOn: false, onValues: ['on'] },
+    telemetry: { leaseJob: 'workstation-sector-map' },
   },
   {
     id: 'api.dhan-credential',
@@ -859,6 +912,17 @@ const RAW_COMPONENTS: ComponentSpec[] = [
     decisionPath: 'latestRun → Layer B corroboration (soft) and the Trader CEO Layer A finding',
     telemetry: { system: 'sentinel', runTriggers: ['reason', 'watch'] },
   },
+  pipelineAgent('universe-scan', 'Market scan', 'Builds the pass universe from the live-feed snapshot and ranks the Bullish / Bearish Strength boards', ['Dhan bridge /quotes'], ['board rank vote'], 'Board rank per stock and side'),
+  pipelineAgent('sector-strength', 'Sector strength', "Maps each stock to its sector (Dhan company info) and reads that sector's breadth from its own F&O stocks", ['StockSector', 'Dhan bridge /quotes'], ['sector agreement vote'], 'Whether the stock moves with its sector today'),
+  pipelineAgent('structure-engine', 'Market structure', 'Break of structure and session VWAP side on closed 5-minute candles', ['Dhan bridge /candles (5 m)'], ['StructureSnapshot', 'BOS and VWAP votes'], 'Latest break of structure and VWAP side'),
+  pipelineAgent('relative-volume', 'Relative volume', "Today's volume to the last closed candle against the prior sessions' average to the same time", ['Dhan bridge /candles (5 m)'], ['volume participation vote'], 'Relative volume per stock'),
+  pipelineAgent('zone-detector', 'Zone detector', 'Order-block zones on closed candles, insert-only, with retests and breaks', ['Dhan bridge /candles (5 m)'], ['StructureZone', 'zone votes'], 'Unbroken and fresh zones'),
+  pipelineAgent('gap-detector', 'Gap detector', 'Fair-value gaps left by impulse moves in the last hour', ['Dhan bridge /candles (5 m)'], ['gap vote'], 'Open or filled gaps'),
+  pipelineAgent('liquidity-sweep', 'Liquidity sweep', 'Sweeps of a support or resistance pool that closed back inside, in the last hour', ['Dhan bridge /candles (5 m)'], ['sweep vote'], 'Recent sweeps'),
+  pipelineAgent('timeframe-confirm', 'Timeframe confirm', '15-minute and 1-hour trend (close against its 20-bar average), built from the same closed 5-minute candles', ['Dhan bridge /candles (5 m)'], ['higher-timeframe vote'], 'Whether higher timeframes agree with the zone side'),
+  pipelineAgent('setup-validator', 'Setup validation', 'Writes the append-only evidence record for each fresh stock read', ['StructureSnapshot', 'StructureZone'], ['DecisionRecord'], 'Evidence-record state: watching, waiting for retest, retesting, invalidated'),
+  pipelineAgent('risk-checks', 'Risk checks', 'Counts open setups that pass every gating check (board rank, break of structure, zone intact, zone fresh)', ['DecisionRecord checks'], ['stage 07 count'], 'Setups passing the gating checks'),
+  pipelineAgent('decision-synthesis', 'Decision synthesis', "Tallies the agents' votes per setup into agreement and the pass's outcome", ['DecisionRecord checks'], ['IntelligenceRun outcome'], 'Setups retesting with every gating check passed'),
   layerA('market-intelligence', 'Market intelligence', 'Regime, structure, multi-timeframe trend'),
   layerA('strategy-intelligence', 'Strategy intelligence', 'Whether a book-derived setup is confirming now'),
   layerA('news-intelligence', 'News intelligence', 'Whether an event changes how the structure reads', { marketData: ['news'] }),
@@ -1208,6 +1272,17 @@ export function gateIsOn(gate: ComponentGate | undefined, env: NodeJS.ProcessEnv
  * catalog component with a telemetry agent must have an entry here.
  */
 export const ROSTER_DISPLAY: Record<string, { label: string; role: string }> = {
+  'intelligence|universe-scan': { label: 'Market Scan', role: 'Builds the universe from the live feed and ranks the strength boards.' },
+  'intelligence|sector-strength': { label: 'Sector Strength', role: "Maps each stock to its sector and reads that sector's breadth today." },
+  'intelligence|structure-engine': { label: 'Market Structure', role: 'Break of structure and VWAP side on closed 5-minute candles.' },
+  'intelligence|relative-volume': { label: 'Relative Volume', role: "Today's volume against the prior sessions' average to the same time." },
+  'intelligence|zone-detector': { label: 'Zone Detector', role: 'Order-block zones on closed candles, their retests and breaks.' },
+  'intelligence|gap-detector': { label: 'Gap Detector', role: 'Fair-value gaps left by impulse moves in the last hour.' },
+  'intelligence|liquidity-sweep': { label: 'Liquidity Sweep', role: 'Sweeps of a liquidity pool that closed back inside.' },
+  'intelligence|timeframe-confirm': { label: 'Timeframe Confirm', role: '15-minute and 1-hour trend against the zone side.' },
+  'intelligence|setup-validator': { label: 'Setup Validation', role: 'Writes the append-only evidence record for each fresh read.' },
+  'intelligence|risk-checks': { label: 'Risk Checks', role: 'Which open setups pass every gating check.' },
+  'intelligence|decision-synthesis': { label: 'Decision Synthesis', role: "Tallies the agents' votes into agreement and the pass outcome." },
   'sentinel|orchestrator': { label: 'Orchestrator', role: "The only user-facing voice on /observe. Synthesises corroborating signals into one message." },
   'sentinel|market-technical': { label: 'Market Technical', role: "Observes structure — EMA, RSI, VWAP, CPR, volume, OI, IV, breadth." },
   'sentinel|emotion': { label: 'Emotion', role: "Observes the trader's own pacing, sizing drift and loss streaks." },

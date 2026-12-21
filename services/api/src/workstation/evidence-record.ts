@@ -22,6 +22,7 @@
  * changes. No text here carries a price, an entry, a stop, a target, a size
  * or an instruction; the wording rules are enforced by tests.
  */
+import type { CheckOutcome } from './context-signals';
 import type { Side, SideEvidence, Zone } from './structure-engine';
 
 export const RECORD_STATES = ['watching', 'waiting_retest', 'retest_in_progress', 'invalidated'] as const;
@@ -68,8 +69,17 @@ export const CHECK_KEYS = [
   'zone_fresh',
   'sector_agrees',
   'timeframes_agree',
+  'volume_participation',
 ] as const;
 export type CheckKey = (typeof CHECK_KEYS)[number];
+
+/**
+ * The checks the zone paper agent gates an entry on (`BOOK_CHECKS` in
+ * paper-execution/zone-book.ts, pinned equal by a spec). The pipeline's risk
+ * stage counts setups that pass all of them; the workstation never imports
+ * paper execution, so the list is kept here as well.
+ */
+export const GATING_CHECK_KEYS: readonly CheckKey[] = ['board_rank', 'latest_bos', 'zone_unbroken', 'zone_fresh'];
 
 export interface RecordCheck {
   key: CheckKey;
@@ -95,6 +105,17 @@ export interface SideContext {
   /** Rank on this side's strength board; null = not on it; undefined = board unavailable. */
   boardRank: number | null | undefined;
   boardSize: number;
+  /**
+   * Context votes for this side (sector breadth, higher timeframes, relative
+   * volume). Absent: the check is recorded as not assessed, as before.
+   */
+  context?: SideContextVotes;
+}
+
+export interface SideContextVotes {
+  sector?: CheckOutcome;
+  timeframes?: CheckOutcome;
+  volume?: CheckOutcome;
 }
 
 export type SideView =
@@ -120,7 +141,7 @@ function words(side: Side) {
   };
 }
 
-/** The nine checks, in panel order. Details carry no prices. */
+/** The ten checks, in panel order. Details carry no prices. */
 export function recordChecks(ctx: SideContext): RecordCheck[] {
   const ev = ctx.evidence;
   const w = words(ctx.side);
@@ -162,8 +183,15 @@ export function recordChecks(ctx: SideContext): RecordCheck[] {
         : ev.retest === 1 && inRetest
           ? check('zone_fresh', 'Zone fresh', 'pass', 'First retest is happening now')
           : check('zone_fresh', 'Zone fresh', 'fail', ev.retest === 1 ? 'Retested once, no longer fresh' : 'Retested two or more times, no longer fresh'),
-    check('sector_agrees', 'Sector agrees', 'not_assessed', 'No stock-to-sector source yet'),
-    check('timeframes_agree', 'Higher timeframes agree', 'not_assessed', 'Higher timeframes are not assessed yet'),
+    ctx.context?.sector
+      ? check('sector_agrees', 'Sector agrees', ctx.context.sector.result, ctx.context.sector.detail)
+      : check('sector_agrees', 'Sector agrees', 'not_assessed', 'No sector on record for this stock yet'),
+    ctx.context?.timeframes
+      ? check('timeframes_agree', 'Higher timeframes agree', ctx.context.timeframes.result, ctx.context.timeframes.detail)
+      : check('timeframes_agree', 'Higher timeframes agree', 'not_assessed', 'Higher timeframes are not assessed yet'),
+    ctx.context?.volume
+      ? check('volume_participation', 'Volume participation', ctx.context.volume.result, ctx.context.volume.detail)
+      : check('volume_participation', 'Volume participation', 'not_assessed', 'Relative volume is not assessed yet'),
   ];
 }
 

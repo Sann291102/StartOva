@@ -248,6 +248,8 @@ export interface Board {
   candidates: number;
   /** Candidates with every evidence check met. */
   fullEvidence: number;
+  /** Rows cut to BOARD_SIZE, or null when every candidate is listed (`?rows=all`). */
+  limit: number | null;
   rows: StrengthRow[];
 }
 
@@ -399,7 +401,7 @@ function stateFor(side: 'bull' | 'bear', r: Ranked): StrengthRow['state'] {
   return { key: 'above-open', label: "Back above today's open" };
 }
 
-function board(side: 'bull' | 'bear', ranked: Ranked[]): Board {
+function board(side: 'bull' | 'bear', ranked: Ranked[], allRows = false): Board {
   const bull = side === 'bull';
   // Percentiles are taken across the WHOLE ranked universe, not one side, so a
   // percentile means the same thing on both boards.
@@ -460,7 +462,8 @@ function board(side: 'bull' | 'bear', ranked: Ranked[]): Board {
     side,
     candidates: rows.length,
     fullEvidence: rows.filter((r) => r.evidenceMet === r.evidenceTotal).length,
-    rows: rows.slice(0, BOARD_SIZE).map((r, i) => ({ rank: i + 1, ...r })),
+    limit: allRows ? null : BOARD_SIZE,
+    rows: (allRows ? rows : rows.slice(0, BOARD_SIZE)).map((r, i) => ({ rank: i + 1, ...r })),
   };
 }
 
@@ -508,7 +511,20 @@ export function structureIndexUniverse(snapshot: FeedSnapshot): string[] {
   return STRENGTH_INDICES.filter((s) => carried.has(s));
 }
 
-export function computeMarketIntel(snapshot: FeedSnapshot, now: Date, todayIst: string): MarketIntelOk | MarketIntelUnavailable {
+export interface MarketIntelOptions {
+  /**
+   * List every candidate on each board, not just the top BOARD_SIZE. Ranks
+   * are the same either way: a row's rank never depends on the cut.
+   */
+  allRows?: boolean;
+}
+
+export function computeMarketIntel(
+  snapshot: FeedSnapshot,
+  now: Date,
+  todayIst: string,
+  opts: MarketIntelOptions = {},
+): MarketIntelOk | MarketIntelUnavailable {
   const snapshotAt = now.toISOString();
   const marketOpen = snapshot.marketOpen === true;
   const stocks = group(snapshot.stocks);
@@ -598,8 +614,8 @@ export function computeMarketIntel(snapshot: FeedSnapshot, now: Date, todayIst: 
   const advShare = moved === 0 ? 0.5 : advancing / moved;
   const med = median(ranked.map((r) => r.changePct));
 
-  const bull = board('bull', ranked);
-  const bear = board('bear', ranked);
+  const bull = board('bull', ranked, opts.allRows === true);
+  const bear = board('bear', ranked, opts.allRows === true);
 
   const strength = STRENGTH_INDICES.map((s) => indices.find((q) => q.symbol === s)).filter((q): q is CleanQuote => !!q);
   const sectors = sectorRows

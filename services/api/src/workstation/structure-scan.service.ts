@@ -1,13 +1,39 @@
+import { randomUUID } from 'node:crypto';
+import { emitAgentActivity, runAgentRun } from '@startova/ai-core';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
 import { istDayKey } from '../sim/ist-time.util';
+import {
+  CONTEXT_RULES_VERSION,
+  higherTimeframes,
+  relativeVolume,
+  sectorAgreement,
+  sectorBreadth,
+  timeframeAgreement,
+  volumeParticipation,
+  type RelativeVolume,
+  type SectorRead,
+} from './context-signals';
+import { GATING_CHECK_KEYS, assessSide, type SideContextVotes } from './evidence-record';
 import { BoardRanks, EvidenceRecordService, boardRanks } from './evidence-record.service';
-import { computeMarketIntel, structureIndexUniverse, structureUniverse } from './market-intel';
+import { BOARD_SIZE, computeMarketIntel, structureIndexUniverse, structureUniverse } from './market-intel';
 import { MarketIntelService } from './market-intel.service';
-import { CANDLE_MS, STRUCTURE_RULES_VERSION, analyseStructure, type Candle, type Zone } from './structure-engine';
+import { PIPELINE_SYSTEM, PIPELINE_TRIGGER, PipelineTally, type SymbolOutcome } from './pipeline-run';
+import { SectorMapService } from './sector-map.service';
+import {
+  CANDLE_MS,
+  STRUCTURE_RULES_VERSION,
+  analyseStructure,
+  closedCandles,
+  type Candle,
+  type Side,
+  type StructureResult,
+  type Zone,
+} from './structure-engine';
 import { structureScanEnabled } from './structure-view';
+import { istMidnight } from './workstation.service';
 
 export const STRUCTURE_SCAN_JOB = 'workstation-structure-scan';
 /** How often the loop wakes to see whether a new 5-minute candle has closed. */
@@ -19,8 +45,21 @@ const CONCURRENCY = 2;
 const CANDLE_TIMEOUT_MS = 10_000;
 /** Newest zones kept per symbol per scan; older ones stay as stored. */
 const ZONES_PER_SYMBOL = 10;
-/** Intraday days asked of the bridge: <= 8 shares its canonical 8-day cache with the other scanners. */
-const CANDLE_DAYS = 5;
+/**
+ * Intraday days asked of the bridge. The bridge serves every request of 8 days
+ * or fewer from one canonical 8-day fetch, so asking for 8 costs no extra Dhan
+ * call. The higher-timeframe trend needs it: 20 one-hour bars is about four
+ * sessions, more than 5 calendar days hold after a weekend.
+ */
+const CANDLE_DAYS = 8;
+/** Days the structure engine reads (IST calendar days, today included). Unchanged by the wider fetch. */
+const STRUCTURE_DAYS = 5;
+
+/** Candles from IST midnight `days - 1` days before `now` onwards. */
+export function lastIstDays(candles: ReadonlyArray<Candle>, now: number, days: number): Candle[] {
+  const from = istMidnight(new Date(now)).getTime() - (days - 1) * 86_400_000;
+  return candles.filter((c) => c.t >= from);
+}
 /** While the market is open, candles older than this behind the clock are a stale read: no record entry is written. */
 const RECORD_STALE_CANDLES = 2;
 
@@ -34,7 +73,33 @@ export interface ScanContext {
    * the boards and the zone paper agent read, and both cover stocks only.
    */
   contextOnly?: ReadonlySet<string>;
+  /** symbol → sector (Dhan company info); empty when the map is not filled yet. */
+  sectorOf?: ReadonlyMap<string, string>;
+  /** Today's breadth per sector, from its F&O stocks in the same snapshot. */
+  sectorReads?: ReadonlyMap<string, SectorRead>;
 }
+
+/** Pipeline-run writes while a pass is running: no more often than this. */
+const RUN_FLUSH_MS = 3_000;
+/** IntelligenceRun rows are kept this long. */
+const RUN_RETENTION_MS = 14 * 24 * 60 * 60_000;
+
+/** A fresh stock read, held for phase B (evidence records). */
+interface FreshRead {
+  symbol: string;
+  result: StructureResult;
+  context: Record<Side, SideContextVotes>;
+}
+
+interface ScanOneResult {
+  result: StructureResult;
+  stock: boolean;
+  rvol: RelativeVolume | null;
+  outcome: SymbolOutcome;
+  fresh: FreshRead | null;
+}
+
+class CredentialFault extends Error {}
 
 /** A scan result may write evidence-record entries only when its candles are current. */
 export function freshForRecords(lastClosedAt: number, now: number, marketOpen: boolean): boolean {
@@ -98,12 +163,14 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
   private scannedWhileClosed = false;
   /** The last pass stopped on an expired or rejected Dhan token; retried every tick until it reads again. */
   private waitingForLogin = false;
+  private lastPrune = 0;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly leader: LeaderElectionService,
     private readonly market: MarketIntelService,
     private readonly records: EvidenceRecordService,
+    private readonly sectors: SectorMapService,
   ) {}
 
   onModuleInit(): void {
@@ -135,8 +202,18 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       // Headline indices first (a handful, market context for the brief), then the F&O stocks.
       const indices = structureIndexUniverse(feed);
       const symbols = [...indices, ...structureUniverse(feed).filter((s) => !indices.includes(s))];
-      const intel = computeMarketIntel(feed, new Date(now), istDayKey(new Date(now)));
-      const done = await this.scan(symbols, now, { marketOpen: open, ranks: boardRanks(intel), contextOnly: new Set(indices) });
+      // Every ranked stock (not just the board's top 25) feeds sector breadth; board ranks stay top-25.
+      const intel = computeMarketIntel(feed, new Date(now), istDayKey(new Date(now)), { allRows: true });
+      const sectorOf = await this.sectors.sectorOf();
+      const changes = intel.status === 'ok' ? [...intel.boards.bull.rows, ...intel.boards.bear.rows] : [];
+      const ctx: ScanContext = {
+        marketOpen: open,
+        ranks: boardRanks(intel),
+        contextOnly: new Set(indices),
+        sectorOf,
+        sectorReads: sectorBreadth(sectorOf, changes),
+      };
+      const done = await this.runPipeline(symbols, now, ctx, open ? 'candle' : 'closed-market', bucket);
       if (done.credentialFault) {
         // Not marked done: the next tick (30 s) probes again, so the scan
         // resumes by itself once the token is renewed. The stored evidence is
@@ -159,29 +236,238 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Scan `symbols`; returns counts. Exposed for tests. */
+  /**
+   * One pass as the eight-stage Intelligence pipeline: an `AgentRun` (system
+   * `intelligence`) with each stage's agents reporting real transitions, and an
+   * `IntelligenceRun` row whose counts fill in as the pass goes.
+   *
+   * Phase A (stages 02–05) reads and analyses every symbol and stores its
+   * snapshot and zones; stages 03–05 are per-symbol reads of the same candles,
+   * so they fill in alongside 02. Phase B (stages 06–08) then writes the
+   * evidence records and tallies the gating checks, after every symbol is read.
+   */
+  async runPipeline(
+    symbols: string[],
+    now: number,
+    ctx: ScanContext,
+    trigger: 'candle' | 'closed-market',
+    bucket: number,
+  ): Promise<{ ok: number; unavailable: number; credentialFault: boolean }> {
+    const runId = randomUUID();
+    const tally = new PipelineTally(Date.now());
+    tally.symbols = symbols.length;
+    const persist = this.runPersister(runId, tally, trigger, ctx.marketOpen, bucket);
+    await persist.begin();
+    let result = { ok: 0, unavailable: 0, credentialFault: false };
+    try {
+      await runAgentRun({ runId, system: PIPELINE_SYSTEM, trigger: PIPELINE_TRIGGER }, async () => {
+        const say = (agent: string, state: 'thinking' | 'done', detail: string) =>
+          emitAgentActivity(agent, state, { runId, system: PIPELINE_SYSTEM, detail });
+
+        // 01 · market scan
+        tally.start('market_scan', Date.now());
+        say('universe-scan', 'thinking', `Building the universe from the live-feed snapshot`);
+        say('sector-strength', 'thinking', 'Reading sector breadth from each sector’s F&O stocks');
+        const stocks = symbols.filter((s) => !ctx.contextOnly?.has(s)).length;
+        say('universe-scan', 'done', `${symbols.length} symbols: ${stocks} F&O stocks, ${symbols.length - stocks} headline indices`);
+        const classified = symbols.filter((s) => ctx.sectorOf?.has(s)).length;
+        say('sector-strength', 'done', `${classified} of ${stocks} stocks classified into ${ctx.sectorReads?.size ?? 0} sectors`);
+        tally.finish('market_scan', Date.now());
+        await persist.flush(true);
+
+        // 02–05 · read and analyse every symbol
+        const phaseA = Date.now();
+        for (const k of ['market_structure', 'zone_detect', 'liquidity', 'timeframes'] as const) tally.start(k, phaseA);
+        for (const a of ['structure-engine', 'relative-volume', 'zone-detector', 'gap-detector', 'liquidity-sweep', 'timeframe-confirm']) {
+          say(a, 'thinking', 'Reading closed 5-minute candles');
+        }
+        const read = await this.scan(symbols, now, ctx, tally, () => persist.flush(false));
+        result = read.counts;
+        const phaseAEnd = Date.now();
+        for (const k of ['market_structure', 'zone_detect', 'liquidity', 'timeframes'] as const) tally.finish(k, phaseAEnd);
+        say('structure-engine', 'done', `Read ${tally.read} of ${symbols.length}; ${read.counts.unavailable} unavailable`);
+        say('relative-volume', 'done', `Relative volume read for ${read.rvolRead} stocks`);
+        say('zone-detector', 'done', `Unbroken zone or open gap in ${tally.zoneOrGap} stocks`);
+        say('gap-detector', 'done', `Open gap in the last hour in ${read.openGaps} stocks`);
+        say('liquidity-sweep', 'done', `Sweep in the last hour in ${tally.sweep} stocks`);
+        say('timeframe-confirm', 'done', `15-minute and 1-hour trend agree with the zone in ${tally.timeframes} stocks`);
+        await persist.flush(true);
+        if (read.counts.credentialFault) throw new CredentialFault();
+
+        // 06–08 · evidence records, gating checks, decision tally
+        tally.start('setup', Date.now());
+        say('setup-validator', 'thinking', 'Writing evidence records for fresh reads');
+        const written = await this.writeRecords(read.fresh, now, ctx, tally);
+        tally.finish('setup', Date.now());
+        say('setup-validator', 'done', `${tally.setups} open setups (${tally.waiting} waiting, ${tally.retesting} retesting); ${written} entries written`);
+        tally.start('risk', Date.now());
+        say('risk-checks', 'thinking', 'Checking board rank, break of structure, zone intact and zone fresh');
+        tally.finish('risk', Date.now());
+        say('risk-checks', 'done', `${tally.risk} of ${tally.setups} open setups pass every gating check`);
+        tally.start('decision', Date.now());
+        say('decision-synthesis', 'thinking', 'Tallying the agents’ votes');
+        tally.finish('decision', Date.now());
+        say('decision-synthesis', 'done', `${tally.ready} retesting with every gating check passed`);
+        return { surfaced: tally.ready > 0 };
+      });
+      await persist.finish('ok', await this.invalidatedToday(now));
+    } catch (err) {
+      if (err instanceof CredentialFault) {
+        await persist.finish('credential', null);
+        return { ...result, credentialFault: true };
+      }
+      await persist.finish('error', null);
+      throw err;
+    }
+    return result;
+  }
+
+  /** Scan `symbols`; returns counts and the fresh reads for phase B. Exposed for tests. */
   async scan(
     symbols: string[],
     now: number,
     ctx: ScanContext = { marketOpen: false, ranks: null },
-  ): Promise<{ ok: number; unavailable: number; credentialFault: boolean }> {
+    tally: PipelineTally = new PipelineTally(now),
+    progress: () => Promise<void> = async () => undefined,
+  ): Promise<{ counts: { ok: number; unavailable: number; credentialFault: boolean }; fresh: FreshRead[]; rvolRead: number; openGaps: number }> {
     let ok = 0;
     let unavailable = 0;
+    let rvolRead = 0;
+    let openGaps = 0;
     let next = 0;
     let credentialFault = false;
+    const fresh: FreshRead[] = [];
     const worker = async () => {
       // A credential fault stops the pass: the token is account-wide, so the
       // remaining symbols would fail the same way (and cost bridge calls).
       while (next < symbols.length && !credentialFault) {
         const symbol = symbols[next++];
         const r = await this.scanOne(symbol, now, ctx);
-        if (r === 'ok') ok += 1;
-        else if (r === 'credential') credentialFault = true;
-        else unavailable += 1;
+        if (r === 'credential') {
+          credentialFault = true;
+          continue;
+        }
+        if (r === 'unavailable') {
+          unavailable += 1;
+        } else {
+          ok += 1;
+          if (r.rvol) rvolRead += 1;
+          if (r.stock && (r.result.bull.fvg === 'open' || r.result.bear.fvg === 'open')) openGaps += 1;
+          tally.add(r.outcome);
+          if (r.fresh) fresh.push(r.fresh);
+        }
+        await progress();
       }
     };
     await Promise.all(Array.from({ length: Math.min(CONCURRENCY, symbols.length) }, worker));
-    return { ok, unavailable, credentialFault };
+    return { counts: { ok, unavailable, credentialFault }, fresh, rvolRead, openGaps };
+  }
+
+  /** Phase B: evidence records for every fresh stock read, and the setup tally. */
+  private async writeRecords(fresh: FreshRead[], now: number, ctx: ScanContext, tally: PipelineTally): Promise<number> {
+    let written = 0;
+    for (const f of fresh) {
+      for (const side of ['bull', 'bear'] as const) {
+        const other = side === 'bull' ? 'bear' : 'bull';
+        const view = assessSide({
+          side,
+          evidence: f.result[side],
+          opposing: f.result[other],
+          boardRank: ctx.ranks ? (ctx.ranks.get(f.symbol)?.[side] ?? null) : undefined,
+          boardSize: BOARD_SIZE,
+          context: f.context[side],
+        });
+        if (view.kind !== 'zone') continue;
+        const state = view.assessment.state;
+        if (state !== 'waiting_retest' && state !== 'retest_in_progress') continue;
+        const gatingPass = GATING_CHECK_KEYS.every((key) => view.assessment.checks.find((c) => c.key === key)?.result === 'pass');
+        tally.addSetup(state, gatingPass);
+      }
+      try {
+        written += await this.records.writeForScan(f.symbol, f.result, ctx.ranks, now, f.context);
+      } catch (err) {
+        // A database without the M4 migration still scans; the record simply is not written.
+        this.records.warn(f.symbol, err);
+      }
+    }
+    return written;
+  }
+
+  /**
+   * Evidence records (one per zone and side) invalidated since IST midnight, for
+   * the run outcome. Entries are append-only, so one record can carry several
+   * invalidated entries: count distinct records, not rows. 0 when the table is unreadable.
+   */
+  private async invalidatedToday(now: number): Promise<number> {
+    try {
+      const keys = await this.prisma.decisionRecord.groupBy({
+        by: ['recordKey'],
+        where: { state: 'invalidated', createdAt: { gte: istMidnight(new Date(now)) } },
+      });
+      return keys.length;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** The `IntelligenceRun` row for one pass. Every write is best-effort: the scan never fails on it. */
+  private runPersister(runId: string, tally: PipelineTally, trigger: string, marketOpen: boolean, bucket: number) {
+    let lastFlush = 0;
+    let available = true;
+    const write = async (data: Prisma.IntelligenceRunUpdateInput) => {
+      if (!available) return;
+      try {
+        await this.prisma.intelligenceRun.update({ where: { runId }, data });
+      } catch (err) {
+        available = false;
+        this.logger.warn(`pipeline run not recorded: ${(err as Error).message.split('\n')[0]}`);
+      }
+    };
+    return {
+      begin: async () => {
+        try {
+          await this.prisma.intelligenceRun.create({
+            data: {
+              runId,
+              trigger,
+              marketOpen,
+              candleAt: new Date(bucket),
+              stage: 'market_scan',
+              stages: tally.stages() as unknown as Prisma.InputJsonValue,
+              startedAt: new Date(tally.startedAt),
+            },
+          });
+          await this.pruneRuns();
+        } catch (err) {
+          available = false;
+          this.logger.warn(`pipeline run not recorded: ${(err as Error).message.split('\n')[0]}`);
+        }
+      },
+      /** Counts so far; at most every RUN_FLUSH_MS unless forced. */
+      flush: async (force: boolean) => {
+        const t = Date.now();
+        if (!force && t - lastFlush < RUN_FLUSH_MS) return;
+        lastFlush = t;
+        await write({ stage: tally.current(), stages: tally.stages() as unknown as Prisma.InputJsonValue });
+      },
+      finish: async (status: 'ok' | 'error' | 'credential', invalidatedToday: number | null) => {
+        await write({
+          status,
+          stage: null,
+          stages: tally.stages() as unknown as Prisma.InputJsonValue,
+          outcome: invalidatedToday === null ? Prisma.DbNull : (tally.outcome(invalidatedToday) as unknown as Prisma.InputJsonValue),
+          finishedAt: new Date(),
+        });
+      },
+    };
+  }
+
+  /** Drop runs past the retention window, at most once an hour. */
+  private async pruneRuns(): Promise<void> {
+    const t = Date.now();
+    if (t - this.lastPrune < 3_600_000) return;
+    this.lastPrune = t;
+    await this.prisma.intelligenceRun.deleteMany({ where: { startedAt: { lt: new Date(t - RUN_RETENTION_MS) } } });
   }
 
   /**
@@ -203,7 +489,7 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  private async scanOne(symbol: string, now: number, ctx: ScanContext): Promise<'ok' | 'unavailable' | 'credential'> {
+  private async scanOne(symbol: string, now: number, ctx: ScanContext): Promise<ScanOneResult | 'unavailable' | 'credential'> {
     const candles = await this.fetchCandles(symbol);
     const scannedAt = new Date(now);
     // Nothing is written: the last good evidence stays and ages into "stale".
@@ -212,12 +498,24 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       await this.writeSnapshot(symbol, null, scannedAt, { unavailable: 'candles_unreachable' });
       return 'unavailable';
     }
-    const out = analyseStructure(candles, now);
+    // The structure engine reads the same five days it always has; the context reads below use all eight.
+    const out = analyseStructure(lastIstDays(candles, now, STRUCTURE_DAYS), now);
     if (!out.ok) {
       await this.writeSnapshot(symbol, null, scannedAt, { unavailable: out.reason });
       return 'unavailable';
     }
     const r = out.result;
+    const stock = !ctx.contextOnly?.has(symbol);
+    // Context from the same closed candles: relative volume and the 15-minute / 1-hour trend.
+    const closed = closedCandles(candles, now);
+    const rvol = stock ? relativeVolume(closed) : null;
+    const tfs = higherTimeframes(closed);
+    const sector = stock ? (ctx.sectorOf?.get(symbol) ?? null) : null;
+    const sectorRead = sector ? (ctx.sectorReads?.get(sector) ?? null) : null;
+    const context: Record<Side, SideContextVotes> = {
+      bull: { sector: sectorAgreement('bull', sectorRead), timeframes: timeframeAgreement('bull', tfs), volume: volumeParticipation(rvol) },
+      bear: { sector: sectorAgreement('bear', sectorRead), timeframes: timeframeAgreement('bear', tfs), volume: volumeParticipation(rvol) },
+    };
     await this.writeZones(symbol, r.zones.slice(0, ZONES_PER_SYMBOL));
     await this.writeSnapshot(symbol, new Date(r.lastClosedAt), scannedAt, {
       closedCandles: r.closedCandles,
@@ -226,16 +524,20 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       bear: r.bear,
       // Milestone 5: chart markers, times and kinds only.
       events: r.events,
+      // Context read with the structure (no prices): sector, relative volume, trend.
+      meta: { sector, rvol, tf: { m15: tfs.m15.trend, h1: tfs.h1.trend }, rulesVersion: CONTEXT_RULES_VERSION },
+      context,
     });
-    if (!ctx.contextOnly?.has(symbol) && freshForRecords(r.lastClosedAt, now, ctx.marketOpen)) {
-      try {
-        await this.records.writeForScan(symbol, r, ctx.ranks, now);
-      } catch (err) {
-        // A database without the M4 migration still scans; the record simply is not written.
-        this.records.warn(symbol, err);
-      }
-    }
-    return 'ok';
+    const zoneSides = (['bull', 'bear'] as const).filter((s) => r[s].ob !== 'none');
+    const outcome = {
+      read: true,
+      stock,
+      zoneOrGap: r.bull.ob !== 'none' || r.bear.ob !== 'none' || r.bull.fvg === 'open' || r.bear.fvg === 'open',
+      sweep: r.bull.sweep || r.bear.sweep,
+      timeframesAgree: zoneSides.some((s) => context[s].timeframes?.result === 'pass'),
+    };
+    const fresh = stock && freshForRecords(r.lastClosedAt, now, ctx.marketOpen) ? { symbol, result: r, context } : null;
+    return { result: r, stock, rvol, outcome, fresh };
   }
 
   private async writeSnapshot(symbol: string, lastClosedAt: Date | null, scannedAt: Date, evidence: Record<string, unknown>) {

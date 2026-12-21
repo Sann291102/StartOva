@@ -96,7 +96,7 @@ describe('assessSide: engine state to record state', () => {
 });
 
 describe('recordChecks', () => {
-  it('returns the nine checks in panel order', () => {
+  it('returns the ten checks in panel order', () => {
     expect(recordChecks(ctx(ev('fresh-untested'))).map((c) => c.key)).toEqual([
       'board_rank',
       'vwap_side',
@@ -107,6 +107,7 @@ describe('recordChecks', () => {
       'zone_fresh',
       'sector_agrees',
       'timeframes_agree',
+      'volume_participation',
     ]);
   });
 

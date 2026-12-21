@@ -28,6 +28,7 @@ export const BOOK_CHECKS: { key: string; label: string; gating: boolean }[] = [
   { key: 'zone_fresh', label: 'Zone fresh', gating: true },
   { key: 'sector_agrees', label: 'Sector agrees', gating: false },
   { key: 'timeframes_agree', label: 'Higher timeframes agree', gating: false },
+  { key: 'volume_participation', label: 'Volume participation', gating: false },
 ];
 
 export interface ClosedTrade {

@@ -5910,3 +5910,45 @@ model IntelligencePin {
   @@unique([userId, symbol])
   @@index([userId, createdAt])
 }
+
+/// StartOva Intelligence: which sector each F&O stock belongs to, from Dhan
+/// company info (`CO.SECTOR`, `CO.INDUSTRY`). A classification, not market
+/// data. Filled and refreshed weekly by SectorMapService under a lease.
+model StockSector {
+  symbol    String   @id
+  sector    String
+  industry  String?
+  /// 'dhan-companyinfo'
+  source    String
+  fetchedAt DateTime
+
+  @@index([sector])
+}
+
+/// StartOva Intelligence: one pass of the closed-candle pipeline (the
+/// structure scan), with the counts each stage really produced. Written by the
+/// leader only; read by the Intelligence core panel and the admin console.
+/// Kept 14 days.
+model IntelligenceRun {
+  id         String    @id @default(uuid())
+  /// AgentRun.runId of the same pass (system 'intelligence').
+  runId      String    @unique
+  /// 'candle' (a newly closed 5 m candle, market open) | 'closed-market'
+  trigger    String
+  /// 'running' | 'ok' | 'error' | 'credential'
+  status     String    @default("running")
+  marketOpen Boolean
+  /// Open time of the newest closed candle the pass targeted.
+  candleAt   DateTime?
+  /// Stage key while running; null once finished.
+  stage      String?
+  /// [{ n, key, count, of, startedAt, finishedAt }]
+  stages     Json
+  /// { setups, waiting, retesting, ready, invalidated } or null
+  outcome    Json?
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+
+  @@index([startedAt])
+  @@index([status, startedAt])
+}

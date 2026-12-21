@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { istDayKey } from '../sim/ist-time.util';
-import { MARKET_RULES_VERSION, computeMarketIntel, structureIndexUniverse, type FeedSnapshot, type MarketIntel } from './market-intel';
+import { MARKET_RULES_VERSION, computeMarketIntel, structureIndexUniverse, type FeedSnapshot, type MarketIntel, type MarketIntelOptions } from './market-intel';
 import { attachStructure, indexStructures, structureScanEnabled, type SnapshotRow } from './structure-view';
 
 /** How long one bridge snapshot is reused. Per process and safe to lose: it only saves bridge round trips. */
@@ -78,7 +78,7 @@ export class MarketIntelService {
     return (await this.compute(now)).intel;
   }
 
-  private async compute(now: Date): Promise<{ intel: MarketIntel; feed: FeedSnapshot | null }> {
+  private async compute(now: Date, opts: MarketIntelOptions = {}): Promise<{ intel: MarketIntel; feed: FeedSnapshot | null }> {
     if (!marketDisplayEnabled()) {
       return { intel: { status: 'disabled', reason: 'display_not_permitted', rulesVersion: MARKET_RULES_VERSION }, feed: null };
     }
@@ -90,13 +90,13 @@ export class MarketIntelService {
       this.logger.warn(`market intel: live-feed bridge unreachable (${(err as Error).message})`);
       return { intel: { status: 'unavailable', reason: 'feed_unreachable', snapshotAt: now.toISOString(), rulesVersion: MARKET_RULES_VERSION }, feed: null };
     }
-    return { intel: computeMarketIntel(feed, now, istDayKey(now)), feed };
+    return { intel: computeMarketIntel(feed, now, istDayKey(now), opts), feed };
   }
 
-  async snapshot(now: Date = new Date()): Promise<MarketIntel> {
-    const { intel, feed } = await this.compute(now);
+  async snapshot(now: Date = new Date(), rowOpts: MarketIntelOptions = {}): Promise<MarketIntel> {
+    const { intel, feed } = await this.compute(now, rowOpts);
     if (intel.status !== 'ok' || !feed) return intel;
-    // Milestone 3: structure evidence for the board rows (<= 50 symbols), plus
+    // Milestone 3: structure evidence for the board rows (<= 50 symbols, or the whole ranked universe with `allRows`), plus
     // the headline indices for the market brief (<= 6), in one query.
     const indices = structureIndexUniverse(feed);
     const symbols = [...intel.boards.bull.rows, ...intel.boards.bear.rows].map((r) => r.symbol).concat(indices);

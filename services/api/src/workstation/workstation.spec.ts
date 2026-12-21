@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service';
+import { PIPELINE_AGENTS } from './pipeline-run';
 import {
   WorkstationService,
   decodeCursor,
@@ -44,10 +45,11 @@ describe('workstation helpers', () => {
     expect(decodeCursor(Buffer.from("2026-12-19|'; DROP TABLE x", 'utf8').toString('base64url'))).toBeNull();
   });
 
-  it('builds the roster from the registry, sentinel and autonomous only', () => {
+  it('builds the roster from the registry: the intelligence pipeline, sentinel and autonomous only', () => {
     const roster = workstationRoster();
     expect(roster.length).toBeGreaterThan(5);
-    expect(new Set(roster.map((a) => a.system))).toEqual(new Set(['sentinel', 'autonomous']));
+    expect(new Set(roster.map((a) => a.system))).toEqual(new Set(['intelligence', 'sentinel', 'autonomous']));
+    expect(roster.filter((a) => a.system === 'intelligence').map((a) => a.name)).toEqual([...PIPELINE_AGENTS]);
     expect(roster.some((a) => a.name === 'orchestrator')).toBe(true);
     expect(roster.some((a) => a.name === 'assistant-planner')).toBe(false);
   });
@@ -90,16 +92,29 @@ function runMatches(r: Run, where: any): boolean {
 function stub(activity: Activity[], runs: Run[]): PrismaService {
   return {
     agentActivity: {
+      // The latest transition per agent, looked up by (system, agent, createdAt).
       findMany: async ({ where }: any) =>
         activity
-          .filter((a) => inWhere(a.system, where.system) && a.createdAt >= where.createdAt.gte)
+          .filter((a) =>
+            where.OR.some(
+              (c: any) =>
+                c.system === a.system &&
+                c.agent === a.agent &&
+                (c.createdAt instanceof Date ? c.createdAt.getTime() === a.createdAt.getTime() : a.createdAt >= where.createdAt.gte),
+            ),
+          )
           .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
-      groupBy: async () => {
-        const counts = new Map<string, number>();
-        for (const a of activity) counts.set(`${a.system}|${a.agent}`, (counts.get(`${a.system}|${a.agent}`) ?? 0) + 1);
-        return [...counts].map(([k, n]) => {
+      groupBy: async ({ where }: any) => {
+        const groups = new Map<string, { n: number; max: Date }>();
+        for (const a of activity) {
+          if (!inWhere(a.system, where.system) || a.createdAt < where.createdAt.gte) continue;
+          const k = `${a.system}|${a.agent}`;
+          const g = groups.get(k);
+          groups.set(k, { n: (g?.n ?? 0) + 1, max: !g || a.createdAt > g.max ? a.createdAt : g.max });
+        }
+        return [...groups].map(([k, g]) => {
           const [system, agent] = k.split('|');
-          return { system, agent, _count: { _all: n } };
+          return { system, agent, _count: { _all: g.n }, _max: { createdAt: g.max } };
         });
       },
     },
