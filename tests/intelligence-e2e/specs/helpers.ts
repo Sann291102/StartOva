@@ -16,10 +16,12 @@ export function newPerson(tag: string) {
 }
 
 async function fillDisciplineGate(page: Page) {
-  await page.getByRole('button', { name: '30m', exact: true }).click();
-  await page.getByRole('button', { name: '3', exact: true }).first().click();
-  await page.getByRole('button', { name: /1,000/ }).first().click();
-  await page.getByRole('button', { name: 'Start the session' }).click();
+  // Scoped to the modal: a busy page (prices on the Intelligence screen) has other "1,000"-like buttons.
+  const modal = page.getByRole('dialog').filter({ hasText: 'Set your limits for today' });
+  await modal.getByRole('button', { name: '30m', exact: true }).click();
+  await modal.getByRole('button', { name: '3', exact: true }).first().click();
+  await modal.getByRole('button', { name: '₹1,000', exact: true }).click();
+  await modal.getByRole('button', { name: 'Start the session' }).click();
 }
 
 const gateHandled = new WeakSet<Page>();

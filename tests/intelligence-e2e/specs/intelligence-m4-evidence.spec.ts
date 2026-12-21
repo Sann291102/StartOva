@@ -163,7 +163,8 @@ test.describe('StartOva Intelligence, milestone 4', () => {
 
     // ---- pin limit (409) and the write throttle (429)
     const extra = symbols.filter((s) => ![...seen.values()].includes(s)).slice(0, 25);
-    let have = seen.size;
+    // One pin per symbol: two states can sit on the two sides of the same symbol.
+    let have = new Set(seen.values()).size;
     let i = 0;
     while (have < 20) {
       const r = await request.put(`${API}/workstation/pins/${encodeURIComponent(extra[i++])}`, auth(tokenA));
