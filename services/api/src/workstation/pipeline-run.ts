@@ -9,6 +9,8 @@
  * to count says 0, not a made-up figure.
  */
 
+import type { PassDecision } from './decisions';
+
 export const PIPELINE_SYSTEM = 'intelligence';
 export const PIPELINE_TRIGGER = 'structure-scan';
 
@@ -97,6 +99,8 @@ export class PipelineTally {
   retesting = 0;
   risk = 0;
   ready = 0;
+  /** Every open setup of the pass with its check results (stage 06), for the decision list. */
+  readonly decisions: PassDecision[] = [];
 
   constructor(now: number) {
     this.startedAt = now;
@@ -124,8 +128,9 @@ export class PipelineTally {
   }
 
   /** One open setup from phase B (stages 06–08). */
-  addSetup(state: 'waiting_retest' | 'retest_in_progress', gatingPass: boolean): void {
+  addSetup(state: 'waiting_retest' | 'retest_in_progress', gatingPass: boolean, decision?: PassDecision): void {
     this.setups += 1;
+    if (decision) this.decisions.push(decision);
     if (state === 'waiting_retest') this.waiting += 1;
     else this.retesting += 1;
     if (gatingPass) this.risk += 1;

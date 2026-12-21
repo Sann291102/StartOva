@@ -5946,6 +5946,9 @@ model IntelligenceRun {
   stages     Json
   /// { setups, waiting, retesting, ready, invalidated } or null
   outcome    Json?
+  /// [{ symbol, side, state, results: { checkKey: pass | fail | not_assessed } }]: every open
+  /// setup of the pass with its check results (no prices). Null for passes before it was recorded.
+  decisions  Json?
   startedAt  DateTime  @default(now())
   finishedAt DateTime?
 

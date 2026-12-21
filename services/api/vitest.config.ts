@@ -523,6 +523,10 @@ export default defineConfig({
       // M5 phase 3: Intelligence access. Existing Sentinel subscribers keep it when the add-on gate goes on;
       // a misconfigured gate stays off; admin grant/revoke needs a reason and expiry and is audited.
       'src/workstation/intelligence-access.spec.ts',
+      // The Intelligence pass: relative volume, timeframes, sector breadth, checks as agent votes, the stage tally.
+      'src/workstation/intelligence-pipeline.spec.ts',
+      // Decisions (gating checks, stage 06-08 list) and the agent drawer (schedule, health from runs, votes, no leaks).
+      'src/workstation/decisions.spec.ts',
       // M5 phase 2: the admin chart view (prices and paper trades, admin only).
       'src/intelligence-admin/admin-chart.spec.ts',
       // M5 phase 4: customer paper autopilot (owner decision O-C), off unless PAPER_AUTOPILOT=on:

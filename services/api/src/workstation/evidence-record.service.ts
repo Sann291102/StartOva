@@ -22,6 +22,7 @@ import {
 } from './evidence-record';
 import { CANDLE_MS, STRUCTURE_RULES_VERSION, sessionKey, type Side, type SideEvidence, type StructureResult } from './structure-engine';
 import { STRUCTURE_STALE_MS, isSide } from './structure-view';
+import { gateOf, type GateView } from './decisions';
 import { votesFromChecks, type Consensus } from './pipeline-run';
 import type { CheckOutcome } from './context-signals';
 
@@ -120,6 +121,11 @@ export type EvidenceSide =
       checks: RecordCheck[];
       /** The checks as agent votes: which pipeline agents agree, which disagree, which abstained. */
       consensus: Consensus;
+      /** The four gating checks: how many hold, and which hold the record back and why. */
+      gate: GateView;
+      /** When these checks were assessed (the entry or scan time) and on which closed candle. */
+      assessedAt: string | null;
+      candleAt: string | null;
       moveOn: string[];
       invalidate: string[];
       since: string | null;
@@ -325,7 +331,10 @@ export class EvidenceRecordService {
           continue;
         }
         if (view.kind !== 'none') {
-          sides[side] = this.fromView(view);
+          sides[side] = this.fromView(view, {
+            scannedAt: snap?.scannedAt ? isoSecond(snap.scannedAt) : null,
+            candleAt: snap?.lastClosedAt ? isoSecond(snap.lastClosedAt) : null,
+          });
           continue;
         }
         none = view.reason;
@@ -387,6 +396,9 @@ export class EvidenceRecordService {
       tally: tally(checks),
       checks,
       consensus: votesFromChecks(checks),
+      gate: gateOf(checks),
+      assessedAt: isoSecond(head.createdAt),
+      candleAt: isoSecond(head.candleAt),
       moveOn: readTexts(head.moveOn),
       invalidate: readTexts(head.invalidate),
       since: first ? isoSecond(first.createdAt) : null,
@@ -403,7 +415,7 @@ export class EvidenceRecordService {
     };
   }
 
-  private fromView(view: SideView): EvidenceSide {
+  private fromView(view: SideView, at: { scannedAt: string | null; candleAt: string | null }): EvidenceSide {
     if (view.kind === 'none') return { status: 'none', reason: view.reason, note: NONE_NOTE[view.reason] };
     const a: Assessment = view.assessment;
     return {
@@ -416,6 +428,9 @@ export class EvidenceRecordService {
       tally: tally(a.checks),
       checks: a.checks,
       consensus: votesFromChecks(a.checks),
+      gate: gateOf(a.checks),
+      assessedAt: at.scannedAt,
+      candleAt: at.candleAt,
       moveOn: a.moveOn,
       invalidate: a.invalidate,
       since: null,

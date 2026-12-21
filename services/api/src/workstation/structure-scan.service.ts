@@ -16,6 +16,7 @@ import {
   type RelativeVolume,
   type SectorRead,
 } from './context-signals';
+import { MAX_PASS_DECISIONS, passDecision } from './decisions';
 import { GATING_CHECK_KEYS, assessSide, type SideContextVotes } from './evidence-record';
 import { BoardRanks, EvidenceRecordService, boardRanks } from './evidence-record.service';
 import { BOARD_SIZE, computeMarketIntel, structureIndexUniverse, structureUniverse } from './market-intel';
@@ -381,7 +382,7 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
         const state = view.assessment.state;
         if (state !== 'waiting_retest' && state !== 'retest_in_progress') continue;
         const gatingPass = GATING_CHECK_KEYS.every((key) => view.assessment.checks.find((c) => c.key === key)?.result === 'pass');
-        tally.addSetup(state, gatingPass);
+        tally.addSetup(state, gatingPass, passDecision(f.symbol, side, state, view.assessment.checks));
       }
       try {
         written += await this.records.writeForScan(f.symbol, f.result, ctx.ranks, now, f.context);
@@ -456,6 +457,8 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
           stage: null,
           stages: tally.stages() as unknown as Prisma.InputJsonValue,
           outcome: invalidatedToday === null ? Prisma.DbNull : (tally.outcome(invalidatedToday) as unknown as Prisma.InputJsonValue),
+          // Only a finished pass has a complete list; a failed one records none rather than a partial one.
+          decisions: status === 'ok' ? (tally.decisions.slice(0, MAX_PASS_DECISIONS) as unknown as Prisma.InputJsonValue) : Prisma.DbNull,
           finishedAt: new Date(),
         });
       },

@@ -1,7 +1,20 @@
 import { COMPONENTS, ROSTER_DISPLAY } from '@startova/ai-core';
-import { Injectable } from '@nestjs/common';
+import { isVenueOpen } from '@startova/market-data';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { PIPELINE_STAGES, type RunOutcome, type StageState } from './pipeline-run';
+import { agentHealth, agentIdentity, type AgentHealth, type AgentIdentity } from './agent-detail';
+import {
+  agentVoteTally,
+  decisionCounts,
+  readPassDecisions,
+  sortDecisionRows,
+  toDecisionRow,
+  type AgentVoteTally,
+  type DecisionCounts,
+  type DecisionRow,
+} from './decisions';
+import { PIPELINE_STAGES, PIPELINE_SYSTEM, type RunOutcome, type StageState } from './pipeline-run';
 
 /**
  * The read-only, user-scoped projection behind the StartOva Intelligence
@@ -221,6 +234,111 @@ export class WorkstationService {
     });
   }
 
+  /**
+   * One agent in detail: identity and schedule from the catalog, health from
+   * its own runs in the last 24 h, its recent report lines (market-wide or the
+   * caller's own runs only, never an error text) and, for a pipeline agent,
+   * how it voted across the last finished pass's open setups.
+   */
+  async agentDetail(userId: string, system: WorkstationSystem, name: string, now: number = Date.now()): Promise<WorkstationAgentDetail> {
+    const listed = workstationRoster().find((a) => a.system === system && a.name === name);
+    const identity = agentIdentity(system, name);
+    if (!listed || !identity) throw new NotFoundException('No such agent on the Intelligence roster');
+    const since24h = new Date(now - 24 * 3_600_000);
+
+    const [runs, lines, lastPass] = await Promise.all([
+      this.prisma.agentRun.findMany({
+        where: { system, agentsRan: { has: name }, startedAt: { gte: since24h } },
+        orderBy: { startedAt: 'desc' },
+        take: AGENT_DETAIL_RUNS,
+        select: { status: true, error: true, startedAt: true, finishedAt: true, durationMs: true },
+      }),
+      this.prisma.agentActivity.findMany({
+        where: { system, agent: name, createdAt: { gte: since24h }, detail: { not: null }, state: { not: 'error' } },
+        orderBy: { createdAt: 'desc' },
+        take: AGENT_DETAIL_LINES * 3,
+        select: { runId: true, state: true, detail: true, createdAt: true },
+      }),
+      system === PIPELINE_SYSTEM
+        ? this.prisma.intelligenceRun.findFirst({
+            where: { status: 'ok', decisions: { not: Prisma.AnyNull } },
+            orderBy: { startedAt: 'desc' },
+            select: { runId: true, candleAt: true, finishedAt: true, decisions: true },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    const visible = await this.visibleRunIds(userId, lines.map((l) => l.runId));
+    const findings = lines
+      .filter((l) => visible.has(l.runId) && l.detail)
+      .slice(0, AGENT_DETAIL_LINES)
+      .map((l) => ({ at: l.createdAt.toISOString(), state: l.state === 'done' ? ('done' as const) : ('working' as const), detail: l.detail as string }));
+
+    const inSession = identity.schedule.sessionBound ? isVenueOpen('NSE', new Date(now)) : true;
+    const health = agentHealth(
+      runs.map((r) => ({ status: r.status, error: !!r.error, startedAt: r.startedAt, finishedAt: r.finishedAt, durationMs: r.durationMs })),
+      identity.schedule.cadenceMs,
+      inSession,
+      now,
+    );
+
+    let votes: WorkstationAgentDetail['votes'] = null;
+    if (lastPass) {
+      const decisions = readPassDecisions(lastPass.decisions);
+      const tally = decisions ? agentVoteTally(name, decisions) : null;
+      if (tally) {
+        votes = {
+          ...tally,
+          pass: { runId: lastPass.runId, candleAt: lastPass.candleAt?.toISOString() ?? null, finishedAt: lastPass.finishedAt?.toISOString() ?? null },
+        };
+      }
+    }
+
+    return {
+      system,
+      name,
+      label: listed.label,
+      role: listed.role,
+      inputs: listed.inputs,
+      outputs: listed.outputs,
+      ...identity,
+      inSession,
+      health,
+      findings,
+      votes,
+    };
+  }
+
+  /**
+   * The decision list: every open setup of the last finished pass, with how
+   * far it got through the gating checks and what holds it back. Market-wide.
+   * The counts are the pass's own stage 06-08 counts, from the same list.
+   */
+  async decisions(): Promise<WorkstationDecisions> {
+    let pass: { runId: string; candleAt: Date | null; finishedAt: Date | null; decisions: unknown } | null;
+    try {
+      pass = await this.prisma.intelligenceRun.findFirst({
+        where: { status: 'ok' },
+        orderBy: { startedAt: 'desc' },
+        select: { runId: true, candleAt: true, finishedAt: true, decisions: true },
+      });
+    } catch {
+      return { status: 'unavailable', pass: null, counts: null, rows: [] };
+    }
+    if (!pass) return { status: 'no_pass', pass: null, counts: null, rows: [] };
+    const meta = { runId: pass.runId, candleAt: pass.candleAt?.toISOString() ?? null, finishedAt: pass.finishedAt?.toISOString() ?? null };
+    const decisions = readPassDecisions(pass.decisions);
+    // A pass finished before the list was recorded has no rows to show, and says so.
+    if (decisions === null) return { status: 'not_recorded', pass: meta, counts: null, rows: [] };
+    const symbols = [...new Set(decisions.map((d) => d.symbol))];
+    const sectors = symbols.length
+      ? await this.prisma.stockSector.findMany({ where: { symbol: { in: symbols } }, select: { symbol: true, sector: true } }).catch(() => [])
+      : [];
+    const sectorOf = new Map(sectors.map((x) => [x.symbol, x.sector]));
+    const rows = sortDecisionRows(decisions.map((d) => toDecisionRow(d, sectorOf.get(d.symbol) ?? null)));
+    return { status: 'ok', pass: meta, counts: decisionCounts(rows), rows };
+  }
+
   async activity(
     userId: string,
     params: { limit?: number; cursor?: string; system?: WorkstationSystem; agent?: string; symbol?: string },
@@ -350,6 +468,34 @@ export class WorkstationService {
 }
 
 const PIPELINE_HISTORY = 12;
+/** Runs read for an agent's 24 h health (a pipeline agent runs about 75 times a session). */
+const AGENT_DETAIL_RUNS = 500;
+/** Report lines shown in the agent drawer. */
+const AGENT_DETAIL_LINES = 12;
+
+export interface WorkstationAgentDetail extends AgentIdentity {
+  system: WorkstationSystem;
+  name: string;
+  label: string;
+  role: string;
+  inputs: string[];
+  outputs: string[];
+  /** Whether the agent's schedule applies right now (market open, for session-bound agents). */
+  inSession: boolean;
+  health: AgentHealth;
+  /** Newest first: what the agent reported, from market-wide runs or the caller's own. */
+  findings: Array<{ at: string; state: 'working' | 'done'; detail: string }>;
+  /** Pipeline agents only: its votes across the last finished pass's open setups. */
+  votes: (AgentVoteTally & { pass: { runId: string; candleAt: string | null; finishedAt: string | null } }) | null;
+}
+
+export interface WorkstationDecisions {
+  /** no_pass: no finished pass yet; not_recorded: the last pass finished before the list was recorded. */
+  status: 'ok' | 'no_pass' | 'not_recorded' | 'unavailable';
+  pass: { runId: string; candleAt: string | null; finishedAt: string | null } | null;
+  counts: DecisionCounts | null;
+  rows: DecisionRow[];
+}
 /** A pass takes about a minute; one still "running" after ten has lost its process. */
 export const ABANDONED_AFTER_MS = 10 * 60_000;
 
