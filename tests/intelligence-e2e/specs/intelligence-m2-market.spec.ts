@@ -174,13 +174,11 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     if (m.boards.bull.rows.length + m.boards.bear.rows.length > 0) expect(pickBands).toBeGreaterThan(0);
     await expect(panel.getByTestId('intel-sector-tile')).toHaveCount(m.sectors.length);
     await expect(page.getByTestId('intel-index-strength').locator('li')).toHaveCount(m.indices.length);
-    await expect(page.getByTestId('intel-stage-01-count')).toHaveText(String(m.stages.scanned));
-    // Milestones 3–4 in the Sentinel core: stage 02 and the structure funnel count
-    // the board rows the scan read, or say plainly that none was read.
+    // The core's stage counts come from the Intelligence pass record (intelligence-core.spec.ts).
+    // The structure funnel counts the board rows the scan read, or says plainly that none was read.
     const rowsAll = [...m.boards.bull.rows, ...m.boards.bear.rows];
     const read = rowsAll.filter((r) => r.structure?.status === 'ok');
     if (read.length > 0) {
-      await expect(page.getByTestId('intel-stage-02-count')).toHaveText(String(read.length));
       await expect(page.getByTestId('intel-structure-funnel-read')).toContainText(`${read.length}`);
       await expect(page.getByTestId('intel-structure-funnel-read')).toContainText(`rows scanned (of ${rowsAll.length})`);
       const key = (k: string) => read.filter((r) => r.structure?.status === 'ok' && r.structure.state.key === k).length;
@@ -191,12 +189,11 @@ test.describe('StartOva Intelligence, milestone 2', () => {
       );
     } else {
       await expect(page.getByTestId('intel-structure-funnel-empty')).toBeVisible();
-      await expect(page.getByTestId('intel-stage-02-count')).toHaveCount(0);
     }
     await expect(page.getByTestId('intel-brief-breadth')).toContainText(`${b.advancing} of ${m.universe.ranked} F&O up`);
     await panel.scrollIntoViewIfNeeded();
     await panel.screenshot({ path: 'test-results/m2-02-market-intel.png' });
-    await page.getByTestId('intel-sentinel-core').screenshot({ path: 'test-results/m2-03-core.png' });
+    await page.getByTestId('intel-core').screenshot({ path: 'test-results/m2-03-core.png' });
     await bear.screenshot({ path: 'test-results/m2-04-bear.png' });
 
     // Nothing on the page reads as a call or as sample data.

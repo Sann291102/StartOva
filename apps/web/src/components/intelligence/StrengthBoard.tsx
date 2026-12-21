@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { MARKET_POLL_MS, type MarketIntel, type StrengthRow } from '@/lib/intelligence/api';
+import { MARKET_POLL_MS, type IndexStructure, type MarketIntel, type StrengthIndex, type StrengthRow } from '@/lib/intelligence/api';
 import {
   BOARD_STATES,
   EVIDENCE_CHIP,
@@ -40,6 +40,9 @@ export function StrengthBoard({
   todayIst,
   evidenceSymbol = null,
   onEvidence,
+  showAll = false,
+  onShowAll,
+  onChartIndex,
 }: {
   side: BoardSide;
   intel: MarketIntel | undefined;
@@ -52,6 +55,12 @@ export function StrengthBoard({
   evidenceSymbol?: string | null;
   /** Milestone 4: opening a row shows its evidence record. */
   onEvidence?: (symbol: string, side: BoardSide) => void;
+  /** Every candidate is listed (the screen asked the API for `rows=all`). */
+  showAll?: boolean;
+  /** Ask for every candidate (search typed, or "Show all"), or back to the top 25. */
+  onShowAll?: (all: boolean) => void;
+  /** Put a headline index on the chart workspace. */
+  onChartIndex?: (symbol: string) => void;
 }) {
   const bull = side === 'bull';
   const [query, setQuery] = useState('');
@@ -61,6 +70,13 @@ export function StrengthBoard({
 
   const ok = intel?.status === 'ok' ? intel : null;
   const board = ok ? ok.boards[side] : null;
+  // A search covers every candidate, not just the top 25 on screen.
+  useEffect(() => {
+    if (query.trim()) onShowAll?.(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+  const listedAll = board ? board.limit === null : false;
+  const hidden = board ? Math.max(0, board.candidates - board.rows.length) : 0;
   const rows = board ? viewBoard(board.rows, side, { query, sort, state }) : [];
 
   // Rank change since the previous snapshot THIS browser saw. Kept in the
@@ -132,6 +148,8 @@ export function StrengthBoard({
             </p>
           )}
 
+          <IndexStrip side={side} indices={ok.indices} structure={ok.indexStructure} onChart={onChartIndex} />
+
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <input
               type="search"
@@ -195,11 +213,28 @@ export function StrengthBoard({
             )}
           </ol>
 
+          {(hidden > 0 || (listedAll && board.candidates > 25)) && (
+            <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-slate-500">
+              <span data-testid={`intel-board-${side}-listed`}>
+                {listedAll ? `All ${board.candidates} listed` : `Top ${board.rows.length} of ${board.candidates}`}
+              </span>
+              <button
+                type="button"
+                data-testid={`intel-board-${side}-show-all`}
+                onClick={() => onShowAll?.(!showAll)}
+                className="rounded-lg border border-white/10 px-2.5 py-1 text-slate-300 hover:border-white/25 hover:text-slate-100"
+              >
+                {showAll ? 'Show top 25' : `Show all ${board.candidates}`}
+              </button>
+            </div>
+          )}
+
           <p className="mt-2 text-[10px] leading-snug text-slate-500">
             Ordered by evidence met, then the mean of each row&apos;s percentiles inside today&apos;s universe (rules {ok.rulesVersion}). Second
             line: structure on closed 5-minute candles (VWAP, zone, break of structure, gap, sweep, retests)
             {ok.structure?.lastScanAt ? `, last scan ${fmtTimeIst(ok.structure.lastScanAt, false)} IST` : ok.structure?.enabled === false ? ', scan off on this server' : ''}.
-            It does not change the order. Multi-timeframe and relative volume are not built yet. Evidence, not advice.
+            It does not change the order. RVOL is today&apos;s volume against the prior sessions&apos; average to the same time; sector is
+            Dhan&apos;s classification. Evidence, not advice.
           </p>
         </>
       )}
@@ -252,6 +287,7 @@ function BoardRow({
   const nearExtreme = row.state.key === 'near-high' || row.state.key === 'near-low';
   const crossedBack = bull ? row.state.key === 'below-open' : row.state.key === 'above-open';
   const stateTone = nearExtreme ? (bull ? 'bull' : 'bear') : crossedBack ? 'amber' : 'muted';
+  const ctx = row.structure?.status === 'ok' ? row.structure.context : undefined;
   return (
     <li
       className={`rounded-xl border bg-[#0A1022]/80 ${inEvidence ? 'border-[#9A86FF]/50' : open ? 'border-white/20' : 'border-white/[0.06]'}`}
@@ -276,7 +312,15 @@ function BoardRow({
             </span>
             <div className="min-w-0">
               <div className="truncate text-[13px] font-semibold text-slate-100">{row.symbol}</div>
-              <div className="truncate text-[11px] text-slate-500">{row.name}</div>
+              <div className="truncate text-[11px] text-slate-500">
+                {row.name}
+                {ctx?.sector && (
+                  <span className="text-slate-600" data-testid="intel-board-row-sector">
+                    {' '}
+                    · {ctx.sector}
+                  </span>
+                )}
+              </div>
             </div>
           </div>
           <div className="flex shrink-0 items-start gap-3 text-right">
@@ -288,10 +332,20 @@ function BoardRow({
               <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">{bull ? 'RS' : 'RW'}</div>
               <div className={`text-[11px] text-slate-300 ${INTEL.mono}`}>p{row.relativePercentile.toFixed(1)}</div>
             </div>
-            <div title="Shares traded today. Relative volume needs a volume baseline (not built yet).">
-              <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">Vol</div>
-              <div className={`text-[11px] text-slate-300 ${INTEL.mono}`}>{fmtVolume(row.volume)}</div>
-            </div>
+            {ctx?.rvol != null ? (
+              <div
+                title={`Volume so far today against the average of the prior ${ctx.rvolSessions ?? ''} sessions to the same time (shares today: ${fmtVolume(row.volume)})`}
+                data-testid="intel-board-row-rvol"
+              >
+                <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">RVOL</div>
+                <div className={`text-[11px] ${INTEL.mono} ${ctx.rvol >= 1 ? 'text-[#9EF2F9]' : 'text-slate-400'}`}>{ctx.rvol.toFixed(1)}×</div>
+              </div>
+            ) : (
+              <div title="Shares traded today. Relative volume appears once the scan has read this stock's candles.">
+                <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">Vol</div>
+                <div className={`text-[11px] text-slate-300 ${INTEL.mono}`}>{fmtVolume(row.volume)}</div>
+              </div>
+            )}
           </div>
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-1.5 pl-9">
@@ -409,6 +463,74 @@ function Cell({ label, value }: { label: string; value: string }) {
     <div className="rounded-md border border-white/[0.06] bg-white/[0.02] px-1.5 py-1">
       <div className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">{label}</div>
       <div className={`text-[11px] text-slate-200 ${INTEL.mono}`}>{value}</div>
+    </div>
+  );
+}
+
+/**
+ * The headline indices on this board's side of the previous close (NIFTY 50,
+ * SENSEX, BANKNIFTY, FINNIFTY, MIDCAP SELECT, BANKEX), with their structure
+ * read for this side. Indices are context, not board rows: they carry no rank
+ * and no evidence record, and opening one puts it on the chart.
+ */
+function IndexStrip({
+  side,
+  indices,
+  structure,
+  onChart,
+}: {
+  side: BoardSide;
+  indices: StrengthIndex[];
+  structure?: IndexStructure[];
+  onChart?: (symbol: string) => void;
+}) {
+  const bull = side === 'bull';
+  const mine = indices.filter((i) => i.changePct !== null && (bull ? i.changePct > 0 : i.changePct < 0));
+  const flat = indices.filter((i) => i.changePct === 0);
+  const shown = bull ? [...mine, ...flat] : mine;
+  return (
+    <div className="mb-2 rounded-xl border border-white/[0.06] bg-[#060A14]/60 p-2" data-testid={`intel-board-${side}-indices`}>
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">Headline indices</span>
+        <span className="text-[9px] text-slate-600">{shown.length} of {indices.length}</span>
+      </div>
+      {shown.length === 0 ? (
+        <p className="text-[11px] text-slate-500" data-testid={`intel-board-${side}-indices-none`}>
+          No headline index is {bull ? 'above' : 'below'} its previous close in this snapshot.
+        </p>
+      ) : (
+        <ul className="space-y-1">
+          {shown.map((i) => {
+            const s = structure?.find((x) => x.symbol === i.symbol)?.[side];
+            return (
+              <li key={i.symbol}>
+                <button
+                  type="button"
+                  onClick={() => onChart?.(i.symbol)}
+                  data-testid="intel-board-index"
+                  data-symbol={i.symbol}
+                  title={`Put ${i.name} on the chart`}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left hover:bg-white/[0.04]"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate text-[12px] font-semibold text-slate-100">{i.name}</span>
+                    <span className="block truncate text-[10px] text-slate-500">
+                      {s?.status === 'ok' ? s.state.label : 'Structure not read yet'}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right">
+                    <span className={`block text-[11px] text-slate-200 ${INTEL.mono}`}>{i.ltp === null ? '—' : fmtPrice(i.ltp)}</span>
+                    <span className={`block text-[10px] ${INTEL.mono} ${(i.changePct ?? 0) >= 0 ? 'text-[#7CF0B8]' : 'text-[#FF9AAB]'}`}>
+                      {i.changePct === null ? '—' : fmtPct(i.changePct)}
+                      {i.relativePct !== null && i.symbol !== 'NIFTY' ? ` · ${i.relativePct >= 0 ? '+' : ''}${i.relativePct.toFixed(2)} vs N50` : ''}
+                    </span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

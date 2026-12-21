@@ -20,6 +20,7 @@ import {
   sessionLabel,
   viewBoard,
   PIPELINE,
+  PASS_AGENTS,
   PROPOSED_AGENTS,
   QUOTED_SYMBOLS,
   RAIL_MARKETS,
@@ -29,6 +30,11 @@ import {
   quoteFreshness,
   sessionPhase,
   triggerLabel,
+  feedFreshness,
+  fmtDuration,
+  replaySteps,
+  replayViews,
+  stageViews,
 } from './model';
 
 const NOW = Date.parse('2026-12-21T06:00:00Z'); // Monday 11:30 IST
@@ -119,12 +125,19 @@ describe('rail and agent maps', () => {
     expect(QUOTED_SYMBOLS).toEqual(expect.arrayContaining(['NIFTY', 'BANKNIFTY', 'SENSEX', 'BANKEX', 'MIDCPNIFTY']));
   });
 
-  it('gives every pipeline agent a three-letter code and every proposed code a card', () => {
+  it('gives every spine agent a short code, and nothing proposed is left', () => {
     for (const stage of PIPELINE) {
-      for (const a of stage.agents) expect(agentCode(a)).toMatch(/^[A-Z]{3}$/);
-      for (const p of stage.proposed) expect(PROPOSED_AGENTS.some((x) => x.code === p)).toBe(true);
+      for (const a of [...stage.left, ...stage.right]) expect(agentCode(a)).toMatch(/^[A-Z]{2,3}$/);
     }
-    expect(PIPELINE).toHaveLength(8);
+    expect(PIPELINE.map((s) => s.n)).toEqual(['01', '02', '03', '04', '05', '06', '07', '08']);
+    expect(PROPOSED_AGENTS).toHaveLength(0);
+  });
+
+  it('puts every Intelligence pass agent in the pass set and no Sentinel agent in it', () => {
+    for (const a of ['universe-scan', 'sector-strength', 'structure-engine', 'relative-volume', 'zone-detector', 'gap-detector', 'liquidity-sweep', 'timeframe-confirm', 'setup-validator', 'risk-checks', 'decision-synthesis']) {
+      expect(PASS_AGENTS.has(a)).toBe(true);
+    }
+    for (const a of ['options-chain-intelligence', 'orchestrator', 'news-intelligence']) expect(PASS_AGENTS.has(a)).toBe(false);
   });
 
   it('counts running, errors and seen agents', () => {
@@ -304,5 +317,63 @@ describe('evidence record (milestone 4)', () => {
   it('keeps the disclaimer as specified', () => {
     expect(EVIDENCE_DISCLAIMER).toMatch(/^This record describes price structure\./);
     expect(EVIDENCE_DISCLAIMER).toMatch(/not investment advice\.$/);
+  });
+});
+
+describe('the core pass view', () => {
+  const t = (s: number) => new Date(Date.UTC(2026, 11, 21, 5, 0, s)).toISOString();
+  type K = Parameters<typeof stageViews>[0][number]['key'];
+  const st = (key: K, a: number | null, b: number | null) => ({ key, startedAt: a === null ? null : t(a), finishedAt: b === null ? null : t(b) });
+  const finished = [
+    st('market_scan', 0, 1),
+    st('market_structure', 1, 40),
+    st('zone_detect', 1, 40),
+    st('liquidity', 1, 40),
+    st('timeframes', 1, 40),
+    st('setup', 41, 42),
+    st('risk', 42, 42),
+    st('decision', 43, 43),
+  ];
+
+  it('draws a live pass as done, active and pending from its recorded times', () => {
+    const v = stageViews([st('market_scan', 0, 1), st('market_structure', 1, null), st('zone_detect', 1, null)], true);
+    expect(v.market_scan).toBe('done');
+    expect(v.market_structure).toBe('active');
+    expect(v.zone_detect).toBe('active');
+    expect(v.decision).toBe('pending');
+  });
+
+  it('never calls a stage of a stopped pass done or active', () => {
+    const v = stageViews([st('market_scan', 0, 1), st('market_structure', 1, null)], false);
+    expect(v.market_scan).toBe('done');
+    expect(v.market_structure).toBe('idle');
+    expect(v.risk).toBe('idle');
+  });
+
+  it('replays stages in the order they ran, stages that started together in one step', () => {
+    const steps = replaySteps(finished);
+    expect(steps).toEqual([['market_scan'], ['market_structure', 'zone_detect', 'liquidity', 'timeframes'], ['setup'], ['risk'], ['decision']]);
+    const mid = replayViews(steps, 1);
+    expect(mid.market_scan).toBe('done');
+    expect(mid.liquidity).toBe('active');
+    expect(mid.setup).toBe('pending');
+    const end = replayViews(steps, steps.length);
+    expect(Object.values(end).every((x) => x === 'done')).toBe(true);
+  });
+
+  it('replays only stages that finished', () => {
+    expect(replaySteps([st('market_scan', 0, 1), st('market_structure', 1, null)])).toEqual([['market_scan']]);
+  });
+
+  it('formats durations and feed freshness without inventing a value', () => {
+    expect(fmtDuration(420)).toBe('420 ms');
+    expect(fmtDuration(1100)).toBe('1.1 s');
+    expect(fmtDuration(125_000)).toBe('2 min 5 s');
+    expect(fmtDuration(null)).toBe('—');
+    const now = Date.parse(t(10));
+    expect(feedFreshness('live', t(9), now)).toBe('1.0 s');
+    expect(feedFreshness('live', null, now)).toBe('—');
+    expect(feedFreshness('closed', t(9), now)).toBe('market closed');
+    expect(feedFreshness('unreachable', t(9), now)).toBe('unreachable');
   });
 });

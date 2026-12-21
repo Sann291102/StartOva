@@ -43,7 +43,8 @@ export function AgentNetwork({
         <span>
           Agent network{' '}
           <span className="ml-1 font-normal normal-case tracking-normal text-slate-500">
-            Built agents come from the server roster. Dashed cards are proposed: they do not exist in the repository yet.
+            Every agent comes from the server roster, with its state from its own telemetry.
+            {PROPOSED_AGENTS.length > 0 && ' Dashed cards are proposed: they do not exist in the repository yet.'}
           </span>
         </span>
       }
@@ -56,7 +57,9 @@ export function AgentNetwork({
               ['proposed', `Proposed ${PROPOSED_AGENTS.length}`],
               ['errors', `Errors ${errors.length}`],
             ] as const
-          ).map(([id, label]) => (
+          )
+            .filter(([id]) => id !== 'proposed' || PROPOSED_AGENTS.length > 0)
+            .map(([id, label]) => (
             <button
               key={id}
               type="button"
@@ -117,7 +120,7 @@ function BuiltCard({ agent, onOpen }: { agent: WorkstationAgent; onOpen: (n: str
         {stateBadge(agent)}
       </div>
       <p className="mt-2 line-clamp-2 text-[11.5px] text-slate-400">{agent.role}</p>
-      <p className="mt-1 text-[11px] text-slate-500">{agent.system === 'autonomous' ? 'Autonomous paper loop' : 'Sentinel'}</p>
+      <p className="mt-1 text-[11px] text-slate-500">{SYSTEM_LABEL[agent.system]}</p>
       {agent.detail && <p className="mt-1 line-clamp-2 text-[11.5px] text-slate-200">{agent.detail}</p>}
       <p className={`mt-auto pt-2 text-[10px] text-slate-500 ${INTEL.mono}`}>
         last seen {agent.lastSeen ? `${fmtTimeIst(agent.lastSeen)} (${fmtAge(agent.lastSeen)} ago)` : '—'} · {agent.transitions24h} transitions / 24 h
@@ -177,7 +180,7 @@ function AgentDrawer({ built, proposed, onClose }: { built?: WorkstationAgent; p
         {built && (
           <dl className="space-y-3 text-[12.5px]">
             <Row k="Agent id" v={built.name} mono />
-            <Row k="System" v={built.system === 'autonomous' ? 'Autonomous paper loop' : 'Sentinel'} />
+            <Row k="System" v={SYSTEM_LABEL[built.system]} />
             <Row k="Role" v={built.role} />
             <Row k="State now" v={built.state} />
             <Row k="Last seen" v={built.lastSeen ? `${fmtTimeIst(built.lastSeen)} IST (${fmtAge(built.lastSeen)} ago)` : 'No transition in the last 24 h'} />
@@ -205,8 +208,14 @@ function AgentDrawer({ built, proposed, onClose }: { built?: WorkstationAgent; p
   );
 }
 
+const SYSTEM_LABEL: Record<WorkstationAgent['system'], string> = {
+  intelligence: 'Intelligence pass',
+  sentinel: 'Sentinel research',
+  autonomous: 'Autonomous paper loop',
+};
+
 /** Run history: the last 24 runs this agent took part in (24 h), from the same activity API. */
-function AgentRuns({ system, agent }: { system: 'sentinel' | 'autonomous'; agent: string }) {
+function AgentRuns({ system, agent }: { system: 'intelligence' | 'sentinel' | 'autonomous'; agent: string }) {
   const q = useWorkstationActivity({ system, agent, limit: 24 });
   const runs = q.data?.pages[0]?.items ?? [];
   return (

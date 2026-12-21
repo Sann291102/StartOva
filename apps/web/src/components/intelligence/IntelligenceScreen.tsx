@@ -3,19 +3,20 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { LiveQuote } from '@/lib/marketData';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
-import { useRailQuotes, useWorkstationAgents, useWorkstationCore, useWorkstationMarket } from '@/lib/intelligence/api';
+import { usePipeline, useRailQuotes, useWorkstationAgents, useWorkstationCore, useWorkstationMarket } from '@/lib/intelligence/api';
 import { QUOTED_SYMBOLS, RAIL_MARKETS, mergeRailQuotes, structureFunnel, type BoardSide } from '@/lib/intelligence/model';
 import { ActivityStream } from './ActivityStream';
 import { AgentNetwork } from './AgentNetwork';
+import { AgentVotesPanel } from './AgentVotesPanel';
 import { ChartWorkspace } from './ChartWorkspace';
 import { CommandBar } from './CommandBar';
 import { EvidenceRecordPanel } from './EvidenceRecordPanel';
 import { MarketBrief, MarketRail } from './MarketRail';
 import { MarketIntelPanel } from './MarketIntelPanel';
 import { PaperAutopilotPanel } from './PaperAutopilotPanel';
-import { SentinelCore } from './SentinelCore';
+import { IntelligenceCore } from './IntelligenceCore';
 import { StrengthBoard } from './StrengthBoard';
-import { INTEL, NotBuiltYet, Panel, fmtTimeIst } from './ui';
+import { INTEL, fmtTimeIst } from './ui';
 
 /**
  * StartOva Intelligence: one screen, read in the trader's order. Market first,
@@ -23,7 +24,7 @@ import { INTEL, NotBuiltYet, Panel, fmtTimeIst } from './ui';
  * agents that produced it in view the whole time (design artifact, System board).
  *
  * Milestone 1 wires what the platform can already back: the command bar, the
- * market rail and brief prices, the Sentinel core's agent states and run
+ * market rail and brief prices, the Intelligence core's agent states and run
  * counts, the activity stream and the agent network. Milestone 2 adds the
  * Bullish Strength / Bearish Strength boards, market intelligence (breadth,
  * sectors, index strength) and stage 01 counts, all from one server snapshot
@@ -41,6 +42,8 @@ export function IntelligenceScreen() {
   // An index put on the chart from the market brief. Opening a board row puts that stock back.
   const [chartIndex, setChartIndex] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // The boards show the top 25 each until the customer asks for every stock (or searches).
+  const [rowsMode, setRowsMode] = useState<'top' | 'all'>('top');
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 5000);
@@ -52,7 +55,8 @@ export function IntelligenceScreen() {
   const feed = useDhanLiveFeed();
   const agentsQ = useWorkstationAgents();
   const coreQ = useWorkstationCore();
-  const marketQ = useWorkstationMarket();
+  const marketQ = useWorkstationMarket(rowsMode);
+  const pipelineQ = usePipeline();
   const intelOk = marketQ.data?.status === 'ok' ? marketQ.data : null;
   const todayIst = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 
@@ -61,6 +65,12 @@ export function IntelligenceScreen() {
     () => mergeRailQuotes(QUOTED_SYMBOLS, quotesQ.data, feed.quotes || feed.commodities ? [...(feed.quotes ?? []), ...(feed.commodities ?? [])] : null) as Map<string, LiveQuote>,
     [quotesQ.data, feed.quotes, feed.commodities],
   );
+  // Feed freshness for the core: the newest tick the bridge reported for a headline index.
+  const feedTickAt = useMemo(() => {
+    let newest: string | null = null;
+    for (const q of feed.quotes ?? []) if (q.updatedAt && (!newest || q.updatedAt > newest)) newest = q.updatedAt;
+    return newest;
+  }, [feed.quotes]);
   const quotesFailed = quotesQ.isError && feed.status === 'unreachable';
   const quotesLoading = quotes.size === 0 && (quotesQ.isLoading || feed.status === 'loading');
 
@@ -103,21 +113,48 @@ export function IntelligenceScreen() {
             1320 px the core moves above the boards; under 820 px everything stacks. */}
         <div className="grid gap-4 min-[1320px]:grid-cols-[1fr_minmax(380px,0.95fr)_1fr]">
           <div className="order-2 min-[1320px]:order-1">
-            <StrengthBoard side="bull" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} fetchedAt={marketQ.dataUpdatedAt} todayIst={todayIst} evidenceSymbol={evidenceSymbol} onEvidence={onEvidence} />
+            <StrengthBoard
+              side="bull"
+              intel={marketQ.data}
+              loading={marketQ.isLoading}
+              failed={marketQ.isError}
+              fetchedAt={marketQ.dataUpdatedAt}
+              todayIst={todayIst}
+              evidenceSymbol={evidenceSymbol}
+              onEvidence={onEvidence}
+              showAll={rowsMode === 'all'}
+              onShowAll={(all) => setRowsMode(all ? 'all' : 'top')}
+              onChartIndex={setChartIndex}
+            />
           </div>
           <div className="order-1 min-[1320px]:order-2">
-            <SentinelCore
+            <IntelligenceCore
               agents={agentsQ.data}
               core={coreQ.data}
               agentsFailed={agentsQ.isError}
               coreFailed={coreQ.isError}
+              pipeline={pipelineQ.data}
+              pipelineFailed={pipelineQ.isError}
+              feedStatus={feed.status}
+              feedTickAt={feedTickAt}
               onOpenAgent={setOpenAgent}
-              stages={intelOk?.stages ?? null}
               structure={structureFunnel(intelOk?.boards)}
             />
           </div>
           <div className="order-3">
-            <StrengthBoard side="bear" intel={marketQ.data} loading={marketQ.isLoading} failed={marketQ.isError} fetchedAt={marketQ.dataUpdatedAt} todayIst={todayIst} evidenceSymbol={evidenceSymbol} onEvidence={onEvidence} />
+            <StrengthBoard
+              side="bear"
+              intel={marketQ.data}
+              loading={marketQ.isLoading}
+              failed={marketQ.isError}
+              fetchedAt={marketQ.dataUpdatedAt}
+              todayIst={todayIst}
+              evidenceSymbol={evidenceSymbol}
+              onEvidence={onEvidence}
+              showAll={rowsMode === 'all'}
+              onShowAll={(all) => setRowsMode(all ? 'all' : 'top')}
+              onChartIndex={setChartIndex}
+            />
           </div>
         </div>
 
@@ -138,13 +175,8 @@ export function IntelligenceScreen() {
           />
         </div>
 
-        <Panel title="Agent evidence" testId="intel-agent-evidence">
-          <NotBuiltYet
-            what="Each agent's own verdict on the selected setup: agrees, disagrees or no input."
-            needs="agent votes in the evidence record. The record above (M4) stores the nine structure checks, not a vote per agent."
-            milestone="Not scheduled yet"
-          />
-        </Panel>
+        {/* Each pipeline agent's vote on the open record: its check, read as agree / disagree / no input. */}
+        <AgentVotesPanel symbol={evidenceSymbol} side={evidence?.side ?? null} />
 
         {/* M5 phase 4: renders nothing unless the platform switch PAPER_AUTOPILOT is on. */}
         <PaperAutopilotPanel />
@@ -165,8 +197,8 @@ export function IntelligenceScreen() {
 
         <footer className="space-y-1 pb-6 text-[11px] text-slate-500">
           <p>
-            No confidence percentages: ranking calibration is not established, so StartOva shows evidence counts instead. Structure will use
-            completed candles only; the forming candle is never used to confirm or invalidate.
+            No confidence percentages: ranking calibration is not established, so StartOva shows evidence counts and agent agreement (a count
+            of votes) instead. Structure uses completed candles only; the forming candle is never used to confirm or invalidate.
           </p>
           <p>Paper only. StartOva never places a real order. Research and simulation, not investment advice.</p>
         </footer>

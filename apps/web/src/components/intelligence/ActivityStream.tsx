@@ -5,7 +5,7 @@ import { useWorkstationActivity } from '@/lib/intelligence/api';
 import { RAIL_MARKETS, agentCode, triggerLabel } from '@/lib/intelligence/model';
 import { Badge, INTEL, Panel, Unavailable, fmtTimeIst } from './ui';
 
-type SystemFilter = 'all' | 'sentinel' | 'autonomous';
+type SystemFilter = 'all' | 'intelligence' | 'sentinel' | 'autonomous';
 
 /**
  * Live AI activity: real agent runs from `GET /workstation/activity`, newest
@@ -37,7 +37,7 @@ export function ActivityStream({ agents }: { agents: Array<{ name: string; label
       }
       aside={
         <div className="flex gap-1" role="group" aria-label="Filter by system">
-          {(['all', 'sentinel', 'autonomous'] as const).map((s) => (
+          {(['all', 'intelligence', 'sentinel', 'autonomous'] as const).map((s) => (
             <button
               key={s}
               type="button"
@@ -47,7 +47,7 @@ export function ActivityStream({ agents }: { agents: Array<{ name: string; label
                 system === s ? 'border-[#9A86FF]/60 bg-[#9A86FF]/15 text-[#C9BEFF]' : 'border-white/10 text-slate-400 hover:text-slate-200'
               }`}
             >
-              {s === 'all' ? 'All' : s === 'sentinel' ? 'Sentinel' : 'Autonomous (paper)'}
+              {s === 'all' ? 'All' : s === 'intelligence' ? 'Intelligence' : s === 'sentinel' ? 'Sentinel' : 'Autonomous (paper)'}
             </button>
           ))}
         </div>
@@ -123,7 +123,7 @@ function RunRow({ run }: { run: import('@/lib/intelligence/api').WorkstationRun 
             {run.own && <Badge tone="violet">Yours</Badge>}
           </span>
           <span className="mt-0.5 block text-[11px] text-slate-500">
-            {run.system === 'autonomous' ? 'Autonomous (paper)' : 'Sentinel'} · {run.agentsRan.length} agents reported ·{' '}
+            {run.system === 'autonomous' ? 'Autonomous (paper)' : run.system === 'intelligence' ? 'Intelligence pass' : 'Sentinel'} · {run.agentsRan.length} agents reported ·{' '}
             {run.failed ? <span className="text-[#FF9AAB]">failed</span> : run.status === 'running' ? <span className="text-[#9EF2F9]">running</span> : <span className="text-[#7CF0B8]">completed</span>}
             {run.durationMs !== null ? ` · ${(run.durationMs / 1000).toFixed(1)} s` : ''}
           </span>
