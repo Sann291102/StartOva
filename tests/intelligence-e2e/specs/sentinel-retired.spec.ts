@@ -54,6 +54,19 @@ test('a subscriber is sent from /sentinel to Intelligence, and Sentinel has left
   const access = await page.request.get(`${API}/workstation/access`, { headers: { Authorization: `Bearer ${token}` } });
   expect(access.status()).toBe(200);
   expect((await access.json()).allowed).toBe(true);
+
+  // The pages that used to link to or embed Sentinel still build and load, and none calls a retired route.
+  const retiredCalls: string[] = [];
+  page.on('request', (r) => {
+    if (/\/api\/(sentinel|sentinel-py)\//.test(r.url()) || /:4100\/(sentinel|sentinel-py)\//.test(r.url())) retiredCalls.push(r.url());
+  });
+  for (const path of ['/trade', '/notifications', '/settings/how-to-use', '/settings/subscription', '/backtesting', '/community']) {
+    const res = await page.goto(path);
+    expect(res?.status(), path).toBe(200);
+    await expect(page.getByText(/Module not found|Unhandled Runtime Error/)).toHaveCount(0);
+  }
+  await expect(page.locator('main')).toBeVisible();
+  expect(retiredCalls, retiredCalls.join('\n')).toEqual([]);
 });
 
 test('customer Sentinel routes answer 410 with where the feature went', async ({ page }) => {
