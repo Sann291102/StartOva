@@ -1,4 +1,5 @@
 import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { ComplianceGate } from '../ai/compliance/compliance.gate';
 
 /**
  * services/api side of the StartOva AI conversation brain — the ONLY caller of
@@ -22,6 +23,8 @@ import { BadGatewayException, Injectable, Logger, ServiceUnavailableException } 
 @Injectable()
 export class AssistantApiService {
   private readonly log = new Logger(AssistantApiService.name);
+
+  constructor(private readonly compliance: ComplianceGate) {}
 
   private get baseUrl(): string {
     return (process.env.STARTOVA_AI_SERVICE_URL || 'http://127.0.0.1:4020').replace(/\/$/, '');
@@ -76,12 +79,40 @@ export class AssistantApiService {
       throw new BadGatewayException('assistant returned an error');
     }
 
-    return (await res.json()) as {
+    const raw = (await res.json()) as {
       goal: string;
       steps: { describe: string; action: Record<string, unknown> }[];
       needsAnalysis: boolean;
       unsupported: string | null;
       dropped: number;
+    };
+
+    // Every assistant-authored string leaving services/api passes ComplianceGate,
+    // including planner goal/unsupported copy and step descriptions.
+    const goalCheck = raw.goal ? this.compliance.guard(raw.goal) : null;
+    const unsupportedCheck = raw.unsupported ? this.compliance.guard(raw.unsupported) : null;
+    const safeSteps = Array.isArray(raw.steps)
+      ? raw.steps.map((s) => {
+          const descCheck = s.describe ? this.compliance.guard(s.describe) : null;
+          return descCheck?.blocked
+            ? { ...s, describe: 'Blocked by compliance boundary' }
+            : s;
+        })
+      : [];
+
+    if (goalCheck?.blocked || unsupportedCheck?.blocked) {
+      return {
+        goal: goalCheck?.blocked ? '' : raw.goal,
+        steps: [],
+        needsAnalysis: false,
+        unsupported: ComplianceGate.BLOCKED_REPLY,
+        dropped: (raw.dropped ?? 0) + safeSteps.length,
+      };
+    }
+
+    return {
+      ...raw,
+      steps: safeSteps,
     };
   }
 }

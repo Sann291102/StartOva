@@ -10,8 +10,10 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard';
+import { EXPENSIVE_LIMIT } from '../common/throttling';
 import { SECURITY } from '../swagger/swagger.setup';
 import { ConversationService } from './conversation/conversation.service';
 import { OrchestratorService, type PageContext } from './orchestrator/orchestrator.service';
@@ -99,6 +101,7 @@ export class AiController {
   // ---------------------------------------------------------------- assistant
 
   @Post('ask')
+  @Throttle(EXPENSIVE_LIMIT)
   @UseGuards(AuthGuard)
   @ApiBearerAuth(SECURITY.bearer)
   @ApiOperation({

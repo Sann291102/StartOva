@@ -21,8 +21,10 @@
  * trading?". That direction is one-way — the console reads the brain, the
  * brain never reads the console — so it does not widen what the brain can do.
  *
- * Placing an order additionally requires `AUTONOMOUS_ENGINE_ENABLED` — a switch
- * that currently has no reader at all, because no such code path exists.
+ * Placing a simulated paper order additionally requires `AUTONOMOUS_ENGINE_ENABLED=true`,
+ * which is read by `autonomousExecutionEnabled()` in `setup-scanner.service.ts` and
+ * gates `AutonomousExecutionService`'s calls into `SimModule`'s `OrderService.placeOrder`
+ * (paper only — there is no live broker execution path).
  */
 
 import { Module } from '@nestjs/common';

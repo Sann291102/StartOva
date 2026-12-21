@@ -13,14 +13,27 @@ import { currentTelemetryContext, emitAiCall } from './bus';
  * entry can override a general one.
  */
 const RATE_CARD: Array<{ match: string; inPerM: number; outPerM: number }> = [
+  { match: 'claude-opus-5', inPerM: 4, outPerM: 20 },
   { match: 'claude-opus', inPerM: 15, outPerM: 75 },
+  { match: 'claude-sonnet-5', inPerM: 2, outPerM: 10 },
   { match: 'claude-sonnet', inPerM: 3, outPerM: 15 },
+  { match: 'claude-haiku-5', inPerM: 0.1, outPerM: 0.5 },
   { match: 'claude-haiku', inPerM: 0.8, outPerM: 4 },
+  { match: 'gpt-4.1-mini', inPerM: 0.4, outPerM: 1.6 },
+  { match: 'gpt-4.1', inPerM: 2, outPerM: 8 },
   { match: 'gpt-4o-mini', inPerM: 0.15, outPerM: 0.6 },
   { match: 'gpt-4o', inPerM: 2.5, outPerM: 10 },
   { match: 'gpt-4', inPerM: 30, outPerM: 60 },
-  // Self-hosted. Zero is the honest number for marginal cost per token; the
-  // GPU bill is real but it is not attributable per call.
+  { match: 'o4-mini', inPerM: 1.1, outPerM: 4.4 },
+  { match: 'o3', inPerM: 2, outPerM: 8 },
+  { match: 'gemini-3.1-flash-lite', inPerM: 0.25, outPerM: 1.5 },
+  { match: 'gemini-3.8-flash', inPerM: 1.5, outPerM: 7.5 },
+  { match: 'gemini-3.1-pro', inPerM: 2, outPerM: 12 },
+  { match: 'deepseek', inPerM: 0.55, outPerM: 2.19 },
+  { match: 'nemotron', inPerM: 0, outPerM: 0 },
+  { match: 'diffusiongemma', inPerM: 0, outPerM: 0 },
+  // Self-hosted / free-tier open weights. Zero is the marginal API token cost;
+  // GPU / subscription bills are tracked separately.
   { match: 'llama', inPerM: 0, outPerM: 0 },
   { match: 'mistral', inPerM: 0, outPerM: 0 },
   { match: 'qwen', inPerM: 0, outPerM: 0 },

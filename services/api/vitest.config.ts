@@ -390,6 +390,8 @@ export default defineConfig({
       'src/ai/conversation/trading-day.spec.ts',
       // Intent classification upstream of the agents.
       'src/ai/orchestrator/intent.spec.ts',
+      // Orchestrator prompt-history dedupe and empty-completion guard.
+      'src/ai/orchestrator/orchestrator.service.spec.ts',
       // End-to-end: the assistant pipeline as exercised through its service
       // surface, including direct-API attempts that bypass the UI.
       'src/ai/assistant.e2e.spec.ts',

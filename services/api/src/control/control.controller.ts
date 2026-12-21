@@ -83,11 +83,9 @@ export class ControlController {
 
   @Get('sentinel/status')
   async sentinelStatus() {
-    // Sentinel's own health lives behind SENTINEL_URL. Reported as degraded
-    // rather than thrown so one unhealthy dependency does not blank the whole
-    // command centre.
-    const base = process.env.SENTINEL_URL;
-    if (!base) return { reachable: false, reason: 'SENTINEL_URL not configured' };
+    // Prefer canonical SENTINEL_SERVICE_URL, fall back to legacy SENTINEL_URL.
+    const base = process.env.SENTINEL_SERVICE_URL || process.env.SENTINEL_URL;
+    if (!base) return { reachable: false, reason: 'SENTINEL_SERVICE_URL not configured' };
     try {
       const res = await fetch(new URL('/health', base), { signal: AbortSignal.timeout(3000) });
       return { reachable: res.ok, status: res.status, body: res.ok ? await res.json() : null };

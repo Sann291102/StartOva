@@ -123,6 +123,10 @@ export class OrchestratorService {
   private async answer(input: AskInput, now: Date): Promise<AskResult> {
     const personaName = (await this.persona.nameFor(input.userId)) ?? 'StartOva AI';
 
+    // Load prior turns BEFORE appending the current user message so the
+    // latest utterance is never duplicated in the prompt history.
+    const history = await this.conversations.recentTurns(input.userId, 10, now);
+
     // Persist the user's turn first, so a crash mid-answer still leaves the
     // question in the thread rather than losing it.
     await this.conversations.append(
@@ -175,7 +179,6 @@ export class OrchestratorService {
 
     let raw: string;
     try {
-      const history = await this.conversations.recentTurns(input.userId, 10, now);
       const messages = this.buildMessages({
         personaName,
         classification,
@@ -184,18 +187,29 @@ export class OrchestratorService {
         history,
         question: input.text,
       });
-      const completion = await llm.complete({ messages, tier: 'balanced', maxTokens: 700, temperature: 0.3 });
+      const completion = await this.providers.completeWithFallback({
+        messages,
+        tier: 'balanced',
+        maxTokens: 1200,
+        temperature: 0.3,
+      });
       // `text` only. `reasoning` is chain-of-thought and is never surfaced —
       // the same rule Sentinel follows (CompletionResponse's own comment).
-      raw = completion.text ?? '';
+      raw = (completion.text ?? '').trim();
+      if (!raw) {
+        this.log.warn(`empty completion.text from "${completion.servedBy?.provider ?? llm.name}" (stopReason=${completion.stopReason})`);
+        return this.finish(
+          input,
+          classification,
+          `My reasoning model returned an empty answer (it may have hit its output budget while thinking). ${this.dataILookedAt(evidence)}`.trim(),
+          evidence,
+          now,
+          { degraded: true },
+        );
+      }
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      // Name the provider. A registered-but-uncredentialled provider (the
-      // common case — `nvidia-nim` registers on base URL alone, so an empty
-      // API key still yields a provider that fails on every call) is an
-      // operator problem, and a log line saying only "reasoning failed" sends
-      // them looking for a network fault that isn't there.
-      this.log.error(`reasoning failed via provider "${llm.name}": ${detail}`);
+      this.log.error(`reasoning failed across providers: ${detail}`);
       return this.finish(
         input,
         classification,

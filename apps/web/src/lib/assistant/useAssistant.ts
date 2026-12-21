@@ -124,7 +124,25 @@ const MARKET_PHASE: Record<LiveQuote['marketStatus'], string> = {
  * So: live bridge first, simulated engine only as a labelled fallback. If both
  * fail the caller says so rather than inventing a number.
  */
-async function loadQuotes(symbols: string[]): Promise<LiveQuote[]> {
+interface AssistantQuote {
+  symbol: string;
+  displayName: string;
+  ltp: number;
+  change: number;
+  changePct: number;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  bid: number | null;
+  ask: number | null;
+  volume: number | null;
+  updatedAt: string | null;
+  marketStatus: LiveQuote['marketStatus'];
+  source: string;
+}
+
+async function loadQuotes(symbols: string[]): Promise<AssistantQuote[]> {
   const wanted = new Set(symbols.map((s) => s.toUpperCase()));
 
   try {
@@ -140,20 +158,25 @@ async function loadQuotes(symbols: string[]): Promise<LiveQuote[]> {
         wanted.has(q.symbol.toUpperCase()) && typeof q.ltp === 'number' && typeof q.change === 'number' && typeof q.changePct === 'number',
     );
     if (hits.length) {
-      // The bridge leaves open/high/low/close nullable (no intraday history
-      // before the first tick of a session); LiveQuote wants numbers. Fall back
-      // to ltp rather than rendering "null" at the user.
-      return hits.map<LiveQuote>((q) => ({
-        ...q,
-        open: q.open ?? q.ltp,
-        high: q.high ?? q.ltp,
-        low: q.low ?? q.ltp,
-        close: q.close ?? q.ltp,
-        bid: q.bid ?? q.ltp,
-        ask: q.ask ?? q.ltp,
-        volume: q.volume ?? 0,
-        updatedAt: q.updatedAt ?? new Date().toISOString(),
+      // Preserve null fields honestly: the bridge leaves open/high/low/close,
+      // volume and updatedAt nullable when not yet reported in this session.
+      // Never substitute ltp, 0 or Date.now() for missing market data.
+      return hits.map<AssistantQuote>((q) => ({
+        symbol: q.symbol,
+        displayName: q.displayName,
+        ltp: q.ltp,
+        change: q.change,
+        changePct: q.changePct,
+        open: typeof q.open === 'number' ? q.open : null,
+        high: typeof q.high === 'number' ? q.high : null,
+        low: typeof q.low === 'number' ? q.low : null,
+        close: typeof q.close === 'number' ? q.close : null,
+        bid: typeof q.bid === 'number' ? q.bid : null,
+        ask: typeof q.ask === 'number' ? q.ask : null,
+        volume: typeof q.volume === 'number' ? q.volume : null,
+        updatedAt: typeof q.updatedAt === 'string' && q.updatedAt ? q.updatedAt : null,
         marketStatus: q.marketStatus,
+        source: q.source,
       }));
     }
   } catch {
@@ -163,7 +186,11 @@ async function loadQuotes(symbols: string[]): Promise<LiveQuote[]> {
   return fetchQuotes(symbols);
 }
 
-function formatQuotes(quotes: LiveQuote[], ask: QuoteAsk): string {
+function fmtOptInr(v: number | null): string {
+  return v === null ? 'not reported' : inr.format(v);
+}
+
+function formatQuotes(quotes: AssistantQuote[], ask: QuoteAsk): string {
   const lines: string[] = [];
 
   for (const q of quotes) {
@@ -173,22 +200,26 @@ function formatQuotes(quotes: LiveQuote[], ask: QuoteAsk): string {
 
     if (ask === 'range' || ask === 'volume') {
       lines.push(
-        `Open ${inr.format(q.open)} · High ${inr.format(q.high)} · Low ${inr.format(q.low)} · Prev close ${inr.format(q.close)}`,
+        `Open ${fmtOptInr(q.open)} · High ${fmtOptInr(q.high)} · Low ${fmtOptInr(q.low)} · Prev close ${fmtOptInr(q.close)}`,
       );
     }
     if (ask === 'volume') {
-      lines.push(`Volume ${new Intl.NumberFormat('en-IN').format(q.volume)}`);
+      lines.push(
+        `Volume ${q.volume === null ? 'not reported' : new Intl.NumberFormat('en-IN').format(q.volume)}`,
+      );
     }
 
-    const when = new Date(q.updatedAt).toLocaleTimeString('en-IN', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
+    const when = q.updatedAt
+      ? `as of ${new Date(q.updatedAt).toLocaleTimeString('en-IN', {
+          hour: '2-digit',
+          minute: '2-digit',
+        })}`
+      : 'timestamp not reported';
     const provenance =
       q.source === 'simulated'
         ? "StartOva's simulated market engine — not a live exchange feed"
         : `live feed (${q.source})`;
-    lines.push(`${MARKET_PHASE[q.marketStatus]} · ${provenance} · as of ${when}`);
+    lines.push(`${MARKET_PHASE[q.marketStatus]} · ${provenance} · ${when}`);
     lines.push('');
   }
 
@@ -978,8 +1009,11 @@ export function useAssistant() {
             ? { ...s, status: 'failed' as const, error: v.detail }
             : s;
         });
+        const newlyFailed = verified.filter(
+          (s, i) => s.status === 'failed' && steps[i]?.status !== 'failed',
+        );
         const trace = [
-          ...steps.map((s) =>
+          ...verified.map((s) =>
             s.status === 'pending'
               ? `· ${s.describe} (waiting for chart)`
               : traceLine(
@@ -993,16 +1027,21 @@ export function useAssistant() {
         ];
 
         setTurns((prev) =>
-          prev.map((t) =>
-            t.id === turnIdToPatch
-              ? {
-                  ...t,
-                  rawSteps: trace,
-                  steps: t.steps?.length ? trace : t.steps,
-                  planSteps: t.planSteps ? verified : undefined,
-                }
-              : t,
-          ),
+          prev.map((t) => {
+            if (t.id !== turnIdToPatch) return t;
+            const nextText = newlyFailed.length
+              ? `Verification failed: ${newlyFailed
+                  .map((s) => `${s.describe} (${s.error ?? 'state did not update'})`)
+                  .join('; ')}.`
+              : t.text;
+            return {
+              ...t,
+              text: nextText,
+              rawSteps: trace,
+              steps: t.steps?.length ? trace : t.steps,
+              planSteps: t.planSteps ? verified : undefined,
+            };
+          }),
         );
       }, delayMs);
     },
