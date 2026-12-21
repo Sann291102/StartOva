@@ -56,14 +56,15 @@ describe('the four removed pages', () => {
 });
 
 describe('StartOva Intelligence in the sidebar', () => {
-  it('is a primary item with the core areas, ahead of AI Sentinel', () => {
+  it('is a primary item with the core areas, and AI Sentinel has left the sidebar', () => {
     const primary = NAV_ITEMS.filter((i) => i.group === 'primary').map((i) => i.href);
     const at = primary.indexOf('/intelligence');
     expect(at, 'Intelligence is missing from the primary rail').toBeGreaterThanOrEqual(0);
     for (const core of ['/dashboard', '/markets', '/portfolio', '/trade']) {
       expect(primary.indexOf(core), `${core} should come before Intelligence`).toBeLessThan(at);
     }
-    expect(at).toBeLessThan(primary.indexOf('/sentinel'));
+    // PR D: the customer Sentinel workspace is retired into Intelligence.
+    expect(NAV_ITEMS.some((i) => i.href === '/sentinel')).toBe(false);
   });
 
   it('is labelled Intelligence and marked premium (gated at use, not hidden)', () => {

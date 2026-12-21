@@ -76,18 +76,17 @@ test.describe('Intelligence in the sidebar', () => {
     await expect(item).toBeVisible();
     await expect(item).toContainText('PRO');
 
-    // Order in the rail: the core areas first, then Intelligence, then AI Sentinel.
+    // Order in the rail: the core areas first, then Intelligence. AI Sentinel left the rail in PR D.
     const labels = (await nav.locator('ul').first().getByRole('link').allInnerTexts()).map((t) => t.split('\n')[0].trim());
     const at = labels.indexOf('Intelligence');
     for (const core of ['Home', 'Markets', 'Portfolio', 'Trade']) expect(labels.indexOf(core)).toBeLessThan(at);
-    expect(at).toBeLessThan(labels.indexOf('AI Sentinel'));
+    expect(labels).not.toContain('AI Sentinel');
 
     await item.click();
     await expect(page).toHaveURL(/\/intelligence$/);
     await passDisciplineGate(page);
     await expect(page.getByTestId('intel-screen')).toBeVisible();
     await expect(item).toHaveAttribute('aria-current', 'page');
-    await expect(nav.getByRole('link', { name: /^AI Sentinel/ })).not.toHaveAttribute('aria-current', 'page');
     await expect(page.locator('header h1, h1').filter({ hasText: /^Intelligence$/ }).first()).toBeVisible();
     await page.screenshot({ path: 'test-results/sidebar-01-desktop.png' });
 

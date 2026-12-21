@@ -10,6 +10,11 @@
  *
  * Anything genuinely not built yet is stated as such rather than omitted — a
  * buyer discovering the gap after paying is the outcome this avoids.
+ *
+ * PR D (2026-12-21): the customer Sentinel workspace was retired, so the
+ * personal features it carried (your own strategy watched, behaviour
+ * observation, strategy backtests, watch alerts) are no longer offered and
+ * are no longer listed. What remains is what StartOva Intelligence shows.
  */
 const FEATURES: { title: string; body: string }[] = [
   {
@@ -25,24 +30,8 @@ const FEATURES: { title: string; body: string }[] = [
     body: 'Volatility, momentum, trap probability, structure and exposure scored together into a composite read, with every contributing factor legible on its own.',
   },
   {
-    title: 'It watches your behaviour too',
-    body: 'Revenge-trading patterns, size drift after a loss, and over-trading into chop are observed in parallel with the market. Emotional risk is banded, never scored to a false precision.',
-  },
-  {
-    title: 'Your own strategy, watched for you',
-    body: 'Write a strategy in plain text. A deterministic parser turns it into rules and watches live candles against them — idle, forming, then confirmed — and tells you when your conditions are met.',
-  },
-  {
     title: 'Reasoning you can audit',
     body: 'Two independent engines reason over a citable knowledge base of 66 market concepts and 273 semantic relations. A verdict that cannot cite what it used is dropped, not flagged.',
-  },
-  {
-    title: 'Backtesting on real market data',
-    body: 'Strategy rules replay against real historical candles from the live feed, not a simulator — the difference between a result you can trust and one that flatters itself.',
-  },
-  {
-    title: 'It reaches you when the tab is closed',
-    body: 'Observations that clear the publication gate persist as notifications rather than living only as long as a browser tab.',
   },
 ];
 

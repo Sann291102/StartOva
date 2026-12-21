@@ -5,7 +5,6 @@ import {
   MarketsIcon,
   PortfolioIcon,
   LearningIcon,
-  SentinelIcon,
   IntelligenceIcon,
   SettingsIcon,
   ProfileIcon,
@@ -68,10 +67,10 @@ export const NAV_ITEMS: NavItem[] = [
   // `/workstation/*` route enforces the same rule server-side
   // (IntelligenceAccessGuard), so this row grants nothing by itself.
   { href: '/intelligence', label: 'Intelligence', icon: IntelligenceIcon, premium: true, group: 'primary' },
-  // Named "AI Sentinel" here; the route, the service and every internal symbol
-  // stay `sentinel`. Deliberately NOT a Watchlist: StartOva has no watchlist
-  // feature, and inventing one to fill a slot would be a lie in the nav.
-  { href: '/sentinel', label: 'AI Sentinel', icon: SentinelIcon, premium: true, group: 'primary' },
+  // "AI Sentinel" left the sidebar in PR D (owner decision 2026-12-21): the
+  // customer Sentinel workspace is retired and its reading lives in
+  // Intelligence. `/sentinel` still resolves (subscribers are sent on to
+  // /intelligence; others see the plans, which unlock Intelligence).
   { href: '/learning', label: 'Learning', icon: LearningIcon, group: 'primary' },
   // Badged SOON and honest about it: there is no backtesting engine in this
   // repository — no strategy runner, no historical simulation, nothing behind

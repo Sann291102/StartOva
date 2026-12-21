@@ -54,7 +54,7 @@ const GUIDE: GuideEntry[] = [
   {
     href: '/trade',
     title: 'Trade',
-    what: 'The dockable trading terminal: chart, option chain, depth, blotter, order ticket, news and Sentinel in one arrangeable workspace.',
+    what: 'The dockable trading terminal: chart, option chain, depth, blotter, order ticket and news in one arrangeable workspace.',
     does: [
       'Place paper orders that are matched by StartOva’s own engine',
       'Lot-size and margin checks before an order is accepted',
@@ -63,15 +63,15 @@ const GUIDE: GuideEntry[] = [
     doesNot: 'Orders are never routed to a broker or an exchange. Nothing you do here moves real money.',
   },
   {
-    href: '/sentinel',
-    title: 'AI Sentinel',
-    what: 'Market intelligence: day classification, market context, live safety observations, and strategies you define and watch.',
+    href: '/intelligence',
+    title: 'Intelligence',
+    what: 'StartOva Intelligence: how the market is structured right now, and why. AI Sentinel now lives here.',
     does: [
-      'Describe a strategy in plain language or adopt a built-in one',
-      'Watch a market or an option pair and follow the observation timeline',
-      'Emotion and trap detection, and the trading journal',
+      'Bullish and bearish structure boards across the F&O universe',
+      'The evidence behind each reading, and pins for the symbols you follow',
+      'What every agent is doing, live',
     ],
-    doesNot: 'Sentinel observes. It does not place orders and does not take buy or sell commands — that boundary is enforced in the software, not just described.',
+    doesNot: 'Intelligence observes. It does not place orders and does not tell you what to buy or sell — that boundary is enforced in the software, not just described.',
   },
   {
     href: '/learning',

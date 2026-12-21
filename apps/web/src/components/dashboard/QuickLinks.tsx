@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { Surface } from '@startova/ui';
-import { MarketsIcon, TradeIcon, ResearchIcon, SentinelIcon } from '@/components/shell/icons';
+import { MarketsIcon, TradeIcon, ResearchIcon, IntelligenceIcon } from '@/components/shell/icons';
 
 /**
  * QuickLinks — one-click jumps from the Market Workspace to the surfaces the
@@ -13,7 +13,8 @@ const LINKS = [
   { label: 'BANKNIFTY', href: '/markets', icon: MarketsIcon },
   { label: 'Option Chain', href: '/trade', icon: TradeIcon },
   { label: 'Research', href: '/research', icon: ResearchIcon },
-  { label: 'Journal', href: '/sentinel', icon: SentinelIcon },
+  // PR D: the Sentinel journal is retired (entries kept, not shown); Intelligence took its slot.
+  { label: 'Intelligence', href: '/intelligence', icon: IntelligenceIcon },
 ] as const;
 
 export function QuickLinks() {

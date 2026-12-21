@@ -118,11 +118,10 @@ export function SubscriptionSection() {
       {hasSentinel ? (
         <Card className="border-up bg-up-bg">
           <p className="text-sm text-text">
-            Sentinel observations are available in the Sentinel workspace and in the dockable
-            Sentinel panel on Trade.
+            Your plan unlocks StartOva Intelligence, where AI Sentinel&apos;s market reading now lives.
           </p>
-          <Link href="/sentinel" className={cn('mt-3 inline-flex', buttonClasses({ variant: 'primary', size: 'sm' }))}>
-            Open AI Sentinel →
+          <Link href="/intelligence" className={cn('mt-3 inline-flex', buttonClasses({ variant: 'primary', size: 'sm' }))}>
+            Open Intelligence →
           </Link>
         </Card>
       ) : (

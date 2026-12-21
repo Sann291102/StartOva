@@ -124,12 +124,11 @@ export function SentinelPricingView({ onActivated }: { onActivated: () => void }
       <Reveal>
         <p className="text-[11px] font-bold uppercase tracking-wide text-purple">Premium workspace</p>
         <h1 className="mt-2.5 max-w-2xl text-[28px] font-extrabold leading-tight tracking-tightTrack text-text sm:text-[34px]">
-          A second set of eyes on the market, and on you.
+          A second set of eyes on the market.
         </h1>
         <p className="mt-3.5 max-w-2xl text-[13.5px] leading-relaxed text-muted">
-          Sentinel watches market structure and your own trading behaviour in parallel, and speaks up only when
-          something clears a deliberately strict bar. It explains what it saw and why — it never tells you what
-          to buy.
+          This plan unlocks StartOva Intelligence, where Sentinel&apos;s reading of market structure now lives
+          alongside the other agents. It explains what it saw and why — it never tells you what to buy.
         </p>
       </Reveal>
 

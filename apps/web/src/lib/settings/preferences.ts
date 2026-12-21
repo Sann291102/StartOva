@@ -40,7 +40,7 @@ export const LANDING_ROUTES = [
   { value: '/markets', label: 'Markets' },
   { value: '/portfolio', label: 'Portfolio' },
   { value: '/trade', label: 'Trade' },
-  { value: '/sentinel', label: 'AI Sentinel' },
+  { value: '/intelligence', label: 'Intelligence' },
   { value: '/research', label: 'Research' },
   { value: '/news', label: 'News Feed' },
 ] as const;
