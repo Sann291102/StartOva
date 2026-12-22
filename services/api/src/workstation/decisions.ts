@@ -3,7 +3,7 @@
  *
  * Pure functions over the same check results the evidence records carry. A
  * setup is an evidence record that is open on a closed candle (waiting for a
- * retest, or retesting). The four gating checks (`GATING_CHECK_KEYS`, the
+ * retest, or retesting). The three gating checks (`GATING_CHECK_KEYS`, the
  * ones the zone paper agent gates on) decide how far it got:
  *
  *   stage 06 · setup      open, but at least one gating check does not hold

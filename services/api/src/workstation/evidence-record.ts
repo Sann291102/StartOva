@@ -93,7 +93,9 @@ export const CHECK_LABEL: Record<CheckKey, string> = {
  * stage counts setups that pass all of them; the workstation never imports
  * paper execution, so the list is kept here as well.
  */
-export const GATING_CHECK_KEYS: readonly CheckKey[] = ['board_rank', 'latest_bos', 'zone_unbroken', 'zone_fresh'];
+// `board_rank` left this list on 2026-12-22, when the zone agent was widened to
+// every F&O stock; it is still assessed and shown on every record.
+export const GATING_CHECK_KEYS: readonly CheckKey[] = ['latest_bos', 'zone_unbroken', 'zone_fresh'];
 
 export interface RecordCheck {
   key: CheckKey;

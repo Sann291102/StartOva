@@ -477,7 +477,7 @@ export type EvidenceSide =
       checks: RecordCheck[];
       /** The checks as agent votes. Absent on older API builds. */
       consensus?: Consensus;
-      /** The four gating checks: how many hold, which hold the record back. Absent on older API builds. */
+      /** The gating checks: how many hold, which hold the record back. Absent on older API builds. */
       gate?: GateView;
       /** When the checks were assessed, and on which closed candle. Absent on older API builds. */
       assessedAt?: string | null;

@@ -122,7 +122,7 @@ export function AgentVotesPanel({ symbol, side: wanted }: { symbol: string | nul
 }
 
 /**
- * The four gating checks the zone paper agent gates on: how many hold, and,
+ * The gating checks the zone paper agent gates on: how many hold, and,
  * when not all do, which ones hold the record back and why. What has to happen
  * next is in the evidence record's "what would move it on".
  */

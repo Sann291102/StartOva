@@ -14,7 +14,7 @@ const FIRST_ROWS = 40;
 
 /**
  * Every open setup from the last finished Intelligence pass: how far it got
- * through the four gating checks (stage 06, 07 or 08), which checks hold it
+ * through the gating checks (stage 06, 07 or 08), which checks hold it
  * back, and how the pipeline agents voted. The counts are the pass's own
  * stage counts, from the same list. Evidence only: it names no price, level,
  * size or action, and opening a row only shows its record.
