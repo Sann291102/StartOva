@@ -4,6 +4,7 @@ import { LeaderElectionService } from '../common/leader-election';
 import { EmailService } from '../mail/email.service';
 import { NotificationService } from '../notification/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { isIstMetric, istDayKey } from '../ai-usage/ai-usage.limits';
 import { findCoupon } from './coupon.catalog';
 
 /**
@@ -123,7 +124,13 @@ export class EntitlementsService implements OnModuleInit, OnModuleDestroy {
 
       // 3. quota, when the grant defines one
       if (grant.quotaMetric && grant.quotaLimit != null) {
-        const periodKey = grant.quotaPeriod === 'DAY' ? dayKey(now) : monthKey(now);
+        // AI allowance metrics are counted on the Indian business day (ai-usage).
+        const periodKey =
+          grant.quotaPeriod === 'DAY'
+            ? isIstMetric(grant.quotaMetric)
+              ? istDayKey(now)
+              : dayKey(now)
+            : monthKey(now);
         const counter = await this.prisma.usageCounter.findUnique({
           where: { userId_metric_periodKey: { userId, metric: grant.quotaMetric, periodKey } },
         });
@@ -142,6 +149,26 @@ export class EntitlementsService implements OnModuleInit, OnModuleDestroy {
 
     if (sawValidSub) return { ...base, allowed: false, reason: 'plan_lacks_capability' };
     return { ...base, allowed: false, reason: sawExpired ? 'subscription_expired' : 'no_subscription' };
+  }
+
+  /**
+   * The grants of every plan the user holds a valid subscription to right now,
+   * by the same validity rule as `check()` and `capabilitiesOf()`. Used to read
+   * per-plan limits (the AI allowance) without a second notion of "live".
+   */
+  async liveGrants(userId: string): Promise<Array<{ capability: string; quotaLimit: number | null }>> {
+    const now = new Date();
+    const subs = await this.prisma.subscription.findMany({
+      where: { userId, status: { in: LIVE_STATUSES } },
+      include: { plan: { include: { grants: true } } },
+    });
+    const grants: Array<{ capability: string; quotaLimit: number | null }> = [];
+    for (const sub of subs) {
+      const graceDays = this.effectiveGraceDays(sub);
+      if (this.validity(sub.status, sub.expiresAt, sub.trialEndsAt, graceDays, now) === 'expired') continue;
+      for (const g of sub.plan.grants) grants.push({ capability: g.capability, quotaLimit: g.quotaLimit });
+    }
+    return grants;
   }
 
   async capabilitiesOf(userId: string): Promise<string[]> {

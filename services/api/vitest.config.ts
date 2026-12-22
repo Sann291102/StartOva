@@ -305,6 +305,11 @@ export default defineConfig({
       // Redemption must create a real subscription. It used to happen entirely
       // in the browser, so the UI unlocked and every premium call still 403'd.
       'src/entitlements/coupon-redeem.spec.ts',
+      // The daily AI allowance (owner decisions 2026-12-22): IST day, limit
+      // resolution and switches; the atomic reserve against real Postgres
+      // (skips without TEST_DATABASE_URL).
+      'src/ai-usage/ai-usage.limits.spec.ts',
+      'src/ai-usage/ai-usage.db.spec.ts',
       // Email templates: all 15 render, values are escaped, a missing
       // placeholder or a non-http CTA refuses to render. Mail config keeps the
       // legacy SMTP_* keys working. The template sender retries only transient
@@ -394,6 +399,8 @@ export default defineConfig({
       'src/ai/orchestrator/intent.spec.ts',
       // Orchestrator prompt-history dedupe and empty-completion guard.
       'src/ai/orchestrator/orchestrator.service.spec.ts',
+      // When a Tara turn reserves and settles the AI allowance.
+      'src/ai/orchestrator/orchestrator-usage.spec.ts',
       // Tara SSE chat controller guards, chunking and safe error handling.
       'src/ai/ai.controller.spec.ts',
       // AssistantApiService ComplianceGate wrapping on /assistant/interpret.

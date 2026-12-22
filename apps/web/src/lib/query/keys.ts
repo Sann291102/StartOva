@@ -111,4 +111,9 @@ export const qk = {
     catalog: () => ['billing', 'catalog'] as const,
     trialStatus: () => ['billing', 'trial-status'] as const,
   },
+
+  /** The signed-in user's daily AI allowance (`GET /ai/usage`). */
+  ai: {
+    usage: () => ['ai', 'usage'] as const,
+  },
 } as const;

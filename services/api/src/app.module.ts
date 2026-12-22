@@ -8,6 +8,7 @@ import { GLOBAL_PER_MIN, ROUTE_DEFAULT_PER_MIN, StartovaThrottlerGuard } from '.
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { EntitlementsModule } from './entitlements/entitlements.module';
+import { AiUsageModule } from './ai-usage/ai-usage.module';
 import { InstrumentsModule } from './instruments/instruments.module';
 import { UniverseModule } from './universe/universe.module';
 import { CompanyModule } from './company/company.module';
@@ -84,6 +85,7 @@ import { HealthController } from './health.controller';
     }),
     AuthModule,
     EntitlementsModule,
+    AiUsageModule,
     InstrumentsModule,
     UniverseModule,
     CompanyModule,

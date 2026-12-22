@@ -16,6 +16,7 @@ import { ASSISTANT_NAME } from './identity';
 import { riskOf } from './safety';
 import { askBrain, type BrainPlan } from './brain';
 import {
+  quotaExhaustedMessage,
   restoreTodayConversation,
   shouldPreferChat,
   streamChatTurn,
@@ -1299,6 +1300,24 @@ export function useAssistant() {
                       disclaimer: Boolean(done.disclaimer),
                       steps,
                       rawSteps,
+                      streaming: false,
+                    }
+                  : t,
+              ),
+            );
+            return;
+          }
+
+          if (result.status === 'quota-exhausted') {
+            setTurns((prev) =>
+              prev.map((t) =>
+                t.id === placeholderId
+                  ? {
+                      ...t,
+                      intent: 'analysis',
+                      text: quotaExhaustedMessage(result.quota),
+                      steps: mode === 'silent' ? [] : ['Tara chat → daily AI allowance used (429)'],
+                      rawSteps: ['Tara chat → daily AI allowance used (429)'],
                       streaming: false,
                     }
                   : t,

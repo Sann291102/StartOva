@@ -57,6 +57,8 @@ export default defineConfig({
       // whether "should I buy NIFTY at this price" is answered with a number or
       // refused, and it is pure and framework-free by design (types.ts).
       'src/lib/assistant/**/*.test.ts',
+      // The line under Tara's input reads only what GET /ai/usage counted.
+      'src/lib/query/useAiUsage.test.ts',
       // The instrument catalog and resolver. Two failure modes, both silent:
       // an instrument that drops out of the catalog stops being nameable by
       // the assistant entirely (which is how "open crypto" came to be answered

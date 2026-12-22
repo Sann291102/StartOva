@@ -12,6 +12,7 @@ import {
   type PromptLibrary,
   type ProviderManager,
 } from '@startova/ai-core';
+import { AiUsageService, type AiReservation } from '../../ai-usage/ai-usage.service';
 import { ComplianceGate } from '../compliance/compliance.gate';
 import { ConversationService } from '../conversation/conversation.service';
 import { MarketContextService, type MarketEvidence } from '../market/market-context.service';
@@ -114,6 +115,7 @@ export class OrchestratorService {
     private readonly compliance: ComplianceGate,
     @Optional() private readonly tools?: TaraToolsService,
     @Optional() private readonly coordinator?: ResearchCoordinatorService,
+    @Optional() private readonly usage?: AiUsageService,
   ) {
     this.providers = createProviderManager(loadProvidersConfigFromEnv());
     this.prompts = createDefaultPromptLibrary();
@@ -168,6 +170,21 @@ export class OrchestratorService {
     // latest utterance is never duplicated in the prompt history.
     const history = await this.conversations.recentTurns(input.userId, 10, now);
 
+    // ---- 1. understand -----------------------------------------------------
+    // Pure and cheap, so it runs before anything is written.
+    const classification = classify(input.text);
+
+    // Only a turn that will reach a language model spends the daily AI
+    // allowance. It is reserved before the turn is persisted, so a refused
+    // turn (429 ai_quota_exhausted) leaves nothing half-answered in the
+    // thread. Deterministic answers below never count.
+    const reachesModel =
+      classification.intent !== 'capability' &&
+      classification.intent !== 'refusal' &&
+      classification.intent !== 'command';
+    const llm = reachesModel ? this.llmOrNull() : null;
+    const reservation = llm && this.usage ? await this.usage.reserve(input.userId, 'tara', now) : null;
+
     // Persist the user's turn first, so a crash mid-answer still leaves the
     // question in the thread rather than losing it.
     await this.conversations.append(
@@ -175,9 +192,6 @@ export class OrchestratorService {
       { role: 'user', content: input.text, inputMode: input.inputMode ?? 'text' },
       now,
     );
-
-    // ---- 1. understand -----------------------------------------------------
-    const classification = classify(input.text);
 
     // ---- fast paths: no reasoning required ---------------------------------
     if (classification.intent === 'capability') {
@@ -205,7 +219,6 @@ export class OrchestratorService {
     const evidence = await this.market.gather(contextualText, now);
 
     // ---- 4. reason ---------------------------------------------------------
-    const llm = this.llmOrNull();
     if (!llm) {
       this.log.warn('no LLM provider configured — analysis path degraded');
       return this.finish(
@@ -218,7 +231,30 @@ export class OrchestratorService {
       );
     }
 
+    // `llm` non-null implies the reservation (when metering is wired) was taken;
+    // settle it exactly once however this turn ends.
+    const spend = { tokens: 0, modelCalled: false };
+    try {
+      return await this.reason(input, classification, evidence, llm, personaName, history, now, reservation, spend);
+    } finally {
+      if (reservation) await this.usage!.settle(reservation, spend);
+    }
+  }
+
+  /** Stage 4: the language-model path, with the turn's token budget enforced. */
+  private async reason(
+    input: AskInput,
+    classification: Classification,
+    evidence: MarketEvidence,
+    llm: LlmProvider,
+    personaName: string,
+    history: Awaited<ReturnType<ConversationService['recentTurns']>>,
+    now: Date,
+    reservation: AiReservation | null,
+    spend: { tokens: number; modelCalled: boolean },
+  ): Promise<AskResult> {
     let raw: string;
+    let overBudget = false;
     const toolCtx = this.tools?.createContext(input.userId, input.pageContext);
     const toolSpecs = this.tools?.specs();
     let coordinatorBlock = '';
@@ -258,6 +294,13 @@ export class OrchestratorService {
           exhausted = true;
           break;
         }
+        // AI_MAX_TOKENS_PER_REQUEST (or what is left of the day): no further
+        // round once this turn has spent its budget.
+        if (reservation && spend.tokens >= reservation.tokenBudget) {
+          exhausted = true;
+          overBudget = true;
+          break;
+        }
         const completion = await this.completeModel({
           messages,
           tier: 'balanced',
@@ -265,6 +308,8 @@ export class OrchestratorService {
           temperature: 0.3,
           ...(toolSpecs?.length ? { tools: toolSpecs } : {}),
         });
+        spend.modelCalled = true;
+        spend.tokens += (completion.usage?.inputTokens ?? 0) + (completion.usage?.outputTokens ?? 0);
 
         const calls = completion.toolCalls ?? [];
         if (this.tools && toolCtx && completion.stopReason === 'tool_use' && calls.length > 0) {
@@ -324,7 +369,9 @@ export class OrchestratorService {
 
       if (exhausted && !completionText) {
         const names = Array.from(new Set(toolCtx?.traces.map((t) => t.tool) ?? []));
-        raw = `I gathered data using ${names.join(', ') || 'multiple tools'}, but hit the per-turn tool limit before completing a synthesis. Try narrowing the question to one symbol or topic.`;
+        raw = overBudget
+          ? `I gathered data using ${names.join(', ') || 'multiple tools'}, but reached this question's processing budget before completing a synthesis. Try narrowing the question to one symbol or topic.`
+          : `I gathered data using ${names.join(', ') || 'multiple tools'}, but hit the per-turn tool limit before completing a synthesis. Try narrowing the question to one symbol or topic.`;
       } else {
         raw = completionText;
       }

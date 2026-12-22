@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Param, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { PeriodType, StatementType } from '@startova/market-data';
@@ -165,8 +165,8 @@ export class ResearchController {
   @UseGuards(CapabilityGuard)
   @RequiresCapability('ai_research')
   @Get(':symbol/analysis')
-  analyse(@Param('symbol') symbol: string, @Query('period') period?: string) {
-    return this.analysis.analyse(cleanSymbol(symbol), periodType(period));
+  analyse(@Req() req: { user: { sub: string } }, @Param('symbol') symbol: string, @Query('period') period?: string) {
+    return this.analysis.analyse(cleanSymbol(symbol), periodType(period), req.user.sub);
   }
 }
 

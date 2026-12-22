@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { cn, Badge } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useAssistant, type AssistantTurn } from '@/lib/assistant/useAssistant';
+import { aiUsageLine, useAiUsage } from '@/lib/query/useAiUsage';
 import { useVoiceInput } from '@/lib/assistant/useVoiceInput';
 import { useVoiceOutput } from '@/lib/assistant/useVoiceOutput';
 import { NARRATION_MODES } from '@/lib/assistant/narration';
@@ -86,6 +87,19 @@ export function FloatingAI() {
   const chartLine = chartContextLine(chartContext, applied);
   const [draft, setDraft] = useState('');
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Today's AI allowance, as the server counts it. Re-read whenever a turn
+  // finishes, so the line under the input never runs on a browser-side count.
+  const usage = useAiUsage(open);
+  const refetchUsage = usage.refetch;
+  // Keyed on the newest turn's final state: a reply that finishes streaming
+  // changes this key even though the number of turns does not.
+  const lastTurn = turns[turns.length - 1];
+  const settledKey = lastTurn && !lastTurn.streaming ? `${turns.length}:${lastTurn.id}:${lastTurn.text}` : null;
+  useEffect(() => {
+    if (open && settledKey) void refetchUsage();
+  }, [open, settledKey, refetchUsage]);
+  const usageLine = aiUsageLine(usage.data);
 
   // Keep the newest turn in view — the trace lines mean an answer is often
   // several lines tall, so without this the reply scrolls off as it renders.
@@ -357,6 +371,11 @@ export function FloatingAI() {
                 Send
               </button>
             </form>
+            {usageLine && (
+              <p data-testid="ai-usage-line" className="px-4 pb-2 text-[11px] leading-tight text-muted">
+                {usageLine}
+              </p>
+            )}
             {voice.error && (
               <p className="border-t border-border px-4 py-2 text-[11px] leading-tight text-amber">
                 {voice.error}

@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Optional, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { EXPENSIVE_LIMIT } from '../common/throttling';
 import { AuthGuard } from '../auth/auth.guard';
 import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
+import { AiUsageService } from '../ai-usage/ai-usage.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { SECURITY } from '../swagger/swagger.setup';
 import { SentinelApiService } from './sentinel.service';
@@ -113,6 +114,7 @@ export class SentinelController {
   constructor(
     private readonly sentinel: SentinelApiService,
     private readonly entitlements: EntitlementsService,
+    @Optional() private readonly usage?: AiUsageService,
   ) {}
 
   @ApiBody({ type: ObserveBody })
@@ -167,9 +169,19 @@ export class SentinelController {
   @ApiBody({ type: ExplainBody })
   @Post('explain')
   async explain(@Req() req: AuthedRequest, @Body() body: { question: string; context?: string }) {
-    const result = await this.sentinel.explain(req.user.sub, body.question, body?.context);
-    await this.entitlements.recordUsage(req.user.sub, 'ai_requests');
-    return result;
+    // Shares the one daily AI allowance with Tara and Research (owner
+    // decision D6). Only an answer a model produced (`live`) is counted;
+    // Sentinel does not report token counts for it.
+    const reservation = this.usage ? await this.usage.reserve(req.user.sub, 'sentinel_explain') : null;
+    let modelCalled = false;
+    try {
+      const result = await this.sentinel.explain(req.user.sub, body.question, body?.context);
+      modelCalled = Boolean((result as { live?: unknown } | null)?.live);
+      await this.entitlements.recordUsage(req.user.sub, 'ai_requests');
+      return result;
+    } finally {
+      if (reservation) await this.usage!.settle(reservation, { tokens: 0, modelCalled });
+    }
   }
 
   /** Knowledge Center — query surface over the Brain's accumulated memory. */
