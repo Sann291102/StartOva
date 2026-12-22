@@ -156,6 +156,10 @@ export default defineConfig({
       // Learning Platform: entitlement/admin access decisions, and progress math.
       'src/learning/learning-access.spec.ts',
       'src/learning/learning-progress.spec.ts',
+      // Learning v2 (Task 4): curriculum, generators, the question quality gate.
+      'src/learning/curriculum/curriculum.spec.ts',
+      'src/learning/v2/quiz-engine.spec.ts',
+      'src/learning/v2/learning-v2.db.spec.ts',
       // Position averaging and realized P&L — the paper-money arithmetic.
       'src/sim/order-fill.spec.ts',
       // T+1 settlement's only arithmetic: merging a settled lot into a Holding.
