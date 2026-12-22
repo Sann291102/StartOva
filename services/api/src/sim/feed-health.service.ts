@@ -1,7 +1,10 @@
 import { emitHeartbeat } from '@startova/ai-core';
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
 import { isTradingDay } from '../discipline/market-calendar';
+import { NotificationService } from '../notification/notification.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { notifyOperators } from '../session-orchestrator/operator-alerts';
 import { MarketPriceService } from './market-price.service';
 import type { FeedHealth, FeedHealthRead } from './feed-health';
 
@@ -54,6 +57,16 @@ const DEFAULT_STALE_ALERT_MS = 120_000;
  */
 const DEFAULT_STARTUP_GRACE_MS = 90_000;
 
+/**
+ * How long an outage must last before the operators get an in-app alert.
+ *
+ * The log line fires at once; a notification is an interruption, and the feed
+ * client now replaces a dead socket by itself within about a minute (Task 5A).
+ * A blip it heals on its own is not worth a notification; one that outlasts
+ * this is.
+ */
+const DEFAULT_OPERATOR_ALERT_AFTER_MS = 60_000;
+
 export interface FeedHealthStatus {
   /** The last reading, or null before the first one. */
   read: (FeedHealthRead & { at: string }) | null;
@@ -65,6 +78,8 @@ export interface FeedHealthStatus {
   staleAlertMs: number;
   /** Whether the API's own calendar says the session is open right now. */
   sessionOpen: boolean;
+  /** Whether the operators have been notified about the current episode. */
+  operatorsNotified: boolean;
 }
 
 /**
@@ -78,18 +93,14 @@ export interface FeedHealthStatus {
  * anything is trading on it. A health check that only runs when trading is
  * enabled cannot tell you why trading is not happening.
  *
- * ## No new table, and no outward channel
+ * ## Who hears about it
  *
- * `Notification` is per-user and requires a `userId`; a feed outage belongs to
- * nobody in particular, and inventing a recipient for it would be the wrong
- * shape. There is also no mail or push path for operational alerts, and adding
- * one is a decision about where an operator wants to be woken, not a detail of
- * this change.
- *
- * So the alert is `logger.error` plus state the console reads. That is a real
- * improvement on what existed — nothing said anything at all — and it is
- * honest about its reach: it surfaces in the log and on the page, and it will
- * not reach a phone. Wiring an outward channel is a separate, deliberate step.
+ * The log line fires at once, and the console reads `status()`. Since Task 5B
+ * the operators named in `OPERATOR_ALERT_EMAILS` also get an in-app
+ * notification (the same path the Dhan token alerts use), once an outage has
+ * lasted `FEED_OUTAGE_ALERT_AFTER_MS`, and one more when it ends. Customers
+ * are never notified. There is still no mail or push channel: adding one is a
+ * decision about where an operator wants to be woken, and it costs money.
  *
  * ## Once per EPISODE
  *
@@ -115,10 +126,16 @@ export class FeedHealthService implements OnModuleInit, OnModuleDestroy {
   private last: (FeedHealthRead & { at: string }) | null = null;
   private alerting: FeedHealth | null = null;
   private alertingSince: number | null = null;
+  /** Set once the operators were told about the current episode. */
+  private notifiedEpisode: number | null = null;
 
   constructor(
     private readonly marketPrice: MarketPriceService,
     private readonly leader: LeaderElectionService,
+    // Optional so the service still runs (log + console only) where the
+    // notification path is not wired, as before this alert existed.
+    @Optional() private readonly prisma?: PrismaService,
+    @Optional() private readonly notifications?: NotificationService,
   ) {}
 
   private get watchMs(): number {
@@ -129,6 +146,10 @@ export class FeedHealthService implements OnModuleInit, OnModuleDestroy {
   }
   private get startupGraceMs(): number {
     return Number(process.env.FEED_HEALTH_STARTUP_GRACE_MS ?? DEFAULT_STARTUP_GRACE_MS);
+  }
+  private get operatorAlertAfterMs(): number {
+    const raw = Number(process.env.FEED_OUTAGE_ALERT_AFTER_MS ?? DEFAULT_OPERATOR_ALERT_AFTER_MS);
+    return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_OPERATOR_ALERT_AFTER_MS;
   }
 
   onModuleInit(): void {
@@ -187,6 +208,7 @@ export class FeedHealthService implements OnModuleInit, OnModuleDestroy {
         this.alertingSince ??= now.getTime();
         this.logger.error(`MARKET FEED ${read.health.toUpperCase()} during an open session. ${read.detail}`);
       }
+      await this.notifyOutage(read, now);
       return read;
     }
 
@@ -195,10 +217,52 @@ export class FeedHealthService implements OnModuleInit, OnModuleDestroy {
       this.logger.log(
         `market feed recovered to ${read.health}${heldFor == null ? '' : ` after ${heldFor}s`}. ${read.detail}`,
       );
+      const episode = this.alertingSince;
       this.alerting = null;
       this.alertingSince = null;
+      if (episode != null && this.notifiedEpisode === episode) {
+        this.notifiedEpisode = null;
+        await this.sendOperatorAlert({
+          title: 'Market feed recovered',
+          body: `Live prices are flowing again${heldFor == null ? '' : ` after about ${formatDuration(heldFor)}`}. ${read.detail}`,
+          dedupeKey: `feed-outage:${new Date(episode).toISOString()}:recovered`,
+        });
+      }
     }
     return read;
+  }
+
+  /**
+   * Tell the operators once per episode, after it has lasted long enough.
+   * Mid-episode cause changes stay in the log: one interruption per outage,
+   * one when it ends.
+   */
+  private async notifyOutage(read: FeedHealthRead, now: Date): Promise<void> {
+    const episode = this.alertingSince;
+    if (episode == null || this.notifiedEpisode === episode) return;
+    if (now.getTime() - episode < this.operatorAlertAfterMs) return;
+    this.notifiedEpisode = episode;
+    const minutes = Math.max(1, Math.round((now.getTime() - episode) / 60_000));
+    await this.sendOperatorAlert({
+      title: `Market feed ${read.health} during market hours`,
+      body:
+        `Live prices have not been flowing for about ${minutes} min. ${read.detail} ` +
+        'Paper execution refuses stale prices until it recovers. Check the admin console > System.',
+      dedupeKey: `feed-outage:${new Date(episode).toISOString()}:down`,
+    });
+  }
+
+  private async sendOperatorAlert(alert: { title: string; body: string; dedupeKey: string }): Promise<void> {
+    if (!this.prisma || !this.notifications) return;
+    try {
+      await notifyOperators(
+        { prisma: this.prisma, notifications: this.notifications, logger: this.logger },
+        { ...alert, body: alert.body.slice(0, 500), category: 'broker' },
+      );
+    } catch (err) {
+      // An alert that cannot be stored must not stop the health check.
+      this.logger.warn(`could not record the market feed alert: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   /** The API's own calendar, never the bridge's flag. See `SESSION_OPEN_MINUTE`. */
@@ -218,6 +282,13 @@ export class FeedHealthService implements OnModuleInit, OnModuleDestroy {
       watchMs: this.watchMs,
       staleAlertMs: this.staleAlertMs,
       sessionOpen: this.sessionOpen(now),
+      operatorsNotified: this.alertingSince != null && this.notifiedEpisode === this.alertingSince,
     };
   }
+}
+
+function formatDuration(seconds: number): string {
+  if (seconds < 90) return `${seconds}s`;
+  const minutes = Math.round(seconds / 60);
+  return minutes < 90 ? `${minutes} min` : `${Math.round(minutes / 6) / 10} h`;
 }
