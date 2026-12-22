@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { customerReason } from './customer-reason';
+import { ResearchAnalysisService } from './research-analysis.service';
 import { ResearchService } from './research.service';
 
 /** A configuration name, such as an environment variable. No customer sentence needs one. */
@@ -16,7 +17,10 @@ function service(): ResearchService {
   return new ResearchService({} as never, {} as never, cache as never);
 }
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe('customerReason', () => {
   it('replaces a reason that names configuration', () => {
@@ -64,5 +68,35 @@ describe('the research answer names no configuration', () => {
   it('when the provider name is wrong', async () => {
     vi.stubEnv('RESEARCH_FUNDAMENTALS_PROVIDER', 'nosuch');
     expect(JSON.stringify(await service().snapshot('RELIANCE', 'annual'))).not.toMatch(CONFIG_NAME);
+  });
+
+  it('when AI analysis has no model to ask', async () => {
+    const none = { available: false, reason: 'not published' };
+    const overview = {
+      available: true,
+      data: { profile: { sector: 'Energy', provenance: { sourceTimestamp: null } }, statistics: { provenance: { sourceTimestamp: null } } },
+    };
+    const snapshot = { symbol: 'RELIANCE', overview, income: none, balance: none, cashFlow: none, ratios: none, history: none, ownership: none, segments: none };
+    const research = { snapshot: async () => snapshot };
+    const analysis = new ResearchAnalysisService(research as never);
+    vi.spyOn(analysis as never, 'llm').mockReturnValue(null as never);
+    const answer = JSON.stringify(await analysis.analyse('RELIANCE', 'annual'));
+    expect(answer).toContain('AI analysis is not available');
+    expect(answer).not.toMatch(CONFIG_NAME);
+  });
+});
+
+describe('company news that did not arrive', () => {
+  it('says the feed is not answering, without the code or the raw error', async () => {
+    for (const reply of [
+      async () => new Response('', { status: 429 }),
+      async () => {
+        throw new Error('getaddrinfo ENOTFOUND news.google.com');
+      },
+    ]) {
+      vi.stubGlobal('fetch', reply);
+      const news = await service().companyNewsSection('RELIANCE');
+      expect(news).toMatchObject({ available: false, reason: 'the news feed is not answering right now' });
+    }
   });
 });

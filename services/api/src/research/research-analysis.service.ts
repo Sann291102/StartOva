@@ -117,7 +117,7 @@ export class ResearchAnalysisService {
     const llm = this.llm();
     if (!llm) {
       return unavailable(
-        'AI analysis is unavailable because no language-model provider is configured on this server (set ANTHROPIC_API_KEY or another provider key). The financial statements above are unaffected.',
+        'AI analysis is not available on StartOva yet. The financial statements above are unaffected.',
       );
     }
 
