@@ -503,7 +503,7 @@ export class ResearchService {
   }
 
   /** The cause is for the operator; the reader only needs to know that no news arrived. */
-  private newsFeedDown(cause: string) {
+  private newsFeedDown(cause: string): ResearchSection<ResearchNews> {
     this.logger.warn(`company news feed failed: ${cause}`);
     return unavailable('the news feed is not answering right now');
   }
