@@ -16,7 +16,7 @@
  *   node scripts/check-no-live-orders.mjs --self-test  prove the rules match
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, statSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { extname, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -82,15 +82,15 @@ function scanRepo(root) {
   const findings = [];
   for (const rel of trackedFiles(root)) {
     if (SKIP_PATHS.has(rel) || SKIP_EXT.has(extname(rel).toLowerCase())) continue;
-    const abs = resolve(root, rel);
-    let size;
+    // Read once and judge the bytes read (no separate stat, so no
+    // check-then-use window).
+    let buf;
     try {
-      size = statSync(abs).size;
+      buf = readFileSync(resolve(root, rel));
     } catch {
       continue; // deleted in the working tree
     }
-    if (size > MAX_BYTES) continue;
-    const buf = readFileSync(abs);
+    if (buf.length > MAX_BYTES) continue;
     if (buf.includes(0)) continue; // binary
     for (const hit of scanText(buf.toString('utf8'))) findings.push({ file: rel, ...hit });
   }
