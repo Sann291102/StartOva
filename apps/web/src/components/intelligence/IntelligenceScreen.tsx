@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import type { LiveQuote } from '@/lib/marketData';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { usePipeline, useRailQuotes, useWorkstationAgents, useWorkstationCore, useWorkstationMarket } from '@/lib/intelligence/api';
@@ -38,10 +39,18 @@ import { INTEL, fmtTimeIst } from './ui';
  * panel keeps its place in the layout and says what it needs, so the gaps
  * stay visible.
  */
+/** A symbol in a link: the same character set the API accepts for /workstation/evidence. */
+const LINKED_SYMBOL = /^[A-Z0-9&_-]{1,30}$/;
+
 export function IntelligenceScreen() {
   const [selected, setSelected] = useState('NIFTY');
   const [openAgent, setOpenAgent] = useState<string | null>(null);
-  const [evidence, setEvidence] = useState<{ symbol: string; side: BoardSide | null } | null>(null);
+  // `?symbol=` (from Research's Structure section) opens that symbol's record; otherwise the top row.
+  const params = useSearchParams();
+  const linked = (params.get('symbol') ?? '').trim().toUpperCase();
+  const [evidence, setEvidence] = useState<{ symbol: string; side: BoardSide | null } | null>(() =>
+    LINKED_SYMBOL.test(linked) ? { symbol: linked, side: null } : null,
+  );
   // An index put on the chart from the market brief. Opening a board row puts that stock back.
   const [chartIndex, setChartIndex] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
