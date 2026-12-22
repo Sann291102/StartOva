@@ -2,7 +2,7 @@ import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { SLOT_MS, pctFrom, type StageBar, type StageProfile, type StageStock } from './model';
 
 /** GET /workstation/stage, as services/api/src/workstation/stage.ts builds it. */
-export type HistoryReason = 'scan_off' | 'not_scanned' | 'older_session' | 'unreadable';
+export type HistoryReason = 'scan_off' | 'not_scanned' | 'candles_unreachable' | 'no_candles' | 'older_session' | 'unreadable';
 
 export interface StageSetup {
   state: string;
@@ -22,7 +22,7 @@ export interface StageResponseStock {
   ltp: number;
   changePct: number;
   history:
-    | { status: 'ok'; lastClosedAt: string; path: (number | null)[]; profile: { rising: number[]; falling: number[] } | null }
+    | { status: 'ok'; lastClosedAt: string; behind: boolean; path: (number | null)[]; profile: { rising: number[]; falling: number[] } | null }
     | { status: 'unavailable'; reason: HistoryReason };
   setup: { bull: StageSetup | null; bear: StageSetup | null };
 }
@@ -37,7 +37,7 @@ export type StageResponse =
       marketOpen: boolean;
       stale: boolean;
       slots: number;
-      scan: { enabled: boolean; withHistory: number; lastScanAt: string | null };
+      scan: { enabled: boolean; paused: boolean; withHistory: number; lastScanAt: string | null };
       stocks: StageResponseStock[];
       excluded: { symbol: string; reason: string }[];
     }
@@ -106,6 +106,8 @@ export function mergeStage(res: StageResponse | undefined, candles: StageCandles
 const REASON_WORDS: Record<HistoryReason, string> = {
   scan_off: 'the structure scan is switched off',
   not_scanned: 'not read by the scan yet',
+  candles_unreachable: 'the market-data feed did not answer; the scan will try again',
+  no_candles: 'the market-data feed has no candles for them',
   older_session: 'the last read is from an earlier session',
   unreadable: 'the stored candles could not be read',
 };
@@ -113,10 +115,17 @@ const REASON_WORDS: Record<HistoryReason, string> = {
 /** One plain sentence when paths are missing, or null when every stock has one. */
 export function missingHistory(res: StageResponse | null): string | null {
   if (res?.status !== 'ok') return null;
+  // The scan retries by itself, so this is the cause to name, whatever each stock says.
+  const paused = res.scan.paused ? 'The scan is paused until the market-data login is renewed. ' : '';
+  const late = res.stocks.filter((s) => s.history.status === 'ok' && s.history.behind);
+  const newest = late.map((s) => (s.history.status === 'ok' ? s.history.lastClosedAt : '')).sort().pop();
+  const stops = newest
+    ? `${late.length} of ${res.stocks.length} paths stop early, the latest at ${new Date(Date.parse(newest) + SLOT_MS).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' })} IST; the line after that runs straight to the latest price. `
+    : '';
   const counts = new Map<HistoryReason, number>();
   for (const s of res.stocks) if (s.history.status !== 'ok') counts.set(s.history.reason, (counts.get(s.history.reason) ?? 0) + 1);
-  if (counts.size === 0) return null;
+  if (counts.size === 0) return (paused + stops).trim() || null;
   const total = Array.from(counts.values()).reduce((a, b) => a + b, 0);
   const why = Array.from(counts).map(([r, n]) => (counts.size > 1 ? `${n}: ${REASON_WORDS[r]}` : REASON_WORDS[r]));
-  return `${total === res.stocks.length ? 'No stock has' : `${total} of ${res.stocks.length} stocks have no`}${total === res.stocks.length ? ' a' : ''} path for this session (${why.join('; ')}). Positions, ranks and day ranges are real.`;
+  return `${paused}${stops}${total === res.stocks.length ? 'No stock has' : `${total} of ${res.stocks.length} stocks have no`}${total === res.stocks.length ? ' a' : ''} path for this session (${why.join('; ')}). Positions, ranks and day ranges are real.`;
 }

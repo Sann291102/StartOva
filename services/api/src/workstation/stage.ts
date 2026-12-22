@@ -12,7 +12,7 @@ import { boardRanks, readContext } from './evidence-record.service';
 import { RECORD_STATE_LABEL, assessSide } from './evidence-record';
 import { BOARD_SIZE, pctChange, round, type ExclusionReason, type MarketIntelOk, type UniverseRead } from './market-intel';
 import { CANDLE_MS, closedCandles, type Candle, type Side, type SideEvidence } from './structure-engine';
-import { rowStructure, type SnapshotRow } from './structure-view';
+import { STRUCTURE_STALE_MS, rowStructure, type SnapshotRow } from './structure-view';
 
 export const STAGE_RULES_VERSION = 'stage-v1';
 /** 09:15 to 15:30 IST in 5-minute candles. */
@@ -116,8 +116,9 @@ export interface StageRow {
 }
 
 export type StageHistory =
-  | { status: 'ok'; lastClosedAt: string; path: (number | null)[]; profile: StageProfile | null }
-  | { status: 'unavailable'; reason: 'scan_off' | 'not_scanned' | 'older_session' | 'unreadable' };
+  /** `behind`: the path stops well before now (or, after the close, before the session's end). */
+  | { status: 'ok'; lastClosedAt: string; behind: boolean; path: (number | null)[]; profile: StageProfile | null }
+  | { status: 'unavailable'; reason: 'scan_off' | 'not_scanned' | 'candles_unreachable' | 'no_candles' | 'older_session' | 'unreadable' };
 
 export interface StageSetup {
   /** The setup's state in words, e.g. "Waiting for retest". */
@@ -152,18 +153,32 @@ export interface StageOk {
   marketOpen: boolean;
   stale: boolean;
   slots: number;
-  scan: { enabled: boolean; withHistory: number; lastScanAt: string | null };
+  /** `paused`: the newest pass stopped because the market-data login needs renewing; it resumes by itself. */
+  scan: { enabled: boolean; paused: boolean; withHistory: number; lastScanAt: string | null };
   stocks: StageStock[];
   /** Every feed row left out, with why. Aliases and duplicates are not separate securities. */
   excluded: { symbol: string; reason: ExclusionReason }[];
 }
 
-export function stageHistory(row: StageRow | undefined, session: string, previousClose: number, scanOn: boolean): StageHistory {
-  if (!row) return { status: 'unavailable', reason: scanOn ? 'not_scanned' : 'scan_off' };
-  if (row.session !== session) return { status: 'unavailable', reason: 'older_session' };
+export function stageHistory(
+  row: StageRow | undefined,
+  session: string,
+  previousClose: number,
+  /** `scanned`: what the structure scan last recorded for this stock. */
+  opts: { scanOn: boolean; marketOpen: boolean; now: number; scanned?: SnapshotRow },
+): StageHistory {
+  if (!row || row.session !== session) {
+    if (!opts.scanOn && !row) return { status: 'unavailable', reason: 'scan_off' };
+    const why = (opts.scanned?.evidence as { unavailable?: unknown } | null | undefined)?.unavailable;
+    if (why === 'candles_unreachable') return { status: 'unavailable', reason: why };
+    if (row) return { status: 'unavailable', reason: 'older_session' };
+    return { status: 'unavailable', reason: typeof why === 'string' ? 'no_candles' : 'not_scanned' };
+  }
   const bars = readBars(row.bars);
   if (!bars) return { status: 'unavailable', reason: 'unreadable' };
-  return { status: 'ok', lastClosedAt: row.lastClosedAt.toISOString(), path: pathOf(bars, previousClose), profile: profileOf(bars) };
+  // The same three-candle allowance the structure rows use.
+  const lag = opts.marketOpen ? opts.now - (row.lastClosedAt.getTime() + CANDLE_MS) : (STAGE_SLOTS - 1 - bars[bars.length - 1][0]) * CANDLE_MS;
+  return { status: 'ok', lastClosedAt: row.lastClosedAt.toISOString(), behind: lag > STRUCTURE_STALE_MS, path: pathOf(bars, previousClose), profile: profileOf(bars) };
 }
 
 function setupFor(side: Side, snap: SnapshotRow | undefined, rank: number | null, opts: { enabled: boolean; marketOpen: boolean; now: number }): StageSetup | null {
@@ -189,7 +204,7 @@ export function buildStage(
   universe: UniverseRead,
   rows: readonly StageRow[],
   snaps: readonly SnapshotRow[],
-  opts: { scanOn: boolean; now: number },
+  opts: { scanOn: boolean; paused: boolean; now: number },
 ): StageOk {
   const bars = new Map(rows.map((r) => [r.symbol, r]));
   const evidence = new Map(snaps.map((s) => [s.symbol, s]));
@@ -198,9 +213,9 @@ export function buildStage(
   let lastScan = 0;
   const stocks = universe.quotes.map((q): StageStock => {
     const row = bars.get(q.symbol);
-    const history = stageHistory(row, intel.session, q.previousClose, opts.scanOn);
-    if (history.status === 'ok') lastScan = Math.max(lastScan, row!.scannedAt.getTime());
     const snap = evidence.get(q.symbol);
+    const history = stageHistory(row, intel.session, q.previousClose, { scanOn: opts.scanOn, marketOpen: intel.marketOpen, now: opts.now, scanned: snap });
+    if (history.status === 'ok') lastScan = Math.max(lastScan, row!.scannedAt.getTime());
     const rank = ranks?.get(q.symbol);
     return {
       symbol: q.symbol,
@@ -224,7 +239,7 @@ export function buildStage(
     marketOpen: intel.marketOpen,
     stale: intel.stale,
     slots: STAGE_SLOTS,
-    scan: { enabled: opts.scanOn, withHistory: stocks.filter((s) => s.history.status === 'ok').length, lastScanAt: lastScan ? new Date(lastScan).toISOString() : null },
+    scan: { enabled: opts.scanOn, paused: opts.scanOn && opts.paused, withHistory: stocks.filter((s) => s.history.status === 'ok').length, lastScanAt: lastScan ? new Date(lastScan).toISOString() : null },
     stocks,
     excluded: universe.excluded,
   };

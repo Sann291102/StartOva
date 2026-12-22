@@ -183,6 +183,7 @@ describe('StructureScanService', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
     const { prisma, calls } = store();
     const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never, stage as never);
+    svc.wait = async () => undefined;
     const out = await svc.scan(['AAA'], NOW);
     expect(out.counts).toEqual({ ok: 0, unavailable: 1, credentialFault: false });
     expect(calls.upserts[0].create).toMatchObject({ symbol: 'AAA', lastClosedAt: null, evidence: { unavailable: 'candles_unreachable' } });
@@ -193,9 +194,32 @@ describe('StructureScanService', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
     const { prisma, calls } = store({ lastClosedAt: new Date(NOW - 10 * CANDLE_MS), ruleVersion: STRUCTURE_RULES_VERSION });
     const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never, stage as never);
+    svc.wait = async () => undefined;
     const out = await svc.scan(['AAA'], NOW);
     expect(out.counts.unavailable).toBe(1);
     expect(calls.upserts).toHaveLength(0);
+  });
+
+  it('treats a rate-limit answer as a failed read, and reads the missed symbols again in the same pass', async () => {
+    const lastOpen = lastClosedBucket(NOW);
+    let calls429 = 0;
+    const fetchMock = vi.fn(async (url: string) => {
+      const limited = (url.includes('BBB') && calls429++ === 0) || url.includes('CCC');
+      // The bridge answers 200 with no candles and a named fault.
+      return { ok: true, json: async () => (limited ? { candles: [], source: 'error', fault: 'rate-limit', needsOperator: false } : { candles: bridgeCandles(lastOpen) }) };
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const { prisma, calls } = store();
+    const waits: number[] = [];
+    const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never, stage as never);
+    svc.wait = async (ms) => void waits.push(ms);
+    const out = await svc.scan(['AAA', 'BBB', 'CCC'], NOW);
+    expect(out.counts).toEqual({ ok: 2, unavailable: 1, credentialFault: false });
+    expect(waits).toHaveLength(2);
+    expect(fetchMock.mock.calls.filter(([u]) => u.includes('AAA'))).toHaveLength(1);
+    const last = (symbol: string) => calls.upserts.filter((u) => u.create.symbol === symbol).pop()!.create;
+    expect(last('BBB').lastClosedAt).not.toBeNull();
+    expect(last('CCC').evidence).toEqual({ unavailable: 'candles_unreachable' });
   });
 
   it('asks the bridge for the symbol URL-encoded, on the fixed host', async () => {
@@ -236,6 +260,7 @@ describe('StructureScanService', () => {
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
     const { prisma } = store();
     const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never, stage as never);
+    svc.wait = async () => undefined;
     await svc.runPipeline(['AAA'], NOW, { marketOpen: true, ranks: null }, 'candle', lastClosedBucket(NOW));
     expect(records.writeForScan).not.toHaveBeenCalled();
   });

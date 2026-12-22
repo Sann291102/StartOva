@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computeMarketIntel, rankedUniverse, type MarketIntelOk } from './market-intel';
-import { buildStage, pathOf, profileOf, readBars, sessionBars, stageSlot, type StageBar, type StageRow } from './stage';
+import { buildStage, pathOf, profileOf, readBars, sessionBars, stageHistory, stageSlot, type StageBar, type StageRow } from './stage';
 import { StageService } from './stage.service';
 import { STRUCTURE_RULES_VERSION, type Candle } from './structure-engine';
 import type { SnapshotRow } from './structure-view';
@@ -30,7 +30,7 @@ const snap = (symbol: string): SnapshotRow => ({
 
 function build(stocks: unknown[], rows: StageRow[], snaps: SnapshotRow[] = [], scanOn = true) {
   const f = feed(stocks);
-  return buildStage(computeMarketIntel(f, new Date(NOW), '2026-12-22') as MarketIntelOk, rankedUniverse(f), rows, snaps, { scanOn, now: NOW });
+  return buildStage(computeMarketIntel(f, new Date(NOW), '2026-12-22') as MarketIntelOk, rankedUniverse(f), rows, snaps, { scanOn, paused: false, now: NOW });
 }
 
 afterEach(() => vi.unstubAllEnvs());
@@ -57,6 +57,9 @@ describe('stage bars', () => {
     const p = profileOf([[0, 100, 110, 100, 110, 700], [1, 110, 110, 100, 100, 300]])!;
     // Both candles cover every band, so each band is split 7 to 3.
     expect(p.rising.every((x) => x === 700) && p.falling.every((x) => x === 300)).toBe(true);
+    // A narrow candle beside a wide one stays in its own band.
+    const n = profileOf([[0, 100, 114, 100, 114, 1400], [1, 100.5, 100.6, 100.4, 100.5, 900]])!;
+    expect(n.rising).toEqual([1000, ...new Array(13).fill(100)]);
     expect(profileOf([[0, 1, 2, 1, 2, 0]])).toBeNull();
     expect(profileOf([[0, 5, 5, 5, 5, 9]])!.rising[0]).toBe(1000);
   });
@@ -77,6 +80,26 @@ describe('stage response', () => {
     ]);
     expect(out.scan).toMatchObject({ enabled: true, withHistory: 1 });
     expect(build([quote('AAA')], [], [], false).stocks[0].history).toEqual({ status: 'unavailable', reason: 'scan_off' });
+  });
+
+  it('says why a stock has no path, from what the scan recorded', () => {
+    const why = (unavailable?: string, r?: StageRow) => {
+      const scanned = unavailable ? ({ symbol: 'AAA', ruleVersion: 'x', lastClosedAt: null, scannedAt: new Date(NOW), evidence: { unavailable } } as never) : undefined;
+      const h = stageHistory(r, '2026-12-22', 100, { scanOn: true, marketOpen: false, now: NOW, scanned });
+      return h.status === 'ok' ? 'ok' : h.reason;
+    };
+    expect([why(), why('candles_unreachable'), why('no_closed_candles')]).toEqual(['not_scanned', 'candles_unreachable', 'no_candles']);
+    const old = row('AAA', { session: '2026-12-21' });
+    expect([why(undefined, old), why('candles_unreachable', old), why('candles_unreachable', row('AAA'))]).toEqual(['older_session', 'candles_unreachable', 'ok']);
+  });
+
+  it('marks a path that stops early, with the market open or closed', () => {
+    const one = { bars: [[74, 1, 2, 0.5, 1, 1]] };
+    const h = (lastAt: string, marketOpen: boolean, over = {}) => {
+      const r = stageHistory(row('AAA', { lastClosedAt: new Date(at(lastAt)), ...over }), '2026-12-22', 100, { scanOn: true, marketOpen, now: NOW });
+      return r.status === 'ok' && r.behind;
+    };
+    expect([h('09:50', true), h('09:20', true), h('09:20', false), h('15:25', false, one)]).toEqual([false, true, true, false]);
   });
 
   it('states the setup in words with checks held, and never a level', () => {
@@ -105,15 +128,18 @@ describe('StageService', () => {
     upsert.mockRejectedValue(new Error('no table'));
     await expect(svc.store('AAA', [k(at('09:15'), 100, 101)], NOW)).resolves.toBeUndefined();
     const down = { findMany: vi.fn().mockRejectedValue(new Error('no table')) };
-    const out = await new StageService({ stageSession: down, structureSnapshot: down } as never, market as never).stage(new Date(NOW));
+    const out = await new StageService({ stageSession: down, structureSnapshot: down, intelligenceRun: down } as never, market as never).stage(new Date(NOW));
     expect(out.status === 'ok' && out.stocks[0].history.status).toBe('unavailable');
   });
 
   it('reads the store once for screens that ask together', async () => {
     const rows = { findMany: vi.fn().mockResolvedValue([row('AAA')]) };
-    const svc = new StageService({ stageSession: rows, structureSnapshot: { findMany: async () => [] } } as never, market as never);
+    const svc = new StageService({ stageSession: rows, structureSnapshot: { findMany: async () => [] }, intelligenceRun: { findMany: async () => [{ status: 'credential' }] } } as never, market as never);
     await Promise.all([svc.stage(new Date(NOW)), svc.stage(new Date(NOW)), svc.stage(new Date(NOW))]);
     expect(rows.findMany).toHaveBeenCalledTimes(1);
+    vi.stubEnv('WORKSTATION_STRUCTURE_SCAN', 'on');
+    const out = await svc.stage(new Date(NOW));
+    expect(out.status === 'ok' && out.scan.paused).toBe(true);
   });
 
   it('serves no candles while market display is not permitted', async () => {

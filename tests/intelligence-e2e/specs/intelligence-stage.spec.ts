@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type APIRequestContext } from '@playwright/test';
 import { API, accessToken, grantIntelligence, newPerson, registerAndVerify } from './helpers';
 
 /**
@@ -17,6 +17,16 @@ type Stock = {
   previousClose: number;
   history: { status: 'ok'; lastClosedAt: string; path: (number | null)[]; profile: { rising: number[]; falling: number[] } | null } | { status: 'unavailable'; reason: string };
 };
+
+/** The feed's own candles. A named fault (the shared Dhan rate limit) is waited out, never read as "no candles". */
+async function source(request: APIRequestContext, symbol: string): Promise<Candle[]> {
+  for (let attempt = 0; ; attempt++) {
+    const body = (await (await request.get(`${FEED}/candles?symbol=${encodeURIComponent(symbol)}&interval=5m&days=8`)).json()) as { candles: Candle[]; fault?: string };
+    if (!body.fault) return body.candles;
+    expect(attempt, `${symbol}: the source feed keeps answering "${body.fault}"`).toBeLessThan(6);
+    await new Promise((r) => setTimeout(r, 10_000));
+  }
+}
 
 test('the stage serves exactly what the source candles say, to people with access only', async ({ page, request }) => {
   test.skip(!FEED, 'Set E2E_FEED_URL to the feed the API under test reads.');
@@ -45,7 +55,7 @@ test('the stage serves exactly what the source candles say, to people with acces
 
   let compared = 0;
   for (const s of stage.stocks) {
-    const { candles } = (await (await request.get(`${FEED}/candles?symbol=${encodeURIComponent(s.symbol)}&interval=5m&days=8`)).json()) as { candles: Candle[] };
+    const candles = await source(request, s.symbol);
     const day = candles.filter((c) => c.timestamp >= OPEN(stage.session) && c.timestamp < OPEN(stage.session) + 75 * M5);
     if (s.history.status !== 'ok') {
       if (!stage.marketOpen) expect(day, `${s.symbol}: ${s.history.reason}, yet the feed has candles`).toEqual([]);
@@ -75,7 +85,7 @@ test('the stage serves exactly what the source candles say, to people with acces
   const bars = (await (await request.get(`${API}/workstation/stage/candles`, { headers, params: { symbols: some.map((s) => s.symbol).join() } })).json()) as { stocks: { symbol: string; session: string; bars: number[][] }[] };
   expect(bars.stocks).toHaveLength(some.length);
   for (const s of bars.stocks) {
-    const { candles } = (await (await request.get(`${FEED}/candles?symbol=${encodeURIComponent(s.symbol)}&interval=5m&days=8`)).json()) as { candles: Candle[] };
+    const candles = await source(request, s.symbol);
     const byTime = new Map(candles.map((c) => [c.timestamp, c]));
     for (const [slot, open, high, low, close, volume] of s.bars) expect(byTime.get(OPEN(s.session) + slot * M5)).toMatchObject({ open, high, low, close, volume });
   }

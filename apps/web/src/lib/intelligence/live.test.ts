@@ -71,6 +71,15 @@ describe('applyNotice', () => {
     expect(groups(spy)).toEqual(['intelligence/agents', 'intelligence/decisions', 'intelligence/market', 'intelligence/pipeline']);
   });
 
+  it('re-reads the stage only when a pass has finished', () => {
+    const read = (status: string) => {
+      const calls: { predicate?: (q: unknown) => boolean }[] = [];
+      applyNotice({ invalidateQueries: (f: never) => (calls.push(f), Promise.resolve()) } as never, { event: 'pass', id: '2', data: { status } }, false);
+      return calls.some((f) => f.predicate?.({ queryKey: ['intelligence', 'stage'] }));
+    };
+    expect([read('running'), read('ok')]).toEqual([false, true]);
+  });
+
   it('re-reads agents and activity on an agents notice', () => {
     const { c, spy } = client();
     applyNotice(c, { event: 'agents', id: '3', data: { at: 't' } }, false);
