@@ -328,7 +328,8 @@ function PcrLine({
 }) {
   const lo = Math.min(...values);
   const hi = Math.max(...values);
-  const span = hi - lo || 0.1;
+  // Axis padding only: a flat series still gets a visible band around its value.
+  const span = hi > lo ? hi - lo : 0.1;
   const min = Math.max(0, lo - span * 0.15);
   const max = hi + span * 0.15;
   const x = (i: number) => PAD.l + (i * (W - PAD.l - PAD.r)) / Math.max(1, history.length - 1);
