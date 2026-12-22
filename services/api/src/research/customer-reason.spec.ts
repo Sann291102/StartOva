@@ -29,6 +29,17 @@ describe('customerReason', () => {
     expect(shown).toBe('this data source is not answering right now');
   });
 
+  it('replaces a fault inside StartOva that the reader cannot act on', () => {
+    for (const detail of [
+      'the market-data bridge is unreachable (connect ECONNREFUSED 127.0.0.1:4600)',
+      'the market-data bridge returned HTTP 502 for the company overview',
+      'the Dhan company-info feed is faulting (DH-906)',
+      'the Dhan company-info feed answered with no retrieval time',
+    ]) {
+      expect(customerReason(detail)).toBe('this data source is not answering right now');
+    }
+  });
+
   it('keeps a reason written for the reader, word for word', () => {
     for (const reason of [
       'Dhan published no shareholding pattern for BAJAJ-AUTO',
