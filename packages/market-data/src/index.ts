@@ -38,6 +38,7 @@ export * from './providers/dhan/dhan-binary-parser';
 export * from './providers/dhan/rate-limit-breaker';
 export * from './providers/dhan/dhan-coordinator';
 export * from './providers/dhan/dhan-scrip-master';
+export * from './providers/dhan/scrip-master-source';
 export * from './providers/dhan/dhan.feed';
 // Reliability layer for the Dhan REST integration. Three separable concerns,
 // all extracted from the 2026-08-17 outage: telling a fault apart from an empty

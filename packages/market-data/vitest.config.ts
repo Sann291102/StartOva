@@ -83,6 +83,9 @@ export default defineConfig({
       // someone restarted the bridge; and an over-limit subscribe stored the
       // refs before refusing, so every later subscribe and reconnect failed.
       'src/providers/dhan/dhan-feed-watchdog.spec.ts',
+      // Task 5C: a failed scrip-master download used to stop the bridge from
+      // starting at all; and on-demand option legs were never released.
+      'src/providers/dhan/scrip-master-source.spec.ts',
       // Task 5D: the ingestor persists live quotes from the bridge rather than
       // a second Dhan socket; nothing but a real, new, live price is written.
       'src/providers/bridge/bridge-quote.feed.spec.ts',
