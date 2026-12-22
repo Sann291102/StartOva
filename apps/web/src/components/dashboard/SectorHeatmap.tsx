@@ -1,72 +1,70 @@
 'use client';
 
-import { useMemo } from 'react';
 import Link from 'next/link';
-import { Card, Surface, cn } from '@startova/ui';
-import { SECTORS, SECTOR_CONSTITUENTS } from '@/lib/reference/instruments';
+import { Section, cn } from '@startova/ui';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { rankSectors } from '@/lib/markets/homeSummary';
+import { directionClass, directionOf } from '@/lib/markets/quoteDisplay';
 import { pctOrDash } from '@/lib/format';
 
-/** A sector tile: its name, and the average move of its live constituents, or
- *  null when no constituent has a live move. */
-type SectorTile = { key: string; name: string; changePct: number | null };
-
 /**
- * SectorHeatmap — tile intensity encodes magnitude, hue encodes direction
- * (green up / red down), market-direction color only.
+ * SectorHeatmap: sectors ranked best to worst, each with a bar that grows
+ * left (down) or right (up) from a zero line. Green and red are the market
+ * colours, used for direction only.
  *
- * There's no per-sector aggregate endpoint, but every `SECTOR_CONSTITUENTS`
- * symbol IS covered by the live Dhan feed (same universe `MarketMovers`
- * ranks), so each tile's `changePct` is the real average across its live
- * constituents. A sector with no live constituent, or every sector when the
- * feed is unreachable, shows its name and "—" on a neutral tile: never an
- * invented move (audit P0, 2026-12-22).
+ * The ranking prefers the NSE sectoral indices the bridge publishes (the
+ * exchange's own sector measure). An older bridge without them falls back to
+ * the average move of a few tracked stocks per sector, and the caption says
+ * which one the page is showing. A sector with no known move, or every
+ * sector when the feed is unreachable, keeps its name and shows "—" with no
+ * bar: never an invented move (audit P0, 2026-12-22).
  */
 export function SectorHeatmap() {
-  const { stocks, status } = useDhanLiveFeed();
-  const live = (status === 'live' || status === 'closed') && !!stocks && stocks.length > 0;
-
-  const tiles: SectorTile[] = useMemo(() => {
-    if (!live) return SECTORS.map((s) => ({ ...s, changePct: null }));
-    const bySymbol = new Map(stocks!.map((q) => [q.symbol, q.changePct]));
-    return SECTORS.map((s) => {
-      const constituents = SECTOR_CONSTITUENTS[s.key] ?? [];
-      const matched = constituents.map((c) => bySymbol.get(c.symbol)).filter((v): v is number => v != null);
-      if (matched.length === 0) return { ...s, changePct: null };
-      const avg = matched.reduce((sum, v) => sum + v, 0) / matched.length;
-      return { ...s, changePct: Number(avg.toFixed(2)) };
-    });
-  }, [live, stocks]);
+  const { sectors, stocks, status } = useDhanLiveFeed();
+  const live = status === 'live' || status === 'closed';
+  const ranking = rankSectors(live ? sectors : null, live ? stocks : null);
+  const maxAbs = Math.max(0.01, ...ranking.rows.map((r) => (r.changePct === null ? 0 : Math.abs(r.changePct))));
 
   return (
-    <Card title="Sector Heatmap" className="flex h-full flex-col">
-      <div className="grid grid-cols-3 content-start gap-1.5">
-        {tiles.map((s) => {
+    <Section
+      title="Sectors, best to worst"
+      divider={false}
+      meta={ranking.basis === 'index' ? 'NSE sector indices, change today' : 'Average change of tracked stocks'}
+      actions={
+        <Link href="/markets" className="text-xs font-semibold text-accent hover:underline">
+          Open Markets
+        </Link>
+      }
+    >
+      <ul className="space-y-0.5">
+        {ranking.rows.map((s) => {
           const known = s.changePct !== null;
+          const width = known ? (Math.abs(s.changePct!) / maxAbs) * 50 : 0;
           const up = known && s.changePct! >= 0;
-          const intensity = known ? Math.min(1, Math.abs(s.changePct!) / 1.2) : 0;
-          const bg = !known
-            ? undefined
-            : up
-              ? `rgba(38,166,154,${0.18 + intensity * 0.55})`
-              : `rgba(239,83,80,${0.18 + intensity * 0.55})`;
           return (
-            <Link key={s.key} href={`/markets?sector=${s.key}`}>
-              <Surface
-                elevation={0}
-                interactive
-                className="flex flex-col items-center justify-center rounded-md px-2 py-3 text-center"
-                style={{ background: bg }}
+            <li key={s.key}>
+              <Link
+                href={s.href}
+                className="-mx-2 grid grid-cols-[7.5rem_minmax(0,1fr)_4.5rem] items-center gap-3 rounded px-2 py-1 transition-colors duration-micro hover:bg-hover"
               >
-                <div className="text-[11px] font-bold text-text">{s.name}</div>
-                <div className={cn('font-mono text-[11px] tabular-nums', !known ? 'text-muted' : up ? 'text-up' : 'text-down')}>
+                <span className="truncate text-sm text-text">{s.name}</span>
+                <span aria-hidden="true" className="relative h-3">
+                  <span className="absolute inset-y-[-3px] left-1/2 w-px bg-border" />
+                  {known && width > 0 && (
+                    <span
+                      className={cn('absolute inset-y-0', up ? 'left-1/2 rounded-r bg-up' : 'right-1/2 rounded-l bg-down')}
+                      style={{ width: `${width}%` }}
+                    />
+                  )}
+                </span>
+                <span className={cn('text-right font-mono text-xs tabular-nums', directionClass(directionOf(s.changePct)))}>
                   {pctOrDash(s.changePct)}
-                </div>
-              </Surface>
-            </Link>
+                </span>
+              </Link>
+            </li>
           );
         })}
-      </div>
-    </Card>
+      </ul>
+    </Section>
   );
 }

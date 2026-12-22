@@ -2,7 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { Card, EmptyState, Skeleton, cn } from '@startova/ui';
+import { Section, EmptyState, Skeleton, cn } from '@startova/ui';
 import { fetchTradeHistory } from '@/lib/oms';
 import { qk } from '@/lib/query/keys';
 import { LIVE_POLL_MS, liveQueryOptions } from '@/lib/query/live';
@@ -17,7 +17,7 @@ function todayIsoIst(): string {
 }
 
 /**
- * TodaysTrades — the reference's "Today's Trades" card: Stock/Type/Qty/Price/
+ * TodaysTrades — Home's "Your paper trades today" section (simulated fills only): Stock/Type/Qty/Price/
  * P&L rows with a Total P&L footer. New widget — no dashboard component
  * consumed `/sim/trade-history` before this. Footer sums exactly the rows
  * shown (not a separate performance-endpoint figure) so the number on screen
@@ -44,12 +44,13 @@ export function TodaysTrades() {
   const totalPnl = rows?.reduce((sum, r) => sum + r.netPnl, 0) ?? 0;
 
   return (
-    <Card
-      title="Today's Trades"
+    <Section
+      title="Your paper trades today"
+      divider={false}
       className="flex h-full flex-col"
       actions={
         <Link href="/portfolio" className="text-xs font-semibold text-accent hover:underline">
-          View All
+          View all
         </Link>
       }
     >
@@ -119,6 +120,6 @@ export function TodaysTrades() {
           </div>
         </>
       )}
-    </Card>
+    </Section>
   );
 }

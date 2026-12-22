@@ -4,6 +4,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { staggerContainerSlow, cardEntrance, withReducedMotion } from '@startova/ui';
 import { DashboardHero } from './DashboardHero';
 import { IndexOverview } from './IndexOverview';
+import { MarketBreadth } from './MarketBreadth';
 import { MarketOverview } from './MarketOverview';
 import { MarketMovers } from './MarketMovers';
 import { SectorHeatmap } from './SectorHeatmap';
@@ -13,27 +14,34 @@ import { MarketNews } from './MarketNews';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { FeedUnavailableNote } from '@/components/markets/FeedUnavailableNote';
 
+/** A full-width band of the page: a hairline above, then its sections. */
+const BAND = 'border-t border-border pt-5';
+
 /**
- * MarketWorkspace: the Home page. Hero greeting with the live NIFTY card, the
- * index strip, a Market Overview chart paired with the Watchlist, then a
- * Market Movers / Sector Heatmap / Today's Trades row paired with Market News.
+ * MarketWorkspace: the Home page, as one continuous workspace (owner decision
+ * 8 and Task 8: one terminal, few boxes).
  *
- * Every number on this page comes from the live feed or the API. When the
- * feed is unreachable the cards keep their names and show "—" with a notice;
+ * Top to bottom:
+ *   1. the greeting with the market's state and the time of the newest price;
+ *   2. the index strip;
+ *   3. how many stocks rose and the movers | sectors, best to worst;
+ *   4. the chart | the watchlist;
+ *   5. market news | your paper trades today.
+ *
+ * Each band is separated by a hairline across the page, not wrapped in
+ * cards. Nothing was removed: every widget the card grid had is here, the
+ * chart keeps its asset tabs, ranges, line/candles toggle, expand and the
+ * assistant registration, and two readings were added from data the page
+ * already loads (breadth, most traded).
+ *
+ * Every number comes from the live feed or the API. When the feed is
+ * unreachable the sections keep their names and show "—" with one notice;
  * they never fall back to made-up prices (audit P0, 2026-12-22).
- *
- * The "Market Alerts" card was removed: no alerts feed exists, so it only
- * ever showed a hardcoded list. The six widgets that were no longer rendered
- * (global and commodity markets, trending stocks, economic calendar, quick
- * links, the fuller portfolio card) were deleted after checking nothing
- * imported them; git history keeps them.
  */
 export function MarketWorkspace() {
   const reduce = useReducedMotion();
   const container = withReducedMotion(staggerContainerSlow, !!reduce);
   const item = withReducedMotion(cardEntrance, !!reduce);
-  // One notice for the whole page when the feed is unreachable; the cards
-  // themselves show only names and "—".
   const { status } = useDhanLiveFeed();
 
   return (
@@ -41,50 +49,44 @@ export function MarketWorkspace() {
       initial="hidden"
       animate="visible"
       variants={container}
-      className="mx-auto max-w-[1440px] space-y-4 p-4"
+      className="mx-auto max-w-[1440px] space-y-5 px-4 py-5 lg:px-6"
     >
-      <motion.div variants={item}>
+      <motion.div variants={item} className="space-y-3">
         <DashboardHero />
+        <FeedUnavailableNote status={status} />
       </motion.div>
-
-      <FeedUnavailableNote status={status} />
 
       <motion.div variants={item}>
         <IndexOverview />
       </motion.div>
 
-      {/* Row 1 — Market Overview paired with the Watchlist.
-          NOT items-start: the two columns stretch to match each other, and
-          MarketOverview measures its own stretched cell height at runtime
-          (ResizeObserver, see MarketOverview.tsx) to size its chart exactly
-          to it. A hardcoded pixel height here previously only matched at one
-          specific viewport width — Watchlist row text wraps
-          differently at other widths, so a fixed chart height drifted out of
-          alignment with them. */}
-      <motion.div variants={item} className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <MarketOverview />
+      <motion.div variants={item} className="grid grid-cols-1 gap-x-10 gap-y-6 lg:grid-cols-2">
+        <div className="space-y-6">
+          <MarketBreadth />
+          <div className={BAND}>
+            <MarketMovers />
+          </div>
         </div>
-        <div className="space-y-4">
-          <WatchlistWidget />
+        <div className="border-t border-border pt-5 lg:border-t-0 lg:pt-0">
+          <SectorHeatmap />
         </div>
       </motion.div>
 
-      {/* Row 2 — Market Movers/Sector Heatmap/Today's Trades paired with
-          Market News, matching the reference's second row exactly (News
-          sits beside this row, not stacked under the Watchlist).
-          The inner three (Movers/Heatmap/Trades) deliberately do NOT use
-          items-start: their natural heights are already close, so the
-          default stretch gives them even, aligned bottoms instead of a
-          ragged row — unlike the chart-vs-rail pairing above, where
-          stretching would have opened a large dead-space gap. */}
-      <motion.div variants={item} className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 lg:col-span-2">
-          <MarketMovers />
-          <SectorHeatmap />
-          <TodaysTrades />
+      {/* The chart measures its own height (ResizeObserver in MarketOverview)
+          and fills the band; items-stretch lets the watchlist column set a
+          floor without a hardcoded pixel height. */}
+      <motion.div variants={item} className={`${BAND} grid grid-cols-1 items-stretch gap-x-10 gap-y-6 lg:grid-cols-3`}>
+        <div className="lg:col-span-2">
+          <MarketOverview />
         </div>
-        <MarketNews />
+        <WatchlistWidget />
+      </motion.div>
+
+      <motion.div variants={item} className={`${BAND} grid grid-cols-1 items-start gap-x-10 gap-y-6 lg:grid-cols-3`}>
+        <div className="lg:col-span-2">
+          <MarketNews />
+        </div>
+        <TodaysTrades />
       </motion.div>
     </motion.div>
   );

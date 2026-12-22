@@ -2,25 +2,22 @@
 
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
-import { Card, Sparkline, cn } from '@startova/ui';
+import { Section, Sparkline, cn } from '@startova/ui';
 import { DEFAULT_WATCHLIST } from '@/lib/reference/instruments';
 import { fetchResearchPreferences } from '@/lib/research/storage';
 import { useSignedIn } from '@/lib/query/usePortfolio';
 
-/** Reference shows 5 rows; DEFAULT_WATCHLIST carries 2 more (kept for other
- *  consumers, e.g. the terminal panel) — sliced here to match density and to
- *  keep this card's height in line with the Market Overview chart beside it
- *  (see MarketWorkspace.tsx's balanced two-column row). */
-const DASHBOARD_ROWS = 5;
+/** Rows shown beside the chart: enough to fill its height without scrolling.
+ *  DEFAULT_WATCHLIST carries seven starter names. */
+const DASHBOARD_ROWS = 7;
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { fmtPrice, pctOrDash } from '@/lib/format';
 import { directionClass, directionOf } from '@/lib/markets/quoteDisplay';
-import { PlusIcon } from '@/components/shell/icons';
 
 /**
- * WatchlistWidget — the sidebar watchlist from the canonical terminal, as a
- * dashboard card: symbol + name + sparkline + LTP + change. Independent widget.
- * (The full sidebar-docked watchlist returns as a terminal panel in Step 6.)
+ * WatchlistWidget: the watchlist as a flowing list beside Home's chart
+ * (symbol + name + LTP + change). Edited on Research, via the watchlist
+ * button on each symbol; "Manage" goes there.
  *
  * A signed-in user's saved list comes from their research preferences;
  * otherwise the starter names in DEFAULT_WATCHLIST. Prices and moves come only
@@ -65,20 +62,20 @@ export function WatchlistWidget() {
           saved: false,
         }));
 
+  const saved = !!prefs.data && prefs.data.watchlist.length > 0;
+
   return (
-    <Card
+    <Section
       title="Watchlist"
-      subtitle="· My Watchlist"
+      divider={false}
+      meta={saved ? 'Your saved list' : 'Starter list'}
       actions={
-        <button
-          type="button"
-          disabled
-          title="Custom watchlists aren't wired to a backend yet — this list is fixed for now."
-          aria-disabled="true"
-          className="cursor-not-allowed text-xs font-semibold text-faint"
-        >
+        // The list is edited on Research: every symbol there has a watchlist
+        // button (components/research/WatchlistButton.tsx) that saves to the
+        // same preferences this reads.
+        <Link href="/research" className="text-xs font-semibold text-accent hover:underline">
           Manage
-        </button>
+        </Link>
       }
     >
       <ul className="divide-y divide-border">
@@ -91,7 +88,7 @@ export function WatchlistWidget() {
           const direction = directionOf(changePct);
           return (
             <li key={w.symbol}>
-              <Link href={w.href} className="flex items-center gap-3 rounded py-1.5 transition-colors duration-micro hover:bg-hover">
+              <Link href={w.href} className="-mx-2 flex items-center gap-3 rounded px-2 py-1.5 transition-colors duration-micro hover:bg-hover">
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-semibold text-text">{w.symbol}</div>
                   <div className="truncate text-[11px] text-faint">{w.name}</div>
@@ -112,16 +109,13 @@ export function WatchlistWidget() {
           );
         })}
       </ul>
-      <button
-        type="button"
-        disabled
-        title="Adding symbols needs a watchlist-CRUD endpoint that doesn't exist yet — integration point, not wired."
-        aria-disabled="true"
-        className="mt-2 flex w-full cursor-not-allowed items-center justify-center gap-1.5 rounded-lg border border-dashed border-border2 py-2 text-xs font-semibold text-faint"
-      >
-        <PlusIcon className="h-3.5 w-3.5" />
-        Add Symbol
-      </button>
-    </Card>
+      <p className="mt-2 text-[11px] text-faint">
+        {saved ? 'Add or remove symbols' : 'Save your own symbols'} from{' '}
+        <Link href="/research" className="text-accent hover:underline">
+          Research
+        </Link>{' '}
+        with the watchlist button.
+      </p>
+    </Section>
   );
 }
