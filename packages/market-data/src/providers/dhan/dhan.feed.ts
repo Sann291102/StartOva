@@ -31,6 +31,28 @@ export interface WebSocketLike {
   onclose: ((event: { code?: number; reason?: string }) => void) | null;
   onerror: ((event: unknown) => void) | null;
   onmessage: ((event: { data: unknown }) => void) | null;
+  /**
+   * Called when the server sends a WebSocket ping. Optional: the browser-style
+   * API has no ping event, so a factory that can see pings (Node's `ws`) wires
+   * it with `attachPingSignal`. The silence watchdog only arms once a ping has
+   * actually arrived, so a factory that cannot see pings never has a quiet but
+   * healthy socket killed.
+   */
+  onping?: (() => void) | null;
+  /** Drop the socket at once, without the close handshake. `ws` has it; a
+   *  half-open TCP connection never answers a polite close. */
+  terminate?(): void;
+}
+
+/**
+ * Wire a Node `ws` socket's `ping` event to `onping`, so `DhanMarketFeed` can
+ * tell a quiet socket (market closed, Dhan still pinging every 10s) from a
+ * dead one (nothing at all). Sockets without an `on` method pass through as-is.
+ */
+export function attachPingSignal<T extends object>(socket: T): T & WebSocketLike {
+  const s = socket as unknown as WebSocketLike & { on?: (event: string, fn: () => void) => void };
+  if (typeof s.on === 'function') s.on('ping', () => s.onping?.());
+  return socket as T & WebSocketLike;
 }
 
 export type WebSocketFactory = (url: string) => WebSocketLike;
@@ -63,7 +85,39 @@ export interface DhanFeedOptions {
    * See `RATE_LIMIT_COOLDOWN_MS`.
    */
   rateLimitCooldownMs?: number;
+  /**
+   * Reconnect a socket that has sent nothing (no data, no ping) for this long.
+   * Omit or 0 to disable. Dhan pings every 10s, so `DEFAULT_SILENCE_TIMEOUT_MS`
+   * allows four missed pings. See `DEFAULT_SILENCE_TIMEOUT_MS`.
+   */
+  silenceTimeoutMs?: number;
   now?: () => Date;
+}
+
+/**
+ * How long a connected socket may stay completely silent before it is treated
+ * as dead and replaced.
+ *
+ * ── THE GAP THIS CLOSES ───────────────────────────────────────────────────
+ *
+ * Reconnects used to happen only when the socket CLOSED. A half-open TCP
+ * connection (a NAT or proxy dropping state, a laptop sleeping) never closes:
+ * the client keeps reporting "connected" while no tick arrives, `/health`
+ * turns degraded, and nothing acts on it until a person restarts the bridge.
+ * Dhan pings every 10s even when the market is shut, so 45s with neither a
+ * packet nor a ping means the connection is gone, whatever the market hours.
+ */
+export const DEFAULT_SILENCE_TIMEOUT_MS = 45_000;
+
+/** What the watchdog knows, for `/health`. */
+export interface FeedLiveness {
+  /** Last packet or ping on the current connection (ISO), null when none. */
+  lastActivityAt: string | null;
+  silenceTimeoutMs: number | null;
+  /** True once a ping has been seen, which proves pings reach this client. */
+  armed: boolean;
+  /** Connections replaced because they went silent, since the process began. */
+  silenceReconnects: number;
 }
 
 /**
@@ -117,6 +171,12 @@ export class DhanMarketFeed implements MarketFeed {
   private readonly ltt = new LttLatch();
   /** Whether this connection has already reported its LTT interpretation. */
   private lttReported = false;
+  /** Last packet, ping or open on the current socket (epoch ms). */
+  private lastActivityAt: number | null = null;
+  /** A ping has arrived at least once, so the factory does wire pings. */
+  private pingSeen = false;
+  private watchdogTimer: ReturnType<typeof setInterval> | null = null;
+  private silenceReconnects = 0;
 
   private readonly subscriptions = new Map<string, { ref: InstrumentRef; mode: FeedMode }>();
   private readonly ticks = new TypedEmitter<MarketTick>();
@@ -196,6 +256,7 @@ export class DhanMarketFeed implements MarketFeed {
 
   async stop(): Promise<void> {
     this.stopping = true;
+    this.clearWatchdog();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -224,14 +285,23 @@ export class DhanMarketFeed implements MarketFeed {
       });
     }
 
-    for (const ref of addressable) this.subscriptions.set(refKey(ref), { ref, mode });
-
-    if (this.subscriptions.size > MAX_INSTRUMENTS_PER_CONNECTION) {
+    // Check the limit BEFORE storing anything. The refs used to be stored and
+    // then the limit checked, so one over-limit call left the map above 5,000:
+    // every later subscribe threw, and every reconnect replayed the whole
+    // over-limit set to Dhan.
+    const added = new Set<string>();
+    for (const ref of addressable) {
+      const key = refKey(ref);
+      if (!this.subscriptions.has(key)) added.add(key);
+    }
+    const wouldHold = this.subscriptions.size + added.size;
+    if (wouldHold > MAX_INSTRUMENTS_PER_CONNECTION) {
       throw new Error(
-        `subscription count ${this.subscriptions.size} exceeds the ${MAX_INSTRUMENTS_PER_CONNECTION}-per-connection limit; ` +
-          'a connection pool is required (see DHAN-MARKET-DATA-INTEGRATION.md §5, Phase 4)',
+        `subscription count ${wouldHold} would exceed the ${MAX_INSTRUMENTS_PER_CONNECTION}-per-connection limit; ` +
+          'nothing was subscribed (a connection pool is required)',
       );
     }
+    for (const ref of addressable) this.subscriptions.set(refKey(ref), { ref, mode });
     if (this._status === 'connected') this.sendSubscriptions(addressable, mode);
   }
 
@@ -280,6 +350,7 @@ export class DhanMarketFeed implements MarketFeed {
         // at the 1s floor. The counter is cleared in `onclose` instead, and
         // only for a socket that survived `STABLE_CONNECTION_MS`.
         this.openedAt = Date.now();
+        this.lastActivityAt = this.openedAt;
         this.rateLimited = false;
         // A new connection re-reads the vendor's encoding rather than inheriting
         // the last one: a change that happens between sessions must be seen.
@@ -287,9 +358,18 @@ export class DhanMarketFeed implements MarketFeed {
         this.lttReported = false;
         this.setStatus('connected');
         this.resubscribeAll();
+        this.armWatchdog(socket);
       };
 
-      socket.onmessage = (event) => this.handleMessage(event.data);
+      socket.onmessage = (event) => {
+        this.lastActivityAt = Date.now();
+        this.handleMessage(event.data);
+      };
+
+      socket.onping = () => {
+        this.lastActivityAt = Date.now();
+        this.pingSeen = true;
+      };
 
       socket.onerror = (event) => {
         const reason = describeError(event);
@@ -304,6 +384,7 @@ export class DhanMarketFeed implements MarketFeed {
 
       socket.onclose = (event) => {
         this.socket = null;
+        this.clearWatchdog();
         const heldFor = this.openedAt === null ? 0 : Date.now() - this.openedAt;
         this.openedAt = null;
         if (this.stopping) return;
@@ -322,6 +403,73 @@ export class DhanMarketFeed implements MarketFeed {
       this.setStatus('error', { reason: err instanceof Error ? err.message : String(err) });
       if (!this.stopping) this.scheduleReconnect(err instanceof Error ? err.message : String(err));
     }
+  }
+
+  /** What the silence watchdog knows, for an operator surface. */
+  get liveness(): FeedLiveness {
+    const timeout = this.options.silenceTimeoutMs;
+    return {
+      lastActivityAt: this.lastActivityAt === null ? null : new Date(this.lastActivityAt).toISOString(),
+      silenceTimeoutMs: timeout && timeout > 0 ? timeout : null,
+      armed: this.pingSeen && !!timeout && timeout > 0,
+      silenceReconnects: this.silenceReconnects,
+    };
+  }
+
+  private armWatchdog(socket: WebSocketLike): void {
+    this.clearWatchdog();
+    const timeout = this.options.silenceTimeoutMs;
+    if (!timeout || timeout <= 0) return;
+    const every = Math.max(250, Math.min(5_000, Math.floor(timeout / 3)));
+    const timer = setInterval(() => this.checkSilence(socket, timeout), every);
+    (timer as { unref?: () => void }).unref?.();
+    this.watchdogTimer = timer;
+  }
+
+  private clearWatchdog(): void {
+    if (this.watchdogTimer) {
+      clearInterval(this.watchdogTimer);
+      this.watchdogTimer = null;
+    }
+  }
+
+  private checkSilence(socket: WebSocketLike, timeout: number): void {
+    if (this.socket !== socket || this.stopping) {
+      this.clearWatchdog();
+      return;
+    }
+    // Until a ping has arrived we cannot tell "pings are not wired" from "the
+    // socket is dead", and a quiet market produces no data. Never guess.
+    if (!this.pingSeen || this.lastActivityAt === null) return;
+    const silentFor = Date.now() - this.lastActivityAt;
+    if (silentFor < timeout) return;
+
+    this.clearWatchdog();
+    this.silenceReconnects++;
+    // Detach first so a late close from the dead socket cannot schedule a
+    // second reconnect next to the one below.
+    const openedAt = this.openedAt;
+    const lastActivity = this.lastActivityAt;
+    socket.onopen = null;
+    socket.onmessage = null;
+    socket.onerror = null;
+    socket.onclose = null;
+    socket.onping = null;
+    try {
+      if (typeof socket.terminate === 'function') socket.terminate();
+      else socket.close();
+    } catch {
+      // A socket that throws on close is already gone; the reconnect is what matters.
+    }
+    this.socket = null;
+    this.openedAt = null;
+    // Health is what the connection DELIVERED, not how long it stayed open: a
+    // socket that opened and never sent a thing must keep escalating the backoff.
+    const stable = this.options.stableConnectionMs ?? STABLE_CONNECTION_MS;
+    if (openedAt !== null && lastActivity - openedAt >= stable) this.reconnectAttempt = 0;
+    const reason = `no data or ping from Dhan for ${Math.round(silentFor / 1000)}s — replacing the connection`;
+    this.setStatus('error', { reason });
+    this.scheduleReconnect(reason);
   }
 
   private scheduleReconnect(reason?: string, code?: number): void {
