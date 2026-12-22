@@ -2,10 +2,9 @@
 
 import { useReducedMotion } from 'framer-motion';
 import { cn, Badge } from '@startova/ui';
-import { INDEX_QUOTES, TICKER_EXTRA } from '@/lib/mock/market';
+import { HEADLINE_INDICES, TICKER_EXTRA_INDICES } from '@/lib/reference/instruments';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
-import { toDisplayRow, directionClass, directionOf, type QuoteDisplayRow } from '@/lib/markets/quoteDisplay';
-import { changeOrDash, fmtPrice, pctOrDash } from '@/lib/format';
+import { toDisplayRow, directionClass, unavailableRow, type QuoteDisplayRow } from '@/lib/markets/quoteDisplay';
 
 function TickerItem({ q }: { q: QuoteDisplayRow }) {
   return (
@@ -17,30 +16,11 @@ function TickerItem({ q }: { q: QuoteDisplayRow }) {
   );
 }
 
-/** The mock preview rows (TICKER_EXTRA, and INDEX_QUOTES when the bridge is
- *  unreachable) through the same projection, so preview and live data render
- *  by one set of rules rather than two. */
-function previewRow(q: { symbol: string; name: string; ltp: number; change: number; changePct: number }): QuoteDisplayRow {
-  return {
-    symbol: q.symbol,
-    name: q.name,
-    ltp: q.ltp,
-    change: q.change,
-    changePct: q.changePct,
-    price: fmtPrice(q.ltp),
-    changeText: changeOrDash(q.change),
-    changePctText: pctOrDash(q.changePct),
-    direction: directionOf(q.change),
-    atPreviousClose: false,
-    priceSource: null,
-  };
-}
-
 function MarketStatusBadge({ status }: { status: 'loading' | 'live' | 'closed' | 'unreachable' }) {
   if (status === 'live') return <Badge tone="positive" className="px-1.5 py-0 text-[9px]">MARKET LIVE</Badge>;
   if (status === 'closed') return <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">MARKET CLOSED</Badge>;
   if (status === 'loading') return <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">LOADING</Badge>;
-  return <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">PREVIEW</Badge>;
+  return <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">PRICES UNAVAILABLE</Badge>;
 }
 
 /**
@@ -68,11 +48,10 @@ function MarketStatusBadge({ status }: { status: 'loading' | 'live' | 'closed' |
  * BOTH groups (it is a headline index and the banking sector), so it is
  * de-duplicated here or it would scroll past twice.
  *
- * TICKER_EXTRA is NOT deleted — `lib/instruments/catalog.ts` and
- * `lib/search/providers.ts` read it as a symbol → display-name map, so it
- * still backs search for these symbols. It prices only the PREVIEW strip now,
- * which is shown when the bridge cannot be reached at all and is badged
- * PREVIEW, where every row is openly placeholder data.
+ * When the bridge cannot be reached at all, the strip shows the index names
+ * from `lib/reference/instruments.ts` with "—" and a PRICES UNAVAILABLE badge,
+ * standing still. It used to show a PREVIEW strip of invented prices; that was
+ * removed (audit P0, 2026-12-22).
  *
  * A bridge too old to publish `sectors` simply yields the headline rows, and
  * one older still drops MIDCPNIFTY too: fewer rows, all of them true, and no
@@ -103,9 +82,10 @@ export function Ticker() {
 
   const items: QuoteDisplayRow[] = live
     ? [...quotes, ...extraSectors].map(toDisplayRow)
-    : [...INDEX_QUOTES, ...TICKER_EXTRA].map(previewRow);
+    : [...HEADLINE_INDICES, ...TICKER_EXTRA_INDICES].map(unavailableRow);
 
-  if (reduce) {
+  // Nothing to scroll past when there are no prices: the names stand still.
+  if (reduce || !live) {
     return (
       <div
         className="flex h-9 shrink-0 items-center gap-3 overflow-x-auto border-b border-border bg-card px-3"

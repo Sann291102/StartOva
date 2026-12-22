@@ -9,31 +9,32 @@ import { MarketMovers } from './MarketMovers';
 import { SectorHeatmap } from './SectorHeatmap';
 import { TodaysTrades } from './TodaysTrades';
 import { WatchlistWidget } from './WatchlistWidget';
-import { RiskAlerts } from './RiskAlerts';
 import { MarketNews } from './MarketNews';
+import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { FeedUnavailableNote } from '@/components/markets/FeedUnavailableNote';
 
 /**
- * MarketWorkspace — the Market Workspace landing page, matched 1:1 to the
- * reference layout: hero greeting + live NIFTY card, the 5-index strip, a
- * Market Overview chart paired with Watchlist + Market Alerts (both columns
- * end together), then a Market Movers/Sector Heatmap/Today's Trades row
- * paired with Market News.
+ * MarketWorkspace: the Home page. Hero greeting with the live NIFTY card, the
+ * index strip, a Market Overview chart paired with the Watchlist, then a
+ * Market Movers / Sector Heatmap / Today's Trades row paired with Market News.
  *
- * `GlobalMarkets`, `CommodityMarkets`, `TrendingStocks`, `EconomicCalendar`,
- * `SentinelBriefing`, `QuickLinks` and the fuller `PortfolioSummary` card
- * previously lived below this in a "More on your workspace" section. None of
- * it is in the reference, and pairing it against unrelated content kept
- * producing the same class of dead-space gap this file already fought once
- * (see the comment below on the two paired rows). Per the user's direction
- * it's archived out of this page rather than fought into a forced balance —
- * the component files themselves are untouched in `components/dashboard/`
- * and `components/portfolio/`, so re-adding any of them here later is a
- * one-line import + JSX addition, not lost work.
+ * Every number on this page comes from the live feed or the API. When the
+ * feed is unreachable the cards keep their names and show "—" with a notice;
+ * they never fall back to made-up prices (audit P0, 2026-12-22).
+ *
+ * The "Market Alerts" card was removed: no alerts feed exists, so it only
+ * ever showed a hardcoded list. The six widgets that were no longer rendered
+ * (global and commodity markets, trending stocks, economic calendar, quick
+ * links, the fuller portfolio card) were deleted after checking nothing
+ * imported them; git history keeps them.
  */
 export function MarketWorkspace() {
   const reduce = useReducedMotion();
   const container = withReducedMotion(staggerContainerSlow, !!reduce);
   const item = withReducedMotion(cardEntrance, !!reduce);
+  // One notice for the whole page when the feed is unreachable; the cards
+  // themselves show only names and "—".
+  const { status } = useDhanLiveFeed();
 
   return (
     <motion.div
@@ -46,16 +47,18 @@ export function MarketWorkspace() {
         <DashboardHero />
       </motion.div>
 
+      <FeedUnavailableNote status={status} />
+
       <motion.div variants={item}>
         <IndexOverview />
       </motion.div>
 
-      {/* Row 1 — Market Overview paired with ONLY Watchlist + Market Alerts.
+      {/* Row 1 — Market Overview paired with the Watchlist.
           NOT items-start: the two columns stretch to match each other, and
           MarketOverview measures its own stretched cell height at runtime
           (ResizeObserver, see MarketOverview.tsx) to size its chart exactly
           to it. A hardcoded pixel height here previously only matched at one
-          specific viewport width — Watchlist/Alerts row text wraps
+          specific viewport width — Watchlist row text wraps
           differently at other widths, so a fixed chart height drifted out of
           alignment with them. */}
       <motion.div variants={item} className="grid grid-cols-1 items-stretch gap-4 lg:grid-cols-3">
@@ -64,13 +67,12 @@ export function MarketWorkspace() {
         </div>
         <div className="space-y-4">
           <WatchlistWidget />
-          <RiskAlerts />
         </div>
       </motion.div>
 
       {/* Row 2 — Market Movers/Sector Heatmap/Today's Trades paired with
           Market News, matching the reference's second row exactly (News
-          sits beside this row, not stacked under Market Alerts).
+          sits beside this row, not stacked under the Watchlist).
           The inner three (Movers/Heatmap/Trades) deliberately do NOT use
           items-start: their natural heights are already close, so the
           default stretch gives them even, aligned bottoms instead of a

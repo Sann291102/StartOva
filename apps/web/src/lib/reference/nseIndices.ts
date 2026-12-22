@@ -1,12 +1,16 @@
 /**
  * Every NSE index, sourced verbatim from the user-supplied
  * `MW-All-Indices-21-Jul-2026.csv` (NSE's "Market Watch — All Indices"
- * export, 21 Jul 2026). Unlike the rest of `lib/mock/market.ts`, these are
- * NOT placeholder numbers — they're the real dated snapshot from the file,
- * kept as a static reference point (not live) until a real market-data feed
- * is wired in. `null` means the source row itself had "-" (no computable
- * value that day), not a missing field.
+ * export, 21 Jul 2026). These are NOT placeholder numbers — they're the real
+ * dated snapshot from the file, kept as a static reference point (not live).
+ * The Markets page shows only the 52-week and 30/365-day columns from it,
+ * captioned with NSE_INDICES_AS_OF; current price and day change come from
+ * the live feed or show "—". `null` means the source row itself had "-" (no
+ * computable value that day), not a missing field.
  */
+
+/** The date of the NSE file these rows were taken from. */
+export const NSE_INDICES_AS_OF = '21 Jul 2026';
 
 export interface NseIndexRow {
   name: string;

@@ -59,6 +59,9 @@ export default defineConfig({
       'src/lib/assistant/**/*.test.ts',
       // The line under Tara's input reads only what GET /ai/usage counted.
       'src/lib/query/useAiUsage.test.ts',
+      // No screen imports lib/mock/*: invented prices must not come back as a
+      // fallback when the live feed is unreachable (audit P0, 2026-12-22).
+      'src/lib/no-fabricated-data.test.ts',
       // The instrument catalog and resolver. Two failure modes, both silent:
       // an instrument that drops out of the catalog stops being nameable by
       // the assistant entirely (which is how "open crypto" came to be answered

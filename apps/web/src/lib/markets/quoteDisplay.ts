@@ -112,4 +112,28 @@ export function hasAnyPricedQuote(snapshot: DhanLiveSnapshot): boolean {
   );
 }
 
+/**
+ * The row for an instrument with no price: its name, and "—" for every value.
+ *
+ * Used when the feed is unreachable or has never priced the instrument. It
+ * replaces the old preview rows, which showed invented prices (audit P0,
+ * 2026-12-22): a screen without a price shows the name and a dash, never an
+ * estimate.
+ */
+export function unavailableRow(ref: { symbol: string; name: string }): QuoteDisplayRow {
+  return {
+    symbol: ref.symbol,
+    name: ref.name,
+    ltp: null,
+    change: null,
+    changePct: null,
+    price: NO_VALUE,
+    changeText: NO_VALUE,
+    changePctText: NO_VALUE,
+    direction: 'neutral',
+    atPreviousClose: false,
+    priceSource: null,
+  };
+}
+
 export { NO_VALUE };

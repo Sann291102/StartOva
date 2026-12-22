@@ -3,14 +3,14 @@
 import Link from 'next/link';
 import { useQuery } from '@tanstack/react-query';
 import { Card, Sparkline, cn } from '@startova/ui';
-import { WATCHLIST } from '@/lib/mock/market';
+import { DEFAULT_WATCHLIST } from '@/lib/reference/instruments';
 import { fetchResearchPreferences } from '@/lib/research/storage';
 import { useSignedIn } from '@/lib/query/usePortfolio';
 
-/** Reference shows 5 rows; the full WATCHLIST const carries 2 more (kept for
- *  other consumers, e.g. the terminal panel) — sliced here to match density
- *  and to keep this card's height in line with its Market Alerts/News
- *  neighbors below it (see MarketWorkspace.tsx's balanced two-column row). */
+/** Reference shows 5 rows; DEFAULT_WATCHLIST carries 2 more (kept for other
+ *  consumers, e.g. the terminal panel) — sliced here to match density and to
+ *  keep this card's height in line with the Market Overview chart beside it
+ *  (see MarketWorkspace.tsx's balanced two-column row). */
 const DASHBOARD_ROWS = 5;
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { fmtPrice, pctOrDash } from '@/lib/format';
@@ -22,10 +22,10 @@ import { PlusIcon } from '@/components/shell/icons';
  * dashboard card: symbol + name + sparkline + LTP + change. Independent widget.
  * (The full sidebar-docked watchlist returns as a terminal panel in Step 6.)
  *
- * Every WATCHLIST symbol happens to be covered by the Dhan bridge (indices +
- * stocks), so ltp/changePct overlay live per-row when reachable — same
- * merge-by-symbol pattern as CommodityMarkets. Sparkline stays the mock
- * series regardless (no OHLC-history endpoint from the bridge yet).
+ * A signed-in user's saved list comes from their research preferences;
+ * otherwise the starter names in DEFAULT_WATCHLIST. Prices and moves come only
+ * from the live feed, merged by symbol; without it a row shows its name and
+ * "—", never an invented price (audit P0, 2026-12-22).
  */
 export function WatchlistWidget() {
   const signedIn = useSignedIn();
@@ -53,8 +53,17 @@ export function WatchlistWidget() {
           changePct: liveBySymbol?.get(entry.symbol)?.changePct ?? null,
           spark: [] as number[],
           href: `/research?symbol=${encodeURIComponent(entry.symbol)}`,
+          saved: true,
         }))
-      : WATCHLIST.slice(0, DASHBOARD_ROWS).map((entry) => ({ ...entry, href: '/markets' }));
+      : DEFAULT_WATCHLIST.slice(0, DASHBOARD_ROWS).map((entry) => ({
+          symbol: entry.symbol,
+          name: entry.name,
+          ltp: null as number | null,
+          changePct: null as number | null,
+          spark: [] as number[],
+          href: '/markets',
+          saved: false,
+        }));
 
   return (
     <Card
@@ -75,11 +84,8 @@ export function WatchlistWidget() {
       <ul className="divide-y divide-border">
         {entries.map((w) => {
           const liveMatch = liveBySymbol?.get(w.symbol);
-          // A live row is the whole answer, its nulls included. `?? w.changePct`
-          // put the preview list's made-up -0.37% beside a real NIFTY BANK price
-          // whenever the feed knew the price but not yet the previous close —
-          // a fabricated move painted red. The preview values are only for a
-          // symbol the feed does not carry at all.
+          // A live row is the whole answer, its nulls included: a price the
+          // feed does not know stays "—", never a value from somewhere else.
           const ltp = liveMatch ? liveMatch.ltp : w.ltp;
           const changePct = liveMatch ? liveMatch.changePct : w.changePct;
           const direction = directionOf(changePct);
@@ -92,13 +98,13 @@ export function WatchlistWidget() {
                 </div>
                 {w.spark.length > 0 ? (
                   <Sparkline data={w.spark} width={56} height={20} aria-label={`${w.symbol} trend`} />
-                ) : (
+                ) : w.saved ? (
                   <div className="w-14 text-center text-[10px] text-faint">Research</div>
-                )}
+                ) : null}
                 <div className="w-20 text-right">
                   <div className="font-mono text-sm tabular-nums text-text">{fmtPrice(ltp)}</div>
                   <div className={cn('font-mono text-[11px] tabular-nums', directionClass(direction))}>
-                    {ltp == null ? 'saved' : pctOrDash(changePct)}
+                    {ltp == null && w.saved ? 'saved' : pctOrDash(changePct)}
                   </div>
                 </div>
               </Link>
