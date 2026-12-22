@@ -83,6 +83,9 @@ export default defineConfig({
       // someone restarted the bridge; and an over-limit subscribe stored the
       // refs before refusing, so every later subscribe and reconnect failed.
       'src/providers/dhan/dhan-feed-watchdog.spec.ts',
+      // Task 5E: public /feed/candles with days 1-3650 made every value its own
+      // metered Dhan call; requests now share a fixed set of windows.
+      'src/providers/dhan/candle-window.spec.ts',
     ],
     environment: 'node',
     testTimeout: 5_000,
