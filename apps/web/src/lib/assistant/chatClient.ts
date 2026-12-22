@@ -50,11 +50,50 @@ export interface ChatDone {
   research?: ChatResearchSummary | null;
 }
 
+/** The day's AI allowance is spent (`429 ai_quota_exhausted`). */
+export interface AiQuotaExhausted {
+  metric: 'requests' | 'tokens';
+  limit: number;
+  used: number;
+  /** ISO instant the allowance resets: the next midnight, India time. */
+  resetsAt: string;
+}
+
 export type ChatStreamResult =
   | { status: 'ok'; done: ChatDone }
   | { status: 'unauthenticated' }
   | { status: 'rate-limited' }
+  | { status: 'quota-exhausted'; quota: AiQuotaExhausted }
   | { status: 'unavailable' };
+
+/** Read a server body as the AI-allowance refusal, or null if it is anything else. */
+export function asQuotaExhausted(body: unknown): AiQuotaExhausted | null {
+  if (!body || typeof body !== 'object') return null;
+  const b = body as Record<string, unknown>;
+  if (b.code !== 'ai_quota_exhausted') return null;
+  const metric = b.metric === 'tokens' ? 'tokens' : 'requests';
+  const limit = typeof b.limit === 'number' ? b.limit : NaN;
+  const used = typeof b.used === 'number' ? b.used : NaN;
+  const resetsAt = typeof b.resetsAt === 'string' ? b.resetsAt : '';
+  if (!Number.isFinite(limit) || !Number.isFinite(used) || !resetsAt) return null;
+  return { metric, limit, used, resetsAt };
+}
+
+/** The reset time in India time, e.g. "12:00 am IST". */
+export function formatResetIst(resetsAt: string): string {
+  const d = new Date(resetsAt);
+  if (Number.isNaN(d.getTime())) return 'midnight IST';
+  return `${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })} IST`;
+}
+
+/** What Tara says when the day's allowance is spent. Numbers come from the server. */
+export function quotaExhaustedMessage(q: AiQuotaExhausted): string {
+  const what =
+    q.metric === 'requests'
+      ? `all ${q.limit} of today's AI questions`
+      : `today's AI allowance of ${q.limit.toLocaleString('en-IN')} tokens`;
+  return `You've used ${what}. It resets at ${formatResetIst(q.resetsAt)}. Navigation, charts and everything that doesn't need the AI model still work.`;
+}
 
 /**
  * Decide whether an unmatched / analysis utterance should go directly to
@@ -164,7 +203,10 @@ export async function streamChatTurn(
   }
 
   if (res.status === 401) return { status: 'unauthenticated' };
-  if (res.status === 429) return { status: 'rate-limited' };
+  if (res.status === 429) {
+    const quota = asQuotaExhausted(await res.json().catch(() => null));
+    return quota ? { status: 'quota-exhausted', quota } : { status: 'rate-limited' };
+  }
   if (!res.ok || !res.body) return { status: 'unavailable' };
 
   const reader = res.body.getReader();
@@ -173,6 +215,7 @@ export async function streamChatTurn(
   let accumulated = '';
   let donePayload: ChatDone | null = null;
   let sawError = false;
+  let quotaError: AiQuotaExhausted | null = null;
 
   try {
     while (true) {
@@ -195,6 +238,7 @@ export async function streamChatTurn(
           donePayload = evt.data as ChatDone;
         } else if (evt.event === 'error') {
           sawError = true;
+          quotaError = asQuotaExhausted(evt.data) ?? quotaError;
         }
       }
     }
@@ -203,6 +247,7 @@ export async function streamChatTurn(
     return { status: 'unavailable' };
   }
 
+  if (quotaError) return { status: 'quota-exhausted', quota: quotaError };
   if (sawError) return { status: 'unavailable' };
   if (donePayload) return { status: 'ok', done: donePayload };
   // Never report an unterminated partial stream as a complete answer.

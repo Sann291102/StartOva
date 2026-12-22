@@ -89,7 +89,12 @@ async function seedPlans() {
       description: 'Paper trading with a realistic virtual account.',
       trialDays: 0,
       graceDays: 0,
-      grants: [{ capability: 'paper_trading' }],
+      // AI allowance: migration 20261222120000_ai_usage_allowance.
+      grants: [
+        { capability: 'paper_trading' },
+        { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 5, quotaPeriod: 'DAY' },
+        { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 40000, quotaPeriod: 'DAY' },
+      ],
     },
     {
       // Sold as a monthly Stripe subscription. Also inserted by migration
@@ -112,6 +117,8 @@ async function seedPlans() {
         { capability: 'paper_trading' },
         { capability: 'ai_research', quotaMetric: 'ai_requests', quotaLimit: 200, quotaPeriod: 'DAY' },
         { capability: 'neural_brain', quotaMetric: 'ai_requests', quotaLimit: 200, quotaPeriod: 'DAY' },
+        { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 50, quotaPeriod: 'DAY' },
+        { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 250000, quotaPeriod: 'DAY' },
       ],
     },
     {
@@ -125,6 +132,9 @@ async function seedPlans() {
         { capability: 'sentinel', quotaMetric: 'sentinel_requests', quotaLimit: 500, quotaPeriod: 'DAY' },
         { capability: 'advanced_market_intelligence' },
         { capability: 'neural_brain', quotaMetric: 'ai_requests', quotaLimit: 300, quotaPeriod: 'DAY' },
+        { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 50, quotaPeriod: 'DAY' },
+        { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 250000, quotaPeriod: 'DAY' },
+        { capability: 'ai_research' },
       ],
     },
     // Owner pricing 2026-12-22 (also inserted by migration 20261222090000 for production).
@@ -140,6 +150,9 @@ async function seedPlans() {
         { capability: 'paper_trading' },
         { capability: 'advanced_market_intelligence' },
         { capability: 'neural_brain', quotaMetric: 'ai_requests', quotaLimit: 300, quotaPeriod: 'DAY' },
+        { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 50, quotaPeriod: 'DAY' },
+        { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 250000, quotaPeriod: 'DAY' },
+        { capability: 'ai_research' },
       ],
     },
     {
@@ -164,6 +177,8 @@ async function seedPlans() {
         { capability: 'advanced_market_intelligence' },
         { capability: 'portfolio_intelligence' },
         { capability: 'premium_agents' },
+        { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 50, quotaPeriod: 'DAY' },
+        { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 250000, quotaPeriod: 'DAY' },
       ],
     },
     {
@@ -180,6 +195,8 @@ async function seedPlans() {
         { capability: 'advanced_market_intelligence' },
         { capability: 'portfolio_intelligence' },
         { capability: 'premium_agents' },
+        { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 50, quotaPeriod: 'DAY' },
+        { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 250000, quotaPeriod: 'DAY' },
       ],
     },
   ];

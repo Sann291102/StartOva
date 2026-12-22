@@ -1,4 +1,5 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
+import { AiUsageService } from '../ai-usage/ai-usage.service';
 import {
   BALANCE_METRICS,
   CASH_FLOW_METRICS,
@@ -78,7 +79,10 @@ export class ResearchAnalysisService {
   private readonly logger = new Logger(ResearchAnalysisService.name);
   private manager: ProviderManager | null = null;
 
-  constructor(private readonly research: ResearchService) {}
+  constructor(
+    private readonly research: ResearchService,
+    @Optional() private readonly usage?: AiUsageService,
+  ) {}
 
   /**
    * Provider construction is lazy and failure-tolerant: with no AI key
@@ -94,7 +98,12 @@ export class ResearchAnalysisService {
     }
   }
 
-  async analyse(symbol: string, periodType: PeriodType): Promise<ResearchSection<ResearchAnalysis>> {
+  /**
+   * `userId` is the customer asking. The model call spends one request of the
+   * shared daily AI allowance (owner decision D6); a card answered without a
+   * model call (no data, no provider) spends nothing.
+   */
+  async analyse(symbol: string, periodType: PeriodType, userId?: string): Promise<ResearchSection<ResearchAnalysis>> {
     const snapshot = await this.research.snapshot(symbol, periodType);
 
     // Rule 1: evidence first, model second.
@@ -116,6 +125,10 @@ export class ResearchAnalysisService {
     const company = snapshot.overview.available
       ? `${snapshot.overview.data.profile.name} (${snapshot.overview.data.profile.symbol}, ${snapshot.overview.data.profile.exchange})`
       : snapshot.symbol;
+
+    // Throws 429 ai_quota_exhausted before the model is called.
+    const reservation = userId && this.usage ? await this.usage.reserve(userId, 'research_analysis') : null;
+    const spend = { tokens: 0, modelCalled: false };
 
     let raw: string;
     let model = 'unknown';
@@ -141,6 +154,8 @@ export class ResearchAnalysisService {
           },
         ],
       });
+      spend.modelCalled = true;
+      spend.tokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);
       raw = response.text;
       model = response.servedBy.model;
     } catch (err) {
@@ -148,6 +163,8 @@ export class ResearchAnalysisService {
       return unavailable(
         'AI analysis is unavailable because the language-model provider did not respond. The financial statements above are unaffected.',
       );
+    } finally {
+      if (reservation) await this.usage!.settle(reservation, spend);
     }
 
     const sections = parseSections(raw);

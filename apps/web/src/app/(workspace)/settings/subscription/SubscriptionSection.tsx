@@ -32,6 +32,8 @@ const CAPABILITY_LABELS: Record<string, string> = {
   sentinel: 'StartOva Intelligence — live market-structure research with its evidence, and the Learning Hub',
   paper_autopilot: 'Autonomous Paper Trading add-on — agent paper trades in your paper account, paper only',
   ai_research: 'AI-assisted research in the Research workspace',
+  ai_assistant: 'Daily AI questions to Tara and the AI research tools',
+  ai_tokens: 'Daily AI token allowance for those questions',
 };
 
 export function SubscriptionSection() {

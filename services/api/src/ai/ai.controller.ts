@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
+import { AiQuotaExceededException } from '../ai-usage/ai-quota.exception';
 import { AuthGuard } from '../auth/auth.guard';
 import { EXPENSIVE_LIMIT } from '../common/throttling';
 import { SECURITY } from '../swagger/swagger.setup';
@@ -218,6 +219,12 @@ export class AiController {
 
       sendEvent('done', safeResult);
     } catch (err) {
+      if (err instanceof AiQuotaExceededException) {
+        // Headers are already on the wire, so the 429 travels as an event
+        // carrying the same body `/ai/ask` returns.
+        sendEvent('error', err.getResponse());
+        return;
+      }
       this.log.error(
         `SSE chat failed for user ${req.user.sub}: ${err instanceof Error ? err.message : String(err)}`,
       );
