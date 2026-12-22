@@ -1,5 +1,6 @@
 'use client';
 
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { Skeleton } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
@@ -73,5 +74,10 @@ export default function IntelligencePage() {
     );
   }
 
-  return <IntelligenceScreen />;
+  // IntelligenceScreen reads `?symbol=` (useSearchParams), which needs a Suspense boundary.
+  return (
+    <Suspense fallback={null}>
+      <IntelligenceScreen />
+    </Suspense>
+  );
 }

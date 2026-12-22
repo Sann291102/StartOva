@@ -19,11 +19,16 @@ export function EvidenceRecordPanel({
   side: wantedSide,
   onSide,
   onSymbol,
+  chartHref = '#intel-chart',
+  chartLabel = 'Open the 5m chart',
 }: {
   symbol: string | null;
   side: BoardSide | null;
   onSide: (side: BoardSide) => void;
   onSymbol: (symbol: string) => void;
+  /** Where "Open the 5m chart" goes: the chart on the Intelligence screen, or (from Research) that screen itself. */
+  chartHref?: string;
+  chartLabel?: string;
 }) {
   const q = useEvidence(symbol);
   const pinsQ = usePins();
@@ -191,12 +196,12 @@ export function EvidenceRecordPanel({
           </button>
           {/* M4 spec: "Open the 5m chart scrolls to the chart on the same screen" (milestone 5). */}
           <a
-            href="#intel-chart"
+            href={chartHref}
             data-testid="intel-evidence-chart"
             className="rounded-lg border border-white/15 px-3 py-1.5 text-[12px] font-medium text-slate-200 hover:bg-white/5"
             title="The chart workspace on this screen: this symbol's closed 5-minute candles, the ones this record was read from."
           >
-            Open the 5m chart
+            {chartLabel}
           </a>
           {pinError && (
             <span role="alert" className="text-[11.5px] text-orange-200">

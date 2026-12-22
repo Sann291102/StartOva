@@ -22,6 +22,7 @@ import { DataUnavailable } from '@/components/research/DataUnavailable';
 import { NewsAndEventsPanel } from '@/components/research/NewsAndEventsPanel';
 import { AnalystResearchPanel } from '@/components/research/AnalystResearchPanel';
 import { TechnicalAnalysisPanel } from '@/components/research/TechnicalAnalysisPanel';
+import { StructurePanel } from '@/components/research/StructurePanel';
 import { EarningsIntelligencePanel } from '@/components/research/EarningsIntelligencePanel';
 import { ValuationPanel } from '@/components/research/ValuationPanel';
 import { PeerResearchPanel } from '@/components/research/PeerResearchPanel';
@@ -214,6 +215,7 @@ export function ResearchClient() {
           exchange={snapshot.overview.available ? snapshot.overview.data.profile.exchange : undefined}
         />
       )}
+      {section === 'structure' && <StructurePanel symbol={symbol} />}
       {section === 'earnings' && <EarningsIntelligencePanel symbol={symbol} periodType={periodType} />}
       {section === 'valuation' && <ValuationPanel symbol={symbol} periodType={periodType} />}
       {section === 'peers' && <PeerResearchPanel symbol={symbol} periodType={periodType} />}
