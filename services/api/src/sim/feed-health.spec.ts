@@ -251,3 +251,106 @@ describe('the staleness alert', () => {
     expect(h.service.status(WEEKEND).sessionOpen).toBe(false);
   });
 });
+
+/** Task 5B: the operators hear about an outage that outlasts the self-heal. */
+describe('the operator alert', () => {
+  function notifyHarness(health: string, emails = 'ops@example.com') {
+    process.env.FEED_HEALTH_STARTUP_GRACE_MS = '0';
+    process.env.OPERATOR_ALERT_EMAILS = emails;
+    delete process.env.FEED_OUTAGE_ALERT_AFTER_MS;
+    const marketPrice = {
+      feedHealth: vi.fn(async () => ({
+        health, detail: 'stub detail', ageMs: 1, quotedAt: null, feedStatus: null, credentialSuspect: false,
+      })),
+    } as unknown as MarketPriceService;
+    const leader = { register: vi.fn(), isLeader: () => true } as unknown as LeaderElectionService;
+    const prisma = { user: { findMany: vi.fn(async () => [{ id: 'op-1' }]) } };
+    const sent: Array<{ title: string; body: string; dedupeKey: string }> = [];
+    const notifications = {
+      createManyUnique: vi.fn(async (_userId: string, inputs: Array<{ title: string; body: string; dedupeKey: string }>) => {
+        sent.push(...inputs);
+        return inputs.length;
+      }),
+    };
+    const service = new FeedHealthService(marketPrice, leader, prisma as never, notifications as never);
+    Object.defineProperty(service, 'logger', {
+      value: { error: () => {}, log: () => {}, warn: () => {} },
+      configurable: true,
+    });
+    const ticking = () =>
+      vi.mocked(marketPrice.feedHealth).mockResolvedValue({
+        health: 'ticking', detail: 'fine', ageMs: 1, quotedAt: null, feedStatus: 'connected', credentialSuspect: false,
+      } as never);
+    return { service, sent, prisma, notifications, ticking };
+  }
+  const at = (ms: number) => new Date(OPEN_SESSION.getTime() + ms);
+
+  it('does not notify for a blip shorter than the alert delay', async () => {
+    const h = notifyHarness('disconnected');
+    await h.service.check(at(0));
+    await h.service.check(at(30_000));
+    h.ticking();
+    await h.service.check(at(45_000));
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it('notifies once when the outage outlasts the delay, then once on recovery', async () => {
+    const h = notifyHarness('silent');
+    await h.service.check(at(0));
+    await h.service.check(at(30_000));
+    await h.service.check(at(60_000));
+    await h.service.check(at(90_000));
+    await h.service.check(at(120_000));
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0].title).toBe('Market feed silent during market hours');
+    expect(h.sent[0].dedupeKey).toBe(`feed-outage:${OPEN_SESSION.toISOString()}:down`);
+    expect(h.service.status(at(120_000)).operatorsNotified).toBe(true);
+
+    h.ticking();
+    await h.service.check(at(150_000));
+    expect(h.sent).toHaveLength(2);
+    expect(h.sent[1].title).toBe('Market feed recovered');
+    expect(h.sent[1].body).toContain('3 min'); // 150s rounds to 3 min
+    expect(h.sent[1].dedupeKey).toBe(`feed-outage:${OPEN_SESSION.toISOString()}:recovered`);
+  });
+
+  it('a cause change mid-episode does not notify again', async () => {
+    const h = notifyHarness('silent');
+    await h.service.check(at(0));
+    await h.service.check(at(60_000));
+    vi.mocked(h.service['marketPrice'].feedHealth).mockResolvedValue({
+      health: 'unreachable', detail: 'bridge down', ageMs: null, quotedAt: null, feedStatus: null, credentialSuspect: false,
+    } as never);
+    await h.service.check(at(90_000));
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('never notifies outside the session', async () => {
+    const h = notifyHarness('unreachable');
+    await h.service.check(AFTER_CLOSE);
+    await h.service.check(new Date(AFTER_CLOSE.getTime() + 600_000));
+    expect(h.sent).toHaveLength(0);
+  });
+
+  it('sends nothing, and still checks, when no operator is configured', async () => {
+    const h = notifyHarness('silent', '');
+    await h.service.check(at(0));
+    const read = await h.service.check(at(120_000));
+    expect(read.health).toBe('silent');
+    expect(h.notifications.createManyUnique).not.toHaveBeenCalled();
+  });
+
+  it('a failing notification store does not break the health check', async () => {
+    const h = notifyHarness('silent');
+    h.prisma.user.findMany.mockRejectedValueOnce(new Error('db down'));
+    await h.service.check(at(0));
+    await expect(h.service.check(at(120_000))).resolves.toMatchObject({ health: 'silent' });
+  });
+
+  it('works without the notification path wired, as before', async () => {
+    process.env.FEED_HEALTH_STARTUP_GRACE_MS = '0';
+    const h = alertHarness('silent');
+    await h.service.check(at(0));
+    await expect(h.service.check(at(120_000))).resolves.toMatchObject({ health: 'silent' });
+  });
+});
