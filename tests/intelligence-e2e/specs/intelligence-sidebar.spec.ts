@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { API, accessToken, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
+import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
 
 /**
  * StartOva Intelligence in the main navigation, against a RUNNING isolated
@@ -42,12 +42,8 @@ async function subscriber(page: Page, tag: string) {
   const person = newPerson(tag);
   await registerAndVerify(page, person);
   const token = await accessToken(page);
-  // The public setup code: the real product path to Sentinel Pro, which carries Intelligence while the add-on gate is off.
-  const redeem = await page.request.post(`${API}/entitlements/redeem`, {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { code: 'startovasetup100' },
-  });
-  expect(redeem.status(), await redeem.text()).toBeLessThan(300);
+  // An operator grant of StartOva Intelligence (the public setup code was retired 2026-12-22).
+  await grantIntelligence(page.request, token);
   return { person, token };
 }
 

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { API, accessToken, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
+import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
 
 /**
  * M6 live push, against a RUNNING isolated stack. Nothing is stubbed: the
@@ -29,11 +29,7 @@ async function subscriber(page: Page, tag: string) {
   const person = newPerson(tag);
   await registerAndVerify(page, person);
   const token = await accessToken(page);
-  const redeem = await page.request.post(`${API}/entitlements/redeem`, {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { code: 'startovasetup100' },
-  });
-  expect(redeem.status(), await redeem.text()).toBeLessThan(300);
+  await grantIntelligence(page.request, token);
   return { token, person };
 }
 

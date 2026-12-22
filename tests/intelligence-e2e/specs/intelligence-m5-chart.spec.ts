@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { bannedWording } from '../../../services/api/src/workstation/evidence-record';
-import { API, accessToken, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
+import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
 
 /**
  * StartOva Intelligence, milestone 5: the chart workspace, against the real
@@ -43,8 +43,7 @@ test.describe('StartOva Intelligence, milestone 5', () => {
     const page = await ctxA.newPage();
     await registerAndVerify(page, newPerson('m5-subscriber'));
     const tokenA = await accessToken(page);
-    const redeem = await request.post(`${API}/entitlements/redeem`, { ...auth(tokenA), data: { code: 'startovasetup100' } });
-    expect(redeem.status(), await redeem.text()).toBeLessThan(300);
+    await grantIntelligence(request, tokenA);
 
     // ---- guards
     expect((await request.get(`${API}/workstation/chart/RELIANCE`)).status()).toBe(401);

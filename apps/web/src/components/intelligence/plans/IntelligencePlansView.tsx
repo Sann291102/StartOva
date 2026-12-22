@@ -31,21 +31,16 @@ import type { CatalogItem } from '@/lib/payments';
  * something the checkout would refuse.
  *
  * Buying happens on /checkout (Stripe). This view never navigates anywhere
- * else and never reloads; a redeemed code reports up via `onActivated`.
+ * else and never reloads. The "Have a code?" box was removed on 2026-12-22
+ * with the public setup codes it pre-filled (audit P0-2).
  */
-export function IntelligencePlansView({ onActivated }: { onActivated: () => void }) {
+export function IntelligencePlansView() {
   const router = useRouter();
-  const refreshSession = useSessionStore((s) => s.init);
-  const redeemCoupon = useSessionStore((s) => s.redeemCoupon);
   const hasIntelligence = useSessionStore((s) => s.hasCapability('sentinel'));
   const hasAddon = useSessionStore((s) => s.hasCapability('paper_autopilot'));
 
   const catalog = useCatalog().data ?? null;
   const [busyItem, setBusyItem] = useState<string | null>(null);
-
-  const [couponCode, setCouponCode] = useState('HashtagStartOvaSetup100');
-  const [couponMsg, setCouponMsg] = useState<{ success?: boolean; text: string } | null>(null);
-  const [redeeming, setRedeeming] = useState(false);
 
   const billingEnabled = Boolean(catalog?.billingEnabled);
   const fromServer = (id: string): CatalogItem | undefined => catalog?.items.find((i) => i.id === id);
@@ -59,26 +54,6 @@ export function IntelligencePlansView({ onActivated }: { onActivated: () => void
       router.push(`/checkout?item=${encodeURIComponent(itemId)}`);
     },
     [billingEnabled, router],
-  );
-
-  const handleRedeem = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (redeeming) return;
-      setRedeeming(true);
-      setCouponMsg(null);
-      try {
-        const res = await redeemCoupon(couponCode);
-        setCouponMsg({ success: res.success, text: res.message });
-        if (res.success) {
-          await refreshSession();
-          onActivated();
-        }
-      } finally {
-        setRedeeming(false);
-      }
-    },
-    [redeeming, redeemCoupon, couponCode, refreshSession, onActivated],
   );
 
   return (
@@ -161,30 +136,6 @@ export function IntelligencePlansView({ onActivated }: { onActivated: () => void
         place orders, and paying for it does not change how or whether your orders execute.
       </p>
 
-      <Reveal className="mt-10">
-        <form onSubmit={handleRedeem} className="space-y-2.5 rounded-xl border border-border bg-card p-4 shadow-elev2">
-          <p className="text-xs font-semibold text-text">Have a code?</p>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={couponCode}
-              onChange={(e) => setCouponCode(e.target.value)}
-              placeholder="Enter coupon code"
-              className="w-full max-w-sm rounded-lg border border-border2 bg-bg px-3 py-2 font-mono text-xs text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-            />
-            <button
-              type="submit"
-              disabled={redeeming}
-              className={cn(buttonClasses({ variant: 'outline', size: 'sm' }), redeeming && 'opacity-60')}
-            >
-              {redeeming ? 'Redeeming…' : 'Redeem'}
-            </button>
-          </div>
-          {couponMsg && (
-            <p className={`text-xs font-medium ${couponMsg.success ? 'text-up' : 'text-down'}`}>{couponMsg.text}</p>
-          )}
-        </form>
-      </Reveal>
     </div>
   );
 }

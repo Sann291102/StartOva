@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
-import { API, accessToken, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
+import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
 
 /**
  * StartOva Intelligence, milestone 2: market breadth, sector strength and the
@@ -49,11 +49,7 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     const page = await ctxA.newPage();
     await registerAndVerify(page, newPerson('m2-subscriber'));
     const tokenA = await accessToken(page);
-    const redeem = await request.post(`${API}/entitlements/redeem`, {
-      headers: { Authorization: `Bearer ${tokenA}` },
-      data: { code: 'startovasetup100' },
-    });
-    expect(redeem.status(), await redeem.text()).toBeLessThan(300);
+    await grantIntelligence(request, tokenA);
 
     // ---- guards
     expect((await request.get(`${API}/workstation/market`)).status()).toBe(401);

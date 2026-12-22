@@ -42,8 +42,8 @@ class ActivateSubscriptionBody {
 
 class RedeemCodeBody {
   @ApiProperty({
-    description: 'The access code. Case-insensitive; a leading # is ignored.',
-    example: 'HashtagStartOvaSetup100',
+    description: 'The access code. Case-insensitive; a leading # is ignored. No codes are live since 2026-12-22, so every code currently answers 400.',
+    example: 'EXAMPLE-CODE',
   })
   code!: string;
 }

@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { Skeleton } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { IntelligencePlansView } from '@/components/intelligence/plans/IntelligencePlansView';
@@ -12,7 +11,6 @@ import { IntelligencePlansView } from '@/components/intelligence/plans/Intellige
  * already sends a signed-out visitor to sign in (the `/intelligence` prefix).
  */
 export default function IntelligencePlansPage() {
-  const router = useRouter();
   const status = useSessionStore((s) => s.status);
   const resolved = status !== 'idle' && status !== 'loading';
 
@@ -20,7 +18,7 @@ export default function IntelligencePlansPage() {
     <div className="bg-bg">
       <main className="mx-auto max-w-[1600px] px-4 py-5 sm:px-6">
         {resolved ? (
-          <IntelligencePlansView onActivated={() => router.replace('/intelligence')} />
+          <IntelligencePlansView />
         ) : (
           <div className="space-y-4">
             <Skeleton className="h-8 w-64" />
