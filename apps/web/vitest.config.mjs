@@ -62,6 +62,8 @@ export default defineConfig({
       // No screen imports lib/mock/*: invented prices must not come back as a
       // fallback when the live feed is unreachable (audit P0, 2026-12-22).
       'src/lib/no-fabricated-data.test.ts',
+      // The Depth tab says there is no order book, and shows no price.
+      'src/components/terminal/panels/chart-tabs/DepthTab.test.tsx',
       // Option expiries come only from Dhan's list; no invented expiry resolves.
       'src/lib/options/expiry.test.ts',
       // The instrument catalog and resolver. Two failure modes, both silent:
