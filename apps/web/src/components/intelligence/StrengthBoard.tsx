@@ -10,6 +10,7 @@ import {
   rankChanges,
   sessionLabel,
   structureChips,
+  structureLabel,
   viewBoard,
   type BoardSide,
   type BoardSort,
@@ -117,8 +118,8 @@ export function StrengthBoard({
         </div>
         {ok && (
           <span className={`text-[10px] text-slate-500 ${INTEL.mono}`}>
-            {ok.universe.name} · upd {fmtTimeIst(ok.newestTickAt ?? ok.snapshotAt, false)}
-            {nextRefresh > 0 && !failedWithOld ? ` · next ${fmtTimeIst(new Date(nextRefresh), false)}` : ''}
+            {ok.universe.name} · upd {fmtTimeIst(ok.newestTickAt ?? ok.snapshotAt)} IST
+            {nextRefresh > 0 && !failedWithOld ? ` · refreshes every ${MARKET_POLL_MS / 1000} s` : ''}
           </span>
         )}
       </header>
@@ -515,7 +516,7 @@ function IndexStrip({
                   <span className="min-w-0">
                     <span className="block truncate text-[12px] font-semibold text-slate-100">{i.name}</span>
                     <span className="block truncate text-[10px] text-slate-500">
-                      {s?.status === 'ok' ? s.state.label : 'Structure not read yet'}
+                      {structureLabel(s)}
                     </span>
                   </span>
                   <span className="shrink-0 text-right">
