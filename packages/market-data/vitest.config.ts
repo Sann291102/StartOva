@@ -83,6 +83,9 @@ export default defineConfig({
       // someone restarted the bridge; and an over-limit subscribe stored the
       // refs before refusing, so every later subscribe and reconnect failed.
       'src/providers/dhan/dhan-feed-watchdog.spec.ts',
+      // Task 5C: a failed scrip-master download used to stop the bridge from
+      // starting at all; and on-demand option legs were never released.
+      'src/providers/dhan/scrip-master-source.spec.ts',
     ],
     environment: 'node',
     testTimeout: 5_000,
