@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
 export const API = process.env.E2E_API_URL || 'http://localhost:4100';
@@ -78,4 +78,32 @@ export async function accessToken(page: Page): Promise<string> {
   );
   if (!token) throw new Error('No access token in the browser session; is the user signed in?');
   return token;
+}
+
+/**
+ * Give this account StartOva Intelligence for 30 days, the way an operator
+ * would: `POST /entitlements/admin/subscriptions` behind the operator token.
+ *
+ * Replaces the public setup code these journeys used to redeem; that code was
+ * retired on 2026-12-22. The operator token is the isolated stack's own
+ * (`E2E_ADMIN_API_TOKEN`), never a shared or production one.
+ */
+export async function grantIntelligence(request: APIRequestContext, token: string): Promise<void> {
+  await grantPlan(request, token, 'intelligence');
+}
+
+/** Same operator grant for any plan code (e.g. a legacy `sentinel_pro` subscriber). */
+export async function grantPlan(request: APIRequestContext, token: string, planCode: string): Promise<void> {
+  const adminToken = process.env.E2E_ADMIN_API_TOKEN;
+  if (!adminToken) throw new Error('Set E2E_ADMIN_API_TOKEN to the isolated stack operator token.');
+  const me = await request.get(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(me.status(), await me.text()).toBe(200);
+  const { id: userId } = (await me.json()) as { id: string };
+  const grant = await request.post(`${API}/entitlements/admin/subscriptions`, {
+    headers: { 'x-admin-token': adminToken },
+    data: { userId, planCode, expiresAt: new Date(Date.now() + 30 * 86_400_000).toISOString() },
+  });
+  expect(grant.status(), await grant.text()).toBeLessThan(300);
+  const caps = await request.get(`${API}/entitlements/me`, { headers: { Authorization: `Bearer ${token}` } });
+  expect(((await caps.json()) as { capabilities: string[] }).capabilities).toContain('sentinel');
 }

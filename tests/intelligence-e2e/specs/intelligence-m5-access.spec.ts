@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { API, accessToken, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
+import { API, accessToken, grantPlan, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
 
 /**
  * StartOva Intelligence, M5 phase 3: the add-on gate, against a RUNNING
@@ -45,10 +45,9 @@ async function access(request: APIRequestContext, token: string) {
   return res.json();
 }
 
+/** A Sentinel Pro subscriber, granted by the operator (the public setup code was retired 2026-12-22). */
 async function redeemSentinel(request: APIRequestContext, token: string) {
-  const r = await request.post(`${API}/entitlements/redeem`, { ...auth(token), data: { code: 'startovasetup100' } });
-  expect(r.status(), await r.text()).toBeLessThan(300);
-  expect((await r.json()).capabilities).toContain('sentinel');
+  await grantPlan(request, token, 'sentinel_pro');
 }
 
 async function operatorLogin(page: Page) {

@@ -1,6 +1,5 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { Badge, Card, buttonClasses, cn } from '@startova/ui';
 import { GST_NOTE, INTELLIGENCE_PASSES, inr, passDuration } from '@startova/types';
@@ -12,11 +11,12 @@ import { SignInRequired } from '@/components/settings/controls';
  * Settings → Subscription.
  *
  * This is the old `/settings` page's real content, moved rather than rewritten:
- * the entitlement state from `GET /entitlements/me`, the Intelligence pass list
- * from `@startova/types` (one source, also served by `GET /pricing`), and the
- * coupon redemption that goes through `POST /entitlements/redeem`. The
- * behaviour is unchanged; what changed is that it now lives on a route named
- * for what it does, instead of being what "Settings" meant.
+ * the entitlement state from `GET /entitlements/me` and the Intelligence pass
+ * list from `@startova/types` (one source, also served by `GET /pricing`).
+ *
+ * The access-code box was removed on 2026-12-22 with the public setup codes it
+ * pre-filled (audit P0-2). Promotional codes return through a proper promotion
+ * system; until then no code can be redeemed, so no box is offered.
  *
  * ── WHAT IS DELIBERATELY NOT CLAIMED ───────────────────────────────────────
  *
@@ -38,27 +38,6 @@ export function SubscriptionSection() {
   const status = useSessionStore((s) => s.status);
   const capabilities = useSessionStore((s) => s.capabilities);
   const hasSentinel = useSessionStore((s) => s.hasCapability('sentinel'));
-  const redeemCoupon = useSessionStore((s) => s.redeemCoupon);
-
-  const [couponCode, setCouponCode] = useState('HashtagStartOvaSetup100');
-  const [couponMsg, setCouponMsg] = useState<{ success?: boolean; text: string } | null>(null);
-  const [redeeming, setRedeeming] = useState(false);
-
-  async function applyCoupon(code: string) {
-    if (redeeming) return;
-    setRedeeming(true);
-    setCouponMsg(null);
-    try {
-      // Renders the server's answer, success or failure. The earlier version
-      // of this control discarded the result on one path, which made an
-      // unusable code look identical to a working one.
-      const res = await redeemCoupon(code);
-      setCouponMsg({ success: res.success, text: res.message });
-    } finally {
-      setRedeeming(false);
-    }
-  }
-
   if (status !== 'authenticated') {
     return (
       <SettingsSection title="Subscription" description="Your plan and what it entitles you to.">
@@ -140,37 +119,6 @@ export function SubscriptionSection() {
           </p>
         </Card>
       )}
-
-      <Card title="Redeem an access code">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void applyCoupon(couponCode);
-          }}
-          className="flex flex-col gap-3 sm:flex-row sm:items-center"
-        >
-          <input
-            type="text"
-            value={couponCode}
-            onChange={(e) => setCouponCode(e.target.value)}
-            aria-label="Access code"
-            placeholder="Enter your code"
-            className="w-full max-w-sm rounded-lg border border-border2 bg-bg px-3 py-2 font-mono text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          />
-          <button type="submit" disabled={redeeming} className={buttonClasses({ variant: 'primary', size: 'md' })}>
-            {redeeming ? 'Redeeming…' : 'Redeem'}
-          </button>
-        </form>
-        {couponMsg && (
-          <p className={cn('mt-2 text-xs font-medium', couponMsg.success ? 'text-up' : 'text-down')}>
-            {couponMsg.text}
-          </p>
-        )}
-        <p className="mt-2 text-[11px] text-faint">
-          Redemption happens on the server and attaches a real subscription to your account — it is
-          not a flag in this browser. An unknown code is reported as one.
-        </p>
-      </Card>
 
       <Card title="Not available here">
         <ul className="space-y-1.5 text-xs text-muted">

@@ -1,7 +1,23 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SubscriptionStatus } from '@prisma/client';
 import { EntitlementsService } from './entitlements.service';
 import { ALL_COUPONS, findCoupon, normalizeCode } from './coupon.catalog';
+
+/**
+ * The real catalogue module, except that while `testCoupon.enabled` is true
+ * `findCoupon` also knows one test-only code. The live list stays empty.
+ */
+const testCoupon = vi.hoisted(() => ({ enabled: false }));
+vi.mock('./coupon.catalog', async (importOriginal) => {
+  const real = await importOriginal<typeof import('./coupon.catalog')>();
+  return {
+    ...real,
+    findCoupon: (raw: string) =>
+      testCoupon.enabled && real.normalizeCode(raw) === 'test-only-example-code'
+        ? { code: 'test-only-example-code', planCode: 'sentinel_pro', months: 1, label: 'Test access' }
+        : real.findCoupon(raw),
+  };
+});
 import type { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -21,7 +37,14 @@ import type { PrismaService } from '../prisma/prisma.service';
  *
  * Structural Prisma stub over plain arrays, matching entitlements.spec.ts — no
  * database, deterministic.
+ *
+ * Since 2026-12-22 the live catalogue is EMPTY (the two public setup codes were
+ * retired). The redemption mechanics are still exercised, because the promotion
+ * system that replaces them reuses this path: those tests swap in a test-only
+ * code through `withTestCoupon`, which never exists outside this file.
  */
+
+const TEST_CODE = 'test-only-example-code';
 
 const SENTINEL_PLAN = {
   id: 'plan-sentinel',
@@ -61,32 +84,70 @@ function makeService(opts: { plans?: unknown[]; subscriptions?: Record<string, u
   return { service: new EntitlementsService(prisma), subscriptions };
 }
 
-describe('code normalisation', () => {
+describe('retired public codes (2026-12-22)', () => {
+  it('has no live codes at all', () => {
+    expect(ALL_COUPONS).toHaveLength(0);
+  });
+
+  // The two codes that were printed in the public repository and pre-filled in
+  // the customer screens, in every spelling people used. All must be refused.
   it.each([
     'HashtagStartOvaSetup100',
     '  hashtagstartovasetup100  ',
     'HASHTAGSTARTOVASETUP100',
     '#hashtagstartovasetup100',
     'StartOvaSetup100',
-  ])('accepts %j — people paste the hash, the spaces and any casing', (raw) => {
-    expect(findCoupon(raw)?.planCode).toBe('sentinel_pro');
+  ])('no longer recognises %j', (raw) => {
+    expect(findCoupon(raw)).toBeNull();
   });
 
-  it('rejects an unknown code', () => {
-    expect(findCoupon('NOPE123')).toBeNull();
-    expect(findCoupon('')).toBeNull();
+  it('refuses a retired code at the service and creates no subscription', async () => {
+    const { service, subscriptions } = makeService();
+    await expect(service.redeem('user-1', 'HashtagStartOvaSetup100')).rejects.toThrow(/not valid/i);
+    await expect(service.redeem('user-1', 'StartOvaSetup100')).rejects.toThrow(/not valid/i);
+    expect(subscriptions).toHaveLength(0);
   });
 
-  it('never stores a code that its own normaliser would alter', () => {
-    // A catalogue entry with a capital or a stray space could never be matched.
-    for (const c of ALL_COUPONS) expect(normalizeCode(c.code)).toBe(c.code);
+  it('leaves a subscription granted earlier by a code untouched, until its own expiry', async () => {
+    const earlier = {
+      userId: 'user-1',
+      planId: 'plan-sentinel',
+      status: SubscriptionStatus.ACTIVE,
+      expiresAt: new Date(Date.now() + 10 * 86_400_000),
+      trialEndsAt: null,
+      billingProvider: 'none',
+      createdAt: new Date(Date.now() - 20 * 86_400_000),
+    };
+    const { service } = makeService({ subscriptions: [earlier] });
+    expect((await service.check('user-1', 'sentinel')).allowed).toBe(true);
   });
 });
 
-describe('redeem', () => {
+describe('code normalisation', () => {
+  it.each(['Test-Only-Example-Code', '  test-only-example-code  ', '#TEST-ONLY-EXAMPLE-CODE'])(
+    'normalises %j — people paste the hash, the spaces and any casing',
+    (raw) => {
+      expect(normalizeCode(raw)).toBe(TEST_CODE);
+    },
+  );
+
+  it('rejects an unknown or empty code', () => {
+    expect(findCoupon('NOPE123')).toBeNull();
+    expect(findCoupon('')).toBeNull();
+  });
+});
+
+describe('redeem mechanics (test-only code)', () => {
+  beforeEach(() => {
+    testCoupon.enabled = true;
+  });
+  afterEach(() => {
+    testCoupon.enabled = false;
+  });
+
   it('creates a real subscription, not a message', async () => {
     const { service, subscriptions } = makeService();
-    await service.redeem('user-1', 'HashtagStartOvaSetup100');
+    await service.redeem('user-1', 'Test-Only-Example-Code');
 
     expect(subscriptions).toHaveLength(1);
     expect(subscriptions[0]).toMatchObject({ userId: 'user-1', planId: 'plan-sentinel' });
@@ -100,7 +161,7 @@ describe('redeem', () => {
     const { service } = makeService();
     expect(await service.capabilitiesOf('user-1')).not.toContain('sentinel');
 
-    const res = await service.redeem('user-1', 'HashtagStartOvaSetup100');
+    const res = await service.redeem('user-1', TEST_CODE);
 
     expect(res.capabilities).toContain('sentinel');
     expect(await service.capabilitiesOf('user-1')).toContain('sentinel');
@@ -109,7 +170,7 @@ describe('redeem', () => {
 
   it('sets an expiry a month out rather than granting forever', async () => {
     const { service } = makeService();
-    const res = await service.redeem('user-1', 'HashtagStartOvaSetup100');
+    const res = await service.redeem('user-1', TEST_CODE);
 
     expect(res.expiresAt).toBeInstanceOf(Date);
     const days = (res.expiresAt!.getTime() - Date.now()) / 86_400_000;
@@ -124,13 +185,12 @@ describe('redeem', () => {
   });
 
   /**
-   * The catalogue cannot express a per-code redemption limit yet, so without
-   * this the endpoint is a free renewal button.
+   * Per-user idempotency while a granted subscription is still running.
    */
   it('is idempotent — a second redemption does not stack a second subscription', async () => {
     const { service, subscriptions } = makeService();
-    await service.redeem('user-1', 'HashtagStartOvaSetup100');
-    const again = await service.redeem('user-1', 'HashtagStartOvaSetup100');
+    await service.redeem('user-1', TEST_CODE);
+    const again = await service.redeem('user-1', TEST_CODE);
 
     expect(again.alreadyActive).toBe(true);
     expect(again.capabilities).toContain('sentinel');
@@ -148,7 +208,7 @@ describe('redeem', () => {
     };
     const { service, subscriptions } = makeService({ subscriptions: [expired] });
 
-    const res = await service.redeem('user-1', 'HashtagStartOvaSetup100');
+    const res = await service.redeem('user-1', TEST_CODE);
     expect(res.alreadyActive).toBe(false);
     expect(subscriptions).toHaveLength(2);
     expect(res.capabilities).toContain('sentinel');
@@ -156,7 +216,7 @@ describe('redeem', () => {
 
   it('keeps one user\'s redemption off another user\'s account', async () => {
     const { service } = makeService();
-    await service.redeem('user-1', 'HashtagStartOvaSetup100');
+    await service.redeem('user-1', TEST_CODE);
 
     expect(await service.capabilitiesOf('user-2')).not.toContain('sentinel');
     expect((await service.check('user-2', 'sentinel')).allowed).toBe(false);
@@ -169,6 +229,6 @@ describe('redeem', () => {
    */
   it('does not blame the user when the catalogue names a missing plan', async () => {
     const { service } = makeService({ plans: [] });
-    await expect(service.redeem('user-1', 'HashtagStartOvaSetup100')).rejects.toThrow(/unknown or inactive plan/i);
+    await expect(service.redeem('user-1', TEST_CODE)).rejects.toThrow(/unknown or inactive plan/i);
   });
 });

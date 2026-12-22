@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation';
 import { SENTINEL_TERMS, SENTINEL_TRIAL, sentinelSaving, usd } from '@startova/types';
 import { buttonClasses, cn } from '@startova/ui';
 import { Reveal } from '@/components/common/Reveal';
-import { useSessionStore } from '@/lib/store/sessionStore';
 import { useCatalog, useTrialStatus } from '@/lib/query/useBilling';
 import { PricingTierCard, type PricingTier } from './pricing/PricingTierCard';
 import { TrialOffer } from './pricing/TrialOffer';
@@ -24,17 +23,17 @@ import { FeatureList } from './pricing/FeatureList';
  * being a separate route.
  *
  * Callers guarantee an authenticated session, so there is no signed-out branch
- * here. Activation is reported UP via `onActivated`; this component never
- * navigates and never reloads.
+ * here. This component never navigates except to /checkout, and never reloads.
+ * Its "Have a code?" box was removed on 2026-12-22 with the public setup codes
+ * (audit P0-2). Nothing renders this view since the customer Sentinel
+ * workspace was retired; it is kept, unchanged otherwise, until a cleanup PR.
  *
  * Prices render from `@startova/types` immediately and are overwritten by
  * `/payments/catalog` when it lands — the server is authoritative, but the page
  * must never show a priceless card while waiting for it.
  */
-export function SentinelPricingView({ onActivated }: { onActivated: () => void }) {
+export function SentinelPricingView() {
   const router = useRouter();
-  const refreshSession = useSessionStore((s) => s.init);
-  const redeemCoupon = useSessionStore((s) => s.redeemCoupon);
 
   // Shares the cached catalogue with /checkout rather than fetching its own —
   // two screens quoting the same prices must not be able to disagree.
@@ -43,19 +42,7 @@ export function SentinelPricingView({ onActivated }: { onActivated: () => void }
   const [busyItem, setBusyItem] = useState<string | null>(null);
   const [message, setMessage] = useState<{ tone: 'ok' | 'bad'; text: string } | null>(null);
 
-  const [couponCode, setCouponCode] = useState('HashtagStartOvaSetup100');
-  const [couponMsg, setCouponMsg] = useState<{ success?: boolean; text: string } | null>(null);
-  const [redeeming, setRedeeming] = useState(false);
 
-
-  /**
-   * Refresh entitlements and tell the parent. No redirect: the capability
-   * arriving in the store is what swaps this view for the workspace.
-   */
-  const activate = useCallback(async () => {
-    await refreshSession();
-    onActivated();
-  }, [refreshSession, onActivated]);
 
   /**
    * Buying happens on /checkout (Stripe): billing address, tax, saved cards
@@ -70,25 +57,6 @@ export function SentinelPricingView({ onActivated }: { onActivated: () => void }
       router.push(`/checkout?item=${encodeURIComponent(itemId)}`);
     },
     [catalog, router],
-  );
-
-  const handleRedeem = useCallback(
-    async (e: React.FormEvent) => {
-      e.preventDefault();
-      if (redeeming) return;
-      setRedeeming(true);
-      setCouponMsg(null);
-      try {
-        const res = await redeemCoupon(couponCode);
-        setCouponMsg({ success: res.success, text: res.message });
-        // Redemption grants the same capability a purchase does, so it must
-        // flip the view the same way.
-        if (res.success) await activate();
-      } finally {
-        setRedeeming(false);
-      }
-    },
-    [redeeming, redeemCoupon, couponCode, activate],
   );
 
   const billingEnabled = Boolean(catalog?.billingEnabled);
@@ -204,37 +172,6 @@ export function SentinelPricingView({ onActivated }: { onActivated: () => void }
         </p>
       </Reveal>
 
-      {/* Preserved from the archived SentinelLocked panel — the only surface
-          this code has ever had. */}
-      <Reveal className="mt-12">
-        <form
-          onSubmit={handleRedeem}
-          className="space-y-2.5 rounded-xl border border-border bg-card p-4 shadow-elev2"
-        >
-          <p className="text-xs font-semibold text-text">Have a code?</p>
-          <div className="flex items-center gap-2">
-            <input
-              type="text"
-              value={couponCode}
-              onChange={(e) => setCouponCode(e.target.value)}
-              placeholder="Enter coupon code"
-              className="w-full max-w-sm rounded-lg border border-border2 bg-bg px-3 py-2 font-mono text-xs text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus"
-            />
-            <button
-              type="submit"
-              disabled={redeeming}
-              className={cn(buttonClasses({ variant: 'outline', size: 'sm' }), redeeming && 'opacity-60')}
-            >
-              {redeeming ? 'Redeeming…' : 'Redeem'}
-            </button>
-          </div>
-          {couponMsg && (
-            <p className={`text-xs font-medium ${couponMsg.success ? 'text-up' : 'text-down'}`}>
-              {couponMsg.text}
-            </p>
-          )}
-        </form>
-      </Reveal>
     </div>
   );
 }

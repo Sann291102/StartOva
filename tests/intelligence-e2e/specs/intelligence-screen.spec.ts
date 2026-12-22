@@ -1,6 +1,6 @@
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
-import { API, accessToken, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
+import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
 
 /**
  * StartOva Intelligence, milestone 1, against the real API and a real
@@ -52,12 +52,8 @@ test.describe('StartOva Intelligence screen', () => {
     const tokenA = await accessToken(page);
     const userA = await me(request, tokenA);
 
-    // A redeems the public setup code, the real product path to Sentinel Pro.
-    const redeem = await request.post(`${API}/entitlements/redeem`, {
-      headers: { Authorization: `Bearer ${tokenA}` },
-      data: { code: 'startovasetup100' },
-    });
-    expect(redeem.status(), await redeem.text()).toBeLessThan(300);
+    // An operator grants A StartOva Intelligence (the public setup code was retired 2026-12-22).
+    await grantIntelligence(request, tokenA);
 
     // ---- guards
     expect((await request.get(`${API}/workstation/agents`)).status()).toBe(401);

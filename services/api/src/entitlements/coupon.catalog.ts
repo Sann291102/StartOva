@@ -44,8 +44,7 @@ export interface Coupon {
 
 /**
  * Codes are matched case-insensitively, with a leading `#` and surrounding
- * whitespace ignored — the code is presented in marketing as
- * "#HashtagStartOvaSetup100", and people paste it with the hash, with trailing
+ * whitespace ignored — people paste a code with the hash, with trailing
  * spaces, and in every capitalisation. Rejecting those is a support ticket, not
  * a security control.
  */
@@ -56,22 +55,23 @@ export function normalizeCode(raw: string): string {
     .toLowerCase();
 }
 
-const COUPONS: readonly Coupon[] = [
-  // Redemption is idempotent per user and plan, so the two spellings cannot
-  // stack a second month.
-  {
-    code: 'hashtagstartovasetup100',
-    planCode: 'sentinel_pro',
-    months: 1,
-    label: '1 Month Sentinel PRO Access',
-  },
-  {
-    code: 'startovasetup100',
-    planCode: 'sentinel_pro',
-    months: 1,
-    label: '1 Month Sentinel PRO Access',
-  },
-];
+/**
+ * No codes are live.
+ *
+ * Retired 2026-12-22 (owner decision, audit item P0-2): the two public setup
+ * codes were printed in this public repository and pre-filled in four customer
+ * screens, and a code could be redeemed again each time the month it granted
+ * ran out — a free, repeatable path into the paid product. Both were removed
+ * rather than limited.
+ *
+ * Subscriptions already granted by them are left alone and end at their own
+ * `expiresAt` (at most one month after redemption); nothing here revokes them.
+ *
+ * Promotional codes return through a database-backed promotion system with
+ * per-code limits, expiry and an audit row per redemption. Until then this
+ * list stays empty and `POST /entitlements/redeem` answers 400 for any code.
+ */
+const COUPONS: readonly Coupon[] = [];
 
 export function findCoupon(raw: string): Coupon | null {
   const code = normalizeCode(raw);

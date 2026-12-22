@@ -17,36 +17,19 @@ const OBSERVATION_ONLY = 'StartOva Intelligence shows how the market is structur
  * PR D (owner decision 2026-12-21): the customer AI Sentinel workspace is
  * retired and its market reading lives in StartOva Intelligence, so a customer
  * with the plan gets a way there and nothing here calls a Sentinel route (they
- * answer 410 now). A customer without the plan still sees the plan and coupon
- * path, because the same `sentinel` capability unlocks Intelligence.
+ * answer 410 now). A customer without the plan sees the way to the plans,
+ * because the same `sentinel` capability unlocks Intelligence. The coupon box
+ * and the printed setup code were removed on 2026-12-22 (audit P0-2).
  */
 export function SentinelPanel({ className, actions, collapsed }: DockPanelContentProps) {
   const [mounted, setMounted] = useState(false);
   const hasSentinel = useSessionStore((s) => s.hasCapability('sentinel'));
-  const redeemCoupon = useSessionStore((s) => s.redeemCoupon);
-  const [couponCode, setCouponCode] = useState('HashtagStartOvaSetup100');
-  const [couponMsg, setCouponMsg] = useState<{ success?: boolean; text: string } | null>(null);
-  const [redeeming, setRedeeming] = useState(false);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   const isEntitled = mounted && hasSentinel;
-
-
-  const handleApplyCoupon = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (redeeming) return;
-    setRedeeming(true);
-    setCouponMsg(null);
-    try {
-      const res = await redeemCoupon(couponCode);
-      setCouponMsg({ success: res.success, text: res.message });
-    } finally {
-      setRedeeming(false);
-    }
-  };
 
   return (
     <Panel
@@ -89,34 +72,6 @@ export function SentinelPanel({ className, actions, collapsed }: DockPanelConten
               See StartOva Intelligence plans
             </Link>
           </div>
-
-          <form onSubmit={handleApplyCoupon} className="w-full space-y-2 max-w-xs mt-1">
-            <div className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={couponCode}
-                onChange={(e) => setCouponCode(e.target.value)}
-                placeholder="Enter coupon code"
-                className="w-full rounded-lg border border-border2 bg-bg px-2.5 py-1.5 text-xs text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus font-mono"
-              />
-              <button
-                type="submit"
-                disabled={redeeming}
-                className={buttonClasses({ variant: 'primary', size: 'sm' })}
-              >
-                {redeeming ? 'Redeeming…' : 'Redeem'}
-              </button>
-            </div>
-            {couponMsg && (
-              <p className={`text-[11px] font-medium ${couponMsg.success ? 'text-up' : 'text-down'}`}>
-                {couponMsg.text}
-              </p>
-            )}
-          </form>
-
-          <p className="text-[10px] bg-hover px-2 py-1 rounded text-faint border border-border">
-            Use code <span className="font-mono text-accent font-semibold">HashtagStartOvaSetup100</span> for 1 Month 100% Free PRO
-          </p>
 
           <p className="text-[10px] text-faint">Observation only — never investment advice.</p>
         </div>
