@@ -62,7 +62,7 @@ export async function verifyFromDevLink(page: Page) {
 }
 
 export async function addBillingAddress(page: Page) {
-  await page.goto('/settings/billing');
+  await page.goto('/profile#billing');
   await passDisciplineGate(page);
   const group = page.locator('section, div').filter({ has: page.getByRole('heading', { name: /Billing address/ }) }).last();
   await group.getByRole('button', { name: /^(Add|Edit)$/ }).click();

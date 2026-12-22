@@ -1,6 +1,8 @@
 'use client';
 
-import { Card } from '@startova/ui';
+import { useEffect, useRef, useState } from 'react';
+import { Card, buttonClasses, cn } from '@startova/ui';
+import { api } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { LANDING_ROUTES } from '@/lib/settings/preferences';
@@ -21,7 +23,93 @@ import { SaveStatus, Select, SettingRow, SignInRequired, Toggle } from '@/compon
  * A language picker with one language, or a currency picker that changed a
  * symbol without converting a number, would both be worse than the honest
  * absence.
+ *
+ * The learning level (experience and options familiarity) moved here from the
+ * old Account page (Task 2, 2026-12-22). It is stored on the account itself
+ * (`PATCH /auth/me`), not in the preference document.
  */
+function LearningLevelCard() {
+  const user = useSessionStore((s) => s.user);
+  const [experienceLevel, setExperienceLevel] = useState('beginner');
+  const [optionsFamiliarity, setOptionsFamiliarity] = useState('new');
+  const [state, setState] = useState<{ ok: boolean; text: string } | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  // Seeded once from the account; a later session refresh never overwrites a
+  // choice the customer has made but not saved yet.
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (!user || seeded.current) return;
+    seeded.current = true;
+    setExperienceLevel(user.experienceLevel || 'beginner');
+    setOptionsFamiliarity(user.optionsFamiliarity || 'new');
+  }, [user]);
+
+  async function save() {
+    setSaving(true);
+    setState(null);
+    try {
+      await api('/auth/me', { method: 'PATCH', body: JSON.stringify({ experienceLevel, optionsFamiliarity }) });
+      // Put the server's copy of the account in the shared session so every
+      // surface sees the new level. Not init(): that passes through 'loading'
+      // and would unmount this card mid-save.
+      useSessionStore.setState({ user: await api('/auth/me') });
+      setState({ ok: true, text: 'Saved to your account.' });
+    } catch (err) {
+      setState({ ok: false, text: err instanceof Error ? err.message : 'Could not save.' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card title="Learning level">
+      <SettingRow
+        label="Experience level"
+        htmlFor="experience-level"
+        hint="Used to pitch explanations and learning material at the right level."
+        control={
+          <Select
+            id="experience-level"
+            label="Experience level"
+            value={experienceLevel}
+            onChange={setExperienceLevel}
+            options={[
+              { value: 'beginner', label: 'Beginner' },
+              { value: 'intermediate', label: 'Intermediate' },
+              { value: 'advanced', label: 'Advanced' },
+            ]}
+          />
+        }
+      />
+      <SettingRow
+        label="Options familiarity"
+        htmlFor="options-familiarity"
+        hint="How much the option-chain and contract surfaces explain as they go."
+        control={
+          <Select
+            id="options-familiarity"
+            label="Options familiarity"
+            value={optionsFamiliarity}
+            onChange={setOptionsFamiliarity}
+            options={[
+              { value: 'new', label: 'New to options' },
+              { value: 'basic', label: 'Basic concepts' },
+              { value: 'active', label: 'Actively practising' },
+            ]}
+          />
+        }
+      />
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <button type="button" disabled={saving} onClick={() => void save()} className={buttonClasses({ variant: 'primary', size: 'sm' })}>
+          {saving ? 'Saving…' : 'Save learning level'}
+        </button>
+        {state && <span className={cn('text-[11px] font-semibold', state.ok ? 'text-up' : 'text-down')}>{state.text}</span>}
+      </div>
+    </Card>
+  );
+}
+
 export function PreferencesSection() {
   const signedIn = useSessionStore((s) => s.status === 'authenticated');
   const prefs = useSettingsStore((s) => s.prefs.general);
@@ -106,6 +194,8 @@ export function PreferencesSection() {
           }
         />
       </Card>
+
+      <LearningLevelCard />
 
       <Card title="Not available">
         <SettingRow

@@ -5,16 +5,16 @@ import Link from 'next/link';
 import { Badge, Card, CandleLoader, buttonClasses, cn } from '@startova/ui';
 import { api, getRefreshToken } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { initials } from '@/lib/format';
 import { SettingsSection } from '@/components/settings/SettingsSection';
-import { SettingRow, Select, TextField, SignInRequired } from '@/components/settings/controls';
+import { TextField, SignInRequired } from '@/components/settings/controls';
 
 /**
- * Settings → Account: identity, and the security operations that act on it.
+ * Settings → Security (route `/settings/account`, kept for existing links):
+ * the security operations on the account. Identity (name, picture, status) is
+ * on Profile and the learning level is in Preferences (Task 2, 2026-12-22).
  *
  * ── EVERY WRITE ON THIS PAGE IS REAL ───────────────────────────────────────
  *
- * · Profile      → PATCH /auth/me            (existing route)
  * · Password     → POST  /auth/password/change
  * · Sessions     → GET   /auth/sessions, POST /auth/sessions/revoke-others
  *
@@ -40,40 +40,7 @@ interface SessionRow {
 
 export function AccountSection() {
   const status = useSessionStore((s) => s.status);
-  const user = useSessionStore((s) => s.user);
-  const initSession = useSessionStore((s) => s.init);
   const signedIn = status === 'authenticated';
-
-  // ---- profile ------------------------------------------------------------
-  const [experienceLevel, setExperienceLevel] = useState('beginner');
-  const [optionsFamiliarity, setOptionsFamiliarity] = useState('new');
-  const [profileState, setProfileState] = useState<{ ok: boolean; text: string } | null>(null);
-  const [savingProfile, setSavingProfile] = useState(false);
-
-  useEffect(() => {
-    if (!user) return;
-    setExperienceLevel(user.experienceLevel || 'beginner');
-    setOptionsFamiliarity(user.optionsFamiliarity || 'new');
-  }, [user]);
-
-  async function saveProfile() {
-    setSavingProfile(true);
-    setProfileState(null);
-    try {
-      await api('/auth/me', {
-        method: 'PATCH',
-        body: JSON.stringify({ experienceLevel, optionsFamiliarity }),
-      });
-      // Re-read the session so every other surface sees the new values rather
-      // than this page holding a private, newer copy.
-      await initSession();
-      setProfileState({ ok: true, text: 'Profile saved to your account.' });
-    } catch (err) {
-      setProfileState({ ok: false, text: err instanceof Error ? err.message : 'Could not save your profile.' });
-    } finally {
-      setSavingProfile(false);
-    }
-  }
 
   // ---- password -----------------------------------------------------------
   const [currentPassword, setCurrentPassword] = useState('');
@@ -161,7 +128,7 @@ export function AccountSection() {
 
   if (!signedIn) {
     return (
-      <SettingsSection title="Account" description="Your profile and the security of your StartOva account.">
+      <SettingsSection title="Security" description="Your password, two-factor authentication and signed-in devices.">
         <SignInRequired what="manage your account" />
       </SettingsSection>
     );
@@ -170,99 +137,19 @@ export function AccountSection() {
   const otherSessions = (sessions ?? []).filter((s) => !s.current).length;
 
   return (
-    <SettingsSection title="Account" description="Your profile and the security of your StartOva account.">
-      <Card title="Profile">
-        <div className="mb-4 flex items-center gap-3">
-          <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-bold text-accent-on">
-            {user ? initials(user.email) : '??'}
-          </span>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-bold text-text">{user?.email}</div>
-            <div className="text-[11px] text-faint">
-              Joined{' '}
-              {user?.createdAt
-                ? new Date(user.createdAt).toLocaleDateString('en-IN', { dateStyle: 'medium' })
-                : '—'}
-            </div>
-          </div>
-        </div>
-
-        <SettingRow
-          label="Email address"
-          hint="Your sign-in identity. Changing it is not supported — there is no route to change an email, and offering a field that silently did nothing would be worse than saying so."
-          control={<span className="block truncate text-sm text-muted">{user?.email}</span>}
-        />
-        <SettingRow
-          label="Profile photo"
-          hint="StartOva does not store avatars. Your initials are derived from your email address."
-          unavailable="No avatar storage exists — there is no upload endpoint and no field on the account."
-          control={
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-on">
-              {user ? initials(user.email) : '??'}
-            </span>
-          }
-        />
-        <SettingRow
-          label="Experience level"
-          htmlFor="experience-level"
-          hint="Used to pitch explanations and learning material at the right level."
-          control={
-            <Select
-              id="experience-level"
-              label="Experience level"
-              value={experienceLevel}
-              onChange={setExperienceLevel}
-              options={[
-                { value: 'beginner', label: 'Beginner' },
-                { value: 'intermediate', label: 'Intermediate' },
-                { value: 'advanced', label: 'Advanced' },
-              ]}
-            />
-          }
-        />
-        <SettingRow
-          label="Options familiarity"
-          htmlFor="options-familiarity"
-          hint="How much the option-chain and contract surfaces explain as they go."
-          control={
-            <Select
-              id="options-familiarity"
-              label="Options familiarity"
-              value={optionsFamiliarity}
-              onChange={setOptionsFamiliarity}
-              options={[
-                { value: 'new', label: 'New to options' },
-                { value: 'basic', label: 'Basic concepts' },
-                { value: 'active', label: 'Actively practising' },
-              ]}
-            />
-          }
-        />
-        <SettingRow
-          label="Account type"
-          hint="Every StartOva account is a paper-trading account. Orders are matched by a simulated engine and never routed to an exchange."
-          control={
-            <Badge tone="warning" className="px-1.5 py-0 text-[9px]">
-              PAPER
-            </Badge>
-          }
-        />
-
-        <div className="mt-3 flex flex-wrap items-center gap-3">
-          <button
-            type="button"
-            disabled={savingProfile}
-            onClick={() => void saveProfile()}
-            className={buttonClasses({ variant: 'primary', size: 'sm' })}
-          >
-            {savingProfile ? 'Saving…' : 'Save profile'}
-          </button>
-          {profileState && (
-            <span className={cn('text-[11px] font-semibold', profileState.ok ? 'text-up' : 'text-down')}>
-              {profileState.text}
-            </span>
-          )}
-        </div>
+    <SettingsSection title="Security" description="Your password, two-factor authentication and signed-in devices.">
+      <Card>
+        <p className="text-sm text-muted">
+          Your name, picture, plans and payments are on your{' '}
+          <Link href="/profile" className="text-accent hover:underline">
+            Profile
+          </Link>
+          . Learning level is in{' '}
+          <Link href="/settings/preferences" className="text-accent hover:underline">
+            Preferences
+          </Link>
+          . This page keeps your sign-in safe.
+        </p>
       </Card>
 
       {/* ── Password ─────────────────────────────────────────────────────── */}

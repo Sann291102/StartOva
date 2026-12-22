@@ -148,7 +148,7 @@ export function VerifyEmailClient() {
                   {getToken() ? 'Go to dashboard' : 'Sign in'}
                 </Link>
                 {getToken() && (
-                  <Link href="/settings/billing" className={buttonClasses({ variant: 'outline', className: 'flex-1' })}>
+                  <Link href="/profile#billing" className={buttonClasses({ variant: 'outline', className: 'flex-1' })}>
                     Billing
                   </Link>
                 )}

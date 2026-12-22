@@ -180,7 +180,7 @@ export function OrderStatusClient({ orderId }: { orderId: string }) {
                     Download PDF receipt
                   </a>
                 )}
-                <Link href="/settings/billing" className={buttonClasses({ variant: 'outline' })}>
+                <Link href="/profile#payments" className={buttonClasses({ variant: 'outline' })}>
                   Billing &amp; receipts
                 </Link>
               </div>

@@ -141,7 +141,7 @@ export class BillingFulfilmentService {
         title: 'Payment not completed',
         body: `Your payment for ${item.label} didn't go through.`,
         dedupeKey: `billing:order_failed:${order.id}`,
-        metadata: { orderId: order.id, itemId: item.id, link: '/settings/billing' },
+        metadata: { orderId: order.id, itemId: item.id, link: '/profile#payments' },
       })
       .catch(() => undefined);
   }
@@ -480,7 +480,7 @@ export class BillingFulfilmentService {
           title: 'Payment method needs attention',
           body: `Your renewal payment for ${itemLabel} failed. Update your card in Billing to avoid losing access.`,
           dedupeKey: `billing:sub_past_due:${ent.id}:${new Date().toISOString().slice(0, 10)}`,
-          metadata: { subscriptionId: ent.id, link: '/settings/billing' },
+          metadata: { subscriptionId: ent.id, link: '/profile#subscriptions' },
         })
         .catch(() => undefined);
     }
@@ -513,7 +513,7 @@ export class BillingFulfilmentService {
         title: 'Subscription ended',
         body: `Your ${itemLabel} subscription has ended.`,
         dedupeKey: `billing:sub_ended:${ent.id}`,
-        metadata: { subscriptionId: ent.id, link: '/settings/billing' },
+        metadata: { subscriptionId: ent.id, link: '/profile#subscriptions' },
       })
       .catch(() => undefined);
   }

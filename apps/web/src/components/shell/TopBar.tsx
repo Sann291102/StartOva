@@ -182,7 +182,7 @@ export function TopBar() {
           <IntelligenceIcon />
         </Link>
         <Link
-          href="/settings/billing"
+          href="/intelligence/plans"
           className="hidden items-center rounded-lg border border-accent px-2.5 py-1.5 text-xs font-bold text-accent transition-colors duration-micro hover:bg-accent hover:text-accent-on focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:inline-flex"
         >
           Upgrade
