@@ -130,10 +130,11 @@ describe('reading a register', () => {
     expect(out.provenance.fetchedAt).toBe('2026-12-08T00:00:00.000Z');
   });
 
-  it('asks only for the SHP section', async () => {
+  it('asks for all three company-info sections, so the bridge cache is shared', async () => {
     const { calls } = bridgeReturns(info({ SHP: SAMPLE_SHP }));
     await provider().getOwnership('RELIANCE');
-    expect(calls[0]).toBe(`${BRIDGE}/companyinfo?symbol=RELIANCE&metrics=SHP`);
+    // All three sections, so one cached bridge call serves the whole Research page.
+    expect(calls[0]).toBe(`${BRIDGE}/companyinfo?symbol=RELIANCE&metrics=CO,RATIOS,SHP`);
   });
 });
 

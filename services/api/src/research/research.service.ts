@@ -170,7 +170,9 @@ export class ResearchService {
   }
 
   private async readProfile(symbol: string) {
-    const cached = await this.cache.readProfile(symbol, PROFILE_MAX_AGE_MS);
+    // Only rows the CONFIGURED provider wrote: a profile cached from another
+    // vendor must not be served under this one's name after a switch.
+    const cached = await this.cache.readProfile(symbol, PROFILE_MAX_AGE_MS, this.provider.name);
     if (cached) return { ok: true as const, value: cached };
     try {
       const fresh = await this.provider.getProfile(symbol);
@@ -211,7 +213,7 @@ export class ResearchService {
     type: StatementType,
     periodType: PeriodType,
   ): Promise<{ ok: true; value: FinancialStatement } | { ok: false; reason: string }> {
-    const cached = await this.cache.readStatement(symbol, type, periodType, STATEMENT_MAX_AGE_MS);
+    const cached = await this.cache.readStatement(symbol, type, periodType, STATEMENT_MAX_AGE_MS, this.provider.name);
     if (cached) return { ok: true, value: cached };
     try {
       const fresh = await this.provider.getStatement(symbol, type, periodType);
@@ -693,6 +695,21 @@ export class ResearchService {
       pushValuationMetric(metrics, 'vendor_trailing_pe', 'Vendor trailing P/E', stats.value.vendorTrailingPe, 'x', 'provider', 'Published directly by the statistics provider.');
       pushValuationMetric(metrics, 'vendor_forward_pe', 'Vendor forward P/E', stats.value.vendorForwardPe, 'x', 'provider', 'Published directly by the statistics provider.');
       pushValuationMetric(metrics, 'vendor_peg', 'Vendor PEG', stats.value.vendorPegRatio, 'x', 'provider', 'Published directly by the statistics provider.');
+      // Dhan's own valuation multiples, with its industry figure where it publishes one.
+      const published = new Map((stats.value.publishedRatios ?? []).map((r) => [r.key, r]));
+      for (const key of ['pe_to_sector_pe', 'pb'] as const) {
+        const r = published.get(key);
+        if (!r) continue;
+        pushValuationMetric(
+          metrics,
+          `vendor_${key}`,
+          `Vendor ${r.label}`,
+          r.value,
+          'x',
+          'provider',
+          `Published directly by the statistics provider.${r.industryValue !== undefined ? ` Industry figure: ${r.industryValue}×.` : ''}`,
+        );
+      }
     } else {
       unavailableDetails.push(`Provider statistics were unavailable (${stats.reason}).`);
     }

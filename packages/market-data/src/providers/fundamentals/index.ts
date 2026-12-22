@@ -26,7 +26,9 @@ export { TwelveDataFundamentalsProvider, clearFundamentalsMemo } from './twelved
  * provenance — which is what makes two sources on one page honest instead of
  * a silent downgrade.
  */
+export { DhanFundamentalsProvider, notACompany, publishedRatios } from './dhan.fundamentals';
 export {
+  DHAN_COMPANY_INFO_METRICS,
   DhanOwnershipProvider,
   resolveOwnershipProvider,
   type OwnershipDataProvider,
@@ -34,14 +36,22 @@ export {
 
 import { FundamentalsUnavailableError, type FinancialDataProvider } from './fundamentals.contract';
 import { TwelveDataFundamentalsProvider } from './twelvedata.fundamentals';
+import { DhanFundamentalsProvider } from './dhan.fundamentals';
 
 /** Vendors this build can talk to. Extend by adding a case, not a fallback. */
-export type FundamentalsProviderName = 'twelvedata';
+export type FundamentalsProviderName = 'dhan' | 'twelvedata';
 
+/**
+ * Dhan is the default (owner decision 2026-12-23): Research covers NSE/BSE
+ * companies from the market-data account StartOva already runs, and Twelve
+ * Data is kept for forex. `twelvedata` stays selectable by name only.
+ */
 export function resolveFinancialDataProvider(
-  name: string = process.env.RESEARCH_FUNDAMENTALS_PROVIDER || 'twelvedata',
+  name: string = process.env.RESEARCH_FUNDAMENTALS_PROVIDER || 'dhan',
 ): FinancialDataProvider {
   switch (name) {
+    case 'dhan':
+      return new DhanFundamentalsProvider();
     case 'twelvedata':
       return new TwelveDataFundamentalsProvider();
     default:

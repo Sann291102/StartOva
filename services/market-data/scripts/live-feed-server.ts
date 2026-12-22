@@ -2099,6 +2099,31 @@ async function main(): Promise<void> {
    * ISIN. Sourced straight from the scrip-master rows already in memory —
    * no separate instrument catalog to keep in sync.
    */
+  /**
+   * Symbol/name search for Research, ranked: exact symbol, symbol prefix, name
+   * prefix, name contains; companies before funds before indices.
+   */
+  function searchInstruments(
+    q: string,
+    limit: number,
+  ): Array<{ symbol: string; name: string; exchange: string; instrumentType: 'EQUITY' | 'ETF' | 'INDEX'; isin: string | null }> {
+    const hits: Array<{ rank: number; order: number; out: ReturnType<typeof searchInstruments>[number] }> = [];
+    const consider = (map: Map<string, ScripMasterRow>, instrumentType: 'EQUITY' | 'ETF' | 'INDEX', order: number) => {
+      for (const [symbol, row] of map) {
+        const name = (row.displayName || row.symbolName || symbol).trim();
+        const upper = name.toUpperCase();
+        const rank = symbol === q ? 0 : symbol.startsWith(q) ? 1 : upper.startsWith(q) ? 2 : upper.includes(q) ? 3 : -1;
+        if (rank < 0) continue;
+        hits.push({ rank, order, out: { symbol, name, exchange: row.exchange, instrumentType, isin: row.isin ?? null } });
+      }
+    };
+    consider(equityBySymbol, 'EQUITY', 0);
+    consider(etfBySymbol, 'ETF', 1);
+    consider(indexBySymbol, 'INDEX', 2);
+    hits.sort((a, b) => a.rank - b.rank || a.order - b.order || a.out.symbol.localeCompare(b.out.symbol));
+    return hits.slice(0, limit).map((h) => h.out);
+  }
+
   function resolveInstrumentMetadata(symbol: string): InstrumentMetadataOut | null {
     const key = symbol.toUpperCase();
     const row = indexBySymbol.get(key) ?? etfBySymbol.get(key) ?? equityBySymbol.get(key) ?? commodityRowBySymbol.get(key);
@@ -2689,6 +2714,19 @@ async function main(): Promise<void> {
       return;
     }
 
+    // Research symbol search over the scrip master already in memory: NSE
+    // equities, ETFs and indices by symbol or name. Price-free, no Dhan call.
+    // Only `services/api` calls it (the feed proxy does not expose it), and
+    // the query and page are bounded here so no caller can pull the master.
+    if (url.pathname === '/instruments/search') {
+      res.setHeader('Content-Type', 'application/json');
+      const q = (url.searchParams.get('q') ?? '').trim().toUpperCase().slice(0, 40);
+      const askedFor = Number(url.searchParams.get('limit'));
+      const limit = Number.isFinite(askedFor) && askedFor > 0 ? Math.min(Math.trunc(askedFor), 25) : 15;
+      res.end(JSON.stringify({ results: q ? searchInstruments(q, limit) : [] }));
+      return;
+    }
+
     // Resolve ONE option contract's tradeable metadata (securityId, lot, tick,
     // Dhan instrument class) from the scrip master — what the paper OMS needs to
     // upsert an Instrument row addressing THAT contract rather than the
@@ -2859,12 +2897,11 @@ async function main(): Promise<void> {
     /**
      * One equity's fundamental sections — the Dhan half of `/research`.
      *
-     * Deliberately NOT a general fundamentals route. `/research` is served by
-     * `services/api` from Twelve Data; this answers the one question that
-     * vendor cannot ("who holds the shares"), and the consumer attributes it
-     * to Dhan separately. Two sources on one page is only honest while each
-     * value keeps its own provenance, which is why this returns `fetchedAt`
-     * and never merges itself into anything.
+     * Research's fundamentals source for NSE companies (owner decision
+     * 2026-12-23: Dhan, not Twelve Data): `services/api` reads the overview,
+     * ratios and shareholding pattern from here through
+     * `DhanFundamentalsProvider`. This returns `fetchedAt` because Dhan dates
+     * nothing, and the bridge's call time is the only honest freshness fact.
      *
      * NSE_EQ / BSE_EQ equities only, because that is the endpoint's own
      * `exchangeSegment` enum. An index, ETF or commodity is refused here
