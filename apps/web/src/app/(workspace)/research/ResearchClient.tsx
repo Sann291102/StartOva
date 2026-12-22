@@ -23,6 +23,7 @@ import { NewsAndEventsPanel } from '@/components/research/NewsAndEventsPanel';
 import { AnalystResearchPanel } from '@/components/research/AnalystResearchPanel';
 import { TechnicalAnalysisPanel } from '@/components/research/TechnicalAnalysisPanel';
 import { StructurePanel } from '@/components/research/StructurePanel';
+import { OptionsPositioningPanel } from '@/components/research/OptionsPositioningPanel';
 import { EarningsIntelligencePanel } from '@/components/research/EarningsIntelligencePanel';
 import { ValuationPanel } from '@/components/research/ValuationPanel';
 import { PeerResearchPanel } from '@/components/research/PeerResearchPanel';
@@ -216,6 +217,7 @@ export function ResearchClient() {
         />
       )}
       {section === 'structure' && <StructurePanel symbol={symbol} />}
+      {section === 'options' && <OptionsPositioningPanel symbol={symbol} />}
       {section === 'earnings' && <EarningsIntelligencePanel symbol={symbol} periodType={periodType} />}
       {section === 'valuation' && <ValuationPanel symbol={symbol} periodType={periodType} />}
       {section === 'peers' && <PeerResearchPanel symbol={symbol} periodType={periodType} />}

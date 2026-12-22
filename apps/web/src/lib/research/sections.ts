@@ -8,6 +8,7 @@ export const RESEARCH_SECTIONS = [
   { key: 'analyst', label: 'Analyst' },
   { key: 'technicals', label: 'Technicals' },
   { key: 'structure', label: 'Structure' },
+  { key: 'options', label: 'Options' },
   { key: 'earnings', label: 'Earnings' },
   { key: 'valuation', label: 'Valuation' },
   { key: 'peers', label: 'Peers' },
