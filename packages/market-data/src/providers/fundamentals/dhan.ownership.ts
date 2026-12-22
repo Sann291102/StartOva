@@ -3,10 +3,10 @@
  *
  * ── WHY THIS IS A SEPARATE PORT AND NOT A SECOND `FinancialDataProvider` ───
  *
- * Twelve Data serves every other section of `/research` and publishes no
- * shareholding register at all, so `getOwnership` there throws and the panel
- * has always rendered as unavailable. Dhan's `SHP` metric is the only source in
- * the subscription that answers it.
+ * Since 2026-12-23 Dhan is also Research's main fundamentals source
+ * (`dhan.fundamentals.ts`), which reads the shareholding pattern through this
+ * class. The separate port remains for a deployment that names another main
+ * provider: Dhan's `SHP` metric is then still the source for this one section.
  *
  * It is NOT registered in `resolveFinancialDataProvider`. That function is a
  * named lookup rather than a chain of fallbacks precisely because
@@ -59,6 +59,13 @@ export interface OwnershipDataProvider {
 }
 
 const BRIDGE_URL = (process.env.DHAN_LIVE_URL || 'http://localhost:4600').replace(/\/$/, '');
+
+/**
+ * Every company-info read asks for all three sections, so the bridge's
+ * per-symbol cache key is the same for the profile, the statistics and the
+ * shareholding pattern: one Dhan call serves a whole Research page.
+ */
+export const DHAN_COMPANY_INFO_METRICS = 'CO,RATIOS,SHP';
 
 /**
  * Shorter than the 8s the news feed gets, because `snapshot()` awaits this
@@ -230,7 +237,7 @@ export class DhanOwnershipProvider implements OwnershipDataProvider {
 
   /** The bridge read, with every failure turned into a stated reason. */
   private async read(symbol: string): Promise<CompanyInfoResponse> {
-    const url = `${this.bridgeUrl}/companyinfo?symbol=${encodeURIComponent(symbol)}&metrics=SHP`;
+    const url = `${this.bridgeUrl}/companyinfo?symbol=${encodeURIComponent(symbol)}&metrics=${DHAN_COMPANY_INFO_METRICS}`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     let res: Response;

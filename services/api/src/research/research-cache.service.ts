@@ -48,9 +48,10 @@ export class ResearchCacheService {
 
   // ───────────────────────────── company profile ─────────────────────────────
 
-  async readProfile(symbol: string, maxAgeMs: number): Promise<CompanyProfile | null> {
+  /** `source`, when given, limits the read to rows that provider wrote. */
+  async readProfile(symbol: string, maxAgeMs: number, source?: string): Promise<CompanyProfile | null> {
     const row = await this.prisma.researchCompany.findFirst({
-      where: { symbol: symbol.toUpperCase() },
+      where: { symbol: symbol.toUpperCase(), ...(source ? { source } : {}) },
       orderBy: { fetchedAt: 'desc' },
     });
     if (!row) return null;
@@ -106,10 +107,13 @@ export class ResearchCacheService {
     statementType: StatementType,
     periodType: PeriodType,
     maxAgeMs: number,
+    /** When given, only facts this provider wrote. */
+    source?: string,
   ): Promise<FinancialStatement | null> {
     const rows = await this.prisma.researchStatementFact.findMany({
       where: {
         symbol: symbol.toUpperCase(),
+        ...(source ? { source } : {}),
         statementType: statementType as never,
         periodType: periodType as never,
       },

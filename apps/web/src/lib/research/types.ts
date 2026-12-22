@@ -97,7 +97,18 @@ export interface CompanyStatistics {
   vendorTrailingPe?: number;
   vendorForwardPe?: number;
   vendorPegRatio?: number;
+  /** Ratios the data provider publishes for the company (Dhan), never StartOva's own. */
+  publishedRatios?: PublishedRatio[];
   provenance: Provenance;
+}
+
+/** One provider-published ratio; `industryValue` only when the provider publishes it. */
+export interface PublishedRatio {
+  key: string;
+  label: string;
+  value: number;
+  unit: 'multiple' | 'percent' | 'currency';
+  industryValue?: number;
 }
 
 export interface ResearchOverview {

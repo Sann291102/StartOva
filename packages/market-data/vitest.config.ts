@@ -69,6 +69,8 @@ export default defineConfig({
       // the bridge is a stubbed fetch, and the fixture is Dhan's own
       // documented sample — which sums to 91.30, not 100.
       'src/providers/fundamentals/dhan.ownership.spec.ts',
+      // Research fundamentals from Dhan (owner decision 2026-12-23).
+      'src/providers/fundamentals/dhan.fundamentals.spec.ts',
       // Session lifecycle clock + Indian scope + WS reconnect zero-duplicate verification
       'src/calendar/indian-session.spec.ts',
       // The venue clock the feed bridge asks per instrument per snapshot. It

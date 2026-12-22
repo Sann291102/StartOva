@@ -150,7 +150,26 @@ export interface CompanyStatistics {
   vendorTrailingPe?: number;
   vendorForwardPe?: number;
   vendorPegRatio?: number;
+  /**
+   * Ratios the vendor publishes for the company (Dhan: P/E, P/B, ROE, ROCE,
+   * debt to equity and more), each with the vendor's industry figure where it
+   * publishes one. Shown as the vendor's numbers, never as StartOva's own:
+   * the ratios computed from statements live in `ratios.ts`.
+   */
+  publishedRatios?: PublishedRatio[];
   provenance: Provenance;
+}
+
+/** One vendor-published ratio. Absent figures are absent, never zero. */
+export interface PublishedRatio {
+  /** Stable key, e.g. 'pe', 'pb', 'roe', 'debt_to_equity'. */
+  key: string;
+  label: string;
+  value: number;
+  /** multiple: 1.77 means 1.77×; percent: 8.8 means 8.8%; currency: in the statistics currency. */
+  unit: 'multiple' | 'percent' | 'currency';
+  /** The vendor's figure for the company's industry, when it publishes one. */
+  industryValue?: number;
 }
 
 /** A single holder or holder-category slice of the register. */
