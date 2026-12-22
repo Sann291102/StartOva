@@ -9,6 +9,7 @@ import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.
 import { ResearchService } from './research.service';
 import { ResearchAnalysisService } from './research-analysis.service';
 import { ResearchTechnicalsService } from './research-technicals.service';
+import { ResearchOptionsService } from './research-options.service';
 
 /**
  * Fundamental research.
@@ -50,6 +51,7 @@ export class ResearchController {
     private readonly research: ResearchService,
     private readonly analysis: ResearchAnalysisService,
     private readonly technicals: ResearchTechnicalsService,
+    private readonly options: ResearchOptionsService,
   ) {}
 
   /**
@@ -96,6 +98,19 @@ export class ResearchController {
   @Get(':symbol/technicals')
   technicalsReport(@Param('symbol') symbol: string, @Query('exchange') exchange?: string, @Query('market') market?: string) {
     return this.technicals.report(cleanSymbol(symbol, true), cleanExchange(exchange), cleanMarket(market));
+  }
+
+  /**
+   * Options positioning (Task 3D-2): the put/call ratio, open interest by
+   * strike and max pain stored once a day after the NSE close, with up to 30
+   * sessions of history. Read from the database only, never from Dhan, so a
+   * page view costs nothing upstream. Free on every plan, like the technicals;
+   * shown only where derived market data may be displayed.
+   */
+  @ApiOperation({ summary: 'Daily options positioning (PCR, OI by strike) from stored closes' })
+  @Get(':symbol/options')
+  optionsPositioning(@Param('symbol') symbol: string) {
+    return this.options.positioning(cleanSymbol(symbol, true));
   }
 
   /** One statement. Used by the annual/quarterly switch. */
