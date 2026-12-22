@@ -10,6 +10,9 @@ import { dirname } from 'node:path';
 import {
   DhanCredential,
   DhanMarketFeed,
+  DEFAULT_SILENCE_TIMEOUT_MS,
+  attachPingSignal,
+  type FeedLiveness,
   DhanRequestCoordinator,
   DhanUpstreamError,
   LastPriceStore,
@@ -913,7 +916,32 @@ interface FeedHandle {
   subscribe(refs: unknown[], mode: 'quote'): Promise<void>;
   ensureToken(token: string): boolean;
   stop(): Promise<void>;
+  /** The silence watchdog's view of the socket; null before the feed starts. */
+  liveness(): FeedLiveness | null;
 }
+
+/**
+ * How long the socket may send nothing at all (no tick, no ping) before it is
+ * replaced. Dhan pings every 10s, market open or not. 0 turns the watchdog off.
+ */
+function feedSilenceTimeoutMs(): number {
+  const configured = process.env.DHAN_FEED_SILENCE_MS?.trim();
+  if (!configured) return DEFAULT_SILENCE_TIMEOUT_MS;
+  const raw = Number(configured);
+  if (raw === 0) return 0;
+  // Below 15s a single late ping would trip it; treat that as a typo.
+  return Number.isFinite(raw) && raw >= 15_000 ? raw : DEFAULT_SILENCE_TIMEOUT_MS;
+}
+
+/**
+ * Upper bound on one Dhan REST call. `fetch` has no timeout of its own, so a
+ * hung call used to hold its endpoint family's queue in the request
+ * coordinator until the socket gave up, minutes later.
+ */
+const DHAN_REST_TIMEOUT_MS = (() => {
+  const raw = Number(process.env.DHAN_REST_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw >= 1_000 ? raw : 15_000;
+})();
 
 /** Option legs asked for before the socket exists; replayed when it starts. */
 const pendingSubscriptions: unknown[] = [];
@@ -938,7 +966,10 @@ async function startFeed(
       accessToken,
       clientId,
       url: process.env.DHAN_FEED_URL,
-      webSocketFactory: (url: string): WebSocketLike => new (WebSocket as any)(url) as unknown as WebSocketLike,
+      silenceTimeoutMs: feedSilenceTimeoutMs(),
+      // `attachPingSignal` lets the watchdog see Dhan's pings, which is how it
+      // tells a closed market (quiet, still pinged) from a dead connection.
+      webSocketFactory: (url: string): WebSocketLike => attachPingSignal(new (WebSocket as any)(url)) as WebSocketLike,
     });
 
     // Once per connection, not per tick. A vendor change to the last-trade-time
@@ -1029,6 +1060,9 @@ async function startFeed(
     },
     async stop() {
       if (current) await current.stop();
+    },
+    liveness() {
+      return current ? current.liveness : null;
     },
   };
 
@@ -1278,9 +1312,16 @@ async function dhanPost(endpoint: string, body: unknown, options: DhanPostOption
         'client-id': process.env.DHAN_CLIENT_ID ?? '',
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(DHAN_REST_TIMEOUT_MS),
     });
   } catch (err) {
-    throw new DhanUpstreamError('upstream', 0, err instanceof Error ? err.message : String(err), endpoint);
+    const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+    const message = timedOut
+      ? `Dhan did not answer within ${Math.round(DHAN_REST_TIMEOUT_MS / 1000)}s`
+      : err instanceof Error
+        ? err.message
+        : String(err);
+    throw new DhanUpstreamError('upstream', 0, message, endpoint);
   }
 
   if (!resp.ok) {
@@ -2448,6 +2489,9 @@ async function main(): Promise<void> {
           lastTickAt: lastTickAt === null ? null : new Date(lastTickAt).toISOString(),
           lastTickAgeMs,
           ticksLastMinute: tickClock.perMinute(),
+          // The silence watchdog: when the socket last sent anything (tick or
+          // ping), and how many dead connections it has replaced.
+          liveness: feed.liveness(),
           credential: {
             healthy: credential.healthy && !dhanCredential.lapsed,
             source: credential.source,
@@ -3098,14 +3142,21 @@ async function main(): Promise<void> {
     console.log(`tracking ${ALL_INSTRUMENTS.length} instruments: ${INDEX_INSTRUMENTS.length} indices, ${sectors.length} sector indices, ${stocks.length} stocks, ${etfs.length} ETFs, ${commodities.length} commodities`);
   });
 
-  process.on('SIGINT', async () => {
-    // Checkpoint before dying: the whole point of the recovery file is that the
-    // prices observed in this run outlive it.
+  // Checkpoint before dying: the whole point of the recovery file is that the
+  // prices observed in this run outlive it. SIGTERM too: `docker stop` and most
+  // supervisors send SIGTERM, not SIGINT, so the final save used to be skipped.
+  let shuttingDown = false;
+  const shutdown = async (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`[${new Date().toISOString()}] [bridge] ${signal} - saving last prices and closing the feed`);
     persistLastPrices();
-    await feed.stop();
+    await feed.stop().catch(() => undefined);
     server.close();
     process.exit(0);
-  });
+  };
+  process.on('SIGINT', () => void shutdown('SIGINT'));
+  process.on('SIGTERM', () => void shutdown('SIGTERM'));
 }
 
 main().catch((err) => {

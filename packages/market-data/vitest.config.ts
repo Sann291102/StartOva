@@ -79,6 +79,10 @@ export default defineConfig({
       // Token lifecycle: advisory expiry, forced refresh, and swapping a renewed
       // token into the running WebSocket without a process restart.
       'src/providers/dhan/dhan-token-lifecycle.spec.ts',
+      // Task 5: a half-open socket used to stay "connected" with no ticks until
+      // someone restarted the bridge; and an over-limit subscribe stored the
+      // refs before refusing, so every later subscribe and reconnect failed.
+      'src/providers/dhan/dhan-feed-watchdog.spec.ts',
     ],
     environment: 'node',
     testTimeout: 5_000,
