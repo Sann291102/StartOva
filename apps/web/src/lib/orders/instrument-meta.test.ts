@@ -19,7 +19,7 @@ const NIFTY: InstrumentMeta = {
 const answer = (body: unknown, status = 200) => async () => new Response(JSON.stringify(body), { status });
 
 beforeEach(() => {
-  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
   vi.useRealTimers();

@@ -53,7 +53,8 @@ async function ask(symbol: string, fetchFn: Fetch): Promise<InstrumentMetaState>
     known.set(symbol, instrument);
     return { status: 'ready', meta: instrument };
   } catch (err) {
-    console.error(`instrument details for ${symbol} did not arrive`, err);
+    // Expected when the feed is down, and the ticket says so itself: a warning, not an error.
+    console.warn(`instrument details for ${symbol} did not arrive`, err);
     return { status: 'unavailable', meta: null };
   } finally {
     clearTimeout(timer);
