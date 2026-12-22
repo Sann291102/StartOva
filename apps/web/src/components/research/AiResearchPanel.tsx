@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Badge, Card, CandleLoader, buttonClasses, cn } from '@startova/ui';
+import { EvidenceBadge } from './EvidenceBadge';
 import { fetchResearchAnalysis } from '@/lib/research/api';
 import type { PeriodType, ResearchAnalysis, ResearchSection } from '@/lib/research/types';
 import { asOf, asOfDate } from '@/lib/research/format';
@@ -135,6 +136,7 @@ function AnalysisBody({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
+        <EvidenceBadge kind="ai" />
         <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">
           {analysis.provider} · {analysis.model}
         </Badge>

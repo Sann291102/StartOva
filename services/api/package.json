@@ -54,6 +54,7 @@
     "@prisma/client": "^5.22.0",
     "@startova/ai-core": "*",
     "@startova/database": "*",
+    "@startova/indicators": "*",
     "@startova/market-data": "*",
     "@startova/strategy-core": "*",
     "bcryptjs": "^2.4.3",

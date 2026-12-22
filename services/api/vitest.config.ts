@@ -370,6 +370,10 @@ export default defineConfig({
       // calls that must NOT happen — including the bare-ticker read that would
       // put an NSE company's register under a NYSE symbol.
       'src/research/ownership-routing.spec.ts',
+      // Research technicals (Task 3): known inputs give known outputs, every
+      // value carries its evidence kind, short history is unavailable rather
+      // than guessed, and no reading says bullish, bearish, buy or sell.
+      'src/research/technicals.spec.ts',
       // Telemetry attribution: an operator principal must never be written
       // into a column that foreign-keys to `User`. A `createMany` batch throws
       // as a whole, so this one mistake discarded unrelated rows too.

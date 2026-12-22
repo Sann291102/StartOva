@@ -150,8 +150,9 @@ const TF_MINUTES: Partial<Record<(typeof TIMEFRAMES)[number], number>> = {
  * whole instrument view lives under one header instead of three stacked
  * panels — their standalone components/PanelKinds still exist (never
  * deleted), just hidden from the default dock layout; see workspaceStore.ts.
- * Charts renders our own candlestick chart (`TradeChart`); Markets and
- * Technicals compute off a shared daily candle series (lib/technicals.ts).
+ * Charts renders our own candlestick chart (`TradeChart`); Markets computes
+ * off a shared daily candle series, and Technicals shows the server report
+ * (`GET /research/:symbol/technicals`) that Research shows too.
  * Lazy-loaded (next/dynamic) per the performance brief. Default-exported for
  * dynamic import.
  */
@@ -653,15 +654,7 @@ export default function ChartPanel({
 
       {view === 'markets' && <MarketsTab dailyCandles={dailyCandles ?? []} />}
 
-      {view === 'technicals' &&
-        (q.ltp != null ? (
-          <TechnicalsTab dailyCandles={dailyCandles ?? []} ltp={q.ltp} />
-        ) : (
-          <DataUnavailable
-            title="Live feed not connected"
-            detail={`No live price for ${q.symbol}, so indicators cannot be computed. Start the Dhan live-feed bridge on port 4600 and reload.`}
-          />
-        ))}
+      {view === 'technicals' && <TechnicalsTab symbol={q.symbol} />}
 
       {view === 'optionChain' &&
         (optionable === 'unknown' ? (
