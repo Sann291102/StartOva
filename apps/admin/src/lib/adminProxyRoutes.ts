@@ -218,6 +218,7 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'POST', segments: ['billing', 'orders', '*', 'refund'] },
   { method: 'GET', segments: ['billing', 'webhooks'] },
   { method: 'POST', segments: ['billing', 'webhooks', '*', 'retry'] },
+  { method: 'GET', segments: ['notifications', 'broadcast', 'recipients'] },
   { method: 'POST', segments: ['notifications', 'broadcast'] },
   { method: 'POST', segments: ['notifications', 'cleanup'] },
 

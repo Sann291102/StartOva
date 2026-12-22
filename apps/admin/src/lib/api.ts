@@ -12,6 +12,8 @@
  * components transplanted from apps/web need only a single import-path change.
  */
 
+import type { BroadcastRecipients } from './broadcast';
+
 export class AdminApiError extends Error {
   readonly status: number;
   constructor(message: string, status: number) {
@@ -1174,11 +1176,12 @@ export const admin = {
       ),
   },
   notifications: {
+    broadcastRecipients: () => adminApi<BroadcastRecipients>('/notifications/broadcast/recipients'),
     broadcast: (body: { title: string; body: string; sendEmail?: boolean }) =>
-      adminApi<{ created: number; emailed?: number }>('/notifications/broadcast', {
+      adminApi<{ notified: number; emailed: number }>('/notifications/broadcast', {
         method: 'POST',
         body: JSON.stringify(body),
       }),
-    cleanup: () => adminApi<{ deletedNotifications: number; deletedEmailLogs: number }>('/notifications/cleanup', { method: 'POST', body: '{}' }),
+    cleanup: () => adminApi<{ notifications: number; emailLogs: number; webhookEvents: number }>('/notifications/cleanup', { method: 'POST', body: '{}' }),
   },
 };

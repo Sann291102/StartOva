@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { admin, type AdminBillingOrderRow, type AdminWebhookRow } from '@/lib/api';
+import { broadcastAudience, broadcastResult, type BroadcastRecipients } from '@/lib/broadcast';
 import { Empty, Panel, Pill, SectionTitle, Table, Td, Th, fmtTime, usePolling } from '@/components/ui';
 
 function fmtAmount(minor: number, currency: string): string {
@@ -20,6 +21,8 @@ export default function AdminBillingPage() {
   const [body, setBody] = useState('');
   const [sendEmail, setSendEmail] = useState(false);
   const [broadcastBusy, setBroadcastBusy] = useState(false);
+  // The announcement as previewed, with who it would reach. Nothing is sent until this is confirmed.
+  const [draft, setDraft] = useState<{ title: string; body: string; sendEmail: boolean; to: BroadcastRecipients } | null>(null);
 
   const orders = usePolling(
     () => admin.billing.orders({ status: statusFilter || undefined, limit: 50 }),
@@ -57,18 +60,34 @@ export default function AdminBillingPage() {
     }
   }
 
-  async function sendBroadcast(e: React.FormEvent) {
+  async function previewBroadcast(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || !body.trim()) return;
     setBroadcastBusy(true);
     setNotice(null);
     try {
-      const res = await admin.notifications.broadcast({ title: title.trim(), body: body.trim(), sendEmail });
-      setNotice(`Broadcast delivered to ${res.created} account(s)${res.emailed ? `, ${res.emailed} emailed` : ''}.`);
+      const to = await admin.notifications.broadcastRecipients();
+      setDraft({ title: title.trim(), body: body.trim(), sendEmail, to });
+    } catch (err) {
+      setNotice(`Nothing was sent. The recipients could not be counted: ${err instanceof Error ? err.message : 'unknown error'}`);
+    } finally {
+      setBroadcastBusy(false);
+    }
+  }
+
+  async function sendBroadcast() {
+    if (!draft) return;
+    setBroadcastBusy(true);
+    setNotice(null);
+    try {
+      setNotice(broadcastResult(await admin.notifications.broadcast({ title: draft.title, body: draft.body, sendEmail: draft.sendEmail })));
+      setDraft(null);
       setTitle('');
       setBody('');
+      setSendEmail(false);
     } catch (err) {
-      setNotice(err instanceof Error ? err.message : 'Broadcast failed.');
+      // The request may have reached the server before it failed, so this does not say "nothing was sent".
+      setNotice(`The send did not finish: ${err instanceof Error ? err.message : 'unknown error'}. Some accounts may already have it; check before sending again.`);
     } finally {
       setBroadcastBusy(false);
     }
@@ -88,8 +107,37 @@ export default function AdminBillingPage() {
       )}
 
       <SectionTitle>Platform announcement broadcast</SectionTitle>
-      <Panel title="Send notification to all active users">
-        <form onSubmit={sendBroadcast} className="grid gap-3 md:grid-cols-[1fr_2fr_auto] md:items-end">
+      <Panel title="Send a notification to every account that has not muted announcements">
+        {draft ? (
+          <div role="group" aria-label="Confirm announcement" className="space-y-3">
+            <div className="rounded-md border border-white/10 bg-black/40 px-3 py-2.5">
+              <p className="text-[13px] font-semibold text-text">{draft.title}</p>
+              <p className="mt-1 whitespace-pre-wrap break-words text-[12px] text-muted">{draft.body}</p>
+            </div>
+            <p className="text-[12px] text-text">
+              {broadcastAudience(draft.to, draft.sendEmail)} It cannot be taken back after it is sent.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setDraft(null)}
+                disabled={broadcastBusy}
+                className="rounded-md border border-white/15 px-3 py-1.5 text-[12px] font-semibold hover:border-accent disabled:opacity-50"
+              >
+                Go back
+              </button>
+              <button
+                type="button"
+                onClick={() => void sendBroadcast()}
+                disabled={broadcastBusy || draft.to.accounts === 0}
+                className="rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-50"
+              >
+                {broadcastBusy ? 'Sending…' : 'Send announcement'}
+              </button>
+            </div>
+          </div>
+        ) : (
+        <form onSubmit={previewBroadcast} className="grid gap-3 md:grid-cols-[1fr_2fr_auto] md:items-end">
           <label className="block space-y-1 text-[11px] text-muted">
             <span>Title</span>
             <input
@@ -120,10 +168,11 @@ export default function AdminBillingPage() {
               disabled={broadcastBusy}
               className="rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-50"
             >
-              {broadcastBusy ? 'Sending…' : 'Broadcast'}
+              {broadcastBusy ? 'Counting…' : 'Preview'}
             </button>
           </div>
         </form>
+        )}
       </Panel>
 
       <SectionTitle>Billing orders &amp; refunds</SectionTitle>
