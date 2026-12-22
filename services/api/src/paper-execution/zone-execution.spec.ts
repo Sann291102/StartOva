@@ -61,10 +61,17 @@ describe('assessZoneEntry: every entry is revalidated against live data', () => 
     expect(a.failedCheckId).toBe('record-candle-fresh');
   });
 
-  it.each(['latest_bos', 'zone_fresh', 'zone_unbroken', 'board_rank'])('refuses when the %s check did not pass', (key) => {
+  it.each(['latest_bos', 'zone_fresh', 'zone_unbroken'])('refuses when the %s check did not pass', (key) => {
     const checks = passing.map((c) => (c.key === key ? { ...c, result: 'fail' } : c));
     const a = assessZoneEntry(facts({ entry: { seq: 2, state: 'retest_in_progress', candleAt: new Date(NOW.getTime() - 6 * 60_000), checks } }));
     expect(a.failedCheckId).toBe(`record-check-${key}`);
+  });
+
+  it('trades a stock that is not on its strength board (board rank is evidence only)', () => {
+    const checks = passing.map((c) => (c.key === 'board_rank' ? { ...c, result: 'fail', detail: 'Not on the Bullish Strength board (top 25)' } : c));
+    const a = assessZoneEntry(facts({ entry: { seq: 2, state: 'retest_in_progress', candleAt: new Date(NOW.getTime() - 6 * 60_000), checks } }));
+    expect(a.ok).toBe(true);
+    expect(a.checks.some((c) => c.id === 'record-check-board_rank')).toBe(false);
   });
 
   it('does not gate on the evidence-only checks (VWAP side failing still passes)', () => {

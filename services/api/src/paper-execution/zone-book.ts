@@ -19,7 +19,8 @@ export type BookResult = 'WIN' | 'LOSS' | 'SCRATCH' | 'OPEN' | 'PENDING';
 
 /** The nine record checks, in the evidence panel's order. */
 export const BOOK_CHECKS: { key: string; label: string; gating: boolean }[] = [
-  { key: 'board_rank', label: 'Board rank', gating: true },
+  // Gated entries until 2026-12-22; evidence only since (see ZONE_GATING_CHECKS).
+  { key: 'board_rank', label: 'Board rank', gating: false },
   { key: 'vwap_side', label: 'VWAP side', gating: false },
   { key: 'latest_bos', label: 'Latest break of structure', gating: true },
   { key: 'zone_unbroken', label: 'Unbroken zone on a closed candle', gating: true },
@@ -148,10 +149,11 @@ export interface CheckRow {
 /**
  * Wins and losses split by what each record check said at entry.
  *
- * The four gating checks read "pass" on every trade, because a trade cannot
+ * The three gating checks read "pass" on every trade, because a trade cannot
  * open without them; their rows are kept so the operator can see that, not
- * hidden. The other five are recorded but never gate, so their pass/fail split
- * is the measurement this book exists for.
+ * hidden. The others are recorded but never gate, so their pass/fail split
+ * is the measurement this book exists for. Board rank gated until 2026-12-22,
+ * so trades from before then all read "pass" on it.
  */
 export function perCheck(trades: ClosedTrade[]): CheckRow[] {
   return BOOK_CHECKS.map(({ key, label, gating }) => {

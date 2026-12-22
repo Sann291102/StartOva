@@ -95,7 +95,7 @@ describe('zone paper book: per stock and per check', () => {
     expect(vwap.fail).toMatchObject({ trades: 1, wins: 0, losses: 1 });
     const sector = rows.find((r) => r.key === 'sector_agrees')!;
     expect(sector.notAssessed.trades).toBe(3);
-    expect(rows.filter((r) => r.gating).map((r) => r.key).sort()).toEqual(['board_rank', 'latest_bos', 'zone_fresh', 'zone_unbroken']);
+    expect(rows.filter((r) => r.gating).map((r) => r.key).sort()).toEqual(['latest_bos', 'zone_fresh', 'zone_unbroken']);
   });
 
   it('counts a trade whose evidence lacks a check as missing, not as a fail', () => {

@@ -21,13 +21,13 @@ import { SESSION_OPEN_MINUTE, rejectCheckLabel, type PolicyCheck } from './execu
  *   - the entry is the record's newest entry, still Retest in progress;
  *   - it is the record's FIRST retest (no earlier Retest in progress entry);
  *   - its candle is the latest closed 5-minute candle (no acting on an old read);
- *   - the four gating checks on that entry passed (latest break of structure,
- *     zone fresh, unbroken zone, on its side's strength board);
+ *   - the three gating checks on that entry passed (latest break of structure,
+ *     zone fresh, unbroken zone);
  *   - the zone row is still unbroken;
  *   - the stock's own live quote is current and the session is open;
  *   - the live price is still at the zone, not through it and not run away.
  *
- * The remaining checks (VWAP side, gap, sweep, sector, timeframes) are carried
+ * The remaining checks (board rank, VWAP side, gap, sweep, sector, timeframes) are carried
  * on the trade as evidence and do not gate it, so outcome statistics can later
  * show which of them matter.
  *
@@ -47,8 +47,15 @@ export const ZONE_AGENT = 'zone-structure';
 export const ZONE_STRATEGY_ID = 'zone-first-retest';
 export const ZONE_STRATEGY_NAME = 'First retest of a fresh zone';
 
-/** The checks on the record entry that must have passed. */
-export const ZONE_GATING_CHECKS = ['latest_bos', 'zone_fresh', 'zone_unbroken', 'board_rank'] as const;
+/**
+ * The checks on the record entry that must have passed.
+ *
+ * `board_rank` (top 25 of its side's strength board) gated entries until
+ * 2026-12-22. The owner widened the agent to every stock on the F&O list, so it
+ * is now evidence only: still recorded on every trade, and still split out in
+ * the paper book, so its effect on outcomes stays measurable.
+ */
+export const ZONE_GATING_CHECKS = ['latest_bos', 'zone_fresh', 'zone_unbroken'] as const;
 
 /** Reward as a multiple of the entry-to-stop distance (spec: 3R). */
 export const ZONE_R_MULTIPLE = 3;
