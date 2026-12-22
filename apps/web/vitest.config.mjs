@@ -191,6 +191,11 @@ export default defineConfig({
       // matcher's false-positive behaviour is the thing worth asserting — a
       // wake word that fires on ordinary speech is worse than none.
       'src/lib/voice/**/*.test.ts',
+      // Learning v2 (Task 4C): illustrations are labelled and axis-free, so a
+      // synthetic chart can never be read as market data; and the quiz input
+      // parser refuses ambiguous numbers rather than grading a guess.
+      'src/components/learning-v2/**/*.test.tsx',
+      'src/lib/learning-v2/**/*.test.ts',
     ],
     environment: 'node',
     // The strategy components are rendered with renderToStaticMarkup, which
