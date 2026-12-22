@@ -135,6 +135,8 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   // StartOva Intelligence admin chart (M5 phase 2): one symbol's structure
   // overlays with prices and the zone agent's paper trades. Read-only.
   { method: 'GET', segments: ['intelligence-chart', '*'] },
+  // Learning v2 question quality (Task 4D): aggregates and a sample question per template. Read-only.
+  { method: 'GET', segments: ['learning-quality'] },
   { method: 'GET', segments: ['execution', 'profiles', '*', 'authorization'] },
   { method: 'POST', segments: ['execution', 'accounts', '*', 'agent-trading'] },
   { method: 'POST', segments: ['execution', 'profiles'] },

@@ -6007,6 +6007,8 @@ model LearningQuizAttempt {
 
   @@index([userId, lessonId, createdAt])
   @@index([userId, createdAt])
+  // Admin question-quality stats count attempts in a date window.
+  @@index([createdAt])
 }
 
 /// One graded answer. Denormalised (lesson, objective, concept, template) so
@@ -6030,6 +6032,8 @@ model LearningAnswer {
   @@unique([attemptId, position])
   @@index([userId, objectiveId])
   @@index([userId, createdAt])
+  // Admin question-quality stats read every learner's answers in a date window.
+  @@index([createdAt])
 }
 
 /// A lesson the learner marked as read.

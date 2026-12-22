@@ -162,6 +162,8 @@ export default defineConfig({
       'src/learning/v2/learning-v2.db.spec.ts',
       // Task 4D: historical examples show only stored real candles, unchanged, from completed sessions.
       'src/learning/v2/historical-examples.spec.ts',
+      // Task 4D: admin question quality (flags, aggregation, the generator through the gate).
+      'src/learning/v2/question-quality.spec.ts',
       // Position averaging and realized P&L — the paper-money arithmetic.
       'src/sim/order-fill.spec.ts',
       // T+1 settlement's only arithmetic: merging a settled lot into a Holding.
