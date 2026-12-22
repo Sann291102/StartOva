@@ -69,6 +69,19 @@ export const ZONE_R_MULTIPLE = 3;
  */
 export const MAX_RECORD_CANDLE_AGE_MS = 12 * 60_000;
 
+/**
+ * How far AHEAD of this server's clock a quote's timestamp may be and still
+ * count as current.
+ *
+ * The feed bridge stamps a quote with its own clock, and two machines' clocks
+ * are never exactly equal. On 2026-12-22 a quote stamped 816 ms ahead read as
+ * "-816 ms old" and was refused as stale, when it was the newest quote there
+ * was. A small lead is clock skew, so it counts as 0 ms old. A larger lead
+ * means a clock is badly wrong, and the age cannot be trusted, so it is
+ * still refused.
+ */
+export const MAX_QUOTE_CLOCK_SKEW_MS = 2_000;
+
 /** Stop buffer beyond the zone edge: this fraction of the zone's height ... */
 export const ZONE_STOP_BUFFER_FRACTION = 0.1;
 /** ... and never less than this fraction of the price (5 basis points). */
@@ -202,9 +215,12 @@ export function assessZoneEntry(f: ZoneEntryFacts): ZoneEntryAssessment {
           : `The ${wantKind} zone is broken.`,
   );
 
-  const quoteAgeMs = f.quote?.updatedAt ? f.now.getTime() - f.quote.updatedAt.getTime() : null;
+  const rawQuoteAgeMs = f.quote?.updatedAt ? f.now.getTime() - f.quote.updatedAt.getTime() : null;
+  // A quote stamped slightly ahead of this clock is skew, not the future: 0 ms old.
+  const skewTooLarge = rawQuoteAgeMs != null && rawQuoteAgeMs < -MAX_QUOTE_CLOCK_SKEW_MS;
+  const quoteAgeMs = rawQuoteAgeMs == null || skewTooLarge ? rawQuoteAgeMs : Math.max(0, rawQuoteAgeMs);
   const quoteFresh =
-    !!f.quote && f.quote.ltp > 0 && f.quote.marketOpen && quoteAgeMs != null && quoteAgeMs >= 0 && quoteAgeMs <= f.maxQuoteAgeMs;
+    !!f.quote && f.quote.ltp > 0 && f.quote.marketOpen && quoteAgeMs != null && !skewTooLarge && quoteAgeMs <= f.maxQuoteAgeMs;
   push(
     'stock-quote-fresh',
     quoteFresh,
@@ -214,8 +230,10 @@ export function assessZoneEntry(f: ZoneEntryFacts): ZoneEntryAssessment {
         ? 'The live feed reports this stock\'s session closed.'
         : quoteAgeMs == null
           ? 'The stock quote has no timestamp, so its age cannot be measured. Refusing rather than assuming.'
-          : quoteFresh
-            ? `Stock quote ${quoteAgeMs} ms old, inside the ${f.maxQuoteAgeMs} ms allowance.`
+          : skewTooLarge
+            ? `Stock quote is stamped ${-quoteAgeMs} ms ahead of this server's clock, more than the ${MAX_QUOTE_CLOCK_SKEW_MS} ms clock-skew allowance, so its age cannot be trusted.`
+            : quoteFresh
+            ? `Stock quote ${quoteAgeMs} ms old, inside the ${f.maxQuoteAgeMs} ms allowance${rawQuoteAgeMs != null && rawQuoteAgeMs < 0 ? ` (stamped ${-rawQuoteAgeMs} ms ahead of this server's clock: clock skew)` : ''}.`
             : `Stock quote ${quoteAgeMs} ms old, past the ${f.maxQuoteAgeMs} ms allowance.`,
   );
 
