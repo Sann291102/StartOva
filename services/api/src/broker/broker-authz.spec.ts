@@ -142,3 +142,35 @@ describe('cross-user credential access', () => {
     expect(() => denyCrossUserAccess('user-alice', 'user-bob')).toThrow(ForbiddenException);
   });
 });
+
+/**
+ * Task 5E: the Dhan readiness check reports the platform's plan, segments and
+ * token expiry, and each call spent a Dhan /profile request. It was open to any
+ * signed-in user; it is now operators only, throttled, and shared for a minute.
+ */
+describe('Dhan readiness is operator-only and cached', () => {
+  it('the route is guarded by AdminAccessGuard, not the customer AuthGuard', async () => {
+    const { AdminAccessGuard } = await import('../admin/admin-access.guard');
+    const guards = Reflect.getMetadata('__guards__', DhanAuthController.prototype.readiness) as unknown[];
+    expect(guards).toContain(AdminAccessGuard);
+    expect(guards).not.toContain(AuthGuard);
+  });
+
+  it('shares one Dhan check for a minute and does not keep a failure', async () => {
+    const { DhanAuthService } = await import('./dhan-auth.service');
+    const service = Object.create(DhanAuthService.prototype) as InstanceType<typeof DhanAuthService>;
+    const verify = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('dhan down'))
+      .mockResolvedValue({ authenticated: true });
+    Object.defineProperty(service, 'verifyProfileAndEntitlements', { value: verify });
+
+    await expect(service.readinessCached(0)).rejects.toThrow('dhan down');
+    await Promise.resolve();
+    await expect(service.readinessCached(1_000)).resolves.toEqual({ authenticated: true });
+    await service.readinessCached(30_000);
+    expect(verify).toHaveBeenCalledTimes(2);
+    await service.readinessCached(61_001);
+    expect(verify).toHaveBeenCalledTimes(3);
+  });
+});

@@ -99,6 +99,8 @@ const DHAN_AUTH = process.env.DHAN_AUTH_URL || 'https://auth.dhan.co';
 const DHAN_API = process.env.DHAN_API_URL || 'https://api.dhan.co/v2';
 const PROVIDER = 'dhan';
 const TIMEOUT_MS = 15_000;
+/** How long a readiness answer is shared (see `readinessCached`). */
+const READINESS_CACHE_MS = 60_000;
 
 export interface DhanEntitlementReadiness {
   checkedAt: string;
@@ -586,6 +588,24 @@ export class DhanAuthService {
    * subscription entitlement using `GET /v2/profile` (plus optional `RenewToken`
    * when an active token is close to expiry). Never logs or returns raw secrets.
    */
+  private readinessCache: { at: number; value: Promise<DhanEntitlementReadiness> } | null = null;
+
+  /**
+   * The readiness answer, shared for `READINESS_CACHE_MS`. The credential is
+   * the platform's feed credential, not the caller's, so the answer is the same
+   * for every operator. A failed check is not kept.
+   */
+  readinessCached(now: number = Date.now()): Promise<DhanEntitlementReadiness> {
+    const hit = this.readinessCache;
+    if (hit && now - hit.at < READINESS_CACHE_MS) return hit.value;
+    const value = this.verifyProfileAndEntitlements();
+    this.readinessCache = { at: now, value };
+    value.catch(() => {
+      if (this.readinessCache?.value === value) this.readinessCache = null;
+    });
+    return value;
+  }
+
   async verifyProfileAndEntitlements(
     opts: { renewWithinMinutes?: number; fetcher?: typeof fetch } = {},
   ): Promise<DhanEntitlementReadiness> {

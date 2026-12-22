@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { AdminAccessGuard } from '../admin/admin-access.guard';
+import { AdminGuard } from '../admin/admin.guard';
+import { OperatorService } from '../admin/operator/operator.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { DhanAuthController } from './dhan-auth.controller';
 import { DhanAuthService } from './dhan-auth.service';
@@ -22,7 +25,9 @@ import { DhanAuthService } from './dhan-auth.service';
 @Module({
   imports: [PrismaModule],
   controllers: [DhanAuthController],
-  providers: [DhanAuthService],
+  // AdminAccessGuard (and what it needs) for the readiness check, which
+  // reports the platform's Dhan plan and token expiry: operators only.
+  providers: [DhanAuthService, AdminGuard, OperatorService, AdminAccessGuard],
   exports: [DhanAuthService],
 })
 export class BrokerModule {}

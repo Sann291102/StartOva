@@ -38,6 +38,7 @@ export * from './providers/dhan/dhan-binary-parser';
 export * from './providers/dhan/rate-limit-breaker';
 export * from './providers/dhan/dhan-coordinator';
 export * from './providers/dhan/dhan-scrip-master';
+export * from './providers/dhan/candle-window';
 export * from './providers/dhan/scrip-master-source';
 export * from './providers/dhan/dhan.feed';
 // Reliability layer for the Dhan REST integration. Three separable concerns,

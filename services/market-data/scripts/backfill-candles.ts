@@ -87,6 +87,17 @@ function ymd(d: Date): string {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** One Dhan charts call may take this long; `fetch` has no limit of its own. */
+const REQUEST_TIMEOUT_MS = 20_000;
+
+/**
+ * Dhan said "too many requests". The run stops instead of carrying on through
+ * the symbol list: this script shares the account's charts budget with the
+ * feed bridge (paper fills, Sentinel, the scanner), and pressing on is how one
+ * refusal becomes a block. `dhan-supervisor` runs it again in five minutes.
+ */
+class RateLimited extends Error {}
+
 async function fetchDhanCandles(
   inst: InstrumentRow,
   timeframe: CandleInterval,
@@ -117,9 +128,17 @@ async function fetchDhanCandles(
       'client-id': CLIENT_ID!,
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
-  const json = (await res.json()) as Partial<DhanCandles> & { errorMessage?: string; errorType?: string };
+  const json = (await res.json().catch(() => ({}))) as Partial<DhanCandles> & {
+    errorMessage?: string;
+    errorType?: string;
+    errorCode?: string;
+  };
+  if (res.status === 429 || json.errorCode === 'DH-904') {
+    throw new RateLimited(`Dhan rate limit (${res.status}${json.errorCode ? ` ${json.errorCode}` : ''}) at ${inst.symbol} ${timeframe}`);
+  }
   if (!res.ok || !Array.isArray(json.timestamp)) {
     const detail = json.errorMessage ?? json.errorType ?? JSON.stringify(json).slice(0, 200);
     throw new Error(`Dhan ${res.status} for ${inst.symbol} ${timeframe}: ${detail}`);
@@ -162,7 +181,8 @@ async function main() {
   const bySymbol = new Map(instruments.map((i) => [i.symbol, i as InstrumentRow]));
 
   let totalWritten = 0;
-  for (const symbol of symbols) {
+  let rateLimited: string | null = null;
+  outer: for (const symbol of symbols) {
     const inst = bySymbol.get(symbol);
     if (!inst) {
       console.warn(`  ! ${symbol}: not in Instrument table — skipped`);
@@ -221,14 +241,21 @@ async function main() {
           n > 0 ? `${new Date(c.timestamp[0] * 1000).toISOString().slice(0, 16)} … ${new Date(c.timestamp[n - 1] * 1000).toISOString().slice(0, 16)}` : '—';
         console.log(`  ✓ ${symbol.padEnd(10)} ${timeframe.padEnd(4)} ${String(written).padStart(4)} bars (${skipped} placeholder)  ${span}`);
       } catch (err) {
-        console.error(`  ✗ ${symbol.padEnd(10)} ${timeframe.padEnd(4)} ${(err as Error).message}`);
+        if (err instanceof RateLimited) {
+          rateLimited = err.message;
+          console.error(`  ✗ ${err.message} - stopping this run; the next scheduled run retries`);
+          break outer;
+        }
+        const message = err instanceof Error && err.name === 'TimeoutError' ? `no answer within ${REQUEST_TIMEOUT_MS / 1000}s` : (err as Error).message;
+        console.error(`  ✗ ${symbol.padEnd(10)} ${timeframe.padEnd(4)} ${message}`);
       }
       await sleep(400); // stay well under Dhan's data-API rate ceiling
     }
   }
 
-  console.log(`\nDone. ${totalWritten} candle rows written/updated (source=dhan).`);
+  console.log(`\nDone. ${totalWritten} candle rows written/updated (source=dhan).${rateLimited ? ' Stopped early: rate limited.' : ''}`);
   await prisma.$disconnect();
+  if (rateLimited) process.exitCode = 2;
 }
 
 main().catch((err) => {
