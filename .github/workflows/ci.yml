@@ -23,6 +23,22 @@ on:
   workflow_dispatch:
 
 jobs:
+  # StartOva never places a real broker order (paper execution only). Fails if
+  # any tracked file contains a live order endpoint, the DhanHQ trading SDK or
+  # a broker SDK order call. Node built-ins only, so no install step.
+  no-live-orders:
+    name: No live broker orders
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Guard self-test
+        run: node scripts/check-no-live-orders.mjs --self-test
+      - name: Scan tracked files
+        run: node scripts/check-no-live-orders.mjs
+
   test:
     name: Test suites
     runs-on: ubuntu-latest
