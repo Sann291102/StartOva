@@ -139,6 +139,8 @@ export interface StageStock {
   low: number;
   ltp: number;
   changePct: number;
+  /** From the stored company classification; null until that stock has been looked up. */
+  sector: string | null;
   history: StageHistory;
   /** Per side; null when the scan shows no setup there or could not read the stock. */
   setup: Record<Side, StageSetup | null>;
@@ -204,7 +206,7 @@ export function buildStage(
   universe: UniverseRead,
   rows: readonly StageRow[],
   snaps: readonly SnapshotRow[],
-  opts: { scanOn: boolean; paused: boolean; now: number },
+  opts: { scanOn: boolean; paused: boolean; now: number; sectorOf?: ReadonlyMap<string, string> },
 ): StageOk {
   const bars = new Map(rows.map((r) => [r.symbol, r]));
   const evidence = new Map(snaps.map((s) => [s.symbol, s]));
@@ -226,6 +228,7 @@ export function buildStage(
       low: q.low,
       ltp: q.ltp,
       changePct: round(pctChange(q.ltp, q.previousClose)!),
+      sector: opts.sectorOf?.get(q.symbol) ?? null,
       history,
       setup: { bull: setupFor('bull', snap, rank?.bull ?? null, view), bear: setupFor('bear', snap, rank?.bear ?? null, view) },
     };

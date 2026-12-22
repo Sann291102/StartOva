@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { rankedUniverse, type MarketIntelDisabled, type MarketIntelUnavailable } from './market-intel';
 import { MarketIntelService, marketDisplayEnabled } from './market-intel.service';
 import { buildStage, readBars, sessionBars, type StageBar, type StageOk, type StageRow } from './stage';
+import { SectorMapService } from './sector-map.service';
 import type { Candle } from './structure-engine';
 import { structureScanEnabled, type SnapshotRow } from './structure-view';
 
@@ -35,6 +36,7 @@ export class StageService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly market: MarketIntelService,
+    private readonly sectors: SectorMapService,
   ) {}
 
   /** Keep a symbol's newest session. A database without the migration still scans; the stage then has no history. */
@@ -52,8 +54,8 @@ export class StageService {
   async stage(now: Date = new Date()): Promise<StageOk | MarketIntelUnavailable | MarketIntelDisabled> {
     const { intel, feed } = await this.market.compute(now);
     if (intel.status !== 'ok' || !feed) return intel as MarketIntelUnavailable | MarketIntelDisabled;
-    const { rows, snaps, paused } = await this.read();
-    return buildStage(intel, rankedUniverse(feed), rows, snaps, { scanOn: structureScanEnabled(), paused, now: now.getTime() });
+    const [{ rows, snaps, paused }, sectorOf] = await Promise.all([this.read(), this.sectors.sectorOf()]);
+    return buildStage(intel, rankedUniverse(feed), rows, snaps, { scanOn: structureScanEnabled(), paused, now: now.getTime(), sectorOf });
   }
 
   /** Bars for a few symbols; one with nothing stored is simply absent. Same display gate as every market route. */

@@ -7,6 +7,14 @@ const bar = (t: number, o: number, c: number, v = 100): StageBar => ({ t, o, c, 
 const stock = (symbol: string, pct: number) => ({ symbol, pct }) as StageStock;
 
 describe('stage model', () => {
+  it('gives a side left alone by a filter the whole height', () => {
+    const l = stageLayout(1500, 700, 47, 163, 'bear');
+    expect(l.midY).toBeNull();
+    expect(l.slots.bull).toEqual([]);
+    expect(Math.max(...l.slots.bear.map((b) => b.y + b.h))).toBeCloseTo(690);
+    expect(l.slots.bear.length).toBeGreaterThan(stageLayout(1500, 700, 47, 163).slots.bear.length);
+  });
+
   it('maps candle times to session slots in IST', () => {
     expect(slotOf(at('09:15'))).toBe(0);
     expect(slotOf(at('15:25'))).toBe(74);
@@ -69,8 +77,8 @@ describe('stage layout', () => {
       expect(b.x + b.w).toBeLessThanOrEqual(w);
       expect(b.y + b.h).toBeLessThanOrEqual(h);
     }
-    for (const b of l.slots.bull) expect(b.y + b.h).toBeLessThan(l.midY);
-    for (const b of l.slots.bear) expect(b.y).toBeGreaterThan(l.midY);
+    for (const b of l.slots.bull) expect(b.y + b.h).toBeLessThan(l.midY!);
+    for (const b of l.slots.bear) expect(b.y).toBeGreaterThan(l.midY!);
     all.forEach((a, i) =>
       all.slice(i + 1).forEach((b) => {
         const apart = a.x + a.w <= b.x + 0.01 || b.x + b.w <= a.x + 0.01 || a.y + a.h <= b.y + 0.01 || b.y + b.h <= a.y + 0.01;

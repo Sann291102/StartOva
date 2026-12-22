@@ -21,6 +21,7 @@ export interface StageResponseStock {
   low: number;
   ltp: number;
   changePct: number;
+  sector: string | null;
   history:
     | { status: 'ok'; lastClosedAt: string; behind: boolean; path: (number | null)[]; profile: { rising: number[]; falling: number[] } | null }
     | { status: 'unavailable'; reason: HistoryReason };
@@ -88,6 +89,7 @@ export function mergeStage(res: StageResponse | undefined, candles: StageCandles
     return {
       symbol: s.symbol,
       name: s.name,
+      sector: s.sector ?? null,
       ltp,
       previousClose: s.previousClose,
       open: s.open,

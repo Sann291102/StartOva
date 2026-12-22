@@ -1,4 +1,4 @@
-import { COL_GAP, clampOffset, railY, stageLayout, ticks, yScale, type Box, type StageLayout } from './layout';
+import { clampOffset, railY, stageLayout, ticks, yScale, type Box, type StageLayout, type StageSplit } from './layout';
 import { rank, slotLabel, type Ranked, type StageSide, type StageStock } from './model';
 
 /**
@@ -63,6 +63,9 @@ export class StageEngine {
   private stocks: StageStock[] = [];
   private bySymbol = new Map<string, StageStock>();
   private ranked: Ranked = { bull: [], bear: [], flat: [] };
+  /** The ranks the panels show: everyone, or only a filter's matches. The fan always keeps every stock. */
+  private listed: Record<StageSide, StageStock[]> = { bull: [], bear: [] };
+  private split: StageSplit = 'both';
   private y: (pct: number) => number = () => 0;
   private reach = { up: 1, down: 1 };
   private slots = 0;
@@ -76,7 +79,7 @@ export class StageEngine {
   private replayDrawn = 0;
   /** What each panel slot last painted, so an unchanged panel is left alone. */
   private painted: string[] = [];
-  private paintedCount = 0;
+  private paintedSet = '';
   private fanSides = '';
   private fanAt = 0;
   private histogram = '';
@@ -97,6 +100,8 @@ export class StageEngine {
       if (!ctx) throw new Error('Canvas is not available in this browser.');
       return ctx;
     };
+    // A renderer that was stopped halfway through a replay leaves the panels faded out.
+    canvases.panels.style.opacity = '1';
     this.ctx = { fan: get(canvases.fan), panels: get(canvases.panels), live: get(canvases.live) };
   }
 
@@ -115,7 +120,7 @@ export class StageEngine {
   resize(w: number, h: number, dpr: number): void {
     if (w < 2 || h < 2) return;
     this.dpr = Math.min(2, Math.max(1, dpr));
-    this.layout = stageLayout(w, h, this.ranked.bull.length, this.ranked.bear.length);
+    this.layout = stageLayout(w, h, this.ranked.bull.length, this.ranked.bear.length, this.split);
     for (const [name, c] of Object.entries(this.canvases)) {
       const width = name === 'live' ? this.layout.panelsX : w;
       c.style.width = `${width}px`;
@@ -139,7 +144,7 @@ export class StageEngine {
     this.bySymbol = new Map(stocks.map((s) => [s.symbol, s]));
     this.ranked = rank(stocks);
     this.slots = stocks.reduce((m, s) => Math.max(m, s.path?.length ?? 0), 0);
-    this.layout = stageLayout(this.layout.w, this.layout.h, this.ranked.bull.length, this.ranked.bear.length);
+    this.relist();
     this.rescale();
     this.placeRails(true);
     const now = performance.now();
@@ -152,6 +157,17 @@ export class StageEngine {
     else if (ticked.length && this.replayStart === null) this.drawHistogram(null);
   }
 
+  /** Apply the filter to the ranks, and give a side left alone the whole height. */
+  private relist(): void {
+    const keep = (list: StageStock[]) => (this.dim ? list.filter((s) => this.dim!.has(s.symbol)) : list);
+    this.listed = { bull: keep(this.ranked.bull), bear: keep(this.ranked.bear) };
+    const { bull, bear } = this.listed;
+    const split: StageSplit = !this.dim || !bull.length === !bear.length ? 'both' : bull.length ? 'bull' : 'bear';
+    if (split !== this.split) this.painted = [];
+    this.split = split;
+    this.layout = stageLayout(this.layout.w, this.layout.h, this.ranked.bull.length, this.ranked.bear.length, split);
+  }
+
   private sides(): string {
     return this.ranked.bull.map((s) => s.symbol).sort().join();
   }
@@ -162,24 +178,30 @@ export class StageEngine {
     this.invalidate('panels', 'live');
   }
 
-  /** Symbols that stay bright while a search or filter is on; null for all. */
-  setMatches(matches: ReadonlySet<string> | null): void {
+  /**
+   * A search or filter: its stocks stay bright in the fan and are the ones the
+   * panels show. Null for all. `fresh` starts each side from its strongest again.
+   */
+  setMatches(matches: ReadonlySet<string> | null, fresh = false): void {
     this.dim = matches;
+    if (fresh) this.offsets = { bull: 0, bear: 0 };
+    this.relist();
     this.invalidate('panels', 'live');
   }
 
-  /** Move one side's window through its ranks. */
-  scroll(side: StageSide, by: number): void {
-    const next = clampOffset(this.offsets[side] + by, this.ranked[side].length, this.layout.slots[side].length);
-    if (next === this.offsets[side]) return;
+  /** Move one side's window through its ranks; false when it is already at that end. */
+  scroll(side: StageSide, by: number): boolean {
+    const next = clampOffset(clampOffset(this.offsets[side], this.listed[side].length, this.layout.slots[side].length) + by, this.listed[side].length, this.layout.slots[side].length);
+    if (next === this.offsets[side]) return false;
     this.offsets[side] = next;
     this.invalidate('panels', 'live');
+    return true;
   }
 
   /** Bring a stock's rank into its side's window. */
   reveal(symbol: string): void {
     for (const side of ['bull', 'bear'] as const) {
-      const i = this.ranked[side].findIndex((s) => s.symbol === symbol);
+      const i = this.listed[side].findIndex((s) => s.symbol === symbol);
       const n = this.layout.slots[side].length;
       if (i >= 0 && (i < this.offsets[side] || i >= this.offsets[side] + n)) this.scroll(side, i - this.offsets[side] - Math.floor(n / 2));
     }
@@ -191,7 +213,7 @@ export class StageEngine {
   }
 
   window(side: StageSide): { from: number; to: number; of: number } {
-    const of = this.ranked[side].length;
+    const of = this.listed[side].length;
     const from = clampOffset(this.offsets[side], of, this.layout.slots[side].length);
     return { from: of ? from + 1 : 0, to: Math.min(of, from + this.layout.slots[side].length), of };
   }
@@ -237,7 +259,8 @@ export class StageEngine {
   }
 
   sideAt(y: number): StageSide {
-    return y < this.layout.midY ? 'bull' : 'bear';
+    if (this.split !== 'both') return this.split;
+    return y < this.layout.midY! ? 'bull' : 'bear';
   }
 
   // ---------------------------------------------------------------- internals
@@ -299,7 +322,7 @@ export class StageEngine {
   private panels(): Panel[] {
     const out: Panel[] = [];
     for (const side of ['bull', 'bear'] as const) {
-      const list = this.ranked[side];
+      const list = this.listed[side];
       const slots = this.layout.slots[side];
       const from = clampOffset(this.offsets[side], list.length, slots.length);
       slots.forEach((box, i) => {
@@ -521,18 +544,20 @@ export class StageEngine {
     const shown = new Map(this.panels().map((q) => [q.box, q]));
     const boxes = [...this.layout.slots.bull, ...this.layout.slots.bear];
     let c = this.ctx.panels;
-    if (this.painted.length !== boxes.length || this.paintedCount !== shown.size) {
-      this.paintedCount = shown.size;
+    const filled = boxes.map((b) => (shown.has(b) ? 1 : 0)).join('');
+    if (this.painted.length !== boxes.length || this.paintedSet !== filled) {
+      this.paintedSet = filled;
       c = this.clear('panels');
-      this.painted = new Array<string>(boxes.length).fill('');
-      c.fillStyle = p.ink;
-      c.fillRect(this.layout.panelsX, this.layout.midY - 0.75, this.layout.w - 10 - this.layout.panelsX, 1.5);
-      // Connectors run on behind the tiles to their own panel, so they show in every column gap on the way.
-      const columns = boxes.map((b) => b.x).filter((x, i, all) => x > this.layout.panelsX + 1 && all.indexOf(x) === i);
+      this.painted = new Array<string>(boxes.length).fill('-');
+      if (this.layout.midY !== null) {
+        c.fillStyle = p.ink;
+        c.fillRect(this.layout.panelsX, this.layout.midY - 0.75, this.layout.w - 10 - this.layout.panelsX, 1.5);
+      }
+      // Connectors run on behind the tiles to their own panel; a tile painted later covers its part of the line.
       c.globalAlpha = 0.5;
       shown.forEach(({ box, side }) => {
         c.fillStyle = side === 'bull' ? p.up : p.down;
-        for (const x of columns) if (x <= box.x) c.fillRect(x - COL_GAP, box.y + box.h / 2 - 0.5, COL_GAP, 1);
+        if (box.x > this.layout.panelsX + 1) c.fillRect(this.layout.panelsX, box.y + box.h / 2 - 0.5, box.x - this.layout.panelsX, 1);
       });
       c.globalAlpha = 1;
     }
@@ -612,10 +637,11 @@ export class StageEngine {
     const left = Math.min(168, box.w * 0.32);
     this.text(c, stock.symbol, x, box.y + 21, 17, p.ink, { weight: 700, max: left - 14 });
     this.text(c, this.pct(stock.pct), x, box.y + 48, 24, color, { weight: 700 });
+    const moveW = c.measureText(this.pct(stock.pct)).width;
     this.text(c, `₹${stock.ltp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`, x, box.y + 66, 13, p.ink);
     if (box.h > 100) this.text(c, side === 'bull' ? 'Bullish Strength' : 'Bearish Strength', x, box.y + 84, 12, color, { weight: 600 });
     if (box.h > 122 && stock.state) this.text(c, stock.state, x, box.y + 101, 12, p.muted, { max: left - 14 });
-    if (stock.checks && left > 140) {
+    if (stock.checks && left - 36 > moveW + 10) {
       const cx = box.x + left - 18;
       const cy = box.y + 42;
       c.lineWidth = 3;
@@ -633,7 +659,9 @@ export class StageEngine {
     const gw = box.w - left - 10;
     const facts = box.h > 84 ? 34 : 0;
     this.drawCandles(c, stock, gx, box.y + 8, gw, box.h - 16 - facts);
-    if (facts) this.drawRange(c, stock, gx, box.y + box.h - 34, gw, color);
+    // The assistant's button floats over the stage's bottom right corner; prices stay clear of it.
+    const corner = box.x + box.w > this.layout.w - 60 && box.y + box.h > this.layout.h - 40 ? 60 : 0;
+    if (facts) this.drawRange(c, stock, gx, box.y + box.h - 34, gw - corner, color);
   }
 
   private drawCandles(c: CanvasRenderingContext2D, stock: StageStock, x: number, y: number, w: number, h: number): void {
@@ -743,16 +771,13 @@ export class StageEngine {
       c.stroke();
     }
     c.globalAlpha = 1;
-    c.strokeStyle = p.ink;
-    c.lineWidth = 1.5;
-    c.beginPath();
-    link(fan.zeroY, midY);
-    c.stroke();
-
-    (['bull', 'bear'] as const).forEach((side, i) => {
-      const n = this.window(side);
-      if (n.of) this.text(c, `${reach > 130 ? (side === 'bull' ? 'Bullish ' : 'Bearish ') : ''}${n.from}–${n.to} of ${n.of}`, rail.x + 14, 16 + i * 16, 12, side === 'bull' ? p.up : p.down, { weight: 600 });
-    });
+    if (midY !== null) {
+      c.strokeStyle = p.ink;
+      c.lineWidth = 1.5;
+      c.beginPath();
+      link(fan.zeroY, midY);
+      c.stroke();
+    }
 
     const at = this.hot ? shown.find((q) => q.stock.symbol === this.hot) : undefined;
     const r = this.route.style;

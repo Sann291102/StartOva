@@ -117,49 +117,23 @@ test.describe('Intelligence core, full boards and agent votes', () => {
       await expect(core).toHaveAttribute('data-mode', /last|live/);
     }
 
-    // ---- The boards: headline indices on their side, every stock on request.
+    // ---- The headline index's structure read is in its brief, and opens on the chart.
     const market = await (await page.request.get(`${API}/workstation/market?rows=all`, auth)).json();
     test.skip(market.status !== 'ok', `No market snapshot on this stack (${market.status}).`);
-    const bull = page.getByTestId('intel-board-bull');
-    const bear = page.getByTestId('intel-board-bear');
-    const indexButtons = page.getByTestId('intel-board-index');
-    const sided = (market.indices as Array<{ symbol: string; changePct: number | null }>).filter((i) => i.changePct !== null);
-    await expect(indexButtons).toHaveCount(sided.length);
-    const nifty = sided.find((i) => i.symbol === 'NIFTY');
+    const structure = page.getByTestId('intel-brief-structure');
+    const nifty = (market.indexStructure as Array<{ symbol: string; bull: { status: string }; bear: { status: string } }>).find((s) => s.symbol === 'NIFTY');
     if (nifty) {
-      const board = nifty.changePct! >= 0 ? bull : bear;
-      const button = board.locator('[data-testid="intel-board-index"][data-symbol="NIFTY"]');
-      await expect(button).toContainText(/nifty 50/i);
-      // The structure line under the index says what the server sent: the state, or the reason there is none.
-      const read = (market.indexStructure as Array<{ symbol: string; bull: { status: string; reason?: string }; bear: { status: string; reason?: string } }>)
-        .find((s) => s.symbol === 'NIFTY')?.[nifty.changePct! >= 0 ? 'bull' : 'bear'];
-      await expect(button).not.toContainText('Structure not read yet');
-      if (read?.status === 'unavailable' && read.reason === 'scan_off') await expect(button).toContainText('Structure scan is off on this server');
-      await button.click();
+      for (const side of ['bull', 'bear'] as const) await expect(page.getByTestId(`intel-brief-structure-${side}`)).toHaveAttribute('data-status', nifty[side].status);
+      await structure.getByTestId('intel-brief-chart').click();
       await expect(page.getByTestId('intel-chart-workspace')).toContainText('NIFTY');
     }
 
-    const candidates: number = market.boards.bull.candidates;
+    // ---- Agent votes for the stock the customer opens (the stage itself: intelligence-stage-screen.spec.ts).
     const allBull = market.boards.bull.rows as Array<{ symbol: string }>;
-    if (candidates > 25) {
-      await expect(bull.getByTestId('intel-board-bull-listed')).toContainText(`Top 25 of ${candidates}`);
-      await bull.getByTestId('intel-board-bull-show-all').click();
-      await expect(bull.getByTestId('intel-board-row')).toHaveCount(allBull.length, { timeout: 30_000 });
-      await expect(bull.getByTestId('intel-board-bull-listed')).toContainText(`All ${candidates} listed`);
-      await bull.getByTestId('intel-board-bull-show-all').click();
-      await expect(bull.getByTestId('intel-board-row')).toHaveCount(25, { timeout: 30_000 });
-      // A search covers every candidate, not just the top 25.
-      const deep = allBull[allBull.length - 1].symbol;
-      await bull.getByRole('searchbox').fill(deep);
-      await expect(bull.getByTestId('intel-board-row').filter({ hasText: deep }).first()).toBeVisible({ timeout: 30_000 });
-      await bull.getByRole('searchbox').fill('');
-    }
-
-    // ---- Agent votes for the row the customer opens.
-    const first = bull.getByTestId('intel-board-row').first();
-    if ((await first.count()) > 0) {
+    if (allBull.length > 0) {
       const symbol = allBull[0].symbol;
-      await bull.getByTestId('intel-board-row').filter({ hasText: symbol }).first().locator('button').first().click();
+      await page.getByTestId('stage-search').fill(symbol);
+      await page.getByTestId('stage-search').press('Enter');
       const votesPanel = page.getByTestId('intel-agent-evidence');
       await expect(votesPanel).toContainText(symbol);
       const ev = await (await page.request.get(`${API}/workstation/evidence/${encodeURIComponent(symbol)}`, auth)).json();
@@ -178,6 +152,5 @@ test.describe('Intelligence core, full boards and agent votes', () => {
       expect(PRICE_SHAPED.test(await votesPanel.innerText())).toBe(false);
       await votesPanel.screenshot({ path: 'test-results/core-03-votes.png' });
     }
-    await bull.screenshot({ path: 'test-results/core-04-bull-board.png' });
   });
 });

@@ -8,18 +8,26 @@ export interface MarketStageHandle {
   /** False when there is nothing to replay (no candle history) or reduced motion is on. */
   replay(): boolean;
   stats(): StageStats | null;
+  /** One screenful of ranks towards the weaker (1) or stronger (-1) end. */
+  page(side: StageSide, direction: 1 | -1): void;
 }
+
+export type StageWindows = Record<StageSide, { from: number; to: number; of: number }>;
 
 interface Props {
   stocks: StageStock[];
   /** Symbols whose price changed since the previous `stocks`: each gets one pulse. */
   ticked?: readonly string[];
   theme?: 'light' | 'dark';
-  /** Lit symbols while a search or filter is on; null for all. */
+  /** The stocks a search or filter keeps; null for all. The fan fades the rest, the panels leave them out. */
   matches?: ReadonlySet<string> | null;
+  /** Changes when the person changes the filter, not when a price moves a stock in or out of it. */
+  filterKey?: string;
   onOpen?: (symbol: string) => void;
   /** The stocks now on large cards, whenever that set changes. */
   onCards?: (symbols: string[]) => void;
+  /** Which ranks each side's panels show. */
+  onWindows?: (windows: StageWindows) => void;
   ref?: Ref<MarketStageHandle>;
 }
 
@@ -30,7 +38,7 @@ const SIDE_NAME: Record<StageSide, string> = { bull: 'Bullish Strength', bear: '
  * into a rail and joined to ranked panels. The canvases are a picture of the
  * table underneath, which carries the same rows for screen readers.
  */
-export function MarketStage({ stocks, ticked, theme = 'light', matches = null, onOpen, onCards, ref }: Props) {
+export function MarketStage({ stocks, ticked, theme = 'light', matches = null, filterKey = '', onOpen, onCards, onWindows, ref }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const fan = useRef<HTMLCanvasElement>(null);
   const panels = useRef<HTMLCanvasElement>(null);
@@ -39,7 +47,7 @@ export function MarketStage({ stocks, ticked, theme = 'light', matches = null, o
   const engine = useRef<StageEngine | null>(null);
   const [hot, setHot] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const [windows, setWindows] = useState<Record<StageSide, { from: number; to: number; of: number }> | null>(null);
+  const [windows, setWindows] = useState<StageWindows | null>(null);
   const latest = useRef(stocks);
   latest.current = stocks;
   const palette = theme === 'dark' ? DARK : LIGHT;
@@ -47,6 +55,9 @@ export function MarketStage({ stocks, ticked, theme = 'light', matches = null, o
   const cards = useRef('');
   const onCardsRef = useRef(onCards);
   onCardsRef.current = onCards;
+  const onWindowsRef = useRef(onWindows);
+  onWindowsRef.current = onWindows;
+  const lastFilter = useRef(filterKey);
 
   /** Kept as the same object while nothing moved, so a quote does not re-render the stage. */
   const readWindows = () => {
@@ -60,6 +71,13 @@ export function MarketStage({ stocks, ticked, theme = 'light', matches = null, o
       onCardsRef.current?.(shown);
     }
     setWindows((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+  };
+
+  const page = (side: StageSide, direction: 1 | -1) => {
+    const w = engine.current?.window(side);
+    if (!w) return;
+    engine.current?.scroll(side, direction * Math.max(1, w.to - w.from));
+    readWindows();
   };
 
   useEffect(() => {
@@ -83,6 +101,12 @@ export function MarketStage({ stocks, ticked, theme = 'light', matches = null, o
     const onWheel = (ev: WheelEvent) => {
       const r = el.getBoundingClientRect();
       if (ev.ctrlKey || ev.clientX - r.left < r.width * 0.43) return;
+      const w = e.window(e.sideAt(ev.clientY - r.top));
+      // At the last rank the wheel goes on to scroll the page, so nobody is trapped here.
+      if (ev.deltaY < 0 ? w.from <= 1 : w.to >= w.of) {
+        acc = 0;
+        return;
+      }
       ev.preventDefault();
       acc += ev.deltaMode === 1 ? ev.deltaY * 33 : ev.deltaY;
       const steps = Math.trunc(acc / 50);
@@ -111,29 +135,34 @@ export function MarketStage({ stocks, ticked, theme = 'light', matches = null, o
     engine.current?.setHot(hot);
   }, [hot]);
   useEffect(() => {
-    engine.current?.setMatches(matches);
+    engine.current?.setMatches(matches, lastFilter.current !== filterKey);
+    lastFilter.current = filterKey;
     // A single match is brought into view; a broad filter leaves the window alone.
     if (matches?.size === 1) engine.current?.reveal(Array.from(matches)[0]);
     readWindows();
-  }, [matches]);
+  }, [matches, filterKey]);
+  useEffect(() => {
+    if (windows) onWindowsRef.current?.(windows);
+  }, [windows]);
 
-  useImperativeHandle(ref, () => ({ replay: () => engine.current?.replay() ?? false, stats: () => engine.current?.stats ?? null }), []);
+  useImperativeHandle(ref, () => ({ replay: () => engine.current?.replay() ?? false, stats: () => engine.current?.stats ?? null, page }));
 
   const at = (ev: React.PointerEvent | React.MouseEvent) => {
     const r = host.current!.getBoundingClientRect();
     return engine.current?.pick(ev.clientX - r.left, ev.clientY - r.top) ?? null;
   };
 
-  /** Up and down walk the ranks, strongest to weakest, and the panels follow. */
+  /** Up and down walk the ranks, strongest to weakest, and the panels follow. Home and End go to either end. */
   const onKey = (ev: React.KeyboardEvent) => {
     if (ev.key === 'Escape') return setHot(null);
     if (ev.key === 'Enter' && hot) return onOpen?.(hot);
-    if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10, Home: -Infinity, End: Infinity }[ev.key];
+    if (step === undefined) return;
     ev.preventDefault();
-    const ranked = rank(latest.current);
+    const ranked = rank(matches ? latest.current.filter((s) => matches.has(s.symbol)) : latest.current);
     const order = [...ranked.bull, ...ranked.flat, ...[...ranked.bear].reverse()];
     const i = order.findIndex((s) => s.symbol === hot);
-    const next = order[i < 0 ? 0 : Math.min(order.length - 1, Math.max(0, i + (ev.key === 'ArrowDown' ? 1 : -1)))];
+    const next = order[i < 0 && step !== Infinity ? 0 : Math.min(order.length - 1, Math.max(0, i + step))];
     if (!next) return;
     setHot(next.symbol);
     engine.current?.reveal(next.symbol);

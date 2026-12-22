@@ -92,16 +92,16 @@ test.describe('Intelligence in the sidebar', () => {
 
     // Collapsed rail: the icon stays, with the label as its tooltip. Keyboard, not a click:
     // in `next dev` the framework's dev-tools badge (wider when it lists issues) sits over this corner.
-    const collapse = nav.getByRole('button', { name: 'Collapse sidebar' });
+    const collapse = nav.getByRole('button', { name: 'Close sidebar' }).first();
     await collapse.focus();
     await collapse.press('Enter');
     await expect(nav.locator('a[href="/intelligence"]')).toHaveAttribute('title', 'Intelligence');
     await expect(nav.locator('a[href="/intelligence"]')).toHaveAttribute('aria-current', 'page');
     // Keyboard, not a click: in `next dev` the framework's dev-tools badge sits over this corner.
-    const expand = nav.getByRole('button', { name: 'Expand sidebar' });
+    const expand = nav.getByRole('button', { name: 'Open sidebar' }).first();
     await expand.focus();
     await expand.press('Enter');
-    await expect(nav.getByRole('button', { name: 'Collapse sidebar' })).toBeVisible();
+    await expect(nav.getByRole('button', { name: 'Close sidebar' }).first()).toBeVisible();
 
     // Phone: through the navigation drawer.
     await page.setViewportSize({ width: 390, height: 844 });

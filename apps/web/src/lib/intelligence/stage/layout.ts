@@ -17,14 +17,18 @@ export interface StageLayout {
   fan: { x0: number; x1: number; tipX: number; top: number; bottom: number; zeroY: number };
   rail: { x: number; w: number };
   hist: { x: number; y: number; w: number; h: number };
-  /** The line between green and red across the panels. */
-  midY: number;
+  /** The line between green and red across the panels; null when a filter leaves one side only. */
+  midY: number | null;
   panelsX: number;
   /** Slots in rank order: three cards first, then tiles, widest column first. */
   slots: { bull: Box[]; bear: Box[] };
 }
 
 export const CARDS_PER_SIDE = 3;
+/** Below this height three cards could not show their setup state and day range, so there are two. */
+const THREE_CARDS_FROM = 330;
+/** Which sides the panels show: both, or all of the height for the only one a filter left. */
+export type StageSplit = 'both' | 'bull' | 'bear';
 const PAD = 10;
 const GAP = 5;
 /** Between columns, wide enough to see a connector pass behind the tiles. */
@@ -33,13 +37,13 @@ export const COL_GAP = 12;
 /** Tiles per column, nearest the cards first, by available height. */
 function columns(sideHeight: number, width: number): number[] {
   // Two wider columns on a laptop, so a symbol and its move both fit.
-  if (width < 1600) return sideHeight >= 260 ? [4, 5] : [3, 4];
+  if (width < 1800) return sideHeight >= 260 ? [4, 5] : [3, 4];
   if (sideHeight >= 380) return [4, 5, 7];
   if (sideHeight >= 260) return [3, 4, 5];
   return [2, 3, 4];
 }
 
-export function stageLayout(w: number, h: number, bull: number, bear: number): StageLayout {
+export function stageLayout(w: number, h: number, bull: number, bear: number, split: StageSplit = 'both'): StageLayout {
   const top = 98;
   const bottom = h - 24;
   const total = Math.max(1, bull + bear);
@@ -53,13 +57,14 @@ export function stageLayout(w: number, h: number, bull: number, bear: number): S
   const railX = tipX + Math.round(w * 0.022);
   const panelsX = Math.round(w * 0.435);
   const cardsX = Math.round(w * 0.655);
-  const midY = h / 2;
+  const midY = split === 'both' ? h / 2 : null;
 
   const side = (y0: number, y1: number): Box[] => {
     const height = y1 - y0;
     const out: Box[] = [];
-    const ch = (height - GAP * (CARDS_PER_SIDE - 1)) / CARDS_PER_SIDE;
-    for (let i = 0; i < CARDS_PER_SIDE; i++) out.push({ x: cardsX, y: y0 + i * (ch + GAP), w: w - PAD - cardsX, h: ch, kind: 'card' });
+    const cards = split !== 'both' ? CARDS_PER_SIDE + 1 : height < THREE_CARDS_FROM ? CARDS_PER_SIDE - 1 : CARDS_PER_SIDE;
+    const ch = (height - GAP * (cards - 1)) / cards;
+    for (let i = 0; i < cards; i++) out.push({ x: cardsX, y: y0 + i * (ch + GAP), w: w - PAD - cardsX, h: ch, kind: 'card' });
     const cols = columns(height, w);
     const cw = (cardsX - panelsX - COL_GAP * cols.length) / cols.length;
     cols.forEach((n, j) => {
@@ -78,7 +83,10 @@ export function stageLayout(w: number, h: number, bull: number, bear: number): S
     hist: { x: x0, y: 30, w: tipX - x0 - 120, h: 54 },
     midY,
     panelsX,
-    slots: { bull: side(PAD, midY - 6), bear: side(midY + 6, h - PAD) },
+    slots:
+      midY === null
+        ? { bull: split === 'bull' ? side(PAD, h - PAD) : [], bear: split === 'bear' ? side(PAD, h - PAD) : [] }
+        : { bull: side(PAD, midY - 6), bear: side(midY + 6, h - PAD) },
   };
 }
 

@@ -28,7 +28,7 @@ export function testStocks(count = 211): StageStock[] {
       path: pathOf(bars, previousClose),
       bars,
       profile: profileOf(bars),
-      state: 'Test state',
+      sector: null, state: 'Test state',
       checks: { held: 4 + (i % 6), of: 9 },
     };
   });

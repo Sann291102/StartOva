@@ -3,7 +3,7 @@ import { mergeStage, missingHistory, type StageResponse, type StageResponseStock
 
 const setup = (state: string) => ({ state, held: 6, assessed: 8, total: 10, stale: false });
 const stock = (symbol: string, over: Partial<StageResponseStock> = {}): StageResponseStock => ({
-  symbol, name: symbol, previousClose: 100, open: 100, high: 102, low: 99, ltp: 101, changePct: 1,
+  symbol, name: symbol, previousClose: 100, open: 100, high: 102, low: 99, ltp: 101, changePct: 1, sector: null,
   history: { status: 'ok', lastClosedAt: '2026-12-22T08:40:00.000Z', behind: false, path: [0.5, 1], profile: { rising: [1000], falling: [0] } },
   setup: { bull: setup('Waiting for retest'), bear: setup('Watching') }, ...over,
 });

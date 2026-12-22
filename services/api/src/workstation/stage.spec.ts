@@ -35,6 +35,8 @@ function build(stocks: unknown[], rows: StageRow[], snaps: SnapshotRow[] = [], s
 
 afterEach(() => vi.unstubAllEnvs());
 
+const sectors = { sectorOf: async () => new Map([['AAA', 'Healthcare']]) };
+
 describe('stage bars', () => {
   it('keeps only the newest regular session, closed candles, on the 5-minute grid', () => {
     expect([stageSlot(at('09:15')), stageSlot(at('15:25')), stageSlot(at('15:30')), stageSlot(at('09:10')), stageSlot(at('09:17'))]).toEqual([0, 74, null, null, null]);
@@ -110,7 +112,7 @@ describe('stage response', () => {
     expect(s.setup.bear).toBeNull();
     expect(JSON.stringify(s)).not.toMatch(/vwap|zone|entry|stop|target/i);
     // Only exchange facts, history and setup: a new field has to be added here on purpose.
-    expect(Object.keys(s).sort()).toEqual(['changePct', 'high', 'history', 'low', 'ltp', 'name', 'open', 'previousClose', 'setup', 'symbol']);
+    expect(Object.keys(s).sort()).toEqual(['changePct', 'high', 'history', 'low', 'ltp', 'name', 'open', 'previousClose', 'sector', 'setup', 'symbol']);
   });
 });
 
@@ -120,7 +122,7 @@ describe('StageService', () => {
 
   it('stores the session once per symbol and survives a database without the table', async () => {
     const upsert = vi.fn().mockResolvedValue({});
-    const svc = new StageService({ stageSession: { upsert } } as never, market as never);
+    const svc = new StageService({ stageSession: { upsert } } as never, market as never, sectors as never);
     await svc.store('AAA', [k(at('09:15'), 100, 101)], NOW);
     await svc.store('AAA', [], NOW);
     expect(upsert).toHaveBeenCalledTimes(1);
@@ -128,24 +130,25 @@ describe('StageService', () => {
     upsert.mockRejectedValue(new Error('no table'));
     await expect(svc.store('AAA', [k(at('09:15'), 100, 101)], NOW)).resolves.toBeUndefined();
     const down = { findMany: vi.fn().mockRejectedValue(new Error('no table')) };
-    const out = await new StageService({ stageSession: down, structureSnapshot: down, intelligenceRun: down } as never, market as never).stage(new Date(NOW));
+    const out = await new StageService({ stageSession: down, structureSnapshot: down, intelligenceRun: down } as never, market as never, sectors as never).stage(new Date(NOW));
     expect(out.status === 'ok' && out.stocks[0].history.status).toBe('unavailable');
   });
 
   it('reads the store once for screens that ask together', async () => {
     const rows = { findMany: vi.fn().mockResolvedValue([row('AAA')]) };
-    const svc = new StageService({ stageSession: rows, structureSnapshot: { findMany: async () => [] }, intelligenceRun: { findMany: async () => [{ status: 'credential' }] } } as never, market as never);
+    const svc = new StageService({ stageSession: rows, structureSnapshot: { findMany: async () => [] }, intelligenceRun: { findMany: async () => [{ status: 'credential' }] } } as never, market as never, sectors as never);
     await Promise.all([svc.stage(new Date(NOW)), svc.stage(new Date(NOW)), svc.stage(new Date(NOW))]);
     expect(rows.findMany).toHaveBeenCalledTimes(1);
     vi.stubEnv('WORKSTATION_STRUCTURE_SCAN', 'on');
     const out = await svc.stage(new Date(NOW));
+    expect(out.status === 'ok' && out.stocks.map((x) => [x.symbol, x.sector])[0]).toEqual(['AAA', 'Healthcare']);
     expect(out.status === 'ok' && out.scan.paused).toBe(true);
   });
 
   it('serves no candles while market display is not permitted', async () => {
     vi.stubEnv('WORKSTATION_MARKET_DISPLAY', 'off');
     const rows = { findMany: vi.fn() };
-    expect((await new StageService({ stageSession: rows } as never, market as never).candles(['AAA'])).status).toBe('disabled');
+    expect((await new StageService({ stageSession: rows } as never, market as never, sectors as never).candles(['AAA'])).status).toBe('disabled');
     expect(rows.findMany).not.toHaveBeenCalled();
   });
 });

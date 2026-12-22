@@ -52,6 +52,8 @@ export interface StageProfile {
 export interface StageStock {
   symbol: string;
   name: string;
+  /** Company classification, when known. */
+  sector: string | null;
   ltp: number;
   previousClose: number;
   open: number | null;
