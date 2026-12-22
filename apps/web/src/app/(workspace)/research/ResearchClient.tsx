@@ -15,6 +15,7 @@ import { CompanyHeader } from '@/components/research/CompanyHeader';
 import { StatementTable } from '@/components/research/StatementTable';
 import { ReconciliationBanner } from '@/components/research/ReconciliationBanner';
 import { RatiosSection } from '@/components/research/RatiosSection';
+import { PublishedRatiosCard } from '@/components/research/PublishedRatiosCard';
 import { HistoryChart } from '@/components/research/HistoryChart';
 import { OwnershipPanel, SegmentsPanel } from '@/components/research/OwnershipPanel';
 import { AiResearchPanel } from '@/components/research/AiResearchPanel';
@@ -200,7 +201,12 @@ export function ResearchClient() {
         </Card>
       )}
 
-      {section === 'ratios' && <RatiosSection section={snapshot.ratios} />}
+      {section === 'ratios' && (
+        <>
+          <PublishedRatiosCard overview={snapshot.overview} />
+          <RatiosSection section={snapshot.ratios} />
+        </>
+      )}
       {section === 'history' && <HistoryChart section={snapshot.history} />}
       {section === 'ownership' && (
         <div className="grid gap-4 lg:grid-cols-2">

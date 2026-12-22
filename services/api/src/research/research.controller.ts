@@ -69,7 +69,8 @@ export class ResearchController {
   @Get('search')
   search(@Query('q') q?: string, @Query('limit') limit?: string) {
     const n = Number(limit);
-    return this.research.search(q ?? '', Number.isFinite(n) && n > 0 ? Math.min(n, 30) : 15);
+    // A repeated ?q= arrives as an array; only a single string is a query.
+    return this.research.search(typeof q === 'string' ? q : '', Number.isFinite(n) && n > 0 ? Math.min(n, 30) : 15);
   }
 
   /** The consolidated page load. */
