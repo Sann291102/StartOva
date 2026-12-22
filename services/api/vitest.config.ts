@@ -374,6 +374,10 @@ export default defineConfig({
       // value carries its evidence kind, short history is unavailable rather
       // than guessed, and no reading says bullish, bearish, buy or sell.
       'src/research/technicals.spec.ts',
+      // Structure parity (Task 3D): the TypeScript structure engine gives the
+      // same answers as the sentinel-py detectors it was ported from, on one
+      // shared TEST DATA fixture that tests/test_structure_parity.py also reads.
+      'src/workstation/structure-parity.spec.ts',
       // Telemetry attribution: an operator principal must never be written
       // into a column that foreign-keys to `User`. A `createMany` batch throws
       // as a whole, so this one mistake discarded unrelated rows too.
