@@ -418,6 +418,7 @@ export default function AdminAiPage() {
                   Ticks/min: {distribution.data.bridge.reported?.ticksLastMinute ?? 0} · Credential:{' '}
                   {distribution.data.bridge.reported?.credential?.healthy === false ? 'faulted' : 'ok'}
                 </div>
+                <FeedReliability report={distribution.data.bridge.reported} />
               </div>
             )}
             {session.data && (
@@ -962,3 +963,47 @@ function PulseTile({ label, value, series, color }: { label: string; value: stri
   );
 }
 
+type BridgeReport = NonNullable<NonNullable<import('@/lib/api').MarketDistributionSnapshot['bridge']>['reported']>;
+
+/**
+ * The feed's reliability signals (Task 5), straight from the bridge's report.
+ * A signal the bridge did not send shows as "—", never as a healthy default.
+ */
+function FeedReliability({ report }: { report: BridgeReport | null }) {
+  if (!report) return null;
+  const live = report.liveness;
+  const scrip = report.scripMaster;
+  const coord = report.coordinator;
+  const openBreakers = coord ? Object.entries(coord.families).filter(([, f]) => f.breakerOpen).map(([name]) => name) : [];
+  const lastActivityAgeS = live?.lastActivityAt ? Math.max(0, Math.round((Date.now() - Date.parse(live.lastActivityAt)) / 1000)) : null;
+  const minutesLeft = report.credential?.minutesLeft;
+  return (
+    <dl data-testid="feed-reliability" className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px]">
+      <dt className="text-faint">Socket last heard</dt>
+      <dd className="num text-muted" data-testid="feed-last-heard">
+        {lastActivityAgeS == null ? '—' : `${lastActivityAgeS}s ago`}
+        {live && !live.armed ? ' (watchdog waiting for a ping)' : ''}
+      </dd>
+      <dt className="text-faint">Silent sockets replaced</dt>
+      <dd className="num text-muted" data-testid="feed-silence-reconnects">{live ? live.silenceReconnects : '—'}</dd>
+      <dt className="text-faint">Token time left</dt>
+      <dd className={`num ${minutesLeft != null && minutesLeft < 60 ? 'text-down' : 'text-muted'}`} data-testid="feed-token-left">
+        {minutesLeft == null ? '—' : minutesLeft < 0 ? 'expired' : `${Math.floor(minutesLeft / 60)}h ${minutesLeft % 60}m`}
+      </dd>
+      <dt className="text-faint">Instrument list</dt>
+      <dd className={scrip?.source === 'cache' ? 'text-amber' : 'text-muted'} data-testid="feed-scrip-master">
+        {!scrip?.source ? '—' : scrip.source === 'download' ? 'fresh download' : `saved copy, ${scrip.cacheAgeHours ?? '?'}h old`}
+      </dd>
+      <dt className="text-faint">Option legs streaming</dt>
+      <dd className="num text-muted" data-testid="feed-option-legs">{report.optionLegs ? report.optionLegs.streaming : '—'}</dd>
+      <dt className="text-faint">Dhan REST limits</dt>
+      <dd className={openBreakers.length ? 'text-down' : 'text-muted'} data-testid="feed-rest-budget">
+        {!coord
+          ? '—'
+          : openBreakers.length
+            ? `paused: ${openBreakers.join(', ')}`
+            : `ok · ${coord.rateLimitEvents} rate-limit events, ${coord.queueShed} shed`}
+      </dd>
+    </dl>
+  );
+}

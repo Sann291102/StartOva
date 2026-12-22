@@ -695,7 +695,16 @@ export interface MarketDistributionSnapshot {
       lastTickAt?: string | null;
       lastTickAgeMs?: number | null;
       ticksLastMinute?: number;
-      credential?: { healthy: boolean; lastFault: string | null };
+      credential?: { healthy: boolean; lastFault: string | null; minutesLeft?: number | null };
+      /** Task 5: the feed's own reliability signals, as the bridge reports them. */
+      liveness?: { lastActivityAt: string | null; silenceTimeoutMs: number | null; armed: boolean; silenceReconnects: number };
+      scripMaster?: { source: 'download' | 'cache' | null; cacheAgeHours: number | null; downloadError: string | null };
+      optionLegs?: { streaming: number };
+      coordinator?: {
+        rateLimitEvents: number;
+        queueShed: number;
+        families: Record<string, { breakerOpen: boolean; queueDepth: number; rateLimitEvents: number }>;
+      };
     } | null;
   } | null;
   bridgeNote: string | null;

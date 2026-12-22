@@ -50,7 +50,7 @@ describe('reportedState', () => {
       feedStatus: 'connected',
       lastTickAgeMs: 90_000,
       ticksLastMinute: 0,
-      credential: { healthy: true, lastFault: null },
+      credential: { healthy: true, lastFault: null, minutesLeft: null },
       distribution: { since: '2026-12-11T03:30:00.000Z', consumers: [{ consumer: 'api', requests: 3 }] },
     });
     expect(JSON.stringify(r)).not.toContain('never-kept');
@@ -58,6 +58,47 @@ describe('reportedState', () => {
     expect(huge.distribution).toBeUndefined();
     expect(reportedState({ status: 'ok' })).toBeUndefined();
     expect(reportedState(null)).toBeUndefined();
+  });
+});
+
+describe('reportedState: the feed reliability signals (Task 5F)', () => {
+  it('copies liveness, scrip master, option legs and coordinator state field by field, bounded', () => {
+    const r = reportedState({
+      feedStatus: 'connected',
+      credential: { healthy: true, lastFault: null, minutesLeft: 312, fingerprint: 'fp-never-kept', tokenExpiresAt: 'x' },
+      liveness: { lastActivityAt: '2026-12-22T14:36:22.352Z', silenceTimeoutMs: 45_000, armed: true, silenceReconnects: 2, extra: 'dropped' },
+      scripMaster: { source: 'cache', loadedAt: 'x', cacheAgeHours: 6.5, downloadError: 'fetch failed '.repeat(40) },
+      optionLegs: { streaming: 30, idleReleaseMs: 1_800_000 },
+      coordinator: {
+        totalRateLimitEvents: 1,
+        totalQueueShed: 4,
+        families: {
+          charts: { breaker: { open: true, consecutive: 2 }, queueDepth: 3, rateLimitEvents: 1, upstreamCalls: 99 },
+          'BAD NAME': { breaker: { open: true } },
+        },
+      },
+    })!;
+    expect(r.credential).toEqual({ healthy: true, lastFault: null, minutesLeft: 312 });
+    expect(r.liveness).toEqual({ lastActivityAt: '2026-12-22T14:36:22.352Z', silenceTimeoutMs: 45_000, armed: true, silenceReconnects: 2 });
+    expect(r.scripMaster).toMatchObject({ source: 'cache', cacheAgeHours: 6.5 });
+    expect((r.scripMaster as { downloadError: string }).downloadError.length).toBeLessThanOrEqual(120);
+    expect(r.optionLegs).toEqual({ streaming: 30 });
+    expect(r.coordinator).toEqual({
+      rateLimitEvents: 1,
+      queueShed: 4,
+      families: { charts: { breakerOpen: true, queueDepth: 3, rateLimitEvents: 1 } },
+    });
+    expect(JSON.stringify(r)).not.toContain('fp-never-kept');
+  });
+
+  it('ignores malformed values instead of copying them', () => {
+    const r = reportedState({
+      feedStatus: 'connected',
+      liveness: { lastActivityAt: 5, silenceTimeoutMs: 'x', armed: 'yes', silenceReconnects: Number.NaN },
+      scripMaster: { source: 'somewhere', cacheAgeHours: 'old' },
+    })!;
+    expect(r.liveness).toEqual({ lastActivityAt: null, silenceTimeoutMs: null, armed: false, silenceReconnects: 0 });
+    expect(r.scripMaster).toEqual({ source: null, cacheAgeHours: null, downloadError: null });
   });
 });
 
