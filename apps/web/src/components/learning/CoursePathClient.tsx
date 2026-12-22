@@ -43,7 +43,7 @@ export function CoursePathClient({ courseId }: { courseId: string }) {
   if (!data) return <Shell><p className="text-[13px] text-muted">Loading…</p></Shell>;
 
   const course = data.courses.find((c) => c.id === courseId);
-  if (!course) return <Shell><p className="text-[13px] text-muted">Course not found. <Link className="text-accent" href="/learning">Back to Learning</Link></p></Shell>;
+  if (!course) return <Shell><p className="text-[13px] text-muted">Course not found. <Link className="text-accent" href="/learning/library">Back to the knowledge library</Link></p></Shell>;
 
   if (course.locked) return <LockedCourse course={course} />;
 
@@ -59,7 +59,7 @@ export function CoursePathClient({ courseId }: { courseId: string }) {
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <Link href="/learning" className="text-[12px] text-accent hover:underline">← Learning</Link>
+            <Link href="/learning/library" className="text-[12px] text-accent hover:underline">← Knowledge library</Link>
             <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">{course.tier}</Badge>
             {course.free && <span className="rounded bg-accent-bg px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-accent">Free</span>}
           </div>
@@ -120,7 +120,7 @@ function LockedCourse({ course }: { course: CourseCard }) {
   const unlocks = ['AI Teacher', 'Interactive Lessons', 'Quizzes', 'Flashcards', 'Strategy Library', 'Practical Exercises', 'Live Market Learning'];
   return (
     <Shell>
-      <Link href="/learning" className="text-[12px] text-accent hover:underline">← Learning</Link>
+      <Link href="/learning/library" className="text-[12px] text-accent hover:underline">← Knowledge library</Link>
       <div className="mx-auto mt-4 max-w-lg rounded-card border border-amber/40 bg-amber/5 p-6 text-center">
         <div className="mb-2 text-2xl">🔒</div>
         <h1 className="text-base font-bold text-text">Requires Learning Pro or StartOva Intelligence</h1>

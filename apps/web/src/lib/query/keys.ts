@@ -95,6 +95,11 @@ export const qk = {
     lesson: (lessonId: string) => ['learning', 'lesson', lessonId] as const,
     quiz: (lessonId: string) => ['learning', 'quiz', lessonId] as const,
     flashcards: (lessonId: string) => ['learning', 'flashcards', lessonId] as const,
+    // Learning v2 (Task 4): structured lessons, adaptive quizzes, analytics.
+    v2Paths: () => ['learning', 'v2', 'paths'] as const,
+    v2Lesson: (lessonId: string) => ['learning', 'v2', 'lesson', lessonId] as const,
+    v2Attempt: (attemptId: string) => ['learning', 'v2', 'attempt', attemptId] as const,
+    v2Analytics: () => ['learning', 'v2', 'analytics'] as const,
   },
 
   sentinel: {

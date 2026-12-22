@@ -1,17 +1,13 @@
-import { LearningClient } from '@/components/learning/LearningClient';
+import { PathsClient } from '@/components/learning-v2/PathsClient';
 
 export const metadata = { title: 'Learning — StartOva' };
 
 /**
- * Restored 2026-08-04 as the Learning Hub homepage — the original
- * Course/Lesson/Flashcard/Quiz model built on services/api's LearningController
- * (which proxies services/sentinel's learning-platform generation, live and
- * unmodified throughout). Previously archived in favor of the catalog-based
- * design at commit d1c3031; that design is still fully live at
- * /learning/strategies, just no longer the homepage. See
- * archive/README.md's 2026-08-04 entry for the original archiving reasoning
- * and LearningClient.tsx for what changed on restoration (import paths only).
+ * Learning home (Task 4C, 2026-12-22): beginner, intermediate and advanced
+ * tracks of structured lessons with adaptive quizzes (services/api
+ * `/learning/v2`). The generated course hub that was here moved, unchanged,
+ * to /learning/library.
  */
 export default function LearningPage() {
-  return <LearningClient />;
+  return <PathsClient />;
 }
