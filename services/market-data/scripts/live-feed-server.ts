@@ -2029,11 +2029,6 @@ function describeFault(err: unknown): FaultOut {
   return { fault: 'upstream', error: err instanceof Error ? err.message : String(err), needsOperator: false };
 }
 
-/** A request-derived value made safe for one log line (no newlines or control characters). */
-function logSafe(value: unknown): string {
-  return String(value).replace(/[^\w.:&-]/g, '?').slice(0, 48);
-}
-
 /** Resolve when `port` can be bound on `host`; exit with a clear line when not. */
 async function assertPortFree(port: number, host: string): Promise<void> {
   await new Promise<void>((resolveFree) => {
@@ -2280,7 +2275,8 @@ async function main(): Promise<void> {
       for (const f of fresh) optionLegSegment.delete(f.securityId);
       console.error('[dhan] option subscribe failed:', err instanceof Error ? err.message : err);
     });
-    console.log(`[dhan] streaming ${fresh.length} new option legs for ${logSafe(underlying)} ${logSafe(expiryIso)} (${optionLegs.size} total)`);
+    // Counts only: the underlying and expiry come from the request.
+    console.log(`[dhan] streaming ${fresh.length} new option legs (${optionLegs.size} total)`);
   }
 
   /** Overlay real-time websocket prices onto a REST chain payload. The REST
