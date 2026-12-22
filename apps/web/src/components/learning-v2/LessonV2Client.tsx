@@ -3,11 +3,13 @@
 import Link from 'next/link';
 import { Badge, Card } from '@startova/ui';
 import { isLockedError, isNotFoundError, useCompleteLessonV2, useLessonV2 } from '@/lib/learning-v2/api';
+import { HistoricalExamples } from './HistoricalExamples';
 import { IllustrationChart } from './IllustrationChart';
 
 /**
  * One Learning v2 lesson: objectives first, then sections with illustrated
- * examples (synthetic charts, always labelled), key terms, common mistakes,
+ * examples (synthetic charts, always labelled), real historical examples
+ * (labelled with instrument, dates and source), key terms, common mistakes,
  * and the way into the adaptive quiz.
  */
 export function LessonV2Client({ lessonId }: { lessonId: string }) {
@@ -88,6 +90,8 @@ export function LessonV2Client({ lessonId }: { lessonId: string }) {
           {s.chart && <IllustrationChart chart={s.chart} note={illustrationNote} />}
         </section>
       ))}
+
+      <HistoricalExamples lessonId={lesson.id} />
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         <Card title="Key terms">

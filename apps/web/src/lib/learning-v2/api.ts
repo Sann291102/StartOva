@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 import { qk } from '@/lib/query/keys';
-import type { AnalyticsResponse, AnswerInput, AttemptResponse, Feedback, FinishResponse, LessonResponse, PathsResponse } from './types';
+import type { AnalyticsResponse, AnswerInput, AttemptResponse, ExamplesResponse, Feedback, FinishResponse, LessonResponse, PathsResponse } from './types';
 
 /** Typed wrappers over `/learning/v2/*` (services/api LearningV2Controller). */
 export const learningV2Api = {
@@ -16,6 +16,7 @@ export const learningV2Api = {
     api(`/learning/v2/quiz/${encodeURIComponent(attemptId)}/answer`, { method: 'POST', body: JSON.stringify({ position, ...input }) }) as Promise<Feedback>,
   finish: (attemptId: string) => api(`/learning/v2/quiz/${encodeURIComponent(attemptId)}/finish`, { method: 'POST', body: '{}' }) as Promise<FinishResponse>,
   analytics: () => api('/learning/v2/analytics') as Promise<AnalyticsResponse>,
+  examples: (id: string) => api(`/learning/v2/lessons/${encodeURIComponent(id)}/examples`) as Promise<ExamplesResponse>,
 };
 
 /** True when the API refused a premium lesson (403): the beginner track is open, the rest needs Learning Pro. */
@@ -37,6 +38,17 @@ export function useLessonV2(id: string) {
     queryFn: () => learningV2Api.lesson(id),
     // A 403 (premium lesson) or 404 is an answer, not a blip.
     retry: (count, err) => !(err instanceof ApiError && (err.status === 403 || err.status === 404)) && count < 2,
+  });
+}
+
+/** Historical examples for a lesson; the server re-reads stored candles at most every 15 minutes. */
+export function useLessonExamples(id: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.learning.v2Examples(id),
+    queryFn: () => learningV2Api.examples(id),
+    enabled,
+    staleTime: 10 * 60_000,
+    retry: (count, err) => !(err instanceof ApiError && (err.status === 403 || err.status === 404)) && count < 1,
   });
 }
 

@@ -57,6 +57,15 @@ export function isPlaceholderBar(bar: BridgeCandle): boolean {
   return (bar.volume ?? 0) === 0 && bar.open === bar.high && bar.high === bar.low && bar.low === bar.close;
 }
 
+/** The symbols whose candles this service stores (Learning's historical examples read the same list). */
+export function candleIngestionSymbols(): string[] {
+  const base = autonomousIndianSpecs().map((s) => s.symbol);
+  for (const extra of ['BANKEX', 'RELIANCE']) {
+    if (!base.includes(extra)) base.push(extra);
+  }
+  return base;
+}
+
 /** Clamp requested backfill days strictly within supported Dhan API bounds. */
 export function clampSyncDays(timeframe: '15m' | '1d', requestedDays: number): number {
   const max = timeframe === '1d' ? DAILY_MAX_BACKFILL_DAYS : INTRADAY_MAX_BACKFILL_DAYS;
@@ -96,11 +105,7 @@ export class CandleIngestionService implements OnModuleInit, OnModuleDestroy {
   }
 
   targetSymbols(): string[] {
-    const base = autonomousIndianSpecs().map((s) => s.symbol);
-    for (const extra of ['BANKEX', 'RELIANCE']) {
-      if (!base.includes(extra)) base.push(extra);
-    }
-    return base;
+    return candleIngestionSymbols();
   }
 
   onModuleInit(): void {

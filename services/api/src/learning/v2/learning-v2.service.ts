@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { candleIngestionSymbols } from '../../market-data/candle-ingestion.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { LearningApiService } from '../learning.service';
 import { curriculumProblems, LESSONS, lessonById, TRACKS } from '../curriculum';
@@ -22,10 +23,19 @@ import {
   type FinishedAttempt,
   type StoredQuestion,
 } from './quiz-engine';
+import { examplesForLesson, HISTORICAL_NOTE, REAL_SOURCES, UNAVAILABLE_MESSAGE, type HistoricalSeries, type Timeframe } from './historical-examples';
 
 /** How far back analytics read. Bounded so one learner's history never becomes an unbounded scan. */
 const HISTORY_LIMIT = 2000;
 const FINISHED_LIMIT = 500;
+/** Candles read per (instrument, timeframe) for historical examples: bounded and indexed. */
+const SERIES_LIMIT = 250;
+/**
+ * Stored candles for historical examples are re-read at most this often.
+ * Per-process cache of public, non-user market history: safe to lose, and a
+ * second replica simply reads its own copy (scaling rule 1).
+ */
+const SERIES_TTL_MS = 15 * 60_000;
 
 export interface Viewer {
   userId: string;
@@ -47,6 +57,7 @@ export interface Access {
 @Injectable()
 export class LearningV2Service implements OnModuleInit {
   private readonly logger = new Logger('LearningV2');
+  private seriesCache: { at: number; promise: Promise<HistoricalSeries[]> } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -150,6 +161,62 @@ export class LearningV2Service implements OnModuleInit {
         sections: lesson.sections.map((s) => ({ ...s, chart: s.illustration ? illustration(s.illustration) : null })),
       },
       status,
+    };
+  }
+
+  // ------------------------------------------------------ historical examples
+
+  /** The stored real candles the examples are drawn from (source allowlist, newest SERIES_LIMIT each). */
+  private loadSeries(): Promise<HistoricalSeries[]> {
+    const now = Date.now();
+    if (this.seriesCache && now - this.seriesCache.at < SERIES_TTL_MS) return this.seriesCache.promise;
+    const promise = (async () => {
+      const instruments = await this.prisma.instrument.findMany({
+        where: { symbol: { in: candleIngestionSymbols() } },
+        select: { id: true, symbol: true, displayName: true, exchange: true },
+        take: 50,
+      });
+      const jobs = instruments.flatMap((inst) =>
+        (['1d', '15m'] as Timeframe[]).map(async (timeframe) => {
+          const rows = await this.prisma.candle.findMany({
+            where: { instrumentId: inst.id, timeframe, source: { in: [...REAL_SOURCES] } },
+            orderBy: { bucketStart: 'desc' },
+            take: SERIES_LIMIT,
+            select: { bucketStart: true, open: true, high: true, low: true, close: true, volume: true, source: true },
+          });
+          const bySource = new Map<string, HistoricalSeries>();
+          for (const r of rows.reverse()) {
+            const series =
+              bySource.get(r.source) ??
+              bySource.set(r.source, { symbol: inst.symbol, name: inst.displayName, exchange: inst.exchange, timeframe, source: r.source, bars: [] }).get(r.source)!;
+            series.bars.push({ t: r.bucketStart.getTime(), o: Number(r.open), h: Number(r.high), l: Number(r.low), c: Number(r.close), v: Number(r.volume) });
+          }
+          return [...bySource.values()];
+        }),
+      );
+      return (await Promise.all(jobs)).flat();
+    })();
+    this.seriesCache = { at: now, promise };
+    // A failed read is not cached: the next request tries again.
+    promise.catch(() => {
+      if (this.seriesCache?.promise === promise) this.seriesCache = null;
+    });
+    return promise;
+  }
+
+  /**
+   * Historical examples for one lesson: real stored candles where the
+   * lesson's idea can be seen, or the reason there is none. Same access rule
+   * as the lesson itself.
+   */
+  async examples(v: Viewer, lessonId: string) {
+    const { lesson } = await this.lessonFor(v, lessonId);
+    const { examples, unavailable } = examplesForLesson(lesson.id, await this.loadSeries(), Date.now());
+    return {
+      lessonId: lesson.id,
+      note: HISTORICAL_NOTE,
+      examples,
+      unavailable: unavailable ? { reason: unavailable, message: UNAVAILABLE_MESSAGE[unavailable] } : null,
     };
   }
 
