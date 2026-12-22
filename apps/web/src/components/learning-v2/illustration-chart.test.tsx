@@ -110,3 +110,15 @@ describe('layoutMarkerLabels', () => {
     expect(right.x).toBeLessThan(560);
   });
 });
+
+describe('IllustrationChart, historical variant', () => {
+  const html = renderToStaticMarkup(<IllustrationChart chart={{ ...chart, synthetic: false }} variant="historical" testId="history-chart" />);
+
+  it('labels real past candles "Historical", never "Illustration"', () => {
+    expect(html).toContain('>Historical</text>');
+    expect(html).not.toContain('>Illustration</text>');
+    expect(html).toContain('data-badge="historical"');
+    expect(html).toContain('aria-label="Historical example: ');
+    expect(html).toContain('data-synthetic="false"');
+  });
+});

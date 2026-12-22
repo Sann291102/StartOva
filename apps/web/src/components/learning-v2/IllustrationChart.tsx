@@ -1,6 +1,24 @@
 'use client';
 
-import type { ChartAnnotation, ChartSpec } from '@/lib/learning-v2/types';
+import type { ChartAnnotation, ChartCandle } from '@/lib/learning-v2/types';
+
+/** What the drawing needs: a synthetic illustration or a historical example. */
+export interface ChartLike {
+  synthetic: boolean;
+  caption: string;
+  candles: ChartCandle[];
+  annotations: ChartAnnotation[];
+  picks?: Array<{ index: number; label: string }>;
+}
+
+export type ChartVariant = 'illustration' | 'historical';
+
+const BADGE: Record<ChartVariant, { text: string; fill: string; stroke: string; aria: string }> = {
+  // Synthetic teaching chart.
+  illustration: { text: 'Illustration', fill: 'var(--amber-bg)', stroke: 'var(--amber)', aria: 'Illustration' },
+  // Real past candles, labelled with their dates and source beside the chart.
+  historical: { text: 'Historical', fill: 'var(--bg)', stroke: 'var(--accent)', aria: 'Historical example' },
+};
 
 /**
  * Draws a Learning v2 chart: synthetic candles with zones, levels, markers,
@@ -19,7 +37,7 @@ const TONE: Record<'support' | 'resistance' | 'neutral', { fill: string; stroke:
   neutral: { fill: 'var(--accent)', stroke: 'var(--accent)' },
 };
 
-export function chartBounds(chart: ChartSpec): { min: number; max: number } {
+export function chartBounds(chart: ChartLike): { min: number; max: number } {
   const values: number[] = [];
   for (const c of chart.candles) values.push(c.h, c.l);
   for (const a of chart.annotations) {
@@ -57,7 +75,21 @@ export function layoutMarkerLabels(items: Array<{ x: number; text: string; side:
   return out;
 }
 
-export function IllustrationChart({ chart, note, height = H, testId = 'illustration-chart' }: { chart: ChartSpec; note?: string; height?: number; testId?: string }) {
+export function IllustrationChart({
+  chart,
+  note,
+  height = H,
+  testId = 'illustration-chart',
+  variant = 'illustration',
+}: {
+  chart: ChartLike;
+  note?: string;
+  height?: number;
+  testId?: string;
+  variant?: ChartVariant;
+}) {
+  const badge = BADGE[variant];
+  const badgeW = badge.text.length * 7 + 16;
   const n = Math.max(chart.candles.length, 1);
   const { min, max } = chartBounds(chart);
   const plotW = W - PAD.left - PAD.right;
@@ -90,12 +122,12 @@ export function IllustrationChart({ chart, note, height = H, testId = 'illustrat
 
   return (
     <figure className="overflow-hidden rounded-card border border-border bg-card" data-testid={testId} data-synthetic={chart.synthetic ? 'true' : 'false'}>
-      <svg viewBox={`0 0 ${W} ${totalH}`} className="block h-auto w-full" role="img" aria-label={`Illustration: ${chart.caption}`}>
-        {/* The label that makes this unmistakably not a market chart. */}
-        <g>
-          <rect x={8} y={6} width={86} height={18} rx={4} fill="var(--amber-bg)" stroke="var(--amber)" strokeWidth={0.8} />
-          <text x={51} y={19} textAnchor="middle" fontSize={11} fontWeight={700} fill="var(--amber)">
-            Illustration
+      <svg viewBox={`0 0 ${W} ${totalH}`} className="block h-auto w-full" role="img" aria-label={`${badge.aria}: ${chart.caption}`}>
+        {/* The label that says what this chart is: a synthetic illustration, or real past candles. Never live. */}
+        <g data-badge={variant}>
+          <rect x={8} y={6} width={badgeW} height={18} rx={4} fill={badge.fill} stroke={badge.stroke} strokeWidth={0.8} />
+          <text x={8 + badgeW / 2} y={19} textAnchor="middle" fontSize={11} fontWeight={700} fill={badge.stroke}>
+            {badge.text}
           </text>
         </g>
 

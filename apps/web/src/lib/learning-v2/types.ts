@@ -178,3 +178,29 @@ export interface AnalyticsResponse {
   recommendations: Recommendation[];
   thresholds: { strong: { minAnswers: number; accuracy: number }; weak: { minAnswers: number; accuracy: number }; passPct: number };
 }
+
+/** Real past candles that show a lesson's idea (Task 4D). Never synthetic, never live. */
+export interface HistoricalExample {
+  synthetic: false;
+  kind: string;
+  symbol: string;
+  name: string;
+  exchange: string;
+  timeframe: '1d' | '15m';
+  source: string;
+  from: string;
+  to: string;
+  title: string;
+  caption: string;
+  working: string[];
+  candles: Array<ChartCandle & { t: number }>;
+  annotations: ChartAnnotation[];
+  rule: string;
+}
+
+export interface ExamplesResponse {
+  lessonId: string;
+  note: string;
+  examples: HistoricalExample[];
+  unavailable: { reason: 'not_applicable' | 'no_stored_candles' | 'nothing_detected'; message: string } | null;
+}

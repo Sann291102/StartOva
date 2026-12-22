@@ -100,6 +100,7 @@ export const qk = {
     v2Lesson: (lessonId: string) => ['learning', 'v2', 'lesson', lessonId] as const,
     v2Attempt: (attemptId: string) => ['learning', 'v2', 'attempt', attemptId] as const,
     v2Analytics: () => ['learning', 'v2', 'analytics'] as const,
+    v2Examples: (lessonId: string) => ['learning', 'v2', 'examples', lessonId] as const,
   },
 
   sentinel: {

@@ -160,6 +160,8 @@ export default defineConfig({
       'src/learning/curriculum/curriculum.spec.ts',
       'src/learning/v2/quiz-engine.spec.ts',
       'src/learning/v2/learning-v2.db.spec.ts',
+      // Task 4D: historical examples show only stored real candles, unchanged, from completed sessions.
+      'src/learning/v2/historical-examples.spec.ts',
       // Position averaging and realized P&L — the paper-money arithmetic.
       'src/sim/order-fill.spec.ts',
       // T+1 settlement's only arithmetic: merging a settled lot into a Holding.

@@ -84,6 +84,12 @@ export class LearningV2Controller {
     return this.v2.lesson(this.viewer(req), lessonIdOf(id));
   }
 
+  /** Real past candles that show the lesson's idea (labelled historical), or why there are none. */
+  @Get('lessons/:id/examples')
+  examples(@Req() req: AuthedRequest, @Param('id') id: string) {
+    return this.v2.examples(this.viewer(req), lessonIdOf(id));
+  }
+
   @Post('lessons/:id/complete')
   @HttpCode(200)
   complete(@Req() req: AuthedRequest, @Param('id') id: string) {
