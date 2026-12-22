@@ -1,4 +1,5 @@
 import { cn } from '@startova/ui';
+import { EvidenceBadge } from './EvidenceBadge';
 
 /**
  * The honest-absence primitives.
@@ -33,7 +34,10 @@ export function DataUnavailable({
         className,
       )}
     >
-      <p className="text-sm font-semibold text-muted">{title}</p>
+      <p className="flex items-center justify-center gap-2 text-sm font-semibold text-muted">
+        <EvidenceBadge kind="unavailable" />
+        {title}
+      </p>
       {/* The server's own sentence, verbatim. Rewriting it here would put a
           second, less accurate explanation in front of the user. */}
       <p className="mx-auto mt-1.5 max-w-lg text-xs leading-relaxed text-faint">{reason}</p>

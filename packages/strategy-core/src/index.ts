@@ -31,6 +31,7 @@
  */
 
 export * from './indicators';
+export * from './technicals';
 export * from './market-structure';
 export * from './snapshot';
 export * from './features';

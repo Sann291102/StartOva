@@ -8,6 +8,7 @@ import { PUBLIC_PROXY_LIMIT } from '../common/throttling';
 import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
 import { ResearchService } from './research.service';
 import { ResearchAnalysisService } from './research-analysis.service';
+import { ResearchTechnicalsService } from './research-technicals.service';
 
 /**
  * Fundamental research.
@@ -48,6 +49,7 @@ export class ResearchController {
   constructor(
     private readonly research: ResearchService,
     private readonly analysis: ResearchAnalysisService,
+    private readonly technicals: ResearchTechnicalsService,
   ) {}
 
   /**
@@ -74,6 +76,26 @@ export class ResearchController {
   @Get(':symbol')
   snapshot(@Param('symbol') symbol: string, @Query('period') period?: string) {
     return this.research.snapshot(cleanSymbol(symbol), periodType(period));
+  }
+
+  /**
+   * Technicals from complete daily bars, computed on the server with the shared
+   * indicator code (`@startova/strategy-core`, `@startova/indicators`). Every
+   * value is labelled verified, calculated, observation or unavailable, and no
+   * reading says what to trade. Free on every plan, like the statements.
+   *
+   * `market` (india, us, crypto) or, failing that, `exchange` (NASDAQ/NYSE/
+   * AMEX read US bars, anything else Indian bars) only picks the data source;
+   * neither reaches an outbound URL. The symbol may also carry a space or `&`
+   * (NIFTY 50, M&M), because the Trade screen asks for index and scrip names;
+   * every source URL-encodes it.
+   */
+  @ApiOperation({ summary: 'Evidence-labelled technicals from daily candles' })
+  @ApiQuery({ name: 'exchange', required: false })
+  @ApiQuery({ name: 'market', required: false, enum: ['india', 'us', 'crypto'] })
+  @Get(':symbol/technicals')
+  technicalsReport(@Param('symbol') symbol: string, @Query('exchange') exchange?: string, @Query('market') market?: string) {
+    return this.technicals.report(cleanSymbol(symbol, true), cleanExchange(exchange), cleanMarket(market));
   }
 
   /** One statement. Used by the annual/quarterly switch. */
@@ -179,14 +201,38 @@ export class ResearchController {
  * rather than encoded through, so this route can never be used to shape a
  * request to a path the vendor client did not intend.
  */
-function cleanSymbol(raw: string): string {
+function cleanSymbol(raw: string, allowSpaceAndAmpersand = false): string {
   const symbol = (raw ?? '').trim().toUpperCase();
   if (!symbol) throw new BadRequestException('A symbol is required');
   if (symbol.length > 32) throw new BadRequestException('That symbol is too long to be real');
+  if (allowSpaceAndAmpersand) {
+    if (!/^[A-Z0-9.\-:_&]+( [A-Z0-9.\-:_&]+)*$/.test(symbol)) {
+      throw new BadRequestException('A symbol may contain only letters, digits, single spaces, and . - : _ &');
+    }
+    return symbol;
+  }
   if (!/^[A-Z0-9.\-:_]+$/.test(symbol)) {
     throw new BadRequestException('A symbol may contain only letters, digits, and . - : _');
   }
   return symbol;
+}
+
+function cleanExchange(raw?: string): string | undefined {
+  const exchange = (raw ?? '').trim();
+  if (!exchange) return undefined;
+  if (exchange.length > 16 || !/^[A-Za-z0-9 _-]+$/.test(exchange)) {
+    throw new BadRequestException('That exchange name is not valid');
+  }
+  return exchange;
+}
+
+function cleanMarket(raw?: string): string | undefined {
+  const market = (raw ?? '').trim().toLowerCase();
+  if (!market) return undefined;
+  if (market !== 'india' && market !== 'us' && market !== 'crypto') {
+    throw new BadRequestException('Market must be one of: india, us, crypto');
+  }
+  return market;
 }
 
 function periodType(raw?: string): PeriodType {

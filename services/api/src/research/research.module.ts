@@ -6,6 +6,8 @@ import { ResearchController } from './research.controller';
 import { ResearchService } from './research.service';
 import { ResearchCacheService } from './research-cache.service';
 import { ResearchAnalysisService } from './research-analysis.service';
+import { ResearchTechnicalsService } from './research-technicals.service';
+import { DhanBridgeSource } from '../autonomous/dhan-bridge.source';
 
 /**
  * Fundamental research.
@@ -18,11 +20,15 @@ import { ResearchAnalysisService } from './research-analysis.service';
  * `FINANCIAL_DATA_PROVIDER` here: `ResearchService` resolves the configured
  * vendor itself, and the token exists so tests can inject a fake without an
  * environment variable being able to do the same in production.
+ *
+ * `DhanBridgeSource` (stateless, no dependencies) is provided here too, so the
+ * technicals route reads Indian daily bars the same way the paper agents do,
+ * without importing the whole autonomous module.
  */
 @Module({
   imports: [PrismaModule, EntitlementsModule, NseModule],
   controllers: [ResearchController],
-  providers: [ResearchService, ResearchCacheService, ResearchAnalysisService],
+  providers: [ResearchService, ResearchCacheService, ResearchAnalysisService, ResearchTechnicalsService, DhanBridgeSource],
   exports: [ResearchService],
 })
 export class ResearchModule {}
