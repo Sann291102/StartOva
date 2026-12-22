@@ -24,6 +24,7 @@ import { AdminController } from '../admin/admin.controller';
 import { DisciplineService } from '../discipline/discipline.service';
 import { ExecutionAccountService } from '../paper-execution/execution-account.service';
 import { ExecutionControlService } from '../paper-execution/execution-control.service';
+import { autonomousAccountLists } from '../paper-execution/execution-ownership';
 import { PositionManagerService } from '../paper-execution/position-manager.service';
 import { PrismaService } from '../prisma/prisma.service';
 import type { LivePrice, MarketPriceService } from '../sim/market-price.service';
@@ -264,15 +265,26 @@ describe.skipIf(!hasDatabase)('Path B safety controls, against a real database',
     }
   });
 
-  it('refuses an unauthorized entry: the brain is not on the default agent allowlist', async () => {
-    const out = await execution.execute(await candidateRow(), candidate(), 'agent', NOW);
-    expect(out.executed).toBe(false);
-    expect(out.refusal).toBe('account-unauthorized');
+  it('authorizes the brain on its own lists; the Sentinel defaults still exclude it', async () => {
+    // 2026-12-11 to 2026-12-22 the brain was checked against the Sentinel
+    // loop's default agent list and every entry was refused. It now carries
+    // its own lists, and PAPER_EXECUTION_ALLOWED_AGENTS (unset here) is not
+    // what lets it trade. The Sentinel defaults stay exactly as narrow.
+    const accounts = new ExecutionAccountService(prisma);
+    const shape = { environment: 'PAPER', accountScope: 'USER_PAPER' as const, accountUserId: userId, symbol: 'NIFTY', agent: 'autonomous-brain' };
+    const own = await accounts.authorize(shape, autonomousAccountLists());
+    expect(own.authorized).toBe(true);
+    const sentinelDefaults = await accounts.authorize(shape);
+    expect(sentinelDefaults.authorized).toBe(false);
+    expect(sentinelDefaults.checks.find((c) => !c.passed)?.id).toBe('agent-allowed');
+    // A market outside the brain's own universe is still refused.
+    const stock = await accounts.authorize({ ...shape, symbol: 'RELIANCE' }, autonomousAccountLists());
+    expect(stock.authorized).toBe(false);
+    expect(stock.checks.find((c) => !c.passed)?.id).toBe('market-allowed');
     expect(await brainOrders()).toHaveLength(0);
   });
 
-  it('refuses when the account holder has withdrawn consent, even when allowlisted', async () => {
-    process.env.PAPER_EXECUTION_ALLOWED_AGENTS = 'sentinel-alpha,autonomous-brain';
+  it('refuses when the account holder has withdrawn consent', async () => {
     await prisma.user.update({ where: { id: userId }, data: { agentPaperTradingEnabledAt: null } });
     const out = await execution.execute(await candidateRow(), candidate(), 'agent', NOW);
     expect(out.refusal).toBe('account-unauthorized');

@@ -38,20 +38,22 @@ function decision(symbol: string, state: PassDecision['state'], over: Partial<Re
 
 describe('gating checks on a record', () => {
   it('counts the gating checks that hold and names the ones that hold it back, with their agent and reason', () => {
-    const g = gateOf(checks({ ...ALL_PASS, zone_fresh: 'fail', board_rank: 'not_assessed', vwap_side: 'fail' }));
-    expect(g).toMatchObject({ held: 2, of: 4, allHeld: false });
+    const g = gateOf(checks({ ...ALL_PASS, zone_fresh: 'fail', zone_unbroken: 'not_assessed', vwap_side: 'fail' }));
+    expect(g).toMatchObject({ held: 1, of: 3, allHeld: false });
     expect(g.blocking.map((b) => [b.key, b.agent, b.result])).toEqual([
-      ['board_rank', 'universe-scan', 'not_assessed'],
+      ['zone_unbroken', 'zone-detector', 'not_assessed'],
       ['zone_fresh', 'zone-detector', 'fail'],
     ]);
     expect(g.blocking[1].detail).toBe('zone_fresh detail');
+    // Board rank stopped gating on 2026-12-22: off the board no longer holds a record back.
+    expect(gateOf(checks({ ...ALL_PASS, board_rank: 'fail' })).allHeld).toBe(true);
     // A non-gating check failing never holds a record back.
     expect(gateOf(checks({ ...ALL_PASS, vwap_side: 'fail', sector_agrees: 'fail' })).allHeld).toBe(true);
   });
 
   it('treats a missing gating check as not assessed, never as holding', () => {
     const g = gateOf(checks({ board_rank: 'pass', latest_bos: 'pass' }));
-    expect(g.held).toBe(2);
+    expect(g.held).toBe(1);
     expect(g.blocking.map((b) => [b.key, b.result])).toEqual([
       ['zone_unbroken', 'not_assessed'],
       ['zone_fresh', 'not_assessed'],
@@ -126,7 +128,7 @@ describe('decisions of a pass', () => {
     ]);
     expect(rows[0].sector).toBe('Banks');
     expect(rows[2].votes).toEqual({ agree: 8, disagree: 1, abstain: 1 });
-    expect(rows[2].gate).toEqual({ held: 3, of: 4, blocking: [{ key: 'zone_fresh', label: 'Zone fresh', agent: 'zone-detector', result: 'fail' }] });
+    expect(rows[2].gate).toEqual({ held: 2, of: 3, blocking: [{ key: 'zone_fresh', label: 'Zone fresh', agent: 'zone-detector', result: 'fail' }] });
   });
 
   it('tallies one agent across the pass, and has no tally for an agent that casts no check', () => {
@@ -315,7 +317,7 @@ describe('WorkstationService.decisions', () => {
       candleAt: new Date(NOW - 600_000),
       finishedAt: new Date(NOW - 240_000),
       startedAt: new Date(NOW - 300_000),
-      decisions: [decision('BBB', 'waiting_retest', { board_rank: 'fail' }, 'bear'), decision('AAA', 'retest_in_progress')],
+      decisions: [decision('BBB', 'waiting_retest', { latest_bos: 'fail' }, 'bear'), decision('AAA', 'retest_in_progress')],
     };
     const res = await new WorkstationService(stub([], [], [pass], [{ symbol: 'AAA', sector: 'Banks' }])).decisions();
     expect(res.status).toBe('ok');
@@ -323,7 +325,7 @@ describe('WorkstationService.decisions', () => {
       ['AAA', 'bull', 'decision', 'Banks'],
       ['BBB', 'bear', 'setup', null],
     ]);
-    expect(res.counts).toMatchObject({ setups: 2, risk: 1, ready: 1, heldBackBy: [{ key: 'board_rank', count: 1 }] });
+    expect(res.counts).toMatchObject({ setups: 2, risk: 1, ready: 1, heldBackBy: [{ key: 'latest_bos', count: 1 }] });
     expect(JSON.stringify(res.rows)).not.toMatch(/\d[\d,]*\.\d{2}/);
   });
 });

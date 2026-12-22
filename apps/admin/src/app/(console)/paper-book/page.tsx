@@ -261,7 +261,7 @@ export default function PaperBookPage() {
           {/* ------------------------------------------------------ per check */}
           <Panel
             title="Results per evidence check"
-            subtitle="What each of the nine record checks said at entry, split by outcome. The four gating checks must pass for any entry, so they read pass on every trade."
+            subtitle="What each of the nine record checks said at entry, split by outcome. The three gating checks must pass for any entry, so they read pass on every trade. Board rank gated entries until 22 Dec 2026, so older trades all read pass on it."
           >
             <PerCheckTable rows={data.perCheck} />
           </Panel>

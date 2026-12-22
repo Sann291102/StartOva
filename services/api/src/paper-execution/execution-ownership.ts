@@ -48,10 +48,32 @@
  * not a resting state.
  */
 
+import { autonomousIndianSpecs } from '@startova/market-data';
 import { ZONE_AGENT } from './zone-execution';
 
 /** The agent identity `AutonomousExecutionService` (Path B) trades under. */
 export const AUTONOMOUS_AGENT = 'autonomous-brain';
+
+/**
+ * Path B's OWN market and agent lists for the account check.
+ *
+ * Without them `ExecutionAccountService.authorize` fell back to the Sentinel
+ * loop's defaults, which name only `sentinel-alpha|beta|gamma`, so from
+ * 2026-12-11 every entry the brain accepted was refused `account-unauthorized`
+ * and it stopped trading. The zone agent passes its own lists for the same
+ * reason. Keeping the brain's here leaves the Sentinel defaults (and
+ * `PAPER_EXECUTION_ALLOWED_*`) exactly as narrow as they were.
+ *
+ * Markets are the ones the brain scans (`observedSymbols()` in the observer),
+ * read from the same spec table. Arming is still the profile's `enabled` flag,
+ * plus `AUTONOMOUS_ENGINE_ENABLED`, the global halt and account consent.
+ */
+export function autonomousAccountLists(): { allowedSymbols: string[]; allowedAgents: string[] } {
+  return {
+    allowedSymbols: autonomousIndianSpecs().map((s) => s.symbol.toUpperCase()),
+    allowedAgents: [AUTONOMOUS_AGENT],
+  };
+}
 
 /**
  * Agent identities claimed by an executor OTHER than the paper-execution
