@@ -37,6 +37,7 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/notebook/today', '/notebook/briefs', '/notebook/briefs/2026-12-15',
     '/notebook/entries', '/notebook/memories',
     '/intelligence/quality',
+    '/learning-quality?days=30',
     '/session/status',
     '/execution/zone-book',
     '/intelligence-access',

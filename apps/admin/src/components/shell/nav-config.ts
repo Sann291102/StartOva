@@ -47,6 +47,7 @@ export const WORKING_NAV: AdminNavItem[] = [
   { href: '/intelligence-chart', label: 'Intelligence Chart', description: 'One stock on 5-minute candles with every structure overlay and its price (zones, gaps, breaks, sweeps, VWAP) and the zone agent\'s paper trades with entry, stop and target. Owner and admins only.' },
   { href: '/intelligence-access', label: 'Intelligence Access', description: 'Who can open StartOva Intelligence and why. Grant or revoke it for one customer, with a reason and an expiry; every change is audited.' },
   { href: '/intelligence-ops', label: 'Intelligence Operations', description: 'Is Intelligence running: the scan, its passes and their timings, live push, customer pins, and what is left of the retired customer Sentinel workspace (row counts and the carry-over preview). Read only.' },
+  { href: '/learning-platform', label: 'Learning Quality', description: 'Learning questions, per template: how learners did (answers, accuracy by difficulty) and how the generator does through the quality gate, with a sample question and its answer. Read only.' },
   { href: '/execution', label: 'Execution & Why Not Trading', description: 'The timers, the gate that refused each setup, the live profiles and open positions — for both executors.' },
   { href: '/system', label: 'Users / System', description: 'Users, admin grants, audit trail, API health and route latency.' },
   { href: '/audit', label: 'Audit & Compliance', description: 'Every authentication event and every privileged operator action.' },
@@ -63,7 +64,6 @@ export const SCAFFOLDED_NAV: AdminNavItem[] = [
   { href: '/agents', label: 'Agent Management', description: 'What a per-agent console could hold. The roster is compiled in and the gates are boot-time env vars, so there is nothing to write yet — the page says so.' },
   { href: '/reasoning', label: 'Reasoning Inspector', description: 'Full reasoning trace — agent votes, confidence, evidence, citations.' },
   { href: '/rules', label: 'TradingView Rule Management', description: 'Learned rules, approval workflow, rollback, version history.' },
-  { href: '/learning-platform', label: 'Learning Platform', description: 'Courses, generated content, user progress, AI teacher analytics.' },
   { href: '/observability', label: 'Observability', description: 'API health, Dhan bridge, market-data pipeline, Redis, PostgreSQL, pgvector.' },
 ];
 
