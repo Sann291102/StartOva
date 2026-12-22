@@ -4,13 +4,15 @@ loadEnv({ path: resolve(__dirname, '../../../.env') }); // root .env — see .en
 import * as http from 'node:http';
 import * as WS from 'ws';
 const WebSocket = (WS as any).default || (WS as any).WebSocket || WS;
-import { readFileSync, mkdirSync, writeFileSync, renameSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, renameSync, openSync, fstatSync, closeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import {
   DhanCredential,
   DhanMarketFeed,
   candleFetchDays,
+  loadScripMasterCsv,
+  OptionLegLedger,
   DEFAULT_SILENCE_TIMEOUT_MS,
   attachPingSignal,
   type FeedLiveness,
@@ -443,7 +445,7 @@ const COMMODITY_UNDERLYINGS: Array<{ symbol: string; displayName: string }> = [
 // here read-only and in-memory instead.
 // ---------------------------------------------------------------------------
 
-const SCRIP_MASTER_URL = 'https://images.dhan.co/api-data/api-scrip-master.csv';
+const SCRIP_MASTER_URL = process.env.DHAN_SCRIP_MASTER_URL || 'https://images.dhan.co/api-data/api-scrip-master.csv';
 const CASH_SERIES = ['EQ', 'BE'];
 
 interface ResolvedUniverse {
@@ -474,11 +476,60 @@ interface ResolvedUniverse {
   derivativeLotSizeByUnderlying: Map<string, number>;
 }
 
+/**
+ * The last good copy of the master, used when Dhan's file host is down at
+ * boot. Git-ignored with the rest of `services/market-data/.cache/`.
+ */
+const SCRIP_MASTER_CACHE_FILE =
+  process.env.DHAN_SCRIP_MASTER_CACHE_FILE || resolve(__dirname, '../.cache/scrip-master.csv');
+const SCRIP_MASTER_TIMEOUT_MS = (() => {
+  const raw = Number(process.env.DHAN_SCRIP_MASTER_TIMEOUT_MS);
+  return Number.isFinite(raw) && raw >= 5_000 ? raw : 90_000;
+})();
+
+/** Where this run's universe came from, for /health. */
+let scripMasterInfo: { source: 'download' | 'cache'; loadedAt: string; cacheAgeHours: number | null; downloadError: string | null } | null =
+  null;
+
 async function loadScripMaster(): Promise<ScripMasterRow[]> {
   console.log('[scrip-master] downloading Dhan instrument master…');
-  const res = await fetch(SCRIP_MASTER_URL);
-  if (!res.ok) throw new Error(`scrip master download failed: HTTP ${res.status}`);
-  const csv = await res.text();
+  // Bounded, retried, and backed by the last good copy: a slow or down file
+  // host used to stop the bridge from starting at all (see scrip-master-source.ts).
+  const loaded = await loadScripMasterCsv({
+    download: async () => {
+      const res = await fetch(SCRIP_MASTER_URL, { signal: AbortSignal.timeout(SCRIP_MASTER_TIMEOUT_MS) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.text();
+    },
+    readCache: async () => {
+      // One descriptor for both the age and the bytes, so they describe the
+      // same file even if it is replaced in between.
+      let fd: number | null = null;
+      try {
+        fd = openSync(SCRIP_MASTER_CACHE_FILE, 'r');
+        const savedAt = fstatSync(fd).mtimeMs;
+        return { csv: readFileSync(fd, 'utf8'), savedAt };
+      } catch {
+        return null;
+      } finally {
+        if (fd !== null) closeSync(fd);
+      }
+    },
+    writeCache: async (text) => {
+      mkdirSync(dirname(SCRIP_MASTER_CACHE_FILE), { recursive: true });
+      const tmp = `${SCRIP_MASTER_CACHE_FILE}.tmp`;
+      writeFileSync(tmp, text);
+      renameSync(tmp, SCRIP_MASTER_CACHE_FILE);
+    },
+    log: (line) => console.warn(line),
+  });
+  scripMasterInfo = {
+    source: loaded.source,
+    loadedAt: new Date().toISOString(),
+    cacheAgeHours: loaded.cacheAgeMs === null ? null : Math.round(loaded.cacheAgeMs / 360_000) / 10,
+    downloadError: loaded.downloadError,
+  };
+  const csv = loaded.csv;
   // NSE_FNO/BSE_FNO are parsed purely to harvest per-underlying derivative
   // lot sizes (see derivativeLotSizeByUnderlying) — no contract rows are
   // retained past `resolveUniverse`, and nothing here is subscribed to the
@@ -915,6 +966,7 @@ let lttEncoding: string | null = null;
  */
 interface FeedHandle {
   subscribe(refs: unknown[], mode: 'quote'): Promise<void>;
+  unsubscribe(refs: unknown[]): Promise<void>;
   ensureToken(token: string): boolean;
   stop(): Promise<void>;
   /** The silence watchdog's view of the socket; null before the feed starts. */
@@ -1049,6 +1101,14 @@ async function startFeed(
     async subscribe(refs, mode) {
       if (current) return current.subscribe(refs as never, mode);
       pendingSubscriptions.push(...refs);
+    },
+    async unsubscribe(refs) {
+      if (current) return current.unsubscribe(refs as never);
+      // Not started yet: drop them from the replay list instead.
+      const ids = new Set((refs as Array<{ securityId?: string }>).map((r) => r.securityId));
+      for (let i = pendingSubscriptions.length - 1; i >= 0; i--) {
+        if (ids.has((pendingSubscriptions[i] as { securityId?: string }).securityId)) pendingSubscriptions.splice(i, 1);
+      }
     },
     ensureToken(token) {
       if (!current) {
@@ -1970,6 +2030,21 @@ function describeFault(err: unknown): FaultOut {
   return { fault: 'upstream', error: err instanceof Error ? err.message : String(err), needsOperator: false };
 }
 
+/** Resolve when `port` can be bound on `host`; exit with a clear line when not. */
+async function assertPortFree(port: number, host: string): Promise<void> {
+  await new Promise<void>((resolveFree) => {
+    const probe = http.createServer();
+    probe.once('error', (err: NodeJS.ErrnoException) => {
+      console.error(
+        `[bridge] port ${host}:${port} is not available (${err.code ?? err.message}); another bridge is probably running. ` +
+          'Not opening a Dhan connection.',
+      );
+      process.exit(1);
+    });
+    probe.listen(port, host, () => probe.close(() => resolveFree()));
+  });
+}
+
 async function main(): Promise<void> {
   // Warm the credential before anything touches Dhan. Not load-bearing any
   // more — `dhanPost` resolves lazily and re-resolves on rejection — but it
@@ -2140,8 +2215,31 @@ async function main(): Promise<void> {
   }
 
   /** Websocket slots already spent, so re-requesting a chain doesn't re-send
-   *  subscribe frames for strikes already streaming. */
-  const subscribedOptionIds = new Set<string>();
+   *  subscribe frames for strikes already streaming. Each leg remembers when
+   *  a chain last wanted it; legs nobody has wanted for OPTION_LEG_IDLE_MS are
+   *  released, so a long-running bridge no longer creeps toward Dhan's
+   *  5,000-instrument limit (and replays every leg ever opened on reconnect). */
+  const optionLegs = new OptionLegLedger();
+  const optionLegSegment = new Map<string, string>();
+  const OPTION_LEG_IDLE_MS = (() => {
+    const raw = Number(process.env.DHAN_OPTION_LEG_IDLE_MS);
+    return Number.isFinite(raw) && raw >= 60_000 ? raw : 30 * 60_000;
+  })();
+  setInterval(() => {
+    const stale = optionLegs.sweep(Date.now(), OPTION_LEG_IDLE_MS);
+    if (!stale.length) return;
+    const refs = stale.map((securityId) => ({ securityId, exchangeSegment: optionLegSegment.get(securityId) ?? 'NSE_FNO' }));
+    for (const id of stale) {
+      optionLegSegment.delete(id);
+      // A released leg stops ticking; its last price must not keep overriding
+      // the REST price on the chain as if it were live.
+      optionLtpBySecurityId.delete(id);
+    }
+    Promise.resolve(feed.unsubscribe(refs as never)).catch((err) =>
+      console.error('[dhan] option unsubscribe failed:', err instanceof Error ? err.message : err),
+    );
+    console.log(`[dhan] released ${stale.length} idle option legs (${optionLegs.size} still streaming)`);
+  }, Math.min(5 * 60_000, Math.max(30_000, OPTION_LEG_IDLE_MS / 2))).unref();
 
   /**
    * Subscribe the strikes around spot for one underlying+expiry so their prices
@@ -2159,23 +2257,27 @@ async function main(): Promise<void> {
     const centre = spot ?? strikes[Math.floor(strikes.length / 2)].strike;
     const near = [...strikes].sort((a, b) => Math.abs(a.strike - centre) - Math.abs(b.strike - centre)).slice(0, OPTION_STREAM_STRIKES);
 
-    const fresh: Array<{ securityId: string; exchangeSegment: string }> = [];
+    const wanted: Array<{ securityId: string; exchangeSegment: string }> = [];
     for (const s of near) {
       for (const type of ['CE', 'PE'] as const) {
         const contract = optionContract(underlying, expiryIso, s.strike, type);
-        if (!contract || subscribedOptionIds.has(contract.securityId)) continue;
-        subscribedOptionIds.add(contract.securityId);
-        fresh.push({ securityId: contract.securityId, exchangeSegment: contract.exchangeSegment });
+        if (contract) wanted.push({ securityId: contract.securityId, exchangeSegment: contract.exchangeSegment });
       }
     }
+    // Every leg in view is marked as still wanted; only the new ones are sent.
+    const freshIds = new Set(optionLegs.touch(wanted.map((w) => w.securityId), Date.now()));
+    const fresh = wanted.filter((w) => freshIds.has(w.securityId));
     if (!fresh.length) return;
+    for (const f of fresh) optionLegSegment.set(f.securityId, f.exchangeSegment);
     // Fire and forget: a failed subscribe must never fail the chain response
     // the user is waiting on — they still get REST prices, just not streaming.
     Promise.resolve(feed.subscribe(fresh as never, 'quote')).catch((err) => {
-      for (const f of fresh) subscribedOptionIds.delete(f.securityId);
+      optionLegs.forget(fresh.map((f) => f.securityId));
+      for (const f of fresh) optionLegSegment.delete(f.securityId);
       console.error('[dhan] option subscribe failed:', err instanceof Error ? err.message : err);
     });
-    console.log(`[dhan] streaming ${fresh.length} new option legs for ${underlying} ${expiryIso} (${subscribedOptionIds.size} total)`);
+    // Counts only: the underlying and expiry come from the request.
+    console.log(`[dhan] streaming ${fresh.length} new option legs (${optionLegs.size} total)`);
   }
 
   /** Overlay real-time websocket prices onto a REST chain payload. The REST
@@ -2360,6 +2462,12 @@ async function main(): Promise<void> {
   // minutes while running, and once on the way out.
   setInterval(persistLastPrices, 5 * 60_000).unref();
 
+  // Refuse to open a Dhan socket when another bridge already holds the port.
+  // The socket used to open first and the process died on EADDRINUSE a moment
+  // later; under a restart loop that was one extra Dhan connection per try,
+  // against an account limit of five.
+  await assertPortFree(PORT, process.env.DHAN_LIVE_HOST || '127.0.0.1');
+
   const feed = await startFeed(ALL_INSTRUMENTS, kindOf);
 
   // -- Credential watch ------------------------------------------------------
@@ -2493,6 +2601,8 @@ async function main(): Promise<void> {
           // The silence watchdog: when the socket last sent anything (tick or
           // ping), and how many dead connections it has replaced.
           liveness: feed.liveness(),
+          scripMaster: scripMasterInfo,
+          optionLegs: { streaming: optionLegs.size, idleReleaseMs: OPTION_LEG_IDLE_MS },
           credential: {
             healthy: credential.healthy && !dhanCredential.lapsed,
             source: credential.source,
@@ -3137,6 +3247,12 @@ async function main(): Promise<void> {
   // 2026-08-10). Bind loopback by default; a container that must expose it
   // behind the private network sets DHAN_LIVE_HOST=0.0.0.0 deliberately.
   const HOST = process.env.DHAN_LIVE_HOST || '127.0.0.1';
+  // A bind that fails after the pre-flight (a race with another process) must
+  // still stop the bridge cleanly, with the Dhan socket closed first.
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    console.error(`[bridge] HTTP server error: ${err.code ?? err.message}`);
+    void feed.stop().finally(() => process.exit(1));
+  });
   server.listen(PORT, HOST, () => {
     console.log(`Dhan live-feed bridge listening on http://${HOST}:${PORT} (no DB, no auth — demo bridge only)`);
     console.log(`tracking ${ALL_INSTRUMENTS.length} instruments: ${INDEX_INSTRUMENTS.length} indices, ${sectors.length} sector indices, ${stocks.length} stocks, ${etfs.length} ETFs, ${commodities.length} commodities`);

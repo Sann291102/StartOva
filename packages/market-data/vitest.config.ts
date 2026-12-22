@@ -86,6 +86,9 @@ export default defineConfig({
       // Task 5E: public /feed/candles with days 1-3650 made every value its own
       // metered Dhan call; requests now share a fixed set of windows.
       'src/providers/dhan/candle-window.spec.ts',
+      // Task 5C: a failed scrip-master download used to stop the bridge from
+      // starting at all; and on-demand option legs were never released.
+      'src/providers/dhan/scrip-master-source.spec.ts',
       // Task 5D: the ingestor persists live quotes from the bridge rather than
       // a second Dhan socket; nothing but a real, new, live price is written.
       'src/providers/bridge/bridge-quote.feed.spec.ts',
