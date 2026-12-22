@@ -185,11 +185,13 @@ export class BillingFulfilmentService {
       }
       // A prepaid pass bought while another pass of the same plan still runs
       // starts where that one ends, so buying early never loses paid days.
-      // The once-only trial keeps starting now, as it always has.
+      // The once-only trial keeps starting now, as it always has. A pass
+      // paused by a dispute still counts: if the dispute is won it resumes,
+      // and if lost its days come out of this one (takeBackAccess).
       let from = new Date();
       if (!item.oncePerUser) {
         const running = await tx.subscription.findFirst({
-          where: { userId: order.userId, plan: { code: item.planCode }, status: { in: ['ACTIVE', 'TRIALING'] }, expiresAt: { gt: from } },
+          where: { userId: order.userId, plan: { code: item.planCode }, status: { in: ['ACTIVE', 'TRIALING', 'SUSPENDED'] }, expiresAt: { gt: from } },
           orderBy: { expiresAt: 'desc' },
           select: { expiresAt: true },
         });
@@ -433,7 +435,9 @@ export class BillingFulfilmentService {
       data: { status: 'failed', paymentStatus: invoice.status ?? 'open', failureReason: 'The card was declined or needs authentication.' },
     });
     const ent = await this.prisma.subscription.findFirst({ where: { billingProvider: 'stripe', billingReference: subId } });
-    if (ent) await this.entitlements.markPastDue(ent.id);
+    // A row paused by an open dispute stays paused: a later failed renewal
+    // must not turn it back into a live PAST_DUE row.
+    if (ent && ent.status !== 'SUSPENDED') await this.entitlements.markPastDue(ent.id);
     await billingAudit(this.prisma, 'invoice.payment_failed', userId, { invoiceId: invoice.id, subscriptionId: subId });
     await this.sendFailedEmail(order, item, 'The card was declined or needs authentication.');
   }
@@ -447,7 +451,8 @@ export class BillingFulfilmentService {
 
     const periodEnds = sub.items.data.map((i) => i.current_period_end).filter((n) => typeof n === 'number' && n > 0);
     const expiresAt = periodEnds.length ? new Date(Math.max(...periodEnds) * 1000) : ent.expiresAt;
-    const becamePastDue = (sub.status === 'past_due' || sub.status === 'unpaid') && ent.status !== 'PAST_DUE';
+    const suspended = ent.status === 'SUSPENDED'; // paused by an open dispute; only the dispute decides
+    const becamePastDue = (sub.status === 'past_due' || sub.status === 'unpaid') && ent.status !== 'PAST_DUE' && !suspended;
     const endedInStripe = sub.status === 'canceled' || sub.status === 'incomplete_expired';
 
     await this.prisma.subscription.update({
@@ -458,7 +463,7 @@ export class BillingFulfilmentService {
         stripePriceId: sub.items.data[0]?.price.id ?? ent.stripePriceId,
         expiresAt,
         ...(endedInStripe ? { status: 'CANCELED' } : {}),
-        ...(!endedInStripe && (sub.status === 'past_due' || sub.status === 'unpaid') ? { status: 'PAST_DUE' } : {}),
+        ...(!endedInStripe && !suspended && (sub.status === 'past_due' || sub.status === 'unpaid') ? { status: 'PAST_DUE' } : {}),
         ...(sub.status === 'active' && ent.status === 'PAST_DUE' ? { status: 'ACTIVE' } : {}),
       },
     });
@@ -539,46 +544,7 @@ export class BillingFulfilmentService {
     });
 
     // A full refund takes back what that payment bought.
-    let accessNote = 'Your access is unchanged.';
-    if (full && order.subscriptionId) {
-      const ent = await this.prisma.subscription.findUnique({ where: { id: order.subscriptionId } });
-      if (ent) {
-        const now = new Date();
-        await this.prisma.$transaction(async (tx) => {
-          await tx.subscription.update({ where: { id: ent.id }, data: { status: 'CANCELED', canceledAt: now, expiresAt: now, cancelAtPeriodEnd: false } });
-          // A prepaid pass bought while this one ran was stacked after it
-          // (onPaymentIntentSucceeded). Taking this pass back must also take
-          // its unused days out of every later pass of the same plan, or a
-          // refund would leave them inside the pass stacked on top.
-          if (item?.kind === 'one_time' && item.days && ent.expiresAt && ent.expiresAt > now) {
-            const ownStart = new Date(ent.expiresAt.getTime() - item.days * 86_400_000);
-            const removedMs = ent.expiresAt.getTime() - Math.max(now.getTime(), ownStart.getTime());
-            if (removedMs > 0) {
-              const later = await tx.subscription.findMany({
-                where: {
-                  userId: order.userId,
-                  planId: ent.planId,
-                  id: { not: ent.id },
-                  status: { in: ['ACTIVE', 'TRIALING'] },
-                  expiresAt: { gt: ent.expiresAt },
-                },
-                select: { id: true, expiresAt: true },
-              });
-              for (const s of later) {
-                const shifted = new Date(Math.max(now.getTime(), s.expiresAt!.getTime() - removedMs));
-                await tx.subscription.update({ where: { id: s.id }, data: { expiresAt: shifted } });
-              }
-            }
-          }
-        });
-        if (ent.billingReference?.startsWith('sub_') && this.gateway.enabled) {
-          await this.gateway.stripe.subscriptions.cancel(ent.billingReference).catch((e) =>
-            this.logger.warn(`cancel after refund failed for ${ent.billingReference}: ${describeStripeError(e)}`),
-          );
-        }
-        accessNote = 'Access bought with this payment has ended, and the subscription will not renew.';
-      }
-    }
+    const accessNote = full ? await this.takeBackAccess(order, item) : 'Your access is unchanged.';
     await billingAudit(this.prisma, full ? 'order.refunded' : 'order.partially_refunded', order.userId, { orderId: order.id, refundedMinor: refunded });
     const user = await this.userContact(order.userId);
     const refundLabel = formatMinor(delta, charge.currency);
@@ -601,6 +567,175 @@ export class BillingFulfilmentService {
         body: `${refundLabel} was refunded for ${item?.label ?? order.itemId}.`,
         dedupeKey: `billing:refund:${charge.id}:${refunded}`,
         metadata: { orderId: order.id, refundedMinor: refunded, link: `/checkout/orders/${order.id}` },
+      })
+      .catch(() => undefined);
+  }
+
+  /**
+   * Ends the access one payment bought: its entitlement row stops now, a
+   * prepaid pass's unused days come out of every later pass stacked after it,
+   * and a recurring Stripe subscription is canceled. Used by a full refund and
+   * by a lost dispute. Returns the sentence the customer is told.
+   */
+  private async takeBackAccess(order: BillingOrder, item: BillingItem | undefined): Promise<string> {
+    if (!order.subscriptionId) return 'Your access is unchanged.';
+    const ent = await this.prisma.subscription.findUnique({ where: { id: order.subscriptionId } });
+    if (!ent) return 'Your access is unchanged.';
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.subscription.update({ where: { id: ent.id }, data: { status: 'CANCELED', canceledAt: now, expiresAt: now, cancelAtPeriodEnd: false } });
+      // A prepaid pass bought while this one ran was stacked after it
+      // (onPaymentIntentSucceeded). Taking this pass back must also take
+      // its unused days out of every later pass of the same plan, or a
+      // refund would leave them inside the pass stacked on top.
+      if (item?.kind === 'one_time' && item.days && ent.expiresAt && ent.expiresAt > now) {
+        const ownStart = new Date(ent.expiresAt.getTime() - item.days * 86_400_000);
+        const removedMs = ent.expiresAt.getTime() - Math.max(now.getTime(), ownStart.getTime());
+        if (removedMs > 0) {
+          const later = await tx.subscription.findMany({
+            where: {
+              userId: order.userId,
+              planId: ent.planId,
+              id: { not: ent.id },
+              status: { in: ['ACTIVE', 'TRIALING', 'SUSPENDED'] },
+              expiresAt: { gt: ent.expiresAt },
+            },
+            select: { id: true, expiresAt: true },
+          });
+          for (const s of later) {
+            const shifted = new Date(Math.max(now.getTime(), s.expiresAt!.getTime() - removedMs));
+            await tx.subscription.update({ where: { id: s.id }, data: { expiresAt: shifted } });
+          }
+        }
+      }
+    });
+    if (ent.billingReference?.startsWith('sub_') && this.gateway.enabled) {
+      await this.gateway.stripe.subscriptions.cancel(ent.billingReference).catch((e) =>
+        this.logger.warn(`cancel after take-back failed for ${ent.billingReference}: ${describeStripeError(e)}`),
+      );
+    }
+    return 'Access bought with this payment has ended, and the subscription will not renew.';
+  }
+
+  // ================================================================ disputes
+
+  /** The order a dispute is about, found through its PaymentIntent or charge. */
+  private async orderForDispute(dispute: Stripe.Dispute): Promise<BillingOrder | null> {
+    let piId = idOf(dispute.payment_intent);
+    if (!piId && this.gateway.enabled) {
+      const chargeId = idOf(dispute.charge);
+      if (chargeId) {
+        const charge = await this.gateway.stripe.charges.retrieve(chargeId).catch(() => null);
+        piId = idOf(charge?.payment_intent ?? null);
+      }
+    }
+    if (!piId) return null;
+    return this.prisma.billingOrder.findUnique({ where: { stripePaymentIntentId: piId } });
+  }
+
+  /**
+   * A cardholder disputed a payment. Recorded once per dispute (a replayed
+   * event finds the transaction row already written and changes nothing).
+   * An inquiry (`warning_*`) takes no money yet, so access is left alone; a
+   * chargeback pauses the access the payment bought (see `pauseForDispute`).
+   */
+  async onDisputeCreated(dispute: Stripe.Dispute) {
+    const order = await this.orderForDispute(dispute);
+    if (!order) return;
+    const recorded = await this.prisma.billingTransaction.createMany({
+      data: [{ orderId: order.id, type: 'dispute', stripeObjectId: `${dispute.id}:created`, amountMinor: dispute.amount, currency: dispute.currency, status: dispute.status }],
+      skipDuplicates: true,
+    });
+    if (recorded.count === 0) return;
+    await billingAudit(this.prisma, 'order.disputed', order.userId, { orderId: order.id, disputeId: dispute.id, status: dispute.status });
+    if (dispute.status.startsWith('warning_')) return;
+    await this.pauseForDispute(order, dispute);
+  }
+
+  /**
+   * Stripe took the disputed money back (a chargeback, or an inquiry that
+   * escalated into one). Pauses access; idempotent with `onDisputeCreated`.
+   */
+  async onDisputeFundsWithdrawn(dispute: Stripe.Dispute) {
+    const order = await this.orderForDispute(dispute);
+    if (!order) return;
+    const recorded = await this.prisma.billingTransaction.createMany({
+      data: [{ orderId: order.id, type: 'dispute', stripeObjectId: `${dispute.id}:funds_withdrawn`, amountMinor: dispute.amount, currency: dispute.currency, status: dispute.status }],
+      skipDuplicates: true,
+    });
+    if (recorded.count === 0) return;
+    await this.pauseForDispute(order, dispute);
+  }
+
+  /**
+   * The order is marked `disputed` and the access it bought is paused
+   * (SUSPENDED), not ended: a won dispute restores it. Every write is
+   * conditional on the current status, so running twice changes nothing.
+   */
+  private async pauseForDispute(order: BillingOrder, dispute: Stripe.Dispute) {
+    await this.prisma.billingOrder.updateMany({ where: { id: order.id, status: { in: ['paid', 'partially_refunded'] } }, data: { status: 'disputed' } });
+    if (order.subscriptionId) {
+      await this.prisma.subscription.updateMany({
+        where: { id: order.subscriptionId, status: { in: ['ACTIVE', 'TRIALING', 'PAST_DUE', 'GRACE'] } },
+        data: { status: 'SUSPENDED' },
+      });
+    }
+    const item = billingItem(order.itemId);
+    await this.notifications
+      .create(order.userId, {
+        category: 'billing',
+        title: 'Payment disputed',
+        body: `A dispute was opened on your payment for ${item?.label ?? order.itemId}. Access it bought is paused until the dispute is decided.`,
+        dedupeKey: `billing:dispute:${dispute.id}:paused`,
+        metadata: { orderId: order.id, link: '/profile#payments' },
+      })
+      .catch(() => undefined);
+  }
+
+  /**
+   * The dispute was decided. Won (or an inquiry closed without a chargeback):
+   * the order is paid again and paused access resumes, still bounded by its
+   * own expiry. Lost: the money is gone, so the access ends exactly as a full
+   * refund would end it.
+   */
+  async onDisputeClosed(dispute: Stripe.Dispute) {
+    const order = await this.orderForDispute(dispute);
+    if (!order) return;
+    const recorded = await this.prisma.billingTransaction.createMany({
+      data: [{ orderId: order.id, type: 'dispute', stripeObjectId: `${dispute.id}:closed`, amountMinor: dispute.amount, currency: dispute.currency, status: dispute.status }],
+      skipDuplicates: true,
+    });
+    if (recorded.count === 0) return;
+    const item = billingItem(order.itemId);
+    const won = dispute.status === 'won' || dispute.status === 'warning_closed';
+    const lost = dispute.status === 'lost';
+    let body: string;
+    if (won) {
+      await this.prisma.billingOrder.updateMany({
+        where: { id: order.id, status: 'disputed' },
+        data: { status: order.refundedMinor > 0 ? 'partially_refunded' : 'paid' },
+      });
+      if (order.subscriptionId) {
+        await this.prisma.subscription.updateMany({ where: { id: order.subscriptionId, status: 'SUSPENDED' }, data: { status: 'ACTIVE' } });
+      }
+      body = `The dispute on your payment for ${item?.label ?? order.itemId} was closed in your account's favour. Access it bought is back until its end date.`;
+    } else if (lost) {
+      await this.prisma.billingOrder.updateMany({ where: { id: order.id, status: { in: ['disputed', 'paid', 'partially_refunded'] } }, data: { status: 'dispute_lost' } });
+      await this.takeBackAccess(order, item);
+      body = `The dispute on your payment for ${item?.label ?? order.itemId} was decided for the cardholder. Access it bought has ended.`;
+    } else {
+      // Any other closing status (for example the charge was refunded instead):
+      // the refund event decides access. Leave the order to it.
+      return;
+    }
+    await billingAudit(this.prisma, won ? 'order.dispute_won' : 'order.dispute_lost', order.userId, { orderId: order.id, disputeId: dispute.id });
+    await this.notifications
+      .create(order.userId, {
+        category: 'billing',
+        title: won ? 'Dispute closed' : 'Dispute lost',
+        body,
+        dedupeKey: `billing:dispute:${dispute.id}:closed`,
+        metadata: { orderId: order.id, link: '/profile#payments' },
       })
       .catch(() => undefined);
   }

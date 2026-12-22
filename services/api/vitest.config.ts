@@ -322,6 +322,9 @@ export default defineConfig({
       'src/billing/billing-catalog.spec.ts',
       // Owner pricing 2026-12-22: a pass bought early starts where the running one ends.
       'src/billing/billing-pass-stacking.spec.ts',
+      'src/billing/billing-disputes.spec.ts',
+      'src/account/avatar.spec.ts',
+      'src/account/account.service.spec.ts',
       'src/billing/billing-integration.spec.ts',
       // Bearer-token parsing: the gate in front of every authenticated route.
       'src/auth/auth.guard.spec.ts',

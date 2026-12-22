@@ -41,6 +41,8 @@ const STATUS_TONE: Record<string, 'positive' | 'negative' | 'warning' | 'neutral
   processing: 'warning',
   refunded: 'neutral',
   partially_refunded: 'neutral',
+  disputed: 'warning',
+  dispute_lost: 'negative',
 };
 
 /**

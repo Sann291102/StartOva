@@ -699,15 +699,16 @@ export class CheckoutService {
   async listSubscriptions(userId: string) {
     const subs = await this.prisma.subscription.findMany({
       where: { userId },
-      include: { plan: { select: { code: true, name: true } } },
+      include: { plan: { select: { code: true, name: true, graceDays: true } } },
       orderBy: { createdAt: 'desc' },
       take: 20,
     });
     const now = new Date();
     return {
       subscriptions: subs.map((s) => {
-        const isOneTimeExpired = Boolean(s.billingReference?.startsWith('pi_') && s.expiresAt && s.expiresAt <= now);
-        const status = isOneTimeExpired && (s.status === 'ACTIVE' || s.status === 'TRIALING') ? 'EXPIRED' : s.status;
+        // A live row whose time (grace included) has run out is shown as
+        // EXPIRED before the sweep gets to it, by the rule check() uses.
+        const status = this.entitlements.subscriptionState(s, now) === 'expired' ? 'EXPIRED' : s.status;
         return {
           id: s.id,
           plan: s.plan.name,

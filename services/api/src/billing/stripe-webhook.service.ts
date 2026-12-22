@@ -19,6 +19,10 @@ export const HANDLED_EVENTS = [
   'payment_method.detached',
   'setup_intent.succeeded',
   'charge.refunded',
+  // Disputes: a chargeback pauses access, a lost one ends it, a won one restores it.
+  'charge.dispute.created',
+  'charge.dispute.funds_withdrawn',
+  'charge.dispute.closed',
   // Recurring billing: first payment and renewals, failures, cancellations.
   'invoice.paid',
   'invoice.payment_failed',
@@ -151,6 +155,12 @@ export class StripeWebhookService {
         return this.paymentMethods.onSetupIntentSucceeded(event.data.object);
       case 'charge.refunded':
         return this.fulfilment.onChargeRefunded(event.data.object);
+      case 'charge.dispute.created':
+        return this.fulfilment.onDisputeCreated(event.data.object);
+      case 'charge.dispute.funds_withdrawn':
+        return this.fulfilment.onDisputeFundsWithdrawn(event.data.object);
+      case 'charge.dispute.closed':
+        return this.fulfilment.onDisputeClosed(event.data.object);
       case 'invoice.paid':
         return this.fulfilment.onInvoicePaid(event.data.object);
       case 'invoice.payment_failed':

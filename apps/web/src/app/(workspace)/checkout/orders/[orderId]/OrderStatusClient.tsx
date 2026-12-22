@@ -42,7 +42,7 @@ export function OrderStatusClient({ orderId }: { orderId: string }) {
           await refreshSession(); // new capability unlocks the workspace
           return;
         }
-        if (['failed', 'canceled', 'refunded', 'partially_refunded'].includes(o.status)) return;
+        if (['failed', 'canceled', 'refunded', 'partially_refunded', 'disputed', 'dispute_lost'].includes(o.status)) return;
         if (clientError || redirectStatus === 'failed') return;
         if (Date.now() - started > POLL_LIMIT_MS) {
           setTimedOut(true);
@@ -62,7 +62,7 @@ export function OrderStatusClient({ orderId }: { orderId: string }) {
 
   const failed = order?.status === 'failed' || Boolean(clientError) || redirectStatus === 'failed';
   const paid = order?.status === 'paid';
-  const processing = order && !paid && !failed && !['canceled', 'refunded', 'partially_refunded'].includes(order.status);
+  const processing = order && !paid && !failed && !['canceled', 'refunded', 'partially_refunded', 'disputed', 'dispute_lost'].includes(order.status);
 
   return (
     <div className="mx-auto max-w-xl px-1 py-4">
@@ -126,12 +126,24 @@ export function OrderStatusClient({ orderId }: { orderId: string }) {
                     <p className="mt-1 text-sm text-muted">{money(order.refundedMinor, order.currency)} was refunded to your card.</p>
                   </>
                 )}
+                {order.status === 'disputed' && (
+                  <>
+                    <h1 className="text-xl font-bold text-text">Payment disputed</h1>
+                    <p className="mt-1 text-sm text-muted">A dispute is open on this payment. Access it bought is paused until the dispute is decided.</p>
+                  </>
+                )}
+                {order.status === 'dispute_lost' && (
+                  <>
+                    <h1 className="text-xl font-bold text-text">Dispute decided for the cardholder</h1>
+                    <p className="mt-1 text-sm text-muted">The payment was returned to the card, and the access it bought has ended.</p>
+                  </>
+                )}
               </div>
 
               <div className="mt-5 rounded-lg border border-border p-3">
                 <div className="mb-2 flex items-center justify-between text-xs text-faint">
                   <span>Order {order.id.slice(0, 8)}</span>
-                  <Badge tone={paid ? 'positive' : failed ? 'negative' : 'warning'}>{order.status.replace('_', ' ')}</Badge>
+                  <Badge tone={paid ? 'positive' : failed ? 'negative' : 'warning'}>{order.status.replace(/_/g, ' ')}</Badge>
                 </div>
                 <QuoteTable quote={{ ...order, taxNote: null }} />
                 {order.paidAt && <p className="mt-2 text-xs text-faint">Paid {new Date(order.paidAt).toLocaleString()}</p>}
