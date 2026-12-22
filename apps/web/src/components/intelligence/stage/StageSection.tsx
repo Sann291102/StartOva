@@ -257,7 +257,8 @@ function SectorPicks({ sectors, chosen, onChoose }: { sectors: SectorMove[]; cho
         onClick={() => onChoose(chosen === s.sector ? null : s.sector)}
         className={`${i ? WIDE_ONLY : ''} whitespace-nowrap rounded px-1 hover:underline ${chosen === s.sector ? 'bg-[#101715] text-white' : ''}`}
       >
-        {s.sector} <span className={`font-semibold tabular-nums ${chosen === s.sector ? '' : s.median >= 0 ? STAGE.up : STAGE.down}`}>{fmtPct(s.median)}</span>
+        <span className="inline-block max-w-[88px] truncate align-bottom min-[1900px]:max-w-none">{s.sector}</span>{' '}
+        <span className={`font-semibold tabular-nums ${chosen === s.sector ? '' : s.median >= 0 ? STAGE.up : STAGE.down}`}>{fmtPct(s.median)}</span>
       </button>
     ));
   return (

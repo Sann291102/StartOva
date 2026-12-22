@@ -51,6 +51,8 @@ test('the keyboard reaches every ranked stock', async ({ page, request }) => {
   const { stocks, bull, bear, flat, stage } = await start(page, request, 'stage-keys');
   await page.screenshot({ path: test.info().outputPath('stage.png') });
   await expect(page.getByTestId('intel-board-bull')).toHaveCount(0);
+  await expect(page.getByTestId('intel-live-last')).toHaveText(/Last update \d\d:\d\d:\d\d IST/);
+  await expect(page.getByTestId('intel-live-last')).toBeVisible();
   await expect(page.getByTestId('intel-paper-mode')).toContainText('no live broker orders');
 
   // Keyboard: strongest to weakest, one press each, nobody skipped.
@@ -151,6 +153,7 @@ test('filters, cards and the list keep exactly the right stocks', async ({ page,
   await page.getByRole('button', { name: 'List', exact: true }).click();
   const rows = page.getByTestId('stage-list-row');
   await expect(rows).toHaveCount(stocks.length);
+  await expect(page.getByRole('columnheader', { name: 'Checks held' })).toHaveAttribute('title', /not a probability/);
   const shown = () => rows.evaluateAll((all) => all.map((r) => r.getAttribute('data-symbol')));
   expect((await shown())[0]).toBe(bull[0].symbol);
   await page.getByRole('columnheader', { name: 'Stock' }).getByRole('button').click();

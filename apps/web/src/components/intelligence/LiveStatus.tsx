@@ -27,7 +27,7 @@ export function LiveStatus() {
         {LABEL[live.status]}
       </Tag>
       {live.status !== 'live' && live.note && <span data-testid="intel-live-note">{live.note}. The screen keeps refreshing on its own.</span>}
-      {live.lastEventAt && live.status === 'live' && <span className="hidden min-[1900px]:inline" data-testid="intel-live-last">Last update {fmtTimeIst(new Date(live.lastEventAt))} IST</span>}
+      {live.lastEventAt && live.status === 'live' && <span className="hidden min-[1500px]:inline" data-testid="intel-live-last">Last update {fmtTimeIst(new Date(live.lastEventAt))} IST</span>}
     </span>
   );
 }

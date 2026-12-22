@@ -7,7 +7,7 @@ import { fmtPct, fmtPrice } from '../ui';
 import { STAGE } from './light';
 
 const REFRESH_MS = 1000;
-const COLUMNS: { key: ListSort | null; label: string; numeric?: boolean }[] = [
+const COLUMNS: { key: ListSort | null; label: string; numeric?: boolean; title?: string }[] = [
   { key: 'symbol', label: 'Stock' },
   { key: 'move', label: 'Move', numeric: true },
   { key: 'price', label: 'Last price', numeric: true },
@@ -16,7 +16,7 @@ const COLUMNS: { key: ListSort | null; label: string; numeric?: boolean }[] = [
   { key: null, label: 'Day low', numeric: true },
   { key: null, label: 'Day high', numeric: true },
   { key: 'setup', label: 'Setup' },
-  { key: 'checks', label: 'Checks held', numeric: true },
+  { key: 'checks', label: 'Checks held', numeric: true, title: 'How many of the structure checks that could be read hold on closed candles. A count, not a probability.' },
   { key: 'sector', label: 'Sector' },
 ];
 
@@ -50,6 +50,7 @@ export function StageList({ stocks, matches, onOpen }: { stocks: StageStock[]; m
               <th
                 key={c.label}
                 scope="col"
+                title={c.title}
                 aria-sort={c.key && sort.key === c.key ? (sort.descending ? 'descending' : 'ascending') : undefined}
                 className={`border-b border-[#b9c4bf] px-3 py-2 font-semibold ${c.numeric ? 'text-right' : 'text-left'}`}
               >

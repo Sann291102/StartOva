@@ -654,6 +654,7 @@ export class StageEngine {
       c.arc(cx, cy, 15, -Math.PI / 2, -Math.PI / 2 + (Math.PI * 2 * stock.checks.held) / stock.checks.of);
       c.stroke();
       this.text(c, `${stock.checks.held}/${stock.checks.of}`, cx, cy + 4, 11, p.ink, { weight: 700, align: 'center' });
+      this.text(c, 'checks', cx, cy + 28, 10, p.muted, { align: 'center' });
     }
     const gx = box.x + left;
     const gw = box.w - left - 10;
