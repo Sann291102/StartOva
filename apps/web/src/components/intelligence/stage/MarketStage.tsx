@@ -18,6 +18,8 @@ interface Props {
   /** Lit symbols while a search or filter is on; null for all. */
   matches?: ReadonlySet<string> | null;
   onOpen?: (symbol: string) => void;
+  /** The stocks now on large cards, whenever that set changes. */
+  onCards?: (symbols: string[]) => void;
   ref?: Ref<MarketStageHandle>;
 }
 
@@ -28,7 +30,7 @@ const SIDE_NAME: Record<StageSide, string> = { bull: 'Bullish Strength', bear: '
  * into a rail and joined to ranked panels. The canvases are a picture of the
  * table underneath, which carries the same rows for screen readers.
  */
-export function MarketStage({ stocks, ticked, theme = 'light', matches = null, onOpen, ref }: Props) {
+export function MarketStage({ stocks, ticked, theme = 'light', matches = null, onOpen, onCards, ref }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const fan = useRef<HTMLCanvasElement>(null);
   const panels = useRef<HTMLCanvasElement>(null);
@@ -42,11 +44,21 @@ export function MarketStage({ stocks, ticked, theme = 'light', matches = null, o
   latest.current = stocks;
   const palette = theme === 'dark' ? DARK : LIGHT;
 
+  const cards = useRef('');
+  const onCardsRef = useRef(onCards);
+  onCardsRef.current = onCards;
+
   /** Kept as the same object while nothing moved, so a quote does not re-render the stage. */
   const readWindows = () => {
     const e = engine.current;
     if (!e) return;
     const next = { bull: e.window('bull'), bear: e.window('bear') };
+    // Sorted: two cards trading places is not a new set.
+    const shown = e.cards().sort();
+    if (shown.join() !== cards.current) {
+      cards.current = shown.join();
+      onCardsRef.current?.(shown);
+    }
     setWindows((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
   };
 

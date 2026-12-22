@@ -12,6 +12,8 @@ import { IntelligenceAccessService } from './intelligence-access.service';
 import { IntelligencePinsService } from './intelligence-pins.service';
 import { LiveEventsService } from './live-events.service';
 import { MarketIntelService } from './market-intel.service';
+import { StageService } from './stage.service';
+import { STAGE_CANDLE_SYMBOLS } from './stage';
 import { WORKSTATION_SYSTEMS, WorkstationService, type WorkstationSystem } from './workstation.service';
 
 type AuthedRequest = { user: { sub: string } };
@@ -35,6 +37,17 @@ export class MarketQuery {
   @IsOptional()
   @IsIn(['top', 'all'])
   rows?: 'top' | 'all';
+}
+
+/** "A,B,C": 1 to 12 symbols, each as the boards show it. */
+const STAGE_SYMBOLS_RE = new RegExp(`^[A-Z0-9&_-]{1,30}(,[A-Z0-9&_-]{1,30}){0,${STAGE_CANDLE_SYMBOLS - 1}}$`);
+
+export class StageCandlesQuery {
+  @ApiProperty({ description: `Comma-separated symbols, at most ${STAGE_CANDLE_SYMBOLS}.`, example: 'RELIANCE,M&M' })
+  @IsString()
+  @MaxLength(400)
+  @Matches(STAGE_SYMBOLS_RE)
+  symbols!: string;
 }
 
 export class ActivityQuery {
@@ -124,6 +137,7 @@ export class WorkstationController {
     private readonly pins: IntelligencePinsService,
     private readonly chart: ChartEventsService,
     private readonly live: LiveEventsService,
+    private readonly stageData: StageService,
   ) {}
 
   /**
@@ -215,6 +229,24 @@ export class WorkstationController {
   @Get('market')
   market(@Query() q: MarketQuery) {
     return this.marketIntel.snapshot(new Date(), { allRows: q.rows === 'all' });
+  }
+
+  /**
+   * The market stage: every ranked F&O stock with its percent path from the
+   * previous close at each closed 5-minute candle, its volume shape (no price
+   * labels) and its setup state per side. A stock without a price or without
+   * candles carries a reason; nothing is estimated. Market-wide and the same
+   * for every caller.
+   */
+  @Get('stage')
+  stage() {
+    return this.stageData.stage();
+  }
+
+  /** This session's closed 5-minute candles for the stage's large cards: exchange prices and volume only. */
+  @Get('stage/candles')
+  stageCandles(@Query() q: StageCandlesQuery) {
+    return this.stageData.candles(q.symbols.split(','));
   }
 
   /**

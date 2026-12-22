@@ -121,7 +121,8 @@ export class MarketIntelService {
     return (await this.compute(now)).intel;
   }
 
-  private async compute(now: Date, opts: MarketIntelOptions = {}): Promise<{ intel: MarketIntel; feed: FeedSnapshot | null }> {
+  /** The intelligence and the snapshot it came from. `feed` is null unless `intel` is ok or unranked. */
+  async compute(now: Date, opts: MarketIntelOptions = {}): Promise<{ intel: MarketIntel; feed: FeedSnapshot | null }> {
     if (!marketDisplayEnabled()) {
       return { intel: { status: 'disabled', reason: 'display_not_permitted', rulesVersion: MARKET_RULES_VERSION }, feed: null };
     }

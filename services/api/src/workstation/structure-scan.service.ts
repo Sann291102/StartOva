@@ -23,6 +23,7 @@ import { BOARD_SIZE, computeMarketIntel, structureIndexUniverse, structureUniver
 import { MarketIntelService } from './market-intel.service';
 import { PIPELINE_SYSTEM, PIPELINE_TRIGGER, PipelineTally, type SymbolOutcome } from './pipeline-run';
 import { SectorMapService } from './sector-map.service';
+import { StageService } from './stage.service';
 import {
   CANDLE_MS,
   STRUCTURE_RULES_VERSION,
@@ -150,6 +151,7 @@ export function parseCandles(body: unknown): Candle[] {
  *   A zone is never repainted.
  * - A symbol the bridge cannot serve is stored as unavailable with a reason
  *   code, never estimated.
+ * - Market stage: keeps the session's closed candles (`StageSession`, latest only).
  * - Milestone 4: after a fresh read, appends evidence-record entries where a
  *   side's state or a check result changed. A stale or unreadable read writes
  *   no entry, so the record's state stays as it was.
@@ -172,6 +174,7 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     private readonly market: MarketIntelService,
     private readonly records: EvidenceRecordService,
     private readonly sectors: SectorMapService,
+    private readonly stage: StageService,
   ) {}
 
   onModuleInit(): void {
@@ -504,6 +507,8 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       if (!(await this.hasGoodRead(symbol))) await this.writeSnapshot(symbol, null, scannedAt, { unavailable: 'candles_unreachable' });
       return 'unavailable';
     }
+    // The market stage keeps this session's candles, even when there are too few for a structure read.
+    if (!ctx.contextOnly?.has(symbol)) await this.stage.store(symbol, candles, now);
     // The structure engine reads the same five days it always has; the context reads below use all eight.
     const out = analyseStructure(lastIstDays(candles, now, STRUCTURE_DAYS), now);
     if (!out.ok) {

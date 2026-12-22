@@ -185,6 +185,11 @@ export class StageEngine {
     }
   }
 
+  /** The stocks shown as large cards: the only ones whose candles are needed. */
+  cards(): string[] {
+    return this.panels().filter((p) => p.box.kind === 'card').map((p) => p.stock.symbol);
+  }
+
   window(side: StageSide): { from: number; to: number; of: number } {
     const of = this.ranked[side].length;
     const from = clampOffset(this.offsets[side], of, this.layout.slots[side].length);
@@ -535,7 +540,7 @@ export class StageEngine {
       const q = shown.get(box);
       const s = q?.stock;
       const lit = !this.dim || !s || this.dim.has(s.symbol);
-      const key = s ? [s.symbol, s.ltp, s.high, s.low, s.bars?.length ?? 0, s.state, s.checks?.held, s.symbol === this.hot, lit].join('|') : '-';
+      const key = s ? [s.symbol, s.ltp, s.high, s.low, s.bars?.length ?? -1, s.bars?.[s.bars.length - 1]?.t, !!s.profile, s.path?.length ?? 0, s.state, s.checks?.held, s.symbol === this.hot, lit].join('|') : '-';
       if (key === this.painted[i]) return;
       this.painted[i] = key;
       this.stats.panelDraws++;
@@ -637,7 +642,7 @@ export class StageEngine {
     c.fillRect(x, y, w, h);
     const bars = stock.bars;
     if (!bars || bars.length === 0) {
-      this.text(c, 'No candle history', x + 8, y + 18, 12, p.muted);
+      this.text(c, stock.path && !bars ? 'Loading candles' : 'No candle history', x + 8, y + 18, 12, p.muted);
       return;
     }
     const lo = Math.min(stock.previousClose, ...bars.map((b) => b.l));
@@ -700,8 +705,9 @@ export class StageEngine {
     const live = (s: StageStock) => {
       const last = s.path?.[s.path.length - 1];
       const tip = this.y(s.pct);
-      if (last !== null && last !== undefined && s.path!.length === this.slots) {
-        c.moveTo(fan.x1, this.y(last));
+      // During a scan some stocks are one candle behind the rest; their line still runs on to the live price.
+      if (last !== null && last !== undefined && this.slots - s.path!.length <= 1) {
+        c.moveTo(this.slotX(s.path!.length - 1), this.y(last));
         c.lineTo(fan.tipX, tip);
       } else c.moveTo(fan.tipX - 5, tip);
       c.lineTo(fan.tipX, tip);

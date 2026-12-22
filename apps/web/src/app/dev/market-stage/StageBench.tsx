@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { MarketStage, type MarketStageHandle } from '@/components/intelligence/stage/MarketStage';
+import { ApiError } from '@/lib/api';
+import { useIntelligenceLive } from '@/lib/intelligence/live';
 import type { StageStock } from '@/lib/intelligence/stage/model';
+import { missingHistory } from '@/lib/intelligence/stage/response';
+import { useStage } from '@/lib/intelligence/stage/useStage';
 import { testStocks, testTick } from './testData';
-import { useFeedStocks } from './useFeedStocks';
 
 declare global {
   interface Window {
@@ -20,14 +23,22 @@ const FEED_WORDS: Record<string, string> = {
   unreachable: 'Feed unreachable',
 };
 
-export function StageBench({ mode }: { mode: 'feed' | 'test' }) {
+function errorWords(err: unknown): string {
+  if (err instanceof ApiError && err.status === 401) return 'Sign in at the home page first, then open this page again.';
+  if (err instanceof ApiError && err.status === 403) return 'This account has no Intelligence access.';
+  return 'The stage could not be read from the API.';
+}
+
+export function StageBench({ mode }: { mode: 'stage' | 'test' }) {
   const stage = useRef<MarketStageHandle>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [query, setQuery] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const [load, setLoad] = useState(0);
   const [test, setTest] = useState<{ stocks: StageStock[]; ticked: string[] }>({ stocks: [], ticked: [] });
-  const feed = useFeedStocks(mode === 'feed');
+  const [cards, setCards] = useState<string[]>([]);
+  const real = useStage(mode === 'stage', cards);
+  useIntelligenceLive(mode === 'stage' && real.response?.status === 'ok');
 
   useEffect(() => {
     if (mode === 'test') setTest({ stocks: testStocks(), ticked: [] });
@@ -47,7 +58,9 @@ export function StageBench({ mode }: { mode: 'feed' | 'test' }) {
     };
   }, []);
 
-  const { stocks, ticked } = mode === 'test' ? test : feed;
+  const { stocks, ticked } = mode === 'test' ? test : real;
+  const res = real.response;
+  const problem = mode === 'test' ? null : real.error ? errorWords(real.error) : res && res.status !== 'ok' ? 'Market data is not available right now.' : missingHistory(res);
   const hasHistory = stocks.some((s) => s.path);
   const matches = useMemo(() => {
     const q = query.trim().toUpperCase();
@@ -82,21 +95,19 @@ export function StageBench({ mode }: { mode: 'feed' | 'test' }) {
             <strong className="rounded bg-[#b45309] px-2 py-1 text-white">TEST DATA, not market prices</strong>
           ) : (
             <>
-              {FEED_WORDS[feed.status] ?? feed.status}
-              {feed.session ? ` · session ${feed.session}` : ''} · {stocks.length} stocks{feed.excluded ? `, ${feed.excluded} without a price this session` : ''}
-              {feed.history.status === 'loading' && feed.history.read > 0 ? ` · reading candles ${feed.history.read}` : ''}
-              {feed.history.status === 'ready' ? ` · candles for ${feed.history.read}` : ''}
+              {FEED_WORDS[real.feedStatus] ?? real.feedStatus}
+              {res?.status === 'ok' && ` · session ${res.session} · ${res.stocks.length} stocks · paths for ${res.scan.withHistory}`}
             </>
           )}
         </span>
       </header>
-      {mode === 'feed' && feed.history.status === 'unavailable' && (
-        <p role="status" data-testid="stage-no-history" className="bg-[#b45309] px-3 py-1.5 text-sm text-white">
-          Today&apos;s paths, volume profiles and card candles are not shown: {feed.history.reason}. Positions, ranks and day ranges below are real.
+      {problem && (
+        <p role="status" data-testid="stage-problem" className="bg-[#b45309] px-3 py-1.5 text-sm text-white">
+          {problem}
         </p>
       )}
       <div className="min-h-0 flex-1">
-        <MarketStage ref={stage} stocks={stocks} ticked={ticked} theme={theme} matches={matches} onOpen={setPicked} />
+        <MarketStage ref={stage} stocks={stocks} ticked={ticked} theme={theme} matches={matches} onOpen={setPicked} onCards={setCards} />
       </div>
     </div>
   );
