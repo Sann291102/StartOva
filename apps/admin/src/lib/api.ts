@@ -959,6 +959,44 @@ export interface IntelligenceChartUnavailable extends IntelligenceChartBase {
 
 export type IntelligenceChart = IntelligenceChartOk | IntelligenceChartUnavailable;
 
+/** Learning v2 question quality (services/api LearningQualityController). Aggregates only; no learner is named. */
+export type LearningQualityFlag = 'unused' | 'low-data' | 'too-easy' | 'too-hard' | 'gate-rejections' | 'ok';
+export interface LearningQualityTemplate {
+  templateId: string;
+  lessonId: string;
+  lessonTitle: string;
+  objectiveId: string;
+  objective: string;
+  concept: string;
+  format: string;
+  difficulties: number[];
+  answers: number;
+  correct: number;
+  accuracy: number | null;
+  byDifficulty: Array<{ difficulty: number; answers: number; correct: number; accuracy: number | null }>;
+  gate: { requested: number; rejectedTries: number; failed: number; problems: string[] };
+  flags: LearningQualityFlag[];
+  sample: {
+    difficulty: number;
+    format: string;
+    prompt: string;
+    scenario?: string;
+    options?: Array<{ text: string; correct: boolean; explanation: string }>;
+    numeric?: { answer: number; tolerance: number; unit?: string };
+    ordering?: string[];
+    explanation: string;
+  } | null;
+}
+export interface LearningQuality {
+  windowDays: number;
+  since: string;
+  gateCheckedAt: string;
+  gateSamplePerDifficulty: number;
+  thresholds: { minAnswers: number; tooEasy: number; tooHard: number; gateRejection: number };
+  totals: { answers: number; accuracy: number | null; learners: number; attemptsStarted: number; attemptsFinished: number; templates: number; flagged: number; orphanAnswers: number };
+  templates: LearningQualityTemplate[];
+}
+
 export const admin = {
   emailTemplates: () => adminApi<{ templates: EmailTemplateRow[] }>('/email-templates'),
   emailPreview: (key: string, vars?: Record<string, string>) =>
@@ -1000,6 +1038,7 @@ export const admin = {
   intelligenceOps: () => adminApi<IntelligenceOps>('/intelligence-ops'),
   // StartOva Intelligence admin chart (M5 phase 2): overlays with prices and the zone agent's paper trades. Read-only.
   intelligenceChart: (symbol: string) => adminApi<IntelligenceChart>(`/intelligence-chart/${encodeURIComponent(symbol)}`),
+  learningQuality: (days: number) => adminApi<LearningQuality>(`/learning-quality?days=${Math.max(1, Math.min(365, Math.round(days)))}`),
   lab: {
     health: () => adminApi<LabHealth>('/lab/health'),
     profiles: () => adminApi<LabProfileRow[]>('/lab/profiles'),

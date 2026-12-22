@@ -15,6 +15,7 @@ const SECTIONS = [
   { href: '/intelligence-chart', label: 'Intelligence Chart' },
   { href: '/intelligence-access', label: 'Intelligence Access' },
   { href: '/intelligence-ops', label: 'Intelligence Ops' },
+  { href: '/learning-platform', label: 'Learning Quality' },
   { href: '/orders', label: 'Orders' },
   { href: '/billing', label: 'Billing' },
   { href: '/cognition', label: 'Cognition' },
