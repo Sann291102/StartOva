@@ -32,13 +32,65 @@ export function reportedState(body: Record<string, unknown> | null): Record<stri
     if (k in body) out[k] = body[k];
   }
   const cred = body.credential as Record<string, unknown> | undefined;
-  if (cred && typeof cred === 'object') out.credential = { healthy: cred.healthy === true, lastFault: typeof cred.lastFault === 'string' ? cred.lastFault.slice(0, 200) : null };
+  if (cred && typeof cred === 'object') {
+    out.credential = {
+      healthy: cred.healthy === true,
+      lastFault: typeof cred.lastFault === 'string' ? cred.lastFault.slice(0, 200) : null,
+      // Advisory, from the token's own expiry. The fingerprint is never copied.
+      minutesLeft: finiteOrNull(cred.minutesLeft),
+    };
+  }
+  // Task 5: the feed's own reliability signals, each copied field by field and
+  // bounded, so nothing unexpected from the bridge reaches the console.
+  const liveness = body.liveness as Record<string, unknown> | null | undefined;
+  if (liveness && typeof liveness === 'object') {
+    out.liveness = {
+      lastActivityAt: typeof liveness.lastActivityAt === 'string' ? liveness.lastActivityAt.slice(0, 40) : null,
+      silenceTimeoutMs: finiteOrNull(liveness.silenceTimeoutMs),
+      armed: liveness.armed === true,
+      silenceReconnects: finiteOrNull(liveness.silenceReconnects) ?? 0,
+    };
+  }
+  const scrip = body.scripMaster as Record<string, unknown> | null | undefined;
+  if (scrip && typeof scrip === 'object') {
+    out.scripMaster = {
+      source: scrip.source === 'cache' ? 'cache' : scrip.source === 'download' ? 'download' : null,
+      cacheAgeHours: finiteOrNull(scrip.cacheAgeHours),
+      downloadError: typeof scrip.downloadError === 'string' ? scrip.downloadError.slice(0, 120) : null,
+    };
+  }
+  const legs = body.optionLegs as Record<string, unknown> | null | undefined;
+  if (legs && typeof legs === 'object') out.optionLegs = { streaming: finiteOrNull(legs.streaming) ?? 0 };
+  const coord = body.coordinator as { totalRateLimitEvents?: unknown; totalQueueShed?: unknown; families?: unknown } | undefined;
+  if (coord && typeof coord === 'object') {
+    const families: Record<string, { breakerOpen: boolean; queueDepth: number; rateLimitEvents: number }> = {};
+    if (coord.families && typeof coord.families === 'object') {
+      for (const [name, f] of Object.entries(coord.families as Record<string, Record<string, unknown>>).slice(0, 8)) {
+        if (!/^[a-z-]{1,24}$/.test(name) || !f || typeof f !== 'object') continue;
+        const breaker = f.breaker as Record<string, unknown> | undefined;
+        families[name] = {
+          breakerOpen: breaker?.open === true,
+          queueDepth: finiteOrNull(f.queueDepth) ?? 0,
+          rateLimitEvents: finiteOrNull(f.rateLimitEvents) ?? 0,
+        };
+      }
+    }
+    out.coordinator = {
+      rateLimitEvents: finiteOrNull(coord.totalRateLimitEvents) ?? 0,
+      queueShed: finiteOrNull(coord.totalQueueShed) ?? 0,
+      families,
+    };
+  }
   const dist = body.distribution as { since?: unknown; consumers?: unknown } | undefined;
   if (dist && Array.isArray(dist.consumers)) {
     out.distribution = { since: dist.since ?? null, consumers: dist.consumers.slice(0, 20) };
   }
   if (JSON.stringify(out).length > 16_000) delete out.distribution;
   return Object.keys(out).length ? out : undefined;
+}
+
+function finiteOrNull(v: unknown): number | null {
+  return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
 /**
