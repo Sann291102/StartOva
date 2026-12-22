@@ -6047,3 +6047,46 @@ model LearningLessonCompletion {
   @@unique([userId, lessonId])
   @@index([userId])
 }
+
+/// Options positioning (Task 3D-2): one row per underlying per IST trading day,
+/// read once after the close from the bridge's option chain for the nearest
+/// series still listed the next session. Written only by the leader's daily
+/// job (OPTIONS_POSITIONING_SNAPSHOT=on). Every number is Dhan's chain or
+/// calculated from it; a value the chain did not carry is null, never
+/// estimated. Market-wide data, not user data.
+model OptionPositioningSnapshot {
+  id              String   @id @default(uuid())
+  symbol          String
+  /// IST trading date (YYYY-MM-DD) whose close the chain describes.
+  tradingDate     String
+  /// Expiry (YYYY-MM-DD) of the series read.
+  expiry          String
+  /// When the bridge fetched the chain body (OI, volume) from Dhan.
+  chainAt         DateTime
+  spot            Float?
+  totalCallOi     Float
+  totalPutOi      Float
+  /// Null when the feed published no previous-day OI for the chain.
+  prevCallOi      Float?
+  prevPutOi       Float?
+  callVolume      Float
+  putVolume       Float
+  /// Put OI / call OI over every strike; null when call OI is zero.
+  pcrOi           Float?
+  /// Put volume / call volume; null when call volume is zero.
+  pcrVolume       Float?
+  /// Strike where option writers' total payout at expiry would be least.
+  maxPain         Float?
+  maxCallOiStrike Float?
+  maxPutOiStrike  Float?
+  /// Strikes in the whole chain (the stored ladder is a window of them).
+  strikeCount     Int
+  /// Strikes nearest spot, ascending:
+  /// [strike, callOi, callPrevOi|null, callVolume, putOi, putPrevOi|null, putVolume][]
+  strikes         Json
+  ruleVersion     String
+  createdAt       DateTime @default(now())
+
+  @@unique([symbol, tradingDate])
+  @@index([tradingDate])
+}

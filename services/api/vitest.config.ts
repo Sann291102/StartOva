@@ -382,6 +382,11 @@ export default defineConfig({
       // value carries its evidence kind, short history is unavailable rather
       // than guessed, and no reading says bullish, bearish, buy or sell.
       'src/research/technicals.spec.ts',
+      // Options positioning (Task 3D-2): PCR, OI totals, max pain and the
+      // strike ladder from known chains; missing previous OI stays missing; the
+      // daily job stores only a chain fetched after the close, skips what is
+      // stored, pauses on a dead Dhan token; the read route is display-gated.
+      'src/research/options-positioning.spec.ts',
       // Structure parity (Task 3D): the TypeScript structure engine gives the
       // same answers as the sentinel-py detectors it was ported from, on one
       // shared TEST DATA fixture that tests/test_structure_parity.py also reads.

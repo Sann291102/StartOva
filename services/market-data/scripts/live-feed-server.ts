@@ -2139,6 +2139,15 @@ async function main(): Promise<void> {
   // stacked on top of the client's old 15s poll to make the chain visibly lag
   // the market.
   const OPTION_CHAIN_TTL_MS = 3_000;
+  /**
+   * When the chain's REST body (strikes, OI, volume) was fetched from Dhan, as
+   * ISO. Every `/optionchain` answer that carries strikes says so, because a
+   * cached or retained body can be older than the request: the websocket
+   * overlay keeps premiums current, but OI and volume are only as new as this.
+   * The daily options-positioning snapshot in services/api stores a chain only
+   * when this is after the session's close.
+   */
+  const isoAt = (ms: number): string => new Date(ms).toISOString();
   /** In-flight upstream chain calls, so concurrent cache misses for the same
    *  underlying+expiry share one Dhan request instead of each enqueuing their
    *  own and tripping the rate limit. */
@@ -3007,6 +3016,10 @@ async function main(): Promise<void> {
       res.setHeader('Content-Type', 'application/json');
       const symbol = url.searchParams.get('symbol') ?? '';
       const requestedExpiry = url.searchParams.get('expiry') ?? '';
+      // `stream=0`: a one-off read (the daily options-positioning snapshot reads
+      // ~200 chains after the close) that must not start streaming the window's
+      // strikes; 200 windows of legs would crowd the websocket's 5,000 slots.
+      const streamLegs = url.searchParams.get('stream') !== '0';
       const underlying = resolveOptionUnderlying(symbol);
       if (!underlying || !requestedExpiry) {
         res.end(JSON.stringify({ spot: null, strikes: [], requestedExpiry: requestedExpiry || null }));
@@ -3068,7 +3081,7 @@ async function main(): Promise<void> {
             // Serve the cached REST body but re-overlay live prices on the way out:
             // the cache exists to spare Dhan's rate limit, and it must never pin a
             // price for its whole TTL when a newer websocket tick already exists.
-            res.end(JSON.stringify({ ...withLiveOptionPrices(symbol, expiry, cached.payload), ...provenance }));
+            res.end(JSON.stringify({ ...withLiveOptionPrices(symbol, expiry, cached.payload), ...provenance, chainAt: isoAt(cached.at) }));
             return;
           }
           dhanCoordinator.recordCacheOutcome(consumer, false);
@@ -3099,30 +3112,40 @@ async function main(): Promise<void> {
                 res.end(
                   JSON.stringify(
                     lastGood
-                      ? { ...withLiveOptionPrices(symbol, expiry, lastGood.payload), ...provenance }
+                      ? { ...withLiveOptionPrices(symbol, expiry, lastGood.payload), ...provenance, chainAt: isoAt(lastGood.at) }
                       : { spot: null, strikes: [], ...provenance },
                   ),
                 );
                 return;
               }
-              optionChainCache.set(cacheKey, { at: Date.now(), payload });
-              lastGoodChain.set(cacheKey, { at: Date.now(), payload });
+              const fetchedAt = Date.now();
+              optionChainCache.set(cacheKey, { at: fetchedAt, payload });
+              lastGoodChain.set(cacheKey, { at: fetchedAt, payload });
               // Start streaming this window's strikes so subsequent responses (and
               // the overlay above) carry real-time prices rather than REST-cadence ones.
-              ensureOptionSubscription(symbol, expiry, payload.strikes, payload.spot);
-              res.end(JSON.stringify({ ...withLiveOptionPrices(symbol, expiry, payload), ...provenance }));
+              if (streamLegs) ensureOptionSubscription(symbol, expiry, payload.strikes, payload.spot);
+              res.end(JSON.stringify({ ...withLiveOptionPrices(symbol, expiry, payload), ...provenance, chainAt: isoAt(fetchedAt) }));
             })
             .catch((err) => {
               const lastGood = lastGoodChain.get(cacheKey);
               if (lastGood) {
-                res.end(JSON.stringify({ ...withLiveOptionPrices(symbol, expiry, lastGood.payload), ...provenance }));
+                // `refreshFault` says why the body is the retained one; not
+                // `fault`, which consumers read as "nothing usable here".
+                res.end(
+                  JSON.stringify({
+                    ...withLiveOptionPrices(symbol, expiry, lastGood.payload),
+                    ...provenance,
+                    chainAt: isoAt(lastGood.at),
+                    refreshFault: describeFault(err).fault,
+                  }),
+                );
                 return;
               }
               res.end(
                 JSON.stringify({
                   spot: null,
                   strikes: [],
-                  error: err instanceof Error ? err.message : String(err),
+                  ...describeFault(err),
                   ...provenance,
                 }),
               );
@@ -3188,6 +3211,7 @@ async function main(): Promise<void> {
                 expiryVerified: false,
                 degraded: true,
                 retainedAgeMs: decision.ageMs,
+                chainAt: isoAt(retained.at),
                 expiryFault: describeFault(err),
               }),
             );

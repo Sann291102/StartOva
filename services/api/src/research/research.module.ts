@@ -7,6 +7,8 @@ import { ResearchService } from './research.service';
 import { ResearchCacheService } from './research-cache.service';
 import { ResearchAnalysisService } from './research-analysis.service';
 import { ResearchTechnicalsService } from './research-technicals.service';
+import { ResearchOptionsService } from './research-options.service';
+import { OptionsPositioningSnapshotService } from './options-positioning-snapshot.service';
 import { DhanBridgeSource } from '../autonomous/dhan-bridge.source';
 
 /**
@@ -24,11 +26,23 @@ import { DhanBridgeSource } from '../autonomous/dhan-bridge.source';
  * `DhanBridgeSource` (stateless, no dependencies) is provided here too, so the
  * technicals route reads Indian daily bars the same way the paper agents do,
  * without importing the whole autonomous module.
+ *
+ * `OptionsPositioningSnapshotService` is the daily, leader-elected options
+ * positioning job (off unless OPTIONS_POSITIONING_SNAPSHOT=on);
+ * `ResearchOptionsService` serves what it stored.
  */
 @Module({
   imports: [PrismaModule, EntitlementsModule, NseModule],
   controllers: [ResearchController],
-  providers: [ResearchService, ResearchCacheService, ResearchAnalysisService, ResearchTechnicalsService, DhanBridgeSource],
+  providers: [
+    ResearchService,
+    ResearchCacheService,
+    ResearchAnalysisService,
+    ResearchTechnicalsService,
+    ResearchOptionsService,
+    OptionsPositioningSnapshotService,
+    DhanBridgeSource,
+  ],
   exports: [ResearchService],
 })
 export class ResearchModule {}
