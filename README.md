@@ -109,9 +109,8 @@ packages/
   strategy-core/  strategy rules and setup decisions
   ui/             design-system tokens, motion and primitives; no separate build step
 infra/
-  docker/         docker-compose for local Postgres and the production stack
-  azure/          Bicep templates
-  terraform/      cloud infrastructure
+  docker/         docker-compose for local Postgres and the production stack (the deploy target)
+  archive/        retired Azure (Bicep) and AWS (Terraform) definitions, not deployed
 scripts/          preflight, dev helpers, load tests
 tests/            cross-service end-to-end suites
 ```

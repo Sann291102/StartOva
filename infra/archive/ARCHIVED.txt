@@ -1,0 +1,28 @@
+Archived deployment definitions (2026-12-23). Not deployed, not validated by CI.
+
+StartOva deploys with Docker Compose on one VM: infra/docker/docker-compose.prod.yml,
+run by the manual .github/workflows/deploy.yml (owner decision 7, 2026-12-22:
+keep the Docker VM as the deployment architecture).
+
+What is here and why it was archived rather than deleted:
+
+  azure/                       Bicep for an Azure Container Apps foundation
+                               (proposed 2026-08-16, never adopted). Nothing in the
+                               application imports an Azure SDK or reads its outputs.
+  terraform/                   Terraform for an AWS ECS/ALB/RDS target in ap-south-1
+                               (written 2026-08-10 as a future Stage 1 option). No state
+                               backend was ever configured, so nothing was applied
+                               from this repository.
+  github-workflows/
+    azure-validate.yml         The CI job that compiled the Bicep. It ran only when
+                               infra/azure changed.
+    azure-webapp-deploy.yml    The former .github/workflows/main.yml: a manual deploy of
+                               the whole repository to an Azure Web App. Its login step
+                               still had placeholder secret names, it had no migration
+                               step, and its only run failed. Kept outside
+                               .github/workflows so GitHub no longer offers it.
+
+To revive a target: move its folder back under infra/, restore its workflow under
+.github/workflows (and the "Terraform validate" job in ci.yml for AWS), and bring
+its service list in line with docker-compose.prod.yml first: neither definition
+includes sentinel-py, and the Bicep has no Postgres of its own.
