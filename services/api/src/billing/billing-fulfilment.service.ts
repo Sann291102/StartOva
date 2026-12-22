@@ -435,7 +435,9 @@ export class BillingFulfilmentService {
       data: { status: 'failed', paymentStatus: invoice.status ?? 'open', failureReason: 'The card was declined or needs authentication.' },
     });
     const ent = await this.prisma.subscription.findFirst({ where: { billingProvider: 'stripe', billingReference: subId } });
-    if (ent) await this.entitlements.markPastDue(ent.id);
+    // A row paused by an open dispute stays paused: a later failed renewal
+    // must not turn it back into a live PAST_DUE row.
+    if (ent && ent.status !== 'SUSPENDED') await this.entitlements.markPastDue(ent.id);
     await billingAudit(this.prisma, 'invoice.payment_failed', userId, { invoiceId: invoice.id, subscriptionId: subId });
     await this.sendFailedEmail(order, item, 'The card was declined or needs authentication.');
   }
@@ -449,7 +451,8 @@ export class BillingFulfilmentService {
 
     const periodEnds = sub.items.data.map((i) => i.current_period_end).filter((n) => typeof n === 'number' && n > 0);
     const expiresAt = periodEnds.length ? new Date(Math.max(...periodEnds) * 1000) : ent.expiresAt;
-    const becamePastDue = (sub.status === 'past_due' || sub.status === 'unpaid') && ent.status !== 'PAST_DUE';
+    const suspended = ent.status === 'SUSPENDED'; // paused by an open dispute; only the dispute decides
+    const becamePastDue = (sub.status === 'past_due' || sub.status === 'unpaid') && ent.status !== 'PAST_DUE' && !suspended;
     const endedInStripe = sub.status === 'canceled' || sub.status === 'incomplete_expired';
 
     await this.prisma.subscription.update({
@@ -460,7 +463,7 @@ export class BillingFulfilmentService {
         stripePriceId: sub.items.data[0]?.price.id ?? ent.stripePriceId,
         expiresAt,
         ...(endedInStripe ? { status: 'CANCELED' } : {}),
-        ...(!endedInStripe && (sub.status === 'past_due' || sub.status === 'unpaid') ? { status: 'PAST_DUE' } : {}),
+        ...(!endedInStripe && !suspended && (sub.status === 'past_due' || sub.status === 'unpaid') ? { status: 'PAST_DUE' } : {}),
         ...(sub.status === 'active' && ent.status === 'PAST_DUE' ? { status: 'ACTIVE' } : {}),
       },
     });

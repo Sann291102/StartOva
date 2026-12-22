@@ -139,7 +139,7 @@ test.describe('StartOva Intelligence screen', () => {
     await passDisciplineGate(page);
     await expect(page.getByTestId('intel-screen')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'StartOva Intelligence' })).toBeVisible();
-    await expect(page.getByTestId('intel-paper-mode')).toContainText('live execution off');
+    await expect(page.getByTestId('intel-paper-mode')).toContainText('no live broker orders');
 
     // Rail: eleven tiles, all selectable (BANKEX and MIDCAP SELECT are carried by the feed now).
     const rail = page.getByTestId('intel-market-rail');

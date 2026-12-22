@@ -12,6 +12,7 @@ import {
   exclusionText,
   picksPerBand,
   structureChips,
+  structureLabel,
   structureFunnel,
   rankChangeLabel,
   rankChanges,
@@ -240,6 +241,20 @@ describe('today\'s picks on the breadth distribution', () => {
     expect(per[19]).toBe(1); // beyond +5 sits in the last band
     expect(per[9]).toBe(1); // -0.5 to 0
     expect(per.reduce((a, b) => a + b, 0)).toBe(3); // rank 6 is not a pick
+  });
+});
+
+describe('structure label (headline indices)', () => {
+  it('says why there is no read instead of a generic "not read yet"', () => {
+    expect(structureLabel({ status: 'unavailable', reason: 'scan_off' })).toBe('Structure scan is off on this server');
+    expect(structureLabel({ status: 'unavailable', reason: 'candles_unreachable' })).toBe('Candles could not be read for this symbol');
+    expect(structureLabel({ status: 'unavailable', reason: 'something_new' })).toBe('Not available');
+    expect(structureLabel(undefined)).toBe('No structure read from this server');
+  });
+
+  it('shows the state, marked stale when the scan is behind the market', () => {
+    expect(structureLabel({ status: 'ok', stale: false, state: { label: 'Zone intact' } })).toBe('Zone intact');
+    expect(structureLabel({ status: 'ok', stale: true, state: { label: 'Zone intact' } })).toBe('Zone intact · stale');
   });
 });
 

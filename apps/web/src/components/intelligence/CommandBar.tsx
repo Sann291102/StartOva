@@ -75,7 +75,7 @@ export function CommandBar({ reference, quotesFailed }: { reference: LiveQuote |
 
       <div className="ml-auto flex items-center gap-2">
         <Badge tone="violet">Preview</Badge>
-        <Badge tone="cyan" testId="intel-paper-mode">Paper mode · live execution off</Badge>
+        <Badge tone="cyan" testId="intel-paper-mode">Paper trading only · no live broker orders</Badge>
       </div>
     </header>
   );

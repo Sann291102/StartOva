@@ -130,6 +130,11 @@ test.describe('Intelligence core, full boards and agent votes', () => {
       const board = nifty.changePct! >= 0 ? bull : bear;
       const button = board.locator('[data-testid="intel-board-index"][data-symbol="NIFTY"]');
       await expect(button).toContainText(/nifty 50/i);
+      // The structure line under the index says what the server sent: the state, or the reason there is none.
+      const read = (market.indexStructure as Array<{ symbol: string; bull: { status: string; reason?: string }; bear: { status: string; reason?: string } }>)
+        .find((s) => s.symbol === 'NIFTY')?.[nifty.changePct! >= 0 ? 'bull' : 'bear'];
+      await expect(button).not.toContainText('Structure not read yet');
+      if (read?.status === 'unavailable' && read.reason === 'scan_off') await expect(button).toContainText('Structure scan is off on this server');
       await button.click();
       await expect(page.getByTestId('intel-chart-workspace')).toContainText('NIFTY');
     }
