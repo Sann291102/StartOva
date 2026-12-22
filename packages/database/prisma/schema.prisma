@@ -206,6 +206,8 @@ model User {
   savedPaymentMethods        SavedPaymentMethod[]
   billingOrders              BillingOrder[]
   emailDeliveries            EmailDeliveryLog[]
+  learningQuizAttempts       LearningQuizAttempt[]
+  learningLessonCompletions  LearningLessonCompletion[]
 }
 
 model RefreshToken {
@@ -5975,4 +5977,69 @@ model IntelligenceRun {
 
   @@index([startedAt])
   @@index([status, startedAt])
+}
+
+// ============================================================================
+// Learning v2 (Task 4, 2026-12-22): adaptive quizzes and learning analytics.
+// The curriculum (lessons, objectives, question templates) lives in code under
+// services/api/src/learning/curriculum; these tables record what each learner
+// was asked and how they answered, so attempts, accuracy, weak and strong
+// concepts and recommendations come from real performance.
+// ============================================================================
+
+/// One quiz attempt on one lesson. `questions` holds the generated questions
+/// WITH their answers and the shuffled option letters; it never leaves the
+/// server. The learner receives the questions without answers.
+model LearningQuizAttempt {
+  id         String    @id @default(uuid())
+  userId     String
+  lessonId   String
+  /// open | finished
+  status     String    @default("open")
+  questions  Json
+  total      Int
+  answered   Int       @default(0)
+  correct    Int       @default(0)
+  createdAt  DateTime  @default(now())
+  finishedAt DateTime?
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  answers    LearningAnswer[]
+
+  @@index([userId, lessonId, createdAt])
+  @@index([userId, createdAt])
+}
+
+/// One graded answer. Denormalised (lesson, objective, concept, template) so
+/// analytics are single indexed reads without unpacking attempt JSON.
+model LearningAnswer {
+  id          String              @id @default(uuid())
+  attemptId   String
+  userId      String
+  lessonId    String
+  objectiveId String
+  concept     String
+  templateId  String
+  format      String
+  difficulty  Int
+  position    Int
+  response    Json
+  correct     Boolean
+  createdAt   DateTime            @default(now())
+  attempt     LearningQuizAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, position])
+  @@index([userId, objectiveId])
+  @@index([userId, createdAt])
+}
+
+/// A lesson the learner marked as read.
+model LearningLessonCompletion {
+  id          String   @id @default(uuid())
+  userId      String
+  lessonId    String
+  completedAt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId])
 }
