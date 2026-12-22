@@ -1,5 +1,6 @@
 import type { MarketDataProvider } from '@startova/types';
 import { MarketFeed } from './contracts/feed';
+import { BridgeQuoteFeed } from './providers/bridge/bridge-quote.feed';
 import { DhanMarketFeed, WebSocketFactory } from './providers/dhan/dhan.feed';
 import { SimulatedMarketFeed } from './providers/simulated/simulated.feed';
 import { AnchorResolver, SimulatedMarketDataProvider } from './providers/simulated/simulated.provider';
@@ -16,12 +17,20 @@ import { AnchorResolver, SimulatedMarketDataProvider } from './providers/simulat
  */
 
 export type ProviderName = 'simulated' | 'dhan';
+/**
+ * `bridge` reads the live-feed bridge instead of opening a Dhan socket, so the
+ * bridge stays the single owner of the account's Dhan connection (Task 5D).
+ * It is the recommended way to persist live quotes; `dhan` (a second, direct
+ * socket with a boot-time token) is kept for compatibility and warns.
+ */
+export type FeedName = ProviderName | 'bridge';
 
 export interface MarketDataConfig {
   provider: ProviderName;
-  feed: ProviderName;
+  feed: FeedName;
   simulated?: { intervalMs?: number; emitWhenClosed?: boolean };
   dhan?: { accessToken?: string; clientId?: string; url?: string };
+  bridge?: { url?: string; pollMs?: number };
 }
 
 export interface RegistryDependencies {
@@ -38,8 +47,9 @@ export interface RegistryDependencies {
  * data subscription or produce data labelled as live when it is not.
  */
 export function loadMarketDataConfigFromEnv(env: NodeJS.ProcessEnv = process.env): MarketDataConfig {
-  const feed = normaliseName(env.MARKET_DATA_FEED) ?? 'simulated';
-  const provider = normaliseName(env.MARKET_DATA_PROVIDER) ?? feed;
+  const feed = normaliseFeed(env.MARKET_DATA_FEED) ?? 'simulated';
+  // The bridge feed is push-only; the pull provider stays on its own setting.
+  const provider = normaliseName(env.MARKET_DATA_PROVIDER) ?? (feed === 'bridge' ? 'simulated' : feed);
   return {
     provider,
     feed,
@@ -51,6 +61,10 @@ export function loadMarketDataConfigFromEnv(env: NodeJS.ProcessEnv = process.env
       accessToken: env.DHAN_ACCESS_TOKEN,
       clientId: env.DHAN_CLIENT_ID,
       url: env.DHAN_FEED_URL,
+    },
+    bridge: {
+      url: env.MARKET_DATA_BRIDGE_URL || env.DHAN_LIVE_URL || 'http://127.0.0.1:4600',
+      pollMs: toInt(env.MARKET_DATA_BRIDGE_POLL_MS),
     },
   };
 }
@@ -72,6 +86,9 @@ export function createMarketDataProvider(config: MarketDataConfig, deps: Registr
 }
 
 export function createMarketFeed(config: MarketDataConfig, deps: RegistryDependencies = {}): MarketFeed {
+  if (config.feed === 'bridge') {
+    return new BridgeQuoteFeed({ baseUrl: config.bridge?.url ?? 'http://127.0.0.1:4600', pollMs: config.bridge?.pollMs });
+  }
   if (config.feed === 'dhan') {
     const { accessToken, clientId, url } = config.dhan ?? {};
     if (!accessToken || !clientId) {
@@ -87,6 +104,11 @@ export function createMarketFeed(config: MarketDataConfig, deps: RegistryDepende
     emitWhenClosed: config.simulated?.emitWhenClosed,
     resolveAnchor: deps.resolveAnchor,
   });
+}
+
+function normaliseFeed(value: string | undefined): FeedName | null {
+  if (value?.trim().toLowerCase() === 'bridge') return 'bridge';
+  return normaliseName(value);
 }
 
 function normaliseName(value: string | undefined): ProviderName | null {

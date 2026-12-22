@@ -69,6 +69,15 @@ export class FeedManagerService implements OnApplicationBootstrap, OnModuleDestr
       this.logger.warn('no active instruments — feed will start but subscribe to nothing');
     }
 
+    if (this.config.feed === 'dhan') {
+      // A second Dhan socket on the same account, with a token read once at
+      // boot and never renewed. MARKET_DATA_FEED=bridge persists the same live
+      // prices from the bridge without it (Task 5D).
+      this.logger.warn(
+        'MARKET_DATA_FEED=dhan opens a second Dhan connection with a boot-time token (no renewal). ' +
+          'Prefer MARKET_DATA_FEED=bridge, which reads the live-feed bridge instead.',
+      );
+    }
     this.feed = createMarketFeed(this.config, {
       resolveAnchor: this.instruments.anchorResolver,
       // Real transport for MARKET_DATA_FEED=dhan. Still gated on credentials
