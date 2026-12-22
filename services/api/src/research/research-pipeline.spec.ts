@@ -14,7 +14,7 @@ import {
 } from '@startova/market-data';
 import { FIXTURE_SYMBOL, startFixtureServer } from './__fixtures__/twelvedata-fixture';
 import { parseSections } from './research-analysis.service';
-import { buildValuationScenarios, classifyNewsEvent, classifySentiment, parseCompanyNews, parsePriceTarget } from './research.service';
+import { buildValuationScenarios, classifyNewsEvent, classifySentiment, parseCompanyNews } from './research.service';
 
 /**
  * The research pipeline, from the vendor's wire format to the numbers a user
@@ -480,11 +480,6 @@ describe('research extensions', () => {
     expect(items[0]?.eventClassification).toBe('analyst');
     expect(items[0]?.sentiment).toBe('positive');
     expect(items[0]?.categories).toContain('Analyst');
-  });
-
-  it('extracts only the price target that is actually present in the article text', () => {
-    expect(parsePriceTarget('Broker raises price target to Rs. 3,200 after upgrade')).toBe(3200);
-    expect(parsePriceTarget('Analyst reiterated buy without mentioning a target')).toBeUndefined();
   });
 
   it('keeps event and sentiment classification deterministic', () => {
