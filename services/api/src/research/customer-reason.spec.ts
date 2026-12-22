@@ -49,6 +49,7 @@ describe('customerReason', () => {
       'Dhan published no shareholding pattern for BAJAJ-AUTO',
       'NIFTYBEES is an exchange-traded fund, not a company',
       'Twelve Data returned 403',
+      "FOO_BAR is not an NSE listing in Dhan's instrument master",
     ]) {
       expect(customerReason(reason)).toBe(reason);
     }

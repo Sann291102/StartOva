@@ -1,5 +1,5 @@
-/** An environment-variable name, such as TWELVEDATA_API_KEY. */
-const CONFIG_NAME = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/;
+/** A setting's name, such as TWELVEDATA_API_KEY. Limited to setting endings, so a symbol with an underscore is not one. */
+const CONFIG_NAME = /\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:KEY|TOKEN|SECRET|URL|ID|PROVIDER|HOST)\b/;
 /** A fault in StartOva's own data services, which only the operator can act on. */
 const INTERNAL_FAULT = /\bbridge\b|\bfeed (?:is faulting|answered with)\b/i;
 
