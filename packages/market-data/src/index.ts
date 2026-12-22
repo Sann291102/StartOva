@@ -70,6 +70,7 @@ export * from './quotes';
 export * from './cache/in-memory-quote-cache';
 export * from './rate-limit/token-bucket';
 export * from './registry';
+export * from './providers/bridge/bridge-quote.feed';
 // Fundamental research — company profile, statements, ratios and the vendor
 // adapter behind them. Consumed by services/api's research module. See
 // providers/fundamentals/fundamentals.contract.ts for the no-fabrication rule
