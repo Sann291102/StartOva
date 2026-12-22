@@ -108,4 +108,18 @@ describe('payment disputes', () => {
     await h.svc.onDisputeCreated(h.dispute('needs_response') as never);
     expect(h.prisma.billingTransaction.createMany).not.toHaveBeenCalled();
   });
+
+  it('a paused recurring subscription is not turned back into a live past-due row by Stripe', async () => {
+    const update = vi.fn(async () => ({}));
+    const prisma = {
+      subscription: {
+        findFirst: vi.fn(async () => ({ id: 's1', userId: 'u1', status: 'SUSPENDED', expiresAt: new Date(), canceledAt: null, stripePriceId: 'price_1', plan: { name: 'Learning' } })),
+        update,
+      },
+    };
+    const svc = new BillingFulfilmentService(prisma as never, { enabled: false } as never, {} as never, {} as never, { create: vi.fn() } as never, {} as never);
+    await svc.onSubscriptionUpdated({ id: 'sub_1', status: 'past_due', cancel_at_period_end: false, metadata: {}, items: { data: [{ current_period_end: 0, price: { id: 'price_1' } }] } } as never);
+    const data = (update.mock.calls[0] as unknown as [{ data: Record<string, unknown> }])[0].data;
+    expect(data.status).toBeUndefined();
+  });
 });
