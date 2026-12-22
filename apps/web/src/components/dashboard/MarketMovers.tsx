@@ -3,7 +3,6 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Card, cn } from '@startova/ui';
-import { TOP_GAINERS, TOP_LOSERS } from '@/lib/mock/market';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { directionClass, directionOf } from '@/lib/markets/quoteDisplay';
 import { fmtPrice, pctOrDash } from '@/lib/format';
@@ -26,8 +25,8 @@ const TABS = [
  * match that (a stock hardcoded as a "gainer" would show as one even on a day
  * it's down). So when the Dhan bridge is reachable, this ranks the live
  * stock universe by actual changePct and shows whichever symbols are really
- * up/down most today — the mock TOP_GAINERS/TOP_LOSERS lists are only the
- * fallback when live data is unavailable.
+ * up/down most today. Without live data there is no ranking to show, so the
+ * card says so instead of listing invented movers (audit P0, 2026-12-22).
  */
 export function MarketMovers() {
   const [tab, setTab] = useState<'g' | 'l'>('g');
@@ -45,9 +44,7 @@ export function MarketMovers() {
         .sort((a, b) => (tab === 'g' ? b.changePct - a.changePct : a.changePct - b.changePct))
         .slice(0, 5)
         .map((q) => ({ symbol: q.symbol, name: q.displayName, ltp: q.ltp, changePct: q.changePct }))
-    : tab === 'g'
-      ? TOP_GAINERS
-      : TOP_LOSERS;
+    : [];
 
   return (
     <Card title="Market Movers">
@@ -67,7 +64,11 @@ export function MarketMovers() {
           </button>
         ))}
       </div>
-      {rows.length === 0 ? (
+      {!live ? (
+        <p className="py-4 text-center text-xs text-faint">
+          {status === 'loading' ? 'Loading…' : 'Gainers and losers appear when live prices are available.'}
+        </p>
+      ) : rows.length === 0 ? (
         <p className="py-4 text-center text-xs text-faint">No real {tab === 'g' ? 'gainers' : 'losers'} in today&apos;s tracked universe.</p>
       ) : (
         <ul className="divide-y divide-border">

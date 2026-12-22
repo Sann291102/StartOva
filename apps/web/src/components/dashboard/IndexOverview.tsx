@@ -2,17 +2,18 @@
 
 import Link from 'next/link';
 import { Sparkline, Surface, AnimatedNumber, cn } from '@startova/ui';
-import { INDEX_QUOTES } from '@/lib/mock/market';
+import { HEADLINE_INDICES } from '@/lib/reference/instruments';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
-import { toDisplayRow, directionClass, type QuoteDisplayRow } from '@/lib/markets/quoteDisplay';
-import { changeOrDash, fmtPrice, pctOrDash } from '@/lib/format';
+import { toDisplayRow, directionClass, unavailableRow, type QuoteDisplayRow } from '@/lib/markets/quoteDisplay';
+import { fmtPrice } from '@/lib/format';
 import { logChartClick } from '@/lib/analytics';
 
 /**
  * IndexOverview — the headline index cards from the canonical home (`.ovGrid`).
  * Sourced from the Dhan live-feed bridge (real broker ticks, no DB, no auth —
- * see lib/dhanLiveFeed.ts) when reachable, falling back to the mock preview
- * otherwise — never a broken card, always honestly labeled which it's showing.
+ * see lib/dhanLiveFeed.ts) when reachable. When it is not, each card keeps its
+ * index name and shows "—" (Home shows one notice saying why); it never falls
+ * back to invented prices (audit P0, 2026-12-22).
  * No fabricated sparkline on real data (no OHLC-history endpoint exists yet,
  * that's the Charts step) — Sparkline degrades to empty gracefully.
  *
@@ -27,27 +28,14 @@ export function IndexOverview() {
 
   const rows: Array<QuoteDisplayRow & { spark: number[] }> = live
     ? quotes.map((q) => ({ ...toDisplayRow(q), spark: [] as number[] }))
-    : INDEX_QUOTES.map((q) => ({
-        symbol: q.symbol,
-        name: q.name,
-        ltp: q.ltp,
-        change: q.change,
-        changePct: q.changePct,
-        price: fmtPrice(q.ltp),
-        changeText: changeOrDash(q.change),
-        changePctText: pctOrDash(q.changePct),
-        direction: q.change >= 0 ? ('up' as const) : ('down' as const),
-        atPreviousClose: false,
-        priceSource: null,
-        spark: q.spark,
-      }));
+    : HEADLINE_INDICES.map((ref) => ({ ...unavailableRow(ref), spark: [] as number[] }));
 
   return (
     <section aria-label="Index overview" className="space-y-2">
       {/* The column count follows the row count, because the row count is not
           fixed: the bridge publishes six headline indices, a bridge too old to
-          carry MIDCPNIFTY publishes five, and the unreachable-bridge PREVIEW
-          falls back to INDEX_QUOTES, which is five. Six cards in a five-column
+          carry MIDCPNIFTY publishes five, and with the bridge unreachable the
+          five headline names show with "—". Six cards in a five-column
           grid strand one alone on a second row.
 
           Both strings are written out in full rather than interpolated —

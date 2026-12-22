@@ -1,6 +1,6 @@
-import { INDEX_QUOTES, TICKER_EXTRA, WATCHLIST, TOP_GAINERS, TOP_LOSERS } from '@/lib/mock/market';
-import { FO_STOCK_UNIVERSE } from '@/lib/mock/foUniverse';
-import { ALL_NSE_INDICES } from '@/lib/mock/indices';
+import { DEFAULT_WATCHLIST, HEADLINE_INDICES, NOTABLE_STOCKS, TICKER_EXTRA_INDICES } from '@/lib/reference/instruments';
+import { FO_STOCK_UNIVERSE } from '@/lib/reference/foUniverse';
+import { ALL_NSE_INDICES } from '@/lib/reference/nseIndices';
 import { COMMON_INTERVALS, type InstrumentRef } from './types';
 
 /**
@@ -52,15 +52,15 @@ const NSE_ALIASES: Record<string, string[]> = {
 
 function nseInstruments(): InstrumentRef[] {
   const byName = new Map<string, string>();
-  for (const q of [...INDEX_QUOTES, ...TICKER_EXTRA]) byName.set(q.symbol, q.name);
-  for (const w of WATCHLIST) byName.set(w.symbol, w.name);
-  for (const m of [...TOP_GAINERS, ...TOP_LOSERS]) byName.set(m.symbol, m.name);
+  for (const q of [...HEADLINE_INDICES, ...TICKER_EXTRA_INDICES]) byName.set(q.symbol, q.name);
+  for (const w of DEFAULT_WATCHLIST) byName.set(w.symbol, w.name);
+  for (const m of NOTABLE_STOCKS) byName.set(m.symbol, m.name);
   for (const s of FO_STOCK_UNIVERSE) byName.set(s.symbol, s.name);
   for (const idx of ALL_NSE_INDICES) if (!byName.has(idx.name)) byName.set(idx.name, idx.name);
 
   const indexSymbols = new Set([
-    ...INDEX_QUOTES.map((q) => q.symbol),
-    ...TICKER_EXTRA.map((q) => q.symbol),
+    ...HEADLINE_INDICES.map((q) => q.symbol),
+    ...TICKER_EXTRA_INDICES.map((q) => q.symbol),
     ...ALL_NSE_INDICES.map((i) => i.name),
   ]);
 

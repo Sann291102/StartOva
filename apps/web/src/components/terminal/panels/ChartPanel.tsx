@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Panel, IconButton, cn } from '@startova/ui';
 import type { CandleInterval } from '@startova/types';
-import { INDEX_QUOTES, TOP_GAINERS, TOP_LOSERS, COMMODITIES } from '@/lib/mock/market';
+import { HEADLINE_INDICES, NOTABLE_STOCKS, COMMODITIES } from '@/lib/reference/instruments';
 import { fmt } from '@/lib/format';
 import { useCandles } from '@/lib/hooks/useCandles';
 import { useChartDrawings } from '@/lib/hooks/useChartDrawings';
@@ -154,7 +154,7 @@ const TF_MINUTES: Partial<Record<(typeof TIMEFRAMES)[number], number>> = {
  * dynamic import.
  */
 export interface ChartPanelProps extends DockPanelContentProps {
-  /** Which index to show — resolved against INDEX_QUOTES, falls back to the
+  /** Which index to show — named from HEADLINE_INDICES, falls back to the
    *  first entry (NIFTY) if omitted or unrecognized. Fixes index cards that
    *  all opened the same hardcoded chart regardless of which was clicked. */
   symbol?: string;
@@ -354,7 +354,7 @@ export default function ChartPanel({
 
   // Which instrument to show — the requested symbol, or NIFTY only when
   // none was requested at all (bare /trade with no query param).
-  const symbolKey = symbol ?? INDEX_QUOTES[0].symbol;
+  const symbolKey = symbol ?? HEADLINE_INDICES[0].symbol;
 
   // The Dhan live-feed bridge now resolves the full F&O stock universe
   // (~211 symbols), every NSE ETF (~331) and all 5 commodities/indices from
@@ -369,16 +369,14 @@ export default function ChartPanel({
     ? [...(liveIndices ?? []), ...(liveStocks ?? []), ...(liveEtfs ?? []), ...(liveCommodities ?? [])].find((lq) => lq.symbol === symbolKey)
     : undefined;
 
-  // Display NAME only — these illustrative lists are NOT a price source.
-  // When the bridge is unreachable the panel shows no price at all rather
-  // than a hardcoded one: a stale fake LTP under a real ticker is
-  // indistinguishable from a live quote, which is exactly how the 23,882.15
-  // mock NIFTY in lib/mock/market.ts rendered as if it were the market.
-  // Name falls back to the feed's own display name, then the symbol itself.
+  // Display NAME only — the reference lists carry names, never prices. When
+  // the bridge is unreachable the panel shows no price at all rather than a
+  // hardcoded one: a stale fake LTP under a real ticker is indistinguishable
+  // from a live quote. Name falls back to the feed's own display name, then
+  // the symbol itself.
   const displayName =
-    INDEX_QUOTES.find((i) => i.symbol === symbolKey)?.name ??
-    TOP_GAINERS.find((i) => i.symbol === symbolKey)?.name ??
-    TOP_LOSERS.find((i) => i.symbol === symbolKey)?.name ??
+    HEADLINE_INDICES.find((i) => i.symbol === symbolKey)?.name ??
+    NOTABLE_STOCKS.find((i) => i.symbol === symbolKey)?.name ??
     COMMODITIES.find((i) => i.symbol === symbolKey)?.name ??
     // The instrument catalog covers the venues the mock lists never did, so a
     // crypto pair reads as "Bitcoin / Tether" rather than as its raw ticker.

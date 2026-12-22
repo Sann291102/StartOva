@@ -4,14 +4,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Card, Badge, cn } from '@startova/ui';
 import { TradeIcon } from '@/components/shell/icons';
-import { SECTORS, SECTOR_STOCKS, COMMODITIES } from '@/lib/mock/market';
-import { ALL_NSE_INDICES } from '@/lib/mock/indices';
-import { FO_STOCK_UNIVERSE } from '@/lib/mock/foUniverse';
+import { SECTORS, SECTOR_CONSTITUENTS, COMMODITIES } from '@/lib/reference/instruments';
+import { ALL_NSE_INDICES, NSE_INDICES_AS_OF } from '@/lib/reference/nseIndices';
+import { FO_STOCK_UNIVERSE } from '@/lib/reference/foUniverse';
 import { useDhanLiveFeed, type DhanFeedStatus } from '@/lib/hooks/useDhanLiveFeed';
-import { fmt, pct } from '@/lib/format';
+import { fmt, fmtPrice, pct } from '@/lib/format';
 import { useWorkspaceStore, type MarketCurrency } from '@/lib/store/workspaceStore';
 import { CryptoBoard, ForexBoard, CRYPTO_PRECISION, FX_PRECISION } from './ExternalBoards';
 import { InstrumentDetailPane, type UsdVenue } from './InstrumentDetailPane';
+import { FeedUnavailableNote } from './FeedUnavailableNote';
 import type { BoardRow } from './GlobalMarketBoard';
 
 /**
@@ -247,11 +248,13 @@ function LiveBadge({ status }: { status: DhanFeedStatus }) {
  * so they aren't listed here.
  *
  * Indices tab: every NSE index (`ALL_NSE_INDICES`, 139 rows — real dated
- * figures from the user-supplied `MW-All-Indices-*.csv`, see
- * lib/mock/indices.ts), live-overlaid for the 4 the bridge covers.
+ * figures from NSE's `MW-All-Indices-*.csv`, see lib/reference/nseIndices.ts).
+ * Current and % Chg come only from the live feed; an index the feed does not
+ * carry shows "—" there. The 52W, 30D and 365D columns are from the dated file
+ * and are captioned with its date (audit P0, 2026-12-22).
  *
  * Stocks tab: every NSE F&O-eligible stock (`FO_STOCK_UNIVERSE`, ~210
- * symbols — see lib/mock/foUniverse.ts), live-overlaid for the ~211 the
+ * symbols — see lib/reference/foUniverse.ts), live-overlaid for the ~211 the
  * Dhan bridge resolves from its own scrip master at boot (effectively the
  * whole list). `?sector=<key>` narrows to one sector's constituents.
  *
@@ -372,7 +375,7 @@ export function MarketsWorkspace() {
   const liveCommodityBySymbol = live ? new Map((liveCommodities ?? []).map((q) => [q.symbol, q])) : null;
 
   const sectorMeta = sector ? SECTORS.find((s) => s.key === sector) : null;
-  const sectorStocks = sector ? SECTOR_STOCKS[sector] : null;
+  const sectorStocks = sector ? SECTOR_CONSTITUENTS[sector] : null;
 
   const filteredIndices = useMemo(() => {
     const q = indexFilter.trim().toLowerCase();
@@ -396,7 +399,7 @@ export function MarketsWorkspace() {
   const stockRows: QuoteRow[] = sectorStocks
     ? sectorStocks.map((r) => {
         const liveMatch = liveStockBySymbol?.get(r.symbol);
-        return { symbol: r.symbol, name: r.name, ltp: liveMatch?.ltp ?? r.ltp, changePct: liveMatch?.changePct ?? r.changePct, isLive: !!liveMatch };
+        return { symbol: r.symbol, name: r.name, ltp: liveMatch?.ltp ?? null, changePct: liveMatch?.changePct ?? null, isLive: !!liveMatch };
       })
     : filteredUniverse.map((s) => {
         const liveMatch = liveStockBySymbol?.get(s.symbol);
@@ -410,14 +413,15 @@ export function MarketsWorkspace() {
     return {
       symbol: c.symbol,
       name: `${c.name} /${c.unit}`,
-      ltp: liveMatch?.ltp ?? c.ltp,
-      changePct: liveMatch?.changePct ?? c.changePct,
+      ltp: liveMatch?.ltp ?? null,
+      changePct: liveMatch?.changePct ?? null,
       isLive: !!liveMatch,
     };
   });
 
   return (
     <div className="mx-auto max-w-[1200px] space-y-4 p-4">
+      {currency === 'INR' && <FeedUnavailableNote status={status} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Market categories" className="flex flex-wrap gap-1.5">
           {CATEGORIES_BY_CURRENCY[currency].map((c) => (
@@ -552,6 +556,10 @@ export function MarketsWorkspace() {
       >
         {cat === 'Indices' ? (
           <div className="max-h-[560px] overflow-auto">
+            <p data-testid="nse-indices-as-of" className="pb-2 text-[11px] text-faint">
+              Current and % Chg are live from the feed (&ldquo;—&rdquo; where it has no price). 52W High, 52W Low, 30D % and
+              365D % are from NSE&apos;s All Indices file dated {NSE_INDICES_AS_OF}, not live.
+            </p>
             <table className="w-full min-w-[720px] text-sm">
               <thead className="sticky top-0 bg-card text-faint">
                 <tr className="border-b border-border text-left">
@@ -578,15 +586,14 @@ export function MarketsWorkspace() {
                   const liveMatch = feedSymbol ? liveIndexByDhanSymbol?.get(feedSymbol) : undefined;
                   // A subscribed instrument carries `ltp: null` until its
                   // first tick, which is the state the whole board is in
-                  // before the open. Keying "live" off the row's EXISTENCE
-                  // lit the teal dot beside the mock price, and paired a live
-                  // price with the mock change whenever changePct was null.
-                  // An observed price is what makes a row live, and then both
-                  // numbers come from the same quote.
+                  // before the open. An observed price is what makes a row
+                  // live, and then both numbers come from the same quote.
+                  // Without one, Current and % Chg are "—": the dated file's
+                  // own price is months old and is not shown as current.
                   const liveLtp = liveMatch?.ltp ?? null;
                   const isLive = liveLtp != null;
-                  const current = liveLtp ?? idx.current;
-                  const changePct = isLive ? (liveMatch?.changePct ?? null) : idx.changePct;
+                  const current = liveLtp;
+                  const changePct = isLive ? (liveMatch?.changePct ?? null) : null;
                   const up = (changePct ?? 0) >= 0;
                   return (
                     <tr key={idx.name} className="group border-b border-border">
@@ -594,7 +601,7 @@ export function MarketsWorkspace() {
                         {idx.name}
                         {isLive && <span className="ml-1.5 text-[9px] font-normal text-accent">●</span>}
                       </td>
-                      <td className="py-2 text-right text-text">{fmt(current)}</td>
+                      <td className={cn('py-2 text-right', current == null ? 'text-faint' : 'text-text')}>{fmtPrice(current)}</td>
                       <td className={cn('py-2 text-right', changePct == null ? 'text-faint' : up ? 'text-up' : 'text-down')}>
                         {changePct == null ? '—' : pct(changePct)}
                       </td>

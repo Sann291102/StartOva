@@ -17,10 +17,10 @@ import {
   LayoutIcon,
   PlusIcon,
 } from '@/components/shell/icons';
-import { INDEX_QUOTES, TICKER_EXTRA, WATCHLIST, TOP_GAINERS, TOP_LOSERS } from '@/lib/mock/market';
-import { FO_STOCK_UNIVERSE } from '@/lib/mock/foUniverse';
-import { ALL_NSE_INDICES } from '@/lib/mock/indices';
-import { LEARNING_CATEGORIES, LEARNING_PATHS } from '@/lib/mock/learning';
+import { DEFAULT_WATCHLIST, HEADLINE_INDICES, NOTABLE_STOCKS, TICKER_EXTRA_INDICES } from '@/lib/reference/instruments';
+import { FO_STOCK_UNIVERSE } from '@/lib/reference/foUniverse';
+import { ALL_NSE_INDICES } from '@/lib/reference/nseIndices';
+import { LEARNING_PATH_NAMES, LEARNING_TOPICS } from '@/lib/reference/learning';
 import type { SearchContext, SearchProvider, SearchResult } from './types';
 
 function matches(query: string, ...haystack: string[]): boolean {
@@ -56,9 +56,9 @@ const navigationProvider: SearchProvider = {
 // ---------------------------------------------------------------------------
 const ALL_SYMBOLS = (() => {
   const map = new Map<string, string>();
-  for (const q of [...INDEX_QUOTES, ...TICKER_EXTRA]) map.set(q.symbol, q.name);
-  for (const w of WATCHLIST) map.set(w.symbol, w.name);
-  for (const m of [...TOP_GAINERS, ...TOP_LOSERS]) map.set(m.symbol, m.name);
+  for (const q of [...HEADLINE_INDICES, ...TICKER_EXTRA_INDICES]) map.set(q.symbol, q.name);
+  for (const w of DEFAULT_WATCHLIST) map.set(w.symbol, w.name);
+  for (const m of NOTABLE_STOCKS) map.set(m.symbol, m.name);
   for (const s of FO_STOCK_UNIVERSE) map.set(s.symbol, s.name);
   for (const idx of ALL_NSE_INDICES) if (!map.has(idx.name)) map.set(idx.name, idx.name);
   return Array.from(map.entries()).map(([symbol, name]) => ({ symbol, name }));
@@ -91,8 +91,8 @@ const learningProvider: SearchProvider = {
   id: 'learning',
   label: 'Learning',
   search: (query, ctx) => {
-    const cats = LEARNING_CATEGORIES.filter((c) => matches(query, c.name));
-    const paths = query ? LEARNING_PATHS.filter((p) => matches(query, p.name)) : [];
+    const cats = LEARNING_TOPICS.filter((c) => matches(query, c.name));
+    const paths = query ? LEARNING_PATH_NAMES.filter((name) => matches(query, name)).map((name) => ({ name })) : [];
     const results: SearchResult[] = [
       ...paths.map((p) => ({
         id: `learn-path-${p.name}`,
@@ -104,7 +104,7 @@ const learningProvider: SearchProvider = {
       ...cats.map((c) => ({
         id: `learn-cat-${c.name}`,
         title: c.name,
-        subtitle: `${c.lessons} lessons · ${c.tier}`,
+        subtitle: c.tier,
         icon: LearningIcon,
         action: () => ctx.navigate('/learning'),
       })),

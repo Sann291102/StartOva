@@ -3,12 +3,12 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Sparkline, Surface, AnimatedNumber, cn } from '@startova/ui';
-import { INDEX_QUOTES } from '@/lib/mock/market';
+import { HEADLINE_INDICES } from '@/lib/reference/instruments';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useCandles } from '@/lib/hooks/useCandles';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { toDisplayRow, directionClass } from '@/lib/markets/quoteDisplay';
-import { changeOrDash, fmtPrice, pctOrDash, NO_VALUE } from '@/lib/format';
+import { toDisplayRow, directionClass, unavailableRow } from '@/lib/markets/quoteDisplay';
+import { fmtPrice, NO_VALUE } from '@/lib/format';
 
 /** "Good morning/afternoon/evening" by IST clock — NSE's own timezone, matching
  *  every other timestamp in the app (see lib/news.ts `newsTime`). Computed
@@ -39,9 +39,9 @@ function firstNameFromEmail(email: string): string {
 /**
  * DashboardHero — the greeting banner at the top of the Market Workspace,
  * from the reference layout: a time-of-day greeting on the left, a live
- * NIFTY 50 mini-card on the right. Same live/fallback contract as
- * `IndexOverview` (real Dhan tick when reachable, mock preview otherwise) —
- * just narrowed to one symbol. Market open/closed state itself is shown only
+ * NIFTY 50 mini-card on the right. Same contract as `IndexOverview`: the real
+ * Dhan tick when the feed is reachable, the name and "—" when it is not (never
+ * an invented price), narrowed to one symbol. Market open/closed state itself is shown only
  * once app-wide, in TopBar's `MarketStatus` pill next to the page title —
  * not repeated here.
  */
@@ -53,29 +53,21 @@ export function DashboardHero() {
   const { quotes, status } = useDhanLiveFeed();
   const live = (status === 'live' || status === 'closed') && quotes;
   const liveNifty = live ? quotes.find((q) => q.symbol === 'NIFTY') : undefined;
-  const mockNifty = INDEX_QUOTES.find((q) => q.symbol === 'NIFTY');
-  // One row shape whether the source is the bridge or the preview data, so the
-  // markup below has no branch that could default a price differently.
+  const niftyRef = HEADLINE_INDICES.find((q) => q.symbol === 'NIFTY') ?? { symbol: 'NIFTY', name: 'NIFTY 50' };
+  // One row shape whether or not the feed has a price, so the markup below has
+  // no branch that could default a price differently. While the feed is still
+  // loading the card shows its skeleton; once it is unreachable it shows "—".
   const nifty = liveNifty
     ? toDisplayRow(liveNifty)
-    : !live && mockNifty
-      ? {
-          ltp: mockNifty.ltp,
-          price: fmtPrice(mockNifty.ltp),
-          changeText: changeOrDash(mockNifty.change),
-          changePctText: pctOrDash(mockNifty.changePct),
-          direction: mockNifty.change >= 0 ? ('up' as const) : ('down' as const),
-          atPreviousClose: false,
-        }
-      : null;
+    : status === 'loading'
+      ? null
+      : unavailableRow(niftyRef);
 
   // The live snapshot itself carries no history (LTP only) — the same real
   // intraday candles MarketOverview charts (Dhan bridge `/candles`) back this
   // sparkline too, rather than leaving it empty or fabricating a shape.
   const { candles } = useCandles(live ? 'NIFTY' : '', '5m', 1);
-  const niftySpark = live
-    ? (candles ?? []).map((c) => c.close)
-    : (INDEX_QUOTES.find((q) => q.symbol === 'NIFTY')?.spark ?? []);
+  const niftySpark = live ? (candles ?? []).map((c) => c.close) : [];
 
   return (
     <Surface elevation={2} className="grid grid-cols-1 overflow-hidden sm:grid-cols-[1.4fr_1fr]">
@@ -90,7 +82,11 @@ export function DashboardHero() {
         <p className="relative text-sm text-muted">
           {status === 'live'
             ? "Markets are open — here's what's moving right now."
-            : 'Markets are closed. Track global cues and prepare for tomorrow.'}
+            : status === 'closed'
+              ? 'Markets are closed. Track global cues and prepare for tomorrow.'
+              : status === 'unreachable'
+                ? 'Live market data is unavailable right now.'
+                : 'Loading the market…'}
         </p>
       </div>
 
