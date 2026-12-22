@@ -109,7 +109,7 @@ export default function AdminBillingPage() {
       <SectionTitle>Platform announcement broadcast</SectionTitle>
       <Panel title="Send a notification to every account that has not muted announcements">
         {draft ? (
-          <div role="group" aria-label="Confirm announcement" className="space-y-3">
+          <div role="group" aria-label="Confirm announcement" className="space-y-3 p-4">
             <div className="rounded-md border border-white/10 bg-black/40 px-3 py-2.5">
               <p className="text-[13px] font-semibold text-text">{draft.title}</p>
               <p className="mt-1 whitespace-pre-wrap break-words text-[12px] text-muted">{draft.body}</p>
@@ -137,7 +137,7 @@ export default function AdminBillingPage() {
             </div>
           </div>
         ) : (
-        <form onSubmit={previewBroadcast} className="grid gap-3 md:grid-cols-[1fr_2fr_auto] md:items-end">
+        <form onSubmit={previewBroadcast} className="grid gap-3 p-4 md:grid-cols-[1fr_2fr_auto] md:items-end">
           <label className="block space-y-1 text-[11px] text-muted">
             <span>Title</span>
             <input
