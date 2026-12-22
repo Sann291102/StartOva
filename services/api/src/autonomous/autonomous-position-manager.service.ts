@@ -47,8 +47,10 @@ import { istParts } from '../paper-execution/execution-identity';
 import { parseOptionSymbol } from '../sim/market-price.service';
 import { AUTONOMOUS_AGENT } from './autonomous-execution.service';
 
+import { SQUARE_OFF_MINUTES_BEFORE_CLOSE, decideAutonomousExit } from './autonomous-exit-decision';
+
 /** Minutes before the venue close at which an open position is squared off. */
-export const SQUARE_OFF_MINUTES_BEFORE_CLOSE = 20;
+export { SQUARE_OFF_MINUTES_BEFORE_CLOSE };
 
 export type AutonomousExitReason =
   | 'STOP'
@@ -507,7 +509,28 @@ export class AutonomousPositionManagerService {
     // Holding is the safe direction, which is exactly what the docstring above
     // already argued and what the code then failed to do: an exit at a
     // made-up price is worse than a late one, and the next tick tries again.
-    if (!Number.isFinite(ltp) || Number(ltp) <= 0) {
+    //
+    // The decision itself (this guard, the square-off and the price exits
+    // below) is the pure `decideAutonomousExit`, so the exit rules can be
+    // compared with Path A's `decidePosition` in a test with no database.
+    const direction = trade.direction === 'long' ? 'long' : 'short';
+    const entry = Number(trade.actualFillPrice ?? trade.plannedEntry);
+    const initialRisk = Math.abs(entry - Number(trade.initialStop));
+    const currentStop = Number(trade.currentStop);
+    const target = Number(trade.initialTarget);
+    const venueOpen = isVenueOpen(venue, now);
+    const decision = decideAutonomousExit({
+      direction,
+      ltp,
+      currentStop,
+      target,
+      trailActivated: trade.trailActivated,
+      venueOpen,
+      minutesToClose: venueMinutesToClose(venue, now),
+      marketOpen,
+    });
+
+    if (decision.kind === 'hold' && decision.why === 'absent-price') {
       // Holding is right, but it is not always SAFE, and the difference must be
       // visible. Mid-session the next tick resolves it. Once the venue has shut,
       // nothing will: the square-off below is never reached, so the position
@@ -515,7 +538,7 @@ export class AutonomousPositionManagerService {
       // contract nobody is quoting — inventing one is the defect this guard
       // exists to prevent — so the position is kept and the operator told,
       // loudly, rather than closed at a number we made up.
-      const closing = !isVenueOpen(venue, now);
+      const closing = !venueOpen;
       const message =
         `${trade.tradedSymbol}: quote came back as ${ltp}, which is an ABSENT price and not a ` +
         `collapse to zero — holding rather than marking the position out at nothing.`;
@@ -530,39 +553,25 @@ export class AutonomousPositionManagerService {
       return 'held';
     }
 
-    const direction = trade.direction === 'long' ? 'long' : 'short';
-    const entry = Number(trade.actualFillPrice ?? trade.plannedEntry);
-    const initialRisk = Math.abs(entry - Number(trade.initialStop));
-    const currentStop = Number(trade.currentStop);
-    const target = Number(trade.initialTarget);
-
-    // ---- Square-off before the venue closes -------------------------------
-    const minutesToClose = venueMinutesToClose(venue, now);
-    if (
-      !isVenueOpen(venue, now) ||
-      (minutesToClose !== null && minutesToClose <= SQUARE_OFF_MINUTES_BEFORE_CLOSE)
-    ) {
-      // Checked FIRST: a position the clock has already closed must not be
-      // credited with a target the rest of the session happened to reach.
-      await this.close(trade, instrumentId, ltp, 'SQUARE_OFF', now, `Venue ${venue} closing — squared off at ${ltp}.`);
+    // ---- Square-off before the venue closes, then the price exits ---------
+    //
+    // Square-off is checked FIRST: a position the clock has already closed
+    // must not be credited with a target the rest of the session happened to
+    // reach. Then stop (or trail) ahead of target, the backtester's
+    // pessimistic order.
+    if (decision.kind === 'exit') {
+      const reason: AutonomousExitReason = decision.reason;
+      const detail =
+        reason === 'SQUARE_OFF'
+          ? `Venue ${venue} closing — squared off at ${ltp}.`
+          : reason === 'TARGET'
+            ? `Price ${ltp} reached the ${trade.plannedRR}R target at ${target}.`
+            : `Price ${ltp} reached the ${reason.toLowerCase()} at ${currentStop}.`;
+      await this.close(trade, instrumentId, ltp, reason, now, detail);
       return 'exited';
     }
-    if (!marketOpen) {
+    if (decision.kind === 'hold') {
       return 'held';
-    }
-
-    // ---- Exits, in the backtester's pessimistic order ---------------------
-    const hitStop = direction === 'long' ? ltp <= currentStop : ltp >= currentStop;
-    if (hitStop) {
-      const reason: AutonomousExitReason = trade.trailActivated ? 'TRAIL' : 'STOP';
-      await this.close(trade, instrumentId, ltp, reason, now, `Price ${ltp} reached the ${reason.toLowerCase()} at ${currentStop}.`);
-      return 'exited';
-    }
-
-    const hitTarget = direction === 'long' ? ltp >= target : ltp <= target;
-    if (hitTarget) {
-      await this.close(trade, instrumentId, ltp, 'TARGET', now, `Price ${ltp} reached the ${trade.plannedRR}R target at ${target}.`);
-      return 'exited';
     }
 
     // ---- The ratchet ------------------------------------------------------
