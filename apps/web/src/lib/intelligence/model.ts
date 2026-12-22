@@ -454,6 +454,19 @@ export const STRUCTURE_REASON: Record<string, string> = {
 };
 
 /**
+ * One line for a symbol's structure read: its state (marked stale when the
+ * scan is behind the market), or the server's reason in words when there is
+ * no read. Never a generic "not read yet" that hides why.
+ */
+export function structureLabel(
+  s: { status: 'ok'; stale: boolean; state: { label: string } } | { status: 'unavailable'; reason: string } | undefined,
+): string {
+  if (!s) return 'No structure read from this server';
+  if (s.status === 'ok') return s.stale ? `${s.state.label} · stale` : s.state.label;
+  return STRUCTURE_REASON[s.reason] ?? 'Not available';
+}
+
+/**
  * The six chips of a row, in the design's order: VWAP, OB, BOS, FVG, SWP, RT.
  * Unavailable structure gives six dashed chips (met = null), never guesses.
  */
