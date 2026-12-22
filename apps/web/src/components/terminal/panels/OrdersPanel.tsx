@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Panel, Badge, cn } from '@startova/ui';
 import { fmt } from '@/lib/format';
 import { useInstrumentMeta } from '@/lib/hooks/useInstrumentMeta';
+import { lotSizeFor } from '@/lib/orders/instrument-meta';
 import { isSignedIn, type OrderSide, type OrderType, type ProductType } from '@/lib/oms';
 import {
   DisciplineBreachError,
@@ -105,16 +106,10 @@ export function OrdersPanel({
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
-  const meta = useInstrumentMeta(symbol);
-  // Which lot size actually applies depends on what's being traded:
-  //  · an option contract  -> the underlying's derivative lot (NIFTY 65,
-  //    SENSEX 20, BAJAJ-AUTO 75)
-  //  · an INDEX            -> also the derivative lot: an index has no cash
-  //    instrument you can buy, so its only tradeable form is a contract
-  //  · a stock/ETF/commodity -> its own cash lot (1 for NSE equity)
-  // All values come from the exchange's scrip master, never hardcoded.
-  const usesDerivativeLot = isOptionContract || meta?.instrumentType === 'INDEX';
-  const lotSize = (usesDerivativeLot ? meta?.derivativeLotSize : meta?.lotSize) ?? meta?.lotSize ?? 1;
+  const { status: metaStatus, meta, retry: retryMeta } = useInstrumentMeta(symbol);
+  // Null until the exchange's own lot size is known; no order goes out before that.
+  const lotSize = lotSizeFor(meta, !!isOptionContract);
+  const lotLoading = metaStatus === 'loading';
   const signedIn = mounted && isSignedIn();
   // The instrument actually sent to the engine: the canonical option symbol for
   // a contract, the plain symbol for an underlying. Never silently fall back to
@@ -129,10 +124,10 @@ export function OrdersPanel({
   const parsedInput = Number(qtyInput);
   const quantity = useMemo(() => {
     if (!Number.isFinite(parsedInput) || parsedInput <= 0) return 0;
-    return qtyUnit === 'lots' ? Math.round(parsedInput) * lotSize : Math.floor(parsedInput);
+    return qtyUnit === 'lots' ? Math.round(parsedInput) * (lotSize ?? 0) : Math.floor(parsedInput);
   }, [parsedInput, qtyUnit, lotSize]);
 
-  const lotError = qtyUnit === 'qty' && quantity > 0 && quantity % lotSize !== 0;
+  const lotError = qtyUnit === 'qty' && quantity > 0 && lotSize != null && quantity % lotSize !== 0;
   const priceForValue = orderType === 'LIMIT' ? Number(limitPrice) : currentPrice;
   const orderValue = quantity > 0 && priceForValue ? quantity * priceForValue : null;
 
@@ -170,8 +165,10 @@ export function OrdersPanel({
       ? 'Live option chain needed to place this strike'
       : !signedIn
         ? 'Sign in to place paper orders'
-        : !meta
-          ? 'Loading contract details…'
+        : lotSize == null
+          ? lotLoading
+            ? 'Loading contract details…'
+            : 'Contract details are not available, so this order cannot be placed'
           : quantity <= 0
             ? 'Enter a quantity'
             : lotError
@@ -304,11 +301,22 @@ export function OrdersPanel({
             </label>
           </div>
           <div className={cn('mt-1 text-[10.5px]', lotError ? 'text-down' : 'text-faint')}>
-            {meta
-              ? lotError
-                ? `Not a multiple of the ${lotSize}-share lot`
-                : `1 lot = ${lotSize} · order = ${quantity > 0 ? quantity : 0} qty`
-              : 'Loading lot size…'}
+            {lotSize != null ? (
+              lotError ? (
+                `Not a multiple of the ${lotSize}-share lot`
+              ) : (
+                `1 lot = ${lotSize} · order = ${quantity > 0 ? quantity : 0} qty`
+              )
+            ) : lotLoading ? (
+              'Loading lot size…'
+            ) : (
+              <>
+                Lot size not available.{' '}
+                <button type="button" onClick={retryMeta} className="font-semibold text-accent hover:underline">
+                  Try again
+                </button>
+              </>
+            )}
           </div>
         </div>
 
@@ -439,8 +447,11 @@ export function OrdersPanel({
             <div className="flex justify-between gap-2">
               <dt className="text-muted">Quantity</dt>
               <dd className="font-mono font-semibold text-text">
-                {pendingConfirm.quantity} ({Math.round(pendingConfirm.quantity / lotSize)} lot
-                {Math.round(pendingConfirm.quantity / lotSize) === 1 ? '' : 's'})
+                {pendingConfirm.quantity}
+                {lotSize != null &&
+                  ` (${Math.round(pendingConfirm.quantity / lotSize)} lot${
+                    Math.round(pendingConfirm.quantity / lotSize) === 1 ? '' : 's'
+                  })`}
               </dd>
             </div>
             <div className="flex justify-between gap-2">

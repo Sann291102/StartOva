@@ -187,6 +187,8 @@ export default defineConfig({
       // marked to the 0 the feed emits for an unpriced leg — which renders a
       // live position as a total loss.
       'src/lib/live/*.test.ts',
+      // The order ticket's lot size: a time limit, and never a guessed lot.
+      'src/lib/orders/*.test.ts',
       // Wake-word matching and speech text preparation: pure, no DOM. The
       // matcher's false-positive behaviour is the thing worth asserting — a
       // wake word that fires on ordinary speech is worse than none.
