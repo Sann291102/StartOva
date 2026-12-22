@@ -3,40 +3,23 @@ import { NotBuiltYet } from '@/components/workspace-shells/NotBuiltYet';
 export const metadata = { title: 'Backtesting — StartOva' };
 
 /**
- * There is no backtesting engine in StartOva.
+ * Backtesting has an engine on the server and no screen.
  *
- * What exists and is easy to mistake for one: `Candle` history and the
- * `/market-data` routes that serve it, the strategy definitions in
- * `UserStrategy`, and Sentinel's forward-looking watch sessions
- * (`WatchSession`/`WatchObservation`), which observe live markets rather than
- * replay past ones. None of that is a simulator: nothing walks a strategy over
- * historical bars, fills orders against them, or computes a result.
- *
- * Building that in the browser — the obvious shortcut — would produce numbers
- * that look like backtest results and are not, because the fills would be
- * invented rather than matched by the engine that fills real paper orders.
- * That is exactly the kind of plausible-but-false surface this page refuses to
- * be.
+ * `services/api/src/backtest` queues a run, replays it and reports metrics
+ * behind `/backtests`; nothing in this app calls it. Until a real screen does,
+ * this page shows no result, because a sample equity curve would look like one.
  */
 export default function BacktestingPage() {
   return (
     <NotBuiltYet
       title="Backtesting"
-      intent="Replay a strategy over historical market data and see what it would have done, using the same matching engine that fills live paper orders."
-      status={
-        <>
-          No backtesting engine exists in this repository. Historical candles are available
-          (<code className="font-mono text-[11px]">Candle</code> and the market-data service) and
-          strategies are already modelled (<code className="font-mono text-[11px]">UserStrategy</code>),
-          but nothing walks one over the other. A front-end simulation would have to invent its own
-          fills, which is why there isn&apos;t one here.
-        </>
-      }
+      intent="Replay a strategy over historical market data and see what it would have done."
+      status="You cannot run a backtest from the website yet. StartOva has a backtest engine on its server, but there is no screen for it. This page shows no results, not even sample ones."
       planned={[
-        'Run a saved strategy over a date range of real historical candles',
-        'Fills produced by the existing paper matching engine, not by approximation',
+        'Run a strategy over a date range of real historical candles',
+        'Positions and margin worked out by the same code as your paper account',
         'Equity curve, drawdown, win rate, expectancy and per-trade detail',
-        'Comparison across strategies and across parameter sets',
+        'Comparison of several runs side by side',
       ]}
       instead={[
         { href: '/intelligence', label: 'Intelligence', hint: 'Market structure and the agents’ reading, live' },

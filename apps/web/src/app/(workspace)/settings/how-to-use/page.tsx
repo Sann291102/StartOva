@@ -84,7 +84,7 @@ const GUIDE: GuideEntry[] = [
     title: 'Backtesting',
     what: 'Replaying a strategy over historical data.',
     does: [],
-    doesNot: 'Not built. There is no backtesting engine in StartOva, and the page says so rather than simulating one in the browser.',
+    doesNot: 'Not available yet. There is no screen to run a backtest, and the page says so instead of showing sample results.',
     state: 'not-built',
   },
   {

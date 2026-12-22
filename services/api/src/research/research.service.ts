@@ -20,6 +20,7 @@ import {
 } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { NseService } from '../nse/nse.service';
+import { customerReason } from './customer-reason';
 import { ResearchCacheService } from './research-cache.service';
 import {
   available,
@@ -975,7 +976,12 @@ function firstProvenance(period: StatementPeriod | undefined): Provenance | null
  * becomes a generic sentence and the specifics go to the log.
  */
 function describe(err: unknown): string {
-  if (err instanceof FundamentalsUnavailableError) return err.detail;
+  if (err instanceof FundamentalsUnavailableError) {
+    const shown = customerReason(err.detail);
+    // The operator still needs the exact cause, which the customer no longer sees.
+    if (shown !== err.detail) new Logger('ResearchService').warn(`research source unavailable: ${err.detail}`);
+    return shown;
+  }
   return 'the fundamental-data provider could not be reached';
 }
 

@@ -61,14 +61,13 @@ export default function HelpPage() {
         ) : (
           <>
             <div className="flex flex-wrap items-center gap-2">
-              <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">NOT CONFIGURED</Badge>
-              <span className="text-sm font-semibold text-text">No support channel is set on this deployment.</span>
+              <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">NOT AVAILABLE YET</Badge>
+              <span className="text-sm font-semibold text-text">There is no support address yet.</span>
             </div>
             <p className="mt-2 max-w-prose text-xs leading-relaxed text-muted">
-              StartOva has no ticketing system and no support inbox route. Rather than showing a
-              contact form that would accept a message and discard it, this says so. An operator can
-              set <code className="font-mono text-[11px]">NEXT_PUBLIC_SUPPORT_EMAIL</code> to turn
-              this card into a real contact address.
+              StartOva cannot receive support messages yet, so there is no contact form here: a form
+              would accept your message and nobody would read it. When a support address is ready, it
+              will be shown in this card.
             </p>
           </>
         )}
