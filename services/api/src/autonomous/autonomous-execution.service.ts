@@ -50,7 +50,7 @@ import { MarketPriceService } from '../sim/market-price.service';
 import { assessFreshness } from '../paper-execution/execution-freshness';
 import { ExecutionControlService } from '../paper-execution/execution-control.service';
 import { ExecutionAccountService } from '../paper-execution/execution-account.service';
-import { AUTONOMOUS_AGENT } from '../paper-execution/execution-ownership';
+import { AUTONOMOUS_AGENT, autonomousAccountLists } from '../paper-execution/execution-ownership';
 import { evaluatePolicy } from '../paper-execution/execution-policy';
 import { computeDailyDrawdown, computeExposure } from '../paper-execution/execution-drawdown';
 import { modelPaperFill } from '../paper-execution/execution-fill';
@@ -329,14 +329,18 @@ export class AutonomousExecutionService {
     //
     // The same check Path A runs: environment is PAPER, the declared scope
     // matches the account's real shape, a USER_PAPER account holder consented,
-    // a wallet exists, and the agent and symbol are on the allowlists.
-    const auth = await this.accounts.authorize({
-      environment: profile.environment,
-      accountScope: profile.accountScope,
-      accountUserId: profile.accountUserId,
-      symbol: profile.symbol,
-      agent: profile.agent,
-    });
+    // a wallet exists, and the agent and symbol are on the allowlists — the
+    // brain's own lists (`autonomousAccountLists`), not the Sentinel loop's.
+    const auth = await this.accounts.authorize(
+      {
+        environment: profile.environment,
+        accountScope: profile.accountScope,
+        accountUserId: profile.accountUserId,
+        symbol: profile.symbol,
+        agent: profile.agent,
+      },
+      autonomousAccountLists(),
+    );
     if (!auth.authorized) {
       const failed = auth.checks.find((c) => !c.passed);
       const detail =

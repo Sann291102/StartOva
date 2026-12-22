@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { ExecutionAccountService } from './execution-account.service';
 import { AUTOPILOT_PREFIX } from './paper-autopilot';
 import type { AccountScope } from './execution-account';
+import { AUTONOMOUS_AGENT, autonomousAccountLists } from './execution-ownership';
 
 /**
  * Console-driven creation and rebinding of execution profiles.
@@ -221,7 +222,10 @@ export class ExecutionProfileService {
       select: { id: true, name: true, environment: true, accountScope: true, accountUserId: true, symbol: true, agent: true },
     });
     if (!profile) throw new NotFoundException(`No execution profile ${profileId}`);
-    const auth = await this.accounts.authorize(profile);
+    // A Path B profile is checked against the lists its executor really uses,
+    // so the console's answer matches what `AutonomousExecutionService` does.
+    const lists = profile.agent.toLowerCase() === AUTONOMOUS_AGENT ? autonomousAccountLists() : undefined;
+    const auth = await this.accounts.authorize(profile, lists);
     return { profileId: profile.id, profileName: profile.name, ...auth };
   }
 }

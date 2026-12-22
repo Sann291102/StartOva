@@ -11,6 +11,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AutonomousExecutionService, MAX_ENTRY_DRIFT_R, AUTONOMOUS_AGENT } from './autonomous-execution.service';
 import type { TradeCandidate } from '@startova/strategy-core';
+import { ExecutionProfileService } from '../paper-execution/execution-profile.service';
 
 const NOW = new Date('2026-09-10T05:00:00.000Z'); // 10:30 IST — session open
 
@@ -607,7 +608,17 @@ describe('account authorization', () => {
     await h.service.execute('cand-1', candidate(), 'agent', NOW);
     expect(h.accounts.authorize).toHaveBeenCalledWith(
       expect.objectContaining({ environment: 'PAPER', accountUserId: 'u1' }),
+      expect.anything(),
     );
+  });
+
+  it('authorizes with the brain\'s own lists, never the Sentinel defaults', async () => {
+    const h = harness();
+    await h.service.execute('cand-1', candidate(), 'agent', NOW);
+    const lists = (h.accounts.authorize.mock.calls[0] as unknown[])[1] as { allowedSymbols: string[]; allowedAgents: string[] };
+    expect(lists.allowedAgents).toEqual(['autonomous-brain']);
+    expect(lists.allowedSymbols).toEqual(expect.arrayContaining(['NIFTY', 'BANKNIFTY', 'SENSEX']));
+    expect(lists.allowedAgents).not.toContain('sentinel-alpha');
   });
 });
 
@@ -655,5 +666,35 @@ describe('per-symbol atomicity at the claim', () => {
     await h.service.execute('cand-1', candidate(), 'agent', NOW);
     const firstCheck = h.prisma.autonomousTrade.findFirst.mock.calls[0] as unknown as [{ where: { positionStatus: unknown } }];
     expect(firstCheck[0].where.positionStatus).toEqual({ in: ['OPEN', 'PENDING'] });
+  });
+});
+
+describe('console authorization check for a brain profile', () => {
+  // `GET /admin/.../authorization` must give the same answer the executor
+  // gets, or the console reports a working profile as refused.
+  function profileService(agent: string) {
+    const prisma = {
+      executionProfile: {
+        findUnique: vi.fn(async () => ({
+          id: 'p1', name: 'autonomous-NIFTY', environment: 'PAPER', accountScope: 'USER_PAPER',
+          accountUserId: 'u1', symbol: 'NIFTY', agent,
+        })),
+      },
+    };
+    const accounts = { authorize: vi.fn(async () => ({ authorized: true, reason: null, checks: [] })) };
+    return { service: new ExecutionProfileService(prisma as never, accounts as never), accounts };
+  }
+
+  it('checks an autonomous-brain profile against the brain\'s own lists', async () => {
+    const { service, accounts } = profileService(AUTONOMOUS_AGENT);
+    await service.authorization('p1');
+    const lists = (accounts.authorize.mock.calls[0] as unknown[])[1] as { allowedAgents: string[] };
+    expect(lists.allowedAgents).toEqual([AUTONOMOUS_AGENT]);
+  });
+
+  it('leaves a Sentinel profile on the default lists', async () => {
+    const { service, accounts } = profileService('sentinel-alpha');
+    await service.authorization('p1');
+    expect((accounts.authorize.mock.calls[0] as unknown[])[1]).toBeUndefined();
   });
 });
