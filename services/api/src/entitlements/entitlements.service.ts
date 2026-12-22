@@ -419,6 +419,30 @@ export class EntitlementsService implements OnModuleInit, OnModuleDestroy {
 
   // ----------------------------------------------------------------- utils
 
+  /**
+   * Where one subscription stands right now, by the same rule `check()` uses
+   * to grant access. The Profile page reads this so what it shows and what the
+   * server enforces cannot disagree.
+   */
+  subscriptionState(
+    sub: { status: SubscriptionStatus; expiresAt: Date | null; trialEndsAt: Date | null; billingReference?: string | null; plan: { graceDays: number } },
+    now: Date = new Date(),
+  ): 'valid' | 'grace' | 'expired' | 'inactive' {
+    if (!LIVE_STATUSES.includes(sub.status)) return 'inactive';
+    return this.validity(sub.status, sub.expiresAt, sub.trialEndsAt, this.effectiveGraceDays(sub), now);
+  }
+
+  /**
+   * The last moment this subscription grants access, grace included, or null
+   * when it is open-ended (runs until the lifecycle ends it). Same rule as
+   * `validity()`.
+   */
+  accessEndsAt(sub: { status: SubscriptionStatus; expiresAt: Date | null; trialEndsAt: Date | null; billingReference?: string | null; plan: { graceDays: number } }): Date | null {
+    const hardEnd = sub.status === SubscriptionStatus.TRIALING ? sub.trialEndsAt : sub.expiresAt;
+    if (!hardEnd) return null;
+    return new Date(hardEnd.getTime() + this.effectiveGraceDays(sub) * 86400_000);
+  }
+
   /** Fixed-duration one-time passes (`pi_*`) end strictly at `expiresAt` with no grace extension. */
   private effectiveGraceDays(sub: { billingReference?: string | null; plan: { graceDays: number } }): number {
     if (sub.billingReference?.startsWith('pi_')) return 0;

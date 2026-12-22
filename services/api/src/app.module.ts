@@ -27,6 +27,7 @@ import { AssistantModule } from './assistant/assistant.module';
 import { MarketAnalysisModule } from './market-analysis/market-analysis.module';
 import { PricingModule } from './pricing/pricing.module';
 import { BillingModule } from './billing/billing.module';
+import { AccountModule } from './account/account.module';
 import { SentinelIntelligenceModule } from './sentinel-intelligence/sentinel-intelligence.module';
 import { LearningModule } from './learning/learning.module';
 import { KnowledgeModule } from './knowledge/knowledge.module';
@@ -106,6 +107,7 @@ import { HealthController } from './health.controller';
     MarketAnalysisModule,
     PricingModule,
     BillingModule,
+    AccountModule,
     SentinelIntelligenceModule,
     // Read-only customer projection for the StartOva Intelligence screen.
     WorkstationModule,

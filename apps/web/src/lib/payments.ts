@@ -109,7 +109,17 @@ export interface CheckoutSession {
   taxNote: string | null;
 }
 
-export type OrderStatus = 'pending' | 'processing' | 'paid' | 'failed' | 'canceled' | 'refunded' | 'partially_refunded';
+export type OrderStatus =
+  | 'pending'
+  | 'processing'
+  | 'paid'
+  | 'failed'
+  | 'canceled'
+  | 'refunded'
+  | 'partially_refunded'
+  // A chargeback is open (access paused), or was decided for the cardholder (access ended).
+  | 'disputed'
+  | 'dispute_lost';
 
 export interface Order {
   id: string;

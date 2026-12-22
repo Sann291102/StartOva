@@ -64,7 +64,7 @@ describe('Intelligence pass stacking', () => {
     expect(ms).toBeLessThanOrEqual(28 * DAY + 5_000);
     // Looked only for a running pass of the same plan.
     expect(h.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ userId: 'u1', plan: { code: 'intelligence' }, status: { in: ['ACTIVE', 'TRIALING'] } }) }),
+      expect.objectContaining({ where: expect.objectContaining({ userId: 'u1', plan: { code: 'intelligence' }, status: { in: ['ACTIVE', 'TRIALING', 'SUSPENDED'] } }) }),
     );
   });
 

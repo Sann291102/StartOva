@@ -142,6 +142,8 @@ export default function AdminBillingPage() {
             <option value="pending">Pending</option>
             <option value="refunded">Refunded</option>
             <option value="partially_refunded">Partially refunded</option>
+            <option value="disputed">Disputed</option>
+            <option value="dispute_lost">Dispute lost</option>
           </select>
         }
       >
