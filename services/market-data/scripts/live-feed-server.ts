@@ -4,7 +4,7 @@ loadEnv({ path: resolve(__dirname, '../../../.env') }); // root .env — see .en
 import * as http from 'node:http';
 import * as WS from 'ws';
 const WebSocket = (WS as any).default || (WS as any).WebSocket || WS;
-import { readFileSync, mkdirSync, writeFileSync, renameSync, statSync } from 'node:fs';
+import { readFileSync, mkdirSync, writeFileSync, renameSync, openSync, fstatSync, closeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname } from 'node:path';
 import {
@@ -501,11 +501,17 @@ async function loadScripMaster(): Promise<ScripMasterRow[]> {
       return res.text();
     },
     readCache: async () => {
+      // One descriptor for both the age and the bytes, so they describe the
+      // same file even if it is replaced in between.
+      let fd: number | null = null;
       try {
-        const savedAt = statSync(SCRIP_MASTER_CACHE_FILE).mtimeMs;
-        return { csv: readFileSync(SCRIP_MASTER_CACHE_FILE, 'utf8'), savedAt };
+        fd = openSync(SCRIP_MASTER_CACHE_FILE, 'r');
+        const savedAt = fstatSync(fd).mtimeMs;
+        return { csv: readFileSync(fd, 'utf8'), savedAt };
       } catch {
         return null;
+      } finally {
+        if (fd !== null) closeSync(fd);
       }
     },
     writeCache: async (text) => {
@@ -2023,6 +2029,11 @@ function describeFault(err: unknown): FaultOut {
   return { fault: 'upstream', error: err instanceof Error ? err.message : String(err), needsOperator: false };
 }
 
+/** A request-derived value made safe for one log line (no newlines or control characters). */
+function logSafe(value: unknown): string {
+  return String(value).replace(/[^\w.:&-]/g, '?').slice(0, 48);
+}
+
 /** Resolve when `port` can be bound on `host`; exit with a clear line when not. */
 async function assertPortFree(port: number, host: string): Promise<void> {
   await new Promise<void>((resolveFree) => {
@@ -2269,7 +2280,7 @@ async function main(): Promise<void> {
       for (const f of fresh) optionLegSegment.delete(f.securityId);
       console.error('[dhan] option subscribe failed:', err instanceof Error ? err.message : err);
     });
-    console.log(`[dhan] streaming ${fresh.length} new option legs for ${underlying} ${expiryIso} (${optionLegs.size} total)`);
+    console.log(`[dhan] streaming ${fresh.length} new option legs for ${logSafe(underlying)} ${logSafe(expiryIso)} (${optionLegs.size} total)`);
   }
 
   /** Overlay real-time websocket prices onto a REST chain payload. The REST
