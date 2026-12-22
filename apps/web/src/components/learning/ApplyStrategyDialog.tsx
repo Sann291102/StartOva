@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Badge, Button, cn } from '@startova/ui';
 import { fetchDhanExpiryList } from '@/lib/dhanLiveFeed';
-import { EXPIRIES, formatExpiryLabel } from '@/lib/mock/optionChain';
+import { formatExpiryLabel } from '@/lib/options/expiry';
 
 /**
  * The instrument + expiry picker behind a strategy's "Apply" action.
@@ -46,8 +46,8 @@ export function ApplyStrategyDialog({ strategyId, strategyName, legCount, onClos
   const [symbol, setSymbol] = useState<string>(UNDERLYINGS[0].symbol);
   const [expiries, setExpiries] = useState<string[] | null>(null);
   const [expiry, setExpiry] = useState<string | null>(null);
-  /** True when showing the simulated expiry table rather than Dhan's own. */
-  const [simulated, setSimulated] = useState(false);
+  /** True when Dhan's expiry list could not be loaded or was empty. */
+  const [unavailable, setUnavailable] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -64,38 +64,30 @@ export function ApplyStrategyDialog({ strategyId, strategyName, legCount, onClos
   }, []);
 
   // Real expiry dates for the chosen underlying, straight from Dhan's option
-  // chain, falling back to the shared simulated table when the market-data
-  // bridge is unreachable (it is a separate process from web/api, and is often
-  // not running outside market hours).
-  //
-  // The fallback is labelled, not hidden. Blocking Apply entirely whenever the
-  // bridge is down would make the whole feature depend on a process that is
-  // frequently absent, and `resolveExpiry` already accepts either a real ISO
-  // date or a simulated label — so the trade page handles both identically.
+  // chain. When the market-data bridge is unreachable there is no expiry to
+  // offer: the dialog says so and Apply stays disabled. It used to offer a
+  // made-up expiry table instead (audit P0, 2026-12-22).
   useEffect(() => {
     let cancelled = false;
     setExpiries(null);
     setExpiry(null);
 
-    // Not named `useFallback` — the `use` prefix makes eslint's rules-of-hooks
-    // treat a plain callback as a hook and fail the build.
-    const applyFallback = () => {
+    const markUnavailable = () => {
       if (cancelled) return;
-      const labels = EXPIRIES.map((e) => e.label);
-      setSimulated(true);
-      setExpiries(labels);
-      setExpiry(labels[0] ?? null);
+      setUnavailable(true);
+      setExpiries([]);
+      setExpiry(null);
     };
 
     fetchDhanExpiryList(symbol)
       .then((list) => {
         if (cancelled) return;
-        if (!list.length) return applyFallback();
-        setSimulated(false);
+        if (!list.length) return markUnavailable();
+        setUnavailable(false);
         setExpiries(list);
         setExpiry(list[0]);
       })
-      .catch(applyFallback);
+      .catch(markUnavailable);
 
     return () => {
       cancelled = true;
@@ -182,15 +174,16 @@ export function ApplyStrategyDialog({ strategyId, strategyName, legCount, onClos
             >
               {expiries.map((value) => (
                 <option key={value} value={value}>
-                  {simulated ? value : formatExpiryLabel(value)}
+                  {formatExpiryLabel(value)}
                 </option>
               ))}
             </select>
           )}
           {expiries !== null && (
-            <p className="mt-1.5 text-[10.5px] text-faint">
-              {simulated && 'Simulated expiry dates — the live market-data bridge is unreachable. '}
-              {!selected.weekly && `${selected.symbol} has no weekly contracts, so these are monthly expiries.`}
+            <p className="mt-1.5 text-[10.5px] text-faint" data-testid={unavailable ? 'expiries-unavailable' : undefined}>
+              {unavailable
+                ? 'Live expiry dates are unavailable right now, so this strategy cannot be applied yet.'
+                : !selected.weekly && `${selected.symbol} has no weekly contracts, so these are monthly expiries.`}
             </p>
           )}
         </div>

@@ -7,7 +7,7 @@ import { DETECTORS } from '../charts/detectors';
 import { INDICATORS, isRefusal } from '@startova/indicators';
 import { summarizeIndicator, toIndicatorDrawings } from '../charts/indicatorDrawings';
 import { getVelaController, velaIndicatorLabel } from '../charts/vela/chartControl';
-import { resolveExpiry } from '../mock/optionChain';
+import { resolveExpiry } from '../options/expiry';
 import { fetchQuotes, type LiveQuote } from '../marketData';
 import { fetchDhanQuotes } from '../dhanLiveFeed';
 import { planUtterance, type MultiStepPlan, type PlanStep } from './planner';

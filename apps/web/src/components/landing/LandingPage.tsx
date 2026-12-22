@@ -18,7 +18,6 @@ import {
   MarketsIcon,
 } from '@/components/shell/icons';
 import {
-  DEMO_PASSES,
   FREE_PAPER_ORDERS_PER_DAY,
   LEARNING_MONTHLY,
   LEARNING_MONTHLY_INR,
@@ -318,22 +317,14 @@ const ADDON_DAILY = AUTONOMOUS_PAPER_PASSES[0]!;
 const PLANS = [
   {
     name: 'Free',
-    price: '$0',
+    // "Free", not "$0": the free plan has no price in any currency, and a
+    // dollar sign beside rupee plans read as a billing currency (audit P0).
+    price: 'Free',
     note: 'No card required',
     points: [
       'The full workspace, watchlists and research',
       `${FREE_PAPER_ORDERS_PER_DAY} paper order executions a day`,
       'Learning Hub lessons browsable',
-    ],
-  },
-  {
-    name: 'Demo Pass',
-    price: inr(DEMO_PASSES[0].price),
-    note: `${DEMO_PASSES[0].term} · ${inr(DEMO_PASSES[1].price)} for ${DEMO_PASSES[1].term}`,
-    points: [
-      'Unlimited paper orders for the term',
-      'Everything in Free',
-      'For the stretch where you are practising daily',
     ],
   },
   {
@@ -935,7 +926,9 @@ export function LandingPage() {
               </p>
             </Reveal>
 
-            <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Three plans: the Demo Pass card was removed because it is not
+                sold (audit P0, 2026-12-22). */}
+            <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {PLANS.map((p, i) => (
                 <Reveal key={p.name} delay={i * 0.05}>
                   <div
@@ -975,8 +968,7 @@ export function LandingPage() {
                   Learning is billed in US dollars by Stripe, before sales tax, and renews until
                   you cancel. StartOva Intelligence and its Autonomous Paper Trading add-on are
                   prepaid passes in rupees with GST added at checkout; they do not renew by
-                  themselves, and the add-on is sold only once it is open to customers. The
-                  Demo Pass is shown in rupees and is not sold online yet.
+                  themselves, and the add-on is sold only once it is open to customers.
                 </p>
               </div>
             </Reveal>

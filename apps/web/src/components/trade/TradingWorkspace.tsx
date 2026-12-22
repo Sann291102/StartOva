@@ -7,7 +7,7 @@ import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useOptionQuote } from '@/lib/hooks/useOptionQuote';
 import { buildOptionSymbol } from '@/lib/oms';
-import { resolveExpiry, mockIvPct, strikeStepFor, ATM_STRIKE, STRIKE_STEP } from '@/lib/mock/optionChain';
+import { resolveExpiry, strikeStepFor, DEFAULT_STRIKE_STEP } from '@/lib/options/expiry';
 import { resolveLegs } from '@/lib/learning/payoff';
 import { legMarker } from '@/lib/learning/describe';
 import type { Strategy } from '@/lib/learning/types';
@@ -57,14 +57,13 @@ export function TradingWorkspace({ strategies = [] }: { strategies?: Strategy[] 
 
   const strike = strikeParam ? Number(strikeParam) : null;
   const optionType: 'CE' | 'PE' | null = typeParam === 'CE' || typeParam === 'PE' ? typeParam : null;
-  // expiryParam may be a real ISO date (live Dhan chain) or a mock EXPIRIES
-  // label (simulated fallback) — resolveExpiry handles both. If a strike + type
-  // are present but the expiry can't be resolved, still open the contract with
-  // a sane near-term default instead of silently dropping it and falling back
-  // to the underlying's chart — clicking a strike must open THAT strike.
+  // expiryParam is a real ISO date from Dhan's expiry list. If a strike + type
+  // are present but the expiry can't be resolved, still open the contract
+  // (clicking a strike must open THAT strike), labelled with what was asked
+  // for and with no invented day count: time to expiry is then unknown.
   const resolvedExpiry = expiryParam ? resolveExpiry(expiryParam) : null;
-  const expiry =
-    resolvedExpiry ?? (strike != null && optionType ? { label: expiryParam ?? 'Near expiry', days: 7 } : null);
+  const expiry: { label: string; days: number | null } | null =
+    resolvedExpiry ?? (strike != null && optionType ? { label: expiryParam || 'Expiry unknown', days: null } : null);
   // A real ISO expiry is what the live option chain is addressed by, so it has
   // to survive the trip through the URL — resolveExpiry collapses it to a
   // display label, and without the ISO the chart cannot look up this strike's
@@ -77,16 +76,11 @@ export function TradingWorkspace({ strategies = [] }: { strategies?: Strategy[] 
           optionType,
           expiryLabel: expiry.label,
           expiryIso,
-          yearsToExpiry: expiry.days / 365,
-          // Placeholder IV only — the chart replaces this with the strike's REAL
-          // implied vol from the option chain (useOptionQuote). It used to be
-          // mockIvPct((strike - ATM_STRIKE) / STRIKE_STEP) with NIFTY-shaped
-          // constants (ATM 23900, step 50), which is nonsense for any other
-          // underlying: a SENSEX 76200 strike computed as 1046 "steps" from
-          // NIFTY's ATM and produced an IV of ~37,225%. Distance-from-ATM is
-          // only meaningful against that underlying's OWN ATM, so no smile is
-          // guessed here at all.
-          ivPct: mockIvPct(0),
+          yearsToExpiry: expiry.days != null ? expiry.days / 365 : null,
+          // No IV is guessed here: the chart reads the strike's REAL implied
+          // vol from the option chain (useOptionQuote), or shows none. This
+          // used to be a fixed 12.5% placeholder (audit P0, 2026-12-22).
+          ivPct: null,
         }
       : undefined;
   const orderAction = actionParam === 'buy' ? 'BUY' : actionParam === 'sell' ? 'SELL' : null;
@@ -141,9 +135,9 @@ export function TradingWorkspace({ strategies = [] }: { strategies?: Strategy[] 
   // underlying. Without a price there is no ATM to anchor to, and drawing the
   // legs against a stale mock spot would put them in the wrong place — so the
   // overlay waits rather than rendering something misleading.
-  const strikeStep = symbol ? strikeStepFor(symbol) : STRIKE_STEP;
+  const strikeStep = symbol ? strikeStepFor(symbol) : DEFAULT_STRIKE_STEP;
   const strategySpot = livePrice;
-  const strategyYears = expiry ? expiry.days / 365 : undefined;
+  const strategyYears = expiry?.days != null ? expiry.days / 365 : undefined;
 
   const strategyPriceLines: ChartPriceLine[] | undefined =
     strategy && strategySpot && strategyYears !== undefined

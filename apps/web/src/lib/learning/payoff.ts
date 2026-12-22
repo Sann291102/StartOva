@@ -1,5 +1,4 @@
 import { blackScholesPrice } from '../black-scholes';
-import { mockIvPct } from '../mock/optionChain';
 import type { ResolvedLeg, Strategy, StrategyLeg } from './types';
 
 /**
@@ -15,8 +14,8 @@ import type { ResolvedLeg, Strategy, StrategyLeg } from './types';
 /**
  * A single flat volatility is used for every leg, deliberately.
  *
- * The Option Chain's `mockIvPct` smile raises IV by |steps|^1.5, which is
- * steep enough that a far-OTM option can price ABOVE a nearer one. That breaks
+ * A strike-dependent smile (IV rising with |steps from ATM|^1.5) is steep
+ * enough that a far-OTM option can price ABOVE a nearer one. That breaks
  * monotonicity of option price in strike, and a spread built on it inverts —
  * a bull put spread priced with that smile comes out as a net DEBIT, which is
  * the opposite of what the structure is. Constant-volatility Black-Scholes is
@@ -26,8 +25,12 @@ import type { ResolvedLeg, Strategy, StrategyLeg } from './types';
  * The cost is that these curves do not show skew. That is the right trade for
  * a diagram whose job is to teach a structure's shape: skew is taught in the
  * lesson prose (`volatility/smile-and-skew.md`), not in the payoff.
+ *
+ * It is a teaching assumption, not a market reading: the payoff panel labels
+ * its premiums as Black-Scholes estimates. 12.5% is the same flat value the
+ * diagrams have always used (it was read from the old option-chain mock).
  */
-const FLAT_IV_PCT = mockIvPct(0);
+const FLAT_IV_PCT = 12.5;
 
 /** Rounds spot to the nearest tradable strike. */
 export function atmStrike(spot: number, strikeStep: number): number {

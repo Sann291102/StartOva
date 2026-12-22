@@ -30,12 +30,14 @@ export interface ContractContext {
   strike: number;
   optionType: 'CE' | 'PE';
   expiryLabel: string;
-  /** Real ISO `YYYY-MM-DD` expiry, when this contract came from a live Dhan
-   *  chain. Required to look up the contract's REAL premium (useOptionQuote);
-   *  absent only for the simulated fallback chain. */
+  /** Real ISO `YYYY-MM-DD` expiry from Dhan's list. Required to look up the
+   *  contract's REAL premium (useOptionQuote); absent when the URL carried an
+   *  expiry that is not a real date. */
   expiryIso?: string;
-  yearsToExpiry: number;
-  ivPct: number;
+  /** Null when the expiry is unknown; never a guessed day count. */
+  yearsToExpiry: number | null;
+  /** Null: the chart reads the real IV from the chain, or shows none. */
+  ivPct: number | null;
 }
 
 /**

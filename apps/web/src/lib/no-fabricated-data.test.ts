@@ -12,19 +12,12 @@ import { describe, expect, it } from 'vitest';
  * and a screen without a live price shows "—". This test stops a new import of
  * a mock module from quietly bringing an invented number back.
  *
- * ALLOWED lists the files that still import from `lib/mock/` and are being
- * fixed in the next workstream (option chain expiries and IV, the strategies
- * page). Remove an entry when its file is fixed; the test fails if an entry no
- * longer imports anything from `lib/mock/`, so the list can only shrink.
+ * ALLOWED once listed the files still on `lib/mock/` while they were fixed.
+ * It is empty now (option chain, trade IV and the strategies page were fixed
+ * in the next PR) and must stay empty: the test fails if an entry no longer
+ * imports anything from `lib/mock/`, so the list can only shrink.
  */
-const ALLOWED = new Set<string>([
-  'app/(workspace)/learning/strategies/page.tsx',
-  'components/learning/ApplyStrategyDialog.tsx',
-  'components/terminal/panels/chart-tabs/OptionChainTab.tsx',
-  'components/trade/TradingWorkspace.tsx',
-  'lib/assistant/useAssistant.ts',
-  'lib/learning/payoff.ts',
-]);
+const ALLOWED = new Set<string>([]);
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 
@@ -72,8 +65,10 @@ describe('no fabricated market data on screens', () => {
     expect(stale).toEqual([]);
   });
 
-  it('the invented market file is gone', () => {
-    expect(existsSync(join(SRC, 'lib/mock/market.ts'))).toBe(false);
+  it('the invented market, option-chain and learning files are gone', () => {
+    for (const f of ['lib/mock/market.ts', 'lib/mock/optionChain.ts', 'lib/mock/learning.ts']) {
+      expect(existsSync(join(SRC, f)), f).toBe(false);
+    }
   });
 
   it('the matcher catches both alias and relative imports, and ignores comments about them', () => {
