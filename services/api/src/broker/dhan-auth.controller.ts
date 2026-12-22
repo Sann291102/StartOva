@@ -1,5 +1,7 @@
 import { Controller, Delete, Get, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { AdminAccessGuard } from '../admin/admin-access.guard';
 import { AuthGuard } from '../auth/auth.guard';
 import { AdminTokenGuard } from '../auth/admin-token.guard';
 import { SECURITY } from '../swagger/swagger.setup';
@@ -152,12 +154,19 @@ export class DhanAuthController {
   /**
    * Read-only authentication & Data API entitlement readiness check. Never
    * returns tokens, API secrets, or client IDs.
+   *
+   * Operators only (Task 5E). It used to be open to any signed-in user, which
+   * showed every customer the platform's Dhan plan, segments and token expiry,
+   * and let any of them make the API call Dhan's /profile on demand. Answers
+   * are shared for a minute (`readinessCached`), so repeated checks cost one
+   * Dhan call.
    */
   @ApiBearerAuth(SECURITY.bearer)
-  @UseGuards(AuthGuard)
+  @UseGuards(AdminAccessGuard)
+  @Throttle({ route: { ttl: 60_000, limit: 10 } })
   @Get('readiness')
   readiness() {
-    return this.dhan.verifyProfileAndEntitlements();
+    return this.dhan.readinessCached();
   }
 
   /** Revoke the caller's own stored credential. Scoped to the token's subject —

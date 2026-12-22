@@ -10,6 +10,7 @@ import { dirname } from 'node:path';
 import {
   DhanCredential,
   DhanMarketFeed,
+  candleFetchDays,
   loadScripMasterCsv,
   OptionLegLedger,
   DEFAULT_SILENCE_TIMEOUT_MS,
@@ -2737,11 +2738,12 @@ async function main(): Promise<void> {
         res.end(JSON.stringify({ candles: [], source: 'none' }));
         return;
       }
-      // Canonicalize intraday requests with days <= 8 to a shared 8-day cache
-      // key so SetupScanner (days=5), OutcomeResolver (days=8), MarketWatch
-      // and web charts share ONE upstream call and slice locally.
-      const isCanonicalIntraday = interval !== '1d' && days <= 8;
-      const fetchDays = isCanonicalIntraday ? 8 : days;
+      // Every request is rounded UP to one of a few fixed windows and sliced
+      // back locally, so callers share upstream calls (SetupScanner days=5,
+      // OutcomeResolver days=8, MarketWatch and web charts share one 8-day
+      // fetch) and a public caller stepping through `days` cannot turn each
+      // value into its own metered Dhan call. See candle-window.ts.
+      const fetchDays = candleFetchDays(days, interval !== '1d');
       // Keyed by segment as well as symbol, so two instruments sharing a symbol never share cached candles.
       const cacheKey = `${meta.exchangeSegment}:${symbol}:${interval}:${fetchDays}`;
       const to = new Date();
@@ -2752,9 +2754,7 @@ async function main(): Promise<void> {
         .get(cacheKey, () => fetchDhanCandles(meta, interval, from, to, consumer))
         .then((allCandles) => {
           dhanCoordinator.recordCacheOutcome(consumer, candleGuard.stats().hits > prevHits);
-          const sliced = isCanonicalIntraday
-            ? allCandles.filter((c) => c.timestamp >= requestedFromMs)
-            : allCandles;
+          const sliced = fetchDays > days ? allCandles.filter((c) => c.timestamp >= requestedFromMs) : allCandles;
           res.end(JSON.stringify({ candles: sliced, source: 'dhan' }));
         })
         .catch((err) => {
