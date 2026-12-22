@@ -758,7 +758,8 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
 
     // ---- Levels and size ---------------------------------------------------
     const orderSide = side === 'bull' ? ('BUY' as const) : ('SELL' as const);
-    const quoteAgeMs = q.updatedAt ? now.getTime() - q.updatedAt.getTime() : null;
+    // Never negative: a quote stamped slightly ahead of this clock is skew (see MAX_QUOTE_CLOCK_SKEW_MS).
+    const quoteAgeMs = q.updatedAt ? Math.max(0, now.getTime() - q.updatedAt.getTime()) : null;
     const fillAt = (quantity: number) =>
       modelPaperFill({ side: orderSide, ltp: q.ltp, bid: q.bid, ask: q.ask, quantity, quoteAgeMs, marketOpen: q.marketOpen, orderType: 'MARKET' });
     const facts = await this.gatherFacts(profile, instrument.id, now);

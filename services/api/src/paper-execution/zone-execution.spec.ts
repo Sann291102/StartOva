@@ -5,6 +5,7 @@ import { decidePosition, type PositionFacts } from './position-decision';
 import { computeExcursions } from './post-trade-analysis';
 import {
   MAX_RECORD_CANDLE_AGE_MS,
+  MAX_QUOTE_CLOCK_SKEW_MS,
   ZONE_AGENT,
   assessZoneEntry,
   evaluateZonePolicy,
@@ -91,6 +92,24 @@ describe('assessZoneEntry: every entry is revalidated against live data', () => 
     const undated = { ltp: 101.5, bid: 101.45, ask: 101.55, updatedAt: null, marketOpen: true };
     expect(assessZoneEntry(facts({ quote: undated })).failedCheckId).toBe('stock-quote-fresh');
     expect(assessZoneEntry(facts({ feedFresh: false })).failedCheckId).toBe('quote-freshness');
+  });
+
+  it('treats a quote stamped slightly ahead of this clock as current (clock skew), not stale', () => {
+    // 2026-12-22: a quote 816 ms ahead read as "-816 ms old" and was refused.
+    const ahead = { ltp: 101.5, bid: 101.45, ask: 101.55, updatedAt: new Date(NOW.getTime() + 816), marketOpen: true };
+    const a = assessZoneEntry(facts({ quote: ahead }));
+    expect(a.ok).toBe(true);
+    const check = a.checks.find((c) => c.id === 'stock-quote-fresh')!;
+    expect(check.passed).toBe(true);
+    expect(check.detail).toMatch(/0 ms old/);
+    expect(check.detail).toMatch(/clock skew/);
+  });
+
+  it('still refuses a quote stamped far ahead of this clock: its age cannot be trusted', () => {
+    const farAhead = { ltp: 101.5, bid: 101.45, ask: 101.55, updatedAt: new Date(NOW.getTime() + MAX_QUOTE_CLOCK_SKEW_MS + 1), marketOpen: true };
+    const a = assessZoneEntry(facts({ quote: farAhead }));
+    expect(a.failedCheckId).toBe('stock-quote-fresh');
+    expect(a.reason).toMatch(/clock-skew allowance/);
   });
 
   it('refuses when the price has gone through the zone or run away from it', () => {
