@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Card, Badge, cn } from '@startova/ui';
 import { LearningIcon } from '@/components/shell/icons';
-import { LEARNING_CATEGORIES as CATEGORIES, LEARNING_PATHS as PATHS } from '@/lib/mock/learning';
+import { LEARNING_TOPICS } from '@/lib/reference/learning';
 import { getLessons, getStrategies } from '@/lib/learning/catalog';
 import { StrategyBrowser } from '@/components/learning/StrategyBrowser';
 
@@ -16,9 +16,11 @@ export const metadata = { title: 'Strategies — StartOva Learning' };
  *
  * The strategy catalogue and lesson list are read from `docs/learning/` at
  * build time (see lib/learning/catalog.ts) — real authored content, not mock
- * data. The paths/categories cards above them are still the M2 placeholders,
- * since progress tracking needs the per-user tables from LEARNING-HUB.md §4
- * that do not exist yet.
+ * data. The "Continue learning" card used to show three paths with invented
+ * completion percentages, and the topic cards invented lesson counts (audit
+ * P0, 2026-12-22). Real per-user progress lives on the Learning Hub, which
+ * reads `GET /learning/courses`, so this page links there instead; the topic
+ * cards show names and levels only.
  */
 export default function LearningStrategiesPage() {
   const strategies = getStrategies();
@@ -28,18 +30,13 @@ export default function LearningStrategiesPage() {
     <div className="mx-auto max-w-[1200px] space-y-4 p-4">
       <Link href="/learning" className="text-[12px] text-accent hover:underline">← Learning</Link>
 
-      <Card title="Continue learning" subtitle="· your paths">
-        <div className="grid gap-3 sm:grid-cols-3">
-          {PATHS.map((p) => (
-            <div key={p.name} className="rounded-lg border border-border bg-bg p-3">
-              <div className="text-sm font-semibold text-text">{p.name}</div>
-              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-border2">
-                <div className="h-full rounded-full bg-accent" style={{ width: `${p.pct}%` }} />
-              </div>
-              <div className="mt-1 text-[11px] text-faint">{p.pct > 0 ? `${p.pct}% complete` : 'Not started'}</div>
-            </div>
-          ))}
-        </div>
+      <Card title="Continue learning" subtitle="· your courses">
+        <p className="text-sm text-muted">
+          Your course progress is kept on the Learning Hub.{' '}
+          <Link href="/learning" className="font-semibold text-accent hover:underline">
+            Open the Learning Hub →
+          </Link>
+        </p>
       </Card>
 
       <div>
@@ -80,7 +77,7 @@ export default function LearningStrategiesPage() {
       <div>
         <h2 className="mb-2 text-sm font-bold text-text">Explore by topic</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {CATEGORIES.map((c) => (
+          {LEARNING_TOPICS.map((c) => (
             <div
               key={c.name}
               className={cn(
@@ -92,8 +89,7 @@ export default function LearningStrategiesPage() {
                 <LearningIcon className="h-5 w-5" />
               </span>
               <div className="text-sm font-semibold text-text">{c.name}</div>
-              <div className="mt-auto flex items-center justify-between">
-                <span className="text-[11px] text-faint">{c.lessons} lessons</span>
+              <div className="mt-auto flex items-center justify-end">
                 <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">
                   {c.tier}
                 </Badge>

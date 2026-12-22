@@ -62,6 +62,8 @@ export default defineConfig({
       // No screen imports lib/mock/*: invented prices must not come back as a
       // fallback when the live feed is unreachable (audit P0, 2026-12-22).
       'src/lib/no-fabricated-data.test.ts',
+      // Option expiries come only from Dhan's list; no invented expiry resolves.
+      'src/lib/options/expiry.test.ts',
       // The instrument catalog and resolver. Two failure modes, both silent:
       // an instrument that drops out of the catalog stops being nameable by
       // the assistant entirely (which is how "open crypto" came to be answered
