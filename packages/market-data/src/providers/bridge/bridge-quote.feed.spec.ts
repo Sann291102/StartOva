@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMarketFeed, loadMarketDataConfigFromEnv } from '../../registry';
 import { BridgeQuoteFeed, ticksFromBridgeSnapshot } from './bridge-quote.feed';
 
+const NOW = new Date('2026-12-22T12:51:40.000Z');
+const at = { now: NOW };
+
 const q = (over: Record<string, unknown> = {}) => ({
   instrumentId: '13',
   symbol: 'NIFTY',
@@ -22,6 +25,7 @@ const q = (over: Record<string, unknown> = {}) => ({
   ask: null,
   volume: null,
   priceSource: 'live',
+  marketStatus: 'open',
   updatedAt: '2026-12-22T12:51:28.000Z',
   ...over,
 });
@@ -35,6 +39,7 @@ describe('ticksFromBridgeSnapshot', () => {
         commodities: [q({ instrumentId: '559933', symbol: 'GOLD', ltp: 124456 })],
       },
       'dhan',
+      at,
     );
     expect(ticks.map((t) => t.ref.exchangeSegment)).toEqual(['IDX_I', 'NSE_EQ', 'MCX_COMM']);
     expect(ticks[0]).toMatchObject({ ref: { symbol: 'NIFTY', securityId: '13' }, ltp: 25465.2, source: 'dhan' });
@@ -57,6 +62,7 @@ describe('ticksFromBridgeSnapshot', () => {
         ],
       },
       'dhan',
+      at,
     );
     expect(ticks).toHaveLength(0);
   });
@@ -65,10 +71,30 @@ describe('ticksFromBridgeSnapshot', () => {
     expect(ticksFromBridgeSnapshot(null, 'dhan')).toEqual([]);
     expect(ticksFromBridgeSnapshot({ indices: 'x' }, 'dhan')).toEqual([]);
   });
+
+  it('drops a "live" price that is no longer current: too old, or its venue closed', () => {
+    // On the bridge, `live` means a trade printed in that session, not that the
+    // price is current; it keeps the label after the close and when the socket
+    // goes quiet.
+    const ticks = ticksFromBridgeSnapshot(
+      {
+        indices: [q({ updatedAt: '2026-12-22T12:41:40.000Z' }), q({ marketStatus: 'closed' })],
+      },
+      'dhan',
+      at,
+    );
+    expect(ticks).toHaveLength(0);
+    expect(
+      ticksFromBridgeSnapshot({ indices: [q({ updatedAt: '2026-12-22T12:49:00.000Z' })] }, 'dhan', { now: NOW, maxQuoteAgeMs: 300_000 }),
+    ).toHaveLength(1);
+  });
 });
 
 describe('BridgeQuoteFeed', () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+  });
   afterEach(() => vi.useRealTimers());
 
   function harness(bodies: unknown[]) {
@@ -127,6 +153,17 @@ describe('BridgeQuoteFeed', () => {
     expect(h.fetch).toHaveBeenCalledTimes(3);
     expect(h.statuses.at(-1)?.status).toBe('connected');
     expect(h.ticks).toHaveLength(1);
+    await h.feed.stop();
+  });
+
+  it('writes nothing on the first poll after a restart when the bridge holds only old prices', async () => {
+    // The 5D review finding: the last-emitted map starts empty, so without an
+    // age check every old "live" quote was written as fresh.
+    const h = harness([{ indices: [q({ updatedAt: '2026-12-22T12:41:40.000Z' })] }]);
+    await h.feed.subscribe([{ symbol: 'NIFTY' }], 'full');
+    await h.feed.start();
+    expect(h.ticks).toHaveLength(0);
+    expect(h.statuses.at(-1)?.status).toBe('connected');
     await h.feed.stop();
   });
 

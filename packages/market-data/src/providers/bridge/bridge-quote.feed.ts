@@ -18,12 +18,18 @@ import { FeedMode, FeedStatus, FeedStatusEvent, MarketTick } from '../../contrac
  *
  * ── WHAT IT EMITS ─────────────────────────────────────────────────────────
  *
- * Only real, live prices: a quote is emitted when the bridge marks it
- * `priceSource: 'live'`, its LTP is a positive number, and its `updatedAt` is
- * newer than the last one emitted for that instrument. A previous-close
- * stand-in is never written as a live quote, and a bridge that stops updating
- * produces no ticks at all, so the stored quote's timestamp shows its age
- * instead of being refreshed with an old price.
+ * Only real, current prices. A quote is emitted when the bridge marks it
+ * `priceSource: 'live'`, its venue is not closed, its LTP is a positive
+ * number, its `updatedAt` is at most `maxQuoteAgeMs` old, and that time is
+ * newer than the last one emitted for the instrument.
+ *
+ * The age check matters: on the bridge, `live` means "a trade printed in this
+ * quote's session", not "current". A price keeps that label after its venue
+ * closes and when the bridge's socket goes quiet, and the ingestor's
+ * last-emitted map starts empty on every restart. Without the age check the
+ * first poll after a restart wrote every old price as a fresh quote. A
+ * previous-close stand-in is never written, and a bridge that stops updating
+ * produces no ticks, so the stored quote's timestamp shows its age.
  *
  * `fetch` and the clock are injected, so the policy is tested offline.
  */
@@ -37,6 +43,8 @@ export interface BridgeQuoteFeedOptions {
   timeoutMs?: number;
   /** Ceiling for the wait between failed reads. Default 30000 ms. */
   maxBackoffMs?: number;
+  /** A quote older than this is not current and is not written. Default 60000 ms. */
+  maxQuoteAgeMs?: number;
   fetch?: (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{
     ok: boolean;
     status: number;
@@ -67,11 +75,20 @@ interface BridgeQuote {
   ask?: number | null;
   volume?: number | null;
   priceSource?: string;
+  marketStatus?: string;
   updatedAt?: string | null;
 }
 
+export const DEFAULT_MAX_QUOTE_AGE_MS = 60_000;
+
 /** Turn one /quotes body into ticks for live quotes. Pure; exported for tests. */
-export function ticksFromBridgeSnapshot(body: unknown, source: string): MarketTick[] {
+export function ticksFromBridgeSnapshot(
+  body: unknown,
+  source: string,
+  opts: { now?: Date; maxQuoteAgeMs?: number } = {},
+): MarketTick[] {
+  const nowMs = (opts.now ?? new Date()).getTime();
+  const maxAge = opts.maxQuoteAgeMs ?? DEFAULT_MAX_QUOTE_AGE_MS;
   if (!body || typeof body !== 'object') return [];
   const out: MarketTick[] = [];
   for (const [group, segment] of Object.entries(BRIDGE_GROUP_SEGMENT)) {
@@ -80,10 +97,12 @@ export function ticksFromBridgeSnapshot(body: unknown, source: string): MarketTi
     for (const raw of list as BridgeQuote[]) {
       if (!raw || typeof raw !== 'object') continue;
       if (raw.priceSource !== 'live') continue;
+      if (raw.marketStatus === 'closed') continue;
       const ltp = num(raw.ltp);
       if (ltp === undefined || ltp <= 0) continue;
       const at = raw.updatedAt ? new Date(raw.updatedAt) : null;
       if (!at || Number.isNaN(at.getTime())) continue;
+      if (nowMs - at.getTime() > maxAge) continue;
       const symbol = typeof raw.symbol === 'string' ? raw.symbol : undefined;
       const securityId = raw.instrumentId === undefined || raw.instrumentId === null ? undefined : String(raw.instrumentId);
       if (!symbol && !securityId) continue;
@@ -180,7 +199,10 @@ export class BridgeQuoteFeed implements MarketFeed {
       });
       if (!res.ok) throw new Error(`bridge answered HTTP ${res.status}`);
       const body = await res.json();
-      for (const tick of ticksFromBridgeSnapshot(body, this.name)) {
+      for (const tick of ticksFromBridgeSnapshot(body, this.name, {
+        now: this.now(),
+        maxQuoteAgeMs: this.options.maxQuoteAgeMs,
+      })) {
         const key = keysOf(tick.ref).find((k) => this.wanted.has(k));
         if (!key) continue;
         const at = tick.at.getTime();

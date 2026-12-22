@@ -30,7 +30,7 @@ export interface MarketDataConfig {
   feed: FeedName;
   simulated?: { intervalMs?: number; emitWhenClosed?: boolean };
   dhan?: { accessToken?: string; clientId?: string; url?: string };
-  bridge?: { url?: string; pollMs?: number };
+  bridge?: { url?: string; pollMs?: number; maxQuoteAgeMs?: number };
 }
 
 export interface RegistryDependencies {
@@ -65,6 +65,7 @@ export function loadMarketDataConfigFromEnv(env: NodeJS.ProcessEnv = process.env
     bridge: {
       url: env.MARKET_DATA_BRIDGE_URL || env.DHAN_LIVE_URL || 'http://127.0.0.1:4600',
       pollMs: toInt(env.MARKET_DATA_BRIDGE_POLL_MS),
+      maxQuoteAgeMs: toInt(env.MARKET_DATA_BRIDGE_MAX_AGE_MS),
     },
   };
 }
@@ -87,7 +88,11 @@ export function createMarketDataProvider(config: MarketDataConfig, deps: Registr
 
 export function createMarketFeed(config: MarketDataConfig, deps: RegistryDependencies = {}): MarketFeed {
   if (config.feed === 'bridge') {
-    return new BridgeQuoteFeed({ baseUrl: config.bridge?.url ?? 'http://127.0.0.1:4600', pollMs: config.bridge?.pollMs });
+    return new BridgeQuoteFeed({
+      baseUrl: config.bridge?.url ?? 'http://127.0.0.1:4600',
+      pollMs: config.bridge?.pollMs,
+      maxQuoteAgeMs: config.bridge?.maxQuoteAgeMs,
+    });
   }
   if (config.feed === 'dhan') {
     const { accessToken, clientId, url } = config.dhan ?? {};
