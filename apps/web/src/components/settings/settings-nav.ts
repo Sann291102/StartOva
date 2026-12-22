@@ -1,13 +1,12 @@
 import type { ComponentType, SVGProps } from 'react';
 import {
-  ProfileIcon,
   SlidersIcon,
   PaletteIcon,
   TradeIcon,
   AlertsIcon,
   ShieldIcon,
+  KeyIcon,
   PlugIcon,
-  CrownIcon,
   HelpIcon,
   LegalIcon,
   InfoIcon,
@@ -32,17 +31,19 @@ export interface SettingsNavItem {
  * Order follows the reference design. Every entry resolves to a real route
  * under `app/(workspace)/settings/`; adding one here without the route is a
  * dead link, so the two change together.
+ *
+ * Identity, plans, payments and billing details are on Profile, not here
+ * (Task 2, 2026-12-22): `/settings/subscription` and `/settings/billing`
+ * redirect there for old links and emails.
  */
 export const SETTINGS_NAV: SettingsNavItem[] = [
-  { href: '/settings/account', label: 'Account', hint: 'Profile, password, security', icon: ProfileIcon },
+  { href: '/settings/account', label: 'Security', hint: 'Password, two-factor, sessions', icon: KeyIcon },
   { href: '/settings/preferences', label: 'Preferences', hint: 'Language, formats, landing page', icon: SlidersIcon },
   { href: '/settings/appearance', label: 'Appearance', hint: 'Theme, candle colours, charts', icon: PaletteIcon },
   { href: '/settings/trading', label: 'Trading', hint: 'Order defaults, confirmations', icon: TradeIcon },
   { href: '/settings/notifications', label: 'Notifications', hint: 'What you are alerted about', icon: AlertsIcon },
-  { href: '/settings/privacy', label: 'Privacy & Security', hint: 'Data, sessions, deletion', icon: ShieldIcon },
+  { href: '/settings/privacy', label: 'Privacy', hint: 'Data, export, deletion', icon: ShieldIcon },
   { href: '/settings/integrations', label: 'Integrations', hint: 'Broker and data connections', icon: PlugIcon },
-  { href: '/settings/subscription', label: 'Subscription', hint: 'Plan, entitlements, coupons', icon: CrownIcon },
-  { href: '/settings/billing', label: 'Billing', hint: 'Address, saved cards, receipts', icon: ShieldIcon },
   { href: '/settings/how-to-use', label: 'How to Use', hint: 'Guide to every workspace', icon: BookIcon },
   { href: '/settings/help', label: 'Help & Support', hint: 'Docs, support, feedback', icon: HelpIcon },
   { href: '/settings/legal', label: 'Legal', hint: 'Policies, agreements, terms', icon: LegalIcon },

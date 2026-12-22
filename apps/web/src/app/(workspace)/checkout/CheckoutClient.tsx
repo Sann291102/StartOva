@@ -10,7 +10,7 @@ import { useSessionStore } from '@/lib/store/sessionStore';
 import { useCatalog } from '@/lib/query/useBilling';
 import { AddressForm } from '@/components/billing/AddressForm';
 import { StripeElements } from '@/components/billing/StripeElements';
-import { VerifyFirst } from '../settings/billing/BillingSection';
+import { VerifyFirst } from '@/components/billing/VerifyFirst';
 import {
   cardLabel,
   createCheckout,

@@ -1,129 +1,152 @@
 'use client';
-import { useEffect, useState } from 'react';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { api } from '@/lib/api';
+import { Card, CandleLoader, buttonClasses } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { CandleLoader } from '@startova/ui';
+import { fetchAccountOverview, type AccountOverview } from '@/lib/account';
+import { ProfileIdentityCard } from '@/components/profile/ProfileIdentityCard';
+import { AccessSection } from '@/components/profile/AccessSection';
+import { PaymentsSection } from '@/components/profile/PaymentsSection';
+import { BillingDetails } from '@/components/profile/BillingDetails';
 
 /**
- * Profile page (Milestone 4, Step 1). Identity (`profile?.email` etc.) now
- * comes from the shared sessionStore's GET /auth/me call — this page no
- * longer makes its own duplicate /auth/me request (the milestone's "do NOT
- * duplicate auth logic" rule). It still owns GET/POST /auth/preferences
- * directly, since preferences are this page's own concern, not identity.
+ * Profile: the customer's identity, account status and what they have bought
+ * (Task 2, 2026-12-22).
+ *
+ *   #identity       picture, name, email, status, account id, member since
+ *   #subscriptions  current plans and add-ons, with dates, remaining time and
+ *                   renewal; #history below it
+ *   #payments       payment history
+ *   #billing        billing addresses and saved cards
+ *
+ * Everything comes from one server read, `GET /account/overview`, which
+ * decides access by the same rule every gated route uses. Settings keeps
+ * security, notifications, preferences, appearance, privacy and application
+ * configuration; nothing here is repeated there.
  */
 export default function ProfilePage() {
   const router = useRouter();
-  const sessionStatus = useSessionStore((s) => s.status);
-  const sessionUser = useSessionStore((s) => s.user);
-  const sessionOffline = useSessionStore((s) => s.offline);
-  const initSession = useSessionStore((s) => s.init);
+  const status = useSessionStore((s) => s.status);
+  const offline = useSessionStore((s) => s.offline);
   const logout = useSessionStore((s) => s.logout);
-
-  const [experienceLevel, setExperienceLevel] = useState('beginner');
-  const [optionsFamiliarity, setOptionsFamiliarity] = useState('new');
-  const [defaultInstrumentType, setDefaultInstrumentType] = useState('OPTION');
-  const [message, setMessage] = useState('');
+  const [overview, setOverview] = useState<AccountOverview | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const scrolled = useRef(false);
 
-  async function loadPreferences() {
-    if (sessionUser) {
-      setExperienceLevel(sessionUser.experienceLevel || 'beginner');
-      setOptionsFamiliarity(sessionUser.optionsFamiliarity || 'new');
+  const load = useCallback(async () => {
+    try {
+      setOverview(await fetchAccountOverview());
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not load your account.');
     }
-    const prefs = await api('/auth/preferences');
-    setDefaultInstrumentType(prefs.display?.defaultInstrumentType || 'OPTION');
-  }
-
-  async function saveProfile() {
-    setMessage('');
-    await api('/auth/me', { method: 'PATCH', body: JSON.stringify({ country: 'IN', experienceLevel, optionsFamiliarity }) });
-    await api('/auth/preferences/display', { method: 'POST', body: JSON.stringify({ value: { defaultInstrumentType } }) });
-    setMessage('Profile and preferences saved');
-    await initSession(); // refresh the shared session so the new experienceLevel/optionsFamiliarity propagate everywhere it's read
-  }
-
-  async function handleLogout() {
-    setLoggingOut(true);
-    await logout();
-    router.push('/dashboard'); // no login wall — logging out returns to the open workspace, not a forced /login redirect
-  }
+  }, []);
 
   useEffect(() => {
-    if (sessionStatus !== 'authenticated') return;
-    loadPreferences().catch((err: any) => {
-      setMessage(err?.message || 'Could not load preferences.');
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionStatus]);
+    if (status === 'authenticated') void load();
+  }, [status, load]);
 
-  if (sessionStatus === 'idle' || sessionStatus === 'loading') {
+  // A link such as /profile#payments lands on its section once the data is in.
+  useEffect(() => {
+    if (!overview || scrolled.current) return;
+    scrolled.current = true;
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView({ block: 'start' });
+  }, [overview]);
+
+  if (status === 'idle' || status === 'loading') {
     return (
-      <main className="flex min-h-screen max-w-3xl mx-auto items-center justify-center p-6">
+      <main className="flex min-h-[60vh] items-center justify-center p-6">
         <CandleLoader size="md" label="Restoring your session" />
       </main>
     );
   }
 
-  if (sessionStatus === 'unauthenticated') {
-    return <main className="min-h-screen p-6 max-w-3xl mx-auto">
-      <h1 className="text-3xl font-bold">Profile & Preferences</h1>
-      <div className="mt-8 bg-slate-900 border border-slate-700 rounded-2xl p-6">
-        {sessionOffline ? (
-          <p className="text-amber-400">Couldn&apos;t reach the StartOva server — try again in a moment.</p>
-        ) : (
-          <>
-            <p className="text-slate-300">Sign in to manage your profile and preferences.</p>
-            <a href="/login" className="mt-4 inline-block px-4 py-2 rounded bg-emerald-500 text-slate-950 font-semibold">Sign in</a>
-          </>
-        )}
-      </div>
-    </main>;
+  if (status === 'unauthenticated') {
+    return (
+      <main className="mx-auto max-w-3xl p-6">
+        <h1 className="text-2xl font-bold text-text">Profile</h1>
+        <Card className="mt-6">
+          {offline ? (
+            <p className="text-sm text-amber">Couldn&apos;t reach the StartOva server. Try again in a moment.</p>
+          ) : (
+            <>
+              <p className="text-sm text-muted">Sign in to see your profile, plans and payments.</p>
+              <Link href="/login" className={buttonClasses({ size: 'sm', className: 'mt-3' })}>
+                Sign in
+              </Link>
+            </>
+          )}
+        </Card>
+      </main>
+    );
   }
 
-  return <main className="min-h-screen p-6 max-w-3xl mx-auto">
-    <header className="flex justify-between items-center">
-      <div><p className="text-emerald-400 text-sm font-semibold">StartOva</p><h1 className="text-3xl font-bold">Profile & Preferences</h1></div>
-      <div className="flex gap-2">
-        <button onClick={() => router.push('/trade')} className="px-3 py-2 rounded bg-slate-800 border border-slate-700">Back to trade</button>
-        <button onClick={handleLogout} disabled={loggingOut} className="flex items-center gap-2 px-3 py-2 rounded bg-slate-800 border border-slate-700 text-red-400 disabled:opacity-50">
-          {loggingOut && <CandleLoader size="sm" decorative />}
-          {loggingOut ? 'Signing out…' : 'Log out'}
-        </button>
-      </div>
-    </header>
+  return (
+    <main className="mx-auto max-w-5xl space-y-8 p-4 sm:p-6" data-testid="profile-page">
+      <header className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-text">Profile</h1>
+          <p className="mt-0.5 text-sm text-muted">Who you are on StartOva, what your account holds, and what you have paid.</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/settings" className={buttonClasses({ size: 'sm', variant: 'outline' })}>
+            Settings
+          </Link>
+          <button
+            type="button"
+            disabled={loggingOut}
+            onClick={async () => {
+              setLoggingOut(true);
+              await logout();
+              router.push('/dashboard');
+            }}
+            className={buttonClasses({ size: 'sm', variant: 'ghost' })}
+          >
+            {loggingOut ? 'Signing out…' : 'Log out'}
+          </button>
+        </div>
+      </header>
 
-    <section className="mt-8 bg-slate-900 border border-slate-700 rounded-2xl p-6 space-y-5">
-      <div>
-        <label className="text-sm text-slate-400">Email</label>
-        <div className="mt-1 p-3 rounded bg-slate-800 border border-slate-700">{sessionUser?.email}</div>
-      </div>
-      <div>
-        <label className="text-sm text-slate-400">Experience level</label>
-        <select className="mt-1 w-full p-3 rounded bg-slate-800 border border-slate-700" value={experienceLevel} onChange={(e)=>setExperienceLevel(e.target.value)}>
-          <option value="beginner">Beginner</option>
-          <option value="intermediate">Intermediate</option>
-          <option value="advanced">Advanced</option>
-        </select>
-      </div>
-      <div>
-        <label className="text-sm text-slate-400">Options familiarity</label>
-        <select className="mt-1 w-full p-3 rounded bg-slate-800 border border-slate-700" value={optionsFamiliarity} onChange={(e)=>setOptionsFamiliarity(e.target.value)}>
-          <option value="new">New to options</option>
-          <option value="basic">Basic concepts</option>
-          <option value="active">Actively practicing</option>
-        </select>
-      </div>
-      <div>
-        <label className="text-sm text-slate-400">Default instrument type</label>
-        <select className="mt-1 w-full p-3 rounded bg-slate-800 border border-slate-700" value={defaultInstrumentType} onChange={(e)=>setDefaultInstrumentType(e.target.value)}>
-          <option value="OPTION">Options</option>
-          <option value="INDEX">Indices</option>
-          <option value="EQUITY">Equities</option>
-        </select>
-      </div>
-      <button onClick={saveProfile} className="w-full p-3 rounded bg-emerald-500 text-slate-950 font-semibold">Save</button>
-      {message && <p className="text-emerald-400">{message}</p>}
-    </section>
-  </main>;
+      <nav aria-label="Profile sections" className="flex flex-wrap gap-2 text-xs">
+        {[
+          ['#identity', 'Identity'],
+          ['#subscriptions', 'Plans and add-ons'],
+          ['#history', 'Subscription history'],
+          ['#payments', 'Payments'],
+          ['#billing', 'Billing details'],
+        ].map(([href, label]) => (
+          <a key={href} href={href} className="rounded-full border border-border px-3 py-1 text-muted hover:border-accent hover:text-text">
+            {label}
+          </a>
+        ))}
+      </nav>
+
+      {error && (
+        <p role="alert" className="rounded-lg border border-down/40 px-3 py-2 text-sm text-down">
+          {error}{' '}
+          <button type="button" className="underline" onClick={() => void load()}>
+            Try again
+          </button>
+        </p>
+      )}
+      {!overview && !error && (
+        <div className="flex items-center gap-2 text-sm text-muted" role="status">
+          <CandleLoader size="sm" decorative /> Loading your account…
+        </div>
+      )}
+
+      {overview && (
+        <>
+          <ProfileIdentityCard identity={overview.identity} onChanged={load} />
+          <AccessSection overview={overview} onChanged={load} />
+          <PaymentsSection overview={overview} />
+        </>
+      )}
+      <BillingDetails />
+    </main>
+  );
 }

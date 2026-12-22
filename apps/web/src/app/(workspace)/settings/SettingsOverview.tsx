@@ -108,7 +108,7 @@ export function SettingsOverview() {
               <div className="text-sm font-semibold text-text">Paper trading</div>
             </div>
             <Link
-              href="/settings/account"
+              href="/profile"
               className="ml-auto rounded-lg border border-border2 px-3 py-2 text-xs font-bold text-text transition-colors hover:bg-hover"
             >
               Edit profile
@@ -258,10 +258,10 @@ export function SettingsOverview() {
             body="Broker and market-data connections."
           />
           <TileLink
-            href="/settings/subscription"
+            href="/profile#subscriptions"
             icon={<CrownIcon />}
-            title="Subscription"
-            body="Your plan and what it entitles you to."
+            title="Plans and billing"
+            body="On your Profile: plans, add-ons, payments and saved cards."
             status={
               hasSentinel ? (
                 <Badge tone="positive" className="px-1.5 py-0 text-[9px]">ACTIVE</Badge>

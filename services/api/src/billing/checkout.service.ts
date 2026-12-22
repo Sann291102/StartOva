@@ -761,7 +761,7 @@ export class CheckoutService {
         body: cancel
           ? `${sub.plan.name} will not renew. Access continues until ${accessUntil}.`
           : `${sub.plan.name} will renew automatically on ${accessUntil}.`,
-        metadata: { subscriptionId: sub.id, link: '/settings/billing' },
+        metadata: { subscriptionId: sub.id, link: '/profile#subscriptions' },
       })
       .catch(() => undefined);
 
@@ -832,7 +832,7 @@ export class CheckoutService {
           category: 'billing',
           title: 'Subscription plan updated',
           body: `Switched to ${newItem.label}.`,
-          metadata: { subscriptionId: sub.id, itemId: newItem.id, link: '/settings/billing' },
+          metadata: { subscriptionId: sub.id, itemId: newItem.id, link: '/profile#subscriptions' },
         })
         .catch(() => undefined);
     } catch (err) {

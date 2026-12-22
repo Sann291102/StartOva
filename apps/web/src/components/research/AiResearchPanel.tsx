@@ -104,12 +104,12 @@ export function AiResearchPanel({
 
       {state.status === 'done' && !state.section.available && (
         <DataUnavailable
-          title={state.section.entitlementRequired ? 'AI research requires StartOva Pro' : 'Analysis unavailable'}
+          title={state.section.entitlementRequired ? 'AI research requires StartOva Intelligence' : 'Analysis unavailable'}
           reason={state.section.reason}
           action={
             state.section.entitlementRequired ? (
-              <Link href="/settings/subscription" className={buttonClasses({ variant: 'primary', size: 'sm' })}>
-                View entitlements &amp; plans
+              <Link href="/intelligence/plans" className={buttonClasses({ variant: 'primary', size: 'sm' })}>
+                See StartOva Intelligence plans
               </Link>
             ) : undefined
           }

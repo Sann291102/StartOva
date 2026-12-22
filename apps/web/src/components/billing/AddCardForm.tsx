@@ -74,7 +74,7 @@ function AddCardInner({ billing, email, onDone, onCancel }: { billing: Address |
     const { error: stripeError } = await stripe.confirmSetup({
       elements,
       confirmParams: {
-        return_url: `${window.location.origin}/settings/billing?card=added`,
+        return_url: `${window.location.origin}/profile?card=added#billing`,
         payment_method_data: {
           billing_details: billing
             ? {

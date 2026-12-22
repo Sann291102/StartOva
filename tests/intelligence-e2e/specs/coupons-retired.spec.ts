@@ -18,7 +18,7 @@ test('the retired setup codes are gone from the screens and refused by the serve
 
   // Each screen's own content is waited for, so the absence checks run on the rendered page.
   const screens: Array<[string, (p: typeof page) => ReturnType<typeof page.getByText>]> = [
-    ['/settings/subscription', (p) => p.getByText('Not available here')],
+    ['/profile', (p) => p.getByTestId('profile-current')],
     ['/intelligence/plans', (p) => p.getByTestId('intelligence-plans')],
     // A customer without the plan is sent from /sentinel to the plans.
     ['/sentinel', (p) => p.getByTestId('intelligence-plans')],

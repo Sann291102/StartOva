@@ -56,7 +56,7 @@ test('a subscriber is sent from /sentinel to Intelligence, and Sentinel has left
   page.on('request', (r) => {
     if (/\/api\/(sentinel|sentinel-py)\//.test(r.url()) || /:4100\/(sentinel|sentinel-py)\//.test(r.url())) retiredCalls.push(r.url());
   });
-  for (const path of ['/trade', '/notifications', '/settings/how-to-use', '/settings/subscription', '/backtesting', '/community']) {
+  for (const path of ['/trade', '/notifications', '/settings/how-to-use', '/profile', '/backtesting', '/community']) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
     await expect(page.getByText(/Module not found|Unhandled Runtime Error/)).toHaveCount(0);

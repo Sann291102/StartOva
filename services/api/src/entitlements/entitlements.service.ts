@@ -395,7 +395,7 @@ export class EntitlementsService implements OnModuleInit, OnModuleDestroy {
           title: 'Subscription ended',
           body: `Your access for ${sub.plan.name} ended on ${endedAt}.`,
           dedupeKey: `billing:sub_expired:${sub.id}`,
-          metadata: { subscriptionId: sub.id, link: '/settings/billing' },
+          metadata: { subscriptionId: sub.id, link: '/profile#subscriptions' },
         })
         .catch(() => undefined);
     }

@@ -12,7 +12,7 @@ test.describe('email authentication', () => {
     const person = newPerson('auth');
     await register(page, person);
 
-    await page.goto('/settings/billing');
+    await page.goto('/profile#billing');
     await passDisciplineGate(page);
     await expect(page.getByText('Verify your email to use billing')).toBeVisible();
 
@@ -22,7 +22,7 @@ test.describe('email authentication', () => {
     await page.goto('/verify-email?sent=1');
     await verifyFromDevLink(page);
 
-    await page.goto('/settings/billing');
+    await page.goto('/profile#billing');
     await expect(page.getByText(person.email).first()).toBeVisible();
     await expect(page.getByText('Verified', { exact: true })).toBeVisible();
   });
@@ -73,7 +73,7 @@ test.describe('billing profile', () => {
     const person = newPerson('addr');
     await register(page, person);
     await verifyFromDevLink(page);
-    await page.goto('/settings/billing');
+    await page.goto('/profile#billing');
     await passDisciplineGate(page);
     const group = page.locator('section, div').filter({ has: page.getByRole('heading', { name: /Billing address/ }) }).last();
     await group.getByRole('button', { name: 'Add' }).click();

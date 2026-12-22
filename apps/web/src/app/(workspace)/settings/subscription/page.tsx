@@ -1,7 +1,9 @@
-import { SubscriptionSection } from './SubscriptionSection';
+import { redirect } from 'next/navigation';
 
-export const metadata = { title: 'Subscription — StartOva Settings' };
-
+/**
+ * Plans and entitlements moved to Profile (Task 2, 2026-12-22). This route
+ * stays so old links, bookmarks and notifications still land somewhere real.
+ */
 export default function SubscriptionSettingsPage() {
-  return <SubscriptionSection />;
+  redirect('/profile#subscriptions');
 }
