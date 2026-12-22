@@ -27,6 +27,8 @@ export interface StageLayout {
 export const CARDS_PER_SIDE = 3;
 const PAD = 10;
 const GAP = 5;
+/** Between columns, wide enough to see a connector pass behind the tiles. */
+export const COL_GAP = 12;
 
 /** Tiles per column, nearest the cards first, by available height. */
 function columns(sideHeight: number, width: number): number[] {
@@ -59,9 +61,9 @@ export function stageLayout(w: number, h: number, bull: number, bear: number): S
     const ch = (height - GAP * (CARDS_PER_SIDE - 1)) / CARDS_PER_SIDE;
     for (let i = 0; i < CARDS_PER_SIDE; i++) out.push({ x: cardsX, y: y0 + i * (ch + GAP), w: w - PAD - cardsX, h: ch, kind: 'card' });
     const cols = columns(height, w);
-    const cw = (cardsX - panelsX - GAP * cols.length) / cols.length;
+    const cw = (cardsX - panelsX - COL_GAP * cols.length) / cols.length;
     cols.forEach((n, j) => {
-      const x = cardsX - (j + 1) * (cw + GAP);
+      const x = cardsX - (j + 1) * (cw + COL_GAP);
       const th = (height - GAP * (n - 1)) / n;
       for (let i = 0; i < n; i++) out.push({ x, y: y0 + i * (th + GAP), w: cw, h: th, kind: 'tile' });
     });

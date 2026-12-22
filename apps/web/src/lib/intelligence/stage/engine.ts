@@ -1,4 +1,4 @@
-import { clampOffset, railY, stageLayout, ticks, yScale, type Box, type StageLayout } from './layout';
+import { COL_GAP, clampOffset, railY, stageLayout, ticks, yScale, type Box, type StageLayout } from './layout';
 import { rank, slotLabel, type Ranked, type StageSide, type StageStock } from './model';
 
 /**
@@ -76,6 +76,7 @@ export class StageEngine {
   private replayDrawn = 0;
   /** What each panel slot last painted, so an unchanged panel is left alone. */
   private painted: string[] = [];
+  private paintedCount = 0;
   private fanSides = '';
   private fanAt = 0;
   private histogram = '';
@@ -88,7 +89,7 @@ export class StageEngine {
     private canvases: Record<'fan' | 'panels' | 'live', HTMLCanvasElement>,
     private palette: StagePalette,
     private reducedMotion: boolean,
-    /** A thin element laid over the panels: the highlighted stock's line on to its own panel. */
+    /** A thin element behind the panels: the highlighted stock's line on to its own panel. */
     private route: HTMLElement,
   ) {
     const get = (c: HTMLCanvasElement) => {
@@ -317,6 +318,8 @@ export class StageEngine {
       const upTo = Math.max(1, Math.floor(p * this.slots));
       if (this.dirty.fan) {
         this.drawFanFrame();
+        // The frame wiped what was drawn so far, so the paths start again from the previous close.
+        this.replayDrawn = 0;
         this.dirty.fan = false;
       }
       if (upTo > this.replayDrawn) {
@@ -457,7 +460,8 @@ export class StageEngine {
     const c = this.ctx.fan;
     const p = this.palette;
     const { hist, fan, rail } = this.layout;
-    const n = 24;
+    // Wide enough for the largest move; past ±20% the end band also holds everything beyond it.
+    const n = 2 * Math.min(40, Math.max(12, Math.ceil(Math.max(this.reach.up, this.reach.down) * 2)));
     const counts = new Array<number>(n).fill(0);
     let up = 0;
     let down = 0;
@@ -467,10 +471,14 @@ export class StageEngine {
       if (v === null || v === undefined) continue;
       if (v > 0) up++;
       else if (v < 0) down++;
-      else flat++;
+      else {
+        // Neither risen nor fallen, so in no coloured band.
+        flat++;
+        continue;
+      }
       counts[Math.max(0, Math.min(n - 1, Math.floor(v * 2) + n / 2))]++;
     }
-    const key = [...counts, up, down].join();
+    const key = [...counts, up, down, flat].join();
     if (key === this.histogram) return;
     this.histogram = key;
     c.globalAlpha = 1;
@@ -482,7 +490,7 @@ export class StageEngine {
     counts.forEach((k, i) => {
       c.fillStyle = i >= n / 2 ? p.up : p.down;
       const h = (k / most) * hist.h;
-      c.fillRect(hist.x + i * bw, hist.y + hist.h - h, bw - 1.5, h);
+      c.fillRect(hist.x + i * bw, hist.y + hist.h - h, bw - Math.min(1.5, bw * 0.2), h);
     });
     const x = rail.x - 92;
     this.text(c, String(up), x, 56, 28, p.up, { weight: 700, align: 'right' });
@@ -508,11 +516,20 @@ export class StageEngine {
     const shown = new Map(this.panels().map((q) => [q.box, q]));
     const boxes = [...this.layout.slots.bull, ...this.layout.slots.bear];
     let c = this.ctx.panels;
-    if (this.painted.length !== boxes.length) {
+    if (this.painted.length !== boxes.length || this.paintedCount !== shown.size) {
+      this.paintedCount = shown.size;
       c = this.clear('panels');
       this.painted = new Array<string>(boxes.length).fill('');
       c.fillStyle = p.ink;
       c.fillRect(this.layout.panelsX, this.layout.midY - 0.75, this.layout.w - 10 - this.layout.panelsX, 1.5);
+      // Connectors run on behind the tiles to their own panel, so they show in every column gap on the way.
+      const columns = boxes.map((b) => b.x).filter((x, i, all) => x > this.layout.panelsX + 1 && all.indexOf(x) === i);
+      c.globalAlpha = 0.5;
+      shown.forEach(({ box, side }) => {
+        c.fillStyle = side === 'bull' ? p.up : p.down;
+        for (const x of columns) if (x <= box.x) c.fillRect(x - COL_GAP, box.y + box.h / 2 - 0.5, COL_GAP, 1);
+      });
+      c.globalAlpha = 1;
     }
     boxes.forEach((box, i) => {
       const q = shown.get(box);

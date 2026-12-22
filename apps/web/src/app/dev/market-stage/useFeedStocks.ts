@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
-import { pathOf, pctFrom, profileOf, sessionBars, type StageBar, type StageStock } from '@/lib/intelligence/stage/model';
+import { barsOf, pathOf, pctFrom, profileOf, sessionBars, type FeedCandle, type StageBar, type StageStock } from '@/lib/intelligence/stage/model';
 
 /** Old names the bridge keeps beside the current ones; the same company would appear twice. Mirrors market-intel.ts. */
 const LEGACY_ALIASES = new Set(['ZOMATO', 'TATAMOTORS']);
@@ -18,7 +18,7 @@ export interface HistoryState {
  * Real stocks for the bench. Quotes come from the shared feed connection.
  * Candles are read from the bridge one stock at a time, two in flight: fine
  * for one person on a bench, and exactly what the product must not do (phase 2
- * serves them from the scan instead). A login fault stops the read at once.
+ * serves them from the scan instead). Any fault stops the read at once.
  */
 export function useFeedStocks(enabled: boolean): { stocks: StageStock[]; ticked: string[]; session: string | null; status: string; excluded: number; history: HistoryState } {
   const feed = useDhanLiveFeed();
@@ -42,17 +42,15 @@ export function useFeedStocks(enabled: boolean): { stocks: StageStock[]; ticked:
         const symbol = list[next++];
         try {
           const res = await fetch(`/feed/candles?symbol=${encodeURIComponent(symbol)}&interval=5m&days=8`);
-          const body = (await res.json()) as { candles?: Array<Record<string, unknown>>; fault?: string; needsOperator?: boolean };
+          const body = (await res.json()) as { candles?: FeedCandle[]; source?: string; error?: string; fault?: string };
           if (stop) return;
-          if (body.fault === 'auth' || body.needsOperator) {
+          if (body.source === 'error' || body.fault) {
             stop = true;
-            setHistory({ status: 'unavailable', read: out.size, missing: list.length - out.size, reason: 'the Dhan login has expired' });
+            setHistory({ status: 'unavailable', read: out.size, missing: list.length - out.size, reason: body.fault === 'auth' ? 'the Dhan login has expired' : (body.fault ?? body.error ?? 'the feed reported an error') });
             return;
           }
-          const parsed = (body.candles ?? [])
-            .map((c) => ({ t: Number(new Date(c.timestamp as number)), o: Number(c.open), h: Number(c.high), l: Number(c.low), c: Number(c.close), v: Number(c.volume ?? 0) }))
-            .filter((b) => Object.values(b).every(Number.isFinite));
-          const today = sessionBars(parsed, session, Date.now());
+          // Eight days is the bridge's one shared, cached read; only the session's own candles are kept.
+          const today = sessionBars(barsOf(body.candles ?? []), session, Date.now());
           if (today.length) out.set(symbol, today);
           else missing++;
         } catch {

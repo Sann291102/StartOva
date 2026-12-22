@@ -83,7 +83,7 @@ export function StageBench({ mode }: { mode: 'feed' | 'test' }) {
           ) : (
             <>
               {FEED_WORDS[feed.status] ?? feed.status}
-              {feed.session ? ` · session ${feed.session}` : ''} · {stocks.length} stocks{feed.excluded ? `, ${feed.excluded} without a price` : ''}
+              {feed.session ? ` · session ${feed.session}` : ''} · {stocks.length} stocks{feed.excluded ? `, ${feed.excluded} without a price this session` : ''}
               {feed.history.status === 'loading' && feed.history.read > 0 ? ` · reading candles ${feed.history.read}` : ''}
               {feed.history.status === 'ready' ? ` · candles for ${feed.history.read}` : ''}
             </>

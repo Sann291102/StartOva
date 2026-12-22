@@ -25,6 +25,23 @@ export interface StageBar {
   v: number;
 }
 
+/** A candle as the feed bridge sends it: `timestamp` is the candle's open, in epoch ms. */
+export interface FeedCandle {
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+}
+
+/** Feed candles to stage bars. A candle with a missing or impossible number is dropped, not repaired. */
+export function barsOf(candles: readonly FeedCandle[]): StageBar[] {
+  return candles
+    .map((k) => ({ t: k.timestamp, o: k.open, h: k.high, l: k.low, c: k.close, v: k.volume }))
+    .filter((b) => [b.t, b.o, b.h, b.l, b.c, b.v].every(Number.isFinite) && b.l > 0 && b.h >= b.l && b.v >= 0);
+}
+
 export interface StageProfile {
   /** Lowest price bin first. Volume of candles that closed at or above their open, and below it. */
   rising: number[];

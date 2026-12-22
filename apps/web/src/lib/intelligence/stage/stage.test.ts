@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { clampOffset, railY, stageLayout, ticks, yScale } from './layout';
-import { pathOf, profileOf, rank, sessionBars, slotLabel, slotOf, type StageBar, type StageStock } from './model';
+import { barsOf, pathOf, profileOf, rank, sessionBars, slotLabel, slotOf, type StageBar, type StageStock } from './model';
 
 const at = (hhmm: string, day = '2026-12-22') => Date.parse(`${day}T${hhmm}:00+05:30`);
 const bar = (t: number, o: number, c: number, v = 100): StageBar => ({ t, o, c, h: Math.max(o, c), l: Math.min(o, c), v });
@@ -20,6 +20,13 @@ describe('stage model', () => {
     const bars = [bar(at('09:25'), 1, 1), bar(at('09:15'), 1, 1), bar(at('09:20'), 1, 1), bar(at('15:25', '2026-12-21'), 1, 1)];
     // 09:25 is still forming at 09:29.
     expect(sessionBars(bars, '2026-12-22', at('09:29')).map((b) => slotOf(b.t))).toEqual([0, 1]);
+  });
+
+  it('reads the feed bridge shape: open-stamped milliseconds, bad rows dropped', () => {
+    const row = { timestamp: at('09:15'), open: 100, high: 103, low: 99, close: 102, volume: 5000 };
+    const bars = barsOf([row, { ...row, close: null as unknown as number }, { ...row, high: 90 }]);
+    expect(bars).toEqual([{ t: at('09:15'), o: 100, h: 103, l: 99, c: 102, v: 5000 }]);
+    expect(pathOf(sessionBars(bars, '2026-12-22', at('09:20')), 100)).toEqual([2]);
   });
 
   it('leaves a missing candle as a gap instead of bridging it', () => {

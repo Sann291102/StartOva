@@ -149,10 +149,10 @@ export function MarketStage({ stocks, ticked, theme = 'light', matches = null, o
         }}
         onKeyDown={onKey}
       >
-        {[fan, panels, live].map((r, i) => (
-          <canvas key={i} ref={r} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
-        ))}
+        <canvas ref={fan} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
         <div ref={route} aria-hidden className="pointer-events-none absolute hidden h-[2.5px]" />
+        <canvas ref={panels} aria-hidden className="pointer-events-none absolute inset-0 h-full w-full" />
+        <canvas ref={live} aria-hidden className="pointer-events-none absolute left-0 top-0" />
       </div>
       <p id="stage-hot" aria-live="polite" className="sr-only">
         {hot ?? ''}
