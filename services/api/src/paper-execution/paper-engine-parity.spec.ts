@@ -318,6 +318,23 @@ describe('trailing: computeTrail (Path A, zone) against updateTrailingStop (Path
     ]);
   });
 
+  it('AGREE exactly once B is configured as A: activation = step = lock = trailStepPoints / initial risk', () => {
+    // A's rule is a special case of strategy-core's: trail = entry + (steps − 1) × step
+    // is the R ratchet with lockR equal to stepR. Consolidating the trail need
+    // not change behaviour; changing the defaults is a separate decision.
+    for (const step of [5, 10, 7.5]) {
+      const stepR = step / 10;
+      const config = { initialRRMin: 3, activationR: stepR, stepR, lockR: stepR };
+      for (const high of [104, 105, 109.99, 110, 117.5, 123, 131, 160]) {
+        const fromA = computeTrail({ entryPrice: 100, highWaterPrice: high, stepPoints: step }).trailPrice;
+        const fromB = updateTrailingStop({ direction: 'long', entry: 100, initialRisk: 10, currentStop: 90, highWaterPrice: high, config });
+        // Before A's first step, B holds the initial stop (90): no trail in either.
+        if (fromA == null || fromA <= 90) expect(fromB.moved).toBe(false);
+        else expect(fromB.stop).toBe(fromA);
+      }
+    }
+  });
+
   it('agree a trail never loosens: A reads the high-water mark, B refuses a backward move', () => {
     const held = b(120, 125);
     expect(held.moved).toBe(false);
