@@ -61,7 +61,8 @@ services/market-data/.cache/
 .claude/Settings.local.json
 
 
-# Terraform (infra/terraform, added 2026-08-10 with the Stage 1 AWS target).
+# Terraform (added 2026-08-10 with the Stage 1 AWS target; archived to
+# infra/archive/terraform on 2026-12-23, rules kept in case it is revived).
 # `*.tfvars` holds real domain names and zone ids; `*.tfstate` holds generated
 # database passwords in plain text and must never be committed — the S3 backend
 # in main.tf is where state belongs.
@@ -74,7 +75,7 @@ services/market-data/.cache/
 # Local Azure Bicep parameter files may contain subscription identifiers,
 # resource names and (in a misconfigured deployment) secrets. Keep only the
 # reviewed example in source control.
-infra/azure/*.local.bicepparam
+infra/archive/azure/*.local.bicepparam
 crash.log
 
 # Azure deployment bundles — build artifacts, not sources. The deploy zip runs

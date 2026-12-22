@@ -264,17 +264,7 @@ jobs:
       - name: Fail only on critical
         run: npm audit --omit=dev --audit-level=critical
 
-  terraform:
-    name: Terraform validate
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v4
-      - name: fmt
-        run: terraform -chdir=infra/terraform fmt -check -recursive
-      - name: validate
-        # `init -backend=false` validates the configuration without needing
-        # credentials or a state bucket, so this runs on a fork's PR too.
-        run: |
-          terraform -chdir=infra/terraform init -backend=false
-          terraform -chdir=infra/terraform validate
+  # The "Terraform validate" job was retired on 2026-12-23 with the AWS
+  # definitions it checked: they moved to infra/archive/terraform (owner
+  # decision 7, keep Docker on the VM). Archived files are not deployed, so CI
+  # no longer validates them; restore the job if that target is revived.
