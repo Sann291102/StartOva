@@ -22,11 +22,12 @@ export function AccountMenuName() {
   );
 }
 
+/** Not fetched ahead: eight pages at once are a lot for a phone. */
 export function MoreTile({ item }: { item: NavItem }) {
   const Icon = item.icon;
   return (
     <li>
-      <Link href={item.href} className="flex h-[84px] flex-col items-center justify-center gap-2 rounded-card border border-border bg-card text-[13px] text-text hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+      <Link href={item.href} prefetch={false} className="flex h-[84px] flex-col items-center justify-center gap-2 rounded-card border border-border bg-card text-[13px] text-text hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
         <Icon className="h-5 w-5" aria-hidden="true" />
         {item.label}
       </Link>
