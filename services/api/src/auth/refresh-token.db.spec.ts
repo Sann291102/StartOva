@@ -4,8 +4,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuthService } from './auth.service';
 
 /**
- * Renewing a session against a REAL Postgres: one winner however many ask at
- * once, and a copied token ends every session. STUBBED: the mail queue and the
+ * Renewing a session against a REAL Postgres: one open session however many ask at
+ * once, a lost answer signs nobody out, and a copied token ends every session. STUBBED: the mail queue and the
  * signing of access tokens.
  *
  *     TEST_DATABASE_URL=postgresql://…:5435/… npx vitest run src/auth/refresh-token.db.spec.ts
@@ -43,24 +43,60 @@ describe.skipIf(!DATABASE_URL)('renewing a session (real Postgres)', () => {
     await prisma.$disconnect();
   });
 
-  it('ten requests at once: one gets a new token, and nobody else is signed out', async () => {
+  it('ten requests at once: one session stays open, and nobody else is signed out', async () => {
     const token = await signIn();
     await signIn(); // another device
     const answers = await Promise.allSettled(Array.from({ length: 10 }, () => service.refresh(token)));
-    expect(answers.filter((a) => a.status === 'fulfilled')).toHaveLength(1);
+    expect(answers.some((a) => a.status === 'fulfilled')).toBe(true);
     expect(await open()).toBe(2);
     expect(mails).toEqual([]);
   });
 
   it('a used token that comes back later ends every session and tells the person', async () => {
     const token = await signIn();
-    const { refreshToken: next } = await service.refresh(token);
+    const { refreshToken: second } = await service.refresh(token);
+    const { refreshToken: third } = await service.refresh(second);
     await signIn();
     await age(token, 61_000);
     await expect(service.refresh(token)).rejects.toMatchObject({ status: 401 });
     expect(await open()).toBe(0);
-    await expect(service.refresh(next)).rejects.toMatchObject({ status: 401 });
+    await expect(service.refresh(third)).rejects.toMatchObject({ status: 401 });
     expect(mails).toEqual(['You were signed out everywhere']);
+  });
+
+  it('a lost answer signs nobody out, even a day later and twice in a row', async () => {
+    const token = await signIn();
+    await signIn(); // another device
+    const lost = await service.refresh(token);
+    await age(token, 86_400_000);
+    await service.refresh(token); // lost as well
+    await age(token, 86_400_000);
+    const { refreshToken: kept } = await service.refresh(token);
+    expect(await open()).toBe(2);
+    expect(mails).toEqual([]);
+    // Whoever holds the lost one is found out once the kept one was used.
+    await service.refresh(kept);
+    await age(lost.refreshToken, 61_000);
+    await expect(service.refresh(lost.refreshToken)).rejects.toMatchObject({ status: 401 });
+    expect(await open()).toBe(0);
+  });
+
+  it('a session ended by logging out is not opened again by the token before it', async () => {
+    const token = await signIn();
+    const { refreshToken: next } = await service.refresh(token);
+    await service.logout(userId, next);
+    await age(token, 61_000);
+    await expect(service.refresh(token)).rejects.toMatchObject({ status: 401 });
+    expect(await open()).toBe(0);
+    expect(mails).toEqual([]);
+  });
+
+  it('no renewal survives the moment every session is ended', async () => {
+    for (let round = 0; round < 15; round += 1) {
+      const token = await signIn();
+      await Promise.allSettled([service.refresh(token), service.logout(userId), service.refresh(token)]);
+      expect(await open()).toBe(0);
+    }
   });
 
   it('a token ended by logging out is refused and ends nothing else', async () => {

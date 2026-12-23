@@ -207,6 +207,7 @@ export default defineConfig({
       'src/lib/design-migration.test.ts',
       // Sign-in: where people are sent on, which token a tab uses, and the sample picture.
       'src/lib/public-pages.test.ts',
+      'src/lib/renewal.test.ts',
       'src/lib/legal/plan-texts.test.ts',
       'src/lib/storage-migration.test.ts',
       // Wake-word matching and speech text preparation: pure, no DOM. The

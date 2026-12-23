@@ -12,7 +12,8 @@ export function nextPath(search: string): string | null {
   const HERE = 'http://here.invalid';
   try {
     const url = new URL(next, HERE);
-    return url.origin === HERE ? url.pathname + url.search + url.hash : null;
+    // `/.//other.site` is of this site until its dots are resolved; what is left then leaves it.
+    return url.origin === HERE && !url.pathname.startsWith('//') ? url.pathname + url.search + url.hash : null;
   } catch {
     return null;
   }

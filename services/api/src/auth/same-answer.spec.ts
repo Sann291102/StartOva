@@ -1,6 +1,8 @@
 import * as bcrypt from 'bcryptjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from './auth.service';
+import { EmailVerificationService } from './email-verification.service';
+import { OtpService } from './otp.service';
 
 /** Nobody can learn from an answer, or from how long it takes, whether an address has an account. */
 vi.mock('bcryptjs', async (load) => {
@@ -42,5 +44,33 @@ describe('asking for a reset code in production', () => {
     const unknown = await ask(null, async () => ({}));
     expect(await ask({ id: 'u' }, () => new Promise(() => undefined))).toEqual(unknown);
     expect(await ask({ id: 'u' }, async () => { throw new Error('A code was just sent.'); })).toEqual(unknown);
+  });
+});
+
+describe('trying codes for an address', () => {
+  const answer = async (row: object | null) => {
+    const service = Object.create(OtpService.prototype) as OtpService;
+    Object.assign(service, { prisma: { otp: { findFirst: async () => row, update: async () => undefined } } });
+    return service.verify('a@example.com', 'password_reset', '123456').catch((e: Error) => e.message);
+  };
+  it('says the same with no code, a wrong code and a code used up by wrong tries', async () => {
+    const live = { id: 'o', codeHash: 'x', expiresAt: new Date(Date.now() + 60_000) };
+    const unknown = await answer(null);
+    expect(await answer({ ...live, attempts: 0 })).toBe(unknown);
+    expect(await answer({ ...live, attempts: 99 })).toBe(unknown);
+  });
+});
+
+describe('asking for a new verification link in production', () => {
+  const ask = (user: object | null, recent: object | null, sendTemplate: () => Promise<object>) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const otp = { findFirst: async () => recent, updateMany: async () => undefined, create: async () => undefined };
+    return new EmailVerificationService({ user: { findUnique: async () => user }, otp } as never, { sendTemplate } as never).resend('a@example.com');
+  };
+  it('answers the same for an unknown address, a second request and a slow mail', async () => {
+    const pending = { id: 'u', email: 'a@example.com', firstName: null, emailVerifiedAt: null };
+    const unknown = await ask(null, null, async () => ({}));
+    expect(await ask(pending, { id: 'o' }, async () => ({}))).toEqual(unknown);
+    expect(await ask(pending, null, () => new Promise(() => undefined))).toEqual(unknown);
   });
 });

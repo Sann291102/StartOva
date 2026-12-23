@@ -7,7 +7,7 @@ describe('the page a person was on their way to', () => {
   it.each([['/trade?symbol=A#x', '/trade?symbol=A#x'], ['/portfolio', '/portfolio']])('%s is followed', (next, want) => {
     expect(nextPath(`?next=${encodeURIComponent(next)}`)).toBe(want);
   });
-  it.each(['//evil.example', '/\\evil.example', '/\t/evil.example', 'https://evil.example', 'javascript:alert(1)', 'trade', ''])('%j is not', (next) => {
+  it.each(['//evil.example', '/\\evil.example', '/\t/evil.example', '/.//evil.example', '/a/..//evil.example', '/%2e//evil.example', 'https://evil.example', 'javascript:alert(1)', 'trade', ''])('%j is not', (next) => {
     expect(nextPath(`?next=${encodeURIComponent(next)}`)).toBeNull();
   });
 });

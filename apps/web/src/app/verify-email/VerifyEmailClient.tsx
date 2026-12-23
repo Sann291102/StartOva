@@ -87,7 +87,7 @@ export function VerifyEmailClient() {
     try {
       const res = await api('/auth/resend-verification', { method: 'POST', body: JSON.stringify({ email }) });
       setResendDev(res.devVerifyUrl ?? null);
-      setResendMsg({ ok: true, text: 'If that address has an account waiting for verification, a new link is on its way. Earlier links no longer work.' });
+      setResendMsg({ ok: true, text: 'If that address has an account waiting for verification, the newest email from us has the link that works. You can ask for another after a minute.' });
     } catch (err) {
       setResendMsg({ ok: false, text: err instanceof Error ? err.message : 'Could not send a new link. Try again shortly.' });
     } finally {

@@ -164,7 +164,8 @@ export class OtpService {
     if (row.attempts >= MAX_ATTEMPTS) {
       // Burn it — an attacker must pay the cooldown to get another target.
       await this.prisma.otp.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
-      throw new BadRequestException('Too many incorrect attempts. Request a new code.');
+      // The same words as for a wrong code: only an address with an account has a code to use up.
+      throw new BadRequestException('That code is invalid or has expired.');
     }
     if (row.codeHash !== this.hash(code.trim())) {
       await this.prisma.otp.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
