@@ -60,7 +60,7 @@ export function TermsGate() {
         <button type="button" onClick={accept} disabled={!checked || busy} className={cn(buttonClasses({ variant: 'primary', size: 'md' }), 'mt-5 w-full disabled:opacity-40')}>
           {busy ? 'Saving…' : 'Accept and continue'}
         </button>
-        <button type="button" onClick={() => void logout()} className="mt-3 min-h-[36px] w-full text-center text-xs font-semibold text-muted hover:text-text">
+        <button type="button" onClick={() => void logout().then(() => window.location.assign('/signed-out'))} className="mt-3 min-h-[36px] w-full text-center text-xs font-semibold text-muted hover:text-text">
           Sign out
         </button>
       </div>

@@ -39,6 +39,8 @@ export function leftovers(source: string): number {
 }
 
 const WEB = path.join(ROOT, 'apps/web/src');
+/** The candle colours a person starts with. They are a setting, not the look of a page. */
+const SETTINGS = 'apps/web/src/lib/settings/preferences.ts';
 const all = ['apps/web/src', 'apps/admin/src', 'packages/ui/src'].flatMap((d) => files(path.join(ROOT, d)));
 const count = new Map(all.map((f) => [rel(f), leftovers(readFileSync(f, 'utf8'))]));
 const routes = files(path.join(WEB, 'app')).filter((f) => path.basename(f) === 'page.tsx');
@@ -77,7 +79,7 @@ describe('replacing the old look', () => {
   });
 
   it('a page marked new loads nothing of the old look', () => {
-    const wrong = routes.filter((f) => list.pages[routeOf(f)] === 'new').flatMap((f) => Array.from(loaded(f)).map(rel).filter((x) => (count.get(x) ?? 0) > 0).map((x) => `${routeOf(f)} loads ${x}`));
+    const wrong = routes.filter((f) => list.pages[routeOf(f)] === 'new').flatMap((f) => Array.from(loaded(f)).map(rel).filter((x) => x !== SETTINGS && (count.get(x) ?? 0) > 0).map((x) => `${routeOf(f)} loads ${x}`));
     expect(wrong).toEqual([]);
   });
 });

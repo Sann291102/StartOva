@@ -1,9 +1,10 @@
-import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger, UnauthorizedException } from '@nestjs/common';
 import { TERMS_VERSION } from '@startova/types';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash } from 'crypto';
-import { OtpPurpose } from '@prisma/client';
+import { OtpPurpose, type Prisma } from '@prisma/client';
+import { mayDiscloseDevSecrets } from '../common/dev-disclosure';
 import { PrismaService } from '../prisma/prisma.service';
 import { PersonaService } from '../ai/persona/persona.service';
 import { OtpService } from './otp.service';
@@ -13,6 +14,8 @@ import { StripeCustomerService } from '../billing/stripe-customer.service';
 import { isAllowedPreferenceKey, MAX_PREFERENCE_BYTES } from './preference-keys';
 
 type RequestMeta = { ip?: string; userAgent?: string };
+type Session = { accessToken: string; refreshToken: string; user: { id: string; email: string } };
+type Exchange = { userId: string | null; session?: Session; copied?: { user: { id: string; email: string }; ended: number } };
 
 /** Consecutive wrong passwords before the account is locked. */
 export const MAX_FAILED_LOGINS = 5;
@@ -42,8 +45,14 @@ const PROFILE_SELECT = {
   createdAt: true,
 } as const;
 
+/** What an unknown address is compared with. Nobody knows the password behind it. */
+const NOBODYS_HASH = bcrypt.hash(randomBytes(24).toString('hex'), 12);
+/** Two tabs may present the same refresh token within this time without it counting as copied. */
+const REPEAT_GRACE_MS = 60_000;
+
 @Injectable()
 export class AuthService {
+  private readonly log = new Logger(AuthService.name);
   private readonly refreshDays = Number(process.env.REFRESH_TOKEN_DAYS || 30);
 
   constructor(
@@ -115,8 +124,21 @@ export class AuthService {
       // Deliberately do nothing observable — same shape, no email sent.
       return { ok: true };
     }
-    const { devCode } = await this.otp.request(normalized, 'password_reset');
-    await this.audit('user.password_reset.requested', user.id, meta);
+    // Sending takes time and a second request within a minute is refused. Both
+    // would tell a known address from an unknown one, so neither is waited for
+    // or reported. A developer's machine waits, to show the code.
+    const sent = this.otp
+      .request(normalized, 'password_reset')
+      .then(async ({ devCode }) => {
+        await this.audit('user.password_reset.requested', user.id, meta);
+        return devCode;
+      })
+      .catch((err: unknown) => {
+        this.log.warn(`password reset code was not sent: ${err instanceof Error ? err.message : 'unknown fault'}`);
+        return undefined;
+      });
+    if (!mayDiscloseDevSecrets()) return { ok: true };
+    const devCode = await sent;
     return devCode ? { ok: true, devCode } : { ok: true };
   }
 
@@ -140,10 +162,7 @@ export class AuthService {
     // A successful reset also clears any lockout: proving control of the
     // mailbox is a stronger signal than the failed guesses that caused it.
     await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } });
-    await this.prisma.refreshToken.updateMany({
-      where: { userId: user.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await this.endSessions(user.id);
     await this.audit('user.password_reset.success', user.id, meta);
     // Security email, fire-and-forget (same discipline as notifyLogin): the
     // password change has already been committed; email delivery must not be
@@ -220,28 +239,28 @@ export class AuthService {
 
   async login(email: string, password: string, meta: RequestMeta = {}) {
     const user = await this.prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+    // Always one comparison, whoever is asking for: an answer that comes faster
+    // for an unknown address, a Google-only account or a locked one would say so.
+    const matches = await bcrypt.compare(password, user?.passwordHash ?? (await NOBODYS_HASH));
     if (!user) {
       await this.audit('user.login.failure', null, meta, { email: email.trim().toLowerCase() });
       throw new UnauthorizedException('Invalid credentials');
     }
-    // A Google-only or phone-only account has no password credential. Reject
-    // before bcrypt: `compare(password, null)` is not a meaningful question,
-    // and the answer must be indistinguishable from a wrong password so this
-    // cannot be used to discover which accounts are Google-linked.
+    // A Google-only or phone-only account has no password credential. The answer
+    // is the same as for a wrong password, so this cannot be used to discover
+    // which accounts are Google-linked.
     if (!user.passwordHash) {
       await this.audit('user.login.failure', user.id, meta, { reason: 'no_password_credential' });
       throw new UnauthorizedException('Invalid credentials');
     }
-    // Lockout. A locked account answers exactly like a wrong password, and the
-    // password is not even checked: a distinct "locked" message would tell an
-    // attacker which addresses are registered, and checking the password while
-    // locked would let guessing continue during the lock.
+    // Lockout. A locked account answers exactly like a wrong password, also for
+    // the right one: a distinct "locked" message would tell an attacker which
+    // addresses are registered, and a success would let guessing go on.
     if (user.lockedUntil && user.lockedUntil > new Date()) {
       await this.audit('user.login.failure', user.id, meta, { reason: 'locked' });
       throw new UnauthorizedException('Invalid credentials');
     }
-    const ok = await bcrypt.compare(password, user.passwordHash);
-    if (!ok) {
+    if (!matches) {
       await this.recordFailedLogin(user, meta);
       throw new UnauthorizedException('Invalid credentials');
     }
@@ -332,6 +351,7 @@ export class AuthService {
       const unproven = !byEmail.emailVerifiedAt;
       const updated = await this.prisma.$transaction(async (tx) => {
         if (unproven) {
+          await this.lockSessions(tx, byEmail.id);
           await tx.refreshToken.updateMany({
             where: { userId: byEmail.id, revokedAt: null },
             data: { revokedAt: new Date() },
@@ -415,25 +435,87 @@ export class AuthService {
 
   async refresh(refreshToken: string, meta: RequestMeta = {}) {
     const tokenHash = this.hash(refreshToken);
-    const row = await this.prisma.refreshToken.findUnique({ where: { tokenHash }, include: { user: true } });
-    if (!row || row.revokedAt || row.expiresAt < new Date()) {
-      await this.audit('session.refresh.failure', row?.userId || null, meta);
-      throw new UnauthorizedException('Invalid refresh token');
+    const outcome = await this.prisma.$transaction((tx) => this.exchange(tx, tokenHash));
+    if (outcome.session) {
+      await this.audit('session.refresh.success', outcome.userId, meta);
+      return outcome.session;
     }
-    await this.prisma.refreshToken.update({ where: { id: row.id }, data: { revokedAt: new Date() } });
-    await this.audit('session.refresh.success', row.userId, meta);
-    return this.issue(row.user.id, row.user.email);
+    if (outcome.copied) await this.reportCopiedSession(outcome.copied.user, outcome.copied.ended, meta);
+    await this.audit('session.refresh.failure', outcome.userId, meta);
+    throw new UnauthorizedException('Invalid refresh token');
+  }
+
+  private async exchange(tx: Prisma.TransactionClient, tokenHash: string): Promise<Exchange> {
+    const owner = await tx.refreshToken.findUnique({ where: { tokenHash }, select: { userId: true } });
+    if (!owner) return { userId: null };
+    await this.lockSessions(tx, owner.userId);
+    const row = await tx.refreshToken.findUniqueOrThrow({ where: { tokenHash }, include: { user: true } });
+    const { userId, user } = row;
+    const now = new Date();
+    const sessionId = row.sessionId ?? row.id;
+    if (row.expiresAt < now) return { userId };
+
+    const next = row.rotatedAt && row.replacedById ? await tx.refreshToken.findUnique({ where: { id: row.replacedById } }) : null;
+    // Exchanged before, but the new token was never used: its answer was lost on
+    // the way. The person gets another, and the lost one is set aside: if it comes
+    // back later after all, somebody else has it.
+    const lost = next && !next.revokedAt && next.expiresAt > now ? next : null;
+    if (!row.revokedAt || lost) {
+      const { id, session } = await this.openSession(userId, user.email, tx, sessionId);
+      const used = { revokedAt: now, rotatedAt: now };
+      await tx.refreshToken.update({ where: { id: row.id }, data: { ...used, replacedById: id } });
+      if (lost) await tx.refreshToken.update({ where: { id: lost.id }, data: used });
+      return { userId, session };
+    }
+    // Two hold this sign-in. Within a moment that is two tabs of one person;
+    // later, somebody copied it. Once the sign-in has ended there is nothing left
+    // to protect, and an old copy must not end the sessions opened since.
+    const late = row.rotatedAt && now.getTime() - row.rotatedAt.getTime() > REPEAT_GRACE_MS;
+    if (late && (await tx.refreshToken.count({ where: { userId, sessionId, revokedAt: null } }))) {
+      const { count } = await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
+      return { userId, copied: { user, ended: count } };
+    }
+    return { userId };
+  }
+
+  /**
+   * Renewing and ending the sessions of one person never overlap. Otherwise a
+   * renewal under way while every session is ended would leave a new one open.
+   */
+  private async lockSessions(tx: Prisma.TransactionClient, userId: string) {
+    await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+  }
+
+  /** End the open sessions of a person, all or those that match. */
+  private endSessions(userId: string, which: Prisma.RefreshTokenWhereInput = {}) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockSessions(tx, userId);
+      return tx.refreshToken.updateMany({ where: { ...which, userId, revokedAt: null }, data: { revokedAt: new Date() } });
+    });
+  }
+
+  /** Somebody else holds a token of this person. Which of the two is asking cannot be told, so both must sign in again. */
+  private async reportCopiedSession(user: { id: string; email: string }, count: number, meta: RequestMeta) {
+    await this.audit('session.refresh.reused', user.id, meta, { sessionsEnded: count });
+    if (count === 0) return;
+    this.email.dispatch(
+      'login_security_notification',
+      user.email,
+      {
+        Email: user.email,
+        EventTitle: 'You were signed out everywhere',
+        EventDetail: `An old sign-in of ${user.email} was used again, which can mean that someone copied it. Every device was signed out. Sign in again, and change your password if you did not expect this.`,
+        When: this.nowLabel(),
+        Method: 'Saved session',
+        Ip: meta.ip,
+        Device: meta.userAgent,
+      },
+      { userId: user.id },
+    );
   }
 
   async logout(userId: string, refreshToken?: string, meta: RequestMeta = {}) {
-    if (refreshToken) {
-      await this.prisma.refreshToken.updateMany({
-        where: { userId, tokenHash: this.hash(refreshToken), revokedAt: null },
-        data: { revokedAt: new Date() },
-      });
-    } else {
-      await this.prisma.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
-    }
+    await this.endSessions(userId, refreshToken ? { tokenHash: this.hash(refreshToken) } : {});
     await this.audit('session.logout', userId, meta);
     return { ok: true };
   }
@@ -584,10 +666,7 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
-    await this.prisma.refreshToken.updateMany({
-      where: { userId: user.id, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await this.endSessions(user.id);
     await this.audit('user.password_change.success', userId, meta);
     this.notifyPasswordChanged(user, meta);
     return { ok: true };
@@ -634,24 +713,21 @@ export class AuthService {
    */
   async revokeOtherSessions(userId: string, currentRefreshToken?: string, meta: RequestMeta = {}) {
     const keepHash = currentRefreshToken ? this.hash(currentRefreshToken) : null;
-    const result = await this.prisma.refreshToken.updateMany({
-      where: {
-        userId,
-        revokedAt: null,
-        ...(keepHash ? { NOT: { tokenHash: keepHash } } : {}),
-      },
-      data: { revokedAt: new Date() },
-    });
+    const result = await this.endSessions(userId, keepHash ? { NOT: { tokenHash: keepHash } } : {});
     await this.audit('session.revoke_others', userId, meta, { revoked: result.count });
     return { revoked: result.count };
   }
 
-  private async issue(userId: string, email: string) {
+  private async issue(userId: string, email: string): Promise<Session> {
+    return (await this.openSession(userId, email, this.prisma)).session;
+  }
+
+  private async openSession(userId: string, email: string, db: Prisma.TransactionClient, sessionId?: string): Promise<{ id: string; session: Session }> {
     const accessToken = this.jwt.sign({ sub: userId, email }, { expiresIn: process.env.ACCESS_TOKEN_TTL || '15m' });
     const refreshToken = randomBytes(48).toString('base64url');
     const expiresAt = new Date(Date.now() + this.refreshDays * 24 * 60 * 60 * 1000);
-    await this.prisma.refreshToken.create({ data: { userId, tokenHash: this.hash(refreshToken), expiresAt } });
-    return { accessToken, refreshToken, user: { id: userId, email } };
+    const { id } = await db.refreshToken.create({ data: { userId, tokenHash: this.hash(refreshToken), expiresAt, sessionId } });
+    return { id, session: { accessToken, refreshToken, user: { id: userId, email } } };
   }
 
   private hash(token: string) {

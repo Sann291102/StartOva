@@ -237,7 +237,11 @@ db('email verification', () => {
     expect(again.ok).toBe(true);
     expect(again.devVerifyUrl).toBeTruthy();
     await expect(auth.verifyEmail(oldToken)).rejects.toThrow(/replaced/);
-    await expect(auth.resendVerification(addr)).rejects.toThrow(/wait a minute/);
+    // A second request within a minute sends nothing and does not say so.
+    const mints = () => prisma.otp.count({ where: { destination: addr } });
+    const before = await mints();
+    expect(await auth.resendVerification(addr)).toEqual({ ok: true });
+    expect(await mints()).toBe(before);
     // Unknown address: identical response, nothing sent.
     const unknown = await auth.resendVerification(`nobody-${randomUUID()}@example.com`);
     expect(unknown).toEqual({ ok: true });

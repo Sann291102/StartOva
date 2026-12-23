@@ -1,8 +1,8 @@
 {
   "pages": {
-    "/": "old",
+    "/": "new",
     "/alerts": "none",
-    "/auth/callback": "old",
+    "/auth/callback": "new",
     "/backtesting": "old",
     "/calendar": "old",
     "/checkout": "old",
@@ -26,8 +26,8 @@
     "/learning/progress": "old",
     "/learning/strategies": "old",
     "/learning/strategy/[id]": "old",
-    "/legal/[slug]": "old",
-    "/login": "none",
+    "/legal/[slug]": "new",
+    "/login": "new",
     "/markets": "old",
     "/news": "old",
     "/notifications": "old",
@@ -37,7 +37,7 @@
     "/profile": "old",
     "/reports": "none",
     "/research": "old",
-    "/reset": "old",
+    "/reset": "new",
     "/sentinel": "old",
     "/settings": "old",
     "/settings/about": "old",
@@ -54,10 +54,11 @@
     "/settings/privacy": "old",
     "/settings/subscription": "none",
     "/settings/trading": "old",
-    "/signup": "none",
+    "/signed-out": "new",
+    "/signup": "new",
     "/trade": "old",
     "/universe": "none",
-    "/verify-email": "old"
+    "/verify-email": "new"
   },
   "leftover": {
     "apps/admin/src/app/(console)/agent-trades/page.tsx": 3,

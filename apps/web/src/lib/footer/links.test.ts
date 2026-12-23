@@ -38,7 +38,7 @@ import { LEGAL_SLUGS } from '@/lib/legal/documents';
 const read = (relative: string) =>
   readFileSync(fileURLToPath(new URL(relative, import.meta.url)), 'utf8');
 
-const LANDING_SOURCE = read('../../components/landing/LandingPage.tsx');
+const LANDING_SOURCE = read('../../components/public/Landing.tsx');
 const MIDDLEWARE_SOURCE = read('../../proxy.ts');
 
 const ALL_LINKS: FooterLink[] = FOOTER_GROUPS.flatMap((g) => g.links);

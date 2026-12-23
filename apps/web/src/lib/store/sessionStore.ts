@@ -3,7 +3,7 @@ import {
   api,
   ApiError,
   getToken,
-  getRefreshToken,
+  apiForThisSession,
   clearToken,
   clearStaleAuthHint,
   syncAuthHint,
@@ -159,9 +159,8 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
 
   logout: async () => {
     stopRetrying();
-    const refreshToken = getRefreshToken();
     try {
-      await api('/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken }) });
+      await apiForThisSession('/auth/logout');
     } catch {
       // best-effort
     }

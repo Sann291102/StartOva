@@ -2,7 +2,7 @@ import { resolvePublicBase } from './public-base';
 import {
   clearSession,
   getAccessToken,
-  getRefreshTokenValue,
+  newestRefreshToken,
   hasStoredSession,
   writeSession,
 } from './session-storage';
@@ -22,7 +22,7 @@ export function getToken() {
 }
 
 export function getRefreshToken() {
-  return getRefreshTokenValue();
+  return newestRefreshToken();
 }
 
 /**
@@ -148,16 +148,39 @@ let refreshInFlight: Promise<Renewal> | null = null;
  */
 export type Renewal = 'renewed' | 'refused' | 'unavailable';
 
+/** Long enough for a slow line; a request that hangs would keep every tab of this device waiting. */
+const RENEWAL_TIMEOUT_MS = 15_000;
+
+/** One renewal at a time on this device, so two tabs never present the same single-use token. */
 async function performRefresh(): Promise<Renewal> {
-  const refreshToken = getRefreshToken();
+  if (typeof navigator === 'undefined' || !navigator.locks) return askForNewTokens();
+  return await navigator.locks.request('startova-refresh', askForNewTokens);
+}
+
+async function askForNewTokens(): Promise<Renewal> {
+  const refreshToken = newestRefreshToken();
   if (!refreshToken) return 'refused';
   const res = await fetch(`${API_URL}/auth/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken }),
+    signal: AbortSignal.timeout(RENEWAL_TIMEOUT_MS),
   });
   if (!res.ok) return res.status === 429 || res.status >= 500 ? 'unavailable' : 'refused';
   const data = await res.json();
+  const newest = newestRefreshToken();
+  if (newest !== refreshToken) {
+    // Somebody logged out or signed in while the answer was on its way. Storing
+    // it would undo that: what is stored now counts. After a log-out the new
+    // session is ended as well.
+    if (!newest) await fetch(`${API_URL}/auth/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.accessToken}` },
+      body: JSON.stringify({ refreshToken: data.refreshToken }),
+      signal: AbortSignal.timeout(RENEWAL_TIMEOUT_MS),
+    }).catch(() => undefined);
+    return askForNewTokens();
+  }
   setSession(data.accessToken, data.refreshToken);
   return 'renewed';
 }
@@ -346,10 +369,19 @@ function apiError(res: Response, path: string, data: unknown): ApiError {
   return err;
 }
 
-export async function api(path: string, options: RequestInit = {}) {
+/**
+ * A POST that tells the server which session is this one. The token is read
+ * for every attempt, because the renewal between two attempts replaces it.
+ */
+export function apiForThisSession(path: string) {
+  return api(path, { method: 'POST' }, () => JSON.stringify({ refreshToken: getRefreshToken() ?? undefined }));
+}
+
+export async function api(path: string, options: RequestInit = {}, body?: () => string) {
   const token = getToken();
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
+    ...(body ? { body: body() } : {}),
     headers: {
       'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -367,6 +399,7 @@ export async function api(path: string, options: RequestInit = {}) {
     const retryToken = getToken();
     const retry = await fetch(`${API_URL}${path}`, {
       ...options,
+      ...(body ? { body: body() } : {}),
       headers: {
         'Content-Type': 'application/json',
         ...(retryToken ? { Authorization: `Bearer ${retryToken}` } : {}),

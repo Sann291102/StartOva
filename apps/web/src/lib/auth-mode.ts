@@ -17,11 +17,11 @@ export type AuthMode = 'login' | 'signup';
 export const AUTH_COPY: Record<AuthMode, { heading: string; sub: string }> = {
   signup: {
     heading: 'Create your StartOva account.',
-    sub: "Choose how you'd like to begin. Everything runs on paper trading — nothing on StartOva moves real money.",
+    sub: "Choose how you'd like to begin. Everything runs on paper trading. Nothing on StartOva moves real money.",
   },
   login: {
     heading: 'Sign in to StartOva.',
-    sub: "Welcome back. Choose how you'd like to continue — everything on StartOva is paper trading.",
+    sub: "Welcome back. Choose how you'd like to continue. Everything on StartOva is paper trading.",
   },
 };
 

@@ -102,7 +102,7 @@ export default function ProfilePage() {
             onClick={async () => {
               setLoggingOut(true);
               await logout();
-              router.push('/dashboard');
+              router.push('/signed-out');
             }}
             className={buttonClasses({ size: 'sm', variant: 'ghost' })}
           >

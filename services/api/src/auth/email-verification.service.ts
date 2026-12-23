@@ -1,4 +1,4 @@
-import { BadRequestException, GoneException, Injectable } from '@nestjs/common';
+import { BadRequestException, GoneException, Injectable, Logger } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
 import { OtpPurpose } from '@prisma/client';
 import { mayDiscloseDevSecrets } from '../common/dev-disclosure';
@@ -27,6 +27,8 @@ export type VerifyOutcome = 'verified' | 'already_verified';
  */
 @Injectable()
 export class EmailVerificationService {
+  private readonly log = new Logger(EmailVerificationService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly email: EmailService,
@@ -89,10 +91,15 @@ export class EmailVerificationService {
     const recent = await this.prisma.otp.findFirst({
       where: { destination: email, purpose: OtpPurpose.email_verify, createdAt: { gt: new Date(Date.now() - RESEND_COOLDOWN_MS) } },
     });
-    if (recent) {
-      throw new BadRequestException('A link was just sent. Please wait a minute before asking for another.');
-    }
-    const { devVerifyUrl } = await this.issue(user, 'resend_verification');
+    // Neither the wait of a minute nor the time the mail takes is shown: both
+    // would tell an address with an unverified account from any other.
+    if (recent) return { ok: true };
+    const sent = this.issue(user, 'resend_verification').catch((err: unknown): { devVerifyUrl?: string } => {
+      this.log.warn(`verification link was not sent: ${err instanceof Error ? err.message : 'unknown fault'}`);
+      return {};
+    });
+    if (!mayDiscloseDevSecrets()) return { ok: true };
+    const { devVerifyUrl } = await sent;
     return devVerifyUrl ? { ok: true, devVerifyUrl } : { ok: true };
   }
 

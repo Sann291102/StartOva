@@ -23,7 +23,7 @@ export function VerifyFirst({ email }: { email: string }) {
           try {
             const r = await api('/auth/resend-verification', { method: 'POST', body: JSON.stringify({ email }) });
             setDev(r.devVerifyUrl ?? null);
-            setMsg('A new link is on its way. Earlier links no longer work.');
+            setMsg('The newest email from us has the link that works. You can ask for another after a minute.');
           } catch (e) {
             setMsg(e instanceof Error ? e.message : 'Could not send a new link.');
           } finally {

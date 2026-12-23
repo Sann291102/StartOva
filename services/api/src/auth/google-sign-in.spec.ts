@@ -21,6 +21,7 @@ function harness(byEmail: Row) {
         return { ...byEmail, ...data };
       },
     },
+    $queryRaw: async () => [],
     refreshToken: {
       updateMany: async (args: Row) => {
         revoked.push(args);

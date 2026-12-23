@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Badge, Card, CandleLoader, buttonClasses, cn } from '@startova/ui';
-import { api, getRefreshToken } from '@/lib/api';
+import { api, apiForThisSession } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { SettingsSection } from '@/components/settings/SettingsSection';
 import { TextField, SignInRequired } from '@/components/settings/controls';
@@ -96,10 +96,7 @@ export function AccountSection() {
     try {
       // The refresh token is sent so the server can flag which row is this
       // browser. In the body, never in the address: addresses end up in logs.
-      const res = (await api('/auth/sessions/list', {
-        method: 'POST',
-        body: JSON.stringify({ refreshToken: getRefreshToken() ?? undefined }),
-      })) as { sessions: SessionRow[] };
+      const res = (await apiForThisSession('/auth/sessions/list')) as { sessions: SessionRow[] };
       setSessions(res.sessions);
     } catch (err) {
       setSessionsError(err instanceof Error ? err.message : 'Could not load your sessions.');
@@ -114,10 +111,7 @@ export function AccountSection() {
     setRevoking(true);
     setSessionsError(null);
     try {
-      await api('/auth/sessions/revoke-others', {
-        method: 'POST',
-        body: JSON.stringify({ refreshToken: getRefreshToken() }),
-      });
+      await apiForThisSession('/auth/sessions/revoke-others');
       await loadSessions();
     } catch (err) {
       setSessionsError(err instanceof Error ? err.message : 'Could not sign the other sessions out.');

@@ -1,49 +1,52 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { setSession } from '@/lib/api';
+import Link from 'next/link';
+import { buttonClasses } from '@startova/ui';
+import { API_URL, setSession } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
+import { useSettingsStore } from '@/lib/store/settingsStore';
+import { PublicBox, PublicFrame } from '@/components/public/PublicFrame';
 
 /**
- * Landing strip for the Google OAuth round-trip.
- *
- * The API cannot return JSON to the SPA here — its callback arrives as a
- * top-level browser navigation, so it redirects to this page with the token
- * pair in the URL **fragment**. The fragment is deliberate: unlike a query
- * string it is never sent to any server, never lands in an access log, and
- * never ends up in a Referer header.
- *
- * This page's only job is to move those tokens into storage and get the
- * fragment out of the address bar before anything else can read it.
+ * Where Google sends people back to. The tokens arrive in the part of the
+ * address after `#`, which no server ever sees; they are stored and removed from
+ * the address at once. Without tokens the sign-in did not finish.
  */
 export default function AuthCallbackPage() {
   const router = useRouter();
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const accessToken = params.get('accessToken');
-    const refreshToken = params.get('refreshToken') ?? undefined;
-
-    if (!accessToken) {
-      router.replace('/?auth_error=Google+sign-in+did+not+complete.#auth');
-      return;
-    }
-
-    setSession(accessToken, refreshToken);
-    // Drop the fragment immediately so a token cannot be recovered from
-    // history or a shared URL.
     window.history.replaceState(null, '', '/auth/callback');
-
-    void useSessionStore
-      .getState()
-      .init()
-      .finally(() => router.replace('/dashboard'));
+    if (!accessToken) return setFailed(true);
+    setSession(accessToken, params.get('refreshToken') ?? undefined);
+    void (async () => {
+      await useSessionStore.getState().init();
+      await useSettingsStore.getState().hydrate();
+      router.replace(useSettingsStore.getState().prefs.general.landingRoute || '/dashboard');
+    })();
   }, [router]);
 
   return (
-    <main className="grid min-h-screen place-items-center bg-bg p-6">
-      <p className="text-fsXs text-muted">Completing sign-in…</p>
-    </main>
+    <PublicFrame>
+      {failed ? (
+        <PublicBox title="Google sign-in didn't finish" role="alert">
+          <p>Nothing was changed on your account. Try again, or use your email.</p>
+          <div className="flex gap-2">
+            <a href={`${API_URL}/auth/google`} className={buttonClasses()}>Try again</a>
+            <Link href="/login" className={buttonClasses({ variant: 'outline' })}>Use email</Link>
+          </div>
+        </PublicBox>
+      ) : (
+        <PublicBox title="Completing sign-in" role="status">
+          <p>This takes a moment.</p>
+          <div className="h-1 overflow-hidden rounded-sm bg-border2"><div className="h-1 w-3/5 rounded-sm bg-accent motion-safe:animate-pulse" /></div>
+        </PublicBox>
+      )}
+    </PublicFrame>
   );
 }

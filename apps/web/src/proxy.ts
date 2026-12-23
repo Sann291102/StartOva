@@ -5,8 +5,7 @@ import type { NextRequest } from 'next/server';
  * The auth wall.
  *
  * A signed-out visitor can reach the landing page and the password-reset flow.
- * Everything else redirects to `/` — they read what StartOva is and create an
- * account before any part of the workspace is reachable.
+ * Everything else redirects to `/login`, which brings them back afterwards.
  *
  * THIS SUPERSEDES the previous "no login wall in front of the Phase-1
  * workspace" decision recorded in `app/page.tsx`. That was written when the
@@ -29,7 +28,7 @@ import type { NextRequest } from 'next/server';
 
 const AUTH_HINT_COOKIE = 'tw_auth';
 
-/** Reachable signed out. Anything not matching redirects to the landing page. */
+/** Reachable signed out. Anything not matching redirects to the sign-in page. */
 const PUBLIC_PATHS = new Set<string>([
   '/',
   // Password reset is reached from an email link by someone who by definition
@@ -40,11 +39,10 @@ const PUBLIC_PATHS = new Set<string>([
   // Where the Google round-trip lands to deposit its tokens. It runs before a
   // session exists, so it cannot require one.
   '/auth/callback',
-  // Both now redirect to /#auth. Left public so they resolve to that redirect
-  // rather than being bounced by this gate first, which would work but makes
-  // the reason for the redirect harder to see in a network log.
   '/login',
   '/signup',
+  // Shown after logging out, when there is no session any more.
+  '/signed-out',
   // NOTE: `/sentinel/pricing` was briefly listed here (2026-08-15) when Sentinel
   // pricing was a public standalone route. It is no longer a route at all —
   // pricing is a view rendered by `/sentinel` for accounts without the
@@ -99,10 +97,9 @@ export function proxy(req: NextRequest) {
   // `next` is a path on this origin only — it is validated on read, never
   // redirected to blindly, so this cannot become an open redirect.
   const url = req.nextUrl.clone();
-  url.pathname = '/';
+  url.pathname = '/login';
   url.search = '';
   url.searchParams.set('next', pathname + search);
-  url.hash = 'auth';
   return NextResponse.redirect(url);
 }
 

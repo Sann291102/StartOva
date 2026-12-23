@@ -152,7 +152,7 @@ export const NAV_ALIASES: Record<string, string> = {
 };
 
 /** Routes that must NOT get the workspace chrome (auth / marketing). */
-export const BARE_ROUTES = ['/', '/login', '/signup'];
+export const BARE_ROUTES = ['/', '/login', '/signup', '/signed-out'];
 
 export function isBareRoute(pathname: string): boolean {
   return BARE_ROUTES.includes(pathname);
