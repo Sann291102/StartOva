@@ -35,6 +35,7 @@ IST = ZoneInfo("Asia/Kolkata")
 # !! UNVERIFIED AGAINST THE OFFICIAL CIRCULAR !! Several of these are lunar and
 # move year to year. Reconcile against NSE's published circular before launch.
 NSE_HOLIDAYS_2026 = (
+    "2026-01-15",  # Municipal elections in Maharashtra (Thu)
     "2026-01-26",  # Republic Day (Mon)
     "2026-03-03",  # Holi (Tue)
     "2026-03-26",  # Shri Ram Navami (Thu)
@@ -42,20 +43,33 @@ NSE_HOLIDAYS_2026 = (
     "2026-04-03",  # Good Friday (Fri)
     "2026-04-14",  # Dr. Baba Saheb Ambedkar Jayanti (Tue)
     "2026-05-01",  # Maharashtra Day (Fri)
-    "2026-05-27",  # Bakri Id (Wed)
+    "2026-05-28",  # Bakri Id (Thu)
     "2026-06-26",  # Muharram (Fri)
-    "2026-08-26",  # Ganesh Chaturthi (Wed)
+    "2026-09-14",  # Ganesh Chaturthi (Mon)
     "2026-10-02",  # Mahatma Gandhi Jayanti (Fri)
     "2026-10-20",  # Dussehra (Tue)
-    "2026-11-09",  # Diwali Laxmi Pujan (Mon)
     "2026-11-10",  # Diwali Balipratipada (Tue)
     "2026-11-24",  # Guru Nanak Jayanti (Tue)
     "2026-12-25",  # Christmas (Fri)
 )
 
-# Keyed by year so adding 2027 is one entry and every caller picks it up.
+NSE_HOLIDAYS_2027 = (
+    "2027-01-26",  # Republic Day (Tue)
+    "2027-03-10",  # Id-Ul-Fitr (Wed)
+    "2027-03-22",  # Holi (Mon)
+    "2027-03-26",  # Good Friday (Fri)
+    "2027-04-14",  # Dr. Baba Saheb Ambedkar Jayanti (Wed)
+    "2027-04-15",  # Shri Ram Navami (Thu)
+    "2027-04-19",  # Mahavir Jayanti (Mon)
+    "2027-05-17",  # Bakri Id (Mon)
+    "2027-06-16",  # Muharram (Wed)
+    "2027-10-29",  # Diwali Laxmi Pujan (Fri); only the evening Muhurat session trades
+)
+
+# Keyed by year so adding 2028 is one entry and every caller picks it up.
 HOLIDAYS_BY_YEAR: dict[str, tuple[str, ...]] = {
     "2026": NSE_HOLIDAYS_2026,
+    "2027": NSE_HOLIDAYS_2027,
 }
 
 

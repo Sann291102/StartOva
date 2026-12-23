@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   NSE_HOLIDAYS_2026,
+  NSE_HOLIDAYS_2027,
   hasCalendarFor,
   isHoliday,
   isTradingDay,
@@ -123,7 +124,39 @@ describe('nextTradingDay', () => {
   });
 });
 
+describe('NSE_HOLIDAYS_2027', () => {
+  it('closes every weekday the exchange named for 2027', () => {
+    expect(NSE_HOLIDAYS_2027).toEqual([
+      '2027-01-26',
+      '2027-03-10',
+      '2027-03-22',
+      '2027-03-26',
+      '2027-04-14',
+      '2027-04-15',
+      '2027-04-19',
+      '2027-05-17',
+      '2027-06-16',
+      '2027-10-29',
+    ]);
+    for (const day of NSE_HOLIDAYS_2027) {
+      const noon = new Date(`${day}T06:00:00.000Z`);
+      expect([day, isWeekend(noon), isTradingDay(noon)]).toEqual([day, false, false]);
+    }
+    expect(hasCalendarFor(new Date('2027-01-04T06:00:00.000Z'))).toBe(true);
+  });
+
+  it('settles a purchase of 25 January 2027 after Republic Day', () => {
+    expect(istDateKey(nextTradingDay(new Date('2027-01-25T06:00:00.000Z')))).toBe('2027-01-27');
+  });
+});
+
 describe('NSE_HOLIDAYS_2026', () => {
+  it('has the days the exchange really closed', () => {
+    for (const closed of ['2026-01-15', '2026-05-28', '2026-09-14', '2026-11-10']) expect(isHoliday(closed), closed).toBe(true);
+    // Listed by mistake until December 2026; the exchange traded on them.
+    for (const open of ['2026-05-27', '2026-08-26', '2026-11-09']) expect(isHoliday(open), open).toBe(false);
+  });
+
   it('is well-formed, sorted, and free of duplicates', () => {
     const list = [...NSE_HOLIDAYS_2026];
     expect(list.every((d) => /^2026-\d{2}-\d{2}$/.test(d))).toBe(true);

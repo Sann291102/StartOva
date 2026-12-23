@@ -49,8 +49,8 @@ describe('shouldRunDailyPass — the schedule', () => {
   it('does not run on a weekend or an NSE holiday', () => {
     // No session means no observations and no outcomes, so a pass here would
     // recalibrate on the previous session's sample twice. 2026-08-08 is a
-    // Saturday; 2026-08-26 is Ganesh Chaturthi, a Wednesday the NSE is shut.
-    for (const day of ['2026-08-08', '2026-08-26']) {
+    // Saturday; 2026-09-14 is Ganesh Chaturthi, a Monday the NSE is shut.
+    for (const day of ['2026-08-08', '2026-09-14']) {
       const d = shouldRunDailyPass(ist(day, 16, 0), null);
       expect(d.run, day).toBe(false);
       expect(d.reason, day).toBe('not a trading day');
