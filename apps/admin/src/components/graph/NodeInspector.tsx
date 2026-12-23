@@ -312,7 +312,7 @@ function RelationList({ title, rows, onSelect }: { title: string; rows: NodeRela
                   {/* Edge strength as a miniature bar — the same quantity the
                       canvas renders as line width. */}
                   <span className="h-1 w-6 shrink-0 overflow-hidden rounded-full bg-white/[0.08]">
-                    <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.round(row.edge.strength * 100)}%` }} />
+                    <span className="block h-full rounded-full bg-fill" style={{ width: `${Math.round(row.edge.strength * 100)}%` }} />
                   </span>
                 </button>
               </li>

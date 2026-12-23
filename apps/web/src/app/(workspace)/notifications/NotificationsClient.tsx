@@ -126,7 +126,7 @@ export function NotificationsClient() {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-text">
                         {!n.read && (
-                          <span aria-hidden className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-accent" />
+                          <span aria-hidden className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-fill" />
                         )}
                         {n.title}
                         {r !== null && (

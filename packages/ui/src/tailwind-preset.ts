@@ -38,15 +38,23 @@ const preset: Partial<Config> = {
         up: {
           DEFAULT: 'var(--green)',
           bg: 'var(--green-bg)',
+          text: 'var(--up-text)',
         },
         down: {
           DEFAULT: 'var(--red)',
           bg: 'var(--red-bg)',
+          text: 'var(--down-text)',
         },
         amber: {
           DEFAULT: 'var(--amber)',
           bg: 'var(--amber-bg)',
         },
+        // filled buttons and marks; `accent` is the text colour of links and choices
+        fill: {
+          DEFAULT: 'var(--fill)',
+          on: 'var(--on-fill)',
+        },
+        flat: 'var(--flat)',
         navy: 'var(--navy)',
         hover: 'var(--hover)',
         // v2 — glass surfaces (explicit rgba tokens; opacity modifiers don't
@@ -120,9 +128,13 @@ const preset: Partial<Config> = {
         icon_sm: 'var(--icon-sm)',
         icon_md: 'var(--icon-md)',
         icon_lg: 'var(--icon-lg)',
+        row: 'var(--row-h)',
+        control: 'var(--control-h)',
       },
       borderRadius: {
-        card: '12px',
+        card: 'var(--radius-card)',
+        control: 'var(--radius-control)',
+        tag: 'var(--radius-tag)',
       },
       transitionTimingFunction: {
         standard: 'var(--ease-standard)',

@@ -53,7 +53,7 @@ export function CourseTile({ course, className }: CourseTileProps) {
       {started && (
         <div className="mt-auto space-y-1">
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-border2">
-            <div className="h-full rounded-full bg-accent transition-[width] duration-panel" style={{ width: `${course.progress.pct}%` }} />
+            <div className="h-full rounded-full bg-fill transition-[width] duration-panel" style={{ width: `${course.progress.pct}%` }} />
           </div>
           <div className="text-[10.5px] text-faint">{course.progress.pct}% complete</div>
         </div>

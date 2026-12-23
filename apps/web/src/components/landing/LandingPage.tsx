@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { LandingHeader } from './LandingHeader';
 import { MarketBackdrop } from './MarketBackdrop';
-import { Mascot } from './Mascot';
+import { TaraStar } from '@startova/ui';
 import { TaraGreeter } from './TaraGreeter';
 import { ASSISTANT_NAME } from '@/lib/assistant/identity';
 import { AuthPanel } from './AuthPanel';
@@ -468,12 +468,12 @@ export function LandingPage() {
 
           <div className="relative mx-auto w-full max-w-4xl text-center">
             <Reveal className="flex justify-center">
-              <Mascot size={132} />
+              <TaraStar size={132} />
             </Reveal>
 
             <Reveal delay={0.05}>
               <span className="mt-4 inline-flex items-center gap-2 rounded-full border border-border2 px-3 py-1 text-xs uppercase tracking-wideTrack text-muted">
-                <span className="size-1.5 rounded-full bg-accent" />
+                <span className="size-1.5 rounded-full bg-fill" />
                 Autonomous research · paper execution
               </span>
             </Reveal>
@@ -481,7 +481,7 @@ export function LandingPage() {
             <Reveal delay={0.1}>
               <h1 className="mt-6 text-balance text-5xl font-extrabold leading-tight2 tracking-tightTrack text-navy sm:text-6xl">
                 Your next chapter in the markets
-                <br className="hidden sm:block" /> starts <span className="bg-accent-gradient bg-clip-text text-transparent">here</span>.
+                <br className="hidden sm:block" /> starts <span className="bg-fill bg-clip-text text-transparent">here</span>.
               </h1>
             </Reveal>
 
@@ -523,7 +523,7 @@ export function LandingPage() {
                 <a
                   href="#auth"
                   onClick={() => goToAuth('signup')}
-                  className="rounded-xl bg-accent-gradient px-6 py-3 text-fsSm font-semibold text-accent-on shadow-glowAccent transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="rounded-xl bg-fill px-6 py-3 text-fsSm font-semibold text-fill-on transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 >
                   Create your account
                 </a>
@@ -631,7 +631,7 @@ export function LandingPage() {
                     <ul className="mt-5 space-y-2.5 border-t border-border pt-5">
                       {s.points.map((p) => (
                         <li key={p} className="flex gap-2.5 text-fs2xs leading-normal2 text-muted">
-                          <span aria-hidden="true" className="mt-1.5 size-1 shrink-0 rounded-full bg-accent" />
+                          <span aria-hidden="true" className="mt-1.5 size-1 shrink-0 rounded-full bg-fill" />
                           <span>{p}</span>
                         </li>
                       ))}
@@ -644,10 +644,10 @@ export function LandingPage() {
         </section>
 
         {/* ----------------------------------------------------------- Assistant */}
-        {/* The mascot's own section. It appears three times on this page on
+        {/* Tara's own section. It appears three times on this page on
             purpose — hero, here, and above the sign-up form — because it is the
             agent identity a user meets again as the floating trigger in every
-            workspace once they are signed in (`components/brand/MascotMark`).
+            workspace once they are signed in (`TaraStar`).
             Introducing it once and dropping it would make that trigger read as
             an unrelated widget. */}
         <section id="assistant" className="scroll-mt-16 border-t border-border px-6 py-24">
@@ -924,7 +924,7 @@ export function LandingPage() {
                 <Reveal key={p.name} delay={i * 0.05}>
                   <div
                     className={`flex h-full flex-col rounded-2xl border p-7 ${
-                      p.highlight ? 'border-accent bg-card shadow-glowAccent' : 'border-border bg-card'
+                      p.highlight ? 'border-accent bg-card ' : 'border-border bg-card'
                     }`}
                   >
                     <h3 className="text-fsXs font-semibold uppercase tracking-wideTrack text-muted">
@@ -935,7 +935,7 @@ export function LandingPage() {
                     <ul className="mt-6 space-y-2.5 border-t border-border pt-6">
                       {p.points.map((pt) => (
                         <li key={pt} className="flex gap-2.5 text-fs2xs leading-normal2 text-muted">
-                          <span aria-hidden="true" className="mt-1.5 size-1 shrink-0 rounded-full bg-accent" />
+                          <span aria-hidden="true" className="mt-1.5 size-1 shrink-0 rounded-full bg-fill" />
                           <span>{pt}</span>
                         </li>
                       ))}
@@ -1072,7 +1072,7 @@ export function LandingPage() {
           />
           <div className="relative mx-auto max-w-md">
             <Reveal className="text-center">
-              <Mascot size={92} className="mx-auto" />
+              <TaraStar size={92} className="mx-auto" />
               <h2 className="mt-6 text-balance text-fs2xl font-bold tracking-tightTrack text-navy sm:text-fs3xl">
                 {AUTH_COPY[authMode].heading}
               </h2>

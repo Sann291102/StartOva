@@ -84,7 +84,7 @@ export function SettingsOverview() {
         {status === 'authenticated' && user ? (
           <div className="flex flex-wrap items-center gap-x-8 gap-y-4">
             <div className="flex min-w-0 items-center gap-3">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-sm font-bold text-accent-on">
+              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-fill text-sm font-bold text-fill-on">
                 {initials(user.email)}
               </span>
               <div className="min-w-0">

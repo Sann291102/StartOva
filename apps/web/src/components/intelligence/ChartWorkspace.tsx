@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { VelaChartView } from '@/components/charts/vela/VelaChartView';
+import { ChartFrame } from '@/components/charts/ChartFrame';
 import { useCandles } from '@/lib/hooks/useCandles';
 import { useChartEvents } from '@/lib/intelligence/api';
 import {
@@ -82,7 +82,7 @@ export function ChartWorkspace({ symbol, now }: { symbol: string | null; now: nu
                 </div>
               )}
               {candlesQ.status === 'live' && candles.length > 0 && (
-                <VelaChartView
+                <ChartFrame
                   candles={candles}
                   markers={markers}
                   height={320}

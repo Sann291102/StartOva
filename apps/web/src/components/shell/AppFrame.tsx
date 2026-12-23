@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Sidebar } from './Sidebar';
@@ -14,11 +15,22 @@ import { useWorkspaceStore, resolveTheme } from '@/lib/store/workspaceStore';
 import { useHydrateWorkspaceStore } from '@/lib/store/useHydrated';
 import { useKeyboardShortcuts } from '@/lib/store/useKeyboardShortcuts';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { CommandPalette } from '../workspace/CommandPalette';
-import { ShortcutsHelp } from '../workspace/ShortcutsHelp';
 import { DisciplinePanel } from '../discipline/DisciplinePanel';
 import { TermsGate } from './TermsGate';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
+
+// Fetched when first opened: nobody should wait for search code to read the news.
+const CommandPalette = dynamic(() => import('../workspace/CommandPalette').then((m) => m.CommandPalette), { ssr: false });
+const ShortcutsHelp = dynamic(() => import('../workspace/ShortcutsHelp').then((m) => m.ShortcutsHelp), { ssr: false });
+
+/** True from the first time `open` is true, so that what was opened once stays mounted. */
+function useOnceOpen(open: boolean): boolean {
+  const [once, setOnce] = useState(false);
+  useEffect(() => {
+    if (open) setOnce(true);
+  }, [open]);
+  return once;
+}
 
 /**
  * AppFrame — the permanent application shell (Milestone 2, Step 1; overlay
@@ -51,6 +63,8 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const setMobileNavOpen = useWorkspaceStore((s) => s.setMobileNavOpen);
   const theme = useWorkspaceStore((s) => s.theme);
   const sessionStatus = useSessionStore((s) => s.status);
+  const paletteUsed = useOnceOpen(useWorkspaceStore((s) => s.commandPaletteOpen));
+  const shortcutsUsed = useOnceOpen(useWorkspaceStore((s) => s.shortcutsHelpOpen));
 
   useHydrateWorkspaceStore();
   useKeyboardShortcuts();
@@ -183,8 +197,8 @@ export function AppFrame({ children }: { children: ReactNode }) {
       <SettingsEffects />
       <NotificationSync />
       <NotificationCenter />
-      <CommandPalette />
-      <ShortcutsHelp />
+      {paletteUsed && <CommandPalette />}
+      {shortcutsUsed && <ShortcutsHelp />}
   {/* Last, and at the highest z-index of the shell overlays: when a
           discipline session is required it must sit over everything, including
           the command palette. It renders nothing unless the server says a

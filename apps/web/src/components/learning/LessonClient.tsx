@@ -61,7 +61,7 @@ export function LessonClient({ courseId, conceptId }: { courseId: string; concep
           {error.includes('Pro') && (
             <Link
               href="/checkout?item=learning_monthly"
-              className="inline-block rounded-lg bg-accent px-4 py-1.5 text-[12px] font-semibold text-accent-on hover:opacity-90"
+              className="inline-block rounded-lg bg-fill px-4 py-1.5 text-[12px] font-semibold text-fill-on hover:opacity-90"
             >
               Upgrade to Learning Pro
             </Link>
@@ -168,7 +168,7 @@ export function LessonClient({ courseId, conceptId }: { courseId: string; concep
           disabled={completed}
           className={cn(
             'rounded-lg px-4 py-2 text-[13px] font-semibold transition-colors',
-            completed ? 'bg-accent-bg text-accent' : 'bg-accent text-accent-on hover:opacity-90',
+            completed ? 'bg-accent-bg text-accent' : 'bg-fill text-fill-on hover:opacity-90',
           )}
         >
           {completed ? '✓ Completed' : 'Mark complete'}
@@ -215,7 +215,7 @@ function AskSentinel({ lessonId }: { lessonId: string }) {
           placeholder="Ask a question about this lesson…"
           className="flex-1 rounded-lg border border-border bg-bg px-3 py-2 text-[13px] text-text placeholder:text-faint focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         />
-        <button type="button" onClick={ask} disabled={loading} className="rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-60">
+        <button type="button" onClick={ask} disabled={loading} className="rounded-lg bg-fill px-4 py-2 text-[13px] font-semibold text-fill-on hover:opacity-90 disabled:opacity-60">
           {loading ? '…' : 'Ask'}
         </button>
       </div>
@@ -321,7 +321,7 @@ function QuizPanel({ lessonId }: { lessonId: string }) {
         })}
         <div className="flex items-center gap-3">
           {!submitted ? (
-            <button type="button" onClick={finish} className="rounded-lg bg-accent px-4 py-2 text-[13px] font-semibold text-accent-on hover:opacity-90">
+            <button type="button" onClick={finish} className="rounded-lg bg-fill px-4 py-2 text-[13px] font-semibold text-fill-on hover:opacity-90">
               Finish quiz
             </button>
           ) : (
@@ -397,7 +397,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Bullet({ children, tone }: { children: React.ReactNode; tone?: 'up' | 'down' }) {
   return (
     <li className="flex gap-2 text-[12.5px] leading-relaxed text-text">
-      <span className={cn('mt-1.5 h-1 w-1 shrink-0 rounded-full', tone === 'up' ? 'bg-up' : tone === 'down' ? 'bg-down' : 'bg-accent')} />
+      <span className={cn('mt-1.5 h-1 w-1 shrink-0 rounded-full', tone === 'up' ? 'bg-up' : tone === 'down' ? 'bg-down' : 'bg-fill')} />
       <span>{children}</span>
     </li>
   );

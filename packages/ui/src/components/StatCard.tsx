@@ -34,7 +34,7 @@ export function StatCard({ label, value, delta, deltaTone, icon, className, ...p
   return (
     <div
       className={cn(
-        'bg-card border border-border rounded-card px-4 py-3 shadow-card',
+        'bg-card border border-border rounded-card px-4 py-3',
         'flex flex-col gap-1',
         className,
       )}

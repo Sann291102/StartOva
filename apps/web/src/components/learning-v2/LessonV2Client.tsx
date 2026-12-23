@@ -116,7 +116,7 @@ export function LessonV2Client({ lessonId }: { lessonId: string }) {
       <div className="flex flex-wrap items-center gap-3 rounded-card border border-border bg-card p-4">
         <Link
           href={`/learning/lessons/${lesson.id}/quiz`}
-          className="rounded-lg bg-accent px-5 py-2 text-[13px] font-semibold text-accent-on hover:opacity-90"
+          className="rounded-lg bg-fill px-5 py-2 text-[13px] font-semibold text-fill-on hover:opacity-90"
           data-testid="lesson-start-quiz"
         >
           {status && status.attempts > 0 ? 'Take a new quiz' : 'Take the quiz'}
@@ -153,7 +153,7 @@ function LockedLesson() {
           The beginner track is open to everyone. Intermediate and advanced lessons, their quizzes and their analytics come with Learning Pro.
         </p>
         <div className="mt-5 flex flex-wrap justify-center gap-2">
-          <Link href="/checkout?item=learning_monthly" className="inline-block rounded-lg bg-accent px-5 py-2 text-[13px] font-semibold text-accent-on hover:opacity-90">
+          <Link href="/checkout?item=learning_monthly" className="inline-block rounded-lg bg-fill px-5 py-2 text-[13px] font-semibold text-fill-on hover:opacity-90">
             Unlock Learning Pro
           </Link>
           <Link href="/learning" className="inline-block rounded-lg border border-border px-4 py-2 text-[13px] font-semibold text-text hover:bg-hover">

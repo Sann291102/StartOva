@@ -137,6 +137,8 @@ jobs:
       - name: Generate Prisma client
         run: npx prisma generate --schema packages/database/prisma/schema.prisma
       - run: npx tsc --noEmit -p apps/web/tsconfig.json
+      # The shared parts and their tests.
+      - run: npx tsc --noEmit -p packages/ui/tsconfig.json
 
   # ---------------------------------------------------------------------------
   # Added 2026-08-10 (production-readiness audit). Everything below gates a

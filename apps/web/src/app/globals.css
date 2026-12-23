@@ -14,7 +14,8 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: theme('fontFamily.sans');
-  font-size: 17px; /* Increased by +3px baseline from 14px */
+  font-size: var(--fs-base);
+  line-height: var(--lh-normal);
   transition: background var(--dur-panel) var(--ease-standard);
 }
 

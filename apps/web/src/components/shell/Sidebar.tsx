@@ -10,6 +10,13 @@ import { initials } from '@/lib/format';
 import { NAV_ITEMS, type NavItem } from './nav-config';
 import { ChevronIcon, CloseIcon, LayoutIcon } from './icons';
 
+/**
+ * The router fetches every page of this menu ahead of time. These two are the
+ * largest (about 90 KB together), so they are fetched when they are opened, and
+ * every other page is that much lighter.
+ */
+const FETCHED_ON_CLICK = new Set(['/research', '/intelligence']);
+
 function NavLink({
   item,
   active,
@@ -26,6 +33,7 @@ function NavLink({
     <li>
       <Link
         href={item.href}
+        prefetch={FETCHED_ON_CLICK.has(item.href) ? false : undefined}
         onClick={onNavigate}
         aria-current={active ? 'page' : undefined}
         title={collapsed ? item.label : undefined}
@@ -40,7 +48,7 @@ function NavLink({
         <span
           aria-hidden="true"
           className={cn(
-            'absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-accent transition-opacity duration-micro',
+            'absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-fill transition-opacity duration-micro',
             active ? 'opacity-100' : 'opacity-0',
           )}
         />
@@ -175,7 +183,7 @@ export function Sidebar() {
             )}
             title={sessionUser.email}
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-accent-on">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-fill text-xs font-bold text-fill-on">
               {initials(sessionUser.email)}
             </span>
             {!collapsed && (

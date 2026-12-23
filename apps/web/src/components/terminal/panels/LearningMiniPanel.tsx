@@ -51,7 +51,7 @@ export function LearningMiniPanel({ className, actions, collapsed }: DockPanelCo
                 </div>
               </div>
               <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-border2">
-                <div className="h-full rounded-full bg-accent" style={{ width: `${c.progress.pct}%` }} />
+                <div className="h-full rounded-full bg-fill" style={{ width: `${c.progress.pct}%` }} />
               </div>
             </div>
           ))}

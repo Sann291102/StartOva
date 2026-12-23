@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { cn, Badge } from '@startova/ui';
+import { cn, Badge, TaraStar } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useAssistant, type AssistantTurn } from '@/lib/assistant/useAssistant';
 import { aiUsageLine, useAiUsage } from '@/lib/query/useAiUsage';
@@ -14,9 +14,7 @@ import { appliedLayerNames } from '@/lib/charts/appliedLayers';
 import {
   ASSISTANT_DISCLAIMER,
   ASSISTANT_NAME,
-  ASSISTANT_TRIGGER_LABEL,
 } from '@/lib/assistant/identity';
-import { MascotMark } from '@/components/brand/MascotMark';
 import { MicIcon, SpeakerIcon, SpeakerOffIcon } from './icons';
 
 /**
@@ -42,10 +40,8 @@ import { MicIcon, SpeakerIcon, SpeakerOffIcon } from './icons';
  * Open state lives in the workspace store so Escape/the command palette can
  * close it centrally alongside every other overlay.
  *
- * The trigger and dock header wear the StartOva AI mascot (`MascotMark`) rather
- * than the generic SparkleIcon they used to. A sparkle is what every product's
- * AI button looks like; the robot is the agent identity a visitor already met
- * on the landing page, so the same character greets them once they're inside.
+ * The trigger and dock header show Tara, the star of the launch video
+ * (`TaraStar`), the same one a visitor meets on the landing page.
  * AppFrame mounts this component, so the swap covers every workspace route at
  * once — there is no per-page copy of the trigger to keep in sync.
  */
@@ -58,7 +54,7 @@ const QUICK_CHIPS = [
   'What can you do',
 ];
 
-export function FloatingAI() {
+export default function TaraPanel() {
   const open = useWorkspaceStore((s) => s.aiDockOpen);
   const setOpen = useWorkspaceStore((s) => s.setAiDockOpen);
   const mode = useWorkspaceStore((s) => s.assistantMode);
@@ -145,24 +141,6 @@ export function FloatingAI() {
 
   return (
     <>
-      {/* FAB */}
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-label={ASSISTANT_TRIGGER_LABEL}
-        aria-expanded={open}
-        className={cn(
-          // z-[120], above the discipline gate's z-[110]. See the note on the
-          // dock's own z-index below for why the assistant outranks that gate.
-          'fixed bottom-5 right-5 z-[120] flex h-12 w-12 items-center justify-center rounded-full',
-          'bg-accent-gradient text-accent-on shadow-glowAccent transition-transform duration-micro',
-          'hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-          open && 'pointer-events-none opacity-0',
-        )}
-      >
-        <MascotMark size={24} />
-      </button>
-
       <AnimatePresence>
         {open && (
           <motion.aside
@@ -194,11 +172,11 @@ export function FloatingAI() {
              * the order ticket, the command palette. Only the observation-only
              * assistant sits above it.
              */
-            className="fixed bottom-5 right-5 z-[120] flex h-[560px] max-h-[calc(100vh-2.5rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-card border border-accent bg-card shadow-glowAccent"
+            className="fixed bottom-5 right-5 z-[120] flex h-[560px] max-h-[calc(100vh-2.5rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-[14px] border border-accent bg-card shadow-elev3"
           >
             <header className="flex items-center gap-2 border-b border-border px-4 py-3">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-on">
-                <MascotMark size={18} />
+              <span className="tara-round grid h-[38px] w-[38px] place-items-center rounded-card !shadow-none">
+                <TaraStar size={31} face={voice.listening ? 'listen' : speech.speaking ? 'speak' : 'smile'} />
               </span>
               <div className="min-w-0">
                 <div className="text-sm font-bold text-text">{displayName}</div>
@@ -266,7 +244,7 @@ export function FloatingAI() {
                   // `mt-[3px]` centres the dot on the first LINE, not on a
                   // block that may now be two lines tall.
                   'mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full',
-                  chartContext?.surface === 'native' ? 'bg-accent' : 'bg-faint',
+                  chartContext?.surface === 'native' ? 'bg-fill' : 'bg-faint',
                 )}
               />
               <span className="sr-only">Chart Tara is reading: </span>
@@ -291,7 +269,7 @@ export function FloatingAI() {
                   className={cn(
                     'rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                     mode === m.id
-                      ? 'bg-accent text-accent-on'
+                      ? 'bg-fill text-fill-on'
                       : 'text-muted hover:bg-hover hover:text-text',
                   )}
                 >
@@ -356,7 +334,7 @@ export function FloatingAI() {
                   className={cn(
                     'shrink-0 rounded-lg border p-2 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
                     voice.listening
-                      ? 'border-accent bg-accent text-accent-on'
+                      ? 'border-accent bg-fill text-fill-on'
                       : 'border-border2 text-muted hover:border-accent hover:text-accent',
                   )}
                 >
@@ -366,7 +344,7 @@ export function FloatingAI() {
               <button
                 type="submit"
                 disabled={!draft.trim()}
-                className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-on hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="rounded-lg bg-fill px-3 py-2 text-sm font-semibold text-fill-on hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 Send
               </button>
@@ -407,7 +385,7 @@ function Turn({
 }) {
   if (turn.role === 'user') {
     return (
-      <div className="ml-auto max-w-[85%] rounded-card rounded-br-sm bg-accent px-3 py-2 text-sm text-accent-on">
+      <div className="ml-auto max-w-[85%] rounded-card rounded-br-sm bg-fill px-3 py-2 text-sm text-fill-on">
         {turn.text}
       </div>
     );
@@ -433,7 +411,7 @@ function Turn({
           </p>
         ))}
         {turn.streaming && (
-          <span aria-hidden className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-accent align-middle" />
+          <span aria-hidden className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-fill align-middle" />
         )}
       </div>
 
@@ -457,7 +435,7 @@ function Turn({
             <button
               type="button"
               onClick={onConfirm}
-              className="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-semibold text-accent-on hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="rounded-lg bg-fill px-3 py-1.5 text-[11px] font-semibold text-fill-on hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               Yes, do it
             </button>

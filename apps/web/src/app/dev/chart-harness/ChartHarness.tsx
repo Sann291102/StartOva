@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { Candle } from '@startova/types';
-import { VelaChartView } from '@/components/charts/vela/VelaChartView';
+import { ChartFrame } from '@/components/charts/ChartFrame';
 import { candleTime, type ChartDrawing } from '@/lib/charts/drawings';
 import { DETECTORS } from '@/lib/charts/detectors';
 import { isRefusal, supportResistance } from '@startova/indicators';
@@ -158,7 +158,7 @@ export function ChartHarness() {
       </div>
 
       <div className={CARD}>
-        <VelaChartView
+        <ChartFrame
           candles={candles}
           drawings={drawings}
           height={460}

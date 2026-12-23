@@ -200,7 +200,7 @@ export function LearningClient() {
                   )}
                 </div>
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-border2">
-                  <div className="h-full rounded-full bg-accent transition-[width] duration-panel" style={{ width: `${continueCourse.progress.pct}%` }} />
+                  <div className="h-full rounded-full bg-fill transition-[width] duration-panel" style={{ width: `${continueCourse.progress.pct}%` }} />
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-faint">
                   <span>{continueCourse.progress.pct}% complete</span>
@@ -386,7 +386,7 @@ function FeaturedRow({ course }: { course: CourseCard }) {
         <p className="truncate text-[11px] text-muted">{course.summary}</p>
         {started && (
           <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-border2">
-            <div className="h-full rounded-full bg-accent" style={{ width: `${course.progress.pct}%` }} />
+            <div className="h-full rounded-full bg-fill" style={{ width: `${course.progress.pct}%` }} />
           </div>
         )}
       </div>

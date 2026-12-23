@@ -29,15 +29,20 @@ export function InfoStrip({ label, className, children, ...props }: InfoStripPro
   );
 }
 
-export interface StripItemProps extends HTMLAttributes<HTMLDivElement> {
+export interface StripItemProps extends Omit<HTMLAttributes<HTMLDivElement>, 'onSelect'> {
   children: ReactNode;
+  /** Makes the reading a choice, for example the index the chart shows. */
+  onSelect?: () => void;
+  selected?: boolean;
 }
 
 /** One reading in an InfoStrip. Takes an equal share of the width on a wide screen. */
-export function StripItem({ className, children, ...props }: StripItemProps) {
+export function StripItem({ className, children, onSelect, selected, ...props }: StripItemProps) {
+  const box = cn('min-w-[150px] flex-1 px-4 py-3 lg:min-w-0', !onSelect && 'first:pl-0', className);
+  if (!onSelect) return <div className={box} {...props}>{children}</div>;
   return (
-    <div className={cn('min-w-[150px] flex-1 px-4 py-3 first:pl-0 lg:min-w-0', className)} {...props}>
+    <button type="button" aria-pressed={!!selected} onClick={onSelect} className={cn(box, 'text-left hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', selected && 'bg-accent-bg')}>
       {children}
-    </div>
+    </button>
   );
 }

@@ -82,7 +82,7 @@ export function CoursePathClient({ courseId }: { courseId: string }) {
       <div className="mb-4 flex items-center gap-4 text-[11.5px] text-faint">
         <span>{course.progress.completed}/{course.progress.total} lessons complete</span>
         <div className="h-1.5 w-40 overflow-hidden rounded-full bg-border2">
-          <div className="h-full rounded-full bg-accent" style={{ width: `${course.progress.pct}%` }} />
+          <div className="h-full rounded-full bg-fill" style={{ width: `${course.progress.pct}%` }} />
         </div>
         <span className="font-semibold text-text">{course.progress.pct}%</span>
       </div>
@@ -135,7 +135,7 @@ function LockedCourse({ course }: { course: CourseCard }) {
         <div className="mt-5 flex flex-wrap justify-center gap-2">
           <Link
             href="/checkout?item=learning_monthly"
-            className="inline-block rounded-lg bg-accent px-5 py-2 text-[13px] font-semibold text-accent-on transition-opacity hover:opacity-90"
+            className="inline-block rounded-lg bg-fill px-5 py-2 text-[13px] font-semibold text-fill-on transition-opacity hover:opacity-90"
           >
             Unlock Learning Pro
           </Link>
