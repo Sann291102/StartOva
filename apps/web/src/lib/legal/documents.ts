@@ -372,16 +372,20 @@ const terms: LegalDocument = {
       blocks: [
         {
           kind: 'p',
-          text: 'A free account includes the workspace, market data, research and a daily allowance of simulated order executions. Paid plans unlock intelligence surfaces and learning content.',
+          text: 'A free account includes the workspace, market data, research and paper trading. Paid plans unlock intelligence surfaces and learning content.',
         },
         {
           kind: 'p',
           text: 'Placing an order is never gated by a plan. Paying unlocks information, never the ability to trade — that is the same at every tier, including free.',
         },
         {
+          kind: 'p',
+          text: 'Payments are taken by Stripe. The checkout shows the price, the tax and the total before you pay. A pass for StartOva Intelligence or Autonomous Paper Trading is paid once, lasts for the days it states and does not renew by itself. A subscription, such as Learning, renews until you cancel it. You can cancel on your Profile page; your access then lasts to the end of the period you paid for.',
+        },
+        {
           kind: 'note',
-          tone: 'info',
-          text: 'Payments are not switched on. Prices are published so you know what you are walking towards; no account can be charged today. Refund, renewal and cancellation terms will be stated here before the first charge is possible, and no charge will be made under terms you have not seen.',
+          tone: 'outstanding',
+          text: 'Refund terms are outstanding and will be published here. Nothing on this page limits a refund that the law gives you.',
         },
       ],
     },
@@ -438,7 +442,7 @@ const privacy: LegalDocument = {
   navLabel: 'Privacy',
   description:
     'What personal data StartOva collects, why, how long it is kept, and the rights you have over it.',
-  effectiveDate: '2026-08-20',
+  effectiveDate: '2026-12-23',
   summary:
     'What StartOva collects, why it collects it, who it goes to, and how you get it back or get it deleted. Structured to the notice requirements of the Digital Personal Data Protection Rules, 2025.',
   pendingReview:
@@ -461,7 +465,7 @@ const privacy: LegalDocument = {
         },
         {
           kind: 'p',
-          text: 'StartOva does not collect your bank details. Payments are not switched on; when they are, card details will be handled by the payment provider and will not reach StartOva\'s systems.',
+          text: 'StartOva does not collect your bank details. Payments are taken by Stripe: your full card number and security code go to Stripe and never reach StartOva\'s systems. StartOva keeps your billing name and address, the brand, last four digits and expiry date of a card, and a record of each payment.',
         },
       ],
     },
@@ -505,7 +509,7 @@ const privacy: LegalDocument = {
             ['Market data providers', 'Global market prices', 'No personal data — these are read-only price feeds'],
             ['Cloud hosting', 'Running the platform', 'Everything the platform stores, as its host'],
             ['Email and SMS providers', 'Delivering one-time codes and account mail', 'Your email address or phone number, and the message'],
-            ['Payment provider', 'Not yet in use — payments are not switched on', 'Nothing today'],
+            ['Payment provider (Stripe)', 'Taking payments for paid plans', 'Your name, email and billing address, what you bought, and the card details you type at checkout'],
           ],
         },
         {
@@ -604,7 +608,7 @@ const cookies: LegalDocument = {
   navLabel: 'Cookies',
   description:
     'Everything StartOva stores in your browser, what each item is for, and how long it lasts.',
-  effectiveDate: '2026-08-20',
+  effectiveDate: '2026-12-23',
   summary:
     'Everything StartOva stores in your browser is there to make the product work — signing you in, keeping two tabs from displacing each other, and remembering your theme. There are no advertising cookies and no third-party tracking.',
   pendingReview:
@@ -637,7 +641,7 @@ const cookies: LegalDocument = {
         },
         {
           kind: 'p',
-          text: 'The payment provider\'s checkout script sets its own cookies while a payment is in progress. Payments are not switched on, so that script does not run today.',
+          text: 'The payment provider\'s checkout script sets its own cookies while a payment is in progress. It loads on the pages where you pay or save a card.',
         },
       ],
     },
@@ -743,7 +747,7 @@ const responsibleTrading: LegalDocument = {
   navLabel: 'Responsible Trading',
   description:
     'The limits StartOva gives you, how to use them, and the signs that trading has stopped being a decision.',
-  effectiveDate: '2026-08-20',
+  effectiveDate: '2026-12-23',
   summary:
     'StartOva ships tools for setting your own limits before the market opens, because the moment you most need a limit is the moment you are least able to set one. This page explains them and says plainly when to stop.',
   pendingReview:
@@ -763,7 +767,6 @@ const responsibleTrading: LegalDocument = {
             'Session budgets — a loss figure for the day, decided before the day starts.',
             'Friction prompts — a deliberate pause when you are about to do something your own limits said you would not.',
             'Simulated execution by default, so practice costs nothing but time.',
-            'A daily allowance on simulated orders in the free plan, which is itself a limit.',
           ],
         },
         {

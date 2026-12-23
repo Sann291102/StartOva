@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEMO_PASSES,
-  FREE_PAPER_ORDERS_PER_DAY,
   LEARNING_MONTHLY,
   SENTINEL_BASE_MONTHLY,
   SENTINEL_TERMS,
@@ -100,10 +99,6 @@ describe('Learning pricing', () => {
 describe('unchanged tiers', () => {
   it('keeps the demo passes at ₹99 and ₹199', () => {
     expect(DEMO_PASSES.map((d) => d.price)).toEqual([99, 199]);
-  });
-
-  it('keeps the free allowance at two paper orders a day', () => {
-    expect(FREE_PAPER_ORDERS_PER_DAY).toBe(2);
   });
 });
 

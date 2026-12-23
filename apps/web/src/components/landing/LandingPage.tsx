@@ -296,12 +296,6 @@ const ONBOARDING = [
 ];
 
 /**
- * Plans. Figures come from `SUBSCRIPTIONS.md` §§1–3 and match what the in-app
- * Settings page already shows. The "nothing is charged today" line is not a
- * softener — checkout genuinely is not built, and a page that implied
- * otherwise would be collecting intent under false terms.
- */
-/**
  * Plans, read from `@startova/types` rather than retyped.
  *
  * This block used to hold its own hardcoded figures, which is exactly how the
