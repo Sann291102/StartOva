@@ -32,7 +32,7 @@ const MARKETS = {
   MIDCPNIFTY: { base: 14_000, seed: null, step: 25, lot: 120, theta: 4 },
   SENSEX: { base: 80_000, seed: null, step: 100, lot: 20, theta: 4 },
 };
-const moved = Object.fromEntries(Object.keys(MARKETS).map((s) => [s, 0]));
+const moved = new Map();
 let outage = false;
 
 function rng(seed) {
@@ -77,7 +77,7 @@ function candles(symbol, now = Date.now()) {
 /** The last CLOSED bar's close, plus whatever the test moved it by. */
 function spot(symbol) {
   const c = candles(symbol);
-  return round((c.at(-2)?.close ?? MARKETS[symbol].base) + moved[symbol]);
+  return round((c.at(-2)?.close ?? MARKETS[symbol].base) + (moved.get(symbol) ?? 0));
 }
 
 function expiry() {
@@ -117,8 +117,8 @@ http
     const u = new URL(req.url, `http://localhost:${PORT}`);
     const symbol = (u.searchParams.get('symbol') || '').toUpperCase();
     if (req.method === 'POST' && u.pathname === '/test/move') {
-      if (!MARKETS[symbol]) return json(res, { error: 'unknown symbol' }, 400);
-      moved[symbol] = Number(u.searchParams.get('points')) || 0;
+      if (!Object.hasOwn(MARKETS, symbol)) return json(res, { error: 'unknown symbol' }, 400);
+      moved.set(symbol, Number(u.searchParams.get('points')) || 0);
       return json(res, { symbol, spot: spot(symbol) });
     }
     if (req.method === 'POST' && u.pathname === '/test/outage') {
