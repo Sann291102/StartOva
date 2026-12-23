@@ -1,4 +1,4 @@
-import { Body, Controller, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
 import { NotificationService } from '../notification/notification.service';
@@ -30,6 +30,12 @@ class BroadcastAnnouncementDto {
 @Controller('admin/notifications')
 export class AdminNotificationsController {
   constructor(private readonly notifications: NotificationService) {}
+
+  /** Read-only: who a broadcast would reach, shown to the operator before they confirm it. */
+  @Get('broadcast/recipients')
+  broadcastRecipients() {
+    return this.notifications.broadcastRecipients();
+  }
 
   @Post('broadcast')
   broadcast(@Body() dto: BroadcastAnnouncementDto, @Req() req: { user?: { sub?: string } }) {

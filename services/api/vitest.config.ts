@@ -412,6 +412,8 @@ export default defineConfig({
       // testing container, so it proves what the framework would actually
       // serve rather than what a regex over the source suggests.
       'src/graph/graph.projection.spec.ts',
+      // The operator broadcast: the number confirmed is the number reached.
+      'src/notification/broadcast-recipients.spec.ts',
       // Sentinel events becoming durable notifications: the receiving end of the
       // no-direction boundary, durable dedupe, and never failing an observation.
       'src/sentinel/sentinel-event-dispatcher.spec.ts',
