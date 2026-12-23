@@ -1,4 +1,12 @@
 {
+  // Watch mode polls for real changes. With the default file events, Windows
+  // reports a "change" when any program merely READS this file or a package.json
+  // (it records last-access times), and each one restarted the running service.
+  "watchOptions": {
+    "watchFile": "dynamicPriorityPolling",
+    "watchDirectory": "dynamicPriorityPolling",
+    "excludeDirectories": ["**/node_modules"]
+  },
   // NOTE ON OUTPUT LAYOUT — the two configs here deliberately emit to
   // different places, and changing either breaks one of the two runners:
   //

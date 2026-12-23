@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react';
 import { fetchDhanQuotes, type DhanLiveQuote, type DhanLiveSnapshot } from '../dhanLiveFeed';
 import { hasAnyPricedQuote } from '../markets/quoteDisplay';
+import { resolvePublicBase } from '../public-base';
 
 export type DhanFeedStatus = 'loading' | 'live' | 'closed' | 'unreachable';
 
-const DHAN_LIVE_URL = process.env.NEXT_PUBLIC_DHAN_LIVE_URL || '/feed';
+const DHAN_LIVE_URL = resolvePublicBase(process.env.NEXT_PUBLIC_DHAN_LIVE_URL || '/feed', '/feed');
 const POLL_MS = 5000;
 /**
  * How long a transient interruption is tolerated before the pill is allowed to
