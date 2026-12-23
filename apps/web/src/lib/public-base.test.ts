@@ -24,6 +24,7 @@ describe('resolvePublicBase', () => {
   it('respects a relative or a real remote setting', () => {
     expect(resolvePublicBase('/api', '/api', 'demo.trycloudflare.com')).toBe('/api');
     expect(resolvePublicBase('https://api.example.com', '/api', 'app.example.com')).toBe('https://api.example.com');
+    expect(resolvePublicBase('https://api.example.com', '/api', 'localhost')).toBe('https://api.example.com');
   });
 
   it('keeps the configured address on the server, where there is no page', () => {

@@ -25,10 +25,12 @@ export function resolvePublicBase(
 ): string {
   if (!pageHostname) return configured;
   try {
+    const { hostname } = new URL(configured);
+    if (!isLoopback(hostname)) return configured;
     // `localhost` and `127.0.0.1` are two sites to a browser: the sign-in cookie
     // of one is not sent from a page of the other.
-    if (isLoopback(pageHostname)) return proxyPath === '/feed' || new URL(configured).hostname === pageHostname ? configured : proxyPath;
-    return isLoopback(new URL(configured).hostname) ? proxyPath : configured;
+    const direct = isLoopback(pageHostname) && (proxyPath === '/feed' || hostname === pageHostname);
+    return direct ? configured : proxyPath;
   } catch {
     // A relative value such as `/api` is already same-origin.
     return configured;
