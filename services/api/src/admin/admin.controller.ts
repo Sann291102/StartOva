@@ -466,8 +466,7 @@ export class AdminController {
    */
   // Excluded from the reference rather than listed-and-broken: "Try it out" on
   // an endless text/event-stream response leaves Swagger UI spinning forever
-  // with no way to cancel. It is described in the page's own introduction
-  // instead, together with the query-parameter credentials EventSource needs.
+  // with no way to cancel.
   @ApiExcludeEndpoint()
   @Get('stream')
   stream(@Req() req: StreamRequest, @Res() res: StreamResponse): void {

@@ -71,10 +71,9 @@ export class AdminAccessGuard implements CanActivate {
 
     // Factor 1, and it is checked FIRST for the same reason `AdminGuard` checks
     // it first: a constant-time string compare with no database round-trip, so
-    // an unauthorised prober never reaches a query. The operator path does NOT
-    // honour the SSE query-parameter fallback — `EventSource` is the only reason
-    // that fallback exists, and the standalone console proxies its streams
-    // server-side where headers are available.
+    // an unauthorised prober never reaches a query. Credentials come from
+    // headers only: the standalone console proxies its streams server-side,
+    // where headers are available.
     const expected = process.env.ADMIN_API_TOKEN;
     if (!expected || !isSecretAcceptable(expected, { minLength: 24 })) {
       deny('admin.operator.unconfigured', { reason: expected ? 'weak_or_vendor_token' : 'unset' });
