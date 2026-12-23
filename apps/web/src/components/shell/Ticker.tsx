@@ -28,7 +28,10 @@ function MarketStatusBadge({ status, labels }: { status: DhanFeedStatus; labels:
       </Badge>
     );
   }
-  if (status === 'live') return <Badge tone="positive" className="px-1.5 py-0 text-[9px]">MARKET LIVE</Badge>;
+  // Delayed prices are not live prices: say only that the market is open.
+  if (status === 'live') {
+    return <Badge tone="positive" className="px-1.5 py-0 text-[9px]">{labels.delayed ? 'MARKET OPEN' : 'MARKET LIVE'}</Badge>;
+  }
   if (status === 'closed') return <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">MARKET CLOSED</Badge>;
   if (status === 'loading') return <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">LOADING</Badge>;
   return <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">PRICES UNAVAILABLE</Badge>;
