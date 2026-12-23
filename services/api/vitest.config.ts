@@ -360,6 +360,7 @@ export default defineConfig({
       'src/auth/production-disclosure.spec.ts',
       // Google linking, the state cookie behind /api, one address for links.
       'src/auth/google-sign-in.spec.ts',
+      'src/auth/sessions-address.spec.ts',
       // Mail provider selection, and the `preview`-only-in-console-mode
       // invariant the disclosure rule above is built on.
       'src/mail/mail.service.spec.ts',
@@ -371,6 +372,9 @@ export default defineConfig({
       // The two-door admin gate: the operator door never weakens the product-
       // admin door, and the operator token is required-but-never-sufficient.
       'src/admin/admin-access.guard.spec.ts',
+      // Rights and their record are one change; no secret in an address.
+      'src/admin/admin-rights.db.spec.ts',
+      'src/admin/admin-guard-address.spec.ts',
       // Operator identity: assertion signed with its OWN key (not JWT_SECRET),
       // revocation as a per-request store read, and login lockout.
       'src/admin/operator/operator.service.spec.ts',
@@ -386,6 +390,8 @@ export default defineConfig({
       // reported. The old /research page shipped exactly those, hardcoded, so
       // the replacement's arithmetic is asserted rather than eyeballed.
       'src/research/research-pipeline.spec.ts',
+      // Model text for customers passes the advice filter.
+      'src/research/analysis-compliance.spec.ts',
       // The regression gate: the specific fabricated values the old page
       // rendered must never reappear in the research render path.
       'src/research/no-fabricated-values.spec.ts',

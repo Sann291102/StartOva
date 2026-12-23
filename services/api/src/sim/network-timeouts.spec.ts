@@ -71,7 +71,7 @@ describe('Sentinel calls are bounded', () => {
     process.env.SENTINEL_SERVICE_URL = base;
     process.env.SENTINEL_LEARNING_TIMEOUT_MS = '300';
     const { LearningApiService } = await import('../learning/learning.service');
-    const svc = new LearningApiService({} as never);
+    const svc = new LearningApiService({} as never, {} as never);
     const { ms, error } = await timed(() => svc.platformStats());
     expect((error as { getStatus?: () => number })?.getStatus?.()).toBe(504);
     expect(ms).toBeLessThan(3_000);

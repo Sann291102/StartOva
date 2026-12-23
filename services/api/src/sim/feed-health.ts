@@ -16,7 +16,7 @@
  *
  * ## Nothing new had to be measured
  *
- * The bridge has published `feedStatus` and `feedReason` on `/status` all
+ * The bridge has published `feedStatus` and `feedReason` on `/health` all
  * along, next to `credential`, the field whose absence made the 2026-08-17
  * incident start in the wrong service. **No consumer in the API ever read
  * them.** `MarketPriceService.feedFreshness` reads `/quotes`, which carries
@@ -59,7 +59,7 @@ export type FeedHealth =
 
 export interface FeedHealthInput {
   now: Date;
-  /** False when `/status` could not be read. Everything else is then ignored. */
+  /** False when `/health` could not be read. Everything else is then ignored. */
   bridgeReachable: boolean;
   /** `feedStatus` from the bridge. Null when it did not report one. */
   feedStatus: BridgeFeedStatus | string | null;

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Equals, IsBoolean, IsEmail, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
@@ -436,15 +436,24 @@ export class AuthController {
   }
 
   /**
-   * The caller's live sessions. `?refreshToken=` is optional and only decides
-   * which row is flagged `current` — it grants nothing, and the list is always
-   * scoped to the token's subject.
+   * The caller's live sessions, always scoped to the token's subject. No row is
+   * flagged `current`: that takes the refresh token, which has no place in an
+   * address. Kept for clients that have not moved to `sessions/list` yet.
    */
   @ApiBearerAuth(SECURITY.bearer)
   @UseGuards(AuthGuard)
   @Get('sessions')
-  sessions(@Req() req: any, @Query('refreshToken') refreshToken?: string) {
-    return this.auth.listSessions(req.user.sub, refreshToken);
+  sessions(@Req() req: any) {
+    return this.auth.listSessions(req.user.sub);
+  }
+
+  /** The same list, with the session that presents its own refresh token flagged `current`. */
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  @Post('sessions/list')
+  sessionsWithCurrent(@Req() req: any, @Body() dto: RevokeOtherSessionsDto) {
+    return this.auth.listSessions(req.user.sub, dto?.refreshToken);
   }
 
   /** Sign out everywhere else, keeping the session that presents its own refresh token. */

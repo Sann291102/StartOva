@@ -136,26 +136,36 @@ export function clearStaleAuthHint() {
  * both proceed with the same new token. The slot is released in `finally` so a
  * later expiry can refresh again.
  */
-let refreshInFlight: Promise<boolean> | null = null;
+let refreshInFlight: Promise<Renewal> | null = null;
 
-async function performRefresh(): Promise<boolean> {
+/**
+ * How asking for a new access token ended.
+ *
+ * `refused` means the server looked at the session and said no: it is over.
+ * `unavailable` means nobody could be asked (no connection, a restart, a rate
+ * limit). The two must never be mixed up: treating the second as the first signs
+ * people out because a server restarted.
+ */
+export type Renewal = 'renewed' | 'refused' | 'unavailable';
+
+async function performRefresh(): Promise<Renewal> {
   const refreshToken = getRefreshToken();
-  if (!refreshToken) return false;
+  if (!refreshToken) return 'refused';
   const res = await fetch(`${API_URL}/auth/refresh`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ refreshToken }),
   });
-  if (!res.ok) return false;
+  if (!res.ok) return res.status === 429 || res.status >= 500 ? 'unavailable' : 'refused';
   const data = await res.json();
   setSession(data.accessToken, data.refreshToken);
-  return true;
+  return 'renewed';
 }
 
-function refreshAccessToken(): Promise<boolean> {
+export function renewSession(): Promise<Renewal> {
   if (!refreshInFlight) {
     refreshInFlight = performRefresh()
-      .catch(() => false)
+      .catch((): Renewal => 'unavailable')
       .finally(() => {
         refreshInFlight = null;
       });
@@ -165,12 +175,12 @@ function refreshAccessToken(): Promise<boolean> {
 
 /**
  * The same shared refresh, for a caller that does not go through `api()`:
- * the Intelligence live stream, whose fetch is long-lived and reads its own
+ * Tara's answer stream, whose fetch is long-lived and reads its own
  * 401. Shares the one in-flight refresh, so it never races `api()` for the
  * single-use refresh token.
  */
-export function refreshSessionToken(): Promise<boolean> {
-  return refreshAccessToken();
+export async function refreshSessionToken(): Promise<boolean> {
+  return (await renewSession()) === 'renewed';
 }
 
 /**
@@ -347,7 +357,13 @@ export async function api(path: string, options: RequestInit = {}) {
     },
   });
 
-  if (res.status === 401 && await refreshAccessToken()) {
+  const renewal = res.status === 401 ? await renewSession() : null;
+  if (renewal === 'unavailable') {
+    // The access token is old and nobody could be asked for a new one. That is
+    // a fault to retry, not a sign-out, so it must not look like a 401.
+    throw new ApiError('StartOva cannot be reached right now. You are still signed in; try again in a moment.', 503);
+  }
+  if (renewal === 'renewed') {
     const retryToken = getToken();
     const retry = await fetch(`${API_URL}${path}`, {
       ...options,

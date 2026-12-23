@@ -34,7 +34,8 @@
  * public instrument is being asked about, and the bridge validates it.
  */
 export const PUBLIC_FEED_ROUTES = [
-  // Bridge liveness + which Dhan token source is in use (no token material).
+  // Is the market open, is the feed connected, are prices live or delayed. Nothing
+  // else: the bridge's inside state is on /health, which is not listed here.
   '/status',
   // Live quote snapshots for the index/equity universe.
   '/quotes',

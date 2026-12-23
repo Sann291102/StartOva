@@ -106,9 +106,10 @@ interface BridgeQuote {
   updatedAt?: string;
 }
 /**
- * The subset of the bridge's `/status` body this service reads.
+ * The subset of the bridge's `/health` body this service reads. (`/status` is
+ * public and says only whether the feed runs, not why.)
  *
- * Deliberately NOT the whole thing: `/status` also carries the instrument
+ * Deliberately NOT the whole thing: `/health` also carries the instrument
  * universe, upstream guard statistics and the last-price file path, none of
  * which this is about. `credential` is a state object and carries no token —
  * see `DhanCredentialState`.
@@ -372,7 +373,7 @@ export class MarketPriceService {
    * ## What it adds over tick age alone
    *
    * `/quotes` carries tick timestamps and nothing about the socket, so the
-   * API could measure silence and never its cause. `/status` carries
+   * API could measure silence and never its cause. `/health` carries
    * `feedStatus`, `feedReason` and `credential` — which have been published all
    * along with no reader in the API. This is the reader.
    *
@@ -393,8 +394,8 @@ export class MarketPriceService {
   async feedHealth(now: Date, maxQuoteAgeMs: number): Promise<FeedHealthRead> {
     let status: BridgeStatus | null = null;
     try {
-      const res = await fetch(`${DHAN_LIVE_URL}/status`, { signal: bridgeSignal() });
-      if (!res.ok) throw new Error(`live-feed bridge /status returned ${res.status}`);
+      const res = await fetch(`${DHAN_LIVE_URL}/health`, { signal: bridgeSignal() });
+      if (!res.ok) throw new Error(`live-feed bridge /health returned ${res.status}`);
       status = (await res.json()) as BridgeStatus;
     } catch (err) {
       this.logger.warn(`feedHealth: live-feed bridge unreachable — ${(err as Error).message}`);

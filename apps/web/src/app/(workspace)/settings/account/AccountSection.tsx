@@ -16,7 +16,7 @@ import { TextField, SignInRequired } from '@/components/settings/controls';
  * ── EVERY WRITE ON THIS PAGE IS REAL ───────────────────────────────────────
  *
  * · Password     → POST  /auth/password/change
- * · Sessions     → GET   /auth/sessions, POST /auth/sessions/revoke-others
+ * · Sessions     → POST  /auth/sessions/list, POST /auth/sessions/revoke-others
  *
  * The password form in particular is the reason `POST /auth/password/change`
  * was added to services/api rather than faked here: the endpoint verifies the
@@ -95,11 +95,11 @@ export function AccountSection() {
     setSessionsError(null);
     try {
       // The refresh token is sent so the server can flag which row is this
-      // browser. It is a credential this tab already holds; it grants nothing
-      // it did not already have.
-      const refreshToken = getRefreshToken();
-      const query = refreshToken ? `?refreshToken=${encodeURIComponent(refreshToken)}` : '';
-      const res = (await api(`/auth/sessions${query}`)) as { sessions: SessionRow[] };
+      // browser. In the body, never in the address: addresses end up in logs.
+      const res = (await api('/auth/sessions/list', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken: getRefreshToken() ?? undefined }),
+      })) as { sessions: SessionRow[] };
       setSessions(res.sessions);
     } catch (err) {
       setSessionsError(err instanceof Error ? err.message : 'Could not load your sessions.');

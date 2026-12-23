@@ -1,5 +1,6 @@
 import { BadGatewayException, GatewayTimeoutException, Injectable } from '@nestjs/common';
 import { EntitlementsService } from '../entitlements/entitlements.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 /**
  * services/api side of the Learning Platform — the only caller of the internal
@@ -35,7 +36,10 @@ function unreachable(path: string, err: Error): never {
 
 @Injectable()
 export class LearningApiService {
-  constructor(private readonly entitlements: EntitlementsService) {}
+  constructor(
+    private readonly entitlements: EntitlementsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   private get baseUrl(): string {
     return (process.env.SENTINEL_SERVICE_URL ?? 'http://localhost:4010').replace(/\/$/, '');
@@ -59,10 +63,18 @@ export class LearningApiService {
 
   // ------------------------------------------------------------- admin + access
 
-  /** Whether this user is a learning administrator (unlocks all + admin tools). */
+  /**
+   * Whether this user is a learning administrator (unlocks all + admin tools).
+   *
+   * An address on the allowlist counts only once its owner has proven it.
+   * Otherwise whoever registers a listed address first is an administrator.
+   */
   async isAdmin(userId: string, email?: string | null): Promise<boolean> {
-    if (email && this.adminEmails.includes(email.toLowerCase())) return true;
     try {
+      if (email && this.adminEmails.includes(email.toLowerCase())) {
+        const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } });
+        if (user?.emailVerifiedAt && this.adminEmails.includes(user.email.toLowerCase())) return true;
+      }
       const decision = await this.entitlements.check(userId, 'learning_admin');
       return decision.allowed;
     } catch {

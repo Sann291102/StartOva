@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DistributionStats, TickClock, TICK_STALE_MS, bridgeHealth, consumerOf, routeOf } from './distribution';
+import { DistributionStats, TickClock, TICK_STALE_MS, bridgeHealth, consumerOf, publicBridgeStatus, routeOf } from './distribution';
 
 describe('routeOf', () => {
   it('maps every bridge route, longest first, and anything else to other', () => {
@@ -58,6 +58,26 @@ describe('TickClock', () => {
     t.tick(1_065_000);
     expect(t.lastAt()).toBe(1_065_000);
     expect(t.perMinute(1_065_000)).toBe(2); // 1_000_000 is 65 s old
+  });
+});
+
+describe('publicBridgeStatus', () => {
+  it('tells a stranger only whether the market and the feed are running, and how prices are shown', () => {
+    const display = { mode: 'delayed', delayMinutes: 15 };
+    const inside = {
+      marketOpen: true,
+      feedStatus: 'connected',
+      display,
+      feedReason: 'token refused for client 1100',
+      credential: { tokenExpiresAt: '2026-12-24T00:00:00Z', lastFault: 'DH-901' },
+      lastPrices: { file: '/srv/data/last-prices.json' },
+    };
+    expect(publicBridgeStatus(inside, new Date('2026-12-23T10:00:00Z'))).toEqual({
+      marketOpen: true,
+      feedStatus: 'connected',
+      now: '2026-12-23T10:00:00.000Z',
+      display,
+    });
   });
 });
 

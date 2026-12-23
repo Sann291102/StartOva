@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { API_URL, getToken } from '@/lib/api';
+import { API_URL, getToken, renewSession } from '@/lib/api';
+import { openNotificationStream } from '@/lib/live/notificationStream';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
@@ -20,11 +21,10 @@ import { qk } from '@/lib/query/keys';
  * NotificationCenter drawer read the same store slice, so writing here updates
  * every surface at once; there is deliberately no second copy of this polling.
  *
- * WHY POLL, NOT SSE (yet)
- * `/notifications` is a plain REST list today. A 30s poll is enough for the
- * event classes this carries (order fills, Sentinel observations, EOD summary)
- * and adds no server-side streaming to operate. The seam is isolated: swapping
- * to the admin-style SSE stream later means changing only this file.
+ * POLL AND STREAM
+ * The list is polled every 30 s, and a stream (`lib/live/notificationStream.ts`)
+ * says when to look sooner. The stream carries no data into the list: it only
+ * triggers the same read, so the two can never disagree.
  *
  * THE "no chime for the backlog" RULE
  * On the first successful load after sign-in we seed the seen-set WITHOUT
@@ -56,49 +56,12 @@ export function NotificationSync() {
       return;
     }
 
-    const token = getToken();
-    if (!token) return;
-
-    const controller = new AbortController();
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-    let disposed = false;
-
-    const connect = async () => {
-      try {
-        const res = await fetch(`${API_URL}/notifications/stream`, {
-          headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
-          signal: controller.signal,
-        });
-        if (!res.ok || !res.body) throw new Error(`SSE status ${res.status}`);
-        const reader = res.body.getReader();
-        const decoder = new TextDecoder();
-        let buffer = '';
-        while (!disposed) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += decoder.decode(value, { stream: true });
-          const frames = buffer.split('\n\n');
-          buffer = frames.pop() ?? '';
-          for (const frame of frames) {
-            if (frame.includes('event: notification')) {
-              void queryClient.invalidateQueries({ queryKey: qk.notifications.all });
-            }
-          }
-        }
-      } catch {
-        // Fall through to reconnect; 30s query polling still runs in parallel.
-      }
-      if (!disposed && !controller.signal.aborted) {
-        reconnectTimer = setTimeout(() => void connect(), 5_000);
-      }
-    };
-
-    void connect();
-    return () => {
-      disposed = true;
-      controller.abort();
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-    };
+    return openNotificationStream({
+      url: `${API_URL}/notifications/stream`,
+      getToken,
+      renewSession,
+      onChange: () => void queryClient.invalidateQueries({ queryKey: qk.notifications.all }),
+    });
   }, [authenticated, queryClient, setNotifications]);
 
   useEffect(() => {
