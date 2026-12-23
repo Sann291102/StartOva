@@ -323,11 +323,26 @@ export class AuthService {
 
     const byEmail = await this.prisma.user.findUnique({ where: { email } });
     if (byEmail) {
-      const updated = await this.prisma.user.update({
-        where: { id: byEmail.id },
-        // Google has verified this address, so the account's email is now
-        // proven too (if it was not already).
-        data: { googleId: profile.googleId, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date() },
+      // An account whose address was never proven may have been registered by
+      // someone else, waiting for the owner of the address to arrive. Google has
+      // now shown who that owner is, so whatever was set up before ends here:
+      // its password, and every session opened with it.
+      const unproven = !byEmail.emailVerifiedAt;
+      const updated = await this.prisma.$transaction(async (tx) => {
+        if (unproven) {
+          await tx.refreshToken.updateMany({
+            where: { userId: byEmail.id, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+        }
+        return tx.user.update({
+          where: { id: byEmail.id },
+          data: {
+            googleId: profile.googleId,
+            emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(),
+            ...(unproven ? { passwordHash: null } : {}),
+          },
+        });
       });
       await this.audit('user.google.linked', updated.id, meta);
       this.notifyLogin(updated.email, 'google', meta, updated.id);

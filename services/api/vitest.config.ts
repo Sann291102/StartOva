@@ -349,6 +349,10 @@ export default defineConfig({
       // outage turned POST /auth/otp/request into an OTP oracle for any
       // address. Pinned in both directions, for mail and SMS.
       'src/auth/otp-disclosure.spec.ts',
+      // Production never returns a code or a link, and never starts without mail.
+      'src/auth/production-disclosure.spec.ts',
+      // Google linking, the state cookie behind /api, one address for links.
+      'src/auth/google-sign-in.spec.ts',
       // Mail provider selection, and the `preview`-only-in-console-mode
       // invariant the disclosure rule above is built on.
       'src/mail/mail.service.spec.ts',

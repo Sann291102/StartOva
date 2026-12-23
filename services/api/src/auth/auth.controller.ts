@@ -231,7 +231,7 @@ export class AuthController {
     return {
       password: true,
       google: this.google.configured,
-      phone: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
+      phone: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM),
     };
   }
 
@@ -240,14 +240,16 @@ export class AuthController {
   startGoogle(@Res() res: any) {
     const { url, rawState } = this.google.start();
     // The raw state rides in an HttpOnly cookie; only its hash goes to Google.
-    // Scoped to /auth so it is not attached to every request to this origin.
+    // Path is `/` because the browser reaches this route as `/api/auth/google`
+    // behind the proxy, and a cookie limited to `/auth` never comes back to
+    // `/api/auth/google/callback`. It is opaque, single use and lives ten minutes.
     res.setHeader(
       'Set-Cookie',
       serializeSecureCookie({
         name: GOOGLE_STATE_COOKIE,
         value: rawState,
         maxAgeSeconds: GOOGLE_STATE_TTL_SECONDS,
-        path: '/auth',
+        path: '/',
       }),
     );
     return res.redirect(url);
@@ -270,7 +272,7 @@ export class AuthController {
     const frontend = this.google.frontendUrl;
     // Always clear the binding cookie, on every exit path — a state that
     // survives its flow is a credential with no expiry.
-    res.setHeader('Set-Cookie', clearSecureCookie(GOOGLE_STATE_COOKIE, '/auth'));
+    res.setHeader('Set-Cookie', clearSecureCookie(GOOGLE_STATE_COOKIE, '/'));
 
     const fail = (reason: string) =>
       res.redirect(`${frontend}/?auth_error=${encodeURIComponent(reason)}#auth`);

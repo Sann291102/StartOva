@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Prisma, type BillingOrder } from '@prisma/client';
 import Stripe = require('stripe');
+import { primaryFrontendUrl } from '../common/frontend-url';
 import { PrismaService } from '../prisma/prisma.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { EmailService } from '../mail/email.service';
@@ -100,7 +101,7 @@ export class BillingFulfilmentService {
   private async sendPaidEmails(order: BillingOrder, item: BillingItem, accessUntil: Date, piId: string | null, renewal: boolean) {
     const user = await this.userContact(order.userId);
     if (!user) return;
-    const base = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+    const base = primaryFrontendUrl();
     const vars = {
       FirstName: user.firstName || 'there',
       OrderId: order.id,

@@ -1,6 +1,8 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { createHash, randomInt } from 'crypto';
 import { OtpPurpose } from '@prisma/client';
+import { mayDiscloseDevSecrets } from '../common/dev-disclosure';
+import { primaryFrontendUrl } from '../common/frontend-url';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { SmsService } from '../sms/sms.service';
@@ -79,9 +81,16 @@ export class OtpService {
    * provider was tried and failed, the caller is told the code was sent and
    * gets nothing: the send may in fact have succeeded, and the operator has
    * the real reason in the log either way.
+   *
+   * In production nothing is returned at all (`mayDiscloseDevSecrets`), and a
+   * phone code is refused when no SMS provider is set: it could never arrive.
    */
   async request(rawDestination: string, purpose: OtpPurpose): Promise<{ devCode?: string }> {
     const destination = this.normalise(rawDestination, purpose);
+    const disclose = mayDiscloseDevSecrets();
+    if (!disclose && SMS_PURPOSES.has(purpose) && !this.sms.configured) {
+      throw new ServiceUnavailableException('Phone sign-in is not available on this server.');
+    }
 
     const recent = await this.prisma.otp.findFirst({
       where: {
@@ -114,28 +123,28 @@ export class OtpService {
         destination,
         `Your StartOva code is ${code}. It expires in ${minutes} minutes.`,
       );
-      return result.preview ? { devCode: code } : {};
+      return disclose && result.preview ? { devCode: code } : {};
     }
 
     // Password reset goes through the centralized template registry (with
     // delivery logging and retry). The disclosure rule is unchanged: the code
     // is returned only when `preview` proves it never left this process.
     if (purpose === OtpPurpose.password_reset) {
-      const base = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
+      const base = primaryFrontendUrl();
       const sent = await this.templates.sendTemplate('forgot_password', destination, {
         Email: destination,
         ResetCode: code,
         ExpiresInMinutes: String(minutes),
         ResetUrl: `${base}/reset`,
       });
-      return sent.preview !== undefined ? { devCode: code } : {};
+      return disclose && sent.preview !== undefined ? { devCode: code } : {};
     }
 
     // `phone_verify` is handled above; everything reaching here is an
     // email purpose the template layer knows how to render.
     const email = buildOtpEmail({ code, purpose: purpose as 'login' | 'password_reset' | 'email_verify', minutes });
     const result = await this.templates.sendBuilt(`otp_${purpose}`, 1, destination, email);
-    return result.preview !== undefined ? { devCode: code } : {};
+    return disclose && result.preview !== undefined ? { devCode: code } : {};
   }
 
   /**

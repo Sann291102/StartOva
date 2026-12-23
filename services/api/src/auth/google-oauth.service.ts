@@ -1,4 +1,5 @@
 import { Injectable, Logger, ServiceUnavailableException, UnauthorizedException } from '@nestjs/common';
+import { primaryFrontendUrl } from '../common/frontend-url';
 import { createState, digestsMatch, hashState } from '../broker/oauth-state';
 
 /**
@@ -75,7 +76,7 @@ export class GoogleOauthService {
 
   /** Where the user lands afterwards, success or failure. */
   get frontendUrl(): string {
-    return process.env.FRONTEND_URL || 'http://localhost:3000';
+    return primaryFrontendUrl();
   }
 
   private assertConfigured(): void {
