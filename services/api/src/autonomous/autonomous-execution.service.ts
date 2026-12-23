@@ -644,8 +644,9 @@ export class AutonomousExecutionService {
     }
 
     // ---- 10. The paper order, through the application's own OMS ------------
+    let order: Awaited<ReturnType<OrderService['placeOrder']>>;
     try {
-      const order = await withEdge('api.autonomous-brain->api.paper-oms', () => this.orders.placeOrder(profile.accountUserId, {
+      order = await withEdge('api.autonomous-brain->api.paper-oms', () => this.orders.placeOrder(profile.accountUserId, {
         symbol: contract.tradedSymbol,
         side: 'BUY',
         quantity: sizing.quantity,
@@ -658,30 +659,6 @@ export class AutonomousExecutionService {
         // been filling orders.
         placedByAgent: AUTONOMOUS_AGENT,
       }), { isLinkFailure: omsLinkFailure });
-
-      const filled = order.status === 'FILLED';
-      await this.prisma.autonomousTrade.update({
-        where: { id: tradeId },
-        data: {
-          entryOrderId: order.id,
-          orderStatus: order.status,
-          actualFillPrice: order.avgFillPrice,
-          filledQuantity: order.filledQuantity,
-          entryAt: filled ? (order.placedAt ?? now) : null,
-          positionStatus: filled ? 'OPEN' : 'PENDING',
-          // The high-water mark starts at the fill, so the ratchet measures
-          // from what was actually paid.
-          highWaterPrice: filled ? order.avgFillPrice : null,
-        },
-      });
-
-      this.logger.log(
-        `PAPER ENTRY ${contract.tradedSymbol} qty ${sizing.quantity} @ ${order.avgFillPrice ?? '—'} ` +
-          `(${order.status}) — stop ${contract.tradable.stop}, target ${contract.tradable.target}, ` +
-          `${contract.tradable.rr}R. trade=${tradeId}`,
-      );
-
-      return { executed: filled, tradeId, orderId: order.id, refusal: null, detail: null, checks };
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       // The claim stays, marked failed. A claimed row with no order is a
@@ -693,6 +670,63 @@ export class AutonomousExecutionService {
       check('order', false, detail);
       return { executed: false, tradeId, orderId: null, refusal: 'order-failed', detail, checks };
     }
+
+    // ---- 11. Record what the OMS answered -----------------------------------
+    //
+    // Outside the try above on purpose. A failure HERE happens after an order
+    // exists, and marking the claim FAILED would leave a filled position that
+    // nothing manages. The row stays PENDING instead, and `recoverPending`
+    // links the order it finds.
+    const filled = order.status === 'FILLED';
+    // The OMS refuses by RETURNING a REJECTED order (insufficient margin), not
+    // by throwing. Read as "no refusal", that was counted as an order the brain
+    // had placed and its reason was never shown.
+    const dead = order.status === 'REJECTED' || order.status === 'CANCELLED' || order.status === 'EXPIRED';
+    const deadDetail = dead ? `Order ${order.status}${order.rejectReason ? `: ${order.rejectReason}` : ''}` : null;
+    try {
+      await this.prisma.autonomousTrade.update({
+        where: { id: tradeId },
+        data: {
+          entryOrderId: order.id,
+          orderStatus: order.status,
+          ...(deadDetail ? { exitReason: deadDetail } : {}),
+          actualFillPrice: order.avgFillPrice,
+          filledQuantity: order.filledQuantity,
+          entryAt: filled ? (order.placedAt ?? now) : null,
+          positionStatus: filled ? 'OPEN' : dead ? 'FAILED' : 'PENDING',
+          // The high-water mark starts at the fill, so the ratchet measures
+          // from what was actually paid.
+          highWaterPrice: filled ? order.avgFillPrice : null,
+        },
+      });
+    } catch (err) {
+      const detail =
+        `Order ${order.id} is ${order.status}, but recording it on trade ${tradeId} failed ` +
+        `(${err instanceof Error ? err.message : String(err)}). The trade stays PENDING until recovery links the order.`;
+      this.logger.error(detail);
+      check('order-recorded', false, detail);
+      return { executed: filled, tradeId, orderId: order.id, refusal: null, detail, checks };
+    }
+
+    if (deadDetail) {
+      check('order', false, deadDetail);
+      return { executed: false, tradeId, orderId: order.id, refusal: 'order-failed', detail: deadDetail, checks };
+    }
+
+    this.logger.log(
+      `PAPER ENTRY ${contract.tradedSymbol} qty ${sizing.quantity} @ ${order.avgFillPrice ?? '—'} ` +
+        `(${order.status}) — stop ${contract.tradable.stop}, target ${contract.tradable.target}, ` +
+        `${contract.tradable.rr}R. trade=${tradeId}`,
+    );
+
+    return {
+      executed: filled,
+      tradeId,
+      orderId: order.id,
+      refusal: null,
+      detail: filled ? null : `Order ${order.id} is ${order.status}: placed, not filled.`,
+      checks,
+    };
   }
 
   /** Account facts the gate and the sizer both need. */

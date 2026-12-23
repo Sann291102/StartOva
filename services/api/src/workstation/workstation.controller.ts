@@ -162,8 +162,8 @@ export class WorkstationController {
 
   /** Every agent on the roster with its current state. Polled by the screen. */
   @Get('agents')
-  agents(@Req() req: AuthedRequest) {
-    return this.workstation.agents(req.user.sub);
+  async agents(@Req() req: AuthedRequest) {
+    return this.workstation.agents(req.user.sub, await this.workstation.isAdmin(req.user.sub));
   }
 
   /**
@@ -174,8 +174,9 @@ export class WorkstationController {
    */
   @Get('agents/:system/:name')
   @ApiResponse({ status: 404, description: 'No such agent on the roster.' })
-  agentDetail(@Req() req: AuthedRequest, @Param() params: AgentParams) {
-    return this.workstation.agentDetail(req.user.sub, params.system, params.name);
+  async agentDetail(@Req() req: AuthedRequest, @Param() params: AgentParams) {
+    const admin = await this.workstation.isAdmin(req.user.sub);
+    return this.workstation.agentDetail(req.user.sub, params.system, params.name, Date.now(), admin);
   }
 
   /**

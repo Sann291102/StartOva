@@ -85,6 +85,9 @@ export default defineConfig({
       // Path B obeys the halt, account authorization, flatten and wallet-reset
       // guard — against a real database. Skips without TEST_DATABASE_URL.
       'src/autonomous/autonomous-safety.db.spec.ts',
+      // A verdict or a plan is never reported as a trade: the one place every
+      // screen takes an opportunity's stage from.
+      'src/common/agent-trade-stage.spec.ts',
       // Backtesting. The money suite pins the identity that makes a result
       // trustworthy — gross - fees - slippage = net, on every trade — plus the
       // pessimistic fill rules (stop before target within a bar, a gap fills at

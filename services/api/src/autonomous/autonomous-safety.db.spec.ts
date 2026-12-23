@@ -21,6 +21,7 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import type { TradeCandidate } from '@startova/strategy-core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AdminController } from '../admin/admin.controller';
+import { AgentTradesService } from '../admin/agent-trades.service';
 import { DisciplineService } from '../discipline/discipline.service';
 import { ExecutionAccountService } from '../paper-execution/execution-account.service';
 import { ExecutionControlService } from '../paper-execution/execution-control.service';
@@ -29,6 +30,7 @@ import { PositionManagerService } from '../paper-execution/position-manager.serv
 import { PrismaService } from '../prisma/prisma.service';
 import type { LivePrice, MarketPriceService } from '../sim/market-price.service';
 import { OrderService } from '../sim/order.service';
+import { PositionService } from '../sim/position.service';
 import { WalletResetService } from '../sim/wallet-reset.service';
 import { AutonomousExecutionService } from './autonomous-execution.service';
 import { AutonomousPositionManagerService } from './autonomous-position-manager.service';
@@ -56,6 +58,8 @@ const NOW = marketHours();
 
 /** The Dhan bridge, replaced by a price the test sets. */
 let currentPrice = 150;
+/** When set, the bridge has no price at the moment an ORDER is filled (bid/ask read fails). */
+let failPricesAfter: number | null = null;
 class StubMarketPrice {
   async resolveInstrument(symbol: string) {
     const prisma = new PrismaClient({ datasources: { db: { url: DATABASE_URL } } });
@@ -83,6 +87,7 @@ class StubMarketPrice {
     return row;
   }
   async getPrice(): Promise<LivePrice> {
+    if (failPricesAfter !== null && failPricesAfter-- <= 0) throw new Error('TEST DATA: no quote right now');
     return { ltp: currentPrice, bid: currentPrice * 0.998, ask: currentPrice * 1.002, marketOpen: true, underlyingSpot: 24_500 } as LivePrice;
   }
   async feedFreshness() {
@@ -160,6 +165,8 @@ describe.skipIf(!hasDatabase)('Path B safety controls, against a real database',
   let control: ExecutionControlService;
   let walletReset: WalletResetService;
   let admin: AdminController;
+  let agentTrades: AgentTradesService;
+  let positionService: PositionService;
   let userId = '';
   let profileId = '';
   const savedAgents = process.env.PAPER_EXECUTION_ALLOWED_AGENTS;
@@ -219,6 +226,8 @@ describe.skipIf(!hasDatabase)('Path B safety controls, against a real database',
     manager = new AutonomousPositionManagerService(prisma, orders, marketPrice);
     walletReset = new WalletResetService(prisma);
     const pathA = new PositionManagerService(prisma, orders, marketPrice);
+    agentTrades = new AgentTradesService(prisma, pathA, control, marketPrice);
+    positionService = new PositionService(prisma, marketPrice, { settleUser: async () => undefined } as never);
     // Only the two flatten collaborators are used by the endpoint under test.
     const unused = undefined as never;
     admin = new AdminController(
@@ -314,6 +323,49 @@ describe.skipIf(!hasDatabase)('Path B safety controls, against a real database',
     expect(trade?.positionStatus).toBe('OPEN');
   });
 
+  it('the open trade is listed at once, with its agent, levels, account and the people behind it', async () => {
+    const mine = (await agentTrades.positions(NOW)).filter((p) => p.account === EMAIL);
+    expect(mine).toHaveLength(1);
+    const trade = await prisma.autonomousTrade.findUniqueOrThrow({ where: { id: mine[0].positionId } });
+    expect(mine[0]).toMatchObject({
+      source: 'brain', agent: 'autonomous-brain', agentName: 'Intelligence Trading Agent', status: 'Monitoring', state: 'OPEN',
+      contractSymbol: CONTRACT, quantity: trade.filledQuantity, entryPrice: Number(trade.actualFillPrice),
+      effectiveStop: 120, targetPrice: 240, lastPrice: 150, reason: trade.decisionReason,
+    });
+    expect(mine[0].identifiedBy.name).toBe('Pattern Recognition Agent');
+    expect(mine[0].managedBy.id).toBe('autonomous-position-manager');
+
+    // The account holder's own Positions page: same quantity, and whose it is.
+    const [own] = await positionService.list(userId);
+    expect(own).toMatchObject({ symbol: CONTRACT, quantity: trade.filledQuantity, agent: { id: 'autonomous-brain', name: 'Intelligence Trading Agent', status: 'Monitoring', quantity: trade.filledQuantity } });
+    // ...and nobody else's.
+    expect(await positionService.list('someone-else')).toEqual([]);
+  });
+
+  it('counts plans, orders and positions apart; the open count is the number of rows listed', async () => {
+    const a = await agentTrades.activity(24, new Date());
+    expect(a.funnel.openNow).toBe((await agentTrades.positions()).filter((p) => p.state !== 'PENDING').length);
+    expect(a.funnel.planned).toBeGreaterThan(a.funnel.approved);
+    expect(a.funnel.approved).toBeGreaterThanOrEqual(a.funnel.submitted);
+    expect(a.funnel.submitted).toBeGreaterThanOrEqual(a.funnel.filled);
+    expect(a.opportunities.filter((o) => o.stage === 'OPEN' && o.contract === CONTRACT)).toHaveLength(1);
+    expect(a.agents.find((g) => g.id === 'autonomous-brain')).toMatchObject({ status: 'Monitoring', openPositions: 1 });
+  });
+
+  it('an exit the OMS could not fill leaves the trade OPEN, books nothing, says so, and is retried', async () => {
+    currentPrice = 110; // below the 120 stop
+    failPricesAfter = 1; // the manager reads a price; the exit order then finds none
+    const summary = await manager.manageAll(NOW);
+    failPricesAfter = null;
+    expect(summary).toMatchObject({ exited: 0, errors: 1 });
+    const trade = await prisma.autonomousTrade.findFirstOrThrow({ where: { candidate: { brainVersion: 'phase1-test' }, entryOrderId: { not: null } }, orderBy: { createdAt: 'desc' } });
+    expect(trade).toMatchObject({ positionStatus: 'OPEN', realizedPnl: null, exitOrderId: null, exitReason: null });
+    expect((await prisma.position.findFirst({ where: { userId } }))?.quantity).toBe(trade.filledQuantity);
+    const audit = await prisma.auditEvent.findFirst({ where: { eventType: 'autonomous.exit-failed' }, orderBy: { createdAt: 'desc' } });
+    expect(audit?.metadata).toMatchObject({ tradeId: trade.id, reason: 'STOP' });
+    await prisma.auditEvent.delete({ where: { id: audit!.id } });
+  });
+
   it('keeps managing an open position while halted: the stop still exits it', async () => {
     await control.setHalt({ halted: true, reason: 'halt does not abandon positions', operator: 'phase1-test' });
     currentPrice = 110; // below the 120 stop
@@ -350,6 +402,29 @@ describe.skipIf(!hasDatabase)('Path B safety controls, against a real database',
     expect((await prisma.position.findFirst({ where: { userId } }))?.quantity).toBe(0);
     const orders = await brainOrders();
     expect(orders.at(-1)).toMatchObject({ side: 'SELL', status: 'FILLED', placedByAgent: 'autonomous-brain' });
+  });
+
+  it('an order the OMS rejects is a failed execution with its reason, never an open trade', async () => {
+    currentPrice = 150;
+    const wallet = await prisma.paperWallet.findUniqueOrThrow({ where: { userId } });
+    // Enough equity to size the trade, too little free cash by the time it is placed.
+    const orders = (execution as unknown as { orders: OrderService }).orders;
+    const place = orders.placeOrder.bind(orders);
+    orders.placeOrder = async (u, input) => {
+      await prisma.paperWallet.update({ where: { userId }, data: { cashBalance: 1 } });
+      return place(u, input);
+    };
+    const rowId = await candidateRow();
+    const out = await execution.execute(rowId, candidate(), 'agent', NOW);
+    orders.placeOrder = place;
+    await prisma.paperWallet.update({ where: { userId }, data: { cashBalance: wallet.cashBalance } });
+
+    expect(out).toMatchObject({ executed: false, refusal: 'order-failed', detail: 'Order REJECTED: Insufficient margin' });
+    const trade = await prisma.autonomousTrade.findUniqueOrThrow({ where: { id: out.tradeId! } });
+    expect(trade).toMatchObject({ positionStatus: 'FAILED', orderStatus: 'REJECTED', entryOrderId: out.orderId });
+    expect((await agentTrades.positions(NOW)).filter((p) => p.account === EMAIL)).toEqual([]);
+    const listed = (await agentTrades.activity(24)).opportunities.find((o) => o.id === rowId);
+    expect(listed).toMatchObject({ stage: 'FAILED', status: 'Failed', reason: 'Order REJECTED: Insufficient margin' });
   });
 
   it('a profile-scoped flatten of a Sentinel profile never touches Path B', async () => {

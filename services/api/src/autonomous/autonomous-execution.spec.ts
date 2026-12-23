@@ -149,6 +149,7 @@ function harness(over: Record<string, unknown> = {}) {
     placeOrder: vi.fn(async (userId: string, input: Record<string, unknown>) => {
       placed.push({ userId, ...input });
       if (over.orderThrows) throw new Error(String(over.orderThrows));
+      if (over.order) return { id: 'order-1', avgFillPrice: null, filledQuantity: 0, placedAt: NOW, charges: 0, rejectReason: null, ...(over.order as object) };
       return {
         id: 'order-1',
         status: 'FILLED',
@@ -315,6 +316,30 @@ describe('fail closed', () => {
     expect(out.executed).toBe(false);
     expect(out.refusal).toBe('order-failed');
     expect(h.prisma.autonomousTrade.update).toHaveBeenCalled();
+  });
+
+  it('treats an order the OMS RETURNS as REJECTED as a failure, with its reason', async () => {
+    const h = harness({ order: { status: 'REJECTED', rejectReason: 'Insufficient margin' } });
+    const out = await h.service.execute('c', candidate(), 'agent', NOW);
+    expect(out).toMatchObject({ executed: false, refusal: 'order-failed', orderId: 'order-1', detail: 'Order REJECTED: Insufficient margin' });
+    expect(h.prisma.autonomousTrade.update.mock.calls[0][0].data).toMatchObject({ positionStatus: 'FAILED', orderStatus: 'REJECTED' });
+  });
+
+  it('a resting order is placed, not filled, and says so', async () => {
+    const h = harness({ order: { status: 'OPEN' } });
+    const out = await h.service.execute('c', candidate(), 'agent', NOW);
+    expect(out).toMatchObject({ executed: false, refusal: null, orderId: 'order-1' });
+    expect(out.detail).toContain('placed, not filled');
+    expect(h.prisma.autonomousTrade.update.mock.calls[0][0].data).toMatchObject({ positionStatus: 'PENDING' });
+  });
+
+  it('never marks the claim FAILED once an order exists: a failed write leaves it for recovery', async () => {
+    const h = harness();
+    h.prisma.autonomousTrade.update.mockRejectedValueOnce(new Error('connection reset'));
+    const out = await h.service.execute('c', candidate(), 'agent', NOW);
+    expect(out).toMatchObject({ executed: true, refusal: null, orderId: 'order-1' });
+    expect(out.detail).toContain('stays PENDING');
+    expect(h.prisma.autonomousTrade.update).toHaveBeenCalledTimes(1);
   });
 });
 

@@ -134,22 +134,22 @@ export default function ExecutionPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Pill tone={ctrl?.halted ? 'bad' : 'good'}>
-            {ctrl?.halted ? `HALTED${ctrl.reason ? `: ${ctrl.reason}` : ''}` : 'Entries Armed (Paper-only)'}
+          <Pill tone={!ctrl ? 'neutral' : ctrl.entriesHalted ? 'bad' : 'good'}>
+            {!ctrl ? 'Reading the halt state…' : ctrl.entriesHalted ? `HALTED${ctrl.reason ? `: ${ctrl.reason}` : ''}` : 'Entries Armed (Paper-only)'}
           </Pill>
           <button
             type="button"
             disabled={actionBusy != null || !ctrl}
             onClick={() =>
               runOp(
-                ctrl?.halted ? 'Resume entries' : 'Halt new entries',
-                ctrl?.halted ? 'Resume autonomous paper entries?' : 'Halt all new paper entries across executors?',
-                () => admin.execution.setHalt(!ctrl?.halted, ctrl?.halted ? 'Operator resumed from console' : 'Operator emergency halt'),
+                ctrl?.entriesHalted ? 'Resume entries' : 'Halt new entries',
+                ctrl?.entriesHalted ? 'Resume autonomous paper entries?' : 'Halt all new paper entries across executors?',
+                () => admin.execution.setHalt(!ctrl?.entriesHalted, ctrl?.entriesHalted ? 'Operator resumed from console' : 'Operator emergency halt'),
               )
             }
             className="rounded border border-white/15 bg-white/[0.04] px-2.5 py-1 text-[11px] hover:border-accent disabled:opacity-50"
           >
-            {ctrl?.halted ? 'Resume entries' : 'Halt entries'}
+            {ctrl?.entriesHalted ? 'Resume entries' : 'Halt entries'}
           </button>
           <button
             type="button"
@@ -562,8 +562,7 @@ export default function ExecutionPage() {
       ) : positions.data.length === 0 ? (
         <Panel>
           <Empty>
-            Path A holds no open position. This endpoint reads <code>ExecutionPosition</code>, so a position the
-            brain opened does not appear here.
+            No agent holds an open paper position. This list covers every agent, on both execution paths.
           </Empty>
         </Panel>
       ) : (
@@ -579,8 +578,8 @@ export default function ExecutionPage() {
             {positions.data.map((p) => (
               <tr key={p.positionId} className="border-t border-white/[0.04]">
                 <Td>{p.contractSymbol}</Td>
-                <Td><Pill tone={p.agent === 'autonomous-brain' ? 'info' : 'neutral'}>{p.agent}</Pill></Td>
-                <Td><Pill tone={p.state === 'OPEN' ? 'good' : 'warn'}>{p.state}</Pill></Td>
+                <Td title={p.agent}><Pill tone="info">{p.agentName}</Pill></Td>
+                <Td><Pill tone={p.state === 'OPEN' ? 'good' : 'warn'}>{p.status}</Pill></Td>
                 <Td className="tabular-nums">{fmtNum(p.quantity)}</Td>
                 <Td className="tabular-nums">{fmtNum(p.entryPrice)}</Td>
                 <Td className="tabular-nums" title={p.lastPriceAt ?? undefined}>

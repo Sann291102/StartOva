@@ -672,6 +672,7 @@ export class PositionManagerService {
             regime: true,
             optionType: true,
             strike: true,
+            side: true,
           },
         },
         trailAdjustments: { orderBy: { at: 'asc' }, select: { fromPrice: true, toPrice: true, at: true, reason: true } },
@@ -698,6 +699,7 @@ export class PositionManagerService {
         optionType: p.optionType,
         // Null for an EQUITY (zone) position, which has no strike.
         strike: p.intent.strike == null ? null : Number(p.intent.strike),
+        side: p.intent.side === 'SELL' ? ('short' as const) : ('long' as const),
         state: p.state,
         strategyId: p.intent.strategyId,
         strategyName: p.intent.strategyName,
@@ -718,7 +720,7 @@ export class PositionManagerService {
         // The level an exit actually triggers on right now — the wider of the
         // two, computed once here so the console cannot show a different
         // number from the one the manager will act on.
-        effectiveStop: trail == null ? stop : Math.max(stop, trail),
+        effectiveStop: trail == null ? stop : p.intent.side === 'SELL' ? Math.min(stop, trail) : Math.max(stop, trail),
         highWaterPrice: Number(p.highWaterPrice),
         unrealizedPnl: p.unrealizedPnl == null ? null : Number(p.unrealizedPnl),
         exitReason: p.exitReason,

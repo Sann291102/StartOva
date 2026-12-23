@@ -35,6 +35,8 @@ export interface OrderAttribution {
   source: 'AGENT' | 'MANUAL';
   /** Sentinel agent identity, e.g. `sentinel-alpha` or `autonomous-brain`. Null for a manual order. */
   agent?: string | null;
+  /** The name to show for `agent`. */
+  agentName?: string | null;
   profileName?: string | null;
   role?: 'ENTRY' | 'EXIT' | null;
   /** Why the agent exited (STOP, TARGET, TRAIL, SQUARE_OFF, EXPIRY…). Null for an entry. */
@@ -147,6 +149,8 @@ export interface PositionDto {
   marginUsed: number;
   positionStatus: 'OPEN' | 'CLOSED';
   priceStatus: 'live' | 'stale';
+  /** The agent managing this position on the user's own paper account; null when they opened it themselves. */
+  agent?: { id: string; name: string; status: string; quantity: number } | null;
 }
 
 /**

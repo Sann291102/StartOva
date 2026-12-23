@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Badge, EmptyState, Skeleton, buttonClasses, cn } from '@startova/ui';
 import { fmt, inr, sign } from '@/lib/format';
 import { PRODUCT_TYPE_LABELS, type PositionDto, exitPosition } from '@/lib/oms';
+import { PositionAgentBadge } from '../OrderSourceBadge';
 import { PositionManagementDialog } from '../PositionManagementDialog';
 
 export function PositionsSection({
@@ -76,6 +77,7 @@ export function PositionsSection({
                       )}
                     </div>
                     <div className="text-[10px] text-faint">{p.displayName}</div>
+                    <PositionAgentBadge position={p} />
                   </td>
                   <td className="py-2.5 pr-3">
                     <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">

@@ -195,11 +195,11 @@ export default function AdminOrdersPage() {
                   <Td className="num text-muted">{fmtTime(order.placedAt)}</Td>
                   <Td>
                     {intent ? (
-                      <Pill tone="info">{intent.environment} · {intent.agent}</Pill>
+                      <Pill tone="info">{intent.environment} · {order.agentName ?? intent.agent}</Pill>
                     ) : exitOf ? (
-                      <Pill tone="neutral">{exitOf.environment} · {exitOf.agent} exit</Pill>
+                      <Pill tone="neutral">{exitOf.environment} · {order.agentName ?? exitOf.agent} exit</Pill>
                     ) : order.placedByAgent ? (
-                      <Pill tone="info">PAPER · {order.placedByAgent}</Pill>
+                      <Pill tone="info">PAPER · {order.agentName ?? order.placedByAgent}</Pill>
                     ) : (
                       <span className="text-faint">Manual</span>
                     )}
@@ -270,7 +270,7 @@ function ExecutionSummary({
   return (
     <Panel
       title="Sentinel paper execution"
-      subtitle="Agent-generated decisions in this window"
+      subtitle="Sentinel and zone agents only. The Intelligence Trading Agent's trades are counted on Agent Trades"
       right={<LoopIndicator status={status} armed={stats.enabledProfiles} />}
     >
       <div className="grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-5">
@@ -336,10 +336,10 @@ function LivePositions({ data, loading }: { data: LivePositionRow[] | null; load
   return (
     <Panel
       title="Live positions"
-      subtitle="Managed every 2s against the live premium — stop, target, trail and P&L"
+      subtitle="Every agent, on both execution paths: stop, target, trail and P&L. The Intelligence Trading Agent manages once a minute, the others every 2 seconds"
       right={
         data && data.length > 0 ? (
-          <span className="text-[11px] text-faint">{data.length} open</span>
+          <span className="text-[11px] text-faint">{data.length} open · <Link href="/agent-trades" className="text-accent hover:underline">who decided and why →</Link></span>
         ) : undefined
       }
     >
@@ -347,8 +347,7 @@ function LivePositions({ data, loading }: { data: LivePositionRow[] | null; load
         <Empty>Loading…</Empty>
       ) : !data || data.length === 0 ? (
         <Empty>
-          No position is open. The agents evaluate on their own cadence; an open position appears here within
-          seconds of a fill.
+          No agent holds an open position. One appears here within seconds of a fill.
         </Empty>
       ) : (
         <Table
@@ -369,14 +368,14 @@ function LivePositions({ data, loading }: { data: LivePositionRow[] | null; load
             }
           >
             {data.map((p) => {
-              const trailing = p.trailPrice != null && p.effectiveStop > p.stopPrice;
-              const pnl = p.unrealizedPnl ?? 0;
+              const trailing = p.trailPrice != null && p.effectiveStop !== p.stopPrice;
+              const pnl = p.unrealizedPnl;
               return (
                 <tr key={p.positionId}>
                   <Td>
-                    <div className="font-medium">{p.profileName}</div>
+                    <div className="font-medium">{p.agentName}</div>
                     <div className="text-[11px] text-faint">
-                      {p.agent}
+                      {p.agent} · {p.account ?? 'account unknown'}
                       {!p.profileEnabled && (
                         <>
                           {' · '}
@@ -397,7 +396,7 @@ function LivePositions({ data, loading }: { data: LivePositionRow[] | null; load
                   <Td>
                     <div className="text-[12px]">{p.strategyName ?? p.strategyId ?? '—'}</div>
                     <div className="text-[11px] text-faint">
-                      v{p.strategyVersion ?? '?'} · {p.regime ?? 'regime unknown'} · {p.confidence}%
+                      v{p.strategyVersion ?? '?'} · {p.regime ?? 'regime unknown'} · {p.confidence == null ? 'confidence not recorded' : `${p.confidence}%`}
                     </div>
                   </Td>
                   <Td className="text-right">{fmtNum(p.quantity)}</Td>
@@ -415,19 +414,24 @@ function LivePositions({ data, loading }: { data: LivePositionRow[] | null; load
                     {p.trailPrice != null ? (
                       <>
                         <div>{p.trailPrice.toFixed(2)}</div>
-                        <div className="text-[11px] text-faint">{p.trailSteps} × {p.trailStepPoints}pt</div>
+                        <div className="text-[11px] text-faint">{p.trailSteps} {p.trailStepPoints == null ? 'step(s)' : `× ${p.trailStepPoints}pt`}</div>
                       </>
                     ) : (
                       <span className="text-faint">not yet</span>
                     )}
                   </Td>
                   <Td className="text-right">
-                    <span className={pnl > 0 ? 'text-up' : pnl < 0 ? 'text-down' : undefined}>
-                      {pnl >= 0 ? '+' : ''}{fmtNum(Math.round(pnl))}
-                    </span>
+                    {pnl == null ? (
+                      <span className="text-faint" title="No live price for this contract right now">—</span>
+                    ) : (
+                      <span className={pnl > 0 ? 'text-up' : pnl < 0 ? 'text-down' : undefined}>
+                        {pnl >= 0 ? '+' : ''}{fmtNum(Math.round(pnl))}
+                      </span>
+                    )}
                   </Td>
                   <Td>
-                    <Pill tone={p.state === 'OPEN' ? 'info' : 'warn'}>{p.state}</Pill>
+                    <Pill tone={p.state === 'OPEN' ? 'info' : 'warn'}>{p.status}</Pill>
+                    <div className="text-[11px] text-faint">{p.state === 'PENDING' ? 'order placed, not filled' : p.state.toLowerCase()}</div>
                     {p.exitReason && <div className="text-[11px] text-faint">{p.exitReason}</div>}
                   </Td>
                 </tr>

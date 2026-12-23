@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { autonomousExecutionEnabled } from '../autonomous/setup-scanner.service';
+import { brainStage, intentStage, STAGE_LABEL, type TradeStage } from '../common/agent-trade-stage';
 import { ceoMode } from './ceo-synthesis';
 
 const VERDICTS = ['TRADE', 'WAIT', 'REJECT', 'HALTED'] as const;
@@ -74,7 +75,55 @@ export class TraderCeoQueryService {
         intentId: true,
       },
     });
-    return { items };
+    const executed = await this.whatHappened(items);
+    return { items: items.map((d) => ({ ...d, execution: executed.get(d.id) ?? null })) };
+  }
+
+  /**
+   * What each verdict led to, read from the execution rows. A verdict is not a
+   * trade: without this beside it, a list of TRADE verdicts reads as a list of
+   * trades. Two batched reads, whatever the page size.
+   */
+  private async whatHappened(items: Array<{ id: string; candidateId: string | null; intentId: string | null }>) {
+    const candidateIds = items.map((d) => d.candidateId).filter((x): x is string => !!x);
+    const intentIds = items.map((d) => d.intentId).filter((x): x is string => !!x);
+    const [candidates, trades, intents] = await Promise.all([
+      candidateIds.length
+        ? this.prisma.autonomousCandidate.findMany({
+            where: { id: { in: candidateIds } },
+            select: { id: true, accepted: true, executionRefusal: true, executionDetail: true },
+          })
+        : [],
+      candidateIds.length
+        ? this.prisma.autonomousTrade.findMany({
+            where: { candidateId: { in: candidateIds } },
+            select: { candidateId: true, tradedSymbol: true, positionStatus: true, entryOrderId: true, exitReason: true },
+          })
+        : [],
+      intentIds.length
+        ? this.prisma.executionIntent.findMany({
+            where: { id: { in: intentIds } },
+            select: { id: true, status: true, contractSymbol: true, rejectReason: true, position: { select: { state: true } } },
+          })
+        : [],
+    ]);
+    const tradeOf = new Map(trades.map((t) => [t.candidateId, t]));
+    const candidateOf = new Map(candidates.map((c) => [c.id, c]));
+    const intentOf = new Map(intents.map((i) => [i.id, i]));
+    const out = new Map<string, { stage: TradeStage; label: string; contract: string | null; reason: string | null }>();
+    for (const d of items) {
+      const c = d.candidateId ? candidateOf.get(d.candidateId) : undefined;
+      const i = d.intentId ? intentOf.get(d.intentId) : undefined;
+      if (c) {
+        const t = tradeOf.get(c.id) ?? null;
+        const stage = brainStage({ accepted: c.accepted, executionRefusal: c.executionRefusal, trade: t });
+        out.set(d.id, { stage, label: STAGE_LABEL[stage], contract: t?.tradedSymbol ?? null, reason: c.executionDetail ?? t?.exitReason ?? null });
+      } else if (i) {
+        const stage = intentStage({ status: i.status, positionState: i.position?.state ?? null });
+        out.set(d.id, { stage, label: STAGE_LABEL[stage], contract: i.contractSymbol, reason: i.rejectReason });
+      }
+    }
+    return out;
   }
 
   async trace(id: string) {
@@ -102,7 +151,7 @@ export class TraderCeoQueryService {
           }),
           this.prisma.autonomousTrade.findUnique({
             where: { candidateId: d.candidateId },
-            select: { id: true, tradedSymbol: true, quantity: true, orderStatus: true, positionStatus: true, actualFillPrice: true, entryAt: true, exitAt: true, exitReason: true, realizedPnl: true, realizedR: true },
+            select: { id: true, tradedSymbol: true, quantity: true, entryOrderId: true, orderStatus: true, positionStatus: true, actualFillPrice: true, entryAt: true, exitAt: true, exitReason: true, realizedPnl: true, realizedR: true },
           }),
           this.prisma.autonomousOutcome.findUnique({
             where: { candidateId: d.candidateId },
@@ -113,7 +162,7 @@ export class TraderCeoQueryService {
 
     // "What happened after", in one sentence, from the joined facts.
     const after = trade
-      ? `Traded: ${trade.tradedSymbol} x${trade.quantity}, ${trade.positionStatus}${trade.realizedR !== null ? `, ${Number(trade.realizedR).toFixed(2)}R` : ''}.`
+      ? `${STAGE_LABEL[brainStage({ accepted: true, executionRefusal: null, trade })]}: ${trade.tradedSymbol} x${trade.quantity}${trade.realizedR !== null ? `, ${Number(trade.realizedR).toFixed(2)}R` : ''}.`
       : candidate?.executionRefusal
         ? `Not traded: ${candidate.executionRefusal}${candidate.executionDetail ? ` (${candidate.executionDetail})` : ''}.`
         : d.path === 'A'
