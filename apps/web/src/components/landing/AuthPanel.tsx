@@ -4,7 +4,8 @@ import { StartOvaLogo } from '@startova/ui';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { API_URL, ApiError, api, setSession } from '@/lib/api';
+import { API_URL, api, setSession } from '@/lib/api';
+import { authErrorMessage } from '@/lib/auth-error';
 import type { AuthMode } from '@/lib/auth-mode';
 import { readLocalPersonaName } from '@/lib/assistant/persona';
 import { useSessionStore } from '@/lib/store/sessionStore';
@@ -27,75 +28,6 @@ import { CandleLoader } from '@startova/ui';
 
 type Tab = 'email' | 'google' | 'phone';
 type Methods = { password: boolean; google: boolean; phone: boolean };
-
-/**
- * What to put in the alert box.
- *
- * The rule is that the message names the problem the user or the operator can
- * act on. A thrown `TypeError` from `fetch` means the request never reached a
- * server, which is a local setup problem and reads nothing like a rejected
- * password. An `ApiError` means the server answered, and its status says which
- * kind of "no" it was — so a wrong password says so instead of surfacing the
- * server's deliberately vague wording, and a 5xx says the server broke rather
- * than implying the credentials were wrong.
- *
- * A 5xx also carries a `requestId` when the API's AllExceptionsFilter set one
- * (see `services/api/src/common/all-exceptions.filter.ts`) — appending it is
- * the difference between "it said internal server error" and finding the
- * matching stack trace in the API log.
- */
-type ErrorContext = AuthMode | 'phone';
-
-function friendlyError(err: unknown, context: ErrorContext): string {
-  const message = (err as { message?: string } | undefined)?.message ?? '';
-
-  if (!(err instanceof ApiError)) {
-    if (/fetch|network|load failed/i.test(message)) {
-      return `Couldn't reach the StartOva server at ${API_URL}. Check that the API is running and NEXT_PUBLIC_API_URL is set correctly.`;
-    }
-    return message || 'Something went wrong. Please try again.';
-  }
-
-  switch (err.status) {
-    case 400:
-      // ValidationPipe's constraint list, which is specific and worth showing.
-      return message || 'Those details were rejected. Check the email and password and try again.';
-    case 401:
-      if (context === 'login') return 'Email or password is incorrect.';
-      if (context === 'phone') return message || 'That code is not valid. Request a new one.';
-      return message || 'That request was rejected. Please try again.';
-    case 403:
-      return message || 'This account is not permitted to sign in.';
-    case 404:
-      return `The API at ${API_URL} has no route for this request. Check NEXT_PUBLIC_API_URL points at the StartOva API.`;
-    case 409:
-      return message || 'An account with that email already exists. Sign in instead.';
-    case 429: {
-      const wait = err.retryAfterSeconds;
-      return wait
-        ? `Too many attempts. Try again in ${wait} second${wait === 1 ? '' : 's'}.`
-        : 'Too many attempts. Please wait a moment and try again.';
-    }
-    default: {
-      // Nothing answered. The status is 5xx but no part of it came from
-      // services/api, so naming "the server" would point at the wrong process:
-      // the request died in the /api proxy because nothing is listening behind
-      // it. Say which dependency is down and how to start it.
-      if (err.upstreamUnreachable) {
-        return (
-          `Could not reach the StartOva API through ${API_URL} — nothing answered, so the API server is ` +
-          `almost certainly not running. Start it with \`npm run dev:api\`; if it exits immediately it is ` +
-          `reporting a configuration fault, and \`npm run preflight\` names it.`
-        );
-      }
-      if (err.status >= 500) {
-        const reference = err.requestId ? ` Reference ${err.requestId}.` : '';
-        return `The StartOva server failed to handle that (${err.status}). It is not your credentials — try again shortly.${reference}`;
-      }
-      return message || 'Something went wrong. Please try again.';
-    }
-  }
-}
 
 export type AuthPanelProps = {
   /**
@@ -281,7 +213,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
       }
       await enter(res.accessToken, res.refreshToken);
     } catch (err) {
-      setError(friendlyError(err, mode));
+      setError(authErrorMessage(err, mode));
     } finally {
       setBusy(false);
     }
@@ -301,7 +233,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
       // a Twilio account. With a provider configured this is always absent.
       setDevCode(res.devCode ?? null);
     } catch (err) {
-      setError(friendlyError(err, 'phone'));
+      setError(authErrorMessage(err, 'phone'));
     } finally {
       setBusy(false);
     }
@@ -318,7 +250,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
       });
       await enter(res.accessToken, res.refreshToken);
     } catch (err) {
-      setError(friendlyError(err, 'phone'));
+      setError(authErrorMessage(err, 'phone'));
     } finally {
       setBusy(false);
     }
@@ -497,10 +429,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
         <div className="mt-5">
           {methods && !methods.google ? (
             <p className="rounded-xl border border-border bg-card px-4 py-5 text-fs2xs leading-normal2 text-muted">
-              Google sign-in is not configured on this server. Set{' '}
-              <code className="text-accent">GOOGLE_CLIENT_ID</code> and{' '}
-              <code className="text-accent">GOOGLE_CLIENT_SECRET</code> to enable it, or use email
-              or phone.
+              Google sign-in is not available here yet. Please use email or phone.
             </p>
           ) : (
             <>

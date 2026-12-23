@@ -30,6 +30,7 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/graph/meta', '/graph/overview', '/graph/nodes', '/graph/neighborhood',
     '/graph/search', '/graph/node', '/graph/clusters', '/graph/path', '/graph/events',
     '/billing/orders', '/billing/webhooks',
+    '/notifications/broadcast/recipients',
     '/registry', '/registry/components/api.trader-ceo',
     '/connections', '/connections/api->sentinel:observe',
     '/market-data/distribution',
@@ -80,6 +81,11 @@ describe('isAllowedAdminRoute — everything else is denied', () => {
     // overview is GET-only; users/set-admin is POST-only.
     expect(isAllowedAdminRoute('POST', seg('/overview'))).toBe(false);
     expect(isAllowedAdminRoute('GET', seg('/users/set-admin'))).toBe(false);
+  });
+
+  it('counts broadcast recipients by reading only', () => {
+    expect(isAllowedAdminRoute('POST', seg('/notifications/broadcast/recipients'))).toBe(false);
+    expect(isAllowedAdminRoute('GET', seg('/notifications/broadcast'))).toBe(false);
   });
 
   it('denies methods the surface does not use at all', () => {

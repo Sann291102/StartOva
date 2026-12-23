@@ -225,28 +225,18 @@ export interface ResearchNews {
   items: ResearchNewsItem[];
 }
 
-export type AnalystRating = 'buy' | 'hold' | 'sell';
-
+/** One news headline about an analyst or broker view, as published. */
 export interface AnalystResearchItem {
   articleId: string;
   title: string;
   source: string;
   publishedAt: string;
   url: string;
-  brokerName?: string;
-  analystName?: string;
-  rating?: AnalystRating;
-  previousRating?: AnalystRating;
-  priceTarget?: number;
-  currency?: string;
-  commentary?: string;
 }
 
 export interface AnalystResearch {
   symbol: string;
   coverageNote: string;
-  distribution: { buy: number; hold: number; sell: number };
-  targetRange: { low: number; high: number; average: number; currency: string } | null;
   items: AnalystResearchItem[];
 }
 

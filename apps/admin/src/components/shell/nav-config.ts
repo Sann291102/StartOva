@@ -43,6 +43,7 @@ export const WORKING_NAV: AdminNavItem[] = [
   { href: '/knowledge', label: 'Knowledge Management', description: 'The engineering knowledge vault — tree, graph, recent changes (live).' },
   { href: '/lab', label: 'Agent Lab', description: 'What the agents are observing, why they did or did not act, and whether the Lab may run.' },
   { href: '/orders', label: 'Orders / OMS', description: 'Order flow, fills, rejects and trade stats across all users.' },
+  { href: '/agent-trades', label: 'Agent Trades', description: 'Which agent is trading now, who found, approved and placed each paper trade, and why others were refused. Owner and admins only.' },
   { href: '/paper-book', label: 'Agent Paper Book', description: 'The zone agent: its paper positions with levels, closed paper trades, and results per stock and per evidence check. Owner and admins only.' },
   { href: '/intelligence-chart', label: 'Intelligence Chart', description: 'One stock on 5-minute candles with every structure overlay and its price (zones, gaps, breaks, sweeps, VWAP) and the zone agent\'s paper trades with entry, stop and target. Owner and admins only.' },
   { href: '/intelligence-access', label: 'Intelligence Access', description: 'Who can open StartOva Intelligence and why. Grant or revoke it for one customer, with a reason and an expiry; every change is audited.' },

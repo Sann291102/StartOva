@@ -149,6 +149,7 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   // separate here, so a console that can stop the loop is not automatically a
   // console that can liquidate the book. Both are audited with the acting
   // operator upstream. Neither places an opening order.
+  { method: 'GET', segments: ['execution', 'agent-activity'] },
   { method: 'GET', segments: ['execution', 'control'] },
   { method: 'POST', segments: ['execution', 'halt'] },
   { method: 'POST', segments: ['execution', 'flatten'] },
@@ -218,6 +219,7 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'POST', segments: ['billing', 'orders', '*', 'refund'] },
   { method: 'GET', segments: ['billing', 'webhooks'] },
   { method: 'POST', segments: ['billing', 'webhooks', '*', 'retry'] },
+  { method: 'GET', segments: ['notifications', 'broadcast', 'recipients'] },
   { method: 'POST', segments: ['notifications', 'broadcast'] },
   { method: 'POST', segments: ['notifications', 'cleanup'] },
 

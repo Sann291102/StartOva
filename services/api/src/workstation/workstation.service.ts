@@ -2,6 +2,7 @@ import { COMPONENTS, ROSTER_DISPLAY } from '@startova/ai-core';
 import { isVenueOpen } from '@startova/market-data';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+import { STAGE_LABEL, brainStage, type TradeStage } from '../common/agent-trade-stage';
 import { PrismaService } from '../prisma/prisma.service';
 import { agentHealth, agentIdentity, type AgentHealth, type AgentIdentity } from './agent-detail';
 import {
@@ -50,6 +51,18 @@ const RECENCY_SECONDS: Record<WorkstationSystem, number> = { intelligence: 90, s
 export const ACTIVITY_FILTER_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export type AgentRunState = 'idle' | 'running' | 'error';
+
+/**
+ * Agents whose report lines name what the platform's paper agents are deciding
+ * or holding ("PAPER entry placed for BANKNIFTY"). Open paper trades are for
+ * the owner and admins only, so for everyone else these lines are withheld;
+ * state, timing and counts are still shown.
+ */
+const TRADE_REPORTING_AGENTS = new Set(['trader-ceo', 'autonomous-brain', 'autonomous-position-manager']);
+
+export function reportsTrades(system: string, agent: string): boolean {
+  return system === 'autonomous' && TRADE_REPORTING_AGENTS.has(agent);
+}
 
 export interface WorkstationAgent {
   system: WorkstationSystem;
@@ -166,7 +179,13 @@ export class WorkstationService {
     return new Map(runs.map((r) => [r.runId, r.status]));
   }
 
-  async agents(userId: string): Promise<WorkstationAgent[]> {
+  /** Read from the database, not the token: a revoked admin loses this at once. */
+  async isAdmin(userId: string): Promise<boolean> {
+    const u = await this.prisma.user.findUnique({ where: { id: userId }, select: { isAdmin: true } });
+    return u?.isAdmin === true;
+  }
+
+  async agents(userId: string, admin = false): Promise<WorkstationAgent[]> {
     const roster = workstationRoster();
     const since24h = new Date(Date.now() - 24 * 3_600_000);
 
@@ -239,7 +258,7 @@ export class WorkstationService {
         // An `error` transition's detail is the raw exception message
         // (`trackAgent` in ai-core's telemetry bus): database hosts, provider
         // error bodies, env var names. The state already says it failed.
-        detail: row && row.state !== 'error' ? row.detail ?? null : null,
+        detail: row && row.state !== 'error' && (admin || !reportsTrades(a.system, a.name)) ? row.detail ?? null : null,
         transitions24h: totalByKey.get(`${a.system}|${a.name}`) ?? 0,
       };
     });
@@ -251,7 +270,7 @@ export class WorkstationService {
    * caller's own runs only, never an error text) and, for a pipeline agent,
    * how it voted across the last finished pass's open setups.
    */
-  async agentDetail(userId: string, system: WorkstationSystem, name: string, now: number = Date.now()): Promise<WorkstationAgentDetail> {
+  async agentDetail(userId: string, system: WorkstationSystem, name: string, now: number = Date.now(), admin = false): Promise<WorkstationAgentDetail> {
     const listed = workstationRoster().find((a) => a.system === system && a.name === name);
     const identity = agentIdentity(system, name);
     if (!listed || !identity) throw new NotFoundException('No such agent on the Intelligence roster');
@@ -280,7 +299,8 @@ export class WorkstationService {
     ]);
 
     const visible = await this.visibleRunIds(userId, lines.map((l) => l.runId));
-    const findings = lines
+    const withheld = reportsTrades(system, name) && !admin;
+    const findings = (withheld ? [] : lines)
       .filter((l) => visible.has(l.runId) && l.detail)
       .slice(0, AGENT_DETAIL_LINES)
       .map((l) => ({ at: l.createdAt.toISOString(), state: l.state === 'done' ? ('done' as const) : ('working' as const), detail: l.detail as string }));
@@ -316,8 +336,38 @@ export class WorkstationService {
       inSession,
       health,
       findings,
+      findingsWithheld: withheld,
+      afterVerdict: admin && system === 'autonomous' && name === 'trader-ceo' ? await this.afterVerdicts(new Date(now - 24 * 3_600_000)) : null,
       votes,
     };
+  }
+
+  /**
+   * Admins only: what each Trader CEO verdict led to. A verdict of TRADE only
+   * lets a candidate try the execution gates, so it is shown with the outcome.
+   */
+  private async afterVerdicts(since: Date): Promise<AfterVerdict[]> {
+    const verdicts = await this.prisma.traderCeoDecision.findMany({
+      where: { path: 'B', decidedAt: { gte: since }, candidateId: { not: null } },
+      orderBy: { decidedAt: 'desc' },
+      take: AGENT_DETAIL_LINES,
+      select: { candidateId: true, symbol: true, verdict: true, decidedAt: true },
+    });
+    if (!verdicts.length) return [];
+    const candidates = await this.prisma.autonomousCandidate.findMany({
+      where: { id: { in: verdicts.map((v) => v.candidateId as string) } },
+      select: {
+        id: true, accepted: true, executionRefusal: true, executionDetail: true,
+        trade: { select: { positionStatus: true, entryOrderId: true, tradedSymbol: true, exitReason: true } },
+      },
+    });
+    const byId = new Map(candidates.map((c) => [c.id, c]));
+    return verdicts.flatMap((v) => {
+      const c = byId.get(v.candidateId as string);
+      if (!c) return [];
+      const stage = brainStage({ accepted: c.accepted, executionRefusal: c.executionRefusal, trade: c.trade });
+      return [{ at: v.decidedAt.toISOString(), symbol: v.symbol, verdict: v.verdict, stage, label: STAGE_LABEL[stage], contract: c.trade?.tradedSymbol ?? null, reason: c.executionDetail ?? c.trade?.exitReason ?? null }];
+    });
   }
 
   /**
@@ -484,6 +534,16 @@ const AGENT_DETAIL_RUNS = 500;
 /** Report lines shown in the agent drawer. */
 const AGENT_DETAIL_LINES = 12;
 
+export interface AfterVerdict {
+  at: string;
+  symbol: string;
+  verdict: string;
+  stage: TradeStage;
+  label: string;
+  contract: string | null;
+  reason: string | null;
+}
+
 export interface WorkstationAgentDetail extends AgentIdentity {
   system: WorkstationSystem;
   name: string;
@@ -496,6 +556,10 @@ export interface WorkstationAgentDetail extends AgentIdentity {
   health: AgentHealth;
   /** Newest first: what the agent reported, from market-wide runs or the caller's own. */
   findings: Array<{ at: string; state: 'working' | 'done'; detail: string }>;
+  /** True when this agent's report lines exist only for the owner and admins. */
+  findingsWithheld: boolean;
+  /** Admins only, Trader CEO only: each verdict with what it led to. Null for everyone else. */
+  afterVerdict: AfterVerdict[] | null;
   /** Pipeline agents only: its votes across the last finished pass's open setups. */
   votes: (AgentVoteTally & { pass: { runId: string; candleAt: string | null; finishedAt: string | null } }) | null;
 }

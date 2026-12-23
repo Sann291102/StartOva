@@ -5,6 +5,8 @@ import { AdminRegistryController } from './admin-registry.controller';
 import { RegistryModule } from '../registry/registry.module';
 import { AdminConnectionsController, AdminMarketDistributionController } from './admin-connections.controller';
 import { ConnectionsModule } from '../connections/connections.module';
+import { AdminAgentTradesController } from './admin-agent-trades.controller';
+import { AgentTradesService } from './agent-trades.service';
 import { AdminTraderCeoController } from './admin-trader-ceo.controller';
 import { TraderCeoModule } from '../trader-ceo/trader-ceo.module';
 import { AdminNotebookController, AdminQualityController } from './admin-notebook.controller';
@@ -91,11 +93,12 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
     AdminConnectionsController,
     AdminMarketDistributionController,
     AdminTraderCeoController,
+    AdminAgentTradesController,
     AdminNotebookController,
     AdminQualityController,
     AdminSessionController,
     AdminObservabilityController,
   ],
-  providers: [AdminService, AdminGuard, AdminAccessGuard, OperatorService, ObservabilityService],
+  providers: [AdminService, AdminGuard, AdminAccessGuard, OperatorService, ObservabilityService, AgentTradesService],
 })
 export class AdminModule {}

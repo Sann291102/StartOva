@@ -239,4 +239,15 @@ describe('consumeConsent', () => {
     expect(JSON.stringify(result)).not.toContain('DHAN-ACCESS-TOKEN-SECRET');
     expect(result.userId).toBe('user-bob');
   });
+
+  it('tells a customer that connecting is not available, without naming a setting', async () => {
+    const { service } = harness({ rows: [] });
+    for (const missing of ['DHAN_APP_SECRET', 'DHAN_CLIENT_ID']) {
+      const kept = process.env[missing];
+      delete process.env[missing];
+      const refused = await service.startConsent('user-bob').catch((err: Error) => err);
+      process.env[missing] = kept;
+      expect((refused as Error).message).toBe('Connecting a Dhan account is not available on StartOva yet.');
+    }
+  });
 });

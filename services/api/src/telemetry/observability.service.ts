@@ -107,7 +107,6 @@ export class ObservabilityService {
       decisions,
       intents,
       orders,
-      autoTrades,
       observations,
       activities,
       dbAlive,
@@ -168,14 +167,6 @@ export class ObservabilityService {
           orderBy: { placedAt: 'desc' },
           take: 200,
           select: { id: true, status: true, placedByAgent: true, placedAt: true, instrument: { select: { symbol: true } }, executionIntentId: true, exitOfIntentId: true },
-        })
-        .catch(() => []),
-      this.prisma.autonomousTrade
-        .findMany({
-          where: { createdAt: { gte: since } },
-          orderBy: { createdAt: 'desc' },
-          take: 100,
-          select: { id: true, market: true, symbol: true, tradedSymbol: true, venue: true, orderStatus: true, positionStatus: true, origin: true, createdAt: true, entryAt: true, entryOrderId: true },
         })
         .catch(() => []),
       this.prisma.sentinelObservation
@@ -311,13 +302,15 @@ export class ObservabilityService {
           : 'No decision generated in window';
 
       const matchingOrders = orders.filter((o) => {
-        if (isAutonomousScanner || isCeo) return o.placedByAgent === 'autonomous-brain';
+        // The scanner and the CEO never place an order. Crediting them with the
+        // brain's fills showed both as trading.
+        if (isAutonomousScanner || isCeo) return false;
         if (isPaperExec || spec.id === 'api.order-service') return Boolean(o.executionIntentId || o.exitOfIntentId || o.placedByAgent);
         return o.placedByAgent === spec.telemetry.agent || o.placedByAgent === spec.id;
       });
       const filledOrder = matchingOrders.find((o) => o.status === 'FILLED');
       const reqOrder = matchingOrders[0];
-      const execReqAt = reqOrder ? reqOrder.placedAt.toISOString() : isAutonomousScanner && autoTrades[0] ? autoTrades[0].createdAt.toISOString() : null;
+      const execReqAt = reqOrder ? reqOrder.placedAt.toISOString() : null;
 
       let blocker: string | null = null;
       const isDormantSession = regComp?.status === 'dormant' || hbStatus === 'dormant';
@@ -395,7 +388,7 @@ export class ObservabilityService {
           strategyEvaluated: { ok: Boolean(stratAt), at: stratAt, detail: stratDetail },
           setupDetected: { ok: Boolean(setupAt), at: setupAt, detail: setupDetail },
           decisionGenerated: { ok: Boolean(decAt), at: decAt, detail: decDetail },
-          executionRequested: { ok: Boolean(execReqAt), at: execReqAt, detail: execReqAt ? `${matchingOrders.length || autoTrades.length} order request(s)` : 'No execution requested in window' },
+          executionRequested: { ok: Boolean(execReqAt), at: execReqAt, detail: execReqAt ? `${matchingOrders.length} order request(s)` : 'No execution requested in window' },
           paperOrderFilled: { ok: Boolean(filledOrder), at: filledOrder ? filledOrder.placedAt.toISOString() : null, detail: filledOrder ? `Filled ${filledOrder.instrument?.symbol ?? ''} order` : 'No filled paper order in window' },
         },
       };
@@ -448,7 +441,7 @@ export class ObservabilityService {
         analysingMarkets: agentRows.filter((a) => a.operationalPhase === 'ANALYSING' || a.operationalPhase === 'RECEIVING_DATA').length,
         waitingForOpportunities: agentRows.filter((a) => a.operationalPhase === 'HEARTBEAT_ONLY' || a.operationalPhase === 'BLOCKED').length,
         processingSetups: agentRows.filter((a) => a.stages.setupDetected.ok).length,
-        executingPaperTrades: agentRows.filter((a) => a.operationalPhase === 'PAPER_TRADING' || a.stages.executionRequested.ok).length,
+        executingPaperTrades: agentRows.filter((a) => a.operationalPhase === 'PAPER_TRADING').length,
         experiencingErrors: agentRows.filter((a) => a.operationalPhase === 'ERROR').length,
         backgroundWorkers: workers.length,
         activeWorkers: workers.filter((w) => w.stages.heartbeatReceived.ok || w.stages.agentInitialized.ok).length,
@@ -493,7 +486,11 @@ export class ObservabilityService {
             placedAt: { gte: since },
             OR: [{ executionIntentId: { not: null } }, { exitOfIntentId: { not: null } }, { placedByAgent: { not: null } }],
           },
-          include: { instrument: { select: { symbol: true, exchange: true } } },
+          include: {
+            instrument: { select: { symbol: true, exchange: true } },
+            executionIntent: { select: { agent: true } },
+            exitOfIntent: { select: { agent: true } },
+          },
           orderBy: { placedAt: 'desc' },
           take: 80,
         })
@@ -644,7 +641,7 @@ export class ObservabilityService {
       events.push({
         id: `order-${o.id}`,
         timestamp: o.placedAt.toISOString(),
-        agentId: o.placedByAgent ?? 'sentinel-alpha',
+        agentId: o.placedByAgent ?? o.executionIntent?.agent ?? o.exitOfIntent?.agent ?? 'unknown',
         serviceId: 'api',
         eventType: filled ? 'PAPER_ORDER_FILLED' : 'PAPER_ORDER_CREATED',
         market: o.instrument?.exchange ?? 'NSE',
@@ -664,13 +661,22 @@ export class ObservabilityService {
         timestamp: (t.entryAt ?? t.createdAt).toISOString(),
         agentId: 'autonomous-brain',
         serviceId: 'api',
-        eventType: t.positionStatus === 'CLOSED' ? 'POSITION_CLOSED' : 'POSITION_OPENED',
+        // Only a filled trade opened a position. A claim still waiting on its
+        // order, or one that failed, was reported as opened too.
+        eventType:
+          t.positionStatus === 'CLOSED'
+            ? 'POSITION_CLOSED'
+            : t.positionStatus === 'OPEN'
+              ? 'POSITION_OPENED'
+              : t.positionStatus === 'FAILED'
+                ? 'AGENT_ERROR'
+                : 'RISK_CHECK_PASSED',
         market: t.venue,
         instrument: t.tradedSymbol,
         timeframe: '15m',
         correlationId: t.candidateId,
-        status: 'ok',
-        detail: `Path B ${t.direction} ${t.tradedSymbol} (${t.positionStatus})${t.realizedPnl != null ? ` P&L=${t.realizedPnl}` : ''}`,
+        status: t.positionStatus === 'FAILED' ? 'error' : 'ok',
+        detail: `Path B ${t.direction} ${t.tradedSymbol} (${t.positionStatus})${t.positionStatus === 'FAILED' && t.exitReason ? `: ${t.exitReason}` : ''}${t.realizedPnl != null ? ` P&L=${t.realizedPnl}` : ''}`,
         payload: { tradeId: t.id, entryOrderId: t.entryOrderId, exitOrderId: t.exitOrderId, origin: t.origin, realizedR: t.realizedR != null ? Number(t.realizedR) : null },
       });
     }

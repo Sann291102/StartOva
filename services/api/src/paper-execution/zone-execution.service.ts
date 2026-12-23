@@ -4,6 +4,7 @@ import { ExecutionEvaluationOutcome, ExecutionIntentStatus, Prisma } from '@pris
 import { LeaderElectionService } from '../common/leader-election';
 import { omsLinkFailure } from '../connections/link-failure';
 import { isTradingDay } from '../discipline/market-calendar';
+import { orderErrorText } from '../common/order-error';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketPriceService } from '../sim/market-price.service';
 import { OrderService, REDUCE_ONLY_REFUSED } from '../sim/order.service';
@@ -891,7 +892,7 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
       this.logger.log(`${profile.name}: ${reason} (intent ${created.id}, record ${row.recordKey} #${row.seq})`);
       return out(omsRejected ? 'failed' : 'executed', reason, created.id);
     } catch (err) {
-      const message = (err as Error).message;
+      const message = orderErrorText(err);
       await this.prisma.executionIntent.update({
         where: { id: created.id },
         data: { status: ExecutionIntentStatus.FAILED, rejectReason: `Submission raised: ${message}`, rejectCheckId: SUBMISSION_RAISED },

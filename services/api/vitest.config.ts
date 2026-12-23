@@ -85,6 +85,10 @@ export default defineConfig({
       // Path B obeys the halt, account authorization, flatten and wallet-reset
       // guard — against a real database. Skips without TEST_DATABASE_URL.
       'src/autonomous/autonomous-safety.db.spec.ts',
+      // A verdict or a plan is never reported as a trade: the one place every
+      // screen takes an opportunity's stage from.
+      'src/common/agent-trade-stage.spec.ts',
+      'src/common/order-error.spec.ts',
       // Backtesting. The money suite pins the identity that makes a result
       // trustworthy — gross - fees - slippage = net, on every trade — plus the
       // pessimistic fill rules (stop before target within a bar, a gap fills at
@@ -405,6 +409,8 @@ export default defineConfig({
       'src/research/research-pipeline.spec.ts',
       // Model text for customers passes the advice filter.
       'src/research/analysis-compliance.spec.ts',
+      // No configuration name reaches a customer through a research reason.
+      'src/research/customer-reason.spec.ts',
       // The regression gate: the specific fabricated values the old page
       // rendered must never reappear in the research render path.
       'src/research/no-fabricated-values.spec.ts',
@@ -415,6 +421,8 @@ export default defineConfig({
       // calls that must NOT happen — including the bare-ticker read that would
       // put an NSE company's register under a NYSE symbol.
       'src/research/ownership-routing.spec.ts',
+      // The Analyst answer is headlines only: no rating, count or target of ours.
+      'src/research/analyst-headlines.spec.ts',
       // Research technicals (Task 3): known inputs give known outputs, every
       // value carries its evidence kind, short history is unavailable rather
       // than guessed, and no reading says bullish, bearish, buy or sell.
@@ -440,6 +448,8 @@ export default defineConfig({
       // testing container, so it proves what the framework would actually
       // serve rather than what a regex over the source suggests.
       'src/graph/graph.projection.spec.ts',
+      // The operator broadcast: the number confirmed is the number reached.
+      'src/notification/broadcast-recipients.spec.ts',
       // Sentinel events becoming durable notifications: the receiving end of the
       // no-direction boundary, durable dedupe, and never failing an observation.
       'src/sentinel/sentinel-event-dispatcher.spec.ts',

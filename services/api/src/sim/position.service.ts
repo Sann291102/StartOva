@@ -1,5 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Position, Prisma, ProductType } from '@prisma/client';
+import { agentName } from '../common/agent-names';
+import type { AgentStatusWord } from '../common/agent-trade-stage';
 import { PrismaService } from '../prisma/prisma.service';
 import { onPaperAccount } from './account-lock';
 import { NotificationService } from '../notification/notification.service';
@@ -54,6 +56,18 @@ export interface PositionDto {
    *  row still renders (using avgPrice as a placeholder) rather than
    *  disappearing or erroring the whole list. */
   priceStatus: 'live' | 'stale';
+  /** The agent managing this position on the caller's own paper account. Null
+   *  when the caller opened it themselves; absent on closed rows and when it
+   *  could not be read. */
+  agent?: PositionAgent | null;
+}
+
+export interface PositionAgent {
+  id: string;
+  name: string;
+  status: AgentStatusWord;
+  /** Units the agent manages. Less than the position when the caller added their own. */
+  quantity: number;
 }
 
 function round2(n: number): number {
@@ -138,7 +152,61 @@ export class PositionService {
       orderBy: { updatedAt: 'desc' },
     });
     const resetAt = await this.walletResetAt(userId);
-    return Promise.all(positions.map((p) => this.toDto(p, resetAt)));
+    const [rows, agents] = await Promise.all([
+      Promise.all(positions.map((p) => this.toDto(p, resetAt))),
+      // A label must never cost the user their positions list. Unknown is left
+      // off the row; it is not sent as null, which means "opened by hand".
+      this.managingAgents(userId, positions).catch((err: unknown) => {
+        this.logger.warn(`list: agent labels unavailable: ${err instanceof Error ? err.message : String(err)}`);
+        return null;
+      }),
+    ]);
+    if (!agents) return rows;
+    return rows.map((r) => ({ ...r, agent: agents.get(`${r.instrumentId}:${r.productType}`) ?? null }));
+  }
+
+  /**
+   * Which agent manages each open position, from the agents' own open records:
+   * `ExecutionPosition` (Sentinel, zone) and `AutonomousTrade` (the brain),
+   * joined to this account through the brain's entry order. Never guessed from
+   * the order history: an agent that has exited no longer manages anything.
+   */
+  private async managingAgents(
+    userId: string,
+    positions: Array<{ instrumentId: string }>,
+  ): Promise<Map<string, PositionAgent>> {
+    const out = new Map<string, PositionAgent>();
+    if (!positions.length) return out;
+    const instrumentIds = [...new Set(positions.map((p) => p.instrumentId))];
+    const [managed, brain] = await Promise.all([
+      this.prisma.executionPosition.findMany({
+        where: { userId, state: { in: ['OPEN', 'EXITING'] }, instrumentId: { in: instrumentIds } },
+        select: { instrumentId: true, productType: true, state: true, quantity: true, profile: { select: { agent: true } } },
+      }),
+      this.prisma.autonomousTrade.findMany({
+        where: { positionStatus: 'OPEN', instrumentId: { in: instrumentIds }, entryOrderId: { not: null } },
+        select: { entryOrderId: true, quantity: true, filledQuantity: true },
+      }),
+    ]);
+    const add = (key: string, id: string, status: AgentStatusWord, quantity: number) => {
+      const cur = out.get(key);
+      out.set(key, cur && cur.id === id ? { ...cur, quantity: cur.quantity + quantity } : { id, name: agentName(id), status, quantity });
+    };
+    for (const m of managed) {
+      add(`${m.instrumentId}:${m.productType}`, m.profile.agent, m.state === 'EXITING' ? 'Executing' : 'Monitoring', Math.abs(m.quantity));
+    }
+    if (brain.length) {
+      const orders = await this.prisma.order.findMany({
+        where: { userId, id: { in: brain.map((t) => t.entryOrderId as string) } },
+        select: { id: true, instrumentId: true, productType: true, placedByAgent: true },
+      });
+      const tradeOf = new Map(brain.map((t) => [t.entryOrderId, t]));
+      for (const o of orders) {
+        const t = tradeOf.get(o.id);
+        if (t && o.placedByAgent) add(`${o.instrumentId}:${o.productType}`, o.placedByAgent, 'Monitoring', t.filledQuantity || t.quantity);
+      }
+    }
+    return out;
   }
 
   /** Flattened-to-zero positions — kept (never deleted) as history rather

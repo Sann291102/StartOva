@@ -64,6 +64,8 @@ export default defineConfig({
       // No screen imports lib/mock/*: invented prices must not come back as a
       // fallback when the live feed is unreachable (audit P0, 2026-12-22).
       'src/lib/no-fabricated-data.test.ts',
+      // The Depth tab says there is no order book, and shows no price.
+      'src/components/terminal/panels/chart-tabs/DepthTab.test.tsx',
       // Option expiries come only from Dhan's list; no invented expiry resolves.
       'src/lib/options/expiry.test.ts',
       // The instrument catalog and resolver. Two failure modes, both silent:
@@ -188,6 +190,9 @@ export default defineConfig({
       // wrong password, a mistyped API URL and a dead upstream — is how that
       // screen reported every one of those.
       'src/lib/auth-mode.test.ts',
+      // Customer sentences: no configuration names, no untrue claims.
+      'src/lib/auth-error.test.ts',
+      'src/lib/customer-texts.test.tsx',
       // The live position mark. Pure arithmetic, and every way it can be wrong
       // is a plausible-looking number on a trading screen: a short read the
       // wrong way round, a dailyPnl recomputed instead of shifted, or a row

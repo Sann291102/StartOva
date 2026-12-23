@@ -18,7 +18,6 @@ import {
   MarketsIcon,
 } from '@/components/shell/icons';
 import {
-  FREE_PAPER_ORDERS_PER_DAY,
   LEARNING_MONTHLY,
   LEARNING_MONTHLY_INR,
   INTELLIGENCE_PASSES,
@@ -194,7 +193,6 @@ const SURFACES = [
       'Progress, bookmarks and search across every lesson',
       'Historical case studies that explain what happened and why',
       'Every lesson traces to a validated source, or it is not published',
-      'Lifetime Free if you actually do the work — strategies, quizzes, participation',
     ],
   },
   {
@@ -238,7 +236,7 @@ const BRIEF = [
   },
   {
     title: 'Guardrails written into the architecture',
-    body: 'No AI in this system can place, modify or cancel an order — not gated, not configurable, not present. Every intelligence surface observes and explains; converting anything into a trade is always a decision you make by hand.',
+    body: 'No AI in this system can place a real order: no order is ever sent to a broker. Autonomous agents can place simulated orders in your own paper account, only after your consent is recorded, and every decision is stored with its evidence. The assistant and the Intelligence research screens cannot place orders of any kind.',
   },
 ];
 
@@ -323,7 +321,7 @@ const PLANS = [
     note: 'No card required',
     points: [
       'The full workspace, watchlists and research',
-      `${FREE_PAPER_ORDERS_PER_DAY} paper order executions a day`,
+      'Paper trading on live prices, with simulated money',
       'Learning Hub lessons browsable',
     ],
   },
@@ -334,7 +332,6 @@ const PLANS = [
     points: [
       'Every lesson body unlocked',
       'The full curriculum, updated as it grows',
-      'Or earn Lifetime Free by finishing the work — see below',
     ],
   },
   {
@@ -367,7 +364,7 @@ const FAQ = [
   },
   {
     q: 'What does it actually cost to try?',
-    a: `Nothing. A free account gets the workspace, research and ${FREE_PAPER_ORDERS_PER_DAY} paper executions a day. Paid plans for the Learning Hub and StartOva Intelligence are bought through Checkout when you choose to upgrade.`,
+    a: 'Nothing. A free account gets the workspace, research and paper trading. Paid plans for the Learning Hub and StartOva Intelligence are bought through Checkout when you choose to upgrade.',
   },
   {
     q: 'Which markets does it cover?',
@@ -382,7 +379,7 @@ const FAQ = [
 const PRINCIPLES = [
   {
     title: 'Observation, never advice',
-    body: 'StartOva explains what it sees and why it matters. It never issues buy or sell instructions, and no AI in the system can place an order on your behalf. That is a hard architectural rule, not a setting.',
+    body: 'StartOva explains what it sees and why it matters. It never issues buy or sell instructions, and no AI in the system can place a real order. That is a hard architectural rule, not a setting.',
   },
   {
     title: 'Everything premium is explainable',
@@ -711,7 +708,7 @@ export function LandingPage() {
                     <p className="mt-3 text-fsXs leading-normal2 text-muted">
                       The assistant cannot place, modify or cancel an order. Not with a
                       confirmation dialog, not behind a toggle, not with your permission —
-                      the capability does not exist in the system. It cannot tell you what to
+                      it has no such capability. It cannot tell you what to
                       buy, name a price target, or reach another user’s data. Every response
                       it gives carries the same line: observations only, never investment
                       advice.

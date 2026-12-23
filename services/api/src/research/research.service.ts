@@ -20,13 +20,12 @@ import {
 } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { NseService } from '../nse/nse.service';
+import { customerReason } from './customer-reason';
 import { ResearchCacheService } from './research-cache.service';
 import {
   available,
   unavailable,
-  type AnalystRating,
   type AnalystResearch,
-  type AnalystResearchItem,
   type EarningsHistoryRow,
   type EarningsIntelligence,
   type KnowledgeGraphRelation,
@@ -501,6 +500,12 @@ export class ResearchService {
     }
   }
 
+  /** The cause is for the operator; the reader only needs to know that no news arrived. */
+  private newsFeedDown(cause: string): ResearchSection<ResearchNews> {
+    this.logger.warn(`company news feed failed: ${cause}`);
+    return unavailable('the news feed is not answering right now');
+  }
+
   async companyNewsSection(symbol: string): Promise<ResearchSection<ResearchNews>> {
     const profile = await this.profileSection(symbol);
     const companyName = profile.ok ? profile.value.name : null;
@@ -516,7 +521,7 @@ export class ResearchService {
         },
       );
       if (!res.ok) {
-        return unavailable(`company news is unavailable because the news feed returned HTTP ${res.status}`);
+        return this.newsFeedDown(`HTTP ${res.status}`);
       }
       const xml = await res.text();
       const items = parseCompanyNews(xml)
@@ -536,9 +541,7 @@ export class ResearchService {
         },
       );
     } catch (err) {
-      return unavailable(
-        `company news is unavailable because the news feed could not be reached (${err instanceof Error ? err.message : String(err)})`,
-      );
+      return this.newsFeedDown(err instanceof Error ? err.message : String(err));
     } finally {
       clearTimeout(timer);
     }
@@ -550,60 +553,11 @@ export class ResearchService {
       return unavailable(`Analyst research is unavailable because company news is unavailable (${news.reason})`);
     }
 
-    const items = news.data.items
-      .filter((item) => item.eventClassification === 'analyst')
-      .map((item) => toAnalystResearchItem(item))
-      .filter(
-        (item): item is AnalystResearchItem =>
-          item !== null &&
-          (item.rating !== undefined ||
-            item.previousRating !== undefined ||
-            item.priceTarget !== undefined ||
-            item.brokerName !== undefined ||
-            item.analystName !== undefined),
-      );
-
-    if (items.length === 0) {
-      return unavailable(
-        'No structured analyst-rating or price-target items could be parsed from the current company news feed. This server has no dedicated analyst-data provider configured.',
-      );
+    const headlines = analystHeadlines(symbol, news.data.items);
+    if (!headlines) {
+      return unavailable('No current news article about this company mentions an analyst or broker view.');
     }
-
-    const distribution = { buy: 0, hold: 0, sell: 0 };
-    for (const item of items) {
-      if (item.rating) distribution[item.rating] += 1;
-    }
-    const targets = items.filter(
-      (item): item is AnalystResearchItem & { priceTarget: number; currency: string } =>
-        item.priceTarget !== undefined && item.currency !== undefined,
-    );
-    const groupedTargets = new Map<string, number[]>();
-    for (const target of targets) {
-      const list = groupedTargets.get(target.currency) ?? [];
-      list.push(target.priceTarget);
-      groupedTargets.set(target.currency, list);
-    }
-    const dominantCurrency = [...groupedTargets.entries()].sort((a, b) => b[1].length - a[1].length)[0];
-    const targetRange = dominantCurrency
-      ? {
-          low: Math.min(...dominantCurrency[1]),
-          high: Math.max(...dominantCurrency[1]),
-          average: dominantCurrency[1].reduce((sum, value) => sum + value, 0) / dominantCurrency[1].length,
-          currency: dominantCurrency[0],
-        }
-      : null;
-
-    return available(
-      {
-        symbol,
-        coverageNote:
-          'These items are parsed from current company news articles that explicitly mention analyst actions. StartOva does not invent broker names, ratings or targets when the article does not state them.',
-        distribution,
-        targetRange,
-        items,
-      },
-      news.provenance,
-    );
+    return available(headlines, news.provenance);
   }
 
   async earningsSection(symbol: string, periodType: PeriodType): Promise<ResearchSection<EarningsIntelligence>> {
@@ -992,7 +946,12 @@ function firstProvenance(period: StatementPeriod | undefined): Provenance | null
  * becomes a generic sentence and the specifics go to the log.
  */
 function describe(err: unknown): string {
-  if (err instanceof FundamentalsUnavailableError) return err.detail;
+  if (err instanceof FundamentalsUnavailableError) {
+    const shown = customerReason(err.detail);
+    // The operator still needs the exact cause, which the customer no longer sees.
+    if (shown !== err.detail) new Logger('ResearchService').warn(`research source unavailable: ${err.detail}`);
+    return shown;
+  }
   return 'the fundamental-data provider could not be reached';
 }
 
@@ -1128,66 +1087,22 @@ function classifyEventImpact(text: string): ResearchNewsItem['eventImpact'] {
   return 'unknown';
 }
 
-function toAnalystResearchItem(item: ResearchNewsItem): AnalystResearchItem | null {
-  const text = `${item.title}. ${item.summary}`;
-  const rating = parseRating(text);
-  const previousRating = parsePreviousRating(text);
-  const priceTarget = parsePriceTarget(text);
-  const currency = parseCurrency(text);
-  const brokerName = parseBrokerName(text);
-  const analystName = parseAnalystName(text);
+/**
+ * The current articles about analyst or broker views, as their publishers wrote
+ * them. Nothing is read out of the wording: StartOva has no analyst-data source,
+ * so it states no rating, no count and no price target.
+ */
+export function analystHeadlines(symbol: string, news: ResearchNewsItem[]): AnalystResearch | null {
+  const items = news
+    .filter((item) => item.eventClassification === 'analyst')
+    .map(({ id, title, source, publishedAt, url }) => ({ articleId: id, title, source, publishedAt, url }));
+  if (items.length === 0) return null;
   return {
-    articleId: item.id,
-    title: item.title,
-    source: item.source,
-    publishedAt: item.publishedAt,
-    url: item.url,
-    ...(brokerName ? { brokerName } : {}),
-    ...(analystName ? { analystName } : {}),
-    ...(rating ? { rating } : {}),
-    ...(previousRating ? { previousRating } : {}),
-    ...(priceTarget !== undefined ? { priceTarget } : {}),
-    ...(currency ? { currency } : {}),
-    ...(item.summary ? { commentary: item.summary } : {}),
+    symbol,
+    coverageNote:
+      'News headlines about analyst and broker views, in the words of each publisher. StartOva has no analyst-data source, so it does not count ratings or show price targets.',
+    items,
   };
-}
-
-function parseRating(text: string): AnalystRating | undefined {
-  const normalized = text.toLowerCase();
-  if (/(buy|outperform|overweight|accumulate|add)\b/.test(normalized)) return 'buy';
-  if (/(hold|neutral|equal[- ]weight)\b/.test(normalized)) return 'hold';
-  if (/(sell|underperform|underweight|reduce)\b/.test(normalized)) return 'sell';
-  return undefined;
-}
-
-function parsePreviousRating(text: string): AnalystRating | undefined {
-  const match = /from\s+(buy|hold|sell|neutral|outperform|underperform|overweight|underweight)/i.exec(text);
-  return match ? parseRating(match[1]) : undefined;
-}
-
-export function parsePriceTarget(text: string): number | undefined {
-  const match = /(price target|target price|pt)\D{0,12}(?:rs\.?|₹|\$|usd|inr)?\s?([0-9][0-9,]*(?:\.\d+)?)/i.exec(text);
-  if (!match) return undefined;
-  const parsed = Number(match[2].replace(/,/g, ''));
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-
-function parseCurrency(text: string): string | undefined {
-  if (/(₹|rs\.?|inr)/i.test(text)) return 'INR';
-  if (/(?:^|[^A-Z])usd(?:[^A-Z]|$)|\$/i.test(text)) return 'USD';
-  return undefined;
-}
-
-function parseBrokerName(text: string): string | undefined {
-  const match =
-    /(?:brokerage|broker|analyst|research)\s+(?:firm\s+)?([A-Z][A-Za-z&.\- ]{2,40})/i.exec(text) ??
-    /([A-Z][A-Za-z&.\- ]{2,40})\s+(?:upgraded|downgraded|initiated|raised|cut|maintained)/.exec(text);
-  return match ? match[1].trim() : undefined;
-}
-
-function parseAnalystName(text: string): string | undefined {
-  const match = /analyst\s+([A-Z][A-Za-z.\- ]{2,40})/i.exec(text);
-  return match ? match[1].trim() : undefined;
 }
 
 function growthPct(current: number | undefined, previous: number | undefined): number | undefined {

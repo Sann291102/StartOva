@@ -40,6 +40,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DEFAULT_TRAILING, advanceHighWater, updateTrailingStop } from '@startova/strategy-core';
 import { isVenueOpen, tradableSpec, venueMinutesToClose } from '@startova/market-data';
+import { orderErrorText } from '../common/order-error';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrderService } from '../sim/order.service';
 import { MarketPriceService } from '../sim/market-price.service';
@@ -248,9 +249,10 @@ export class AutonomousPositionManagerService {
             });
             continue;
           }
-          await this.close(trade, instrument.id, price.ltp, 'KILL_SWITCH', now, detail);
-          result.flattened += 1;
-          result.positions.push({ tradeId: trade.id, tradedSymbol: trade.tradedSymbol, outcome: 'flattened', detail: `Closed at ${price.ltp}.` });
+          const closed = await this.close(trade, instrument.id, price.ltp, 'KILL_SWITCH', now, detail);
+          if (closed.closed) result.flattened += 1;
+          else result.errors += 1;
+          result.positions.push({ tradeId: trade.id, tradedSymbol: trade.tradedSymbol, outcome: closed.closed ? 'flattened' : 'error', detail: closed.detail });
         } catch (err) {
           result.errors += 1;
           const message = err instanceof Error ? err.message : String(err);
@@ -567,7 +569,10 @@ export class AutonomousPositionManagerService {
           : reason === 'TARGET'
             ? `Price ${ltp} reached the ${trade.plannedRR}R target at ${target}.`
             : `Price ${ltp} reached the ${reason.toLowerCase()} at ${currentStop}.`;
-      await this.close(trade, instrumentId, ltp, reason, now, detail);
+      const result = await this.close(trade, instrumentId, ltp, reason, now, detail);
+      // Thrown so the pass counts it as an error: a failed exit reported as
+      // "held" would look like a decision to hold.
+      if (!result.closed) throw new Error(result.detail);
       return 'exited';
     }
     if (decision.kind === 'hold') {
@@ -636,7 +641,7 @@ export class AutonomousPositionManagerService {
     reason: AutonomousExitReason,
     now: Date,
     detail: string,
-  ): Promise<void> {
+  ): Promise<{ closed: boolean; detail: string }> {
     // Belt and braces with the caller's guard. `close` computes realised P&L
     // from this number, so a non-positive one would write a fabricated loss
     // into the account. Refusing leaves the position OPEN and the next manage
@@ -647,7 +652,7 @@ export class AutonomousPositionManagerService {
         `${trade.tradedSymbol}: refusing to close at ${ltp}. An absent price is not an exit ` +
           `price, and booking one would record a loss that did not happen.`,
       );
-      return;
+      return { closed: false, detail: `No usable price (${ltp}).` };
     }
 
     let exitPrice = ltp;
@@ -708,7 +713,7 @@ export class AutonomousPositionManagerService {
               `reconciliation against the order book.`,
           );
           await this.recordUnknownExit(trade, reason, now);
-          return;
+          return { closed: true, detail: 'Already closed outside the agent; exit price and P&L are unknown.' };
         }
 
         if (sellable < exitQty) {
@@ -732,6 +737,9 @@ export class AutonomousPositionManagerService {
           // entries under-reports what an agent did by half.
           placedByAgent: AUTONOMOUS_AGENT,
         }), { isLinkFailure: omsLinkFailure });
+        if (order.status !== 'FILLED') {
+          return await this.exitFailed(trade, reason, `exit order ${order.id} is ${order.status}${order.rejectReason ? ` (${order.rejectReason})` : ''}`, now);
+        }
         exitOrderId = order.id;
         // Only a POSITIVE fill price may replace the quote we decided on. A
         // zero here is the OMS saying it could not price the fill, and taking
@@ -750,16 +758,54 @@ export class AutonomousPositionManagerService {
           }
         }
         charges = order.charges == null ? null : Number(order.charges);
+      } else {
+        // No account to sell from, so nothing can be sold. This used to skip the
+        // order and still book the exit at the quote.
+        return await this.exitFailed(trade, reason, `no autonomous profile for ${trade.symbol}, so there is no account to sell from`, now);
       }
     } catch (err) {
-      // The position is closed in OUR book regardless: leaving it OPEN after
-      // deciding to exit would keep trailing a trade the plan has ended.
-      this.logger.error(
-        `exit order for ${trade.tradedSymbol} failed (${err instanceof Error ? err.message : String(err)}) — recording the exit anyway.`,
-      );
+      return this.exitFailed(trade, reason, orderErrorText(err), now);
     }
 
     await this.finalizeClose(trade, { exitPrice, exitQty, charges, exitOrderId, reason, now, detail });
+    return { closed: true, detail: `Closed at ${exitPrice}.` };
+  }
+
+  /** Trades whose exit is currently failing, so the audit row is written once and not every tick. Safe to lose. */
+  private readonly failingExits = new Set<string>();
+
+  /**
+   * An exit that did not happen. The trade stays OPEN, because the paper
+   * account still holds the position.
+   *
+   * This used to be booked as CLOSED "anyway", at the quote the exit was
+   * decided on: a realised P&L for a sale that never took place, and a real
+   * position left with no stop and nobody managing it. The next tick reads the
+   * price again and tries again; the platform square-off is the backstop.
+   */
+  private async exitFailed(
+    trade: Prisma.AutonomousTradeGetPayload<Record<string, never>>,
+    reason: AutonomousExitReason,
+    why: string,
+    now: Date,
+  ): Promise<{ closed: false; detail: string }> {
+    const detail = `${reason} exit failed: ${why}. The position is still OPEN and will be tried again.`;
+    this.logger.error(`${trade.tradedSymbol}: ${detail}`);
+    if (!this.failingExits.has(trade.id)) {
+      this.failingExits.add(trade.id);
+      await this.prisma.auditEvent
+        .create({
+          data: {
+            eventType: 'autonomous.exit-failed',
+            metadata: { tradeId: trade.id, tradedSymbol: trade.tradedSymbol, reason, why, at: now.toISOString() },
+          },
+        })
+        .catch((err: unknown) => {
+          this.failingExits.delete(trade.id);
+          this.logger.error(`exit failure of ${trade.id} was not audited: ${err instanceof Error ? err.message : String(err)}`);
+        });
+    }
+    return { closed: false, detail };
   }
 
   /**
@@ -819,6 +865,7 @@ export class AutonomousPositionManagerService {
     const mfePrice = advanceHighWater(direction, Number(trade.highWaterPrice ?? entry), exitPrice, exitPrice);
     const mfeMove = direction === 'long' ? mfePrice - entry : entry - mfePrice;
 
+    this.failingExits.delete(trade.id);
     await this.prisma.autonomousTrade.update({
       where: { id: trade.id },
       data: {

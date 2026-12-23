@@ -192,6 +192,40 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Everyone an announcement reaches: each account that has not muted
+   * announcements, and whether it can also be emailed. The count an operator
+   * confirms and the send itself both read this, so they cannot disagree.
+   */
+  private async announcementRecipients() {
+    const users = await this.prisma.user.findMany({
+      select: {
+        id: true,
+        email: true,
+        firstName: true,
+        emailVerifiedAt: true,
+        preferences: { where: { key: 'notifications' }, select: { value: true } },
+      },
+    });
+    return users
+      .filter((u) => {
+        const pref = u.preferences[0]?.value as { categories?: Record<string, boolean> } | undefined;
+        return pref?.categories?.announcement !== false;
+      })
+      .map((u) => ({
+        id: u.id,
+        email: u.email,
+        firstName: u.firstName,
+        canEmail: Boolean(u.emailVerifiedAt && this.email && EmailService.isDeliverable(u.email)),
+      }));
+  }
+
+  /** How many accounts and mailboxes a broadcast would reach now. Sends nothing. */
+  async broadcastRecipients(): Promise<{ accounts: number; emails: number }> {
+    const recipients = await this.announcementRecipients();
+    return { accounts: recipients.length, emails: recipients.filter((r) => r.canEmail).length };
+  }
+
+  /**
    * Operator broadcast: sends a system announcement to all users who have not
    * muted `announcement` in `UserPreference`. Optionally emails verified users.
    */
@@ -202,24 +236,13 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
     dedupeKey?: string;
     actorId?: string;
   }): Promise<{ notified: number; emailed: number }> {
-    const users = await this.prisma.user.findMany({
-      select: {
-        id: true,
-        email: true,
-        firstName: true,
-        emailVerifiedAt: true,
-        preferences: { where: { key: 'notifications' }, select: { value: true } },
-      },
-    });
+    const recipients = await this.announcementRecipients();
 
     const dedupeKey = input.dedupeKey || `announcement:${Date.now()}`;
     let notified = 0;
     let emailed = 0;
 
-    for (const u of users) {
-      const pref = u.preferences[0]?.value as { categories?: Record<string, boolean> } | undefined;
-      if (pref?.categories?.announcement === false) continue;
-
+    for (const u of recipients) {
       try {
         await this.create(u.id, {
           category: 'announcement',
@@ -233,8 +256,8 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
         this.logger.warn(`announcement write failed for ${u.id}: ${err instanceof Error ? err.message : String(err)}`);
       }
 
-      if (input.sendEmail && u.emailVerifiedAt && this.email && EmailService.isDeliverable(u.email)) {
-        this.email.dispatch(
+      if (input.sendEmail && u.canEmail) {
+        this.email?.dispatch(
           'system_announcement',
           u.email,
           { FirstName: u.firstName || 'there', Title: input.title, Message: input.body },

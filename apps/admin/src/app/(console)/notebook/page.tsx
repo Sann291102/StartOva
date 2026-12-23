@@ -5,6 +5,7 @@ import {
   admin,
   type DailyBriefRow,
   type NotebookEntryRow,
+  verdictOutcome,
   type TraderCeoDecisionRow,
 } from '@/lib/api';
 import {
@@ -344,7 +345,7 @@ export default function NotebookAndQualityPage() {
         <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
           <Panel title="Trader CEO Verdicts" subtitle="Click any verdict to inspect contributors, conflicts, and outcome">
             {decisions.length > 0 ? (
-              <Table head={<><Th>Time</Th><Th>Symbol</Th><Th>Path</Th><Th>Verdict</Th><Th>Support / Oppose</Th><Th>Summary</Th></>}>
+              <Table head={<><Th>Time</Th><Th>Symbol</Th><Th>Path</Th><Th>Verdict</Th><Th>What happened</Th><Th>Support / Oppose</Th><Th>Summary</Th></>}>
                 {decisions.map((d) => (
                   <tr
                     key={d.id}
@@ -355,6 +356,7 @@ export default function NotebookAndQualityPage() {
                     <Td className="font-medium">{d.symbol}</Td>
                     <Td className="text-muted">Path {d.path}</Td>
                     <Td><Pill tone={toneForVerdict(d.verdict)}>{d.verdict}</Pill></Td>
+                    <Td className="max-w-[240px] truncate" title={d.execution?.reason ?? undefined}>{verdictOutcome(d)}</Td>
                     <Td className="num">{d.supporting} / {d.opposing}</Td>
                     <Td className="max-w-md truncate text-muted">{d.summary}</Td>
                   </tr>

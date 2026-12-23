@@ -19,7 +19,7 @@ import {
   useTrades,
 } from '@/lib/query/usePortfolio';
 import { useLiveMarks } from '@/lib/live/useLiveMarks';
-import { OrderSourceBadge } from '@/components/portfolio/OrderSourceBadge';
+import { OrderSourceBadge, PositionAgentBadge } from '@/components/portfolio/OrderSourceBadge';
 import type { DockPanelContentProps } from './types';
 
 /**
@@ -228,6 +228,7 @@ function Positions({ rows, onReload }: { rows: PositionDto[] | null; onReload: (
                 <div className="font-mono text-[10px] tabular-nums text-faint">
                   {Math.abs(p.quantity)} @ {fmt(p.avgPrice)} → {fmt(p.currentPrice)}
                 </div>
+                <PositionAgentBadge position={p} />
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <div className={cn('font-mono text-[11px] font-bold tabular-nums', up ? 'text-up' : 'text-down')}>

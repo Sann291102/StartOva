@@ -5,6 +5,7 @@ import { emitAgentActivity, emitHeartbeat, recordEdge } from '@startova/ai-core'
 import { PrismaService } from '../prisma/prisma.service';
 import { ExecutionControlService } from '../paper-execution/execution-control.service';
 import { NotebookService } from '../notebook/notebook.service';
+import { ceoReportLine } from '../common/agent-trade-stage';
 import { BRAIN_VERSION } from '../autonomous/brain-version';
 import { autonomousExecutionEnabled } from '../autonomous/setup-scanner.service';
 import { LayerAClient } from './layer-a.client';
@@ -175,7 +176,7 @@ export class TraderCeoService {
     }
 
     const tally = drafts.map((d) => d.draft.verdict).join(', ');
-    emitAgentActivity(CEO_AGENT, 'done', { detail: `${scan.symbol}: ${tally} (${mode})` });
+    emitAgentActivity(CEO_AGENT, 'done', { detail: ceoReportLine(scan.symbol, drafts.map((d) => d.draft.verdict), mode) });
     emitHeartbeat('api.trader-ceo', 'ok', {
       detail: `${scan.symbol}: ${drafts.length} decided (${tally}), mode ${mode}`,
       meta: { mode, decided: drafts.length, verdicts: drafts.map((d) => d.draft.verdict) },

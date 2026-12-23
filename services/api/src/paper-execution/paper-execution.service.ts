@@ -3,6 +3,7 @@ import { omsLinkFailure } from '../connections/link-failure';
 import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { TraderCeoService } from '../trader-ceo/trader-ceo.service';
 import { ExecutionEvaluationOutcome, ExecutionIntentStatus, Prisma } from '@prisma/client';
+import { orderErrorText } from '../common/order-error';
 import { PrismaService } from '../prisma/prisma.service';
 import { isTradingDay } from '../discipline/market-calendar';
 import { MarketPriceService, type LivePrice } from '../sim/market-price.service';
@@ -693,7 +694,7 @@ export class PaperExecutionService {
         checks: policy.checks,
       });
     } catch (err) {
-      const message = (err as Error).message;
+      const message = orderErrorText(err);
       this.logger.error(`${profile.name}: submission failed for ${symbol} — ${message}`);
       await this.prisma.executionIntent.update({
         where: { id: created.intent.id },

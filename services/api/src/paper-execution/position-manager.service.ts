@@ -2,6 +2,7 @@ import { withEdge } from '@startova/ai-core';
 import { omsLinkFailure } from '../connections/link-failure';
 import { Injectable, Logger } from '@nestjs/common';
 import { ExecutionIntentStatus, ExecutionPositionState, Prisma } from '@prisma/client';
+import { orderErrorText } from '../common/order-error';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketPriceService } from '../sim/market-price.service';
 import { OrderService } from '../sim/order.service';
@@ -514,7 +515,7 @@ export class PositionManagerService {
         `${position.profile.name}: ${position.contractSymbol} PARTIAL EXIT ${action.quantity} @ ${order.avgFillPrice ?? 'resting'} — ${action.detail}`,
       );
     } catch (err) {
-      const message = (err as Error).message;
+      const message = orderErrorText(err);
       summary.errors++;
       // The count stays advanced on purpose — see the note above. The position
       // keeps its full stop and target and is managed normally from here.
@@ -606,7 +607,7 @@ export class PositionManagerService {
       summary.exits.push({ positionId: position.id, contract: position.contractSymbol, reason, detail });
       this.logger.log(`${position.profile.name}: ${position.contractSymbol} EXIT ${reason} — ${detail}`);
     } catch (err) {
-      const message = (err as Error).message;
+      const message = orderErrorText(err);
       // The position is left EXITING with its reason recorded. `reconcile`
       // will see the position is still open and the next pass retries — which
       // is why `Order.exitOfIntentId` is deliberately NOT unique.
@@ -672,6 +673,7 @@ export class PositionManagerService {
             regime: true,
             optionType: true,
             strike: true,
+            side: true,
           },
         },
         trailAdjustments: { orderBy: { at: 'asc' }, select: { fromPrice: true, toPrice: true, at: true, reason: true } },
@@ -698,6 +700,7 @@ export class PositionManagerService {
         optionType: p.optionType,
         // Null for an EQUITY (zone) position, which has no strike.
         strike: p.intent.strike == null ? null : Number(p.intent.strike),
+        side: p.intent.side === 'SELL' ? ('short' as const) : ('long' as const),
         state: p.state,
         strategyId: p.intent.strategyId,
         strategyName: p.intent.strategyName,
@@ -718,7 +721,7 @@ export class PositionManagerService {
         // The level an exit actually triggers on right now — the wider of the
         // two, computed once here so the console cannot show a different
         // number from the one the manager will act on.
-        effectiveStop: trail == null ? stop : Math.max(stop, trail),
+        effectiveStop: trail == null ? stop : p.intent.side === 'SELL' ? Math.min(stop, trail) : Math.max(stop, trail),
         highWaterPrice: Number(p.highWaterPrice),
         unrealizedPnl: p.unrealizedPnl == null ? null : Number(p.unrealizedPnl),
         exitReason: p.exitReason,

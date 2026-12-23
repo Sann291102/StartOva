@@ -8,6 +8,7 @@ describe('attributeOrder', () => {
     expect(attributeOrder({ executionIntentId: null, exitOfIntentId: null })).toEqual({
       source: 'MANUAL',
       agent: null,
+      agentName: null,
       profileName: null,
       role: null,
       exitReason: null,

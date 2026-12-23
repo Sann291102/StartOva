@@ -451,6 +451,11 @@ export class BrainObserverService implements OnModuleInit, OnModuleDestroy {
                   detail: `refused [${outcome.refusal}] ${candidate.symbol}`,
                 });
                 this.logger.log(`execution refused for ${candidate.symbol}: [${outcome.refusal}] ${outcome.detail}`);
+              } else if (!outcome.refusal) {
+                // Neither filled nor refused: an order is resting. It said
+                // nothing here, so the candidate looked as if it had vanished.
+                emitAgentActivity(AUTONOMOUS_AGENT, 'idle', { detail: `${candidate.symbol}: order placed, not filled yet` });
+                this.logger.log(`execution pending for ${candidate.symbol}: ${outcome.detail}`);
               }
             }
           }

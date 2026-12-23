@@ -12,6 +12,7 @@ import {
   type ObservabilityAgentRow,
   type ObservabilityEventRow,
   type RegistryComponentRow,
+  verdictOutcome,
   type TraderCeoDecisionRow,
 } from '@/lib/api';
 import { OrchestratorNetwork } from '@/components/orchestrator/OrchestratorNetwork';
@@ -454,11 +455,12 @@ export default function AdminAiPage() {
                       {d.setupName && <span className="truncate text-muted">· {d.setupName}</span>}
                     </div>
                     <p className="mt-0.5 truncate text-muted">{d.summary}</p>
+                    <p className="mt-0.5 text-[10.5px]" title={d.execution?.reason ?? undefined}>{verdictOutcome(d)}</p>
                     <p className="mt-0.5 text-[10px] text-faint">
                       +{d.supporting} support / -{d.opposing} oppose · {fmtTime(d.decidedAt)}
                     </p>
                   </div>
-                  <Pill tone={d.verdict === 'GO' ? 'good' : d.verdict === 'REJECT' ? 'bad' : 'warn'}>{d.verdict}</Pill>
+                  <Pill tone={d.verdict === 'TRADE' ? 'info' : d.verdict === 'REJECT' ? 'bad' : 'warn'}>verdict {d.verdict}</Pill>
                 </button>
               ))}
             </div>
