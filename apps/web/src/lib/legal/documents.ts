@@ -52,6 +52,8 @@
  *    trading. Those five sentences are a compliance boundary, not copy.
  */
 
+import { TERMS_VERSION } from '@startova/types';
+
 export type LegalBlock =
   | { kind: 'p'; text: string }
   | { kind: 'ul'; items: string[] }
@@ -291,7 +293,7 @@ const terms: LegalDocument = {
   title: 'Terms & Conditions',
   navLabel: 'Terms',
   description: 'The terms on which StartOva is offered and used.',
-  effectiveDate: '2026-08-20',
+  effectiveDate: TERMS_VERSION,
   summary:
     'The agreement between you and StartOva: who may use it, what it does and does not do, what you are responsible for, and what happens when things go wrong.',
   pendingReview:

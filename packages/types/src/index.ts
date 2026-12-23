@@ -5,3 +5,4 @@ export * from './market-data';
 // re-implemented because apps/web and the market-data bridge disagreeing about
 // it is the exact 2026-08-19 bug — see expiry.ts.
 export * from './expiry';
+export * from './legal';

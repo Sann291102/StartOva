@@ -159,6 +159,10 @@ model User {
   // createdAt by the migration so nobody was locked out by its arrival.
   emailVerifiedAt            DateTime?
   termsAcceptedAt            DateTime?
+  // Which version was accepted (`TERMS_VERSION`). Null with a date: accepted
+  // before versions were recorded. Null without one: not asked yet, which is how
+  // Google and phone accounts start; the app asks before it opens.
+  termsVersion               String?
   // The ONE Stripe Customer for this user. Unique so two users can never share
   // a customer, and never re-derived by searching Stripe by email: once set it
   // is the only key used to reach the customer.

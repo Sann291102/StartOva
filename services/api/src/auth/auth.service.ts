@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { TERMS_VERSION } from '@startova/types';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash } from 'crypto';
@@ -37,6 +38,7 @@ const PROFILE_SELECT = {
   experienceLevel: true,
   optionsFamiliarity: true,
   emailVerifiedAt: true,
+  termsAcceptedAt: true,
   createdAt: true,
 } as const;
 
@@ -174,7 +176,7 @@ export class AuthService {
     let user;
     try {
       user = await this.prisma.user.create({
-        data: { email: normalizedEmail, passwordHash, firstName, lastName, termsAcceptedAt: new Date() },
+        data: { email: normalizedEmail, passwordHash, firstName, lastName, termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION },
       });
     } catch (err) {
       // Two concurrent signups for one address both pass the findUnique above;
@@ -441,6 +443,20 @@ export class AuthService {
     return toProfile(user);
   }
 
+  /**
+   * Record that a person accepted the Terms and the Privacy Policy. Only the
+   * e-mail form asks at sign-up; Google and phone accounts are asked once by the
+   * app before it opens. A second call changes nothing.
+   */
+  async acceptTerms(userId: string, meta: RequestMeta = {}) {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, termsAcceptedAt: null },
+      data: { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION },
+    });
+    if (count > 0) await this.audit('user.terms.accepted', userId, meta, { version: TERMS_VERSION });
+    return this.me(userId);
+  }
+
   async updateMe(
     userId: string,
     data: {
@@ -658,8 +674,9 @@ function toProfile(user: {
   experienceLevel: string | null;
   optionsFamiliarity: string | null;
   emailVerifiedAt: Date | null;
+  termsAcceptedAt: Date | null;
   createdAt: Date;
 }) {
-  const { emailVerifiedAt, ...rest } = user;
-  return { ...rest, emailVerified: Boolean(emailVerifiedAt), emailVerifiedAt };
+  const { emailVerifiedAt, termsAcceptedAt, ...rest } = user;
+  return { ...rest, emailVerified: Boolean(emailVerifiedAt), emailVerifiedAt, termsAccepted: Boolean(termsAcceptedAt) };
 }

@@ -57,6 +57,7 @@ jobs:
       PAPER_EXECUTION_ENABLED: 'true'
       # One machine signs up a dozen people within minutes.
       RATE_LIMIT_AUTH_PER_MIN: '30'
+      RATE_LIMIT_OTP_PER_MIN: '30'
       RATE_LIMIT_ROUTE_PER_MIN: '2000'
       RATE_LIMIT_GLOBAL_PER_MIN: '5000'
       E2E_BASE_URL: http://localhost:3100
@@ -110,7 +111,7 @@ jobs:
         run: >-
           npx playwright test core-path account-overview coupons-retired
           home-data-truth home-workspace intelligence-pricing intelligence-sidebar
-          learning-v2 profile-settings sentinel-retired
+          learning-v2 profile-settings sentinel-retired terms-consent
           admin-intelligence-ops admin-learning-quality admin-paper-book
       - name: Server logs
         if: failure()

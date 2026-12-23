@@ -38,6 +38,8 @@ export interface SessionUser {
   lastName?: string | null;
   /** False until the verification link is used. Billing is gated on it. */
   emailVerified?: boolean;
+  /** False for a Google or phone account that has not accepted the Terms yet. */
+  termsAccepted?: boolean;
   country: string;
   experienceLevel: string | null;
   optionsFamiliarity: string | null;
@@ -55,6 +57,8 @@ interface SessionState {
    *  token is kept in that case so a later retry can still succeed once the backend is back. */
   offline: boolean;
   init: () => Promise<void>;
+  /** Accept the Terms and the Privacy Policy. Throws when the server did not record it. */
+  acceptTerms: () => Promise<void>;
   logout: () => Promise<void>;
   hasCapability: (capability: string) => boolean;
   /**
@@ -146,6 +150,11 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       set({ status: 'unauthenticated', user: null, capabilities: [], offline });
       if (offline) retryTimer = setTimeout(() => void get().init(), Math.min(30_000, 5_000 * 2 ** retries++));
     }
+  },
+
+  acceptTerms: async () => {
+    const user = await api('/auth/terms/accept', { method: 'POST', body: JSON.stringify({ acceptTerms: true }) });
+    set({ user });
   },
 
   logout: async () => {

@@ -41,6 +41,12 @@ class AuthDto {
  * at least 8 characters with a letter and a digit; login keeps accepting the
  * 6-character passwords older accounts were created with.
  */
+class AcceptTermsDto {
+  @ApiProperty({ description: 'Must be true: the person accepts the Terms of Service and the Privacy Policy.' })
+  @Equals(true, { message: 'You must accept the Terms of Service and Privacy Policy.' })
+  acceptTerms!: boolean;
+}
+
 class SignupDto {
   @ApiProperty({ format: 'email', example: 'trader@example.com' })
   @IsEmail()
@@ -405,6 +411,13 @@ export class AuthController {
   @UseGuards(AuthGuard)
   @Patch('me')
   updateMe(@Req() req: any, @Body() dto: UpdateProfileDto) { return this.auth.updateMe(req.user.sub, dto, meta(req)); }
+
+  /** Accept the Terms and the Privacy Policy, for accounts made with Google or a phone number. */
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  @Post('terms/accept')
+  acceptTerms(@Req() req: any, @Body() _dto: AcceptTermsDto) { return this.auth.acceptTerms(req.user.sub, meta(req)); }
 
   /** Every stored preference for the caller. */
   @ApiBearerAuth(SECURITY.bearer)
