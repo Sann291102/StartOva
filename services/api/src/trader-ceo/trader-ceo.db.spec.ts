@@ -173,6 +173,15 @@ describe.skipIf(!hasDatabase)('TraderCeoService (real Postgres)', () => {
     expect((row.risk as { historicalSample: number }).historicalSample).toBe(3);
   });
 
+  it('lists a TRADE verdict with what it led to, so a refused one never reads as a trade', async () => {
+    const id = await candidateRow('ceo-refused', NOW);
+    await ceo.deliberate({ scanId: null, symbol: SYMBOL, venue: 'NSE' }, [{ candidateId: id, candidate: candidate('ceo-refused') }], NOW);
+    const find = async () => (await query.list({ symbol: SYMBOL, limit: 200 })).items.find((d) => d.candidateId === id);
+    expect((await find())?.execution).toMatchObject({ stage: 'PLANNED', label: 'Plan only' });
+    await prisma.autonomousCandidate.update({ where: { id }, data: { executionRefusal: 'contract-unavailable', executionDetail: 'pays 0.93:1' } });
+    expect(await find()).toMatchObject({ verdict: 'TRADE', execution: { stage: 'REFUSED', label: 'Refused, no order', contract: null, reason: 'pays 0.93:1' } });
+  });
+
   it('is HALTED while the operator halt is on', async () => {
     const control = new ExecutionControlService(prisma);
     const before = await control.state();

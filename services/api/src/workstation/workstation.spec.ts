@@ -213,6 +213,23 @@ describe('WorkstationService.activity', () => {
 });
 
 describe('WorkstationService.agents', () => {
+  it('shows what the paper agents are trading to admins only', async () => {
+    const at = new Date();
+    const activity: Activity[] = [
+      { runId: 'market', system: 'autonomous', agent: 'autonomous-brain', state: 'sending', detail: 'PAPER entry placed for BANKNIFTY', createdAt: at },
+      { runId: 'market', system: 'autonomous', agent: 'trader-ceo', state: 'done', detail: 'BANKNIFTY: verdict TRADE', createdAt: at },
+      { runId: 'market', system: 'autonomous', agent: 'autonomous-setup-scanner', state: 'done', detail: '6/6 scanned', createdAt: at },
+    ];
+    const svc = new WorkstationService(stub(activity, [run({ runId: 'market' })]));
+    const customer = await svc.agents(ME);
+    expect(JSON.stringify(customer.map((a) => a.detail))).not.toContain('BANKNIFTY');
+    // The agent itself is still shown as having reported.
+    expect(customer.find((a) => a.name === 'trader-ceo')?.lastSeen).not.toBeNull();
+    expect(customer.find((a) => a.name === 'autonomous-setup-scanner')?.detail).toBe('6/6 scanned');
+    const admin = await svc.agents(ME, true);
+    expect(admin.find((a) => a.name === 'autonomous-brain')?.detail).toBe('PAPER entry placed for BANKNIFTY');
+  });
+
   it('drops the detail line of another user’s run', async () => {
     const now = Date.now();
     const activity: Activity[] = [

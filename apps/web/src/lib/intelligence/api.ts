@@ -433,6 +433,10 @@ export interface WorkstationAgentDetail {
     medianMs: number | null;
   };
   findings: Array<{ at: string; state: 'working' | 'done'; detail: string }>;
+  /** This agent's report lines exist only for the owner and admins. */
+  findingsWithheld: boolean;
+  /** Admins only, Trader CEO only: what each verdict led to. */
+  afterVerdict: Array<{ at: string; symbol: string; verdict: string; stage: string; label: string; contract: string | null; reason: string | null }> | null;
   votes: {
     setups: number;
     agree: number;

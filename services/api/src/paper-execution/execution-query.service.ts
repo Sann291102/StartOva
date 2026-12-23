@@ -3,6 +3,7 @@ import { ExecutionIntentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { istParts } from './execution-identity';
 import { countProfileOpenPositions } from './execution-open-positions';
+import { AUTONOMOUS_AGENT } from './execution-ownership';
 import { rejectCheckLabel } from './execution-policy';
 
 /**
@@ -44,7 +45,8 @@ export class ExecutionQueryService {
 
     return Promise.all(
       rows.map(async (p) => {
-        const [openPositions, todaysIntents] = await Promise.all([
+        const brain = p.agent === AUTONOMOUS_AGENT;
+        const [openPositions, todaysIntents, brainTotal] = await Promise.all([
           // THE PROFILE'S positions, not the account's. This used to count
           // every non-zero position on the account, which is a different
           // number the moment a profile is bound to a real person's account —
@@ -52,10 +54,18 @@ export class ExecutionQueryService {
           // so a trader holding two of their own made their agent read `2/1`
           // while the gate that decides was looking at 0. One function now
           // answers for both; see execution-open-positions.ts.
-          countProfileOpenPositions(this.prisma, p.id, p.accountUserId),
-          this.prisma.executionIntent.count({
-            where: { profileId: p.id, decidedAt: { gte: istMidnight(new Date()) } },
-          }),
+          //
+          // The brain writes AutonomousTrade, never ExecutionIntent, so its
+          // profiles read 0 open and 0 today while they held a position.
+          brain
+            ? this.prisma.autonomousTrade.count({ where: { symbol: p.symbol, positionStatus: 'OPEN' } })
+            : countProfileOpenPositions(this.prisma, p.id, p.accountUserId),
+          brain
+            ? this.prisma.autonomousTrade.count({ where: { symbol: p.symbol, createdAt: { gte: istMidnight(new Date()) } } })
+            : this.prisma.executionIntent.count({
+                where: { profileId: p.id, decidedAt: { gte: istMidnight(new Date()) } },
+              }),
+          brain ? this.prisma.autonomousTrade.count({ where: { symbol: p.symbol } }) : null,
         ]);
         const wallet = p.account.paperWallet;
         return {
@@ -98,7 +108,7 @@ export class ExecutionQueryService {
           },
           openPositions,
           intentsToday: todaysIntents,
-          intentsTotal: p._count.intents,
+          intentsTotal: brainTotal ?? p._count.intents,
         };
       }),
     );

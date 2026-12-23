@@ -169,7 +169,7 @@ export interface LabEventRow {
 }
 export interface LabEventSummaryRow { kind: LabEventKind; count: number; lastAt: string | null }
 
-export interface OrderRow { id: string; status: string; side: string; type: string; quantity: number; filledQuantity: number; price: string | null; avgFillPrice: string | null; rejectReason: string | null; placedAt: string; user: { id: string; email: string } | null; instrument: { symbol: string; displayName: string; type: string } | null; executionIntentId: string | null; executionIntent: OrderExecutionIntent | null; exitOfIntentId: string | null; exitOfIntent: OrderExitOfIntent | null; placedByAgent?: string | null; correlationId?: string | null; autonomousTradeId?: string | null; autonomousSetupName?: string | null; }
+export interface OrderRow { id: string; status: string; side: string; type: string; quantity: number; filledQuantity: number; price: string | null; avgFillPrice: string | null; rejectReason: string | null; placedAt: string; user: { id: string; email: string } | null; instrument: { symbol: string; displayName: string; type: string } | null; executionIntentId: string | null; executionIntent: OrderExecutionIntent | null; exitOfIntentId: string | null; exitOfIntent: OrderExitOfIntent | null; placedByAgent?: string | null; agentName?: string | null; correlationId?: string | null; autonomousTradeId?: string | null; autonomousSetupName?: string | null; }
 
 // ---- Sentinel paper execution ---------------------------------------------
 // `executionIntent` is non-null on exactly the orders the execution loop
@@ -216,18 +216,44 @@ export interface ExecutionLoopStatus { enabled: boolean; intervalMs: number | nu
  * position. Disarming stops entries; it does not abandon what is already open,
  * and an operator needs to be able to see that state rather than infer it.
  */
+export type AgentStatusWord = 'Active' | 'Monitoring' | 'Executing' | 'Completed' | 'Failed';
+export type TradeStage = 'NOT_ACCEPTED' | 'PLANNED' | 'REFUSED' | 'APPROVED' | 'SUBMITTED' | 'OPEN' | 'CLOSED' | 'FAILED';
+export interface AgentRef { id: string; name: string }
+
+/** Mirrors `AgentTradesService.activity`. Every count is its own fact; a plan is never counted as a trade. */
+export interface AgentActivity {
+  at: string; hours: number;
+  switches: { engineEnabled: boolean; paperExecutionEnabled: boolean; zonePaperExecution: boolean; ceoMode: string; entriesHalted: boolean; haltReason: string | null };
+  funnel: { detected: number; planned: number; ceoTradeVerdicts: number; approved: number; submitted: number; filled: number; closed: number; refused: number; failed: number; openNow: number };
+  agents: Array<{ id: string; name: string; status: AgentStatusWord | 'Off'; statusDetail: string; openPositions: number; armedProfiles: number; lastTradeAt: string | null }>;
+  opportunities: Array<{
+    id: string; path: 'brain' | 'intent'; at: string; symbol: string; contract: string | null; setup: string | null;
+    stage: TradeStage; stageLabel: string; status: AgentStatusWord | null; ceoVerdict: string | null; reason: string | null; exitReason: string | null;
+    orderId: string | null; tradeId: string | null;
+    identifiedBy: AgentRef; authorizedBy: string; executedBy: AgentRef; managedBy: AgentRef;
+  }>;
+  skipped: Array<{ agent: string; agentName: string; checkId: string | null; label: string | null; count: number; lastAt: string | null; lastReason: string | null }>;
+}
+
 export interface LivePositionRow {
-  positionId: string; intentId: string; profileName: string; agent: string; profileEnabled: boolean;
-  symbol: string; contractSymbol: string; optionType: string; strike: number;
-  state: 'OPEN' | 'EXITING' | 'CLOSED';
+  /** Which executor holds it: the autonomous brain, or an execution intent (Sentinel, zone). */
+  source: 'brain' | 'intent';
+  positionId: string; intentId: string | null; profileName: string; agent: string; profileEnabled: boolean;
+  agentName: string; status: AgentStatusWord; account: string | null; side: 'long' | 'short';
+  identifiedBy: AgentRef; authorizedBy: string; executedBy: AgentRef; managedBy: AgentRef;
+  /** Why it was traded, as recorded at the decision. */
+  reason: string | null;
+  symbol: string; contractSymbol: string; optionType: string | null; strike: number | null;
+  /** PENDING is an order in flight, not a position. */
+  state: 'OPEN' | 'EXITING' | 'CLOSED' | 'PENDING';
   strategyId: string | null; strategyName: string | null; strategyVersion: string | null;
-  regime: string | null; indexDirection: string | null; confidence: number;
+  regime: string | null; indexDirection: string | null; confidence: number | null;
   quantity: number; entryPrice: number; entryAt: string;
   lastPrice: number | null; lastPriceAt: string | null; lastEvaluatedAt: string | null;
   stopPrice: number; targetPrice: number; trailPrice: number | null; trailSteps: number;
   effectiveStop: number; highWaterPrice: number; unrealizedPnl: number | null;
   exitReason: string | null; exitDetail: string | null;
-  squareOffMinute: number; trailStepPoints: number;
+  squareOffMinute: number | null; trailStepPoints: number | null;
   trailHistory: Array<{ from: number | null; to: number; at: string; reason: string }>;
 }
 
@@ -748,6 +774,13 @@ export interface TraderCeoDecisionRow {
   decidedAt: string;
   candidateId: string | null;
   intentId: string | null;
+  /** What the verdict led to, read from the execution rows. */
+  execution: { stage: TradeStage; label: string; contract: string | null; reason: string | null } | null;
+}
+/** One line saying what a verdict led to. A verdict is not a trade. */
+export function verdictOutcome(d: TraderCeoDecisionRow): string {
+  if (!d.execution) return 'No execution record';
+  return d.execution.contract ? `${d.execution.label} · ${d.execution.contract}` : d.execution.label;
 }
 export interface NotebookEntryRow {
   id: string;
@@ -1081,6 +1114,7 @@ export const admin = {
     // ---- Watching the agents work. All read-only; none of these can change
     // what they are watching.
     positions: () => adminApi<LivePositionRow[]>('/execution/positions'),
+    agentActivity: (hours = 24) => adminApi<AgentActivity>(`/execution/agent-activity?hours=${hours}`),
     agents: () => adminApi<AgentRow[]>('/execution/agents'),
     journal: (q: Record<string, string | number | undefined> = {}) => adminApi<JournalRow[]>(`/execution/journal?${qs(q)}`),
     calibration: () => adminApi<CalibrationRow[]>('/execution/calibration'),
@@ -1089,7 +1123,7 @@ export const admin = {
     // Execution page as the operator act it is; nothing here can change it.
     learningCycles: (limit = 30) => adminApi<LearningCycleRow[]>(`/execution/learning/cycles?limit=${limit}`),
     learningImprovements: (limit = 50) => adminApi<LearningImprovementRow[]>(`/execution/learning/improvements?limit=${limit}`),
-    control: () => adminApi<{ halted: boolean; reason: string | null; updatedAt: string | null; updatedBy: string | null }>('/execution/control'),
+    control: () => adminApi<{ entriesHalted: boolean; reason: string | null; haltedBy: string | null; haltedAt: string | null; updatedAt: string | null }>('/execution/control'),
     setHalt: (halted: boolean, reason?: string) =>
       adminApi('/execution/halt', { method: 'POST', body: JSON.stringify({ halted, reason }) }),
     flatten: (reason?: string) =>

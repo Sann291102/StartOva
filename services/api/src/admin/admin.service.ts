@@ -1,5 +1,6 @@
 import { COMPONENTS, ROSTER_DISPLAY } from '@startova/ai-core';
 import { Injectable } from '@nestjs/common';
+import { agentName } from '../common/agent-names';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -525,6 +526,7 @@ export class AdminService {
       return {
         ...r,
         correlationId: intentKey ?? r.executionIntent?.sentinelRunId ?? r.exitOfIntent?.sentinelRunId ?? auto?.candidateId ?? (r.placedByAgent ? r.id : null),
+        agentName: agentName(r.placedByAgent ?? r.executionIntent?.agent ?? r.exitOfIntent?.agent),
         autonomousTradeId: auto?.id ?? null,
         autonomousSetupName: auto?.candidate?.setupName ?? null,
       };

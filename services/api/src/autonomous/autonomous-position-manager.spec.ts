@@ -64,7 +64,7 @@ function harness(over: Record<string, unknown> = {}) {
       }),
     },
     executionProfile: {
-      findFirst: vi.fn(async () => ({ accountUserId: 'u1', productType: 'NRML' })),
+      findFirst: vi.fn(async () => (over.noProfile ? null : { accountUserId: 'u1', productType: 'NRML' })),
     },
     // What the ORDER BOOK holds, as opposed to what the trade row claims. The
     // default agrees with the row; the tests below are about when it does not.
@@ -103,7 +103,8 @@ function harness(over: Record<string, unknown> = {}) {
   const orders = {
     placeOrder: vi.fn(async (userId: string, input: Record<string, unknown>) => {
       placed.push({ userId, ...input });
-      return { id: 'exit-1', status: 'FILLED', avgFillPrice: over.exitFill ?? over.ltp ?? 100, charges: 10 };
+      if (over.exitThrows) throw new Error(String(over.exitThrows));
+      return { id: 'exit-1', status: over.exitStatus ?? 'FILLED', rejectReason: null, avgFillPrice: over.exitFill ?? over.ltp ?? 100, charges: 10 };
     }),
   };
 
@@ -307,6 +308,30 @@ describe('MFE is measured against the price the trade actually exited at', () =>
     const h = harness({ ltp: 112, exitFill: 112 });
     await h.service.manageAll(NOW);
     expect(Number(h.updates[0].highWaterPrice)).toBe(Number(h.updates[0].mfePrice));
+  });
+});
+
+describe('an exit that did not happen is never booked as one', () => {
+  it.each([
+    ['the OMS throws', { exitThrows: 'no quote right now' }],
+    ['the OMS returns a REJECTED order', { exitStatus: 'REJECTED' }],
+    ['there is no account to sell from', { noProfile: true }],
+  ])('%s: stays OPEN, no P&L, counted as an error, audited once, retried', async (_name, over) => {
+    const h = harness({ ltp: 60, ...over }); // below the 69 stop
+    const first = await h.service.manageAll(NOW);
+    expect(first).toMatchObject({ exited: 0, errors: 1 });
+    expect(h.updates).toEqual([]);
+    const second = await h.service.manageAll(NOW);
+    expect(second).toMatchObject({ exited: 0, errors: 1 });
+    expect(h.audits).toHaveLength(1);
+    expect(h.audits[0]).toMatchObject({ eventType: 'autonomous.exit-failed', metadata: expect.objectContaining({ tradeId: 'trade-1', reason: 'STOP' }) });
+  });
+
+  it('an operator flatten that failed is not reported as flattened', async () => {
+    const h = harness({ exitThrows: 'no quote right now' });
+    const out = await h.service.flattenAll({ operator: 'ops', now: NOW });
+    expect(out).toMatchObject({ requested: 1, flattened: 0, errors: 1 });
+    expect(out.positions[0]).toMatchObject({ outcome: 'error', detail: expect.stringContaining('still OPEN') });
   });
 });
 

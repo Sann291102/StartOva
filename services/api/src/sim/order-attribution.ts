@@ -24,9 +24,11 @@
  * trade" — the brain's own record holds that, and guessing it from the order
  * side would be an inference dressed as a fact.
  *
- * Pure and dependency-free so the labelling rules can be asserted without a
+ * Pure (no database) so the labelling rules can be asserted without a
  * database, like `applyFill`.
  */
+
+import { agentName } from '../common/agent-names';
 
 export type OrderSource = 'AGENT' | 'MANUAL';
 export type OrderRole = 'ENTRY' | 'EXIT';
@@ -60,6 +62,8 @@ export interface OrderAttribution {
   /** Agent identity, e.g. `sentinel-alpha` or `autonomous-brain`. Null for a
    *  manual order. */
   agent: string | null;
+  /** The name a person reads for `agent`. Null for a manual order. */
+  agentName: string | null;
   /** The execution profile's display name. Null for a manual order. */
   profileName: string | null;
   /**
@@ -73,7 +77,7 @@ export interface OrderAttribution {
   exitReason: string | null;
 }
 
-const MANUAL: OrderAttribution = { source: 'MANUAL', agent: null, profileName: null, role: null, exitReason: null };
+const MANUAL: OrderAttribution = { source: 'MANUAL', agent: null, agentName: null, profileName: null, role: null, exitReason: null };
 
 export function attributeOrder(order: OrderAttributionInput): OrderAttribution {
   // An exit is checked first: an order can carry both links only if a future
@@ -85,6 +89,7 @@ export function attributeOrder(order: OrderAttributionInput): OrderAttribution {
     return {
       source: 'AGENT',
       agent: intent?.profile.agent ?? null,
+      agentName: agentName(intent?.profile.agent),
       profileName: intent?.profile.name ?? null,
       role: 'EXIT',
       // PENDING means "nobody has recorded a reason yet" — showing it would
@@ -97,6 +102,7 @@ export function attributeOrder(order: OrderAttributionInput): OrderAttribution {
     return {
       source: 'AGENT',
       agent: intent?.profile.agent ?? null,
+      agentName: agentName(intent?.profile.agent),
       profileName: intent?.profile.name ?? null,
       role: 'ENTRY',
       exitReason: null,
@@ -108,6 +114,7 @@ export function attributeOrder(order: OrderAttributionInput): OrderAttribution {
     return {
       source: 'AGENT',
       agent: order.placedByAgent,
+      agentName: agentName(order.placedByAgent),
       profileName: null,
       role: null,
       exitReason: null,

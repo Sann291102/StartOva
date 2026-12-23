@@ -336,11 +336,32 @@ function AgentDetailSections({ system, agent }: { system: WorkstationAgent['syst
           </dd>
         </div>
       )}
+      {d.afterVerdict && (
+        <div data-testid="intel-agent-after-verdict">
+          <dt className={INTEL.label}>What each verdict led to · last 24 h (admins only)</dt>
+          <dd className="mt-1 space-y-1.5 text-[11.5px]">
+            <p className="text-slate-500">A verdict is not a trade. TRADE lets the setup try the execution gates, which can still refuse it.</p>
+            {d.afterVerdict.length === 0 && <p className="text-slate-500">No verdicts in the last 24 hours.</p>}
+            {d.afterVerdict.map((v, i) => (
+              <div key={`${v.at}-${i}`} data-testid="intel-verdict-outcome" data-stage={v.stage}>
+                <p className="text-slate-300">
+                  <span className={`text-slate-500 ${INTEL.mono}`}>{fmtTimeIst(v.at)}</span> {v.symbol} · verdict {v.verdict} ·{' '}
+                  <span className={v.stage === 'OPEN' ? 'text-[#7CF0B8]' : v.stage === 'FAILED' ? 'text-[#FF9AAB]' : 'text-slate-100'}>{v.label}</span>
+                  {v.contract ? ` · ${v.contract}` : ''}
+                </p>
+                {v.reason && <p className="text-slate-500">{v.reason}</p>}
+              </div>
+            ))}
+          </dd>
+        </div>
+      )}
       <div data-testid="intel-agent-findings">
         <dt className={INTEL.label}>What it reported · newest first</dt>
         <dd className="mt-1">
           {d.findings.length === 0 ? (
-            <p className="text-[11.5px] text-slate-500">No report lines in the last 24 hours that you can see.</p>
+            <p className="text-[11.5px] text-slate-500">
+              {d.findingsWithheld ? 'This agent works on StartOva’s own paper trades, so its reports are not shown.' : 'No report lines in the last 24 hours that you can see.'}
+            </p>
           ) : (
             <ul className="space-y-0.5 text-[11.5px]">
               {d.findings.map((f, i) => (

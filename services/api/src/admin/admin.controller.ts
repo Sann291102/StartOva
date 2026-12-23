@@ -952,22 +952,12 @@ export class AdminController {
 
   // ---- Watching the agents work -------------------------------------------
   //
-  // The four reads below are the "is it cooking?" surface. All are read-only
+  // The reads below are the "is it cooking?" surface. All are read-only
   // and side-effect free: nothing here starts, stops, exits or ratchets
   // anything. An operator who wants a pass runs one explicitly.
 
-  /**
-   * Every open position, with its live stop, target, trailing level and P&L.
-   *
-   * Refreshed by the two-second management loop, so this is what the agent
-   * will act on next — not a second opinion computed a different way. It also
-   * reports `profileEnabled`, so an operator can SEE the state the disarm fix
-   * creates: a disarmed profile still managing a position it already holds.
-   */
-  @Get('execution/positions')
-  executionPositions() {
-    return this.positions.liveState();
-  }
+  // `GET execution/positions` is in `AdminAgentTradesController`: it lists both
+  // executors' positions, and this controller only knew the first.
 
   /**
    * What each agent decided on its last pass, including the passes that
