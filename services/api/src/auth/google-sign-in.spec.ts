@@ -47,7 +47,7 @@ describe('linking Google to an account that already has the address', () => {
   it('drops the password and sessions of an account whose address was never proven', async () => {
     const h = harness({ id: 'u1', email: 'u@example.com', passwordHash: 'set-by-a-stranger', emailVerifiedAt: null });
     await h.service.loginWithGoogle(profile);
-    expect(h.updates[0]).toMatchObject({ googleId: 'g-1', passwordHash: null });
+    expect(h.updates[0]).toMatchObject({ googleId: 'g-1', passwordHash: null, termsAcceptedAt: null, termsVersion: null });
     expect(h.revoked[0]).toMatchObject({ where: { userId: 'u1', revokedAt: null } });
   });
 

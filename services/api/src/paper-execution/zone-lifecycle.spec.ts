@@ -1,5 +1,5 @@
 import { Prisma } from '@prisma/client';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { LeaderElectionService } from '../common/leader-election';
 import { DisciplineService } from '../discipline/discipline.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -106,6 +106,14 @@ const passingChecks = (side: 'bull' | 'bear') =>
     ['board_rank', 'pass'], ['vwap_side', 'fail'], ['latest_bos', 'pass'], ['zone_unbroken', 'pass'],
     ['impulse_gap', 'pass'], ['recent_sweep', 'fail'], ['zone_fresh', 'pass'], ['sector_agrees', 'not_assessed'], ['timeframes_agree', 'not_assessed'],
   ].map(([key, result]) => ({ key, label: key, result, detail: `TEST DATA ${side} ${key}` }));
+
+/** The engine does not wait for its evaluation log, so a reader has to. */
+const written = <T>(read: () => Promise<T | null>): Promise<T> =>
+  vi.waitFor(async () => {
+    const row = await read();
+    if (row === null) throw new Error('the evaluation is not in the log yet');
+    return row;
+  }, { timeout: 5_000 });
 
 describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper engine', () => {
   let prisma: PrismaService;
@@ -223,7 +231,7 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     expect(intent!.outcome!.result).toBe('OPEN');
 
     // The ledger names the decision.
-    const ledger = await prisma.executionEvaluationLog.findFirst({ where: { profileId, intentId: intent!.id } });
+    const ledger = await written(() => prisma.executionEvaluationLog.findFirst({ where: { profileId, intentId: intent!.id } }));
     expect(ledger!.outcome).toBe('FILLED');
   }, 60_000);
 
@@ -329,7 +337,7 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
       const mine = pass.entries.find((e) => e.symbol === STALE);
       expect(mine?.outcome).toBe('not-valid-now');
       expect(await prisma.executionIntent.count({ where: { profileId, symbol: STALE } })).toBe(0);
-      const ledger = await prisma.executionEvaluationLog.findFirst({ where: { profileId, symbol: STALE }, orderBy: { at: 'desc' } });
+      const ledger = await written(() => prisma.executionEvaluationLog.findFirst({ where: { profileId, symbol: STALE }, orderBy: { at: 'desc' } }));
       expect(ledger!.checkId).toBe('stock-quote-fresh');
     } finally {
       quoteAgeMs = 1_000;
@@ -724,7 +732,7 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     expect(position!.exitDetail).toMatch(/^carried-over:/);
     // Recorded for the paper book: a carried-over ledger row on the trade's intent.
     await new Promise((r) => setTimeout(r, 200));
-    const logged = await prisma.executionEvaluationLog.findFirst({ where: { profileId, checkId: 'carried-over', intentId: position!.intentId } });
+    const logged = await written(() => prisma.executionEvaluationLog.findFirst({ where: { profileId, checkId: 'carried-over', intentId: position!.intentId } }));
     expect(logged!.reason).toMatch(/still open in a later session/);
     const oms = await prisma.position.findFirst({ where: { userId: accountId, instrument: { symbol: CARRY } } });
     expect(oms!.quantity).toBe(0);

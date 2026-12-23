@@ -19,6 +19,7 @@ const JOB = 'matching-engine';
 
 type OrderWithInstrument = Prisma.OrderGetPayload<{ include: { instrument: true } }>;
 
+const UNPAID_REASON = 'Cancelled: not enough paper money at the price it would have filled at.';
 const RESTING: OrderStatus[] = ['OPEN', 'TRIGGER_PENDING'];
 
 /**
@@ -137,26 +138,35 @@ export class MatchingEngineService implements OnModuleInit, OnModuleDestroy {
     referenceLtp: number,
     sessionOpenMark?: number | null,
   ): Promise<void> {
-    const filled = await this.whileUnchanged(order, async (tx, current) => {
+    let unpaid = false;
+    const filled = await this.whileUnchanged(order, async (tx, current, free) => {
       const quantity = await tradableQuantity(tx, current);
       if (quantity === 0) return tx.order.update({ where: { id: current.id }, data: { status: 'CANCELLED', rejectReason: LEFTOVER_EXIT_REASON } });
+      if (!(await this.orders.canPayFill(tx, current, order.instrument, fillPrice, quantity, free))) {
+        unpaid = true;
+        return this.end(tx, current, 'CANCELLED', UNPAID_REASON);
+      }
       return this.orders.executeFill(tx, current, order.instrument, fillPrice, quantity, referenceLtp, sessionOpenMark);
     });
     if (!filled) return;
+    if (unpaid) return this.orders.notifyOrderUnpaid(filled, order.instrument.symbol);
     if (filled.status === 'CANCELLED') return void this.orders.notifyLeftoverExits(filled);
     this.orders.notifyOrderFilled(filled, order.instrument.symbol);
   }
 
   private async expireOrder(order: OrderWithInstrument): Promise<void> {
-    await this.whileUnchanged(order, async (tx, current) => {
-      if (Number(current.marginBlocked) > 0) {
-        await tx.paperWallet.update({
-          where: { userId: current.userId },
-          data: { marginUsed: { decrement: current.marginBlocked }, cashBalance: { increment: current.marginBlocked } },
-        });
-      }
-      return tx.order.update({ where: { id: current.id }, data: { status: 'EXPIRED' } });
-    });
+    await this.whileUnchanged(order, (tx, current) => this.end(tx, current, 'EXPIRED'));
+  }
+
+  /** End a resting order without a trade and give its blocked money back. */
+  private async end(tx: Prisma.TransactionClient, order: Order, status: 'EXPIRED' | 'CANCELLED', reason?: string): Promise<Order> {
+    if (Number(order.marginBlocked) > 0) {
+      await tx.paperWallet.update({
+        where: { userId: order.userId },
+        data: { marginUsed: { decrement: order.marginBlocked }, cashBalance: { increment: order.marginBlocked } },
+      });
+    }
+    return tx.order.update({ where: { id: order.id }, data: { status, ...(reason ? { rejectReason: reason } : {}) } });
   }
 
   /**
@@ -169,13 +179,13 @@ export class MatchingEngineService implements OnModuleInit, OnModuleDestroy {
    */
   private whileUnchanged<T>(
     seen: OrderWithInstrument,
-    act: (tx: Prisma.TransactionClient, current: Order) => Promise<T>,
+    act: (tx: Prisma.TransactionClient, current: Order, free: number) => Promise<T>,
   ): Promise<T | null> {
-    return onPaperAccount(this.prisma, seen.userId, async (tx) => {
+    return onPaperAccount(this.prisma, seen.userId, async (tx, free) => {
       const current = await tx.order.findUnique({ where: { id: seen.id } });
       if (!current || !RESTING.includes(current.status)) return null;
       if (current.updatedAt.getTime() !== seen.updatedAt.getTime()) return null;
-      return act(tx, current);
+      return act(tx, current, free);
     });
   }
 }

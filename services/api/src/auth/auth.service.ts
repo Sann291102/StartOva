@@ -342,7 +342,8 @@ export class AuthService {
           data: {
             googleId: profile.googleId,
             emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(),
-            ...(unproven ? { passwordHash: null } : {}),
+            // What a stranger agreed to is not the owner's agreement either.
+            ...(unproven ? { passwordHash: null, termsAcceptedAt: null, termsVersion: null } : {}),
           },
         });
       });

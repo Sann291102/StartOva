@@ -485,6 +485,20 @@ export class OrderService {
     return rejected;
   }
 
+  /** Tell a person that a resting order ended because the account could not pay for it. */
+  notifyOrderUnpaid(order: Order, symbol: string): void {
+    if (order.placedByAgent || !this.notifications) return;
+    void this.notifications
+      .create(order.userId, {
+        category: 'trade',
+        title: 'Order cancelled',
+        body: `${order.side} ${symbol} × ${order.quantity} was cancelled: there was not enough paper money at the price it would have filled at.`,
+        dedupeKey: `trade:order:${order.id}:unpaid`,
+        metadata: { orderId: order.id, symbol, side: order.side, quantity: order.quantity, status: 'CANCELLED', link: '/orders' },
+      })
+      .catch(() => undefined);
+  }
+
   /** Emit a `'trade'` in-app notification when a human trader's paper order fills. */
   notifyOrderFilled(order: Order, symbol: string): void {
     void this.notifyLeftoverExits(order);
@@ -499,6 +513,35 @@ export class OrderService {
         metadata: { orderId: order.id, symbol, side: order.side, quantity: order.filledQuantity, status: order.status, link: '/orders' },
       })
       .catch(() => undefined);
+  }
+
+  /**
+   * Can the account pay for this resting order at the price it would fill at?
+   *
+   * Its margin was blocked at the price the person typed, and the market decides
+   * the fill: a sale "at 0.01 or better" blocks almost nothing and fills at the
+   * market. So the position's real margin is worked out again, under the lock,
+   * with the same numbers `executeFill` will write. A fill that needs no further
+   * money always passes, and so does every fill that closes a position. Charges
+   * are left out, as they are for a market order.
+   */
+  async canPayFill(tx: Tx, order: Order, instrument: Instrument, fillPrice: number, fillQty: number, free: number): Promise<boolean> {
+    const { userId, instrumentId, productType } = order;
+    const existing = await tx.position.findUnique({
+      where: { userId_instrumentId_productType: { userId, instrumentId, productType } },
+      select: { quantity: true, avgPrice: true, marginUsed: true },
+    });
+    const { newQuantity, newAvgPrice, realizedPnlDelta } = applyFill(
+      existing?.quantity ?? 0,
+      existing ? Number(existing.avgPrice) : 0,
+      order.side,
+      fillQty,
+      fillPrice,
+    );
+    if (computeOrderIntent(existing?.quantity ?? 0, order.side, fillQty) === 'reduce') return true;
+    const margin = computeMargin(instrument, newQuantity >= 0 ? 'BUY' : 'SELL', productType, Math.abs(newAvgPrice), Math.abs(newQuantity));
+    const needs = margin - Number(existing?.marginUsed ?? 0) - Number(order.marginBlocked) - realizedPnlDelta;
+    return needs <= Math.max(0, free);
   }
 
   /** Call after the transaction that closed the position. See `announceLeftoverExits`. */

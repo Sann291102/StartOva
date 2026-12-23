@@ -365,6 +365,45 @@ describe.skipIf(!DATABASE_URL)('a paper account under simultaneous actions (real
     });
   });
 
+  describe('a resting order that fills far from its own price', () => {
+    // 1,00,000 shares at 100 need 20,00,000 of margin; the account has 10,00,000.
+    const refused = async (id: string) => {
+      await engine.evaluate(await resting(id));
+      expect(await resting(id)).toMatchObject({ status: 'CANCELLED', rejectReason: expect.stringMatching(/not enough paper money/i) });
+      expect(await held('MIS')).toBe(0);
+      expect((await wallet()).cash).toBe((await wallet()).start);
+      await expectAddsUp();
+    };
+
+    it('is cancelled when the account cannot pay for a sale priced at almost nothing', async () => {
+      await refused((await buy(100_000, { side: 'SELL', type: 'LIMIT', price: 0.01, productType: 'MIS' })).id);
+    });
+
+    it('is cancelled when a stop to buy was triggered from almost nothing', async () => {
+      await refused((await buy(100_000, { type: 'SL_M', triggerPrice: 0.01, productType: 'MIS' })).id);
+    });
+
+    it('is cancelled when its price was changed to almost nothing', async () => {
+      const order = await buy(10_000, { side: 'SELL', type: 'LIMIT', price: 110, productType: 'MIS' });
+      await orders.modifyOrder(userId, order.id, { price: 0.01, quantity: 100_000 });
+      await refused(order.id);
+    });
+
+    it('still fills when the money is there, and always when it closes a position', async () => {
+      const cheap = await buy(1_000, { side: 'SELL', type: 'LIMIT', price: 0.01, productType: 'MIS' });
+      await engine.evaluate(await resting(cheap.id));
+      expect((await resting(cheap.id)).status).toBe('FILLED');
+      expect(await held('MIS')).toBe(-1_000);
+      const cover = await buy(1_000, { type: 'LIMIT', price: 105, productType: 'MIS' });
+      const w = await prisma.paperWallet.findUniqueOrThrow({ where: { userId } });
+      await prisma.paperWallet.update({ where: { userId }, data: { cashBalance: 0, startingBalance: { decrement: w.cashBalance } } });
+      await engine.evaluate(await resting(cover.id));
+      expect((await resting(cover.id)).status).toBe('FILLED');
+      expect(await held('MIS')).toBe(0);
+      await expectAddsUp();
+    });
+  });
+
   it('adds up after a busy mix of actions, without a deadlock', async () => {
     await buy(500, { productType: 'MIS' });
     const work: Array<Promise<unknown>> = [];
