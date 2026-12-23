@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
+import { nonOverlapping } from '../common/non-overlapping';
 import { PrismaService } from '../prisma/prisma.service';
 import { PortfolioService } from './portfolio.service';
 import { isTradingDay, istDateKey, istMidnightUtc } from '../discipline/market-calendar';
@@ -165,7 +166,7 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit(): void {
     this.leader.register(PERFORMANCE_SWEEP_JOB);
-    this.timer = setInterval(() => void this.sweep(), SWEEP_MS);
+    this.timer = setInterval(nonOverlapping(() => this.sweepOnce()), SWEEP_MS);
   }
   onModuleDestroy(): void {
     if (this.timer) clearInterval(this.timer);
@@ -174,7 +175,7 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
   /** Captures today's snapshot, once, for every user with a paper wallet —
    *  a no-op for a user whose today's row already exists (upsert), and a
    *  no-op entirely on a non-trading day (nothing closed to capture). */
-  private async sweep(): Promise<void> {
+  private async sweepOnce(): Promise<void> {
     // Snapshot capture is an upsert, so a duplicate run is not corrupting — but
     // it is a full scan over every user with a wallet, and N replicas doing it
     // simultaneously is N× that load on the database for zero extra output.

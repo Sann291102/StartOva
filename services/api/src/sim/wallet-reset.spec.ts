@@ -10,6 +10,7 @@ function fakePrisma(agentPositions: number, brainPositions = 0) {
       return { count };
     });
   const tx = {
+    $queryRaw: vi.fn(async () => []),
     executionPosition: { count: vi.fn(async () => agentPositions) },
     order: { updateMany: record('order', 2), findMany: vi.fn(async () => [{ id: 'brain-order-1' }]) },
     executionProfile: { findMany: vi.fn(async () => [{ symbol: 'BANKNIFTY' }]) },

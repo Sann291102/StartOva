@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
+import { nonOverlapping } from '../common/non-overlapping';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import { EmailService } from '../mail/email.service';
@@ -58,14 +59,14 @@ export class EodSummaryService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     this.leader.register(EOD_JOB);
-    this.timer = setInterval(() => void this.sweep(), CHECK_MS);
+    this.timer = setInterval(nonOverlapping(() => this.sweepOnce()), CHECK_MS);
   }
 
   onModuleDestroy(): void {
     if (this.timer) clearInterval(this.timer);
   }
 
-  private async sweep(): Promise<void> {
+  private async sweepOnce(): Promise<void> {
     if (!this.leader.isLeader(EOD_JOB)) return;
     if (!isTradingDay()) return;
     if (istHour() < this.hourIst) return; // too early — market not yet closed

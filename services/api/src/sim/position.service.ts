@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Position, Prisma, ProductType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { onPaperAccount } from './account-lock';
 import { MarketPriceService } from './market-price.service';
 import { SettlementService } from './settlement.service';
 import { computeMargin } from './order.service';
@@ -350,7 +351,7 @@ export class PositionService {
     // dialog takes a connection out of the pool for a bridge's timeout.
     const sessionMark = await this.conversionSessionMark(instrumentId);
 
-    return this.prisma.$transaction(async (tx) => {
+    const resultId = await onPaperAccount(this.prisma, userId, async (tx, free) => {
       const source = await tx.position.findUnique({
         where: { userId_instrumentId_productType: { userId, instrumentId, productType: from } },
         include: { instrument: true },
@@ -373,6 +374,9 @@ export class PositionService {
         Math.abs(merged.quantity),
       );
       const releasedMargin = Number(source.marginUsed) + (target ? Number(target.marginUsed) : 0);
+      if (newMargin - releasedMargin > free) {
+        throw new BadRequestException(`Insufficient margin: converting to ${to} needs ₹${round2(newMargin - releasedMargin).toFixed(2)} more than this position already blocks`);
+      }
 
       // ---- The session-open basis the conversion has to carry across ------
       //
@@ -504,9 +508,11 @@ export class PositionService {
         });
       }
 
-      const final = await tx.position.findUniqueOrThrow({ where: { id: resultId }, include: { instrument: true } });
-      return this.toDto(final, await this.walletResetAt(userId));
+      return resultId;
     });
+    // Priced after the transaction: a slow bridge must not hold the account.
+    const final = await this.prisma.position.findUniqueOrThrow({ where: { id: resultId }, include: { instrument: true } });
+    return this.toDto(final, await this.walletResetAt(userId));
   }
 
   /**

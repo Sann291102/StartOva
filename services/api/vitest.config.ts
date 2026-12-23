@@ -312,6 +312,13 @@ export default defineConfig({
       // duplicate sweeps closing a position once (real Postgres; skips without
       // TEST_DATABASE_URL).
       'src/sim/square-off-recovery.db.spec.ts',
+      // One account, simultaneous actions: money and shares must always add up.
+      'src/sim/account-consistency.db.spec.ts',
+      'src/sim/order-limits.spec.ts',
+      // The read-only check for paper accounts that no longer add up.
+      'src/sim/account-check.spec.ts',
+      // A timed job never starts while its last run is still going.
+      'src/common/non-overlapping.spec.ts',
       // Who is allowed to use a paid capability, and until when.
       // Active pricing served to every surface. Asserts across the API boundary
       // that no route can produce a withdrawn annual Sentinel term.

@@ -6,6 +6,7 @@ import { computeOrderIntent } from '../discipline/discipline-limits';
 import { DisciplineService } from '../discipline/discipline.service';
 import { nextTradingDay } from '../discipline/market-calendar';
 import { NotificationService } from '../notification/notification.service';
+import { onPaperAccount } from './account-lock';
 import { MarketPriceService } from './market-price.service';
 import { istDayKey, todayIstSessionEnd } from './ist-time.util';
 import { ATTRIBUTION_INCLUDE, attributionOf } from './order-attribution';
@@ -250,9 +251,13 @@ export class OrderService {
   async ensureWallet(userId: string): Promise<PaperWallet> {
     const existing = await this.prisma.paperWallet.findUnique({ where: { userId } });
     if (existing) return existing;
-    return this.prisma.paperWallet.create({
-      data: { userId, startingBalance: STARTING_BALANCE, cashBalance: STARTING_BALANCE },
+    // Two first orders arriving together both get here; the second insert is
+    // skipped and both read the one wallet.
+    await this.prisma.paperWallet.createMany({
+      data: [{ userId, startingBalance: STARTING_BALANCE, cashBalance: STARTING_BALANCE }],
+      skipDuplicates: true,
     });
+    return this.prisma.paperWallet.findUniqueOrThrow({ where: { userId } });
   }
 
   /**
@@ -307,7 +312,7 @@ export class OrderService {
       throw new BadRequestException(`Quantity must be a multiple of lot size ${instrument.lotSize}`);
     }
 
-    const wallet = await this.ensureWallet(userId);
+    await this.ensureWallet(userId);
     const productType = input.productType ?? 'MIS';
     const validity = input.validity ?? 'DAY';
 
@@ -341,16 +346,19 @@ export class OrderService {
     if (input.type === 'MARKET') {
       const price = await this.marketPrice.getPrice(instrument);
       const fillPrice = input.side === 'BUY' ? price.ask : price.bid;
-      // A reducing order costs no margin — it RELEASES the position's own. See
-      // `requiredMargin`.
-      const margin =
-        intent === 'reduce'
-          ? 0
-          : computeMargin(instrument, input.side, productType, fillPrice, input.quantity, price.underlyingSpot);
-      if (margin > Number(wallet.cashBalance)) {
-        return this.rejectNewOrder(userId, instrument, input, productType, validity, 'Insufficient margin');
-      }
-      return this.prisma.$transaction(async (tx) => {
+      const filled = await onPaperAccount(this.prisma, userId, async (tx, free) => {
+        // A reducing order costs no margin — it RELEASES the position's own.
+        // Decided on the position as it is now that the account is locked, not
+        // as it was before the price arrived.
+        const held = await tx.position.findUnique({
+          where: { userId_instrumentId_productType: { userId, instrumentId: instrument.id, productType } },
+          select: { quantity: true },
+        });
+        const margin =
+          computeOrderIntent(held?.quantity ?? 0, input.side, input.quantity) === 'reduce'
+            ? 0
+            : computeMargin(instrument, input.side, productType, fillPrice, input.quantity, price.underlyingSpot);
+        if (margin > free) return null;
         if (input.reduceOnly) await this.assertReduces(tx, userId, instrument.id, productType, input.side, input.quantity);
         const order = await tx.order.create({
           data: {
@@ -372,10 +380,10 @@ export class OrderService {
         // DisciplineOverride.tokenNonce and rolls this order back with it.
         await this.discipline.recordPlacement(tx, disciplinePlan);
         return this.executeFill(tx, order, instrument, fillPrice, input.quantity, price.ltp, price.previousClose);
-      }).then((filled) => {
-        this.notifyOrderFilled(filled, instrument.symbol);
-        return filled;
       });
+      if (!filled) return this.rejectNewOrder(userId, instrument, input, productType, validity, 'Insufficient margin');
+      this.notifyOrderFilled(filled, instrument.symbol);
+      return filled;
     }
 
     // LIMIT / SL / SL_M — rests until MatchingEngineService fills it.
@@ -397,11 +405,9 @@ export class OrderService {
       intent === 'reduce'
         ? 0
         : computeMargin(instrument, input.side, productType, referencePrice, input.quantity, restingSpot);
-    if (margin > Number(wallet.cashBalance)) {
-      return this.rejectNewOrder(userId, instrument, input, productType, validity, 'Insufficient margin');
-    }
 
-    return this.prisma.$transaction(async (tx) => {
+    const placed = await onPaperAccount(this.prisma, userId, async (tx, free) => {
+      if (margin > free) return null;
       const order = await tx.order.create({
         data: {
           userId,
@@ -432,6 +438,7 @@ export class OrderService {
       await this.discipline.recordPlacement(tx, disciplinePlan);
       return order;
     });
+    return placed ?? this.rejectNewOrder(userId, instrument, input, productType, validity, 'Insufficient margin');
   }
 
   private async rejectNewOrder(
@@ -499,6 +506,9 @@ export class OrderService {
    * P&L into the wallet, and settles margin — the order's originally
    * blocked margin is released and the position's own margin (recomputed
    * from its new quantity/avgPrice) is (re)blocked.
+   *
+   * The caller holds the account (`onPaperAccount`) in this same transaction,
+   * and read `order` after that.
    *
    * Only ever called from within an existing `$transaction` (`tx`), by
    * `placeOrder` for MARKET fills and by `MatchingEngineService` for
@@ -701,7 +711,11 @@ export class OrderService {
   }
 
   async modifyOrder(userId: string, orderId: string, patch: ModifyOrderInput): Promise<Order> {
-    const order = await this.prisma.order.findFirst({ where: { id: orderId, userId }, include: { instrument: true } });
+    return onPaperAccount(this.prisma, userId, (tx, free) => this.modifyLocked(tx, free, userId, orderId, patch));
+  }
+
+  private async modifyLocked(tx: Tx, free: number, userId: string, orderId: string, patch: ModifyOrderInput): Promise<Order> {
+    const order = await tx.order.findFirst({ where: { id: orderId, userId }, include: { instrument: true } });
     if (!order) throw new NotFoundException('Order not found');
     if (!['OPEN', 'TRIGGER_PENDING', 'PENDING'].includes(order.status)) {
       throw new BadRequestException(`Cannot modify an order in status ${order.status}`);
@@ -717,28 +731,23 @@ export class OrderService {
     const newMargin = computeMargin(order.instrument, order.side, order.productType, referencePrice, newQuantity);
     const marginDelta = newMargin - Number(order.marginBlocked);
 
-    return this.prisma.$transaction(async (tx) => {
-      if (marginDelta !== 0) {
-        const wallet = await tx.paperWallet.findUnique({ where: { userId } });
-        if (wallet && marginDelta > Number(wallet.cashBalance)) {
-          throw new BadRequestException('Insufficient margin for this modification');
-        }
-        await tx.paperWallet.update({ where: { userId }, data: { marginUsed: { increment: marginDelta }, cashBalance: { decrement: marginDelta } } });
-      }
-      return tx.order.update({
-        where: { id: orderId },
-        data: { quantity: newQuantity, price: newPrice, triggerPrice: newTrigger, marginBlocked: newMargin },
-      });
+    if (marginDelta !== 0) {
+      if (marginDelta > free) throw new BadRequestException('Insufficient margin for this modification');
+      await tx.paperWallet.update({ where: { userId }, data: { marginUsed: { increment: marginDelta }, cashBalance: { decrement: marginDelta } } });
+    }
+    return tx.order.update({
+      where: { id: orderId },
+      data: { quantity: newQuantity, price: newPrice, triggerPrice: newTrigger, marginBlocked: newMargin },
     });
   }
 
   async cancelOrder(userId: string, orderId: string): Promise<Order> {
-    const order = await this.prisma.order.findFirst({ where: { id: orderId, userId } });
-    if (!order) throw new NotFoundException('Order not found');
-    if (!['OPEN', 'TRIGGER_PENDING', 'PENDING', 'PARTIALLY_FILLED'].includes(order.status)) {
-      throw new BadRequestException(`Cannot cancel an order in status ${order.status}`);
-    }
-    return this.prisma.$transaction(async (tx) => {
+    return onPaperAccount(this.prisma, userId, async (tx) => {
+      const order = await tx.order.findFirst({ where: { id: orderId, userId } });
+      if (!order) throw new NotFoundException('Order not found');
+      if (!['OPEN', 'TRIGGER_PENDING', 'PENDING', 'PARTIALLY_FILLED'].includes(order.status)) {
+        throw new BadRequestException(`Cannot cancel an order in status ${order.status}`);
+      }
       if (Number(order.marginBlocked) > 0) {
         await tx.paperWallet.update({
           where: { userId },
@@ -947,7 +956,7 @@ export class OrderService {
     if (!(settlementPrice >= 0) || !Number.isFinite(settlementPrice)) {
       throw new BadRequestException('Settlement price must be a non-negative number');
     }
-    return this.prisma.$transaction(async (tx) => {
+    return onPaperAccount(this.prisma, userId, async (tx) => {
       const position = await tx.position.findUnique({
         where: { userId_instrumentId_productType: { userId, instrumentId, productType } },
         include: { instrument: true },

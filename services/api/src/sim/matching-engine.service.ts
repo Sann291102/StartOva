@@ -1,7 +1,9 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Order, OrderStatus, Prisma } from '@prisma/client';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
+import { nonOverlapping } from '../common/non-overlapping';
+import { onPaperAccount } from './account-lock';
 import { MarketPriceService } from './market-price.service';
 import { OrderService } from './order.service';
 
@@ -15,6 +17,8 @@ const POLL_MS = 3_000;
 const JOB = 'matching-engine';
 
 type OrderWithInstrument = Prisma.OrderGetPayload<{ include: { instrument: true } }>;
+
+const RESTING: OrderStatus[] = ['OPEN', 'TRIGGER_PENDING'];
 
 /**
  * Fills resting LIMIT/SL/SL_M orders against the live Dhan bridge — there is
@@ -48,7 +52,10 @@ export class MatchingEngineService implements OnModuleInit, OnModuleDestroy {
     if (this.timer) clearInterval(this.timer);
   }
 
-  private async tick(): Promise<void> {
+  /** One pass at a time: a price may take longer to arrive than POLL_MS. */
+  private readonly tick = nonOverlapping(() => this.pass());
+
+  private async pass(): Promise<void> {
     // Every replica keeps its timer running and every replica asks first. The
     // check is local and synchronous, so a follower's tick costs a map lookup.
     if (!this.leader.isLeader(JOB)) return;
@@ -102,8 +109,11 @@ export class MatchingEngineService implements OnModuleInit, OnModuleDestroy {
       // SL -> now a resting LIMIT at `order.price`. Re-check in the same
       // tick (not next tick) in case the trigger and the limit are both
       // satisfied by the same price move.
-      await this.prisma.order.update({ where: { id: order.id }, data: { status: 'OPEN' } });
-      order = { ...order, status: 'OPEN' };
+      const opened = await this.whileUnchanged(order, (tx, current) =>
+        tx.order.update({ where: { id: current.id }, data: { status: 'OPEN' }, include: { instrument: true } }),
+      );
+      if (!opened) return;
+      order = opened;
     }
 
     if (order.status === 'OPEN' && order.type !== 'MARKET') {
@@ -126,21 +136,42 @@ export class MatchingEngineService implements OnModuleInit, OnModuleDestroy {
     referenceLtp: number,
     sessionOpenMark?: number | null,
   ): Promise<void> {
-    const filled = await this.prisma.$transaction(async (tx) => {
-      return this.orders.executeFill(tx, order, order.instrument, fillPrice, order.quantity, referenceLtp, sessionOpenMark);
-    });
+    const filled = await this.whileUnchanged(order, (tx, current) =>
+      this.orders.executeFill(tx, current, order.instrument, fillPrice, current.quantity, referenceLtp, sessionOpenMark),
+    );
+    if (!filled) return;
     this.orders.notifyOrderFilled(filled, order.instrument.symbol);
   }
 
   private async expireOrder(order: OrderWithInstrument): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      if (Number(order.marginBlocked) > 0) {
+    await this.whileUnchanged(order, async (tx, current) => {
+      if (Number(current.marginBlocked) > 0) {
         await tx.paperWallet.update({
-          where: { userId: order.userId },
-          data: { marginUsed: { decrement: order.marginBlocked }, cashBalance: { increment: order.marginBlocked } },
+          where: { userId: current.userId },
+          data: { marginUsed: { decrement: current.marginBlocked }, cashBalance: { increment: current.marginBlocked } },
         });
       }
-      await tx.order.update({ where: { id: order.id }, data: { status: 'EXPIRED' } });
+      return tx.order.update({ where: { id: current.id }, data: { status: 'EXPIRED' } });
+    });
+  }
+
+  /**
+   * Act on an order only if it is still exactly the one that was evaluated.
+   *
+   * Between reading the book and acting on it lies a price request, in which the
+   * owner may have cancelled or changed the order, or reset the account. With the
+   * account locked the order is read again; if anything about it moved, nothing
+   * happens and the next pass decides on the new terms.
+   */
+  private whileUnchanged<T>(
+    seen: OrderWithInstrument,
+    act: (tx: Prisma.TransactionClient, current: Order) => Promise<T>,
+  ): Promise<T | null> {
+    return onPaperAccount(this.prisma, seen.userId, async (tx) => {
+      const current = await tx.order.findUnique({ where: { id: seen.id } });
+      if (!current || !RESTING.includes(current.status)) return null;
+      if (current.updatedAt.getTime() !== seen.updatedAt.getTime()) return null;
+      return act(tx, current);
     });
   }
 }

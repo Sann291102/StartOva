@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { onPaperAccount } from './account-lock';
 import { CHARGES_RATE } from './order.service';
 import { MarketPriceService } from './market-price.service';
 import { SettlementService } from './settlement.service';
@@ -141,22 +142,24 @@ export class HoldingsService {
       throw new BadRequestException('Quantity must be a positive integer');
     }
 
-    const holding = await this.prisma.holding.findUnique({
-      where: { userId_instrumentId: { userId, instrumentId } },
-      include: { instrument: true },
-    });
-    if (!holding || holding.quantity === 0) throw new NotFoundException('No settled holding to sell');
-    if (quantity > holding.quantity) {
-      throw new BadRequestException(`Cannot sell ${quantity} — only ${holding.quantity} settled`);
-    }
+    const read = (client: Prisma.TransactionClient) =>
+      client.holding.findUnique({ where: { userId_instrumentId: { userId, instrumentId } }, include: { instrument: true } });
+    const sellable = (row: HoldingWithInstrument | null): HoldingWithInstrument => {
+      if (!row || row.quantity === 0) throw new NotFoundException('No settled holding to sell');
+      if (quantity > row.quantity) throw new BadRequestException(`Cannot sell ${quantity} — only ${row.quantity} settled`);
+      return row;
+    };
+    const holding = sellable(await read(this.prisma));
 
     const price = await this.marketPrice.getPrice(holding.instrument);
     const fillPrice = price.bid;
     const gross = round2(fillPrice * quantity);
     const charges = round2(gross * CHARGES_RATE);
-    const realizedPnl = round2((fillPrice - Number(holding.avgCost)) * quantity);
 
-    await this.prisma.$transaction(async (tx) => {
+    await onPaperAccount(this.prisma, userId, async (tx) => {
+      // Read again under the lock: another sale may have come first.
+      const current = sellable(await read(tx));
+      const realizedPnl = round2((fillPrice - Number(current.avgCost)) * quantity);
       const order = await tx.order.create({
         data: {
           userId,
@@ -181,7 +184,7 @@ export class HoldingsService {
         data: { orderId: order.id, userId, instrumentId, side: 'SELL', quantity, fillPrice, charges, realizedPnl, closedQuantity: quantity },
       });
 
-      const newQuantity = holding.quantity - quantity;
+      const newQuantity = current.quantity - quantity;
       if (newQuantity === 0) {
         await tx.holding.delete({ where: { id: holding.id } });
       } else {
