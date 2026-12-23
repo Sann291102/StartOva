@@ -45,6 +45,11 @@ import {
   bridgeHealth,
   consumerOf,
   routeOf,
+  DelayedSnapshotBuffer,
+  displayStamp,
+  loadDisplayPolicy,
+  newestQuoteMs,
+  trimCandlesForDelay,
 } from '@startova/market-data';
 import {
   describeExpiryResolution,
@@ -917,8 +922,63 @@ function snapshot() {
   return { marketOpen: isMarketOpen(), indices, sectors, stocks, etfs, commodities };
 }
 
+/**
+ * Live or delayed display (Task 9B, a licensing switch; default live).
+ *
+ * Read once at boot. A malformed MARKET_DATA_DISPLAY_DELAY_MIN throws here and
+ * stops the bridge, because a typo must never fall back to live prices.
+ */
+const DISPLAY = loadDisplayPolicy();
+const DISPLAY_DELAY_MS = DISPLAY.delayMinutes * 60_000;
+/** One capture every 10 s: what is served is 0-10 s older than the delay. */
+const DELAY_CAPTURE_MS = 10_000;
+const delayedSnapshots = DISPLAY_DELAY_MS > 0 ? new DelayedSnapshotBuffer(DISPLAY_DELAY_MS) : null;
+
+function captureDelayedSnapshot(): void {
+  delayedSnapshots?.capture(Date.now(), JSON.stringify({ ...snapshot(), display: displayStamp(DISPLAY) }));
+}
+
+/**
+ * The snapshot every consumer is served, serialized.
+ *
+ * Live: the current snapshot plus its `display` stamp.
+ *
+ * Delayed, in this order:
+ *  - if even the newest price is already older than the delay (a closed
+ *    market, a quiet socket), the current snapshot is served as it is;
+ *  - otherwise the newest buffered snapshot at least the delay old;
+ *  - otherwise (just after a restart) no quotes at all, stamped
+ *    `warmingUp`. A price is shown late or not at all, never early.
+ */
+function displaySnapshotJson(now = Date.now()): string {
+  const current = { ...snapshot(), display: displayStamp(DISPLAY) };
+  if (!delayedSnapshots) return JSON.stringify(current);
+  const newest = newestQuoteMs(current);
+  if (newest === null || now - newest >= DISPLAY_DELAY_MS) return JSON.stringify(current);
+  const buffered = delayedSnapshots.pick(now);
+  if (buffered) return buffered;
+  return JSON.stringify({
+    marketOpen: current.marketOpen,
+    indices: [],
+    sectors: [],
+    stocks: [],
+    etfs: [],
+    commodities: [],
+    display: displayStamp(DISPLAY, true),
+  });
+}
+
+let lastDelayedBroadcast: string | null = null;
+
 function broadcast() {
-  const payload = `data: ${JSON.stringify(snapshot())}\n\n`;
+  const json = displaySnapshotJson();
+  // Delayed snapshots change once per capture, not per tick: do not re-send
+  // the same one four times a second.
+  if (delayedSnapshots) {
+    if (json === lastDelayedBroadcast) return;
+    lastDelayedBroadcast = json;
+  }
+  const payload = `data: ${json}\n\n`;
   for (const res of sseClients) res.write(payload);
 }
 
@@ -2542,6 +2602,17 @@ async function main(): Promise<void> {
   // re-broadcast on a timer too so the badge in the browser stays honest.
   setInterval(broadcast, 30_000);
 
+  // Delayed display: keep a rolling record to serve from, and push the
+  // delayed view as it moves forward (ticks do not drive it).
+  if (delayedSnapshots) {
+    captureDelayedSnapshot();
+    setInterval(() => {
+      captureDelayedSnapshot();
+      broadcast();
+    }, DELAY_CAPTURE_MS);
+    console.log(`[bridge] display: prices delayed by ${DISPLAY.delayMinutes} min (via ${DISPLAY.via}); option chains withheld`);
+  }
+
   // Flush coalesced ticks at a steady cadence (see scheduleBroadcast). Only
   // pushes when something actually changed, so a quiet/closed market stays
   // quiet instead of re-sending an identical snapshot four times a second.
@@ -2663,6 +2734,9 @@ async function main(): Promise<void> {
           feedReason,
           lttEncoding,
           now: new Date().toISOString(),
+          // Live or delayed, and who delivers the data (Task 9B). Public, like
+          // the rest of /status: it is what the customer's screen is told.
+          display: displayStamp(DISPLAY, delayedSnapshots !== null && delayedSnapshots.pick(Date.now()) === null),
           universe: { stocks: stocks.length, etfs: etfs.length, commodities: commodities.length },
           // ── THE FIELD THAT WOULD HAVE ENDED THE 2026-08-17 INCIDENT IN A
           // MINUTE. The bridge was up, answering, reporting a healthy-looking
@@ -2702,7 +2776,7 @@ async function main(): Promise<void> {
 
     if (url.pathname === '/quotes') {
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(snapshot()));
+      res.end(displaySnapshotJson());
       return;
     }
 
@@ -2802,6 +2876,11 @@ async function main(): Promise<void> {
         .then((allCandles) => {
           dhanCoordinator.recordCacheOutcome(consumer, candleGuard.stats().hits > prevHits);
           const sliced = fetchDays > days ? allCandles.filter((c) => c.timestamp >= requestedFromMs) : allCandles;
+          if (DISPLAY_DELAY_MS > 0) {
+            const shown = trimCandlesForDelay(sliced, interval, Date.now(), DISPLAY_DELAY_MS);
+            res.end(JSON.stringify({ candles: shown, source: 'dhan', display: displayStamp(DISPLAY) }));
+            return;
+          }
           res.end(JSON.stringify({ candles: sliced, source: 'dhan' }));
         })
         .catch((err) => {
@@ -2886,6 +2965,11 @@ async function main(): Promise<void> {
           );
         })
         .then((candles) => {
+          if (DISPLAY_DELAY_MS > 0) {
+            const shown = trimCandlesForDelay(candles, interval, Date.now(), DISPLAY_DELAY_MS);
+            res.end(JSON.stringify({ candles: shown, source: 'dhan', display: displayStamp(DISPLAY) }));
+            return;
+          }
           res.end(JSON.stringify({ candles, source: 'dhan' }));
         })
         .catch((err) => {
@@ -3057,6 +3141,22 @@ async function main(): Promise<void> {
       // ~200 chains after the close) that must not start streaming the window's
       // strikes; 200 windows of legs would crowd the websocket's 5,000 slots.
       const streamLegs = url.searchParams.get('stream') !== '0';
+      // Delayed display (Task 9B): a chain is read on demand and has no
+      // history to delay from, so none is shown rather than a live one. Checked
+      // before any upstream call or leg subscription.
+      if (DISPLAY_DELAY_MS > 0) {
+        res.end(
+          JSON.stringify({
+            spot: null,
+            strikes: [],
+            requestedExpiry: requestedExpiry || null,
+            fault: 'delayed-display',
+            error: `Option chains are not shown while prices are delayed by ${DISPLAY.delayMinutes} minutes.`,
+            display: displayStamp(DISPLAY),
+          }),
+        );
+        return;
+      }
       const underlying = resolveOptionUnderlying(symbol);
       if (!underlying || !requestedExpiry) {
         res.end(JSON.stringify({ spot: null, strikes: [], requestedExpiry: requestedExpiry || null }));
@@ -3291,7 +3391,7 @@ async function main(): Promise<void> {
         'X-Accel-Buffering': 'no',
         Connection: 'keep-alive',
       });
-      res.write(`data: ${JSON.stringify(snapshot())}\n\n`);
+      res.write(`data: ${displaySnapshotJson()}\n\n`);
       sseClients.add(res);
       req.on('close', () => sseClients.delete(res));
       return;

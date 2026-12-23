@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { fmtAsOfIst, latestUpdate } from '@/lib/markets/homeSummary';
+import { displayLabels } from '@/lib/markets/displayLabel';
 
 /** "Good morning/afternoon/evening" by IST clock — NSE's own timezone, matching
  *  every other timestamp in the app (see lib/news.ts `newsTime`). Computed
@@ -47,9 +48,11 @@ export function DashboardHero() {
   const sessionUser = useSessionStore((s) => s.user);
   const name = sessionUser ? firstNameFromEmail(sessionUser.email) : 'Trader';
 
-  const { quotes, status } = useDhanLiveFeed();
+  const { quotes, status, display } = useDhanLiveFeed();
   const reachable = status === 'live' || status === 'closed';
   const asOf = reachable ? latestUpdate(quotes) : null;
+  // Where prices come from and how current they are (Task 9B).
+  const labels = displayLabels(display);
 
   const state =
     status === 'live'
@@ -57,7 +60,9 @@ export function DashboardHero() {
       : status === 'closed'
         ? 'Market closed.'
         : status === 'unreachable'
-          ? 'Live market data is unavailable right now.'
+          ? labels.warmingUp
+            ? 'Delayed prices are starting.'
+            : 'Live market data is unavailable right now.'
           : 'Loading the market…';
 
   return (
@@ -73,6 +78,9 @@ export function DashboardHero() {
             {status === 'live' ? 'Prices as of ' : 'Last prices from '}
             <span className="font-mono tabular-nums">{fmtAsOfIst(asOf)}</span>.
           </>
+        )}
+        {labels.sentence && (reachable || labels.warmingUp) && (
+          <span data-testid="home-display-source"> {labels.sentence}</span>
         )}
       </p>
     </header>

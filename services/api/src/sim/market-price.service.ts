@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Instrument, InstrumentType } from '@prisma/client';
-import { isVenueOpen, type MarketVenue } from '@startova/market-data';
+import { displayDelayMs, isVenueOpen, type MarketVenue } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { classifyFeedHealth, type FeedHealthRead } from './feed-health';
 import { istDayKey } from './ist-time.util';
@@ -118,6 +118,8 @@ interface BridgeStatus {
   feedStatus?: string | null;
   feedReason?: string | null;
   credential?: { healthy?: boolean; lastFault?: string | null } | null;
+  /** Live or delayed display (Task 9B). Absent on an older bridge = live. */
+  display?: { mode?: string; delayMinutes?: number } | null;
 }
 
 interface BridgeSnapshot {
@@ -408,7 +410,11 @@ export class MarketPriceService {
       feedStatus: status?.feedStatus ?? null,
       feedReason: status?.feedReason ?? null,
       quotedAt: freshness.quotedAt,
-      maxQuoteAgeMs,
+      // While the bridge serves delayed prices (Task 9B), every tick is at
+      // least the delay old by design; that is not an outage, so the alert
+      // allowance grows by exactly the delay. The trade gates are NOT changed:
+      // autonomous paper agents still refuse to act on a delayed price.
+      maxQuoteAgeMs: maxQuoteAgeMs + displayDelayMs(status?.display),
       credentialHealthy: status?.credential?.healthy ?? null,
       credentialFault: status?.credential?.lastFault ?? null,
     });

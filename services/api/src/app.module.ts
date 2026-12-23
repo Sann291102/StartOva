@@ -20,6 +20,7 @@ import { NewsModule } from './news/news.module';
 import { ResearchModule } from './research/research.module';
 import { NseModule } from './nse/nse.module';
 import { BrokerModule } from './broker/broker.module';
+import { MarketDataDisplayModule } from './market-data-display/market-data-display.module';
 import { MailModule } from './mail/mail.module';
 import { SmsModule } from './sms/sms.module';
 import { SentinelModule } from './sentinel/sentinel.module';
@@ -98,6 +99,8 @@ import { HealthController } from './health.controller';
     ResearchModule,
     NseModule,
     BrokerModule,
+    // Task 9B: daily viewer count per price display mode (live / delayed).
+    MarketDataDisplayModule,
     MailModule,
     SmsModule,
     DisciplineModule,

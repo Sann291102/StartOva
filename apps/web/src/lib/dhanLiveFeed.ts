@@ -74,6 +74,19 @@ export interface DhanLiveSnapshot {
    * strip" to a dozen surfaces, and in services/api it prices orders.
    */
   sectors?: DhanLiveQuote[];
+  /**
+   * Live or delayed display, and who delivers the data (Task 9B). Optional: a
+   * bridge built before it sends no stamp, and then nothing is claimed.
+   */
+  display?: DhanDisplayStamp;
+}
+
+export interface DhanDisplayStamp {
+  mode: 'live' | 'delayed';
+  delayMinutes: number;
+  via: string;
+  /** Delayed mode only: the bridge has not held prices for the full delay yet. */
+  warmingUp: boolean;
 }
 
 export async function fetchDhanQuotes(): Promise<DhanLiveSnapshot> {
