@@ -96,7 +96,7 @@ test.describe('Home, ticker and Markets show only real prices', () => {
       }
     } else {
       // Bridge running: no unavailable notice; real numbers from the bridge.
-      await expect(ticker).toContainText(/MARKET (LIVE|CLOSED)/, { timeout: 60_000 });
+      await expect(ticker).toContainText(/Market (live|closed)/, { timeout: 60_000 });
       await expect(page.getByTestId('feed-unavailable')).toHaveCount(0);
       await expect(indexStrip).toContainText(/\d{1,3}(,\d{2,3})+\.\d{2}/);
 

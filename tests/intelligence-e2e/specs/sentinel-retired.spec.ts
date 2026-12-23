@@ -45,7 +45,7 @@ test('a subscriber is sent from /sentinel to Intelligence, and Sentinel has left
   const nav = page.getByRole('navigation').first();
   await expect(nav.getByRole('link', { name: /Intelligence/ }).first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'AI Sentinel' })).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Open Intelligence' })).toHaveAttribute('href', '/intelligence');
+  await expect(nav.getByRole('link', { name: 'Intelligence', exact: true })).toHaveAttribute('href', '/intelligence');
 
   const access = await page.request.get(`${API}/workstation/access`, { headers: { Authorization: `Bearer ${token}` } });
   expect(access.status()).toBe(200);

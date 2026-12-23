@@ -55,14 +55,15 @@ const stockProvider: SearchProvider = {
     return ALL_SYMBOLS.filter((s) => matches(query, s.symbol, s.name))
       .sort((a, b) => Number(b.symbol.toLowerCase().startsWith(q)) - Number(a.symbol.toLowerCase().startsWith(q)))
       .slice(0, 6)
+      .map((s) => ({ ...s, href: `/trade?symbol=${encodeURIComponent(s.symbol)}` }))
       .map((s) => ({
         id: `sym-${s.symbol}`,
         title: s.symbol,
         subtitle: s.name === s.symbol ? 'Open chart' : `${s.name}, open chart`,
-        href: `/trade?symbol=${encodeURIComponent(s.symbol)}`,
+        href: s.href,
         action: () => {
           ctx.setSelectedSymbol(s.symbol);
-          ctx.navigate('/trade');
+          ctx.navigate(s.href);
         },
       }));
   },
