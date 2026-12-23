@@ -60,8 +60,6 @@ const CONTROL_PLANE_ALLOWED = new Set([
   'view_infrastructure',
   'control_agents',
   'paper_trade',
-  'live_trade',
-  'execute_orders',
   'modify_orders',
   'cancel_orders',
   'emergency_stop',
