@@ -141,7 +141,7 @@ export function QuizClient({ lessonId }: { lessonId: string }) {
         <div className="rounded-card border border-amber/40 bg-amber/5 p-6 text-center" data-testid="quiz-locked">
           <h1 className="text-base font-bold text-text">Requires Learning Pro</h1>
           <p className="mt-1 text-[12.5px] text-muted">Quizzes on intermediate and advanced lessons come with Learning Pro. The beginner track is open to everyone.</p>
-          <Link href="/checkout?item=learning_monthly" className="mt-4 inline-block rounded-lg bg-accent px-5 py-2 text-[13px] font-semibold text-accent-on">
+          <Link href="/checkout?item=learning_monthly" className="mt-4 inline-block rounded-lg bg-fill px-5 py-2 text-[13px] font-semibold text-fill-on">
             Unlock Learning Pro
           </Link>
         </div>
@@ -159,7 +159,7 @@ export function QuizClient({ lessonId }: { lessonId: string }) {
             Five or six questions covering every objective of the lesson, in mixed formats. You get the right answer and an explanation after each one. Taking the quiz again gives you different questions, and the difficulty follows how you answered before.
           </p>
           {error && <p className="mt-2 text-[12.5px] text-down">{error}</p>}
-          <button type="button" onClick={start} disabled={busy || !!attemptParam} className="mt-3 rounded-lg bg-accent px-5 py-2 text-[13px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-60" data-testid="quiz-start">
+          <button type="button" onClick={start} disabled={busy || !!attemptParam} className="mt-3 rounded-lg bg-fill px-5 py-2 text-[13px] font-semibold text-fill-on hover:opacity-90 disabled:opacity-60" data-testid="quiz-start">
             {busy ? 'Preparing…' : 'Start the quiz'}
           </button>
         </Card>
@@ -206,7 +206,7 @@ export function QuizClient({ lessonId }: { lessonId: string }) {
               const next = attempt.questions.find((x) => x.position > q.position && !feedback[x.position]) ?? attempt.questions.find((x) => !feedback[x.position]);
               if (next) setCurrent(next.position);
             }}
-            className="rounded-lg bg-accent px-5 py-2 text-[13px] font-semibold text-accent-on hover:opacity-90"
+            className="rounded-lg bg-fill px-5 py-2 text-[13px] font-semibold text-fill-on hover:opacity-90"
             data-testid="quiz-next"
           >
             Next question
@@ -217,7 +217,7 @@ export function QuizClient({ lessonId }: { lessonId: string }) {
             type="button"
             onClick={finish}
             disabled={busy}
-            className={cn('rounded-lg px-5 py-2 text-[13px] font-semibold disabled:opacity-60', allAnswered ? 'bg-accent text-accent-on' : 'border border-border text-text hover:bg-hover')}
+            className={cn('rounded-lg px-5 py-2 text-[13px] font-semibold disabled:opacity-60', allAnswered ? 'bg-fill text-fill-on' : 'border border-border text-text hover:bg-hover')}
             data-testid="quiz-finish"
           >
             {allAnswered ? 'See results' : 'Finish early'}
@@ -312,7 +312,7 @@ function QuestionCard({ question: q, feedback, busy, onSubmit }: { question: Pub
       )}
 
       {!answered && (
-        <button type="button" onClick={send} disabled={!ready || busy} className="rounded-lg bg-accent px-5 py-2 text-[13px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-50" data-testid="quiz-submit">
+        <button type="button" onClick={send} disabled={!ready || busy} className="rounded-lg bg-fill px-5 py-2 text-[13px] font-semibold text-fill-on hover:opacity-90 disabled:opacity-50" data-testid="quiz-submit">
           {busy ? 'Checking…' : 'Check answer'}
         </button>
       )}
@@ -361,7 +361,7 @@ function Summary({ lessonId, summary, onAgain, busy }: { lessonId: string; summa
           </tbody>
         </table>
         <div className="mt-4 flex flex-wrap gap-2">
-          <button type="button" onClick={onAgain} disabled={busy} className="rounded-lg bg-accent px-5 py-2 text-[13px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-60" data-testid="quiz-again">
+          <button type="button" onClick={onAgain} disabled={busy} className="rounded-lg bg-fill px-5 py-2 text-[13px] font-semibold text-fill-on hover:opacity-90 disabled:opacity-60" data-testid="quiz-again">
             {busy ? 'Preparing…' : 'New quiz, new questions'}
           </button>
           <Link href={`/learning/lessons/${lessonId}`} className="rounded-lg border border-border px-4 py-2 text-[13px] font-semibold text-text hover:bg-hover">

@@ -122,7 +122,7 @@ export function NameYourAI({ onNamed }: { onNamed?: (name: string) => void }) {
         <button
           type="submit"
           disabled={!name.trim() || busy}
-          className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-on hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className="rounded-lg bg-fill px-3 py-2 text-sm font-semibold text-fill-on hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         >
           {busy ? '…' : 'That’s you'}
         </button>

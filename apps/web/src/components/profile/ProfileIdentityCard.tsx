@@ -104,7 +104,7 @@ export function ProfileIdentityCard({ identity, onChanged }: { identity: Account
           ) : (
             <span
               aria-label="No profile picture"
-              className="flex h-20 w-20 items-center justify-center rounded-full bg-accent text-xl font-bold text-accent-on"
+              className="flex h-20 w-20 items-center justify-center rounded-full bg-fill text-xl font-bold text-fill-on"
               data-testid="profile-initials"
             >
               {initialsText || '?'}

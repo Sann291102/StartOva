@@ -18,16 +18,18 @@ export interface CardProps extends Omit<HTMLAttributes<HTMLDivElement>, 'title'>
   /** v2: opt into a translucent/blurred glass surface instead of solid
    *  `--card`. Omit to keep existing behavior unchanged. */
   glass?: boolean;
+  /** `plain` has no frame, `alert` is the amber note. Default `card`. */
+  look?: 'plain' | 'card' | 'alert';
 }
 
 /**
- * Card — the bordered, rounded dark-surface panel from the canonical `.card`
- * rule (bg-card, 1px border, radius 12, 16/18 padding) and DESIGN-SYSTEM.md §4.
+ * Card: a framed surface for something that has to stand alone. It has no
+ * shadow; only things that float over the page do.
  * Header row (icon + title + subtitle + actions) is optional; passing none
  * renders a plain surface.
  */
 export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
-  { title, subtitle, icon, actions, elevation, glass = false, className, children, ...props },
+  { title, subtitle, icon, actions, elevation, glass = false, look = 'card', className, children, ...props },
   ref,
 ) {
   const hasHeader = title != null || icon != null || actions != null;
@@ -35,10 +37,10 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
     <div
       ref={ref}
       className={cn(
-        'rounded-card border px-[18px] py-4',
-        'transition-colors duration-panel ease-standard',
-        glass ? 'border-glassBorder bg-cardGlass backdrop-blur-glass' : 'bg-card border-border',
-        elevation != null ? ELEVATION_SHADOW[elevation] : 'shadow-card',
+        look === 'card' && 'rounded-card border p-[18px]',
+        look === 'card' && (glass ? 'border-glassBorder bg-cardGlass backdrop-blur-glass' : 'bg-card border-border'),
+        look === 'alert' && 'rounded-control bg-amber-bg px-3 py-2.5 text-[13px] text-amber',
+        elevation != null && ELEVATION_SHADOW[elevation],
         className,
       )}
       {...props}
@@ -47,7 +49,7 @@ export const Card = forwardRef<HTMLDivElement, CardProps>(function Card(
         <div className="mb-3 flex items-center gap-2">
           {icon && <span className="text-accent shrink-0">{icon}</span>}
           {title != null && (
-            <h2 className="text-base font-semibold leading-tight">
+            <h2 className="text-[14px] font-semibold leading-tight">
               {title}
               {subtitle != null && (
                 <small className="ml-2 text-xs font-normal text-faint">{subtitle}</small>

@@ -146,7 +146,8 @@ export default function ProfilePage() {
           <PaymentsSection overview={overview} />
         </>
       )}
-      <BillingDetails />
+      {/* After the account, so it is not pushed down when the account arrives. */}
+      {(overview || error) && <BillingDetails />}
     </main>
   );
 }

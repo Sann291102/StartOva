@@ -28,14 +28,14 @@ export function Section({ title, meta, actions, divider = true, className, child
   return (
     <section
       aria-labelledby={headingId}
-      className={cn('min-w-0', divider && 'border-t border-border pt-5', className)}
+      className={cn('min-w-0', divider && 'border-t border-border pt-4', className)}
       {...props}
     >
-      <div className="mb-3 flex min-h-[24px] flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 id={headingId} className="text-[15px] font-semibold leading-tight text-text">
+      <div className="mb-2.5 flex min-h-[24px] flex-wrap items-center gap-x-3 gap-y-1">
+        <h2 id={headingId} className="text-[14px] font-semibold leading-tight text-text">
           {title}
         </h2>
-        {meta != null && <span className="text-xs text-faint">{meta}</span>}
+        {meta != null && <span className="text-[12px] text-muted">{meta}</span>}
         {actions != null && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </div>
       {children}

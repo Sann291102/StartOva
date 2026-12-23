@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { LinkProvider } from '@startova/ui';
 import { type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { getQueryClient } from '@/lib/queryClient';
@@ -26,5 +28,10 @@ import { getQueryClient } from '@/lib/queryClient';
  * a cache boundary and re-fetch what the auth flow already loaded.
  */
 export function QueryProvider({ children }: { children: ReactNode }) {
-  return <QueryClientProvider client={getQueryClient()}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={getQueryClient()}>
+      {/* The shared parts draw their links with the router's own link. */}
+      <LinkProvider value={Link}>{children}</LinkProvider>
+    </QueryClientProvider>
+  );
 }

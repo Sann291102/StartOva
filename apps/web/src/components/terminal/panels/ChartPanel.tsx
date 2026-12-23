@@ -13,7 +13,7 @@ import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { useHasOptionChain } from '@/lib/hooks/useHasOptionChain';
 import { useOptionQuote } from '@/lib/hooks/useOptionQuote';
 import { useOptionCandles } from '@/lib/hooks/useOptionCandles';
-import { VelaChartView } from '@/components/charts/vela/VelaChartView';
+import { ChartFrame } from '@/components/charts/ChartFrame';
 import type { ChartPriceLine } from '@/lib/charts/types';
 import { MarketsTab } from './chart-tabs/MarketsTab';
 import { TechnicalsTab } from './chart-tabs/TechnicalsTab';
@@ -581,7 +581,7 @@ export default function ChartPanel({
                     onClick={() => setTf(t)}
                     className={cn(
                       'rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                      tf === t ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:text-text',
+                      tf === t ? 'bg-fill text-fill-on' : 'text-muted hover:text-text',
                     )}
                   >
                     {t}
@@ -618,7 +618,7 @@ export default function ChartPanel({
             onClick={() => setView(v)}
             className={cn(
               'shrink-0 rounded px-2.5 py-1 text-xs font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-              view === v ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:bg-hover hover:text-text',
+              view === v ? 'bg-fill text-fill-on' : 'text-muted hover:bg-hover hover:text-text',
             )}
           >
             {VIEW_LABEL[v]}
@@ -635,7 +635,7 @@ export default function ChartPanel({
                   onClick={() => setTf(t)}
                   className={cn(
                     'rounded px-1.5 py-0.5 text-[11px] font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                    tf === t ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:text-text',
+                    tf === t ? 'bg-fill text-fill-on' : 'text-muted hover:text-text',
                   )}
                 >
                   {t}
@@ -734,7 +734,7 @@ export default function ChartPanel({
             <div className={cn(fillHeight && !maximized && 'absolute inset-0')}>
               {contract ? (
                 contractCandles ? (
-                  <VelaChartView
+                  <ChartFrame
                     candles={contractCandles}
                     height={chartHeight}
                     liveLast={contractLtp ?? undefined}
@@ -758,7 +758,7 @@ export default function ChartPanel({
                   />
                 )
               ) : candles ? (
-                <VelaChartView
+                <ChartFrame
                   candles={candles}
                   height={chartHeight}
                   liveLast={liveMatch?.ltp ?? undefined}

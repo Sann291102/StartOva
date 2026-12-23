@@ -115,7 +115,7 @@ export default function EmailTemplatesPage() {
                       setSending(false);
                     }
                   }}
-                  className="rounded-md bg-accent px-2.5 py-1 text-[11.5px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-50"
+                  className="rounded-md bg-fill px-2.5 py-1 text-[11.5px] font-semibold text-fill-on hover:opacity-90 disabled:opacity-50"
                 >
                   {sending ? 'Sending…' : 'Send test to me'}
                 </button>

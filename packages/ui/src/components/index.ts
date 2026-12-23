@@ -18,3 +18,8 @@ export { Surface, ELEVATION_SHADOW, type SurfaceProps, type SurfaceElevation } f
 export { AnimatedNumber, type AnimatedNumberProps } from './AnimatedNumber';
 export { Section, type SectionProps } from './Section';
 export { InfoStrip, StripItem, type InfoStripProps, type StripItemProps } from './InfoStrip';
+export * from './text';
+export { Tabs, SegmentedControl, DayPicker, type TabsProps, type SegmentedControlProps, type DayPickerProps } from './choices';
+export { DataTable, type DataTableProps, type DataColumn, type DataSort } from './DataTable';
+export { BreadthBar, RankedBars, DataList, SectorMap, SectorMapKey, SymbolPeek, type MapStock, type PeekStock, type RankedRow } from './market';
+export * from './windows';

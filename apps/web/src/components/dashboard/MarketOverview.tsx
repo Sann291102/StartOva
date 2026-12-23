@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { CandleInterval } from '@startova/types';
 import { Section, EmptyState, Skeleton, cn } from '@startova/ui';
-import { VelaChartView } from '@/components/charts/vela/VelaChartView';
+import { ChartFrame } from '@/components/charts/ChartFrame';
 import { ChartExpandButton } from '@/components/charts/ChartExpandButton';
 import { useCandles } from '@/lib/hooks/useCandles';
 import { useActiveChart } from '@/lib/hooks/useActiveChart';
@@ -196,7 +196,7 @@ export function MarketOverview() {
               onClick={() => setRange(r)}
               className={cn(
                 'rounded-md px-2 py-1 text-xs font-bold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                range === r ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:bg-hover hover:text-text',
+                range === r ? 'bg-fill text-fill-on' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {r}
@@ -215,7 +215,7 @@ export function MarketOverview() {
               onClick={() => onAssetTab(t.key)}
               className={cn(
                 'rounded-lg px-2.5 py-1 text-xs font-bold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                assetTab === t.key ? 'bg-accent-gradient text-accent-on' : 'text-muted hover:bg-hover hover:text-text',
+                assetTab === t.key ? 'bg-fill text-fill-on' : 'text-muted hover:bg-hover hover:text-text',
               )}
             >
               {t.label}
@@ -275,7 +275,7 @@ export function MarketOverview() {
               itself, not the whole card — the expand button must overlay
               only the chart, not collide with the row beneath it. */}
           <div ref={chartWrapperRef} className="relative min-h-[380px] flex-1">
-            <VelaChartView
+            <ChartFrame
               candles={candles ?? []}
               height={chartHeight}
               seriesType={chartType === 'line' ? 'area' : 'candlestick'}

@@ -1,14 +1,12 @@
 /* ============================================================================
- * StartOva design tokens — extracted VERBATIM from the canonical terminal
- * (apps/terminal/index.html), which docs/design-reference/DESIGN-SYSTEM.md
- * designates as the design system, not inspiration. Values here must match
- * that file byte-for-byte; do not "improve" colors here — change the canonical
- * reference first, then mirror it.
+ * StartOva design tokens.
  *
- * Theme model (preserved from the canonical HTML): a light token set on :root
- * and a dark override. Per the Genesis brief's "dark-first" principle, apps
- * apply data-theme="dark" by default (see apps/web layout) — but BOTH sets are
- * kept and toggleable so visual familiarity is preserved either way.
+ * The approved design (the board artifact, owner 23 December 2026) is the only
+ * source of these values. A board and a token that differ is a fault here.
+ *
+ * Three themes with the same names: light on :root, dark, high contrast. The
+ * apps start dark. Every colour a screen uses is a token; the check in
+ * apps/web/src/lib/design-tokens.test.ts refuses new raw colours.
  * ==========================================================================*/
 
 :root {
@@ -24,18 +22,25 @@
   --brand-purple-glow: 0 0 24px rgba(124, 58, 237, 0.35);
 
   /* Semantic accent tokens — bound to the StartOva logo purple/blue palette. */
-  --accent: var(--brand-purple);
-  --accent-bg: var(--brand-purple-bg);
+  --accent: #6d28d9;
+  --accent-bg: #efe8fd;
+  /* Filled buttons and marks. The text accent above is for links and choices. */
+  --fill: #7c3aed;
+  --on-fill: #ffffff;
+  /* Direction as TEXT. --green / --red are for bars, candles and lines. */
+  --up-text: #067a67;
+  --down-text: #c23a22;
+  --flat: #c9d2e0;
   --on-accent: #ffffff;
   --accent-gradient: linear-gradient(135deg, var(--brand-from), var(--brand-to));
 
   --bg: #f5f7fb;
   --card: #ffffff;
-  --border: #e6eaf2;
-  --border2: #d7deea;
+  --border: #e0e5ef;
+  --border2: #c3cddf;
   --text: #1c2536;
-  --muted: #6b7a99;
-  --faint: #95a3bd;
+  --muted: #566584;
+  --faint: #616f8a;
   /* Deprecated aliases kept for compatibility — use --accent / --accent-bg. */
   --teal: var(--accent);
   --teal-bg: var(--accent-bg);
@@ -56,10 +61,10 @@
    * over these because inline styles beat a stylesheet rule. */
   --candle-up: var(--green);
   --candle-down: var(--red);
-  --amber: #e8930c;
+  --amber: #8a5600;
   --amber-bg: #fdf3e3;
   --navy: #1a2b4a;
-  --hover: #f8fafd;
+  --hover: #edf1f8;
   --shadow: 0 10px 30px rgba(16, 24, 40, 0.14);
 
   /* focus ring — brand purple */
@@ -89,15 +94,15 @@
 
   /* typography scale — theme-invariant, defined once on :root and inherited by
    * every theme (dark/high-contrast only override color tokens, not these) */
-  --fs-2xs: 14px;
-  --fs-xs: 15px;
-  --fs-sm: 16px;
-  --fs-base: 17px;
-  --fs-md: 18px;
-  --fs-lg: 21px;
-  --fs-xl: 25px;
-  --fs-2xl: 31px;
-  --fs-3xl: 39px;
+  --fs-2xs: 12px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-base: 14px;
+  --fs-md: 15px;
+  --fs-lg: 17px;
+  --fs-xl: 20px;
+  --fs-2xl: 24px;
+  --fs-3xl: 32px;
   --lh-tight: 1.15;
   --lh-normal: 1.45;
   --tracking-tight: -0.01em;
@@ -107,6 +112,25 @@
   --icon-sm: 14px;
   --icon-md: 16px;
   --icon-lg: 20px;
+
+  /* rows and rhythm; compact values below (data-density on <html>) */
+  --row-h: 30px;
+  --row-font: 13px;
+  --gap: 12px;
+  --section-gap: 22px;
+  --control-h: 34px;
+  --radius-control: 6px;
+  --radius-card: 10px;
+  --radius-tag: 4px;
+  /* market map, seven steps from down to up; the text on them is always white */
+  --map-0: #cf2b32;
+  --map-1: #a02f37;
+  --map-2: #6d3d49;
+  --map-3: #434d66;
+  --map-4: #2f5f55;
+  --map-5: #157355;
+  --map-6: #07804f;
+  --map-none: #5b6478;
 
   /* motion v2 — theme-invariant; --dur-tick is zeroed in the
    * prefers-reduced-motion block below alongside the existing durations */
@@ -126,17 +150,24 @@
   --brand-purple-light: #a78bfa;
   --brand-purple-bg: rgba(139, 92, 246, 0.15);
   --brand-purple-glow: 0 0 28px rgba(139, 92, 246, 0.45);
-  --accent: var(--brand-purple);
-  --accent-bg: var(--brand-purple-bg);
+  --accent: #a78bfa;
+  --accent-bg: #2a2350;
+  /* Filled buttons and marks. The text accent above is for links and choices. */
+  --fill: #7c3aed;
+  --on-fill: #ffffff;
+  /* Direction as TEXT. --green / --red are for bars, candles and lines. */
+  --up-text: #3dbfb2;
+  --down-text: #ff7d79;
+  --flat: #4a5a7d;
   --on-accent: #ffffff;
   --accent-gradient: linear-gradient(135deg, var(--brand-from), var(--brand-to));
   --bg: #0d1524;
   --card: #131e33;
   --border: #1e2c47;
-  --border2: #2a3a5c;
+  --border2: #3a4d78;
   --text: #e2e8f0;
   --muted: #8ea0c4;
-  --faint: #64769c;
+  --faint: #8191b3;
   /* Deprecated aliases kept for compatibility — use --accent / --accent-bg. */
   --teal: var(--accent);
   --teal-bg: var(--accent-bg);
@@ -193,13 +224,20 @@
   --brand-purple-light: #c4b5fd;
   --brand-purple-bg: #1a1430;
   --brand-purple-glow: 0 0 0 2px #a78bfa;
-  --accent: var(--brand-purple);
+  --accent: #c4b5fd;
   --accent-bg: #1a1430;
+  /* Filled buttons and marks. The text accent above is for links and choices. */
+  --fill: #7c3aed;
+  --on-fill: #ffffff;
+  /* Direction as TEXT. --green / --red are for bars, candles and lines. */
+  --up-text: #00e676;
+  --down-text: #ff7a7a;
+  --flat: #aaaaaa;
   --on-accent: #000000;
   --accent-gradient: linear-gradient(135deg, var(--brand-from), var(--brand-to));
   --bg: #000000;
   --card: #0a0a0a;
-  --border: #ffffff;
+  --border: #8a8a8a;
   --border2: #ffffff;
   --text: #ffffff;
   --muted: #d6d6d6;
@@ -246,6 +284,51 @@
   --glow-teal: 0 0 0 2px #a78bfa;
   --glow-up: 0 0 0 2px #00e676;
   --glow-down: 0 0 0 2px #ff5252;
+}
+
+/* The dark round ground Tara stands on, the same in every theme. */
+.tara-round {
+  background: radial-gradient(circle at 50% 35%, #22315f, #0c1430);
+  box-shadow: 0 0 0 2px #8b6cf7, 0 6px 22px rgba(124, 58, 237, 0.45);
+}
+
+/* Tara blinks now and then (brand/TaraStar). */
+.tara-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tara-blink 6s infinite;
+}
+@keyframes tara-blink {
+  0%,
+  95%,
+  100% {
+    transform: scaleY(1);
+  }
+  97.5% {
+    transform: scaleY(0.12);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tara-eyes {
+    animation: none;
+  }
+}
+
+/* The reader's density choice (Settings, Preferences). */
+:root[data-density='compact'] {
+  --row-h: 26px;
+  --row-font: 12px;
+  --gap: 8px;
+  --section-gap: 16px;
+}
+
+/* A finger needs 44px, whatever the density. */
+@media (max-width: 760px), (pointer: coarse) {
+  :root,
+  :root[data-density='compact'] {
+    --row-h: 44px;
+    --control-h: 44px;
+  }
 }
 
 /* Honor OS reduced-motion: collapse durations, keep state changes.

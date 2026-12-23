@@ -46,7 +46,7 @@ export function ProgressClient() {
         <div className="flex items-center gap-3">
           <span className="text-muted">Overall progress</span>
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-border2">
-            <div className="h-full rounded-full bg-accent" style={{ width: `${a.progressPct}%` }} />
+            <div className="h-full rounded-full bg-fill" style={{ width: `${a.progressPct}%` }} />
           </div>
           <span className="font-semibold text-text">{a.progressPct}%</span>
         </div>

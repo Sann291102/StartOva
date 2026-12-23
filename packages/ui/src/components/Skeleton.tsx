@@ -10,7 +10,7 @@ export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>
   return (
     <div
       aria-hidden="true"
-      className={cn('motion-safe:animate-pulse rounded-md bg-border2/60', className)}
+      className={cn('motion-safe:animate-pulse rounded-tag bg-border', className)}
       {...props}
     />
   );

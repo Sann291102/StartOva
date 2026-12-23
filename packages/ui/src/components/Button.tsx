@@ -10,23 +10,24 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const base =
-  'inline-flex items-center justify-center gap-2 rounded-lg font-semibold ' +
+  'inline-flex min-h-control items-center justify-center gap-[7px] whitespace-nowrap rounded-control border text-[14px] ' +
   'transition-colors duration-micro ease-standard ' +
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ' +
-  'disabled:opacity-50 disabled:pointer-events-none';
+  'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ' +
+  'disabled:opacity-55 disabled:pointer-events-none';
 
 const variants: Record<ButtonVariant, string> = {
-  // primary brand action — StartOva logo purple→blue gradient
-  primary: 'bg-accent-gradient text-accent-on hover:opacity-90 shadow-glowAccent transition-all',
-  outline: 'border border-accent text-accent hover:bg-accent hover:text-accent-on',
-  ghost: 'text-muted hover:bg-accent-bg hover:text-accent',
+  // the one main action of a section
+  primary: 'border-fill bg-fill font-semibold text-fill-on hover:opacity-90',
+  // every other action
+  outline: 'border-border2 bg-card text-text hover:bg-hover',
+  ghost: 'border-transparent text-accent hover:bg-hover',
   // reserved for genuinely destructive actions, not sell-side market context
-  danger: 'border border-down text-down hover:bg-down hover:text-white',
+  danger: 'border-down bg-card text-down-text hover:bg-hover',
 };
 
 const sizes: Record<ButtonSize, string> = {
-  sm: 'text-xs px-3 py-1.5',
-  md: 'text-sm px-4 py-2',
+  sm: 'px-2.5',
+  md: 'px-3.5',
 };
 
 /**
@@ -45,9 +46,8 @@ export function buttonClasses(opts?: {
 }
 
 /**
- * Button — the design-system button primitive. Uses the StartOva accent
- * palette for primary actions, with proper keyboard focus states (a11y §5). forwardRef so
- * it composes with menus/tooltips.
+ * The button of the design: 34px high, 44px for a finger. One filled button per
+ * section. A dangerous one is named after what it does.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'primary', size = 'md', className, type, ...props },

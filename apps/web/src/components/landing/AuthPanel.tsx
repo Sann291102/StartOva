@@ -277,7 +277,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
               setError('');
             }}
             className={`rounded-lg px-3 py-2 text-fs2xs font-medium transition-colors ${
-              tab === t.id ? 'bg-accent text-accent-on' : 'text-muted hover:bg-hover hover:text-text'
+              tab === t.id ? 'bg-fill text-fill-on' : 'text-muted hover:bg-hover hover:text-text'
             }`}
           >
             {t.label}
@@ -394,7 +394,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
           <button
             type="submit"
             disabled={busy}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-fsXs font-semibold text-accent-on transition-opacity hover:opacity-90 disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 py-3 text-fsXs font-semibold text-fill-on transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {busy && <CandleLoader size="sm" decorative />}
             {busy
@@ -479,7 +479,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
               <button
                 type="submit"
                 disabled={busy}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-fsXs font-semibold text-accent-on transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 py-3 text-fsXs font-semibold text-fill-on transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {busy && <CandleLoader size="sm" decorative />}
                 {busy ? 'Sending…' : 'Send code'}
@@ -518,7 +518,7 @@ export function AuthPanel({ mode: controlledMode, onModeChange }: AuthPanelProps
               <button
                 type="submit"
                 disabled={busy}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-fsXs font-semibold text-accent-on transition-opacity hover:opacity-90 disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-fill px-4 py-3 text-fsXs font-semibold text-fill-on transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 {busy && <CandleLoader size="sm" decorative />}
                 {busy ? 'Verifying…' : 'Verify and continue'}

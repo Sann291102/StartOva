@@ -61,7 +61,7 @@ export function Panel({
       className={cn(
         'flex min-h-0 flex-col overflow-hidden rounded-card border',
         glass ? 'border-glassBorder bg-cardGlass backdrop-blur-glass' : 'bg-card border-border',
-        elevation != null ? ELEVATION_SHADOW[elevation] : 'shadow-card',
+        elevation != null && ELEVATION_SHADOW[elevation],
         collapsed && 'flex-none',
         className,
       )}
@@ -71,10 +71,10 @@ export function Panel({
         <header className="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2">
           {icon && <span className="shrink-0 text-accent">{icon}</span>}
           {title != null && (
-            <h3 className="text-xs font-bold uppercase tracking-wide text-muted">
+            <h3 className="text-[14px] font-semibold text-text">
               {title}
               {subtitle != null && (
-                <span className="ml-1.5 font-normal normal-case text-faint">{subtitle}</span>
+                <span className="ml-1.5 text-[12px] font-normal text-muted">{subtitle}</span>
               )}
             </h3>
           )}

@@ -231,7 +231,7 @@ export function AccessSection({ overview, onChanged }: { overview: AccountOvervi
             <ul className="space-y-1">
               {capabilities.map((c) => (
                 <li key={c} className="flex items-start gap-2 text-xs text-muted">
-                  <span aria-hidden="true" className="mt-[6px] h-1 w-1 shrink-0 rounded-full bg-accent" />
+                  <span aria-hidden="true" className="mt-[6px] h-1 w-1 shrink-0 rounded-full bg-fill" />
                   <span>{CAPABILITY_LABELS[c] ?? c}</span>
                 </li>
               ))}

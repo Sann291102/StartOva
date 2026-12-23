@@ -130,7 +130,7 @@ export default function AdminBillingPage() {
                 type="button"
                 onClick={() => void sendBroadcast()}
                 disabled={broadcastBusy || draft.to.accounts === 0}
-                className="rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-50"
+                className="rounded-md bg-fill px-3 py-1.5 text-[12px] font-semibold text-fill-on hover:opacity-90 disabled:opacity-50"
               >
                 {broadcastBusy ? 'Sending…' : 'Send announcement'}
               </button>
@@ -166,7 +166,7 @@ export default function AdminBillingPage() {
             <button
               type="submit"
               disabled={broadcastBusy}
-              className="rounded-md bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-50"
+              className="rounded-md bg-fill px-3 py-1.5 text-[12px] font-semibold text-fill-on hover:opacity-90 disabled:opacity-50"
             >
               {broadcastBusy ? 'Counting…' : 'Preview'}
             </button>

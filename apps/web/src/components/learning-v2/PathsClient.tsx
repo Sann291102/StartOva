@@ -82,7 +82,7 @@ function ProgressStrip({ data }: { data: PathsResponse }) {
         Lessons passed <span className="font-semibold text-text">{data.progress.lessonsPassed}</span> of {data.progress.lessonsTotal}
       </span>
       <div className="h-1.5 w-48 overflow-hidden rounded-full bg-border2">
-        <div className="h-full rounded-full bg-accent" style={{ width: `${data.progress.pct}%` }} />
+        <div className="h-full rounded-full bg-fill" style={{ width: `${data.progress.pct}%` }} />
       </div>
       <span className="font-semibold text-text">{data.progress.pct}%</span>
       <span className="text-faint">A lesson counts as passed at 70% or better on its quiz.</span>

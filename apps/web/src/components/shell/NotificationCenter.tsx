@@ -133,7 +133,7 @@ export function NotificationCenter() {
                         {r !== null && (
                           <span className="font-mono text-[10px] font-bold text-muted">{formatRMultiple(r)}</span>
                         )}
-                        {!n.read && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-accent" />}
+                        {!n.read && <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-fill" />}
                         <span className="ml-auto text-[10px] text-faint">{n.time}</span>
                       </div>
                       <div className="text-xs font-semibold text-text">{n.title}</div>

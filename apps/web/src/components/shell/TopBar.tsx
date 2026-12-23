@@ -2,7 +2,7 @@
 
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
-import { cn, IconButton, Badge } from '@startova/ui';
+import { cn, IconButton, Badge, TaraStar } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
@@ -10,7 +10,6 @@ import { initials } from '@/lib/format';
 import { NAV_ITEMS } from './nav-config';
 import { ThemeMenu } from './ThemeMenu';
 import { MenuIcon, SearchIcon, BellIcon, IntelligenceIcon, CommandIcon, LayoutIcon } from './icons';
-import { MascotMark } from '@/components/brand/MascotMark';
 import { ASSISTANT_TRIGGER_LABEL } from '@/lib/assistant/identity';
 
 function pageTitle(pathname: string): string {
@@ -172,10 +171,11 @@ export function TopBar() {
         {/* Same assistant, same mascot as the floating trigger — this opens the
             identical dock, so it must not wear a different icon. */}
         <IconButton aria-label={ASSISTANT_TRIGGER_LABEL} onClick={() => setAiDockOpen(true)} className="text-accent">
-          <MascotMark size={20} />
+          <TaraStar size={24} />
         </IconButton>
         <Link
           href="/intelligence"
+          prefetch={false}
           aria-label="Open Intelligence"
           className="hidden h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors duration-micro hover:bg-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus sm:inline-flex"
         >
@@ -183,7 +183,7 @@ export function TopBar() {
         </Link>
         <Link
           href="/intelligence/plans"
-          className="hidden items-center rounded-lg border border-accent px-2.5 py-1.5 text-xs font-bold text-accent transition-colors duration-micro hover:bg-accent hover:text-accent-on focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:inline-flex"
+          className="hidden items-center rounded-lg border border-accent px-2.5 py-1.5 text-xs font-bold text-accent transition-colors duration-micro hover:bg-fill hover:text-fill-on focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:inline-flex"
         >
           Upgrade
         </Link>
@@ -204,7 +204,7 @@ export function TopBar() {
           title={sessionUser?.email}
           className={cn(
             'flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-            sessionUser ? 'bg-accent text-accent-on' : 'border border-dashed border-border2 text-faint',
+            sessionUser ? 'bg-fill text-fill-on' : 'border border-dashed border-border2 text-faint',
           )}
         >
           {sessionUser ? initials(sessionUser.email) : '?'}

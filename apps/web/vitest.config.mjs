@@ -203,6 +203,8 @@ export default defineConfig({
       'src/lib/store/*.test.ts',
       // One product name in everything a customer reads.
       'src/lib/product-name.test.ts',
+      // The old look only shrinks; a page marked new has none of it.
+      'src/lib/design-migration.test.ts',
       'src/lib/legal/plan-texts.test.ts',
       'src/lib/storage-migration.test.ts',
       // Wake-word matching and speech text preparation: pure, no DOM. The

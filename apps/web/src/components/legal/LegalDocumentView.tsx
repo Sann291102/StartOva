@@ -32,7 +32,7 @@ function Block({ block }: { block: LegalBlock }) {
         <ul className="mt-4 space-y-2.5">
           {block.items.map((item) => (
             <li key={item} className="flex gap-3 text-fsSm leading-normal2 text-muted">
-              <span aria-hidden="true" className="mt-2 size-1 shrink-0 rounded-full bg-accent" />
+              <span aria-hidden="true" className="mt-2 size-1 shrink-0 rounded-full bg-fill" />
               <span>{item}</span>
             </li>
           ))}

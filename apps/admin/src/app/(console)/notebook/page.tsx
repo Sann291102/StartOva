@@ -130,7 +130,7 @@ export default function NotebookAndQualityPage() {
             type="button"
             disabled={busy}
             onClick={() => void refreshBrief()}
-            className="rounded-md bg-accent px-3 py-1.5 text-[11.5px] font-semibold text-accent-on hover:opacity-90 disabled:opacity-50"
+            className="rounded-md bg-fill px-3 py-1.5 text-[11.5px] font-semibold text-fill-on hover:opacity-90 disabled:opacity-50"
           >
             {busy ? 'Working…' : 'Rebuild Daily Brief'}
           </button>

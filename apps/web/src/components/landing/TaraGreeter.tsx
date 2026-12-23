@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion, AnimatePresence } from 'framer-motion';
-import { Mascot } from './Mascot';
+import { TaraStar } from '@startova/ui';
 import { ASSISTANT_NAME, ASSISTANT_DISCLAIMER } from '@/lib/assistant/identity';
 import { useVoiceOutput } from '@/lib/assistant/useVoiceOutput';
 import { SpeakerIcon, SpeakerOffIcon } from '@/components/shell/icons';
@@ -123,7 +123,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
   return (
     <div className="grid gap-10 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)] lg:items-start lg:gap-14">
       <div className="text-center lg:sticky lg:top-24 lg:text-left">
-        <Mascot size={180} className="mx-auto lg:mx-0" />
+        <TaraStar size={180} className="mx-auto lg:mx-0" />
         <p className="mt-6 text-fs2xs font-semibold uppercase tracking-wideTrack text-accent">
           Meet {ASSISTANT_NAME}
         </p>
@@ -164,7 +164,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
           <p className="rounded-card rounded-tl-sm border border-border bg-bg px-4 py-3 text-fsXs leading-normal2 text-text">
             {typed}
             {!reduce && typed.length < GREETING.length && (
-              <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-accent align-middle" />
+              <span className="ml-0.5 inline-block h-3.5 w-[2px] animate-pulse bg-fill align-middle" />
             )}
           </p>
 
@@ -177,7 +177,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
                 transition={{ duration: 0.25 }}
                 className="space-y-2"
               >
-                <p className="ml-auto w-fit max-w-[85%] rounded-card rounded-br-sm bg-accent px-3.5 py-2 text-fsXs text-accent-on">
+                <p className="ml-auto w-fit max-w-[85%] rounded-card rounded-br-sm bg-fill px-3.5 py-2 text-fsXs text-fill-on">
                   {x.q}
                 </p>
                 <p className="rounded-card rounded-tl-sm border border-border bg-bg px-4 py-3 text-fsXs leading-normal2 text-text">
@@ -206,7 +206,7 @@ export function TaraGreeter({ onAuthIntent }: TaraGreeterProps = {}) {
             <a
               href="#auth"
               onClick={() => onAuthIntent?.('signup')}
-              className="rounded-full bg-accent px-4 py-1.5 text-fs2xs font-semibold text-accent-on transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              className="rounded-full bg-fill px-4 py-1.5 text-fs2xs font-semibold text-fill-on transition-opacity hover:opacity-90 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
             >
               That&rsquo;s everything I can answer out here — create an account to really talk to me →
             </a>
