@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect } from 'react';
-import { AUTH_HINT_COOKIE, syncAuthHint } from '@/lib/api';
+import { AUTH_HINT_COOKIE, finishLogOuts, syncAuthHint } from '@/lib/api';
 import { nextPath } from '@/lib/next-path';
 import { decideSessionRedirect } from '@/lib/session-redirect';
 import { clearSession } from '@/lib/session-storage';
@@ -15,6 +15,7 @@ import { clearSession } from '@/lib/session-storage';
  */
 export function SessionRedirect() {
   useEffect(() => {
+    void finishLogOuts();
     try {
       const ownToken = Boolean(sessionStorage.getItem('startova_token'));
       const hasToken = ownToken || (!sessionStorage.getItem('startova_tab_claimed') && Boolean(localStorage.getItem('startova_token')));

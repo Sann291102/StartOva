@@ -146,6 +146,8 @@ describe.skipIf(!DATABASE_URL)('renewing a session (real Postgres)', () => {
       held.push({ id: s.sessionId, token: s.refreshToken });
     }
     await service.logout(userId, held[3]!.token);
+    // The cookie of this one is a moment old: another tab renews it right now.
+    await service.refresh(held[5]!.token);
     expect(await service.surplusSessions(held.slice(0, 4), 4)).toEqual([]);
     expect((await service.surplusSessions(held, 4)).sort()).toEqual([held[0]!.id, held[3]!.id].sort());
     expect(await open()).toBe(4);

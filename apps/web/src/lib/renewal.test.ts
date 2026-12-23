@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiForThisSession, clearToken, getToken, renewSession, setSession, startSession } from './api';
-import { getSessionId } from './session-storage';
+import { apiForThisSession, clearToken, finishLogOuts, getToken, logOutOnServer, renewSession, setSession, startSession } from './api';
+import { getSessionId, pendingLogOuts } from './session-storage';
 
 /** Renewing the session in the browser. STUBBED: the server's answers and the two storages. */
 const access = (sub: string, n: number) => `h.${btoa(JSON.stringify({ sub, n }))}.s`;
@@ -66,6 +66,28 @@ describe('renewing a session', () => {
   });
 });
 
+describe('a log-out that does not reach the server', () => {
+  it('is finished at the next page load, and not forgotten before', async () => {
+    setSession(access('a', 1), 'S1');
+    server.mockRejectedValue(new TypeError('no connection'));
+    await logOutOnServer();
+    clearToken();
+    await finishLogOuts();
+    expect(pendingLogOuts()).toEqual(['S1']);
+    server.mockReset().mockResolvedValueOnce(renewed('a', 2, 'S1')).mockResolvedValueOnce(answer(200, { ok: true }));
+    await finishLogOuts();
+    expect(sent()).toEqual([['refresh', 'S1', undefined], ['logout', 'S1', undefined]]);
+    expect([pendingLogOuts(), getToken()]).toEqual([[], null]);
+  });
+
+  it('is nothing to finish when the session was over anyway', async () => {
+    setSession(access('a', 1), 'S1');
+    server.mockResolvedValue(answer(401));
+    await logOutOnServer();
+    expect(pendingLogOuts()).toEqual([]);
+  });
+});
+
 describe('back from Google', () => {
   it('a number that is not ours changes nothing for the person who is signed in', async () => {
     setSession(access('a', 1), 'S1');
@@ -94,6 +116,31 @@ describe('a person who was signed in before the change', () => {
     expect(await renewSession()).toBe('renewed');
     expect(sent()).toEqual([['refresh', 'new', 'r1'], ['refresh', 'S1', undefined]]);
     expect(JSON.stringify([device.all(), one.all(), two.all()])).not.toContain('r1');
+  });
+
+  it('tells its other tabs also when it signed in long ago, before they shared a token', async () => {
+    device = box({ startova_token: access('a', 1), startova_refresh_token: 'r1' });
+    focus(box(old));
+    server.mockResolvedValueOnce(renewed('a', 2, 'S1'));
+    await renewSession();
+    focus(box({ ...old }));
+    server.mockResolvedValueOnce(renewed('a', 3, 'S1'));
+    await renewSession();
+    expect(sent()[1]).toEqual(['refresh', 'S1', undefined]);
+  });
+
+  it('a new tab never mixes one person with the session number of another', () => {
+    // Anna moved; then Ben, in a tab on the old version, signed in or renewed.
+    device = box({ startova_session: 'anna', startova_token: access('b', 1), startova_refresh_token: 'ben' });
+    focus(box());
+    expect(getToken()).toBe(access('b', 1));
+    expect(getSessionId()).toBeNull();
+  });
+
+  it('signing in again removes an old token that was kept for all tabs', () => {
+    focus(box());
+    setSession(access('a', 2), 'S5');
+    expect(JSON.stringify(device.all())).not.toContain('r1');
   });
 
   it('logs out properly: gets its number first', async () => {

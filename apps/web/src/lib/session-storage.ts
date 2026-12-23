@@ -69,7 +69,8 @@ const SESSION_KEY = 'startova_session';
 /**
  * Where the 30-day token was until December 2026. Read once, to exchange it for
  * a cookie, and deleted then. Such a token lives 30 days, so this and everything
- * marked OLD TOKEN can go 30 days after the release that contains it.
+ * marked OLD TOKEN can go 30 days after the release that contains it. That change
+ * should also delete every `startova_refresh:…` key it finds.
  */
 const REFRESH_KEY = 'startova_refresh_token';
 /** Set once a tab owns a session, so it stops reading the device mirror. */
@@ -111,6 +112,15 @@ function drop(store: 'session' | 'local', key: string): void {
 }
 
 /**
+ * The session number on the device. OLD TOKEN: next to an old token it is left
+ * over from somebody else. This code always removes that token, so its presence
+ * means a tab on the old version signed in or renewed last.
+ */
+function deviceSessionId(): string | null {
+  return read('local', REFRESH_KEY) ? null : read('local', SESSION_KEY);
+}
+
+/**
  * Take ownership of the device's most recent session, once.
  *
  * Only ever called for a tab with no session of its own. Copying the tokens in
@@ -125,8 +135,7 @@ function claimDeviceSession(): void {
   const access = read('local', ACCESS_KEY);
   if (!access) return;
   write('session', ACCESS_KEY, access);
-  for (const key of [SESSION_KEY, REFRESH_KEY]) {
-    const value = read('local', key);
+  for (const [key, value] of [[SESSION_KEY, deviceSessionId()], [REFRESH_KEY, read('local', REFRESH_KEY)]] as const) {
     if (value) write('session', key, value);
   }
 }
@@ -215,6 +224,8 @@ export function writeSession(accessToken: string, sessionId?: string): void {
     write(store, SESSION_KEY, sessionId);
     drop(store, REFRESH_KEY);
   }
+  const owner = tokenOwner(accessToken);
+  if (sessionId && owner && read('local', personKey(owner))) write('local', personKey(owner), MOVED + sessionId);
 }
 
 /**
@@ -226,8 +237,9 @@ export function writeSession(accessToken: string, sessionId?: string): void {
  */
 export function writeRenewal(accessToken: string, sessionId: string): void {
   const owner = tokenOwner(accessToken);
-  const device = read('local', SESSION_KEY);
+  const device = deviceSessionId();
   const sameOnDevice = device ? device === sessionId : Boolean(owner) && tokenOwner(read('local', ACCESS_KEY)) === owner;
+  const exchanged = read('session', REFRESH_KEY);
   write('session', ACCESS_KEY, accessToken);
   write('session', SESSION_KEY, sessionId);
   drop('session', REFRESH_KEY);
@@ -236,8 +248,11 @@ export function writeRenewal(accessToken: string, sessionId: string): void {
     write('local', SESSION_KEY, sessionId);
     drop('local', REFRESH_KEY);
   }
-  const old = owner && read('local', personKey(owner));
-  if (old && old !== ENDED && !old.startsWith(MOVED)) write('local', personKey(owner), MOVED + sessionId);
+  // Another tab may hold a copy of the token that was just exchanged. Using it
+  // would look like a theft, so it is told which session to join.
+  if (!owner) return;
+  const old = read('local', personKey(owner));
+  if (exchanged || (old && old !== ENDED && !old.startsWith(MOVED))) write('local', personKey(owner), MOVED + sessionId);
 }
 
 /**
@@ -257,4 +272,23 @@ export function clearSession(): void {
   for (const store of ['session', 'local'] as const) {
     for (const key of [ACCESS_KEY, SESSION_KEY, REFRESH_KEY]) drop(store, key);
   }
+}
+
+/** Log-outs that did not reach the server. Their cookies still work, and only the server can remove them. */
+const PENDING_KEY = 'startova_logout_pending';
+
+export function pendingLogOuts(): string[] {
+  try {
+    const list: unknown = JSON.parse(read('local', PENDING_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setLogOutPending(sessionId: string, pending: boolean): void {
+  const rest = pendingLogOuts().filter((id) => id !== sessionId);
+  if (pending) rest.push(sessionId);
+  if (rest.length) write('local', PENDING_KEY, JSON.stringify(rest));
+  else drop('local', PENDING_KEY);
 }

@@ -3,7 +3,8 @@ import {
   api,
   ApiError,
   getToken,
-  apiForThisSession,
+  finishLogOuts,
+  logOutOnServer,
   clearToken,
   clearStaleAuthHint,
   syncAuthHint,
@@ -118,6 +119,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
 
   init: async () => {
     stopRetrying();
+    void finishLogOuts();
     if (!getToken()) {
       // No credential, so any `tw_auth` still sitting in the cookie jar is an
       // orphan that outlived its token. Drop it, or middleware keeps waving
@@ -159,11 +161,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
 
   logout: async () => {
     stopRetrying();
-    try {
-      await apiForThisSession('/auth/logout');
-    } catch {
-      // best-effort
-    }
+    await logOutOnServer();
     clearToken();
     set({ status: 'unauthenticated', user: null, capabilities: [], offline: false });
   },

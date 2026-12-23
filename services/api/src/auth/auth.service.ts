@@ -733,13 +733,17 @@ export class AuthService {
    */
   async surplusSessions(held: { id: string; token: string }[], keep: number): Promise<string[]> {
     if (held.length <= keep) return [];
-    const rows = await this.prisma.refreshToken.findMany({
-      where: { tokenHash: { in: held.map((h) => this.hash(h.token)) }, revokedAt: null, expiresAt: { gt: new Date() } },
+    // Judged by the sign-in, not by the token in the cookie: that one may just
+    // have been exchanged by another tab.
+    const rows = await this.prisma.refreshToken.findMany({ where: { tokenHash: { in: held.map((h) => this.hash(h.token)) } } });
+    const mine = rows.map((r) => r.sessionId ?? r.id);
+    const open = await this.prisma.refreshToken.findMany({
+      where: { OR: [{ id: { in: mine } }, { sessionId: { in: mine } }], revokedAt: null, expiresAt: { gt: new Date() } },
       orderBy: { createdAt: 'desc' },
     });
-    for (const old of rows.slice(keep)) await this.endSessions(old.userId, { id: old.id });
-    const kept = new Set(rows.slice(0, keep).map((r) => r.tokenHash));
-    return held.filter((h) => !kept.has(this.hash(h.token))).map((h) => h.id);
+    for (const old of open.slice(keep)) await this.endSessions(old.userId, { id: old.id });
+    const kept = new Set(open.slice(0, keep).map((r) => r.sessionId ?? r.id));
+    return held.filter((h) => !kept.has(h.id)).map((h) => h.id);
   }
 
   private async issue(userId: string, email: string): Promise<Session> {

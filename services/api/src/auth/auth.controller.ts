@@ -1,4 +1,4 @@
-import { Logger, BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Logger, BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res, ServiceUnavailableException, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Equals, IsBoolean, IsEmail, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
@@ -410,6 +410,9 @@ export class AuthController {
     const id = pageSession(req)?.id;
     const token = id ? sessionCookies(req).find((c) => c.id === id)?.token : dto.refreshToken;
     if (!token) throw new UnauthorizedException('Invalid refresh token');
+    // A tab on the old version, whose person moved to a cookie in another tab. It
+    // takes "unavailable" as "still signed in"; a reload lets it join that session.
+    if (!id && token.startsWith('session:')) throw new ServiceUnavailableException('Reload this page');
     return this.hand(req, res, await this.auth.refresh(token, meta(req)));
   }
 

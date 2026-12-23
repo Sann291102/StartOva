@@ -5,6 +5,8 @@ import {
   getSessionId,
   hasStoredSession,
   oldRefreshToken,
+  pendingLogOuts,
+  setLogOutPending,
   writeRenewal,
   writeSession,
 } from './session-storage';
@@ -378,6 +380,40 @@ function apiError(res: Response, path: string, data: unknown): ApiError {
   if (typeof body.needsOperator === 'boolean') err.needsOperator = body.needsOperator;
   if (body.fields && typeof body.fields === 'object') err.fields = body.fields as Record<string, string>;
   return err;
+}
+
+/** End this sign-in on the server. If that cannot be done now, `finishLogOuts` does it later. */
+export async function logOutOnServer(): Promise<void> {
+  try {
+    await apiForThisSession('/auth/logout');
+  } catch (err) {
+    const over = err instanceof ApiError && err.status === 401;
+    const sessionId = getSessionId();
+    if (sessionId && !over) setLogOutPending(sessionId, true);
+  }
+}
+
+/** Finish log-outs that did not reach the server, for instance without a connection. */
+export async function finishLogOuts(): Promise<void> {
+  for (const sessionId of pendingLogOuts()) {
+    try {
+      const res = await requestTokens(sessionId);
+      if (res.status !== 401) {
+        if (!res.ok) continue;
+        const { accessToken } = await res.json();
+        const done = await fetch(`${API_URL}/auth/logout`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'X-Session': sessionId, Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(RENEWAL_TIMEOUT_MS),
+        });
+        if (!done.ok) continue;
+      }
+      setLogOutPending(sessionId, false);
+    } catch {
+      return; // Still no connection: the next page load tries again.
+    }
+  }
 }
 
 /** A POST about this sign-in itself. A tab that still has an old token gets its session number first. */

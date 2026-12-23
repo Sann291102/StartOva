@@ -29,7 +29,10 @@ export function pageSession(req: Headers): { id: string | null } | null {
   // without our permission. This is the third lock: such a request ends here.
   const site = req.headers['sec-fetch-site'];
   const origin = req.headers.origin as string | undefined;
-  if (site ? site === 'cross-site' : origin && !isAllowedOrigin(origin)) throw new ForbiddenException('Not allowed from this address');
+  // Browsers leave `Sec-Fetch-Site` out on plain http. A page of the address that
+  // was asked is our own page.
+  const ownAddress = origin?.replace(/^https?:\/\//, '') === (req.headers['x-forwarded-host'] ?? req.headers.host);
+  if (site ? site === 'cross-site' : origin && !ownAddress && !isAllowedOrigin(origin)) throw new ForbiddenException('Not allowed from this address');
   if (value === 'new') return { id: null };
   if (typeof value !== 'string' || !SESSION_NUMBER.test(value)) throw new BadRequestException('Unknown session');
   return { id: value };

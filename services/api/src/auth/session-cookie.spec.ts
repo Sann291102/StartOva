@@ -31,7 +31,7 @@ describe('the session cookie', () => {
 describe('who may speak for a session', () => {
   it.each([
     ['another site', { 'x-session': 'new', 'sec-fetch-site': 'cross-site' }, 403],
-    ['an older browser on another site', { 'x-session': 'new', origin: 'https://evil.example' }, 403],
+    ['an older browser on another site', { 'x-session': 'new', origin: 'https://evil.example', 'x-forwarded-host': 'app.example.com' }, 403],
     ['a made-up number', { 'x-session': `${id(1)}; Path=/` }, 400],
   ])('not %s', (_, headers, status) => {
     vi.stubEnv('NODE_ENV', 'production');
@@ -43,6 +43,7 @@ describe('who may speak for a session', () => {
     vi.stubEnv('FRONTEND_URL', 'https://app.example.com');
     expect(pageSession(browser(id(1)))).toEqual({ id: id(1) });
     expect(pageSession(request({ 'x-session': 'new', origin: 'https://app.example.com' }))).toEqual({ id: null });
+    expect(pageSession(request({ 'x-session': 'new', origin: 'http://10.0.0.5:3200', 'x-forwarded-host': '10.0.0.5:3200' }))).toEqual({ id: null });
     expect(pageSession(request({}))).toBeNull();
   });
 });
@@ -81,6 +82,10 @@ describe('the routes', () => {
     expect(refresh).toHaveBeenCalledWith('old', expect.anything());
     expect(body).not.toHaveProperty('refreshToken');
     expect(res.cookies[0]).toContain(`so_session_${id(1)}=${token(1)}`);
+  });
+
+  it('renewal: a tab on the old version is not signed out because another tab moved', async () => {
+    await expect(routes({}).refresh(request({}), answer(), { refreshToken: `session:${id(1)}` })).rejects.toMatchObject({ status: 503 });
   });
 
   it('a sixth sign-in on one browser: what the service drops loses its cookie', async () => {
