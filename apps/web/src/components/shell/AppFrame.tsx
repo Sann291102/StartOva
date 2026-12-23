@@ -20,6 +20,7 @@ import { useSessionStore } from '@/lib/store/sessionStore';
 import { DisciplinePanel } from '../discipline/DisciplinePanel';
 import { TermsGate } from './TermsGate';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
+import '@/lib/store/forgetPerson';
 
 // Fetched when first opened: nobody should wait for search code to read the news.
 const CommandPalette = dynamic(() => import('../workspace/CommandPalette').then((m) => m.CommandPalette), { ssr: false });

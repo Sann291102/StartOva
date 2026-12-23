@@ -155,6 +155,30 @@ test('a session that ends while somebody works: one message, and back to the sam
   await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/settings\/account$/);
   await expect(page.getByRole('button', { name: /^Your account/ })).toBeVisible();
+
+  // Somebody else signs in, in the same tab and without a reload: nothing of the first is left.
+  const context = await page.context().browser()!.newContext();
+  const next = newPerson('next');
+  await registerAndVerify(await context.newPage(), next);
+  await context.close();
+  await page.goto('/discipline');
+  await expect(page.getByText('4 hours, 10 trades, ₹10,000 loss')).toBeVisible();
+  const own = { Authorization: `Bearer ${await accessToken(page)}` };
+  expect((await page.request.post(`${API}/auth/logout`, { headers: own, data: {} })).status()).toBe(201);
+  await page.evaluate(() => { const [h, b] = sessionStorage.getItem('startova_token')!.split('.'); sessionStorage.setItem('startova_token', `${h}.${b}.spoiled`); });
+  await rail(page).getByRole('link', { name: 'Settings', exact: true }).focus();
+  await rail(page).getByRole('link', { name: 'Security' }).click();
+  await page.getByRole('link', { name: 'Log in again' }).click();
+  await page.getByLabel('Email address').fill(next.email);
+  await page.getByLabel('Password', { exact: true }).fill(next.password);
+  await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('button', { name: /^Your account, E2E next/ })).toBeVisible();
+  const first = page.getByRole('dialog', { name: 'Your trading rules' });
+  if (await first.isVisible({ timeout: 4000 }).catch(() => false)) await first.getByRole('button', { name: 'Look around without trading' }).click();
+  await rail(page).getByRole('link', { name: 'Trade', exact: true }).focus();
+  await rail(page).getByRole('link', { name: "Today's limits" }).click();
+  await expect(page.getByRole('button', { name: 'Set my rules' }).last()).toBeVisible();
+  await expect(page.getByText('4 hours, 10 trades, ₹10,000 loss')).toHaveCount(0);
 });
 
 test('no connection: one line, and it goes when the connection is back', async ({ page, context }) => {

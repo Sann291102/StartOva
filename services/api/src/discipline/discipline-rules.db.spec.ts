@@ -107,6 +107,29 @@ describe.skipIf(!DATABASE_URL)('trading rules, set once (real Postgres)', () => 
     await expect(service.evaluatePlacement(me, 'reduce', {}, ist('24', '10:05'))).resolves.toBeTruthy();
   });
 
+  it('the older route for one day is no way around the rules', async () => {
+    await service.saveRules(me, RULES, ist('23', '10:00'));
+    const loose = await service.startSession(me, { maxMinutes: 1440, maxTrades: 500, maxLoss: 10_000_000 }, ist('24', '09:20'));
+    expect(loose).toMatchObject({ maxMinutes: 240, maxTrades: 10, maxLoss: 10_000 });
+    expect(await service.saveRules(me, { ...RULES, maxLoss: 50_000 }, ist('24', '09:21'))).toMatchObject({ rules: { maxLoss: 10_000 } });
+  });
+
+  it('closing a position does not start the clock of the day, and its loss counts once the day starts', async () => {
+    await service.saveRules(me, RULES, ist('23', '10:00'));
+    expect((await service.evaluatePlacement(me, 'reduce', {}, ist('24', '09:16'))).sessionId).toBeNull();
+    const instrument = await prisma.instrument.create({ data: { symbol: `TESTRULES${randomUUID().slice(0, 8)}`, displayName: 'TEST DATA', exchange: 'NSE', type: 'EQUITY' } });
+    try {
+      const order = await prisma.order.create({ data: { userId: me, instrumentId: instrument.id, side: 'SELL', quantity: 1 } });
+      await prisma.trade.create({ data: { orderId: order.id, userId: me, instrumentId: instrument.id, side: 'SELL', quantity: 1, fillPrice: 100, charges: 0, realizedPnl: -750, executedAt: ist('24', '09:16') } });
+      const { session } = await service.today(me, ist('24', '13:00'));
+      expect(session).toMatchObject({ budget: { realizedPnl: -750, elapsedMinutes: 0, remainingLoss: 9_250 } });
+    } finally {
+      await prisma.trade.deleteMany({ where: { userId: me } });
+      await prisma.order.deleteMany({ where: { userId: me } });
+      await prisma.instrument.delete({ where: { id: instrument.id } });
+    }
+  });
+
   it('refuses numbers outside the bounds, and changes nothing of another person', async () => {
     const other = me;
     await service.saveRules(other, RULES, ist('23', '10:00'));

@@ -5,6 +5,7 @@ import { Button, StartOvaLogo, TextInput, cn } from '@startova/ui';
 import { fetchRules, type TradingRules } from '@/lib/discipline';
 import { FULL_DAY, START, hoursText, minutesFrom, rupees, summary, wholeFrom } from '@/lib/rules';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
+import { useSessionStore } from '@/lib/store/sessionStore';
 
 const HOURS = [60, 120, 240, FULL_DAY];
 const TRADES = [3, 5, 10, 20];
@@ -23,7 +24,9 @@ const grouped = (n: number) => n.toLocaleString('en-IN');
 export function DisciplinePanel() {
   const gate = useDisciplineStore((s) => s.gate());
   const changing = useDisciplineStore((s) => s.changing);
-  return gate === 'blocked' || changing ? <RulesWindow first={!changing} /> : null;
+  // Not over "Your session ended": there is nothing to save to.
+  const here = useSessionStore((s) => s.status === 'authenticated' || s.offline);
+  return here && (gate === 'blocked' || changing) ? <RulesWindow first={!changing} /> : null;
 }
 
 function RulesWindow({ first }: { first: boolean }) {
@@ -38,6 +41,8 @@ function RulesWindow({ first }: { first: boolean }) {
   const [withTarget, setWithTarget] = useState(false);
   const [target, setTarget] = useState('');
   const touched = useRef(false);
+  /** Minutes from before that are no half hours; they stay until the hours are changed. */
+  const [exact, setExact] = useState<number | null>(null);
   const [hasRules, setHasRules] = useState(false);
 
   // Start from the rules that hold, or from the limits the person set last.
@@ -48,6 +53,7 @@ function RulesWindow({ first }: { first: boolean }) {
       const from = rules ? { ...rules, ...next } : last;
       if (gone || touched.current || !from) return;
       setHours(hoursIn(from.maxMinutes));
+      setExact(from.maxMinutes);
       setTrades(String(from.maxTrades));
       setLoss(grouped(from.maxLoss));
       setWithTarget(from.targetProfit != null);
@@ -57,7 +63,7 @@ function RulesWindow({ first }: { first: boolean }) {
     return () => { gone = true; };
   }, []);
 
-  const maxMinutes = minutesFrom(hours);
+  const maxMinutes = exact ?? minutesFrom(hours);
   const maxTrades = wholeFrom(trades, 500);
   const maxLoss = wholeFrom(loss, 100_000_000);
   const targetProfit = withTarget ? wholeFrom(target, 100_000_000) : null;
@@ -94,7 +100,7 @@ function RulesWindow({ first }: { first: boolean }) {
           </div>
         </header>
 
-        <Rule title="How long may you trade in a day?" own="Or type your own hours" value={hours} onChange={edit(setHours)} wrong={maxMinutes ? null : 'Between half an hour and 24 hours.'} choices={HOURS.map((m) => ({ label: hoursText(m), on: maxMinutes === m, pick: hoursIn(m) }))} mode="decimal" />
+        <Rule title="How long may you trade in a day?" own="Or type your own hours" value={hours} onChange={edit((v) => { setExact(null); setHours(v); })} wrong={maxMinutes ? null : 'Between half an hour and 24 hours.'} choices={HOURS.map((m) => ({ label: hoursText(m), on: maxMinutes === m, pick: hoursIn(m) }))} mode="decimal" />
         <Rule title="How many trades at most?" own="Or type your own number" value={trades} onChange={edit(setTrades)} wrong={maxTrades ? null : 'Between 1 and 500.'} choices={TRADES.map((n) => ({ label: String(n), on: maxTrades === n, pick: String(n) }))} />
         <Rule title="How much may you lose in a day?" own="Or type any amount" value={loss} onChange={edit(setLoss)} wrong={maxLoss ? null : 'Between ₹1 and ₹10 crore.'} choices={LOSSES.map((n) => ({ label: rupees(n), on: maxLoss === n, pick: grouped(n) }))} />
 

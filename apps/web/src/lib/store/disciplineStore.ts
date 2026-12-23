@@ -60,6 +60,8 @@ interface DisciplineState {
 
   init: () => void;
   teardown: () => void;
+  /** Drop everything of the person who was signed in. */
+  reset: () => void;
   /** Ask the server, resetting the retry backoff chain. */
   refresh: () => Promise<void>;
   /** One attempt plus its backoff chain. Internal — callers want `refresh`. */
@@ -171,6 +173,11 @@ export const useDisciplineStore = create<DisciplineState>()((set, get) => ({
     boundaryTimer = null;
     clearRetryChain();
     started = false;
+  },
+
+  reset: () => {
+    get().teardown();
+    set({ status: 'idle', today: null, error: null, submitting: false, submitError: null, breach: null, breachOpenedAt: null, breachDraft: '', changing: false, lookingAround: false, saved: null });
   },
 
   /**

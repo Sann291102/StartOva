@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { logOut } from '@/components/shell/AccountMenu';
 import { Card, CandleLoader, buttonClasses } from '@startova/ui';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { fetchAccountOverview, type AccountOverview } from '@/lib/account';
@@ -27,10 +27,8 @@ import { BillingDetails } from '@/components/profile/BillingDetails';
  * configuration; nothing here is repeated there.
  */
 export default function ProfilePage() {
-  const router = useRouter();
   const status = useSessionStore((s) => s.status);
   const offline = useSessionStore((s) => s.offline);
-  const logout = useSessionStore((s) => s.logout);
   const [overview, setOverview] = useState<AccountOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -101,8 +99,7 @@ export default function ProfilePage() {
             disabled={loggingOut}
             onClick={async () => {
               setLoggingOut(true);
-              await logout();
-              router.push('/signed-out');
+              await logOut();
             }}
             className={buttonClasses({ size: 'sm', variant: 'ghost' })}
           >

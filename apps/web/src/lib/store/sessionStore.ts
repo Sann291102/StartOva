@@ -130,7 +130,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
       // this browser into gated routes to render a signed-out shell — for the
       // cookie's full 30 days, since nothing else in this path clears it.
       clearStaleAuthHint();
-      set({ status: 'unauthenticated', user: null, capabilities: [], offline: false });
+      set({ status: 'unauthenticated', user: null, capabilities: [], offline: false, left: null });
       return;
     }
     // This tab holds a session but the device-wide routing cookie may have been

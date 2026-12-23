@@ -202,7 +202,9 @@ export class DisciplineService {
     const rejection = validateLimits(input);
     if (rejection) throw new BadRequestException({ error: 'invalid_limits', reason: rejection });
 
-    return this.toDto(await this.createSession(this.prisma, userId, { ...input, targetProfit: input.targetProfit ?? null }, at), at);
+    // Saved rules go before what an older page sends: this route must not be a way around them.
+    const stored = await this.storedRules(this.prisma, userId, at);
+    return this.toDto(await this.createSession(this.prisma, userId, stored?.now ?? { ...input, targetProfit: input.targetProfit ?? null }, at), at);
   }
 
   /**
@@ -256,7 +258,8 @@ export class DisciplineService {
     override: { token?: string | null; reason?: string | null },
     at: Date = new Date(),
   ): Promise<DisciplinePlan> {
-    const session = await this.openDay(userId, at);
+    // Closing a position does not start the person's day: it may be an agent's work.
+    const session = intent === 'reduce' ? await this.findSession(userId, istDateKey(at)) : await this.openDay(userId, at);
 
     if (!session) return { userId, sessionId: null, override: null };
     if (intent === 'reduce') return { userId, sessionId: session.id, override: null };
@@ -439,7 +442,7 @@ export class DisciplineService {
    * The session of the day. Opens it from the person's rules when it is a trading
    * day after the market opened and there is none yet.
    */
-  private async openDay(userId: string, at: Date, db: Tx = this.prisma) {
+  private async openDay(userId: string, at: Date, db: Tx | PrismaService = this.prisma) {
     const session = await this.findSession(userId, istDateKey(at), db);
     if (session || !isTradingDay(at) || istMinutesOfDay(at) < MARKET_OPEN_MINUTE) return session;
     const stored = await this.storedRules(db, userId, at);
@@ -447,10 +450,14 @@ export class DisciplineService {
   }
 
   /** Creates the session of the day, or finds the one that a request beside this one created. */
-  private async createSession(db: Tx, userId: string, limits: TradingRules, at: Date) {
+  private async createSession(db: Tx | PrismaService, userId: string, limits: TradingRules, at: Date): Promise<SessionRowWithOverrides> {
+    if ('$transaction' in db) return db.$transaction((tx) => this.createSession(tx, userId, limits, at));
     const tradingDate = istDateKey(at);
+    // The lock that every fill takes: a loss booked at this moment is either in the
+    // sum below, or finds the session and is added to it.
+    await db.$queryRaw`SELECT 1 FROM "PaperWallet" WHERE "userId" = ${userId} FOR UPDATE`;
     // A resting order may have closed a position before the day was opened here.
-    const { _sum } = await db.trade.aggregate({ where: { userId, executedAt: { gte: istMidnightUtc(tradingDate), lte: at } }, _sum: { realizedPnl: true } });
+    const { _sum } = await db.trade.aggregate({ where: { userId, executedAt: { gte: istMidnightUtc(tradingDate) } }, _sum: { realizedPnl: true } });
     await db.disciplineSession.createMany({
       data: [{ ...limitsOf(limits), userId, tradingDate, startedAt: at, realizedPnl: _sum.realizedPnl ?? 0 }],
       skipDuplicates: true,
