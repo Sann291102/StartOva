@@ -198,6 +198,7 @@ export default defineConfig({
       'src/lib/store/*.test.ts',
       // One product name in everything a customer reads.
       'src/lib/product-name.test.ts',
+      'src/lib/storage-migration.test.ts',
       // Wake-word matching and speech text preparation: pure, no DOM. The
       // matcher's false-positive behaviour is the thing worth asserting — a
       // wake word that fires on ordinary speech is worse than none.

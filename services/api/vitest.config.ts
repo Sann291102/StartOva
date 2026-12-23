@@ -345,6 +345,13 @@ export default defineConfig({
       // Skipped, not simulated, when either is absent.
       'src/billing/billing-catalog.spec.ts',
       'src/billing/earlier-plan-name.spec.ts',
+      // Written earlier and never listed, so they had not run. `suite-list.spec.ts` stops that.
+      'src/billing/billing-fixes.spec.ts',
+      'src/notebook/notebook.service.spec.ts',
+      'src/notebook/quality-analytics.spec.ts',
+      'src/notification/notification.service.spec.ts',
+      'src/sim/round-trip.spec.ts',
+      'src/common/suite-list.spec.ts',
       // Owner pricing 2026-12-22: a pass bought early starts where the running one ends.
       'src/billing/billing-pass-stacking.spec.ts',
       'src/billing/billing-disputes.spec.ts',

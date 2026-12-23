@@ -94,7 +94,7 @@ const disclaimer: LegalDocument = {
   navLabel: 'Disclaimer',
   description:
     'What StartOva is and is not. StartOva researches markets and runs simulated (paper) trading; it never gives investment advice and never trades real money.',
-  effectiveDate: '2026-12-19',
+  effectiveDate: '2026-12-23',
   summary:
     'StartOva is a market research and paper-execution platform for Indian markets. It is not an adviser, not a broker, and not a signal service. This page states that boundary in full, because every other page depends on it.',
   pendingReview:
@@ -189,7 +189,7 @@ const riskDisclosure: LegalDocument = {
   navLabel: 'Risk Disclosure',
   description:
     'The risks of trading equities and derivatives, and the specific ways StartOva cannot protect you from them.',
-  effectiveDate: '2026-12-23',
+  effectiveDate: '2026-08-20',
   summary:
     'Trading can lose you money, and derivatives can lose you more money than you put in. This page states the risks plainly, including the ones specific to using a platform like this one.',
   pendingReview:

@@ -52,6 +52,8 @@ jobs:
       NEXT_PUBLIC_API_URL: /api
       NEXT_TELEMETRY_DISABLED: '1'
       WORKSTATION_MARKET_DISPLAY: 'on'
+      WORKSTATION_STRUCTURE_SCAN: 'on'
+      PAPER_EXECUTION_ENABLED: 'true'
       # One machine signs up a dozen people within minutes.
       RATE_LIMIT_AUTH_PER_MIN: '30'
       RATE_LIMIT_ROUTE_PER_MIN: '2000'

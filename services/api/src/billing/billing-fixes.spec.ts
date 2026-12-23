@@ -295,7 +295,7 @@ describe('Billing & Entitlements fixes', () => {
               create: vi.fn().mockResolvedValue({
                 id: 'taxcalc_1',
                 tax_amount_exclusive: 0,
-                amount_total: 448,
+                amount_total: 6320,
                 tax_breakdown: [],
               }),
             },
@@ -312,10 +312,10 @@ describe('Billing & Entitlements fixes', () => {
         baseCustomerProfile as never,
       );
 
-      const q = await svc.quote('u1', 'sentinel_trial_7d', 'LAUNCH20');
-      expect(q.subtotalMinor).toBe(560);
-      expect(q.discountMinor).toBe(112);
-      expect(q.totalMinor).toBe(448);
+      const q = await svc.quote('u1', 'intelligence_daily', 'LAUNCH20');
+      expect(q.subtotalMinor).toBe(7900);
+      expect(q.discountMinor).toBe(1580);
+      expect(q.totalMinor).toBe(6320);
       expect(q.promotionCode).toBe('LAUNCH20');
     });
 
@@ -386,7 +386,7 @@ describe('Billing & Entitlements fixes', () => {
       expect(email.dispatch).toHaveBeenCalledWith(
         'plan_changed',
         'u1@example.com',
-        expect.objectContaining({ FirstName: 'Ada', NewItemName: 'Sentinel Pro (every 3 months)' }),
+        expect.objectContaining({ FirstName: 'Ada', NewItemName: 'StartOva Intelligence, earlier plan (every 3 months)' }),
         { userId: 'u1' },
       );
       expect(notifications.create).toHaveBeenCalledWith(
@@ -437,7 +437,7 @@ describe('Billing & Entitlements fixes', () => {
         baseCustomerProfile as never,
       );
 
-      const q = await svc.quote('u1', 'sentinel_6m');
+      const q = await svc.quote('u1', 'learning_monthly');
       expect(createPreview).toHaveBeenCalledTimes(2);
       expect(createPreview).toHaveBeenLastCalledWith(expect.objectContaining({ automatic_tax: { enabled: false } }));
       expect(q.totalMinor).toBe(24594);
@@ -477,7 +477,7 @@ describe('Billing & Entitlements fixes', () => {
         baseCustomerProfile as never,
       );
 
-      await expect(svc.quote('u1', 'sentinel_6m')).rejects.toBeInstanceOf(ServiceUnavailableException);
+      await expect(svc.quote('u1', 'learning_monthly')).rejects.toBeInstanceOf(ServiceUnavailableException);
     });
   });
 });
