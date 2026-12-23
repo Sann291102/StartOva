@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { admin, type AgentActivity, type LivePositionRow, type TradeStage } from '@/lib/api';
 import { Empty, MetricCard, Panel, Pill, SectionTitle, Table, Td, Th, WindowPicker, ago, fmtNum, fmtTime, usePolling } from '@/components/ui';
@@ -47,6 +47,17 @@ export default function AgentTradesPage() {
   const [filter, setFilter] = useState('all');
   const positions = usePolling(() => admin.execution.positions(), [], 3_000);
   const activity = usePolling(() => admin.execution.agentActivity(hours), [hours], 5_000);
+  // The two reads run on their own timers. When a position opens or closes, read
+  // the activity again at once, so the counts never disagree with the list.
+  const held = positions.data?.map((p) => `${p.positionId}:${p.state}`).join() ?? null;
+  const seen = useRef<string | null>(null);
+  const refreshActivity = activity.refresh;
+  useEffect(() => {
+    if (held === null) return;
+    if (seen.current !== null && seen.current !== held) refreshActivity();
+    seen.current = held;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [held]);
   const a = activity.data;
   const stages = FILTERS.find((f) => f.id === filter)?.stages ?? null;
   const shown = a?.opportunities.filter((o) => !stages || stages.includes(o.stage)) ?? [];

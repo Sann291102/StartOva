@@ -139,6 +139,8 @@ test.describe.serial('Agent paper trades, end to end (TEST DATA prices)', () => 
     await request.post(`${BRIDGE}/test/move?symbol=NIFTY&points=-250`);
     await request.post(`${BRIDGE}/test/outage?on=0`);
     await expect(row).toHaveCount(0, { timeout: ONE_PASS });
+    // The counts below follow the list at once, not on their own timer.
+    await expect(page.getByTestId('agent-row-autonomous-brain')).toContainText('Completed', { timeout: 2_500 });
     const closed = page.locator('[data-testid="agent-opportunity"][data-symbol="NIFTY"][data-stage="CLOSED"]').first();
     await expect(closed).toBeVisible({ timeout: 15_000 });
     await expect(closed).toContainText('Position closed');
