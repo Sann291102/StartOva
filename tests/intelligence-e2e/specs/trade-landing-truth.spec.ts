@@ -24,6 +24,18 @@ test('the landing plans list only what is sold, and Free is "Free"', async ({ pa
   await expect(plans.getByText('Free', { exact: true }).first()).toBeVisible();
 });
 
+test('the landing page promises nothing the product does not do', async ({ page }) => {
+  await page.goto('/');
+  const body = page.locator('body');
+  await expect(body).toContainText('Paper trading on live prices, with simulated money', { timeout: 60_000 });
+  // No daily paper-order limit is enforced, and nothing grants free lifetime learning.
+  await expect(body).not.toContainText(/paper (order )?executions a day/i);
+  await expect(body).not.toContainText(/lifetime free/i);
+  // Agents do place simulated orders, so the page may only rule out real ones.
+  await expect(body).toContainText('No AI in this system can place a real order');
+  await expect(body).not.toContainText(/no AI in (this|the) system can place(?! a real order)/i);
+});
+
 test.describe('option chain and strategy picker', () => {
   test.skip(!FEED_STATE, 'set E2E_FEED_STATE=down (bridge stopped) or up (bridge running)');
 
