@@ -58,7 +58,7 @@ test.describe('Agent Paper Book (admin only)', () => {
     const book = await res.json();
     expect(book.days).toBe(7);
     expect(Object.keys(book.switches).sort()).toEqual(['anyProfileEnabled', 'entriesHalted', 'paperExecutionEnabled', 'squareOffSweep', 'timerRunning', 'zonePaperExecution']);
-    expect(book.perCheck).toHaveLength(9);
+    expect(book.perCheck).toHaveLength(10);
 
     const switches = page.getByTestId('paper-book-switches');
     await expect(switches).toBeVisible();

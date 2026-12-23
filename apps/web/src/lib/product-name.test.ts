@@ -20,12 +20,12 @@ const NOT_SHOWN = /apps[\\/]web[\\/]src[\\/]components[\\/]sentinel[\\/]|apps[\\
 /** Test scenarios, tool names for the model and service logs, not customer text. */
 const INTERNAL = /services[\\/]api[\\/]src[\\/]ai[\\/]eval[\\/]/;
 
-function* files(dir: string): Generator<string> {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = join(dir, e.name);
-    if (e.isDirectory()) yield* files(p);
-    else if (/\.tsx?$/.test(e.name) && !/\.(test|spec|d)\./.test(e.name)) yield p;
-  }
+function files(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+    const path = join(dir, e.name);
+    if (e.isDirectory()) return files(path);
+    return /\.tsx?$/.test(e.name) && !/\.(test|spec|d)\./.test(e.name) ? [path] : [];
+  });
 }
 
 function textsWithOldName(file: string): string[] {
@@ -50,7 +50,7 @@ function textsWithOldName(file: string): string[] {
 
 describe('the product name in customer texts', () => {
   it('is StartOva Intelligence everywhere', () => {
-    const all = ROOTS.flatMap((root) => [...files(join(REPO, root))])
+    const all = ROOTS.flatMap((root) => files(join(REPO, root)))
       .filter((f) => !NOT_SHOWN.test(f) && !INTERNAL.test(f))
       .flatMap(textsWithOldName);
     expect(all).toEqual([]);

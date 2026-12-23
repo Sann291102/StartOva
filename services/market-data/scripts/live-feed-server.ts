@@ -2743,7 +2743,6 @@ async function main(): Promise<void> {
           },
           distribution: { since: new Date(distribution.since).toISOString(), consumers: distribution.snapshot() },
           coordinator: dhanCoordinator.stats(),
-          upstream: { candles: candleGuard.stats(), expiries: expiryGuard.stats() },
           lttEncoding,
           // Live or delayed, and who delivers the data (Task 9B).
           display: displayStamp(DISPLAY, displayWarmingUp()),

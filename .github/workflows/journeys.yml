@@ -1,0 +1,114 @@
+name: Journeys
+
+# The app in a real browser: website, admin console, API and Postgres of this
+# commit, with nothing inside the app stubbed. Prices come from the TEST DATA
+# feed, so it needs no provider, no key and no open market.
+#
+# Every night, by hand, and on a pull request that changes the journeys.
+
+on:
+  schedule:
+    - cron: '30 20 * * *' # 02:00 IST
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tests/intelligence-e2e/**'
+      - '.github/workflows/journeys.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: journeys-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  journeys:
+    name: Browser journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: startova
+          POSTGRES_PASSWORD: startova
+          POSTGRES_DB: startova_journeys
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U startova"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # A throwaway database and made-up values that live as long as this job.
+      DATABASE_URL: postgresql://startova:startova@localhost:5432/startova_journeys
+      API_PORT: '4100'
+      FRONTEND_URL: http://localhost:3100
+      DHAN_LIVE_URL: http://127.0.0.1:4640
+      FEED_PROXY_TARGET: http://127.0.0.1:4640
+      API_PROXY_TARGET: http://127.0.0.1:4100
+      ADMIN_API_URL: http://127.0.0.1:4100
+      NEXT_PUBLIC_API_URL: /api
+      NEXT_TELEMETRY_DISABLED: '1'
+      WORKSTATION_MARKET_DISPLAY: 'on'
+      # One machine signs up a dozen people within minutes.
+      RATE_LIMIT_AUTH_PER_MIN: '30'
+      RATE_LIMIT_ROUTE_PER_MIN: '2000'
+      RATE_LIMIT_GLOBAL_PER_MIN: '5000'
+      E2E_BASE_URL: http://localhost:3100
+      E2E_API_URL: http://localhost:4100
+      E2E_ADMIN_URL: http://localhost:3101
+      E2E_BRIDGE_URL: http://localhost:4640
+      E2E_FEED_STATE: up
+      E2E_OPERATOR_EMAIL: operator@example.com
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Make this run's own secrets
+        run: |
+          for name in JWT_SECRET OPERATOR_JWT_SECRET ADMIN_API_TOKEN ADMIN_SESSION_SECRET SENTINEL_SERVICE_TOKEN E2E_OPERATOR_PASSWORD; do
+            value=$(openssl rand -hex 32)
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+            if [ "$name" = ADMIN_API_TOKEN ]; then echo "E2E_ADMIN_API_TOKEN=$value" >> "$GITHUB_ENV"; fi
+            if [ "$name" = E2E_OPERATOR_PASSWORD ]; then echo "OPERATOR_PASSWORD=$value" >> "$GITHUB_ENV"; fi
+          done
+      - run: npm ci
+      - run: npm ci
+        working-directory: tests/intelligence-e2e
+      - run: npx playwright install --with-deps chromium
+        working-directory: tests/intelligence-e2e
+      - name: Prepare the database
+        run: |
+          npx prisma migrate deploy --schema packages/database/prisma/schema.prisma
+          npm run seed -w @startova/database
+          npm run operator:create -w @startova/database -- "$E2E_OPERATOR_EMAIL"
+      - name: Build
+        run: |
+          npm run build -w services/api
+          npm run build -w apps/web
+          npm run build -w apps/admin
+      - name: Start the stack
+        run: |
+          mkdir -p "$RUNNER_TEMP/logs"
+          node tests/intelligence-e2e/test-feed.mjs 4640 > "$RUNNER_TEMP/logs/feed.log" 2>&1 &
+          (cd services/api && node dist/main.js) > "$RUNNER_TEMP/logs/api.log" 2>&1 &
+          (cd apps/web && npx next start -p 3100) > "$RUNNER_TEMP/logs/web.log" 2>&1 &
+          (cd apps/admin && npx next start -p 3101) > "$RUNNER_TEMP/logs/admin.log" 2>&1 &
+          for url in http://localhost:4640/health http://localhost:4100/health http://localhost:3100/ http://localhost:3101/login; do
+            curl --silent --fail --output /dev/null --retry 60 --retry-delay 2 --retry-all-errors "$url" || { echo "$url did not start"; tail -n 60 "$RUNNER_TEMP"/logs/*.log; exit 1; }
+          done
+      - name: Run the journeys that need no outside provider
+        working-directory: tests/intelligence-e2e
+        run: >-
+          npx playwright test core-path account-overview coupons-retired
+          home-data-truth home-workspace intelligence-pricing intelligence-sidebar
+          learning-v2 profile-settings sentinel-retired
+          admin-intelligence-ops admin-learning-quality admin-paper-book
+      - name: Server logs
+        if: failure()
+        run: tail -n 80 "$RUNNER_TEMP"/logs/*.log
