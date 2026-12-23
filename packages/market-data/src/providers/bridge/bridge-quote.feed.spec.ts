@@ -88,6 +88,18 @@ describe('ticksFromBridgeSnapshot', () => {
       ticksFromBridgeSnapshot({ indices: [q({ updatedAt: '2026-12-22T12:49:00.000Z' })] }, 'dhan', { now: NOW, maxQuoteAgeMs: 300_000 }),
     ).toHaveLength(1);
   });
+
+  it('allows for the display delay when the bridge serves delayed prices, and only then', () => {
+    // 16 minutes old: too old when live, current for a 15-minute delayed view.
+    const old = q({ updatedAt: '2026-12-22T12:35:40.000Z' });
+    expect(ticksFromBridgeSnapshot({ indices: [old] }, 'dhan', at)).toHaveLength(0);
+    expect(
+      ticksFromBridgeSnapshot({ indices: [old], display: { mode: 'delayed', delayMinutes: 15, via: 'Dhan' } }, 'dhan', at),
+    ).toHaveLength(1);
+    expect(
+      ticksFromBridgeSnapshot({ indices: [old], display: { mode: 'live', delayMinutes: 0, via: 'Dhan' } }, 'dhan', at),
+    ).toHaveLength(0);
+  });
 });
 
 describe('BridgeQuoteFeed', () => {

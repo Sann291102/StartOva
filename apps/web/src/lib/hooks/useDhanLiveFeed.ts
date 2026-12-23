@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { fetchDhanQuotes, type DhanLiveQuote, type DhanLiveSnapshot } from '../dhanLiveFeed';
+import { fetchDhanQuotes, type DhanDisplayStamp, type DhanLiveQuote, type DhanLiveSnapshot } from '../dhanLiveFeed';
 import { hasAnyPricedQuote } from '../markets/quoteDisplay';
 import { resolvePublicBase } from '../public-base';
 
@@ -19,7 +19,16 @@ const POLL_MS = 5000;
 const GRACE_MS = 20000;
 const EMPTY_SNAPSHOT: DhanLiveSnapshot = { marketOpen: false, indices: [], stocks: [], etfs: [], commodities: [], sectors: [] };
 
-type State = { snapshot: DhanLiveSnapshot | null; status: DhanFeedStatus };
+type State = {
+  snapshot: DhanLiveSnapshot | null;
+  status: DhanFeedStatus;
+  /**
+   * The newest display stamp seen, kept apart from `snapshot` because a
+   * delayed bridge that is still warming up sends a stamp with no prices,
+   * and that snapshot is (correctly) not adopted.
+   */
+  display?: DhanDisplayStamp | null;
+};
 type Listener = (state: State) => void;
 
 /**
@@ -63,11 +72,15 @@ function scheduleUnreachable() {
   if (graceTimer || state.status === 'unreachable') return;
   graceTimer = setTimeout(() => {
     graceTimer = null;
-    setState({ snapshot: state.snapshot, status: 'unreachable' });
+    setState({ ...state, status: 'unreachable' });
   }, GRACE_MS);
 }
 
 function apply(data: DhanLiveSnapshot) {
+  const display = data.display ?? null;
+  if (JSON.stringify(display) !== JSON.stringify(state.display ?? null)) {
+    setState({ ...state, display });
+  }
   const empty =
     data.indices.length === 0 &&
     data.stocks.length === 0 &&
@@ -81,7 +94,7 @@ function apply(data: DhanLiveSnapshot) {
     return;
   }
   clearGrace();
-  setState({ snapshot: data, status: data.marketOpen ? 'live' : 'closed' });
+  setState({ snapshot: data, status: data.marketOpen ? 'live' : 'closed', display });
 }
 
 /**
@@ -181,6 +194,8 @@ export function useDhanLiveFeed(): {
    */
   sectors: DhanLiveQuote[] | null;
   status: DhanFeedStatus;
+  /** Live or delayed, and the source; null before the first stamp or from an older bridge. */
+  display: DhanDisplayStamp | null;
 } {
   // Deliberately NOT seeded from the module-level `state` singleton. That
   // singleton is empty during SSR but usually already holds a snapshot on the
@@ -202,5 +217,6 @@ export function useDhanLiveFeed(): {
     // and an empty array would claim the feed answered "no sectors".
     sectors: local.snapshot ? (s.sectors ?? null) : null,
     status: local.status,
+    display: local.display ?? null,
   };
 }

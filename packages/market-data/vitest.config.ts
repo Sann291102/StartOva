@@ -94,6 +94,9 @@ export default defineConfig({
       // Task 5D: the ingestor persists live quotes from the bridge rather than
       // a second Dhan socket; nothing but a real, new, live price is written.
       'src/providers/bridge/bridge-quote.feed.spec.ts',
+      // Task 9B: the licensing switch. Delayed prices must never be served
+      // younger than the delay, and a malformed setting must not go live.
+      'src/display/display-policy.spec.ts',
     ],
     environment: 'node',
     testTimeout: 5_000,

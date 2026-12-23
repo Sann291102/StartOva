@@ -5,6 +5,8 @@ import { cn, Badge } from '@startova/ui';
 import { HEADLINE_INDICES, TICKER_EXTRA_INDICES } from '@/lib/reference/instruments';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
 import { toDisplayRow, directionClass, unavailableRow, type QuoteDisplayRow } from '@/lib/markets/quoteDisplay';
+import { displayLabels, type DisplayLabels } from '@/lib/markets/displayLabel';
+import type { DhanFeedStatus } from '@/lib/hooks/useDhanLiveFeed';
 
 function TickerItem({ q }: { q: QuoteDisplayRow }) {
   return (
@@ -16,11 +18,40 @@ function TickerItem({ q }: { q: QuoteDisplayRow }) {
   );
 }
 
-function MarketStatusBadge({ status }: { status: 'loading' | 'live' | 'closed' | 'unreachable' }) {
-  if (status === 'live') return <Badge tone="positive" className="px-1.5 py-0 text-[9px]">MARKET LIVE</Badge>;
+function MarketStatusBadge({ status, labels }: { status: DhanFeedStatus; labels: DisplayLabels }) {
+  // A delayed bridge still warming up sends no prices on purpose: say so,
+  // rather than calling it an outage.
+  if (status === 'unreachable' && labels.warmingUp && labels.badge) {
+    return (
+      <Badge tone="neutral" className="px-1.5 py-0 text-[9px]" title={labels.title ?? undefined}>
+        {labels.badge}
+      </Badge>
+    );
+  }
+  // Delayed prices are not live prices: say only that the market is open.
+  if (status === 'live') {
+    return <Badge tone="positive" className="px-1.5 py-0 text-[9px]">{labels.delayed ? 'MARKET OPEN' : 'MARKET LIVE'}</Badge>;
+  }
   if (status === 'closed') return <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">MARKET CLOSED</Badge>;
   if (status === 'loading') return <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">LOADING</Badge>;
   return <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">PRICES UNAVAILABLE</Badge>;
+}
+
+/**
+ * Where the prices come from and how current they are (Task 9B): a
+ * "15 MIN DELAYED" badge when delayed, and the source either way. Nothing at
+ * all from an older bridge that does not say.
+ */
+function DisplaySource({ labels }: { labels: DisplayLabels }) {
+  if (!labels.source && !labels.badge) return null;
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1.5" title={labels.title ?? undefined} data-testid="ticker-display-source">
+      {labels.delayed && !labels.warmingUp && labels.badge && (
+        <Badge tone="warning" className="px-1.5 py-0 text-[9px]">{labels.badge}</Badge>
+      )}
+      {labels.source && <span className="text-[10px] text-faint">{labels.source}</span>}
+    </span>
+  );
 }
 
 /**
@@ -59,7 +90,8 @@ function MarketStatusBadge({ status }: { status: 'loading' | 'live' | 'closed' |
  */
 export function Ticker() {
   const reduce = useReducedMotion();
-  const { quotes, sectors, status } = useDhanLiveFeed();
+  const { quotes, sectors, status, display } = useDhanLiveFeed();
+  const labels = displayLabels(display);
 
   if (status === 'loading') {
     return (
@@ -91,7 +123,8 @@ export function Ticker() {
         className="flex h-9 shrink-0 items-center gap-3 overflow-x-auto border-b border-border bg-card px-3"
         aria-label="Market index prices"
       >
-        <div className="shrink-0"><MarketStatusBadge status={status} /></div>
+        <div className="shrink-0"><MarketStatusBadge status={status} labels={labels} /></div>
+        <DisplaySource labels={labels} />
         {items.map((q) => (
           <TickerItem key={q.symbol} q={q} />
         ))}
@@ -104,7 +137,8 @@ export function Ticker() {
       className="flex h-9 shrink-0 items-center gap-3 border-b border-border bg-card pl-3"
       aria-label="Market index prices"
     >
-      <div className="shrink-0"><MarketStatusBadge status={status} /></div>
+      <div className="shrink-0"><MarketStatusBadge status={status} labels={labels} /></div>
+      <DisplaySource labels={labels} />
       {/* Badge lives outside the scrolling track on purpose: the marquee
           translates the whole track across 100%+ of its own width on a loop,
           so any fixed label placed *inside* it gets swept over repeatedly. */}

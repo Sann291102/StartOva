@@ -1,6 +1,7 @@
 import { MarketFeed, StatusHandler, TickHandler, TypedEmitter, Unsubscribe } from '../../contracts/feed';
 import { InstrumentRef } from '../../contracts/instrument-ref';
 import { FeedMode, FeedStatus, FeedStatusEvent, MarketTick } from '../../contracts/tick';
+import { displayDelayMs } from '../../display/display-policy';
 
 /**
  * A market feed that reads the live-feed bridge instead of opening a Dhan
@@ -88,8 +89,13 @@ export function ticksFromBridgeSnapshot(
   opts: { now?: Date; maxQuoteAgeMs?: number } = {},
 ): MarketTick[] {
   const nowMs = (opts.now ?? new Date()).getTime();
-  const maxAge = opts.maxQuoteAgeMs ?? DEFAULT_MAX_QUOTE_AGE_MS;
   if (!body || typeof body !== 'object') return [];
+  // In delayed display mode every quote the bridge serves is at least the
+  // delay old by design, so the age allowance grows by exactly that much.
+  // Without this the ingestor would write nothing while prices are delayed.
+  const maxAge =
+    (opts.maxQuoteAgeMs ?? DEFAULT_MAX_QUOTE_AGE_MS) +
+    displayDelayMs((body as { display?: { mode?: unknown; delayMinutes?: unknown } }).display);
   const out: MarketTick[] = [];
   for (const [group, segment] of Object.entries(BRIDGE_GROUP_SEGMENT)) {
     const list = (body as Record<string, unknown>)[group];

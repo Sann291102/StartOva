@@ -89,3 +89,7 @@ export * from './universe';
 // Live market-data distribution, measured at the bridge: per-consumer request
 // accounting, tick freshness and the bridge's own health verdict.
 export * from './distribution/distribution';
+
+// Display policy: live or delayed prices, and who delivers them. A licensing
+// switch, default live; see display/display-policy.ts.
+export * from './display/display-policy';

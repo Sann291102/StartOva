@@ -91,3 +91,36 @@ describe('parseParticipantOi', () => {
     expect(parseParticipantOi(csv).rows[0].futureIndexLong).toBeNull();
   });
 });
+
+describe('breadth under a delayed price display (Task 9B)', () => {
+  const live = {
+    index: 'NIFTY 50',
+    last: 25465.2,
+    percentChange: -0.38,
+    advances: 18,
+    declines: 32,
+    unchanged: 0,
+    fetchedAt: '2026-12-23T05:00:00.000Z',
+  };
+
+  async function breadthWith(delay: string | undefined) {
+    const { NseService } = await import('./nse.service');
+    if (delay === undefined) delete process.env.MARKET_DATA_DISPLAY_DELAY_MIN;
+    else process.env.MARKET_DATA_DISPLAY_DELAY_MIN = delay;
+    try {
+      const svc = new NseService();
+      (svc as unknown as { breadthLive: () => Promise<typeof live> }).breadthLive = async () => live;
+      return await svc.breadth();
+    } finally {
+      delete process.env.MARKET_DATA_DISPLAY_DELAY_MIN;
+    }
+  }
+
+  it('passes the index level through when prices are live', async () => {
+    expect(await breadthWith(undefined)).toEqual(live);
+  });
+
+  it('withholds the near-live index level and change when delayed, keeping the counts', async () => {
+    expect(await breadthWith('15')).toEqual({ ...live, last: null, percentChange: null });
+  });
+});

@@ -224,6 +224,10 @@ export default defineConfig({
       // per episode, only during a session the API's OWN calendar calls open,
       // and never during the startup grace.
       'src/sim/feed-health.spec.ts',
+      // Task 9B: delayed display prices are not an outage; a stopped feed still is.
+      'src/sim/feed-health-delay.spec.ts',
+      // Task 9B: one viewer row per customer per IST day per display mode.
+      'src/market-data-display/display-audience.spec.ts',
       // Phase 4.2 — telling "the stack was off" from "the stack was broken".
       'src/common/runtime-marker.spec.ts',
       // Phase 6.5 — the learning cycle reading the brain's real trades.

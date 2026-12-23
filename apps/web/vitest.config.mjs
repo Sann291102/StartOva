@@ -172,6 +172,8 @@ export default defineConfig({
       // same path is packages/market-data/src/quotes/last-price.spec.ts.
       'src/lib/markets/quoteDisplay.test.ts',
       'src/lib/markets/homeSummary.test.ts',
+      // Task 9B: the words a customer sees about the price source and delay.
+      'src/lib/markets/displayLabel.test.ts',
       // Chart-detection routing. Pins the collision between "mark the fair
       // value gaps" (draw) and "what is a fair value gap" (explain), which
       // reach the same matcher with the same words.
