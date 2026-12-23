@@ -6,6 +6,7 @@ import {
   loadMarketDataConfigFromEnv,
   MarketFeed,
   MarketDataConfig,
+  loadDisplayPolicy,
 } from '@startova/market-data';
 import { InstrumentRegistryService } from '../instruments/instrument-registry.service';
 import { TickPipelineService } from './tick-pipeline.service';
@@ -77,6 +78,14 @@ export class FeedManagerService implements OnApplicationBootstrap, OnModuleDestr
         'MARKET_DATA_FEED=dhan opens a second Dhan connection with a boot-time token (no renewal). ' +
           'Prefer MARKET_DATA_FEED=bridge, which reads the live-feed bridge instead.',
       );
+      // Delayed display (Task 9B) is applied by the bridge. A direct socket
+      // writes live prices whatever the setting, so say so loudly.
+      if (loadDisplayPolicy().mode === 'delayed') {
+        this.logger.error(
+          'MARKET_DATA_DISPLAY_DELAY_MIN is set but MARKET_DATA_FEED=dhan writes LIVE quotes, bypassing the delay. ' +
+            'Use MARKET_DATA_FEED=bridge while prices must be delayed.',
+        );
+      }
     }
     this.feed = createMarketFeed(this.config, {
       resolveAnchor: this.instruments.anchorResolver,

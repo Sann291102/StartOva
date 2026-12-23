@@ -1,4 +1,5 @@
 import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { loadDisplayPolicy } from '@startova/market-data';
 import {
   archiveCandidates,
   datasetUrl,
@@ -103,6 +104,8 @@ interface CacheEntry {
 export class NseService {
   private readonly logger = new Logger(NseService.name);
   private readonly cache = new Map<string, CacheEntry>();
+  /** Live or delayed price display (Task 9B); read once, like the bridge. */
+  private readonly delayedDisplay = loadDisplayPolicy().mode === 'delayed';
 
   /** Cookies from the last successful prime, and when it happened. */
   private cookie: string | null = null;
@@ -196,6 +199,14 @@ export class NseService {
    * signal flags because nothing counted advancing and declining constituents.
    */
   async breadth(index = 'NIFTY 50'): Promise<BreadthSnapshot> {
+    const snapshot = await this.breadthLive(index);
+    // While prices are shown delayed (Task 9B) this route must not hand out a
+    // near-live index level: the level and its change are withheld (shown as
+    // missing). The advance/decline counts are not prices and stay.
+    return this.delayedDisplay ? { ...snapshot, last: null, percentChange: null } : snapshot;
+  }
+
+  private async breadthLive(index: string): Promise<BreadthSnapshot> {
     return this.cached(`indices:${index}`, async () => {
       const raw = await this.readJson('indices');
       const rows = Array.isArray(asRecord(raw)?.data) ? (asRecord(raw)!.data as unknown[]) : [];

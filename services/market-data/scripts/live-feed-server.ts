@@ -939,13 +939,36 @@ function captureDelayedSnapshot(): void {
 }
 
 /**
+ * Delayed mode only: may the CURRENT snapshot be served as it is?
+ *
+ * Only when nothing in it can be younger than the delay, judged two ways: the
+ * bridge has received no tick within the delay (its own receive clock, which
+ * also moves on packets that carry bid/ask/OHLC but no trade), and the newest
+ * last-trade stamp is older than the delay (a recovery file loaded at boot has
+ * no receive time at all).
+ */
+function currentIsOldEnough(current: Record<string, unknown>, now: number): boolean {
+  const lastReceived = tickClock.lastAt();
+  if (lastReceived !== null && now - lastReceived < DISPLAY_DELAY_MS) return false;
+  const newest = newestQuoteMs(current);
+  return newest === null || now - newest >= DISPLAY_DELAY_MS;
+}
+
+/** Delayed mode: true while no snapshot old enough exists to serve. */
+function displayWarmingUp(now = Date.now()): boolean {
+  if (!delayedSnapshots) return false;
+  if (currentIsOldEnough(snapshot(), now)) return false;
+  return delayedSnapshots.pick(now) === null;
+}
+
+/**
  * The snapshot every consumer is served, serialized.
  *
  * Live: the current snapshot plus its `display` stamp.
  *
  * Delayed, in this order:
- *  - if even the newest price is already older than the delay (a closed
- *    market, a quiet socket), the current snapshot is served as it is;
+ *  - if nothing in the current snapshot can be younger than the delay (a
+ *    closed market, a quiet socket), it is served as it is;
  *  - otherwise the newest buffered snapshot at least the delay old;
  *  - otherwise (just after a restart) no quotes at all, stamped
  *    `warmingUp`. A price is shown late or not at all, never early.
@@ -953,8 +976,7 @@ function captureDelayedSnapshot(): void {
 function displaySnapshotJson(now = Date.now()): string {
   const current = { ...snapshot(), display: displayStamp(DISPLAY) };
   if (!delayedSnapshots) return JSON.stringify(current);
-  const newest = newestQuoteMs(current);
-  if (newest === null || now - newest >= DISPLAY_DELAY_MS) return JSON.stringify(current);
+  if (currentIsOldEnough(current, now)) return JSON.stringify(current);
   const buffered = delayedSnapshots.pick(now);
   if (buffered) return buffered;
   return JSON.stringify({
@@ -2736,7 +2758,7 @@ async function main(): Promise<void> {
           now: new Date().toISOString(),
           // Live or delayed, and who delivers the data (Task 9B). Public, like
           // the rest of /status: it is what the customer's screen is told.
-          display: displayStamp(DISPLAY, delayedSnapshots !== null && delayedSnapshots.pick(Date.now()) === null),
+          display: displayStamp(DISPLAY, displayWarmingUp()),
           universe: { stocks: stocks.length, etfs: etfs.length, commodities: commodities.length },
           // ── THE FIELD THAT WOULD HAVE ENDED THE 2026-08-17 INCIDENT IN A
           // MINUTE. The bridge was up, answering, reporting a healthy-looking
