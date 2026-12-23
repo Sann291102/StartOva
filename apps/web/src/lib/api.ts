@@ -1,3 +1,4 @@
+import { resolvePublicBase } from './public-base';
 import {
   clearSession,
   getAccessToken,
@@ -6,7 +7,7 @@ import {
   writeSession,
 } from './session-storage';
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+export const API_URL = resolvePublicBase(process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000', '/api');
 
 /**
  * The token this TAB is signed in with.

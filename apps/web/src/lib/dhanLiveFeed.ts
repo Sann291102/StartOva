@@ -1,4 +1,6 @@
-const DHAN_LIVE_URL = process.env.NEXT_PUBLIC_DHAN_LIVE_URL || '/feed';
+import { resolvePublicBase } from './public-base';
+
+const DHAN_LIVE_URL = resolvePublicBase(process.env.NEXT_PUBLIC_DHAN_LIVE_URL || '/feed', '/feed');
 
 /**
  * Client for the standalone Dhan live-feed bridge
