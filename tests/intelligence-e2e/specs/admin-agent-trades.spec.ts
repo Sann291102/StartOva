@@ -13,7 +13,8 @@ import { API, passDisciplineGate } from './helpers';
  * AUTONOMOUS_ENGINE_ENABLED and SQUARE_OFF_SWEEP_ENABLED=true, TRADER_CEO_MODE=active, armed
  * autonomous-brain profiles for NIFTY and BANKNIFTY on one consenting customer
  * account (new for each run: the journey sets its daily limits and then takes a
- * loss, after which the agent is rightly stopped), market hours, and:
+ * loss, and after a few runs the daily loss limit rightly stops the agent), market
+ * hours, and:
  *
  *   E2E_TEST_BRIDGE_URL                          e.g. http://127.0.0.1:4610
  *   E2E_OPERATOR_EMAIL / E2E_OPERATOR_PASSWORD   console operator
@@ -136,7 +137,7 @@ test.describe.serial('Agent paper trades, end to end (TEST DATA prices)', () => 
     await request.post(`${BRIDGE}/test/outage?on=1`);
     // No price: shown as unknown, never as zero.
     await expect(row.locator('td').nth(4)).toHaveText('—', { timeout: 20_000 });
-    await request.post(`${BRIDGE}/test/move?symbol=NIFTY&points=-250`);
+    await request.post(`${BRIDGE}/test/move?symbol=NIFTY&points=-80`);
     await request.post(`${BRIDGE}/test/outage?on=0`);
     await expect(row).toHaveCount(0, { timeout: ONE_PASS });
     // The counts below follow the list at once, not on their own timer.
