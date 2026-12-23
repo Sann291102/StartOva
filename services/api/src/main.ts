@@ -176,6 +176,11 @@ async function bootstrap() {
   // from any host on the network). Container/K8s deployments set HOST=0.0.0.0
   // explicitly, behind the private-network boundary. Mirrors services/sentinel.
   const host = process.env.HOST || '127.0.0.1';
+  // The proxy in front keeps connections open and reuses them (Caddy for two
+  // minutes). Node closes an idle one after five seconds, and a request that is
+  // sent at that moment is lost: a good sign-in then reads "not answering". So the
+  // proxy is always the one that closes first.
+  app.getHttpServer().keepAliveTimeout = 125_000;
   await app.listen(port, host);
   console.log(`StartOva backend listening on ${host}:${port}`);
 
