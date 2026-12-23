@@ -25,7 +25,8 @@ concurrency:
 jobs:
   journeys:
     name: Browser journeys
-    runs-on: ubuntu-latest
+    # Not `latest`: Playwright has no browser for a new Ubuntu until it is upgraded.
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     services:
       postgres:

@@ -23,7 +23,7 @@ it.each([
   const patterns = [...readFileSync(join(root, config), 'utf8').matchAll(/^\s*'(src\/[^']+\.(?:spec|test)\.[^']+)'/gm)].map((m) => m[1]);
   const listed = (file: string) =>
     patterns.some((p) => {
-      const source = p.replace(/[.+()[\]]/g, '\\$&').replace(/\{([^}]+)\}/g, (_, x: string) => `(${x.replaceAll(',', '|')})`).replaceAll('**/', '\u0000').replaceAll('*', '[^/]*').replaceAll('\u0000', '(.*/)?');
+      const source = p.replace(/[\\.+()[\]]/g, '\\$&').replace(/\{([^}]+)\}/g, (_, x: string) => `(${x.replaceAll(',', '|')})`).replaceAll('**/', '\u0000').replaceAll('*', '[^/]*').replaceAll('\u0000', '(.*/)?');
       return new RegExp(`^${source}$`).test(file);
     });
   const missing = tests(join(root, 'src')).map((f) => relative(root, f).replaceAll('\\', '/')).filter((f) => !listed(f));

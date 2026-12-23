@@ -205,6 +205,8 @@ jobs:
   database-tests:
     name: Database tests
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     # Money, orders, access and records against a real Postgres. These suites
     # skip themselves without TEST_DATABASE_URL, so until this job existed they
     # were green in CI without having run: the paper order engine lost fills and
