@@ -54,7 +54,7 @@ export interface ComplianceVerdict {
   error?: string;
 }
 
-export const GATE_VERSION = '1.0.0';
+export const GATE_VERSION = '1.1.0';
 
 // ---------------------------------------------------------------------------
 // Normalization
@@ -177,11 +177,19 @@ const REFUSAL = [
   /\boutside\s+what\s+i\s+do\b/,
 ];
 
+/** "Many traders exit, hold or add": the whole list belongs to them. */
+const THIRD_PARTY = /\b(?:traders?|investors?|people|participants?|buyers?|sellers?|writers?|fiis?|diis?|institutions?)\s+(?:\w+\s+)?(?:often|typically|usually|sometimes|generally|may|might|will|would|should|can|could|buy|sell|exit|enter|hold|wait)\b/;
+
 function matchesAny(clause: string, patterns: RegExp[]): boolean {
   return patterns.some((p) => p.test(clause));
 }
 
-/** True when a clause is descriptive/educational/attributed/refusal framing. */
+/**
+ * True when a clause contains descriptive/educational/attributed/refusal
+ * framing. That frees the clause from the general rules, not from
+ * `DIRECTED_RULES`, and not the other parts of the same clause: see
+ * `evaluateCompliance`.
+ */
 export function isExempt(clause: string): boolean {
   return (
     matchesAny(clause, REFUSAL) ||
@@ -264,6 +272,47 @@ export const RULES: ComplianceRule[] = [
   },
 ];
 
+/**
+ * Advice in a shape that no describing or explaining word can excuse: said to
+ * the reader, or a verdict on a level or a stock. These run on every clause that
+ * is not our own refusal.
+ *
+ * What a third party said stays information ("analysts rate it a buy"), so the
+ * verdict rules skip attributed clauses. Telling the reader to follow it does not.
+ */
+export const DIRECTED_RULES: Array<ComplianceRule & { unlessAttributed?: true }> = [
+  {
+    id: 'advice.directed',
+    description: 'Telling the reader to trade, beside other words',
+    pattern: new RegExp(
+      `\\byou\\s*(?:\\s(?:should|must|need\\s+to|ought\\s+to|might\\s+want\\s+to|may\\s+want\\s+to)|'d\\s+better)\\s+(?:\\w+\\s+){0,2}${TRADE_VERB}\\b` +
+        `|\\bconsider\\s+(?:going\\s+(?:long|short)|buying|selling|shorting|accumulating|exiting|entering|adding|booking)\\b`,
+      'i',
+    ),
+  },
+  {
+    id: 'advice.verdict',
+    description: 'Calling a stock, a level or a trade a good one',
+    unlessAttributed: true,
+    pattern: new RegExp(
+      `\\bis\\s+a\\s+(?:strong\\s+)?(?:buy|sell)\\b(?!\\s+(?:order|side|signal|stop))` +
+        `|\\b(?:(?:good|great|ideal|best|safe|smart|sensible|attractive)\\s+(?:(?:level|price|place|point|time|zone|idea|moment)\\s+)?|right\\s+(?:level|price|place|point|time|zone|moment)\\s+)to\\s+(?:go\\s+(?:long|short)|${TRADE_VERB})\\b` +
+        `|\\b(?:best|ideal)\\s+(?:entry|exit)\\b` +
+        `|\\b(?:long|short|buy|sell|entry|trade)\\b[^,]{0,40}\\bmakes\\s+sense\\b`,
+      'i',
+    ),
+  },
+  {
+    id: 'advice.trade-card',
+    description: 'An entry, stop and target written out as a trade',
+    unlessAttributed: true,
+    pattern: /\bentry\b[^.]{0,20}\d[^.]{0,20}\b(?:sl|stop|stop[-\s]?loss)\b[^.]{0,12}\d[^.]{0,20}\b(?:tgt|tp|targets?)\b[^.]{0,12}\d/i,
+  },
+];
+
+/** "buy", "sell and hold": items of a list, not an instruction. */
+const LIST_ITEM = new RegExp(`^(?:and\\s+|or\\s+)?${TRADE_VERB}(?:\\s+(?:and|or)\\s+${TRADE_VERB})*(?:\\s+(?:and|or|around|before|after)\\b.*)?$`, 'i');
+
 // ---------------------------------------------------------------------------
 // Evaluation
 // ---------------------------------------------------------------------------
@@ -280,12 +329,26 @@ export function evaluateCompliance(text: string): ComplianceVerdict {
   const findings: ComplianceFinding[] = [];
   const normalized = normalize(text ?? '');
 
+  const check = (text: string, rules: ComplianceRule[]) => {
+    for (const rule of rules) {
+      if (rule.pattern.test(text)) findings.push({ ruleId: rule.id, excerpt: text.slice(0, 160) });
+    }
+  };
+
   for (const clause of clauses(normalized)) {
-    if (isExempt(clause)) continue;
-    for (const rule of RULES) {
-      if (rule.pattern.test(clause)) {
-        findings.push({ ruleId: rule.id, excerpt: clause.slice(0, 160) });
-      }
+    if (!isExempt(clause)) {
+      check(clause, [...RULES, ...DIRECTED_RULES]);
+      continue;
+    }
+    const attributed = matchesAny(clause, ATTRIBUTED);
+    const parts = clause.split(/,\s*/).map((part) => part.trim());
+    for (const part of parts) {
+      if (matchesAny(part, REFUSAL)) continue;
+      check(part, DIRECTED_RULES.filter((rule) => !(attributed && rule.unlessAttributed)));
+      // The describing phrase excuses its own part. A part without one is judged
+      // like any sentence, unless it continues what a third party does or says.
+      const thirdParty = attributed || THIRD_PARTY.test(clause);
+      if (parts.length > 1 && !thirdParty && !isExempt(part) && !LIST_ITEM.test(part)) check(part, RULES);
     }
   }
 
