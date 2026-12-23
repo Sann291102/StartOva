@@ -66,7 +66,8 @@ let feedAgeMs = 800;
 class StubMarketPrice {
   constructor(private readonly prisma: PrismaService) {}
   async resolveInstrument(symbol: string) {
-    return this.prisma.instrument.upsert({
+    // Like the real one: a second pass that creates the same row tries again.
+    const save = () => this.prisma.instrument.upsert({
       where: { symbol },
       create: {
         symbol, displayName: `${symbol} (TEST DATA)`, exchange: 'NSE', exchangeSegment: 'NSE_EQ', securityId: `test-${symbol}`,
@@ -74,6 +75,7 @@ class StubMarketPrice {
       },
       update: { active: true },
     });
+    return save().catch(save);
   }
   async getPrice(instrument: { symbol: string }): Promise<LivePrice> {
     const ltp = prices.get(instrument.symbol) ?? 100;

@@ -1,5 +1,5 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Instrument, InstrumentType } from '@prisma/client';
+import { Instrument, InstrumentType, Prisma } from '@prisma/client';
 import { displayDelayMs, isVenueOpen, type MarketVenue } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { classifyFeedHealth, type FeedHealthRead } from './feed-health';
@@ -459,7 +459,7 @@ export class MarketPriceService {
       metadataSource: 'dhan-live-bridge',
       metadataSyncedAt: new Date(),
     };
-    return this.prisma.instrument.upsert({ where: { symbol: key }, create: { symbol: key, ...data }, update: data });
+    return this.saveInstrument(key, data);
   }
 
   /** Resolves (and upserts) the Instrument row for one option contract from
@@ -505,7 +505,23 @@ export class MarketPriceService {
       metadataSource: 'dhan-live-bridge',
       metadataSyncedAt: new Date(),
     };
-    return this.prisma.instrument.upsert({ where: { symbol: canonicalSymbol }, create: { symbol: canonicalSymbol, ...data }, update: data });
+    return this.saveInstrument(canonicalSymbol, data);
+  }
+
+  /**
+   * Several people can order the same new contract at the same moment. Each finds
+   * no row and creates one, and all but the first hit the unique exchange number.
+   * By then the row exists, so the second attempt updates it. A number that belongs
+   * to another symbol fails again, and should.
+   */
+  private async saveInstrument(symbol: string, data: Omit<Prisma.InstrumentCreateInput, 'symbol'>): Promise<Instrument> {
+    const save = () => this.prisma.instrument.upsert({ where: { symbol }, create: { symbol, ...data }, update: data });
+    try {
+      return await save();
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return save();
+      throw err;
+    }
   }
 
   /** Live LTP/bid/ask for an already-resolved instrument. */

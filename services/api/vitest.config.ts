@@ -352,6 +352,7 @@ export default defineConfig({
       'src/notification/notification.service.spec.ts',
       'src/sim/round-trip.spec.ts',
       'src/common/suite-list.spec.ts',
+      'src/sim/instrument-race.db.spec.ts',
       'src/auth/terms.spec.ts',
       'src/session-orchestrator/calendar-watch.spec.ts',
       // Owner pricing 2026-12-22: a pass bought early starts where the running one ends.
