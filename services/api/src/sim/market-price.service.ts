@@ -509,19 +509,18 @@ export class MarketPriceService {
   }
 
   /**
-   * Several people can order the same new contract at the same moment. Each finds
-   * no row and creates one, and all but the first hit the unique exchange number.
-   * By then the row exists, so the second attempt updates it. A number that belongs
-   * to another symbol fails again, and should.
+   * Several people can order the same new contract at the same moment. The row has
+   * two unique values (symbol and exchange number), so simultaneous inserts of it
+   * either hit the second one or wait for each other until Postgres ends one as a
+   * deadlock. So they take turns, one symbol at a time: the first creates the row
+   * and the others update it. The lock ends with the transaction. An exchange
+   * number that belongs to another symbol is still refused.
    */
-  private async saveInstrument(symbol: string, data: Omit<Prisma.InstrumentCreateInput, 'symbol'>): Promise<Instrument> {
-    const save = () => this.prisma.instrument.upsert({ where: { symbol }, create: { symbol, ...data }, update: data });
-    try {
-      return await save();
-    } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') return save();
-      throw err;
-    }
+  private saveInstrument(symbol: string, data: Omit<Prisma.InstrumentCreateInput, 'symbol'>): Promise<Instrument> {
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`instrument:${symbol}`}, 0))`;
+      return tx.instrument.upsert({ where: { symbol }, create: { symbol, ...data }, update: data });
+    });
   }
 
   /** Live LTP/bid/ask for an already-resolved instrument. */

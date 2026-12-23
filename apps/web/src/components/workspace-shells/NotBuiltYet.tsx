@@ -67,6 +67,7 @@ export function NotBuiltYet({ title, intent, status, planned, insteadTitle = 'Wh
               <li key={link.href}>
                 <Link
                   href={link.href}
+                  prefetch={false}
                   className={cn(
                     'flex flex-col gap-0.5 rounded-lg border border-border p-3',
                     'transition-colors duration-micro hover:border-accent hover:bg-hover',

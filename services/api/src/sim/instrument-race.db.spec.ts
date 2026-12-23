@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketPriceService } from './market-price.service';
@@ -11,7 +12,7 @@ import { MarketPriceService } from './market-price.service';
  */
 const DATABASE_URL = process.env.TEST_DATABASE_URL ?? '';
 if (/:5433\//.test(DATABASE_URL)) throw new Error('instrument-race.db.spec refuses port 5433 (the shared dev database).');
-const PREFIX = `TESTIR${Date.now().toString(36).toUpperCase()}`;
+const PREFIX = `TESTIR${randomBytes(6).toString('hex').toUpperCase()}`;
 
 describe.skipIf(!DATABASE_URL)('an instrument that is new to several people at once (real Postgres)', () => {
   let prisma: PrismaService;
@@ -38,10 +39,10 @@ describe.skipIf(!DATABASE_URL)('an instrument that is new to several people at o
 
   it('is the same row for all of them, every time', async () => {
     const service = new MarketPriceService(prisma);
-    for (let round = 0; round < 15; round++) {
+    for (let round = 0; round < 60; round++) {
       const symbol = `${PREFIX}N${round}`;
       feedSays(`test-${symbol}`);
-      const rows = await Promise.all(Array.from({ length: 4 }, () => service.resolveInstrument(symbol)));
+      const rows = await Promise.all(Array.from({ length: 12 }, () => service.resolveInstrument(symbol)));
       expect(new Set(rows.map((r) => r.id)).size).toBe(1);
     }
   }, 60_000);
