@@ -1,4 +1,4 @@
-import { api, API_URL, ApiError, getToken } from './api';
+import { api, apiFetch, ApiError } from './api';
 import type { OrderDto, PlaceOrderRequest } from './oms';
 
 /**
@@ -151,15 +151,7 @@ export interface PlaceOrderWithOverride extends PlaceOrderRequest {
  * override token and the enforced timings live in there.
  */
 export async function placeOrderWithDiscipline(req: PlaceOrderWithOverride): Promise<OrderDto> {
-  const token = getToken();
-  const res = await fetch(`${API_URL}/sim/orders`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(req),
-  });
+  const res = await apiFetch('/sim/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
 
   if (res.status === 409) {
     const body = (await res.json().catch(() => null)) as ({ message?: DisciplineBreachPayload } & Partial<DisciplineBreachPayload>) | null;

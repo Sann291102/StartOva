@@ -51,7 +51,7 @@ test.describe('Home, ticker and Markets show only real prices', () => {
       // The feed hook waits out a grace period before declaring the bridge unreachable.
       await expect(page.getByTestId('feed-unavailable')).toHaveCount(1, { timeout: 60_000 });
       await expect(page.getByTestId('feed-unavailable')).toContainText('Live prices are unavailable');
-      await expect(ticker).toContainText('PRICES UNAVAILABLE');
+      await expect(ticker).toContainText('Prices unavailable');
 
       // Names stay; values are dashes.
       for (const name of ['NIFTY 50', 'NIFTY Bank', 'BSE Sensex', 'Fin Nifty', 'India VIX']) {

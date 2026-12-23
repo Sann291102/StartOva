@@ -60,7 +60,7 @@ export function SignedInOnly({ children }: { children: ReactNode }) {
   if (why === 'logged-out') return null;
   const ended = why === 'ended';
   return (
-    <div className="grid min-h-full place-items-center p-4">
+    <div className="grid min-h-[60dvh] place-items-center p-4">
       <section role={ended ? 'alert' : undefined} className="flex w-full max-w-[340px] flex-col gap-3 rounded-card border border-border bg-card p-[18px] text-[14px] text-text">
         <h2 className="font-semibold">{ended ? 'Your session ended' : 'You are signed out'}</h2>
         <p>{ended ? 'Log in again to go on. Nothing was lost: your paper trades and lists are saved.' : 'Log in to see this page.'}</p>

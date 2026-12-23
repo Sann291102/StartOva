@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { cn, Badge, TaraStar } from '@startova/ui';
+import { Button, LineIcon, TaraStar, Tag, TextInput, cn } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useAssistant, type AssistantTurn } from '@/lib/assistant/useAssistant';
 import { aiUsageLine, useAiUsage } from '@/lib/query/useAiUsage';
@@ -18,32 +18,14 @@ import {
 import { MicIcon, SpeakerIcon, SpeakerOffIcon } from './icons';
 
 /**
- * StartOva AI floating assistant (shell chrome) — the permanent bottom-right dock
- * from the canonical terminal (#aiFab + #aiDock) and STARTOVA-ASSISTANT.md.
+ * Tara's panel (boards "Tara-States" and, on a phone, "Phone-Tara", where she takes
+ * the whole screen). She resolves what is typed or said in `lib/assistant/` and
+ * carries it out through `useAssistant`: opens pages and contracts, changes the
+ * layout, reads prices, draws on the chart. She has no action that places,
+ * changes or cancels an order.
  *
- * Phase 1 (2026-07-26) makes this a WORKING command surface: the dock now
- * resolves what the user types and takes control of the application — opens
- * routes and option contracts, shows/hides panels, applies layouts, switches
- * theme — and shows a Comet-style trace of what it actually did. Resolution
- * lives in `lib/assistant/` (pure, no LLM call, no network); execution lives in
- * `lib/assistant/useAssistant.ts`.
- *
- * The previous visual-only scaffold ("responses arrive in a later milestone")
- * is preserved at `archive/web-floating-ai-visual-scaffold.tsx.txt` per repo
- * Rule 1. All of its layout, classnames and animation are kept here unchanged
- * — only the inert body was replaced with a live transcript and input.
- *
- * NOT built yet (Phase 2): the analysis half — chart reads, support/resistance,
- * option-chain interpretation. Those utterances are classified and parked with
- * an honest "not wired up yet" rather than answered.
- *
- * Open state lives in the workspace store so Escape/the command palette can
- * close it centrally alongside every other overlay.
- *
- * The trigger and dock header show Tara, the star of the launch video
- * (`TaraStar`), the same one a visitor meets on the landing page.
- * AppFrame mounts this component, so the swap covers every workspace route at
- * once — there is no per-page copy of the trigger to keep in sync.
+ * Her face says her state: ready, listening, speaking, a calm no, not connected.
+ * Amber is a limit or a question, never an error.
  */
 
 /** Quick chips — every one is a real command the resolver handles. */
@@ -82,6 +64,8 @@ export default function TaraPanel() {
       : [];
   const chartLine = chartContextLine(chartContext, applied);
   const [draft, setDraft] = useState('');
+  const question = useWorkspaceStore((s) => s.assistantQuestion);
+  const clearQuestion = useWorkspaceStore((s) => s.askAssistant);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Today's AI allowance, as the server counts it. Re-read whenever a turn
@@ -108,6 +92,13 @@ export default function TaraPanel() {
     send(text);
     setDraft('');
   }
+
+  // Asked from the search window: sent once.
+  useEffect(() => {
+    if (!question) return;
+    clearQuestion(null);
+    send(question);
+  }, [question, clearQuestion, send]);
 
   // Speaking sends straight through rather than filling the box and waiting
   // for Enter — someone who just spoke a command has already committed to it,
@@ -138,6 +129,13 @@ export default function TaraPanel() {
     if (last.id === 'greeting') return;
     speech.speak(last.text);
   }, [turns, speech]);
+
+  const said = lastTurn?.role === 'assistant' && !lastTurn.streaming ? lastTurn : null;
+  const cutOff = said?.fault === 'unreachable';
+  const face = voice.listening ? 'listen' : speech.speaking ? 'speak' : cutOff ? 'off' : said?.intent === 'refusal' || said?.fault === 'quota' ? 'no' : 'smile';
+  /** The last thing the person asked, for "Try again". */
+  const lastAsked = [...turns].reverse().find((t) => t.role === 'user')?.text;
+  const small = 'grid h-8 min-w-8 place-items-center rounded-control text-muted hover:bg-hover hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:h-11 max-[760px]:min-w-11';
 
   return (
     <>
@@ -172,17 +170,19 @@ export default function TaraPanel() {
              * the order ticket, the command palette. Only the observation-only
              * assistant sits above it.
              */
-            className="fixed bottom-5 right-5 z-[120] flex h-[560px] max-h-[calc(100vh-2.5rem)] w-[380px] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-[14px] border border-accent bg-card shadow-elev3"
+            className="fixed bottom-5 right-5 z-[120] flex h-[560px] max-h-[calc(100dvh-40px)] w-[380px] flex-col overflow-hidden rounded-[14px] border border-accent bg-card text-[13px] text-text shadow-elev3 max-[760px]:inset-0 max-[760px]:h-dvh max-[760px]:max-h-none max-[760px]:w-full max-[760px]:rounded-none max-[760px]:border-0 max-[760px]:bg-bg"
           >
-            <header className="flex items-center gap-2 border-b border-border px-4 py-3">
-              <span className="tara-round grid h-[38px] w-[38px] place-items-center rounded-card !shadow-none">
-                <TaraStar size={31} face={voice.listening ? 'listen' : speech.speaking ? 'speak' : 'smile'} />
+            <header className="flex items-center gap-[9px] border-b border-border px-3.5 py-[11px] max-[760px]:bg-card max-[760px]:px-2 max-[760px]:py-1.5">
+              <button type="button" onClick={() => setOpen(false)} aria-label="Back" className={cn(small, 'min-[761px]:hidden')}><LineIcon name="left" size={18} /></button>
+              <span className="tara-round grid h-[38px] w-[38px] shrink-0 place-items-center rounded-card !shadow-none">
+                <TaraStar size={31} face={face} />
               </span>
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-text">{displayName}</div>
-                <div className="flex items-center gap-1 text-[11px] text-muted">
-                  <span className="h-1.5 w-1.5 rounded-full bg-up" /> Online
-                </div>
+              <div className="min-w-0 flex-1">
+                <b className="block truncate text-[14px] leading-tight">{displayName}</b>
+                <span role="status" className="flex items-center gap-1.5 text-[12px] text-muted">
+                  <span aria-hidden="true" className={cn('h-[7px] w-[7px] rounded-full', cutOff ? 'bg-flat' : 'bg-up')} />
+                  {cutOff ? 'Not connected' : voice.listening ? 'Listening' : speech.speaking ? 'Speaking' : 'Online'}
+                </span>
               </div>
               {speech.supported && speech.hasVoice && (
                 <button
@@ -194,22 +194,12 @@ export default function TaraPanel() {
                   aria-label={speechOn ? `Mute ${displayName}` : `Let ${displayName} speak`}
                   aria-pressed={speechOn}
                   title={speech.voiceName ? `Voice: ${speech.voiceName}` : undefined}
-                  className={cn(
-                    'ml-auto rounded-lg p-1.5 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                    speechOn ? 'text-accent hover:bg-hover' : 'text-faint hover:bg-hover hover:text-text',
-                  )}
+                  className={cn(small, speechOn && 'text-accent')}
                 >
                   {speechOn ? <SpeakerIcon className="h-4 w-4" /> : <SpeakerOffIcon className="h-4 w-4" />}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                aria-label="Close assistant"
-                className="rounded-lg px-2 py-1 text-xs font-semibold text-muted hover:bg-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              >
-                Close
-              </button>
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className={cn(small, 'max-[760px]:hidden')}><LineIcon name="close" /></button>
             </header>
 
             {/* What she is looking at.
@@ -228,7 +218,7 @@ export default function TaraPanel() {
                 short lines at 10px cost nothing. `items-start` keeps the dot
                 on the first of them. */}
             <div
-              className="flex items-start gap-1.5 border-b border-border px-4 py-1.5 text-[10px] leading-snug text-faint"
+              className="flex items-start gap-[7px] border-b border-border px-3.5 py-[7px] text-[12px] leading-[1.4] text-muted"
               title="The chart Tara is reading right now"
             >
               {/* The dot is decorative: it repeats, in colour, the thing the
@@ -243,12 +233,12 @@ export default function TaraPanel() {
                 className={cn(
                   // `mt-[3px]` centres the dot on the first LINE, not on a
                   // block that may now be two lines tall.
-                  'mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full',
-                  chartContext?.surface === 'native' ? 'bg-fill' : 'bg-faint',
+                  'mt-[5px] h-1.5 w-1.5 shrink-0 rounded-full',
+                  chartContext?.surface === 'native' ? 'bg-accent' : 'bg-flat',
                 )}
               />
               <span className="sr-only">Chart Tara is reading: </span>
-              <span className="font-mono">{chartLine}</span>
+              <span>{chartLine}</span>
             </div>
 
             {/* Narration mode (AI-OPERATING-SYSTEM.md §9). Persisted in the
@@ -256,7 +246,7 @@ export default function TaraPanel() {
             <div
               role="radiogroup"
               aria-label="How much the assistant explains"
-              className="flex items-center gap-1 border-b border-border px-4 py-2"
+              className="flex items-center gap-1 border-b border-border px-3 py-[7px]"
             >
               {NARRATION_MODES.map((m) => (
                 <button
@@ -267,7 +257,7 @@ export default function TaraPanel() {
                   title={m.hint}
                   onClick={() => setMode(m.id)}
                   className={cn(
-                    'rounded-full px-2.5 py-1 text-[10px] font-semibold transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+                    'rounded-full px-[11px] py-1 text-[12px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:min-h-[36px]',
                     mode === m.id
                       ? 'bg-fill text-fill-on'
                       : 'text-muted hover:bg-hover hover:text-text',
@@ -278,30 +268,31 @@ export default function TaraPanel() {
               ))}
             </div>
 
-            <div ref={scrollRef} className="flex-1 space-y-3 overflow-auto p-4">
+            <div ref={scrollRef} aria-live="polite" className="flex flex-1 flex-col gap-2.5 overflow-auto p-3.5">
               {turns.map((turn) => (
                 <Turn
                   key={turn.id}
                   turn={turn}
                   onConfirm={() => confirmPlan(turn.id)}
                   onCancel={() => cancelPlan(turn.id)}
+                  onRetry={turn === lastTurn && lastAsked ? () => submit(lastAsked) : undefined}
                 />
               ))}
-              <div className="flex items-center gap-2 text-[11px] text-faint">
-                <Badge tone="brand" className="px-1.5 py-0 text-[9px]">
-                  BETA
-                </Badge>
-                Prices, voice, app control and chart indicators/drawings are live
-              </div>
+              {turns.length <= 1 && (
+                <p className="flex items-start gap-[7px] text-[12px] text-muted">
+                  <Tag tone="accent">Beta</Tag>
+                  Prices, voice, app control and chart drawings are live
+                </p>
+              )}
             </div>
 
-            <div className="flex flex-wrap gap-1.5 px-4 pb-2">
+            <div className="flex flex-wrap gap-1.5 px-3.5 pb-[9px]">
               {QUICK_CHIPS.map((c) => (
                 <button
                   key={c}
                   type="button"
                   onClick={() => submit(c)}
-                  className="rounded-full border border-border2 px-2.5 py-1 text-[11px] font-semibold text-muted transition-colors duration-micro hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  className="rounded-full border border-border2 px-2.5 py-1 text-[12px] font-semibold text-muted hover:border-accent hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:min-h-[36px]"
                 >
                   {c}
                 </button>
@@ -313,14 +304,14 @@ export default function TaraPanel() {
                 e.preventDefault();
                 submit(draft);
               }}
-              className="flex items-center gap-2 border-t border-border p-3"
+              className="flex items-center gap-[7px] border-t border-border px-3 py-2.5 max-[760px]:bg-card"
             >
-              <input
+              <TextInput
                 aria-label={`Message ${displayName}`}
                 placeholder={voice.listening ? 'Listening…' : `Ask ${displayName}…`}
                 value={voice.interim || draft}
                 onChange={(e) => setDraft(e.target.value)}
-                className="min-w-0 flex-1 rounded-lg border border-border2 bg-bg px-3 py-2 text-sm text-text placeholder:text-faint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className={cn('min-w-0 flex-1 !bg-bg', voice.listening && '!border-accent')}
               />
 
               {/* Hidden entirely where the browser has no SpeechRecognition
@@ -332,34 +323,26 @@ export default function TaraPanel() {
                   aria-label={voice.listening ? 'Stop listening' : `Speak to ${displayName}`}
                   aria-pressed={voice.listening}
                   className={cn(
-                    'shrink-0 rounded-lg border p-2 transition-colors duration-micro focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                    voice.listening
-                      ? 'border-accent bg-fill text-fill-on'
-                      : 'border-border2 text-muted hover:border-accent hover:text-accent',
+                    'grid h-[38px] w-[38px] shrink-0 place-items-center rounded-control border focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:h-11 max-[760px]:w-11',
+                    voice.listening ? 'border-accent text-accent' : 'border-border2 text-muted hover:border-accent hover:text-accent',
                   )}
                 >
                   <MicIcon className="h-4 w-4" />
                 </button>
               )}
-              <button
-                type="submit"
-                disabled={!draft.trim()}
-                className="rounded-lg bg-fill px-3 py-2 text-sm font-semibold text-fill-on hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              >
-                Send
-              </button>
+              <Button type="submit" disabled={!draft.trim()} className="min-h-[38px] !px-3 max-[760px]:min-h-[44px]">Send</Button>
             </form>
             {usageLine && (
-              <p data-testid="ai-usage-line" className="px-4 pb-2 text-[11px] leading-tight text-muted">
+              <p data-testid="ai-usage-line" className="px-3.5 pb-[7px] text-[12px] text-muted max-[760px]:bg-card">
                 {usageLine}
               </p>
             )}
             {voice.error && (
-              <p className="border-t border-border px-4 py-2 text-[11px] leading-tight text-amber">
+              <p className="border-t border-border px-3.5 py-2 text-[12px] text-amber">
                 {voice.error}
               </p>
             )}
-            <p className="border-t border-border px-4 py-2 text-[10px] leading-tight text-faint">
+            <p className="border-t border-border px-3.5 pb-[9px] pt-[7px] text-[12px] text-muted max-[760px]:bg-card">
               {ASSISTANT_DISCLAIMER}
             </p>
           </motion.aside>
@@ -374,98 +357,43 @@ export default function TaraPanel() {
  * than reading like a normal answer — a boundary should look like a boundary,
  * not like a failure to understand.
  */
-function Turn({
-  turn,
-  onConfirm,
-  onCancel,
-}: {
-  turn: AssistantTurn;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
+function Turn({ turn, onConfirm, onCancel, onRetry }: { turn: AssistantTurn; onConfirm: () => void; onCancel: () => void; onRetry?: () => void }) {
   if (turn.role === 'user') {
-    return (
-      <div className="ml-auto max-w-[85%] rounded-card rounded-br-sm bg-fill px-3 py-2 text-sm text-fill-on">
-        {turn.text}
-      </div>
-    );
+    return <p className="max-w-[85%] self-end rounded-[12px] rounded-br-[3px] bg-fill px-3 py-2 text-fill-on">{turn.text}</p>;
   }
-
-  const isRefusal = turn.intent === 'refusal';
-
+  const limit = turn.intent === 'refusal' || turn.fault;
   return (
-    <div className="max-w-[92%] space-y-1.5">
-      <div
-        className={cn(
-          'rounded-card rounded-tl-sm border px-3 py-2 text-sm',
-          // amber, not red: a boundary is a deliberate limit, not an error —
-          // and red/green are reserved for market direction (DESIGN-SYSTEM.md
-          // §1). Opacity modifiers don't apply to var() colors, so this uses
-          // the paired `amber-bg` token rather than `bg-amber/5`.
-          isRefusal ? 'border-amber bg-amber-bg text-text' : 'border-border bg-bg text-text',
-        )}
-      >
+    <div className="flex max-w-[92%] flex-col gap-[5px]">
+      <div className={cn('rounded-[12px] rounded-tl-[3px] border px-3 py-2', limit ? 'border-amber bg-amber-bg' : 'border-border bg-bg max-[760px]:bg-card')}>
         {turn.text.split('\n').map((line, i) => (
           <p key={i} className={cn(line === '' && 'h-2', 'whitespace-pre-wrap')}>
             {renderInlineBold(line)}
           </p>
         ))}
-        {turn.streaming && (
-          <span aria-hidden className="ml-0.5 inline-block h-3.5 w-1.5 animate-pulse bg-fill align-middle" />
-        )}
+        {turn.streaming && <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-1.5 bg-fill align-middle motion-safe:animate-pulse" />}
       </div>
+      {turn.fault === 'unreachable' && onRetry && <Button variant="outline" size="sm" className="self-start" onClick={onRetry}>Try again</Button>}
 
-      {/* The safety gate (lib/assistant/safety.ts). The plan is shown in full
-          BEFORE anything runs — the whole point is that the user reads what is
-          about to happen, so the steps are listed rather than summarised. */}
+      {/* The plan is shown in full BEFORE anything runs (lib/assistant/safety.ts). */}
       {turn.pendingPlan && (
-        <div className="rounded-card border border-amber bg-amber-bg p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wideTrack text-amber">
-            Confirm before I run this
-          </p>
-          <ol className="mt-2 space-y-1">
-            {turn.pendingPlan.steps.map((s, i) => (
-              <li key={s.id} className="flex gap-2 text-[11px] text-text">
-                <span className="text-faint">{i + 1}.</span>
-                <span>{s.describe}</span>
-              </li>
-            ))}
+        <div className="rounded-card border border-amber bg-amber-bg p-[11px]">
+          <b className="text-[12px] text-amber">Confirm before I run this</b>
+          <ol className="flex flex-col gap-1 pb-2.5 pt-1.5">
+            {turn.pendingPlan.steps.map((s, i) => <li key={s.id}>{i + 1}. {s.describe}</li>)}
           </ol>
-          <div className="mt-3 flex gap-2">
-            <button
-              type="button"
-              onClick={onConfirm}
-              className="rounded-lg bg-fill px-3 py-1.5 text-[11px] font-semibold text-fill-on hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              Yes, do it
-            </button>
-            <button
-              type="button"
-              onClick={onCancel}
-              className="rounded-lg border border-border2 px-3 py-1.5 text-[11px] font-semibold text-muted hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              Cancel
-            </button>
+          <div className="flex gap-2">
+            <Button size="sm" onClick={onConfirm}>Yes, do it</Button>
+            <Button size="sm" variant="outline" onClick={onCancel}>Cancel</Button>
           </div>
         </div>
       )}
 
       {turn.steps && turn.steps.length > 0 && (
-        <ul className="space-y-0.5 pl-1 text-[11px] text-faint">
-          {turn.steps.map((s, i) => (
-            <li key={i} className="flex gap-1.5">
-              <span aria-hidden className="text-accent">
-                ›
-              </span>
-              <span>{s}</span>
-            </li>
-          ))}
+        <ul className="flex flex-col gap-0.5 pl-1 text-[12px] text-muted">
+          {turn.steps.map((s, i) => <li key={i}><span aria-hidden="true" className="text-accent">›</span> {s}</li>)}
         </ul>
       )}
-
-      {turn.disclaimer && (
-        <p className="pl-1 text-[10px] text-faint">Observations only — never investment advice.</p>
-      )}
+      {turn.disclaimer && <p className="pl-1 text-[12px] text-muted">Observations only, never investment advice.</p>}
     </div>
   );
 }
@@ -476,7 +404,7 @@ function renderInlineBold(line: string) {
   const parts = line.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((p, i) =>
     p.startsWith('**') && p.endsWith('**') ? (
-      <strong key={i} className="font-bold text-text">
+      <strong key={i} className="font-bold">
         {p.slice(2, -2)}
       </strong>
     ) : (

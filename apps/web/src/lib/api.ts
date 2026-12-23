@@ -392,6 +392,20 @@ function apiError(res: Response, path: string, data: unknown): ApiError {
   return err;
 }
 
+/**
+ * A request whose raw answer is needed (a file, a body beside the status). Like
+ * `api()` it renews the session once; a 401 means that nothing was done, so
+ * asking again is safe, also for an order.
+ */
+export async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
+  const ask = () => {
+    const token = getToken();
+    return fetch(`${API_URL}${path}`, { ...options, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
+  };
+  const res = await ask();
+  return res.status === 401 && (await renewSession()) === 'renewed' ? ask() : res;
+}
+
 /** End this sign-in on the server. If that cannot be done now, `finishLogOuts` does it later. */
 export async function logOutOnServer(): Promise<void> {
   try {

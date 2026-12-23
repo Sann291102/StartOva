@@ -37,5 +37,5 @@ export function aiUsageLine(u: AiUsage | undefined | null): string | null {
   if (u.exempt) return `Admin: AI not limited (${u.requests.used} used today)`;
   if (!u.enforced) return `${u.requests.used} AI questions used today`;
   const left = u.tokens.remaining <= 0 ? 0 : u.requests.remaining;
-  return `${left} of ${u.requests.limit} AI questions left today · resets midnight IST`;
+  return `${left} of ${u.requests.limit} AI questions left today. Resets at midnight IST.`;
 }

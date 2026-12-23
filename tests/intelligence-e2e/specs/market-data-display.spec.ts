@@ -78,17 +78,17 @@ test.describe('market-data display (Task 9B)', () => {
     if (DELAYED) {
       const warming = snap.display?.warmingUp === true;
       if (warming) {
-        await expect(page.getByText('DELAYED PRICES STARTING')).toBeVisible();
+        await expect(source.getByText('Delayed prices starting')).toBeVisible();
         await expect(page.getByTestId('home-display-source')).toContainText(`shown ${DELAY_MIN} minutes late`);
       } else {
-        await expect(source).toContainText(`${DELAY_MIN} MIN DELAYED`);
-        await expect(page.getByText('MARKET LIVE')).toHaveCount(0);
+        await expect(source).toContainText(`Delayed ${DELAY_MIN} min`);
+        await expect(source.getByText('Market live')).toHaveCount(0);
         await expect(page.getByTestId('home-display-source')).toContainText(`Prices are delayed by ${DELAY_MIN} minutes.`);
       }
       await page.screenshot({ path: `test-results/display-delayed${warming ? '-warming' : ''}.png` });
     } else {
-      await expect(source).not.toContainText('DELAYED');
-      await expect(page.getByText('MARKET OPEN', { exact: true })).toHaveCount(0);
+      await expect(source).not.toContainText('Delayed');
+      await expect(source.getByText('Market open', { exact: true })).toHaveCount(0);
       await expect(page.getByTestId('home-display-source')).toHaveText(/Data via Dhan\./);
       await page.screenshot({ path: 'test-results/display-live.png' });
     }

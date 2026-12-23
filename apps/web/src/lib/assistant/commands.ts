@@ -293,6 +293,9 @@ const ERASE_VERB = /\b(clear|erase|delete|get\s+rid\s+of|take\s+(?:them\s+)?off|
  */
 const CHART_SCOPED_RE = /\b(on (?:the|this|my) chart|on screen|on the screen|right now|currently|here\b)/i;
 
+/** "clear my drawings": what the person drew by hand. `safety.ts` asks before it runs. */
+const OWN_DRAWINGS_RE = /\b(?:clear|erase|delete|remove|get\s+rid\s+of)\s+(?:all\s+)?(?:of\s+)?(?:my|the|every|these)?\s*(?:own\s+|manual\s+)?drawings?\b/i;
+
 /**
  * Detection commands — "FVG", "mark the fair value gaps", "clear the gaps".
  *
@@ -319,6 +322,9 @@ const CHART_SCOPED_RE = /\b(on (?:the|this|my) chart|on screen|on the screen|rig
  * whole plan in the `free` tier.
  */
 function matchDetect(text: string): AssistantPlan | null {
+  if (OWN_DRAWINGS_RE.test(text)) {
+    return commandPlan('Done. Your drawings are gone.', [{ type: 'chartClearDrawings', tag: 'user' }], ['Remove every drawing you made on this chart']);
+  }
   if (!FVG_RE.test(text)) return null;
   if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
 

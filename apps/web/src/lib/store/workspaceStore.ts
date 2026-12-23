@@ -510,6 +510,9 @@ interface WorkspaceStore {
   setNotificationCenterOpen: (v: boolean) => void;
   aiDockOpen: boolean;
   setAiDockOpen: (v: boolean) => void;
+  /** A question for Tara from elsewhere (search). Opens her panel, which sends it and clears it. */
+  assistantQuestion: string | null;
+  askAssistant: (question: string | null) => void;
 
   /** Close every overlay — the shared Escape-key target (WORKSPACE-SHELL.md §4). */
   closeAllOverlays: () => void;
@@ -656,6 +659,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       setNotificationCenterOpen: (v) => set({ notificationCenterOpen: v }),
       aiDockOpen: false,
       setAiDockOpen: (v) => set({ aiDockOpen: v }),
+      assistantQuestion: null,
+      askAssistant: (question) => set(question ? { assistantQuestion: question, aiDockOpen: true } : { assistantQuestion: null }),
 
       closeAllOverlays: () =>
         set({

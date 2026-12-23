@@ -38,11 +38,13 @@ function RulesWindow({ first }: { first: boolean }) {
   const [withTarget, setWithTarget] = useState(false);
   const [target, setTarget] = useState('');
   const touched = useRef(false);
+  const [hasRules, setHasRules] = useState(false);
 
   // Start from the rules that hold, or from the limits the person set last.
   useEffect(() => {
     let gone = false;
     fetchRules().then(({ rules, next, last }) => {
+      if (!gone) setHasRules(Boolean(rules));
       const from = rules ? { ...rules, ...next } : last;
       if (gone || touched.current || !from) return;
       setHours(hoursIn(from.maxMinutes));
@@ -107,12 +109,12 @@ function RulesWindow({ first }: { first: boolean }) {
         <div className="flex flex-col gap-3 max-[760px]:sticky max-[760px]:bottom-0 max-[760px]:-mx-4 max-[760px]:mt-auto max-[760px]:gap-2 max-[760px]:border-t max-[760px]:border-border max-[760px]:bg-card max-[760px]:px-4 max-[760px]:pb-[max(12px,env(safe-area-inset-bottom))] max-[760px]:pt-2.5">
           <p className="text-[13px] max-[760px]:text-center max-[760px]:text-[12px]">
             {sentence} <span className="max-[760px]:hidden">Going past a rule asks for your reason.</span>
-            {!first && <span className="block text-muted">A stricter rule starts at once. A looser one starts on the next trading day.</span>}
+            {hasRules && <span className="block text-muted">A stricter rule starts at once. A looser one starts on the next trading day.</span>}
           </p>
           {saveError && <p role="alert" className="text-down-text">{saveError}</p>}
           <div className="flex flex-wrap items-center gap-2 max-[760px]:flex-col max-[760px]:items-stretch">
             <Button disabled={!rules || saving} onClick={() => rules && void save(rules)} className="max-[760px]:min-h-[48px]">{saving ? 'Saving…' : 'Save my rules'}</Button>
-            <Button variant="outline" disabled={saving} onClick={close} className="max-[760px]:min-h-[44px] max-[760px]:border-transparent max-[760px]:bg-transparent">{first ? 'Look around without trading' : 'Keep my rules'}</Button>
+            <Button variant="outline" disabled={saving} onClick={close} className="max-[760px]:min-h-[44px] max-[760px]:border-transparent max-[760px]:bg-transparent">{first ? 'Look around without trading' : hasRules ? 'Keep my rules' : 'Not now'}</Button>
           </div>
         </div>
       </div>

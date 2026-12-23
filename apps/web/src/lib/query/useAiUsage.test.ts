@@ -14,7 +14,7 @@ const base: AiUsage = {
 
 describe('the line under Tara’s input', () => {
   it('shows what the server says is left', () => {
-    expect(aiUsageLine(base)).toBe('3 of 5 AI questions left today · resets midnight IST');
+    expect(aiUsageLine(base)).toBe('3 of 5 AI questions left today. Resets at midnight IST.');
   });
   it('shows none left once the day’s tokens are spent, even with requests remaining', () => {
     expect(aiUsageLine({ ...base, tokens: { used: 40500, limit: 40000, remaining: 0 } })).toMatch(/^0 of 5/);

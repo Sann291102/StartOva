@@ -32,7 +32,7 @@ test('a Free customer gets five AI questions a day, and Tara says when they are 
   }
   await expect(box).toBeVisible();
   const line = page.getByTestId('ai-usage-line');
-  await expect(line).toHaveText('5 of 5 AI questions left today · resets midnight IST');
+  await expect(line).toHaveText('5 of 5 AI questions left today. Resets at midnight IST.');
 
   // Deterministic: answered without the model, so nothing is spent.
   const capability = await page.request.post(`${API}/ai/ask`, { headers: auth, data: { text: 'What can you do?' } });

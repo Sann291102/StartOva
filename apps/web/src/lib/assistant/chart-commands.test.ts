@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { planUtterance, splitUtterance } from './planner';
 import { resolveUtterance } from './router';
 import { guardHardBoundaries } from './domain-guard';
+import { riskOf } from './safety';
 
 /**
  * The multi-action chart commands, and the refusal-poisoning bug they exposed.
@@ -26,6 +27,17 @@ import { guardHardBoundaries } from './domain-guard';
  * a previously unmatched phrasing is precisely how a dormant boundary gap goes
  * live, which is the lesson in the Tara chart-drawing note §6.
  */
+
+describe('clearing what the person drew', () => {
+  it.each(['Clear my drawings', 'remove all drawings', 'delete the drawings on this chart'])('%s asks first', (text) => {
+    const plan = planUtterance(text);
+    expect(plan.steps.map((s) => s.action)).toEqual([{ type: 'chartClearDrawings', tag: 'user' }]);
+    expect(riskOf(plan.steps.map((s) => s.action)).tier).toBe('confirm');
+  });
+  it.each(['clear the levels', 'clear the fvgs'])('%s leaves them alone', (text) => {
+    expect(planUtterance(text).steps.map((s) => s.action)).not.toContainEqual({ type: 'chartClearDrawings', tag: 'user' });
+  });
+});
 
 describe('the "and draw" regression', () => {
   it('"Find FVG in BTC crypto and draw" survives the split and detects', () => {

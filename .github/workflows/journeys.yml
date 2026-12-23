@@ -109,7 +109,7 @@ jobs:
       - name: Run the journeys that need no outside provider
         working-directory: tests/intelligence-e2e
         run: >-
-          npx playwright test public-pages.spec design-foundation core-path account-overview coupons-retired
+          npx playwright test frame.spec public-pages.spec design-foundation core-path account-overview coupons-retired
           home-data-truth home-workspace intelligence-pricing intelligence-sidebar
           learning-v2 profile-settings sentinel-retired terms-consent
           admin-intelligence-ops admin-learning-quality admin-paper-book

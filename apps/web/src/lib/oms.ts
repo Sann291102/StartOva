@@ -1,4 +1,4 @@
-import { API_URL, api, getToken } from './api';
+import { api, apiFetch, getToken } from './api';
 
 /**
  * Paper Trading OMS client — talks to services/api's `/sim/*` routes (the
@@ -484,10 +484,7 @@ export function fetchTradeHistory(filters: TradeHistoryFilters): Promise<{ rows:
  *  then a client-side Blob download, since the browser has no other way to
  *  save an authenticated fetch response as a file. */
 export async function downloadTradeHistoryCsv(filters: Omit<TradeHistoryFilters, 'page' | 'pageSize'>): Promise<void> {
-  const token = getToken();
-  const res = await fetch(`${API_URL}/sim/trade-history/export?${tradeHistoryQuery(filters)}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  const res = await apiFetch(`/sim/trade-history/export?${tradeHistoryQuery(filters)}`);
   if (!res.ok) throw new Error('Could not export trade history');
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

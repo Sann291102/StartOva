@@ -35,7 +35,7 @@ export const ASSISTANT_FULL = `${ASSISTANT_NAME}, StartOva's AI`;
  * The observation-only line. Required on anything that touches trading data
  * (`STARTOVA-AI.md` §4), so it is built from the name rather than retyped.
  */
-export const ASSISTANT_DISCLAIMER = `${ASSISTANT_NAME} shares observations only — never investment advice.`;
+export const ASSISTANT_DISCLAIMER = `${ASSISTANT_NAME} shares observations only. Never investment advice.`;
 
 /** Aria-label for the floating trigger. */
 export const ASSISTANT_TRIGGER_LABEL = `Ask ${ASSISTANT_NAME}`;

@@ -8,8 +8,7 @@ import { useWorkspaceStore } from './workspaceStore';
  * the tree (AppFrame). See lib/shortcuts.ts for the documented table shown in
  * ShortcutsHelp — keep the two in sync when adding a binding.
  *
- * All bound combos use a modifier key (safe to fire regardless of focus — see
- * the doc comment in lib/shortcuts.ts) except Escape, which is safe everywhere.
+ * `?` and `[` work without Ctrl, but never while somebody is typing.
  */
 export function useKeyboardShortcuts() {
   const store = useWorkspaceStore;
@@ -23,7 +22,14 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      if (!mod) return;
+      if (!mod) {
+        // A plain key is a letter to whoever is typing, and a window that is open has its own keys.
+        const at = e.target as HTMLElement | null;
+        if (e.altKey || at?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at?.tagName ?? '') || document.querySelector('dialog[open]')) return;
+        if (e.key === '?') { e.preventDefault(); store.getState().setShortcutsHelpOpen(true); }
+        if (e.key === '[') store.getState().toggleSidebar();
+        return;
+      }
 
       if (e.key.toLowerCase() === 'k' || e.key.toLowerCase() === 'p') {
         e.preventDefault();
@@ -39,11 +45,7 @@ export function useKeyboardShortcuts() {
 
       if (e.shiftKey && e.key.toLowerCase() === 'f') {
         e.preventDefault();
-        // topbar-search is a button that opens the command palette (see
-        // shell/TopBar.tsx) — .click() triggers it, .focus() alone would not.
-        const trigger = document.getElementById('topbar-search') as HTMLButtonElement | null;
-        if (trigger) trigger.click();
-        else store.getState().setCommandPaletteOpen(true);
+        store.getState().setCommandPaletteOpen(true);
         return;
       }
 
