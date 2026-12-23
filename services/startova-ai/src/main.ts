@@ -46,6 +46,9 @@ function installTelemetryForwarding() {
 async function bootstrap() {
   installTelemetryForwarding();
   const app = await NestFactory.create(AppModule);
+  // Express 5 leaves the body of a request without one undefined. The handlers read
+  // fields from it and answer 400 for a missing one, so it stays an empty object.
+  app.use((req: { body?: unknown }, _res: unknown, next: () => void) => { req.body ??= {}; next(); });
   app.enableShutdownHooks();
 
   // Local dev only, matching services/sentinel: in staging/production this

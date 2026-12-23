@@ -1,6 +1,6 @@
 import { Injectable, BadRequestException, Logger, UnauthorizedException } from '@nestjs/common';
 import { TERMS_VERSION } from '@startova/types';
-import { JwtService } from '@nestjs/jwt';
+import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash } from 'crypto';
 import { OtpPurpose, type Prisma } from '@prisma/client';
@@ -751,7 +751,7 @@ export class AuthService {
   }
 
   private async openSession(userId: string, email: string, db: Prisma.TransactionClient, sessionId?: string): Promise<{ id: string; session: Session }> {
-    const accessToken = this.jwt.sign({ sub: userId, email }, { expiresIn: process.env.ACCESS_TOKEN_TTL || '15m' });
+    const accessToken = this.jwt.sign({ sub: userId, email }, { expiresIn: (process.env.ACCESS_TOKEN_TTL || '15m') as JwtSignOptions['expiresIn'] });
     const refreshToken = randomBytes(48).toString('base64url');
     const expiresAt = new Date(Date.now() + this.refreshDays * 24 * 60 * 60 * 1000);
     const { id } = await db.refreshToken.create({ data: { userId, tokenHash: this.hash(refreshToken), expiresAt, sessionId } });

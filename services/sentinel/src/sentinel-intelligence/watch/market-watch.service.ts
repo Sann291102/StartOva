@@ -81,8 +81,8 @@ export class MarketWatchService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @Inject(SI_CONFIG) private readonly config: SentinelIntelligenceConfig,
-    private readonly market: MarketIntelligenceService,
-    private readonly strategies: StrategyEngineService,
+    @Inject(MarketIntelligenceService) private readonly market: MarketIntelligenceService,
+    @Inject(StrategyEngineService) private readonly strategies: StrategyEngineService,
     /**
      * The Brain writer.
      *
