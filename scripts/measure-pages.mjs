@@ -30,7 +30,7 @@ if (!args.out) throw new Error('--out <private folder> is required');
 for (const u of [WEB, API]) if (!['localhost', '127.0.0.1'].includes(new URL(u).hostname)) throw new Error(`${u} is not on this machine`);
 mkdirSync(args.out, { recursive: true });
 
-const PUBLIC = ['/', '/legal/terms', '/reset'];
+const PUBLIC = ['/', '/login', '/signup', '/reset', '/signed-out', '/legal/terms'];
 const INSIDE = [
   '/dashboard', '/markets', '/trade', '/portfolio', '/intelligence', '/intelligence/plans', '/research', '/news', '/calendar',
   '/learning', '/learning/library', '/learning/strategies', '/learning/progress', '/backtesting', '/community', '/discipline',

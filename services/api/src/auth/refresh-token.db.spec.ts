@@ -81,6 +81,27 @@ describe.skipIf(!DATABASE_URL)('renewing a session (real Postgres)', () => {
     expect(await open()).toBe(0);
   });
 
+  it('two who take turns with one session are found out', async () => {
+    const first = await signIn();
+    const { refreshToken: mine } = await service.refresh(first);
+    await service.refresh(first); // the copy, while mine was not used yet
+    await age(mine, 61_000);
+    await expect(service.refresh(mine)).rejects.toMatchObject({ status: 401 });
+    expect(await open()).toBe(0);
+    expect(mails).toHaveLength(1);
+  });
+
+  it('an old copy cannot end the sessions opened after a password reset', async () => {
+    const token = await signIn();
+    await service.refresh((await service.refresh(token)).refreshToken);
+    await service.logout(userId); // what a reset does: ends all of them
+    await signIn();
+    await age(token, 61_000);
+    await expect(service.refresh(token)).rejects.toMatchObject({ status: 401 });
+    expect(await open()).toBe(1);
+    expect(mails).toEqual([]);
+  });
+
   it('a session ended by logging out is not opened again by the token before it', async () => {
     const token = await signIn();
     const { refreshToken: next } = await service.refresh(token);

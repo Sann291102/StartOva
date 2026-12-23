@@ -452,23 +452,26 @@ export class AuthService {
     const row = await tx.refreshToken.findUniqueOrThrow({ where: { tokenHash }, include: { user: true } });
     const { userId, user } = row;
     const now = new Date();
+    const sessionId = row.sessionId ?? row.id;
     if (row.expiresAt < now) return { userId };
 
     const next = row.rotatedAt && row.replacedById ? await tx.refreshToken.findUnique({ where: { id: row.replacedById } }) : null;
     // Exchanged before, but the new token was never used: its answer was lost on
-    // the way. The person gets another, and the lost one counts as exchanged too.
+    // the way. The person gets another, and the lost one is set aside: if it comes
+    // back later after all, somebody else has it.
     const lost = next && !next.revokedAt && next.expiresAt > now ? next : null;
     if (!row.revokedAt || lost) {
-      const { id, session } = await this.openSession(userId, user.email, tx);
-      await tx.refreshToken.updateMany({
-        where: { id: { in: lost ? [row.id, lost.id] : [row.id] } },
-        data: { revokedAt: now, rotatedAt: now, replacedById: id },
-      });
+      const { id, session } = await this.openSession(userId, user.email, tx, sessionId);
+      const used = { revokedAt: now, rotatedAt: now };
+      await tx.refreshToken.update({ where: { id: row.id }, data: { ...used, replacedById: id } });
+      if (lost) await tx.refreshToken.update({ where: { id: lost.id }, data: used });
       return { userId, session };
     }
-    // The new token was used as well, so two hold this session. Within a moment
-    // that is two tabs of one person; later, somebody copied it.
-    if (next?.rotatedAt && now.getTime() - row.rotatedAt!.getTime() > REPEAT_GRACE_MS) {
+    // Two hold this sign-in. Within a moment that is two tabs of one person;
+    // later, somebody copied it. Once the sign-in has ended there is nothing left
+    // to protect, and an old copy must not end the sessions opened since.
+    const late = row.rotatedAt && now.getTime() - row.rotatedAt.getTime() > REPEAT_GRACE_MS;
+    if (late && (await tx.refreshToken.count({ where: { userId, sessionId, revokedAt: null } }))) {
       const { count } = await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
       return { userId, copied: { user, ended: count } };
     }
@@ -719,11 +722,11 @@ export class AuthService {
     return (await this.openSession(userId, email, this.prisma)).session;
   }
 
-  private async openSession(userId: string, email: string, db: Prisma.TransactionClient): Promise<{ id: string; session: Session }> {
+  private async openSession(userId: string, email: string, db: Prisma.TransactionClient, sessionId?: string): Promise<{ id: string; session: Session }> {
     const accessToken = this.jwt.sign({ sub: userId, email }, { expiresIn: process.env.ACCESS_TOKEN_TTL || '15m' });
     const refreshToken = randomBytes(48).toString('base64url');
     const expiresAt = new Date(Date.now() + this.refreshDays * 24 * 60 * 60 * 1000);
-    const { id } = await db.refreshToken.create({ data: { userId, tokenHash: this.hash(refreshToken), expiresAt } });
+    const { id } = await db.refreshToken.create({ data: { userId, tokenHash: this.hash(refreshToken), expiresAt, sessionId } });
     return { id, session: { accessToken, refreshToken, user: { id: userId, email } } };
   }
 

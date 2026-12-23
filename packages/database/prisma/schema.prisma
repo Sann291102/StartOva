@@ -222,8 +222,10 @@ model RefreshToken {
   revokedAt DateTime?
   /// Set when the token was exchanged for a new one. A token that comes back long after that was copied.
   rotatedAt DateTime?
-  /// The token it was exchanged for.
+  /// The token it was exchanged for. None with `rotatedAt` set: it was given out, never used and set aside.
   replacedById String?
+  /// The first token of this sign-in; none for the first one itself.
+  sessionId String?
   createdAt DateTime  @default(now())
   user      User      @relation(fields: [userId], references: [id])
 

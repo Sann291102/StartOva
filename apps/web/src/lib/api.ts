@@ -168,10 +168,12 @@ async function askForNewTokens(): Promise<Renewal> {
   });
   if (!res.ok) return res.status === 429 || res.status >= 500 ? 'unavailable' : 'refused';
   const data = await res.json();
-  if (newestRefreshToken() !== refreshToken) {
+  const newest = newestRefreshToken();
+  if (newest !== refreshToken) {
     // Somebody logged out or signed in while the answer was on its way. Storing
-    // it would undo that, so the new session is ended and the present state counts.
-    await fetch(`${API_URL}/auth/logout`, {
+    // it would undo that: what is stored now counts. After a log-out the new
+    // session is ended as well.
+    if (!newest) await fetch(`${API_URL}/auth/logout`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.accessToken}` },
       body: JSON.stringify({ refreshToken: data.refreshToken }),
