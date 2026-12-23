@@ -29,6 +29,9 @@ async function bootstrap() {
   // registry/connections.ts). Before the app exists, so no client is missed.
   installFetchObserver('api');
   const app = await NestFactory.create(AppModule, { rawBody: true });
+  // Express 5 leaves the body of a request without one undefined. The handlers read
+  // fields from it and answer 400 for a missing one, so it stays an empty object.
+  app.use((req: { body?: unknown }, _res: unknown, next: () => void) => { req.body ??= {}; next(); });
 
   /**
    * Trust exactly as many reverse-proxy hops as are actually in front of this
@@ -125,7 +128,7 @@ async function bootstrap() {
     // 127.0.0.1 port (the web dev server uses a dynamic port) and non-browser
     // tools (no Origin header), so the frontend can reach the API regardless of
     // which port the dev server landed on.
-    origin: (origin, cb) => cb(null, origin ? isAllowedOrigin(origin) : !isProd),
+    origin: (origin: string | undefined, cb: (err: null, allowed: boolean) => void) => cb(null, origin ? isAllowedOrigin(origin) : !isProd),
     credentials: true,
     // The broker callback and the admin routes are the only consumers of these
     // beyond the defaults; listed explicitly so a preflight for them is not

@@ -298,21 +298,15 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
-      # Advisory, not blocking — deliberately.
+      # High and critical block, since the framework update of December 2026 left
+      # none. An advisory can appear overnight and stop unrelated work; then update
+      # the package on a branch of its own rather than lowering this level.
       #
-      # A blocking audit gate fails on the day an advisory is published for a
-      # transitive dependency five levels down, with no fix available, in code
-      # that is not on any request path. The predictable response is to disable
-      # the gate, and then nobody is looking at all. `--audit-level=critical`
-      # blocks; everything else is reported for a human to triage.
-      #
-      # Standing state as of 2026-08-10: 16 findings (9 moderate, 7 high), all
-      # transitive — postcss via next, qs via express. Both need a major-version
-      # bump of a framework, which is its own piece of work.
+      # Standing state as of 2026-12-24: 2 low, katex through mermaid.
       - name: Report all advisories
         run: npm audit --omit=dev || true
-      - name: Fail only on critical
-        run: npm audit --omit=dev --audit-level=critical
+      - name: Fail on high and critical
+        run: npm audit --omit=dev --audit-level=high
 
   # The "Terraform validate" job was retired on 2026-12-23 with the AWS
   # definitions it checked: they moved to infra/archive/terraform (owner
