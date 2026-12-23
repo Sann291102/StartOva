@@ -1,266 +1,144 @@
 'use client';
 
-import { useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { buttonClasses, cn } from '@startova/ui';
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Button, StartOvaLogo, TextInput, cn } from '@startova/ui';
+import { fetchRules, type TradingRules } from '@/lib/discipline';
+import { FULL_DAY, START, hoursText, minutesFrom, rupees, summary, wholeFrom } from '@/lib/rules';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
 
+const HOURS = [60, 120, 240, FULL_DAY];
+const TRADES = [3, 5, 10, 20];
+const LOSSES = [10_000, 25_000, 50_000, 100_000];
+const hoursIn = (minutes: number) => String(Math.round(minutes / 30) / 2);
+const grouped = (n: number) => n.toLocaleString('en-IN');
+
 /**
- * The discipline panel — first app open of a trading day, before the dashboard.
+ * The trading rules (board "Limits-Gate", on a phone "Phone-Limits"). It opens by
+ * itself once: for a person without rules, on a trading day after the market
+ * opened, when the server says so. After that only "Change" opens it.
  *
- * Blocking by construction: no backdrop click, no Esc, no close control, and
- * the submit stays disabled until all three required limits are set. The
- * optional profit target never gates it.
- *
- * Whether it appears at all is decided by the server (`GET /discipline/today`),
- * never by a client flag — see `disciplineStore`. Backgrounding and reopening
- * the app inside the same trading day resolves to `session_exists` and the
- * panel stays down.
- *
- * Mobile-first: a bottom sheet on a phone, a centred dialog from `sm` up. Sized
- * in `dvh` rather than `vh` so the iOS URL bar collapsing does not clip the
- * submit, and padded against the home indicator with `safe-area-inset-bottom`.
- *
- * Observation only — nothing here reads market data or mentions an instrument.
+ * Looking around without rules is allowed; the first order asks again. Tara stays
+ * reachable, she cannot place an order.
  */
-
-const MINUTE_PRESETS = [
-  { label: '30m', value: 30 },
-  { label: '1h', value: 60 },
-  { label: '2h', value: 120 },
-  { label: '4h', value: 240 },
-];
-const TRADE_PRESETS = [3, 5, 10, 20];
-const LOSS_PRESETS = [1000, 2500, 5000, 10000];
-
 export function DisciplinePanel() {
   const gate = useDisciplineStore((s) => s.gate());
-  const submit = useDisciplineStore((s) => s.submit);
-  const submitting = useDisciplineStore((s) => s.submitting);
-  const submitError = useDisciplineStore((s) => s.submitError);
-  const reduce = useReducedMotion();
+  const changing = useDisciplineStore((s) => s.changing);
+  return gate === 'blocked' || changing ? <RulesWindow first={!changing} /> : null;
+}
 
-  const [maxMinutes, setMaxMinutes] = useState<number | ''>('');
-  const [maxTrades, setMaxTrades] = useState<number | ''>('');
-  const [maxLoss, setMaxLoss] = useState<number | ''>('');
-  const [targetProfit, setTargetProfit] = useState<number | ''>('');
+function RulesWindow({ first }: { first: boolean }) {
+  const save = useDisciplineStore((s) => s.saveRules);
+  const saving = useDisciplineStore((s) => s.submitting);
+  const saveError = useDisciplineStore((s) => s.submitError);
+  const close = useDisciplineStore((s) => s.closeRules);
+  const box = useRef<HTMLDivElement>(null);
+  const [hours, setHours] = useState(hoursIn(START.maxMinutes));
+  const [trades, setTrades] = useState(String(START.maxTrades));
+  const [loss, setLoss] = useState(grouped(START.maxLoss));
+  const [withTarget, setWithTarget] = useState(false);
+  const [target, setTarget] = useState('');
+  const touched = useRef(false);
 
-  const complete = maxMinutes !== '' && maxTrades !== '' && maxLoss !== '';
+  // Start from the rules that hold, or from the limits the person set last.
+  useEffect(() => {
+    let gone = false;
+    fetchRules().then(({ rules, next, last }) => {
+      const from = rules ? { ...rules, ...next } : last;
+      if (gone || touched.current || !from) return;
+      setHours(hoursIn(from.maxMinutes));
+      setTrades(String(from.maxTrades));
+      setLoss(grouped(from.maxLoss));
+      setWithTarget(from.targetProfit != null);
+      setTarget(from.targetProfit == null ? '' : grouped(from.targetProfit));
+    }).catch(() => undefined);
+    box.current?.focus();
+    return () => { gone = true; };
+  }, []);
 
-  async function onSubmit() {
-    if (!complete || submitting) return;
-    await submit({
-      maxMinutes: Number(maxMinutes),
-      maxTrades: Number(maxTrades),
-      maxLoss: Number(maxLoss),
-      targetProfit: targetProfit === '' ? null : Number(targetProfit),
-    });
+  const maxMinutes = minutesFrom(hours);
+  const maxTrades = wholeFrom(trades, 500);
+  const maxLoss = wholeFrom(loss, 100_000_000);
+  const targetProfit = withTarget ? wholeFrom(target, 100_000_000) : null;
+  const rules: TradingRules | null = maxMinutes && maxTrades && maxLoss && (!withTarget || targetProfit) ? { maxMinutes, maxTrades, maxLoss, targetProfit } : null;
+  const edit = (set: (v: string) => void) => (v: string) => { touched.current = true; set(v); };
+
+  /** Tab stays inside the window; Escape closes it only when there are rules already. */
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'Escape' && !first) close();
+    if (e.key !== 'Tab') return;
+    const all = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input'));
+    const [start, end] = [all[0], all[all.length - 1]];
+    const at = document.activeElement;
+    if (e.shiftKey ? at === start || at === box.current : at === end) { e.preventDefault(); (e.shiftKey ? end : start)?.focus(); }
   }
 
+  const sentence = rules ? <>Every trading day: <b className="text-text">{summary(rules)}</b>.</> : 'Fill in all three to save.';
   return (
-    <AnimatePresence>
-      {gate === 'blocked' && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          // No onClick — the backdrop is deliberately inert.
-          className="fixed inset-0 z-[110] flex items-end justify-center bg-black/60 sm:items-center"
-        >
-          <motion.div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="discipline-panel-title"
-            initial={reduce ? { opacity: 0 } : { opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduce ? { opacity: 0 } : { opacity: 0, y: 24 }}
-            transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
-            className={cn(
-              'flex max-h-[92dvh] w-full flex-col overflow-hidden border border-border bg-card shadow-card',
-              'rounded-t-card sm:max-w-md sm:rounded-card',
-            )}
-          >
-            <header className="shrink-0 border-b border-border px-4 pb-3 pt-4">
-              {/* Grab-handle affordance on phones; the sheet is not actually
-                  draggable, because it cannot be dismissed. */}
-              <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-border2 sm:hidden" aria-hidden="true" />
-              <h2 id="discipline-panel-title" className="text-base font-bold text-text">
-                Set your limits for today
-              </h2>
-              <p className="mt-1 text-xs text-muted">
-                Takes a few seconds. You can go past any of these later, but you&apos;ll have to write down why.
-              </p>
-            </header>
+    <div className="fixed inset-0 z-[110] grid place-items-center overflow-y-auto bg-black/60 p-4 max-[760px]:block max-[760px]:bg-bg max-[760px]:p-0">
+      <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rules-title"
+        tabIndex={-1}
+        onKeyDown={onKeyDown}
+        className="flex w-full max-w-[560px] flex-col gap-[18px] rounded-[14px] border border-border2 bg-card p-[26px] text-[14px] text-text shadow-elev3 outline-none max-[760px]:min-h-dvh max-[760px]:max-w-none max-[760px]:rounded-none max-[760px]:border-0 max-[760px]:bg-bg max-[760px]:px-4 max-[760px]:pb-0 max-[760px]:pt-5"
+      >
+        <header className="flex items-center gap-[18px]">
+          <StartOvaLogo variant="symbol" height={38} title="" className="shrink-0" />
+          <div>
+            <h2 id="rules-title" className="text-[21px] font-bold leading-7">Your trading rules</h2>
+            <p className="text-muted">Set them once. They hold every trading day until you change them.</p>
+          </div>
+        </header>
 
-            <div className="flex-1 space-y-5 overflow-y-auto px-4 py-4">
-              <Field
-                label="How long do you plan to trade today?"
-                suffix="min"
-                value={maxMinutes}
-                onChange={setMaxMinutes}
-                presets={MINUTE_PRESETS}
-              />
-              <Field
-                label="How many trades will you take at most?"
-                suffix="trades"
-                value={maxTrades}
-                onChange={setMaxTrades}
-                presets={TRADE_PRESETS.map((v) => ({ label: String(v), value: v }))}
-              />
-              <Field
-                label="How much loss are you willing to take today?"
-                prefix="₹"
-                value={maxLoss}
-                onChange={setMaxLoss}
-                presets={LOSS_PRESETS.map((v) => ({ label: inr0(v), value: v }))}
-              />
+        <Rule title="How long may you trade in a day?" own="Or type your own hours" value={hours} onChange={edit(setHours)} wrong={maxMinutes ? null : 'Between half an hour and 24 hours.'} choices={HOURS.map((m) => ({ label: hoursText(m), on: maxMinutes === m, pick: hoursIn(m) }))} mode="decimal" />
+        <Rule title="How many trades at most?" own="Or type your own number" value={trades} onChange={edit(setTrades)} wrong={maxTrades ? null : 'Between 1 and 500.'} choices={TRADES.map((n) => ({ label: String(n), on: maxTrades === n, pick: String(n) }))} />
+        <Rule title="How much may you lose in a day?" own="Or type any amount" value={loss} onChange={edit(setLoss)} wrong={maxLoss ? null : 'Between ₹1 and ₹10 crore.'} choices={LOSSES.map((n) => ({ label: rupees(n), on: maxLoss === n, pick: grouped(n) }))} />
 
-              {/* Advisory — never a gate. */}
-              <section className="rounded-card border border-border2 bg-bg p-3">
-                <div className="flex items-baseline gap-2">
-                  <h3 className="text-sm font-semibold text-text">Also set a profit target?</h3>
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-faint">optional</span>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-muted">
-                  Most people plan for losses and leave gains open-ended. A move can reverse in seconds, and giving
-                  back a good day costs the same as a bad one. Naming a number now, while you&apos;re calm, makes it
-                  easier to recognise later.
-                </p>
-                <p className="mt-1.5 text-xs leading-relaxed text-faint">
-                  Leave it blank if you&apos;d rather not — nothing here blocks you either way.
-                </p>
-                <label className="mt-3 block">
-                  <span className="text-xs font-semibold text-muted">Profit target</span>
-                  <NumberInput prefix="₹" value={targetProfit} onChange={setTargetProfit} placeholder="optional" />
-                </label>
-              </section>
+        <div className="flex flex-col gap-2 border-b border-border pb-2.5">
+          <label className="flex items-center gap-3">
+            <span className="flex-1">Also set a profit target<span className="block text-[12px] text-muted">Optional. StartOva tells you once when you reach it.</span></span>
+            <input type="checkbox" checked={withTarget} onChange={(e) => { touched.current = true; setWithTarget(e.target.checked); }} className="h-5 w-5 accent-[var(--fill)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
+          </label>
+          {withTarget && <Own label="Tell me at this gain" value={target} onChange={edit(setTarget)} wrong={targetProfit ? null : 'Between ₹1 and ₹10 crore.'} />}
+        </div>
 
-              {/* Amber, not red: DESIGN-SYSTEM.md §1 reserves green/red strictly
-                  for market direction and sentiment, never decoration. A failed
-                  save is neither. */}
-              {submitError && (
-                <p role="alert" className="rounded-lg bg-amber-bg px-3 py-2 text-xs text-amber">
-                  {submitError}
-                </p>
-              )}
-            </div>
-
-            <footer
-              className="shrink-0 border-t border-border px-4 pt-3"
-              style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
-            >
-              <button
-                type="button"
-                onClick={onSubmit}
-                disabled={!complete || submitting}
-                className={cn(buttonClasses({ variant: 'primary', size: 'md' }), 'w-full disabled:opacity-40')}
-              >
-                {submitting ? 'Saving…' : 'Start the session'}
-              </button>
-              {!complete && (
-                <p className="mt-2 text-center text-[11px] text-faint">All three are needed before you can start.</p>
-              )}
-            </footer>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+        <div className="flex flex-col gap-3 max-[760px]:sticky max-[760px]:bottom-0 max-[760px]:-mx-4 max-[760px]:mt-auto max-[760px]:gap-2 max-[760px]:border-t max-[760px]:border-border max-[760px]:bg-card max-[760px]:px-4 max-[760px]:pb-[max(12px,env(safe-area-inset-bottom))] max-[760px]:pt-2.5">
+          <p className="text-[13px] max-[760px]:text-center max-[760px]:text-[12px]">
+            {sentence} <span className="max-[760px]:hidden">Going past a rule asks for your reason.</span>
+            {!first && <span className="block text-muted">A stricter rule starts at once. A looser one starts on the next trading day.</span>}
+          </p>
+          {saveError && <p role="alert" className="text-down-text">{saveError}</p>}
+          <div className="flex flex-wrap items-center gap-2 max-[760px]:flex-col max-[760px]:items-stretch">
+            <Button disabled={!rules || saving} onClick={() => rules && void save(rules)} className="max-[760px]:min-h-[48px]">{saving ? 'Saving…' : 'Save my rules'}</Button>
+            <Button variant="outline" disabled={saving} onClick={close} className="max-[760px]:min-h-[44px] max-[760px]:border-transparent max-[760px]:bg-transparent">{first ? 'Look around without trading' : 'Keep my rules'}</Button>
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }
 
-// --------------------------------------------------------------- primitives
-
-function Field({
-  label,
-  value,
-  onChange,
-  presets,
-  prefix,
-  suffix,
-}: {
-  label: string;
-  value: number | '';
-  onChange: (v: number | '') => void;
-  presets: { label: string; value: number }[];
-  prefix?: string;
-  suffix?: string;
-}) {
+function Rule({ title, choices, own, ...field }: { title: string; own: string; choices: { label: string; on: boolean; pick: string }[]; value: string; onChange: (v: string) => void; wrong: string | null; mode?: 'decimal' }) {
   return (
-    <div>
-      <label className="block text-sm font-semibold text-text">{label}</label>
-      {/* Chips first: tapping is the common path on a phone, typing is the
-          escape hatch. `flex-wrap` keeps four chips on one row at 375px and
-          reflows rather than scrolling horizontally on anything narrower. */}
-      <div className="mt-2 flex flex-wrap gap-1.5">
-        {presets.map((p) => (
-          <button
-            key={p.value}
-            type="button"
-            aria-pressed={value === p.value}
-            onClick={() => onChange(p.value)}
-            className={cn(
-              'min-h-[36px] rounded-lg border px-3 text-xs font-semibold transition-colors duration-micro',
-              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-              value === p.value
-                ? 'border-accent bg-accent-bg text-accent'
-                : 'border-border2 bg-bg text-muted hover:bg-hover hover:text-text',
-            )}
-          >
-            {p.label}
-          </button>
+    <fieldset className="flex min-w-0 flex-col gap-2">
+      <legend className="mb-2 text-[13px] font-semibold">{title}</legend>
+      <div className="grid grid-cols-4 gap-2">
+        {choices.map((c) => (
+          <button key={c.label} type="button" aria-pressed={c.on} onClick={() => field.onChange(c.pick)} className={cn('min-h-[44px] rounded-lg border px-1 text-center text-[13px] font-semibold tabular-nums focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', c.on ? 'border-accent bg-accent-bg text-accent' : 'border-border2 hover:bg-hover')}>{c.label}</button>
         ))}
       </div>
-      <NumberInput prefix={prefix} suffix={suffix} value={value} onChange={onChange} placeholder="or type a number" />
-    </div>
+      <Own label={own} {...field} />
+    </fieldset>
   );
 }
 
-function NumberInput({
-  value,
-  onChange,
-  placeholder,
-  prefix,
-  suffix,
-}: {
-  value: number | '';
-  onChange: (v: number | '') => void;
-  placeholder?: string;
-  prefix?: string;
-  suffix?: string;
-}) {
+function Own({ label, value, onChange, wrong, mode }: { label: ReactNode; value: string; onChange: (v: string) => void; wrong: string | null; mode?: 'decimal' }) {
   return (
-    <div className="relative mt-2">
-      {prefix && (
-        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-faint">{prefix}</span>
-      )}
-      <input
-        // `inputMode` (not type="number") gives the numeric keypad on mobile
-        // without the desktop spinner and its scroll-to-change misfires.
-        inputMode="numeric"
-        pattern="[0-9]*"
-        value={value}
-        placeholder={placeholder}
-        onChange={(e) => {
-          const digits = e.target.value.replace(/[^\d]/g, '');
-          onChange(digits === '' ? '' : Number(digits));
-        }}
-        className={cn(
-          'min-h-[44px] w-full rounded-lg border border-border2 bg-bg py-2 text-sm text-text',
-          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-          prefix ? 'pl-7' : 'pl-3',
-          suffix ? 'pr-14' : 'pr-3',
-        )}
-      />
-      {suffix && (
-        <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-faint">
-          {suffix}
-        </span>
-      )}
-    </div>
+    <label className="flex items-center justify-between gap-3 text-[13px] text-muted">
+      <span>{label}{wrong && <span role="alert" className="block text-[12px] text-down-text">{wrong}</span>}</span>
+      <TextInput value={value} inputMode={mode ?? 'numeric'} autoComplete="off" maxLength={14} aria-invalid={wrong ? true : undefined} onChange={(e) => onChange(e.target.value)} className="!w-[124px] shrink-0 text-right tabular-nums" />
+    </label>
   );
-}
-
-function inr0(n: number): string {
-  return '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(n);
 }

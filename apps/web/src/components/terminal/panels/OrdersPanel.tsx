@@ -186,6 +186,7 @@ export function OrdersPanel({
    */
   async function place(request: PlaceOrderWithOverride) {
     const order = await placeOrderWithDiscipline(request);
+    void useDisciplineStore.getState().refresh(); // the rules line counts this trade
     setResult(
       order.status === 'REJECTED'
         ? { ok: false, message: order.rejectReason ?? 'Order rejected' }
@@ -201,6 +202,7 @@ export function OrdersPanel({
 
   function submit() {
     if (disabledReason || !placementSymbol) return;
+    if (useDisciplineStore.getState().askForRules()) return;
     const request: PlaceOrderWithOverride = {
       symbol: placementSymbol,
       side,

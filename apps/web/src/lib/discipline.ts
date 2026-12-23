@@ -53,19 +53,32 @@ export interface DisciplineTodayDto {
   session: DisciplineSessionDto | null;
 }
 
-export interface StartSessionRequest {
+/** The rules a person sets once. They open every trading day by themselves. */
+export interface TradingRules {
   maxMinutes: number;
   maxTrades: number;
   maxLoss: number;
-  targetProfit?: number | null;
+  targetProfit: number | null;
+}
+
+export interface TradingRulesDto {
+  rules: TradingRules | null;
+  /** A looser set that waits for its day ('YYYY-MM-DD'). */
+  next: { from: string; maxMinutes: number; maxTrades: number; maxLoss: number } | null;
+  /** For a person without rules: the limits they set last. */
+  last: TradingRules | null;
 }
 
 export function fetchToday(): Promise<DisciplineTodayDto> {
   return api('/discipline/today');
 }
 
-export function startSession(req: StartSessionRequest): Promise<DisciplineSessionDto> {
-  return api('/discipline/today', { method: 'POST', body: JSON.stringify(req) });
+export function fetchRules(): Promise<TradingRulesDto> {
+  return api('/discipline/rules');
+}
+
+export function saveRules({ targetProfit, ...rules }: TradingRules): Promise<TradingRulesDto> {
+  return api('/discipline/rules', { method: 'PUT', body: JSON.stringify({ ...rules, ...(targetProfit == null ? {} : { targetProfit }) }) });
 }
 
 export function fetchOverrideHistory(params: { limitType?: DisciplineLimit; limit?: number } = {}) {

@@ -1,4 +1,7 @@
+import { ChangingRules } from '@/components/discipline/ChangingRules';
+import { RulesLine } from '@/components/discipline/RulesLine';
 import { SessionBudgetCard } from '@/components/discipline/SessionBudgetCard';
+import { PageHeader } from '@startova/ui';
 
 export const metadata = { title: "Today's limits — StartOva" };
 
@@ -10,18 +13,20 @@ export const metadata = { title: "Today's limits — StartOva" };
  * card owns its own data fetch and starts the discipline store itself, so this
  * route works whether or not the app shell has already started it.
  *
- * Read-only by design: limits are set once in the panel at the start of the
- * session. There is no edit control here, and adding one would defeat the
- * point — a limit you can quietly raise at the moment it binds is not a limit.
- * Going past one costs a written reason on the order path instead.
+ * The rules are set once and hold every trading day. They can be changed here, but
+ * a looser rule starts on the next trading day: a limit you can raise at the
+ * moment it binds is not a limit. Going past one costs a written reason on the
+ * order path instead.
  */
 export default function DisciplinePage() {
   return (
-    <div className="mx-auto max-w-[560px] space-y-4 p-4">
-      <SessionBudgetCard />
-      <p className="px-1 text-[11px] leading-relaxed text-faint">
-        These are limits you set for yourself at the start of the session. StartOva records them and shows them back to
-        you — it never sets them for you, and never suggests what to trade.
+    <div className="flex flex-col gap-5 px-5 pb-10 max-[760px]:px-4">
+      <PageHeader title="Today's limits" context="Your rules, and what is used of them today." className="!pb-0" />
+      <RulesLine />
+      <SessionBudgetCard className="max-w-[560px]" />
+      <ChangingRules />
+      <p className="max-w-[560px] text-[12px] text-muted">
+        You set these rules for yourself. StartOva keeps them and shows them back to you. It never sets them for you, and never suggests what to trade.
       </p>
     </div>
   );

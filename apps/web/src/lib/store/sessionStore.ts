@@ -4,6 +4,7 @@ import {
   ApiError,
   getToken,
   finishLogOuts,
+  onSessionEnded,
   logOutOnServer,
   clearToken,
   clearStaleAuthHint,
@@ -57,6 +58,8 @@ interface SessionState {
   /** True when the last init() failed for any reason but a refused session — the
    *  token is kept in that case so a later retry can still succeed once the backend is back. */
   offline: boolean;
+  /** Why nobody is signed in: the server ended the session, or the person logged out. */
+  left: 'ended' | 'logged-out' | null;
   init: () => Promise<void>;
   /** Accept the Terms and the Privacy Policy. Throws when the server did not record it. */
   acceptTerms: () => Promise<void>;
@@ -116,6 +119,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   user: null,
   capabilities: [],
   offline: false,
+  left: null,
 
   init: async () => {
     stopRetrying();
@@ -144,12 +148,13 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         user,
         capabilities: entitlements.capabilities ?? [],
         offline: false,
+        left: null,
       });
       retries = 0;
     } catch (err) {
       const offline = !sessionRefused(err);
       if (!offline) clearToken();
-      set({ status: 'unauthenticated', user: null, capabilities: [], offline });
+      set({ status: 'unauthenticated', user: null, capabilities: [], offline, left: offline ? null : 'ended' });
       if (offline) retryTimer = setTimeout(() => void get().init(), Math.min(30_000, 5_000 * 2 ** retries++));
     }
   },
@@ -163,7 +168,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
     stopRetrying();
     await logOutOnServer();
     clearToken();
-    set({ status: 'unauthenticated', user: null, capabilities: [], offline: false });
+    set({ status: 'unauthenticated', user: null, capabilities: [], offline: false, left: 'logged-out' });
   },
 
   hasCapability: (capability) => {
@@ -243,3 +248,13 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
     }
   },
 }));
+
+// A session can end while somebody is working. Then the page says so once, and
+// not each panel for itself (components/shell/ConnectionState.tsx).
+onSessionEnded(() => {
+  const { status, left } = useSessionStore.getState();
+  if (status !== 'authenticated' || left === 'logged-out') return;
+  stopRetrying();
+  clearToken();
+  useSessionStore.setState({ status: 'unauthenticated', user: null, capabilities: [], offline: false, left: 'ended' });
+});

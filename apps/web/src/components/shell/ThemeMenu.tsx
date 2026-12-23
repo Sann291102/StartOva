@@ -1,9 +1,9 @@
 'use client';
 
-import { cn } from '@startova/ui';
+import { buttonClasses, cn } from '@startova/ui';
 import { useWorkspaceStore, type ThemeName } from '@/lib/store/workspaceStore';
 import { Popover } from '../workspace/Popover';
-import { SunIcon, MoonIcon, ContrastIcon, CheckIcon, DeviceIcon } from './icons';
+import { SunIcon, MoonIcon, ContrastIcon, CheckIcon, DeviceIcon, ThemeIcon } from './icons';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 
@@ -34,9 +34,10 @@ export function ThemeMenu() {
           aria-label="Change theme"
           aria-expanded={open}
           aria-haspopup="menu"
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors duration-micro hover:bg-hover hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          title={`Theme: ${current.label}`}
+          className={buttonClasses({ variant: 'outline', className: '!px-2.5' })}
         >
-          <current.icon className="h-[18px] w-[18px]" />
+          <ThemeIcon className="h-4 w-4" />
         </button>
       )}
     >
@@ -59,7 +60,7 @@ export function ThemeMenu() {
                 close();
               }}
               className={cn(
-                'flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs font-semibold',
+                'flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-left text-[13px]',
                 'transition-colors duration-micro hover:bg-hover',
                 t.id === theme ? 'text-accent' : 'text-text',
               )}

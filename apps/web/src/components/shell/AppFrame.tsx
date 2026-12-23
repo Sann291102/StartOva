@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { useReducedMotion } from 'framer-motion';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { Ticker } from './Ticker';
+import { ConnectionBar, SignedInOnly } from './ConnectionState';
 import { FloatingAI } from './FloatingAI';
+import { PhoneBar } from './PhoneBar';
 import { NotificationCenter } from './NotificationCenter';
 import { NotificationSync } from './NotificationSync';
 import { SettingsEffects } from './SettingsEffects';
@@ -33,9 +35,9 @@ function useOnceOpen(open: boolean): boolean {
 }
 
 /**
- * AppFrame — the permanent application shell (Milestone 2, Step 1; overlay
- * wiring added Milestone 3). Wraps every workspace route with Sidebar +
- * TopBar + Ticker + content.
+ * AppFrame — what is around every page inside the app: the head, the price line,
+ * the menu at the left (on a phone the bar at the bottom), and the windows that any
+ * page can open.
  *
  * It used to sit in the ROOT layout and strip its own chrome by testing
  * `usePathname()` against BARE_ROUTES/STANDALONE_ROUTES, so that pages could
@@ -59,8 +61,6 @@ function useOnceOpen(open: boolean): boolean {
 export function AppFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const reduce = useReducedMotion();
-  const mobileNavOpen = useWorkspaceStore((s) => s.mobileNavOpen);
-  const setMobileNavOpen = useWorkspaceStore((s) => s.setMobileNavOpen);
   const theme = useWorkspaceStore((s) => s.theme);
   const sessionStatus = useSessionStore((s) => s.status);
   const paletteUsed = useOnceOpen(useWorkspaceStore((s) => s.commandPaletteOpen));
@@ -133,29 +133,13 @@ export function AppFrame({ children }: { children: ReactNode }) {
   }, [pathname, reduce]);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-bg text-text">
-      <Sidebar />
-
-      {/* mobile drawer scrim */}
-      <AnimatePresence>
-        {mobileNavOpen && (
-          <motion.button
-            type="button"
-            aria-label="Close navigation"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={() => setMobileNavOpen(false)}
-            className="fixed inset-0 z-30 bg-black/40 lg:hidden"
-          />
-        )}
-      </AnimatePresence>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar />
-        <Ticker />
-        <main className="min-h-0 flex-1 overflow-auto">
+    <div className="flex h-dvh flex-col overflow-hidden bg-bg text-text">
+      <TopBar />
+      <Ticker />
+      <ConnectionBar />
+      <div className="flex min-h-0 flex-1">
+        <Sidebar />
+        <main className="min-w-0 flex-1 overflow-auto">
           {/*
             ── NO `key={pathname}` HERE. IT MUST NOT COME BACK. ──────────────
 
@@ -188,10 +172,11 @@ export function AppFrame({ children }: { children: ReactNode }) {
             whatever actually changed. Never here, for every route at once.
           */}
           <div ref={contentRef} className="route-content">
-            {children}
+            <SignedInOnly>{children}</SignedInOnly>
           </div>
-        </main >
-      </div >
+        </main>
+      </div>
+      <PhoneBar />
 
       <FloatingAI />
       <SettingsEffects />
@@ -199,13 +184,10 @@ export function AppFrame({ children }: { children: ReactNode }) {
       <NotificationCenter />
       {paletteUsed && <CommandPalette />}
       {shortcutsUsed && <ShortcutsHelp />}
-  {/* Last, and at the highest z-index of the shell overlays: when a
-          discipline session is required it must sit over everything, including
-          the command palette. It renders nothing unless the server says a
-          session is needed — see DisciplinePanel / disciplineStore. */}
-  <DisciplinePanel />
+      {/* Over everything, also over the search window: a person without trading rules sets them first. */}
+      <DisciplinePanel />
       {/* Above everything: a Google or phone account has not accepted the Terms yet. */}
       <TermsGate />
-    </div >
+    </div>
   );
 }

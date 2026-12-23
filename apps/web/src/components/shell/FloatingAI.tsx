@@ -31,7 +31,8 @@ export function FloatingAI() {
         aria-label={ASSISTANT_TRIGGER_LABEL}
         aria-expanded={open}
         className={cn(
-          'tara-round fixed bottom-5 right-5 z-[120] grid h-[52px] w-[52px] place-items-center rounded-full transition-transform duration-micro',
+          // On a phone she stands in the head of the page: a round button would lie over the buttons at the bottom.
+          'tara-round fixed bottom-5 right-5 z-[120] grid max-[760px]:hidden h-[52px] w-[52px] place-items-center rounded-full transition-transform duration-micro',
           'hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-text',
           open && 'pointer-events-none opacity-0',
         )}

@@ -17,11 +17,11 @@ export function newPerson(tag: string) {
 
 async function fillDisciplineGate(page: Page) {
   // Scoped to the modal: a busy page (prices on the Intelligence screen) has other "1,000"-like buttons.
-  const modal = page.getByRole('dialog').filter({ hasText: 'Set your limits for today' });
-  await modal.getByRole('button', { name: '30m', exact: true }).click();
+  const modal = page.getByRole('dialog').filter({ hasText: 'Your trading rules' });
+  await modal.getByRole('button', { name: '1 hour', exact: true }).click();
   await modal.getByRole('button', { name: '3', exact: true }).first().click();
-  await modal.getByRole('button', { name: '₹1,000', exact: true }).click();
-  await modal.getByRole('button', { name: 'Start the session' }).click();
+  await modal.getByRole('button', { name: '₹10,000', exact: true }).click();
+  await modal.getByRole('button', { name: 'Save my rules' }).click();
 }
 
 const gateHandled = new WeakSet<Page>();
@@ -32,11 +32,11 @@ const gateHandled = new WeakSet<Page>();
  * also answered whenever it appears in front of a later action.
  */
 export async function passDisciplineGate(page: Page) {
-  const dialog = page.getByText('Set your limits for today');
+  const dialog = page.getByText('Your trading rules');
   if (!gateHandled.has(page)) {
     gateHandled.add(page);
     // The modal itself (role=dialog), so the handler only fires while it is open.
-    const modal = page.getByRole('dialog').filter({ hasText: 'Set your limits for today' });
+    const modal = page.getByRole('dialog').filter({ hasText: 'Your trading rules' });
     await page.addLocatorHandler(
       modal,
       async () => {

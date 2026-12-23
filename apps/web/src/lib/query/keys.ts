@@ -19,6 +19,9 @@
  */
 
 export const qk = {
+  /** Who the person is, what they hold and for how long. */
+  accountOverview: () => ['account', 'overview'] as const,
+
   /** Newswire. One entry per limit, because the endpoint is limit-paged. */
   news: {
     all: ['news'] as const,

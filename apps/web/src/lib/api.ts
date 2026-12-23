@@ -190,10 +190,20 @@ async function askForNewTokens(): Promise<Renewal> {
   return 'renewed';
 }
 
+let sessionEnded: () => void = () => undefined;
+/** Called once the server has refused to renew the session of this tab, whichever request found out. */
+export function onSessionEnded(tell: () => void) {
+  sessionEnded = tell;
+}
+
 export function renewSession(): Promise<Renewal> {
   if (!refreshInFlight) {
     refreshInFlight = performRefresh()
       .catch((): Renewal => 'unavailable')
+      .then((outcome) => {
+        if (outcome === 'refused') sessionEnded();
+        return outcome;
+      })
       .finally(() => {
         refreshInFlight = null;
       });

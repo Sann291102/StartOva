@@ -80,17 +80,17 @@ export async function register(page: Page, person: ReturnType<typeof newPerson>)
 }
 
 /**
- * The workspace can open a "Set your limits for today" discipline modal on
+ * The workspace can open a "Your trading rules" discipline modal on
  * first entry. Existing behaviour, nothing to do with charts; fill it the way
  * a user would so it is not covering the chart under test.
  */
 export async function passDisciplineGate(page: Page) {
-  const dialog = page.getByText('Set your limits for today');
+  const dialog = page.getByText('Your trading rules');
   if (await dialog.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await page.getByRole('button', { name: '30m', exact: true }).click();
+    await page.getByRole('button', { name: '1 hour', exact: true }).click();
     await page.getByRole('button', { name: '3', exact: true }).first().click();
     await page.getByRole('button', { name: /1,000/ }).first().click();
-    await page.getByRole('button', { name: 'Start the session' }).click();
+    await page.getByRole('button', { name: 'Save my rules' }).click();
     await expect(dialog).toBeHidden();
   }
 }

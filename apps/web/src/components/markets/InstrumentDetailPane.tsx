@@ -113,7 +113,7 @@ export function InstrumentDetailPane({
   // would dismiss the overlay the user was actually looking at AND collapse the
   // chart underneath it, which reads as the page losing its place.
   const overlayOpen = useWorkspaceStore(
-    (s) => s.commandPaletteOpen || s.aiDockOpen || s.notificationCenterOpen || s.shortcutsHelpOpen || s.mobileNavOpen,
+    (s) => s.commandPaletteOpen || s.aiDockOpen || s.notificationCenterOpen || s.shortcutsHelpOpen,
   );
   useEffect(() => {
     if (overlayOpen) return;
