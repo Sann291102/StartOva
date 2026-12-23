@@ -109,6 +109,10 @@ jobs:
       # CI coverage at all (no test script either — see the implementation
       # report's tech-debt section; typecheck is what's addable today).
       - run: npx tsc --noEmit -p services/market-data/tsconfig.json
+      - run: npx tsc --noEmit -p services/company-data/tsconfig.json
+      - run: npx tsc --noEmit -p services/startova-ai/tsconfig.json
+      # Names only: every setting the code reads can be looked up.
+      - run: node scripts/check-settings.mjs
 
   typecheck-web:
     name: Typecheck (web)
@@ -193,6 +197,47 @@ jobs:
             exit 1
           fi
           echo "no drift"
+      # Triggers, partial indexes and extensions are invisible to Prisma, so the
+      # drift check above cannot miss them loudly.
+      - name: Assert the rules that live only in migrations
+        run: node scripts/check-db-objects.mjs
+
+  database-tests:
+    name: Database tests
+    runs-on: ubuntu-latest
+    # Money, orders, access and records against a real Postgres. These suites
+    # skip themselves without TEST_DATABASE_URL, so until this job existed they
+    # were green in CI without having run: the paper order engine lost fills and
+    # returned money twice under simultaneous requests, and nothing said so.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: startova
+          POSTGRES_PASSWORD: startova
+          POSTGRES_DB: startova_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U startova"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://startova:startova@localhost:5432/startova_ci
+      TEST_DATABASE_URL: postgresql://startova:startova@localhost:5432/startova_ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npx prisma migrate deploy --schema packages/database/prisma/schema.prisma
+      - run: npm run seed -w @startova/database
+      # Found by what they need, so a new database suite joins without an edit here.
+      - name: Run every suite that asks for a database
+        working-directory: services/api
+        run: npx vitest run $(grep -rl TEST_DATABASE_URL src --include='*.spec.ts')
 
   docker:
     name: Docker images build
@@ -207,6 +252,7 @@ jobs:
       matrix:
         include:
           - { name: web, file: apps/web/Dockerfile }
+          - { name: admin, file: apps/admin/Dockerfile }
           - { name: api, file: services/api/Dockerfile }
           - { name: sentinel, file: services/sentinel/Dockerfile }
           - { name: market-data, file: services/market-data/Dockerfile }

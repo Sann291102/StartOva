@@ -13,8 +13,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * reason navigation intents skip the LLM: a round trip that ships the user's
  * microphone audio to a server, to produce text that a regex then matches
  * against a fixed command grammar, is cost and latency and a privacy surface
- * bought for nothing. Audio never leaves the device here; only the transcript
+ * bought for nothing. Our servers never receive audio; only the transcript
  * reaches the resolver, and the resolver is the same one the text box uses.
+ *
+ * The BROWSER may send it, though: Chrome and Edge turn speech into text on
+ * their makers' servers. Do not tell a customer that it stays on the device.
  *
  * If a later phase needs better accuracy on Indian-English symbol names than
  * the platform recogniser gives, THAT is the moment to add a server path —

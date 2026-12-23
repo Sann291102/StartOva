@@ -41,6 +41,8 @@ export default defineConfig({
     include: [
       // The /feed proxy allowlist — the boundary in front of an unauthenticated bridge.
       'feed-proxy-routes.spec.mjs',
+      // Which device features our pages may use.
+      'security-headers.spec.mjs',
       // The footer link registry. Same rule as the line above: a mistake here
       // is an exposure, not a rendering bug. It fails the build on an external
       // URL nobody verified (the audit found a plausible-looking Instagram
