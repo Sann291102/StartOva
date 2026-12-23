@@ -18,7 +18,7 @@ const FEED_STATE = process.env.E2E_FEED_STATE;
 /** Instrument names that themselves contain digits; removed before the digit check. */
 const NAMES_WITH_DIGITS = [/NIFTY 50/g, /NIFTY NEXT 50/g, /NIFTY 100/g, /NIFTY 200/g, /NIFTY 500/g];
 
-/** The whole card whose <h2> title matches: the card is the title's grandparent. */
+/** The whole section (or card) whose <h2> title matches: it is the title's grandparent. */
 function cardTitled(page: Page, title: RegExp): Locator {
   return page.getByRole('heading', { name: title }).locator('xpath=../..');
 }
@@ -64,8 +64,11 @@ test.describe('Home, ticker and Markets show only real prices', () => {
       expect(await digitsOutsideNames(watchlist), 'watchlist').toBe('');
 
       await expect(page.getByText('Gainers and losers appear when live prices are available.')).toBeVisible();
-      const heatmap = cardTitled(page, /^Sector Heatmap/);
-      expect(await digitsOutsideNames(heatmap), 'sector heatmap').toBe('');
+      const sectors = cardTitled(page, /^Sectors, best to worst/);
+      await expect(sectors.getByText('IT', { exact: true })).toBeVisible();
+      expect(await digitsOutsideNames(sectors), 'sectors').toBe('');
+      expect(await digitsOutsideNames(page.getByTestId('home-breadth')), 'breadth').toBe('');
+      await expect(page.getByTestId('home-market-state')).toHaveText('Live market data is unavailable right now.');
 
       // Markets: Indices keeps the dated NSE columns, captioned, but Current and % Chg are dashes.
       await page.goto('/markets?cat=indices');

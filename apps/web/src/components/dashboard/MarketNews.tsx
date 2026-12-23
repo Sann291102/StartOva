@@ -1,43 +1,43 @@
 'use client';
 
 import Link from 'next/link';
-import { Card, Badge, Skeleton, EmptyState } from '@startova/ui';
+import { Section, Skeleton, EmptyState } from '@startova/ui';
 import { newsTime } from '@/lib/news';
 import { useNews } from '@/lib/query/useNews';
 import { HeadlineLink } from '@/components/news/HeadlineLink';
 
-const CATEGORY_TONE: Record<string, 'neutral' | 'brand' | 'warning'> = {
-  MARKETS: 'brand',
-  STOCKS: 'brand',
-  BUSINESS: 'neutral',
-  ECONOMY: 'warning',
+const CATEGORY_LABEL: Record<string, string> = {
+  MARKETS: 'Markets',
+  STOCKS: 'Stocks',
+  BUSINESS: 'Business',
+  ECONOMY: 'Economy',
 };
 
-const DASHBOARD_LIMIT = 3;
+const HOME_LIMIT = 6;
 
 /**
- * MarketNews (dashboard card) — was a hardcoded `NEWS` array from
- * lib/mock/market.ts labeled "mock feed"; the full `/news` route already
- * moved to the real newswire endpoint (`fetchNews()` in lib/news.ts,
- * see `app/news/NewsClient.tsx`) but nothing on the dashboard used it. Same
- * real fetch here, capped to a handful of headlines, "View All" -> /news for
- * the full live list.
+ * MarketNews: the latest headlines from the real newswire endpoint, as a
+ * flowing list (Home redesign: time on the left in tabular numerals, the
+ * headline, then source and category in quiet text; no box per item).
+ *
+ * Shares one cached request with NewsPanel and /news (lib/query/useNews);
+ * "View all" opens the full list.
  */
 export function MarketNews() {
-  // Shares one cached request with NewsPanel and /news — see lib/query/useNews.
-  const { items, error, refetch } = useNews(DASHBOARD_LIMIT);
+  const { items, error, refetch } = useNews(HOME_LIMIT);
 
   return (
-    <Card
-      title="Market News"
+    <Section
+      title="Market news"
+      divider={false}
       actions={
         <Link href="/news" className="text-xs font-semibold text-accent hover:underline">
-          View All
+          View all
         </Link>
       }
     >
       {error ? (
-        <div role="alert" className="rounded-lg bg-amber-bg px-3 py-2 text-xs leading-relaxed text-amber">
+        <div role="alert" className="rounded-md bg-amber-bg px-3 py-2 text-xs leading-relaxed text-amber">
           <p>{error}</p>
           <button
             type="button"
@@ -48,9 +48,9 @@ export function MarketNews() {
           </button>
         </div>
       ) : items === null ? (
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-12 w-full" />
+        <div className="space-y-2">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-9 w-full" />
           ))}
         </div>
       ) : items.length === 0 ? (
@@ -58,26 +58,25 @@ export function MarketNews() {
       ) : (
         <ul className="divide-y divide-border">
           {items.map((n) => (
-            <li key={n.id} className="py-2 first:pt-0 last:pb-0">
+            <li key={n.id}>
               <HeadlineLink
                 url={n.url}
-                className="block rounded-lg px-1 py-0.5"
-                linkClassName="group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="-mx-2 grid grid-cols-[3rem_minmax(0,1fr)] gap-3 rounded px-2 py-2"
+                linkClassName="group hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge tone={CATEGORY_TONE[n.category] ?? 'neutral'} className="px-1.5 py-0 text-[9px]">
-                    {n.category}
-                  </Badge>
+                <span className="pt-0.5 font-mono text-[11px] tabular-nums text-faint">{newsTime(n.publishedAt)}</span>
+                <span className="min-w-0">
                   <span className="line-clamp-2 text-sm text-text group-hover:text-accent">{n.title}</span>
-                </div>
-                <div className="mt-1 font-mono text-[10px] tabular-nums text-faint">
-                  {newsTime(n.publishedAt)} · {n.publisher}
-                </div>
+                  <span className="mt-0.5 block text-[11px] text-faint">
+                    {n.publisher}
+                    {CATEGORY_LABEL[n.category] ? ` · ${CATEGORY_LABEL[n.category]}` : ''}
+                  </span>
+                </span>
               </HeadlineLink>
             </li>
           ))}
         </ul>
       )}
-    </Card>
+    </Section>
   );
 }

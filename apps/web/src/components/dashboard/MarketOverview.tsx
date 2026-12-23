@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { CandleInterval } from '@startova/types';
-import { Card, EmptyState, Skeleton, cn } from '@startova/ui';
+import { Section, EmptyState, Skeleton, cn } from '@startova/ui';
 import { VelaChartView } from '@/components/charts/vela/VelaChartView';
 import { ChartExpandButton } from '@/components/charts/ChartExpandButton';
 import { useCandles } from '@/lib/hooks/useCandles';
@@ -182,10 +182,10 @@ export function MarketOverview() {
   const high = candles && candles.length > 0 ? Math.max(...candles.map((c) => c.high)) : null;
 
   return (
-    <Card
-      title="Market Overview"
-      elevation={2}
-      className={cn('flex h-full flex-col', maximized && 'fixed inset-0 z-50 max-w-none overflow-y-auto rounded-none')}
+    <Section
+      title="Market overview"
+      divider={false}
+      className={cn('flex h-full flex-col', maximized && 'fixed inset-0 z-50 overflow-y-auto bg-bg p-4')}
       actions={
         <div role="tablist" aria-label="Chart range" className="flex gap-1">
           {RANGES.map((r) => (
@@ -274,7 +274,7 @@ export function MarketOverview() {
               exact element feeds `chartHeight`. Relatively positioned to
               itself, not the whole card — the expand button must overlay
               only the chart, not collide with the row beneath it. */}
-          <div ref={chartWrapperRef} className="relative min-h-[200px] flex-1">
+          <div ref={chartWrapperRef} className="relative min-h-[380px] flex-1">
             <VelaChartView
               candles={candles ?? []}
               height={chartHeight}
@@ -334,6 +334,6 @@ export function MarketOverview() {
           </div>
         </>
       )}
-    </Card>
+    </Section>
   );
 }
