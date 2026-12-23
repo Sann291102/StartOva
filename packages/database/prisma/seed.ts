@@ -124,8 +124,8 @@ async function seedPlans() {
     },
     {
       code: 'sentinel_pro',
-      name: 'Sentinel Pro',
-      description: 'The Sentinel AI intelligence desk with advanced market intelligence.',
+      name: 'StartOva Intelligence (earlier plan)',
+      description: 'The plan that StartOva Intelligence replaced. Existing subscriptions renew on it.',
       trialDays: 7,
       graceDays: 3,
       grants: [
@@ -167,7 +167,7 @@ async function seedPlans() {
     {
       code: 'startova_ultimate',
       name: 'StartOva Ultimate',
-      description: 'Everything: Sentinel, AI Research, portfolio intelligence and premium agents.',
+      description: 'Everything: StartOva Intelligence, AI Research, portfolio intelligence and premium agents.',
       trialDays: 7,
       graceDays: 5,
       grants: [
@@ -252,7 +252,7 @@ async function seedDemoAccount() {
       data: { userId: user.id, planId: plan.id, status: 'ACTIVE', billingProvider: 'none' },
     });
   }
-  console.log(`Seeded demo account ${email} with an active Sentinel Pro subscription`);
+  console.log(`Seeded demo account ${email} with an active Intelligence subscription`);
 }
 
 main()

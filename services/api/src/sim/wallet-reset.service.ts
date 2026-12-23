@@ -58,7 +58,7 @@ export class WalletResetService {
       });
       if (agentHolding > 0) {
         throw new ConflictException(
-          'A Sentinel agent is holding a position on this account. Let it close (or exit it) before resetting your balance.',
+          'A paper-trading agent is holding a position on this account. Let it close (or exit it) before resetting your balance.',
         );
       }
       // The autonomous brain (Path B) keeps its positions in AutonomousTrade, not

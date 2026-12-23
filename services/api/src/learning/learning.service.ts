@@ -1,4 +1,4 @@
-import { BadGatewayException, GatewayTimeoutException, Injectable } from '@nestjs/common';
+import { BadGatewayException, GatewayTimeoutException, Injectable, Logger } from '@nestjs/common';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -27,11 +27,15 @@ import { PrismaService } from '../prisma/prisma.service';
 const LEARNING_TIMEOUT_MS = Number(process.env.SENTINEL_LEARNING_TIMEOUT_MS ?? 90_000);
 const LEARNING_REFRESH_TIMEOUT_MS = Number(process.env.SENTINEL_REINDEX_TIMEOUT_MS ?? 600_000);
 
+const logger = new Logger('LearningApiService');
+
+/** The cause goes to our log; the customer reads a sentence they can act on. */
 function unreachable(path: string, err: Error): never {
+  logger.warn(`${path}: ${err?.name ?? 'error'} ${err?.message ?? ''}`);
   if (err?.name === 'TimeoutError') {
-    throw new GatewayTimeoutException(`Sentinel learning service did not answer ${path} within the time limit`);
+    throw new GatewayTimeoutException('The learning service did not answer in time. Please try again.');
   }
-  throw new BadGatewayException(`Sentinel learning service unreachable: ${err.message}`);
+  throw new BadGatewayException('The learning service cannot be reached right now. Please try again.');
 }
 
 @Injectable()
@@ -116,7 +120,7 @@ export class LearningApiService {
   lockedPayload() {
     return {
       locked: true,
-      title: 'Requires Learning Pro or Sentinel Pro',
+      title: 'Requires Learning Pro or StartOva Intelligence',
       unlocks: [
         'AI Teacher',
         'Interactive Lessons',
@@ -167,7 +171,7 @@ export class LearningApiService {
     const res = await fetch(`${this.baseUrl}${path}`, { headers: this.headers, signal: AbortSignal.timeout(LEARNING_TIMEOUT_MS) }).catch(
       (err) => unreachable(path, err),
     );
-    if (!res.ok) throw new BadGatewayException(`Sentinel learning service error: ${res.status}`);
+    if (!res.ok) throw new BadGatewayException(`The learning service answered with an error (${res.status}).`);
     return res.json();
   }
 
@@ -178,7 +182,7 @@ export class LearningApiService {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(path === '/learning/refresh' ? LEARNING_REFRESH_TIMEOUT_MS : LEARNING_TIMEOUT_MS),
     }).catch((err) => unreachable(path, err));
-    if (!res.ok) throw new BadGatewayException(`Sentinel learning service error: ${res.status}`);
+    if (!res.ok) throw new BadGatewayException(`The learning service answered with an error (${res.status}).`);
     return res.json();
   }
 }

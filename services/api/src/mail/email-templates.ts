@@ -80,7 +80,7 @@ export function globalVars(): Record<string, string> {
 const SAMPLE_PERSON = { FirstName: 'Asha', Email: 'asha@example.com' };
 const SAMPLE_ORDER = {
   OrderId: 'ord_sample_0001',
-  ItemName: 'Sentinel Pro (monthly)',
+  ItemName: 'StartOva Intelligence (30 days)',
   Subtotal: '$49.00',
   Tax: '$4.29',
   Total: '$53.29',
@@ -267,7 +267,7 @@ export const EMAIL_TEMPLATES: Record<EmailTemplateKey, EmailTemplateDef> = {
       'Nothing was charged. You can try again with the same card or a different one.',
     ],
     cta: { label: 'Update payment method', url: '{{AppUrl}}/settings/billing' },
-    sample: { ...SAMPLE_PERSON, ItemName: 'Sentinel Pro (monthly)', Total: '$53.29', Reason: 'Your card was declined.' },
+    sample: { ...SAMPLE_PERSON, ItemName: 'StartOva Intelligence (30 days)', Total: '$53.29', Reason: 'Your card was declined.' },
   },
   order_confirmation: {
     key: 'order_confirmation',
@@ -367,7 +367,7 @@ export const EMAIL_TEMPLATES: Record<EmailTemplateKey, EmailTemplateDef> = {
       ['Access until', '{{AccessUntil}}'],
     ],
     cta: { label: 'Manage subscription', url: '{{AppUrl}}/settings/billing' },
-    sample: { ...SAMPLE_PERSON, ItemName: 'Sentinel Pro (monthly)', AccessUntil: '16 Dec 2026' },
+    sample: { ...SAMPLE_PERSON, ItemName: 'StartOva Intelligence (30 days)', AccessUntil: '16 Dec 2026' },
   },
   subscription_resumed: {
     key: 'subscription_resumed',
@@ -385,7 +385,7 @@ export const EMAIL_TEMPLATES: Record<EmailTemplateKey, EmailTemplateDef> = {
       ['Next renewal', '{{AccessUntil}}'],
     ],
     cta: { label: 'View billing', url: '{{AppUrl}}/settings/billing' },
-    sample: { ...SAMPLE_PERSON, ItemName: 'Sentinel Pro (monthly)', AccessUntil: '16 Dec 2026' },
+    sample: { ...SAMPLE_PERSON, ItemName: 'StartOva Intelligence (30 days)', AccessUntil: '16 Dec 2026' },
   },
   subscription_expired: {
     key: 'subscription_expired',
@@ -400,7 +400,7 @@ export const EMAIL_TEMPLATES: Record<EmailTemplateKey, EmailTemplateDef> = {
       'You can start a new plan anytime from Billing or Checkout.',
     ],
     cta: { label: 'See plans', url: '{{AppUrl}}/checkout' },
-    sample: { ...SAMPLE_PERSON, ItemName: 'Sentinel Pro (monthly)', EndedAt: '16 Dec 2026' },
+    sample: { ...SAMPLE_PERSON, ItemName: 'StartOva Intelligence (30 days)', EndedAt: '16 Dec 2026' },
   },
   subscription_past_due: {
     key: 'subscription_past_due',
@@ -415,7 +415,7 @@ export const EMAIL_TEMPLATES: Record<EmailTemplateKey, EmailTemplateDef> = {
       'Please update or confirm your default card in Billing so your access is not interrupted.',
     ],
     cta: { label: 'Update card', url: '{{AppUrl}}/settings/billing' },
-    sample: { ...SAMPLE_PERSON, ItemName: 'Sentinel Pro (monthly)' },
+    sample: { ...SAMPLE_PERSON, ItemName: 'StartOva Intelligence (30 days)' },
   },
   plan_changed: {
     key: 'plan_changed',
@@ -433,7 +433,7 @@ export const EMAIL_TEMPLATES: Record<EmailTemplateKey, EmailTemplateDef> = {
       ['Current period ends', '{{AccessUntil}}'],
     ],
     cta: { label: 'View subscription', url: '{{AppUrl}}/settings/billing' },
-    sample: { ...SAMPLE_PERSON, OldItemName: 'Sentinel Pro (monthly)', NewItemName: 'Sentinel Pro (every 3 months)', AccessUntil: '16 Mar 2027' },
+    sample: { ...SAMPLE_PERSON, OldItemName: 'StartOva Intelligence (30 days)', NewItemName: 'StartOva Intelligence (90 days)', AccessUntil: '16 Mar 2027' },
   },
   system_announcement: {
     key: 'system_announcement',

@@ -103,7 +103,7 @@ describe('LearningApiService — access control', () => {
     const svc = new LearningApiService(stubEntitlements({}), stubUser());
     const payload = svc.lockedPayload();
     expect(payload.locked).toBe(true);
-    expect(payload.title).toBe('Requires Learning Pro or Sentinel Pro');
+    expect(payload.title).toBe('Requires Learning Pro or StartOva Intelligence');
     expect(payload.unlocks).toContain('AI Teacher');
     expect(payload.unlocks).toContain('Quizzes');
     expect(payload.upgradeHref).toBe('/checkout?item=learning_monthly');

@@ -117,11 +117,11 @@ const disclaimer: LegalDocument = {
       blocks: [
         {
           kind: 'p',
-          text: 'No surface in StartOva issues a buy or sell instruction, publishes a price target, recommends a position size, or tells you what to hold. Sentinel, Tara and every other intelligence surface describe what they observe — "volume is below the 20-day average and open interest is declining" — and stop there.',
+          text: 'No surface in StartOva issues a buy or sell instruction, publishes a price target, recommends a position size, or tells you what to hold. StartOva Intelligence, Tara and Research describe what they observe — "volume is below the 20-day average and open interest is declining" — and stop there.',
         },
         {
           kind: 'p',
-          text: 'This is an architectural rule rather than a setting, and it is asserted by the test suite: the components that render Sentinel\'s readings are tested to fail if they name a recommendation. An autonomous agent\'s paper order appears as a labelled simulated order — a record of what the agent did, not an instruction for you to copy. If you want a signal service, StartOva is not one.',
+          text: 'This is a rule in the software rather than a setting. The assistant\'s replies pass through a filter that blocks advice, and automated tests check that filter. An autonomous agent\'s paper order appears as a labelled simulated order — a record of what the agent did, not an instruction for you to copy. If you want a signal service, StartOva is not one.',
         },
         {
           kind: 'p',
@@ -158,7 +158,7 @@ const disclaimer: LegalDocument = {
         },
         {
           kind: 'p',
-          text: 'StartOva\'s autonomous agents can place simulated paper orders. They use the same order engine and validation as a manual order, only after passing a sequence of data-quality, strategy and risk checks, and every decision — taken or refused — is recorded with its evidence. An agent trades your own paper account only after consent has been recorded on your account — today an operator records it at your request, and every grant and revocation is audited; otherwise it trades a separate system paper account that no person signs in to. Tara, the assistant, and Sentinel\'s observation surfaces cannot place, modify or cancel orders, and never gate your own manual orders.',
+          text: 'StartOva\'s autonomous agents can place simulated paper orders. They use the same order engine and validation as a manual order, only after passing a sequence of data-quality, strategy and risk checks, and every decision — taken or refused — is recorded with its evidence. An agent trades your own paper account only after consent has been recorded on your account. An operator records it at your request, or, where the Autonomous Paper Trading add-on is open to you, you give it yourself on the Intelligence screen. You can withdraw it at any time, and every grant and withdrawal is audited. Without it, agents trade a separate system paper account that no person signs in to. Tara, the assistant, and the observation screens of StartOva Intelligence cannot place, modify or cancel orders, and never gate your own manual orders.',
         },
         {
           kind: 'p',
@@ -189,7 +189,7 @@ const riskDisclosure: LegalDocument = {
   navLabel: 'Risk Disclosure',
   description:
     'The risks of trading equities and derivatives, and the specific ways StartOva cannot protect you from them.',
-  effectiveDate: '2026-08-20',
+  effectiveDate: '2026-12-23',
   summary:
     'Trading can lose you money, and derivatives can lose you more money than you put in. This page states the risks plainly, including the ones specific to using a platform like this one.',
   pendingReview:

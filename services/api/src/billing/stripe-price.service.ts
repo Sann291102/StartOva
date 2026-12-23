@@ -128,7 +128,8 @@ export class StripePriceService {
       report?.products.push({ key: product.key, id: byMeta.id, action: 'found' });
       return byMeta;
     }
-    const byName = active.data.find((p) => p.name.trim().toLowerCase() === product.name.toLowerCase());
+    const names = [product.name, product.createdInStripeAs].map((n) => n?.toLowerCase());
+    const byName = active.data.find((p) => names.includes(p.name.trim().toLowerCase()));
     if (byName) {
       const adopted = await stripe.products.update(byName.id, {
         metadata: { ...byName.metadata, startova_product: product.key },
