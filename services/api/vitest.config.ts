@@ -88,6 +88,7 @@ export default defineConfig({
       // A verdict or a plan is never reported as a trade: the one place every
       // screen takes an opportunity's stage from.
       'src/common/agent-trade-stage.spec.ts',
+      'src/common/order-error.spec.ts',
       // Backtesting. The money suite pins the identity that makes a result
       // trustworthy — gross - fees - slippage = net, on every trade — plus the
       // pessimistic fill rules (stop before target within a bar, a gap fills at

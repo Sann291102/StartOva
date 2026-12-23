@@ -427,6 +427,20 @@ describe.skipIf(!hasDatabase)('Path B safety controls, against a real database',
     expect(listed).toMatchObject({ stage: 'FAILED', status: 'Failed', reason: 'Order REJECTED: Insufficient margin' });
   });
 
+  it("the account holder's own daily limit stops the agent, and the record says so in words", async () => {
+    // Placement is judged on the real clock, so the session is for the real day.
+    const tradingDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    await prisma.disciplineSession.deleteMany({ where: { userId } });
+    await prisma.disciplineSession.create({ data: { userId, tradingDate, maxMinutes: 600, maxTrades: 50, maxLoss: 1000, realizedPnl: -1500 } });
+    const before = (await brainOrders()).length;
+    const out = await execution.execute(await candidateRow(), candidate(), 'agent', NOW);
+    await prisma.disciplineSession.deleteMany({ where: { userId } });
+    const why = "Stopped by the account holder's own daily limit: loss (limit 1000, now -1500).";
+    expect(out).toMatchObject({ executed: false, refusal: 'order-failed', detail: why });
+    expect((await prisma.autonomousTrade.findUniqueOrThrow({ where: { id: out.tradeId! } })).exitReason).toBe(`order rejected: ${why}`);
+    expect(await brainOrders()).toHaveLength(before);
+  });
+
   it('a profile-scoped flatten of a Sentinel profile never touches Path B', async () => {
     const result = await manager.flattenAll({ operator: 'phase1-operator', profileId: 'not-an-autonomous-profile' });
     expect(result).toMatchObject({ requested: 0, flattened: 0 });

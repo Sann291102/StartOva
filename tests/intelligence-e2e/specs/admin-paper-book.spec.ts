@@ -58,7 +58,7 @@ test.describe('Agent Paper Book (admin only)', () => {
     const book = await res.json();
     expect(book.days).toBe(7);
     expect(Object.keys(book.switches).sort()).toEqual(['anyProfileEnabled', 'entriesHalted', 'paperExecutionEnabled', 'squareOffSweep', 'timerRunning', 'zonePaperExecution']);
-    expect(book.perCheck).toHaveLength(9);
+    expect(book.perCheck).toHaveLength(10);
 
     const switches = page.getByTestId('paper-book-switches');
     await expect(switches).toBeVisible();
@@ -68,7 +68,7 @@ test.describe('Agent Paper Book (admin only)', () => {
       await expect(switches.getByText('armed', { exact: true })).toBeVisible();
     }
 
-    // Every one of the nine checks has its row; counts come from the API, never invented.
+    // Every one of the ten checks has its row; counts come from the API, never invented.
     for (const row of book.perCheck) await expect(page.getByTestId(`paper-book-check-${row.key}`)).toBeVisible();
     if (!book.summary.enoughToJudge) await expect(page.getByTestId('paper-book-sample-note')).toBeVisible();
 

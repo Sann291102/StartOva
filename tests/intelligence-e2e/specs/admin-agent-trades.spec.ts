@@ -12,7 +12,8 @@ import { API, passDisciplineGate } from './helpers';
  * Needs: the API with DHAN_LIVE_URL on the test bridge, AUTONOMOUS_OBSERVER_ENABLED,
  * AUTONOMOUS_ENGINE_ENABLED and SQUARE_OFF_SWEEP_ENABLED=true, TRADER_CEO_MODE=active, armed
  * autonomous-brain profiles for NIFTY and BANKNIFTY on one consenting customer
- * account, market hours, and:
+ * account (new for each run: the journey sets its daily limits and then takes a
+ * loss, after which the agent is rightly stopped), market hours, and:
  *
  *   E2E_TEST_BRIDGE_URL                          e.g. http://127.0.0.1:4610
  *   E2E_OPERATOR_EMAIL / E2E_OPERATOR_PASSWORD   console operator

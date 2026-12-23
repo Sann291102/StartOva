@@ -44,6 +44,7 @@ import { Prisma } from '@prisma/client';
 import { PREMIUM_RR_FLOOR, type TradeCandidate } from '@startova/strategy-core';
 import { tradableSpec } from '@startova/market-data';
 import { composeTradeReason, type TradeOrigin } from './trade-reason';
+import { orderErrorText } from '../common/order-error';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrderService } from '../sim/order.service';
 import { MarketPriceService } from '../sim/market-price.service';
@@ -660,7 +661,7 @@ export class AutonomousExecutionService {
         placedByAgent: AUTONOMOUS_AGENT,
       }), { isLinkFailure: omsLinkFailure });
     } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
+      const detail = orderErrorText(err);
       // The claim stays, marked failed. A claimed row with no order is a
       // visible inconsistency; an order with no claim is an unmanaged position.
       await this.prisma.autonomousTrade.update({

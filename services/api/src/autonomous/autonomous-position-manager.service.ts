@@ -40,6 +40,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { DEFAULT_TRAILING, advanceHighWater, updateTrailingStop } from '@startova/strategy-core';
 import { isVenueOpen, tradableSpec, venueMinutesToClose } from '@startova/market-data';
+import { orderErrorText } from '../common/order-error';
 import { PrismaService } from '../prisma/prisma.service';
 import { OrderService } from '../sim/order.service';
 import { MarketPriceService } from '../sim/market-price.service';
@@ -763,7 +764,7 @@ export class AutonomousPositionManagerService {
         return await this.exitFailed(trade, reason, `no autonomous profile for ${trade.symbol}, so there is no account to sell from`, now);
       }
     } catch (err) {
-      return this.exitFailed(trade, reason, err instanceof Error ? err.message : String(err), now);
+      return this.exitFailed(trade, reason, orderErrorText(err), now);
     }
 
     await this.finalizeClose(trade, { exitPrice, exitQty, charges, exitOrderId, reason, now, detail });
