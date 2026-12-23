@@ -2,8 +2,10 @@ import { resolvePublicBase } from './public-base';
 import {
   clearSession,
   getAccessToken,
-  newestRefreshToken,
+  getSessionId,
   hasStoredSession,
+  oldRefreshToken,
+  writeRenewal,
   writeSession,
 } from './session-storage';
 
@@ -21,15 +23,20 @@ export function getToken() {
   return getAccessToken();
 }
 
-export function getRefreshToken() {
-  return newestRefreshToken();
+/**
+ * Requests to `/auth` say which sign-in this tab means and carry its cookie.
+ * `new` asks for one: this tab has no session number yet.
+ */
+function sessionOptions(path: string): { credentials?: RequestCredentials; headers: Record<string, string> } {
+  if (!path.startsWith('/auth/')) return { headers: {} };
+  return { credentials: 'include', headers: { 'X-Session': getSessionId() ?? 'new' } };
 }
 
 /**
  * A NON-SECRET marker that a session exists, mirrored into a cookie.
  *
- * The credential itself stays in localStorage — that has not changed. But
- * Next middleware runs on the server and cannot read localStorage, so without
+ * Next middleware runs on the server and cannot read this tab's session, and the
+ * cookie with the 30-day token is sent to `/api/auth` only, so without
  * some server-visible signal the route gate would have to be a client-side
  * redirect, which means rendering the workspace and yanking it away a tick
  * later. This cookie exists purely so the gate can decide before paint.
@@ -51,8 +58,8 @@ function setAuthHint(present: boolean) {
     : `${AUTH_HINT_COOKIE}=; path=/; max-age=0; SameSite=Lax`;
 }
 
-export function setSession(accessToken: string, refreshToken?: string) {
-  writeSession(accessToken, refreshToken);
+export function setSession(accessToken: string, sessionId?: string) {
+  writeSession(accessToken, sessionId);
   setAuthHint(true);
 }
 
@@ -157,31 +164,27 @@ async function performRefresh(): Promise<Renewal> {
   return await navigator.locks.request('startova-refresh', askForNewTokens);
 }
 
-async function askForNewTokens(): Promise<Renewal> {
-  const refreshToken = newestRefreshToken();
-  if (!refreshToken) return 'refused';
-  const res = await fetch(`${API_URL}/auth/refresh`, {
+function requestTokens(sessionId: string | null, refreshToken?: string) {
+  return fetch(`${API_URL}/auth/refresh`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json', 'X-Session': sessionId ?? 'new' },
     body: JSON.stringify({ refreshToken }),
     signal: AbortSignal.timeout(RENEWAL_TIMEOUT_MS),
   });
+}
+
+async function askForNewTokens(): Promise<Renewal> {
+  const sessionId = getSessionId();
+  const refreshToken = oldRefreshToken() ?? undefined;
+  if (!sessionId && !refreshToken) return 'refused';
+  const res = await requestTokens(sessionId, refreshToken);
   if (!res.ok) return res.status === 429 || res.status >= 500 ? 'unavailable' : 'refused';
   const data = await res.json();
-  const newest = newestRefreshToken();
-  if (newest !== refreshToken) {
-    // Somebody logged out or signed in while the answer was on its way. Storing
-    // it would undo that: what is stored now counts. After a log-out the new
-    // session is ended as well.
-    if (!newest) await fetch(`${API_URL}/auth/logout`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.accessToken}` },
-      body: JSON.stringify({ refreshToken: data.refreshToken }),
-      signal: AbortSignal.timeout(RENEWAL_TIMEOUT_MS),
-    }).catch(() => undefined);
-    return askForNewTokens();
-  }
-  setSession(data.accessToken, data.refreshToken);
+  // This tab logged out or signed in while the answer was on its way: what is
+  // stored now counts. The server ended the old session with the log-out.
+  if (getSessionId() !== sessionId || (oldRefreshToken() ?? undefined) !== refreshToken) return askForNewTokens();
+  writeRenewal(data.accessToken, data.sessionId);
   return 'renewed';
 }
 
@@ -194,6 +197,14 @@ export function renewSession(): Promise<Renewal> {
       });
   }
   return refreshInFlight;
+}
+
+/** Begin the sign-in with this number: its cookie is there, its access token is not. */
+export async function startSession(sessionId: string): Promise<boolean> {
+  const res = await requestTokens(sessionId).catch(() => null);
+  if (!res?.ok) return false;
+  setSession((await res.json()).accessToken, sessionId);
+  return true;
 }
 
 /**
@@ -369,21 +380,21 @@ function apiError(res: Response, path: string, data: unknown): ApiError {
   return err;
 }
 
-/**
- * A POST that tells the server which session is this one. The token is read
- * for every attempt, because the renewal between two attempts replaces it.
- */
-export function apiForThisSession(path: string) {
-  return api(path, { method: 'POST' }, () => JSON.stringify({ refreshToken: getRefreshToken() ?? undefined }));
+/** A POST about this sign-in itself. A tab that still has an old token gets its session number first. */
+export async function apiForThisSession(path: string) {
+  if (!getSessionId()) await renewSession();
+  return api(path, { method: 'POST' });
 }
 
-export async function api(path: string, options: RequestInit = {}, body?: () => string) {
+export async function api(path: string, options: RequestInit = {}) {
   const token = getToken();
+  const session = sessionOptions(path);
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
-    ...(body ? { body: body() } : {}),
+    ...session,
     headers: {
       'Content-Type': 'application/json',
+      ...session.headers,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options.headers || {}),
     },
@@ -397,11 +408,13 @@ export async function api(path: string, options: RequestInit = {}, body?: () => 
   }
   if (renewal === 'renewed') {
     const retryToken = getToken();
+    const now = sessionOptions(path);
     const retry = await fetch(`${API_URL}${path}`, {
       ...options,
-      ...(body ? { body: body() } : {}),
+      ...now,
       headers: {
         'Content-Type': 'application/json',
+        ...now.headers,
         ...(retryToken ? { Authorization: `Bearer ${retryToken}` } : {}),
         ...(options.headers || {}),
       },

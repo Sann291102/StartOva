@@ -14,7 +14,7 @@ import { StripeCustomerService } from '../billing/stripe-customer.service';
 import { isAllowedPreferenceKey, MAX_PREFERENCE_BYTES } from './preference-keys';
 
 type RequestMeta = { ip?: string; userAgent?: string };
-type Session = { accessToken: string; refreshToken: string; user: { id: string; email: string } };
+type Session = { accessToken: string; refreshToken: string; sessionId: string; user: { id: string; email: string } };
 type Exchange = { userId: string | null; session?: Session; copied?: { user: { id: string; email: string }; ended: number } };
 
 /** Consecutive wrong passwords before the account is locked. */
@@ -53,7 +53,7 @@ const REPEAT_GRACE_MS = 60_000;
 @Injectable()
 export class AuthService {
   private readonly log = new Logger(AuthService.name);
-  private readonly refreshDays = Number(process.env.REFRESH_TOKEN_DAYS || 30);
+  readonly refreshDays = Number(process.env.REFRESH_TOKEN_DAYS || 30);
 
   constructor(
     private readonly prisma: PrismaService,
@@ -514,8 +514,10 @@ export class AuthService {
     );
   }
 
-  async logout(userId: string, refreshToken?: string, meta: RequestMeta = {}) {
-    await this.endSessions(userId, refreshToken ? { tokenHash: this.hash(refreshToken) } : {});
+  /** Ends the sign-in with this number, else the one of this token, else all of them. */
+  async logout(userId: string, refreshToken?: string, meta: RequestMeta = {}, sessionId?: string) {
+    const one = sessionId ? { OR: [{ id: sessionId }, { sessionId }] } : refreshToken ? { tokenHash: this.hash(refreshToken) } : {};
+    await this.endSessions(userId, one);
     await this.audit('session.logout', userId, meta);
     return { ok: true };
   }
@@ -683,14 +685,15 @@ export class AuthService {
    *
    * `current` is decided by hashing a refresh token the caller presents, using
    * the same SHA-256 the tokens are stored under. Callers that do not present
-   * one get `current: false` everywhere rather than a guess.
+   * one get `current: false` everywhere rather than a guess. A browser whose
+   * token is in a cookie sends its session number instead.
    */
-  async listSessions(userId: string, currentRefreshToken?: string) {
+  async listSessions(userId: string, currentRefreshToken?: string, sessionId?: string) {
     const now = new Date();
     const rows = await this.prisma.refreshToken.findMany({
       where: { userId, revokedAt: null, expiresAt: { gt: now } },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, tokenHash: true, createdAt: true, expiresAt: true },
+      select: { id: true, sessionId: true, tokenHash: true, createdAt: true, expiresAt: true },
     });
     const currentHash = currentRefreshToken ? this.hash(currentRefreshToken) : null;
     return {
@@ -698,7 +701,7 @@ export class AuthService {
         id: r.id,
         createdAt: r.createdAt.toISOString(),
         expiresAt: r.expiresAt.toISOString(),
-        current: currentHash != null && r.tokenHash === currentHash,
+        current: sessionId ? (r.sessionId ?? r.id) === sessionId : currentHash != null && r.tokenHash === currentHash,
       })),
     };
   }
@@ -711,11 +714,32 @@ export class AuthService {
    * safe direction to fail in — "sign out everywhere" is what someone reaches
    * for when they think an account is compromised.
    */
-  async revokeOtherSessions(userId: string, currentRefreshToken?: string, meta: RequestMeta = {}) {
-    const keepHash = currentRefreshToken ? this.hash(currentRefreshToken) : null;
-    const result = await this.endSessions(userId, keepHash ? { NOT: { tokenHash: keepHash } } : {});
+  async revokeOtherSessions(userId: string, currentRefreshToken?: string, meta: RequestMeta = {}, sessionId?: string) {
+    // The first token of a sign-in has no `sessionId`, and in SQL "not equal" is
+    // never true for an empty value, so the empty case is named.
+    const others: Prisma.RefreshTokenWhereInput = sessionId
+      ? { id: { not: sessionId }, OR: [{ sessionId: null }, { sessionId: { not: sessionId } }] }
+      : currentRefreshToken
+        ? { NOT: { tokenHash: this.hash(currentRefreshToken) } }
+        : {};
+    const result = await this.endSessions(userId, others);
     await this.audit('session.revoke_others', userId, meta, { revoked: result.count });
     return { revoked: result.count };
+  }
+
+  /**
+   * The sign-ins a browser has to drop so that it holds no more than `keep`:
+   * the ones that are over, then the oldest, which end here.
+   */
+  async surplusSessions(held: { id: string; token: string }[], keep: number): Promise<string[]> {
+    if (held.length <= keep) return [];
+    const rows = await this.prisma.refreshToken.findMany({
+      where: { tokenHash: { in: held.map((h) => this.hash(h.token)) }, revokedAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+    });
+    for (const old of rows.slice(keep)) await this.endSessions(old.userId, { id: old.id });
+    const kept = new Set(rows.slice(0, keep).map((r) => r.tokenHash));
+    return held.filter((h) => !kept.has(this.hash(h.token))).map((h) => h.id);
   }
 
   private async issue(userId: string, email: string): Promise<Session> {
@@ -727,7 +751,7 @@ export class AuthService {
     const refreshToken = randomBytes(48).toString('base64url');
     const expiresAt = new Date(Date.now() + this.refreshDays * 24 * 60 * 60 * 1000);
     const { id } = await db.refreshToken.create({ data: { userId, tokenHash: this.hash(refreshToken), expiresAt, sessionId } });
-    return { id, session: { accessToken, refreshToken, user: { id: userId, email } } };
+    return { id, session: { accessToken, refreshToken, sessionId: sessionId ?? id, user: { id: userId, email } } };
   }
 
   private hash(token: string) {

@@ -17,26 +17,26 @@ import { decideSessionRedirect } from './session-redirect';
 describe('decideSessionRedirect', () => {
   it('sends a genuinely signed-in visitor to the workspace', () => {
     expect(
-      decideSessionRedirect({ hasToken: true, hasCookie: true, cameFromMiddleware: false }),
+      decideSessionRedirect({ ownToken: false, hasToken: true, hasCookie: true, cameFromMiddleware: false }),
     ).toBe('redirect');
   });
 
   it('leaves a signed-out visitor on the landing page', () => {
     expect(
-      decideSessionRedirect({ hasToken: false, hasCookie: false, cameFromMiddleware: false }),
+      decideSessionRedirect({ ownToken: false, hasToken: false, hasCookie: false, cameFromMiddleware: false }),
     ).toBe('stay');
   });
 
   // The loop, in one assertion.
   it('does NOT redirect when the token outlived the cookie', () => {
     expect(
-      decideSessionRedirect({ hasToken: true, hasCookie: false, cameFromMiddleware: true }),
+      decideSessionRedirect({ ownToken: false, hasToken: true, hasCookie: false, cameFromMiddleware: true }),
     ).toBe('clear-stale-token');
   });
 
   it('clears the stale token rather than leaving it to 401 every request', () => {
     expect(
-      decideSessionRedirect({ hasToken: true, hasCookie: false, cameFromMiddleware: false }),
+      decideSessionRedirect({ ownToken: false, hasToken: true, hasCookie: false, cameFromMiddleware: false }),
     ).toBe('clear-stale-token');
   });
 
@@ -44,14 +44,21 @@ describe('decideSessionRedirect', () => {
     // Even with a cookie present, arriving via ?next= means the middleware just
     // sent us here. Redirecting back immediately is how a loop starts.
     expect(
-      decideSessionRedirect({ hasToken: true, hasCookie: true, cameFromMiddleware: true }),
+      decideSessionRedirect({ ownToken: false, hasToken: true, hasCookie: true, cameFromMiddleware: true }),
     ).toBe('stay');
   });
 
   it('ignores a cookie with no token', () => {
     expect(
-      decideSessionRedirect({ hasToken: false, hasCookie: true, cameFromMiddleware: false }),
+      decideSessionRedirect({ ownToken: false, hasToken: false, hasCookie: true, cameFromMiddleware: false }),
     ).toBe('stay');
+  });
+
+  // Two people in two tabs: B logged out, which took the shared cookie away.
+  it('keeps a tab signed in that has its own token, and gives the cookie back', () => {
+    for (const cameFromMiddleware of [true, false]) {
+      expect(decideSessionRedirect({ ownToken: true, hasToken: true, hasCookie: false, cameFromMiddleware })).toBe('restore-cookie');
+    }
   });
 
   /**
@@ -63,7 +70,7 @@ describe('decideSessionRedirect', () => {
     for (const hasToken of [true, false]) {
       for (const hasCookie of [true, false]) {
         for (const cameFromMiddleware of [true, false]) {
-          const d = decideSessionRedirect({ hasToken, hasCookie, cameFromMiddleware });
+          const d = decideSessionRedirect({ ownToken: false, hasToken, hasCookie, cameFromMiddleware });
           if (d === 'redirect') {
             expect(hasToken && hasCookie).toBe(true);
           }
@@ -86,9 +93,8 @@ describe('the inline pre-paint script keeps its guards', () => {
     expect(script).toContain("document.cookie.indexOf('tw_auth=')");
   });
 
-  it('clears both stored tokens when the cookie is gone', () => {
-    expect(script).toContain("localStorage.removeItem('startova_token')");
-    expect(script).toContain("localStorage.removeItem('startova_refresh_token')");
+  it('clears the whole stored session when the cookie is gone', () => {
+    expect(script).toContain("['startova_token','startova_session','startova_refresh_token'].forEach(function(k){sessionStorage.removeItem(k);localStorage.removeItem(k);})");
   });
 
   it('refuses to bounce back when the URL carries next=', () => {

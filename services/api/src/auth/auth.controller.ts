@@ -1,4 +1,4 @@
-import { Logger, BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Logger, BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Equals, IsBoolean, IsEmail, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
@@ -12,6 +12,7 @@ import {
   GoogleOauthService,
 } from './google-oauth.service';
 import { clearSecureCookie, readCookie, serializeSecureCookie } from '../common/secure-cookie';
+import { SESSIONS_PER_BROWSER, pageSession, sessionCookie, sessionCookies } from './session-cookie';
 
 class AuthDto {
   @ApiProperty({ format: 'email', example: 'trader@example.com' })
@@ -101,9 +102,11 @@ class ResendVerificationDto {
 }
 
 class RefreshDto {
-  @ApiProperty({ description: 'The refreshToken from a previous login, signup or refresh. Single use.' })
+  @ApiProperty({ required: false, description: 'The refreshToken from a previous login, signup or refresh. Single use. A page whose token is in a cookie sends `X-Session` instead.' })
+  @IsOptional()
   @IsString()
-  refreshToken!: string;
+  @MaxLength(200)
+  refreshToken?: string;
 }
 
 class ForgotPasswordDto {
@@ -226,6 +229,25 @@ export class AuthController {
     private readonly google: GoogleOauthService,
   ) {}
 
+  /** Hands a sign-in over: to a page as a cookie, to any other client in the answer. */
+  private async hand<T extends { refreshToken: string; sessionId: string }>(req: any, res: any, signedIn: T, asCookie = pageSession(req) !== null) {
+    if (!asCookie) return signedIn;
+    const { refreshToken, ...rest } = signedIn;
+    const others = sessionCookies(req).filter((c) => c.id !== rest.sessionId);
+    for (const id of await this.auth.surplusSessions(others, SESSIONS_PER_BROWSER - 1)) {
+      res.append('Set-Cookie', sessionCookie(req, id, null, 0));
+    }
+    res.append('Set-Cookie', sessionCookie(req, rest.sessionId, refreshToken, this.auth.refreshDays));
+    return rest;
+  }
+
+  /** The session number a page speaks for. A page that has none must renew first. */
+  private numberOf(req: any): string | undefined {
+    const page = pageSession(req);
+    if (page && !page.id) throw new BadRequestException('Unknown session');
+    return page?.id ?? undefined;
+  }
+
   /**
    * Which sign-in methods this deployment can actually offer.
    *
@@ -265,9 +287,9 @@ export class AuthController {
 
   /**
    * Google's callback. Arrives as a top-level browser navigation, so it cannot
-   * carry a bearer token and cannot return JSON the SPA would read — it hands
-   * the token pair to the frontend through the URL fragment, which (unlike a
-   * query string) is never sent to a server or written to access logs.
+   * carry a bearer token and cannot return JSON the SPA would read. The token
+   * goes into its cookie; the address carries only the session number, with
+   * which the page asks for its first access token.
    */
   @Get('google/callback')
   async googleCallback(
@@ -300,11 +322,8 @@ export class AuthController {
     try {
       const profile = await this.google.exchange(code);
       const tokens = await this.auth.loginWithGoogle(profile, meta(req));
-      const fragment = new URLSearchParams({
-        accessToken: tokens.accessToken,
-        refreshToken: tokens.refreshToken,
-      });
-      return res.redirect(`${frontend}/auth/callback#${fragment.toString()}`);
+      const { sessionId } = await this.hand(req, res, tokens, true);
+      return res.redirect(`${frontend}/auth/callback#session=${sessionId}`);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Google sign-in failed.';
       return fail(message);
@@ -323,23 +342,24 @@ export class AuthController {
   // Verifies a short numeric code: guessable by brute force if unmetered.
   @Throttle(AUTH_LIMIT)
   @Post('phone/verify')
-  verifyPhoneCode(@Req() req: any, @Body() dto: PhoneVerifyDto) {
-    return this.auth.verifyPhoneCode(dto.phone, dto.code, meta(req));
+  async verifyPhoneCode(@Req() req: any, @Res({ passthrough: true }) res: any, @Body() dto: PhoneVerifyDto) {
+    return this.hand(req, res, await this.auth.verifyPhoneCode(dto.phone, dto.code, meta(req)));
   }
 
   /** Create an account. Returns the same `{ accessToken, refreshToken, user }` as login. */
   // Unmetered signup is free unlimited row creation by any anonymous caller.
   @Throttle(AUTH_LIMIT)
   @Post('signup')
-  signup(@Req() req: any, @Body() dto: SignupDto) {
+  async signup(@Req() req: any, @Res({ passthrough: true }) res: any, @Body() dto: SignupDto) {
     if (dto.password !== dto.confirmPassword) {
       throw new BadRequestException('Passwords do not match.');
     }
-    return this.auth.signup(
+    const signedUp = await this.auth.signup(
       { email: dto.email, password: dto.password, firstName: dto.firstName, lastName: dto.lastName, acceptTerms: dto.acceptTerms },
       meta(req),
       dto.aiPersonaName,
     );
+    return this.hand(req, res, signedUp);
   }
 
   /**
@@ -371,16 +391,27 @@ export class AuthController {
   // only this protects the endpoint.
   @Throttle(AUTH_LIMIT)
   @Post('login')
-  login(@Req() req: any, @Body() dto: AuthDto) { return this.auth.login(dto.email, dto.password, meta(req)); }
+  async login(@Req() req: any, @Res({ passthrough: true }) res: any, @Body() dto: AuthDto) {
+    return this.hand(req, res, await this.auth.login(dto.email, dto.password, meta(req)));
+  }
 
   /**
    * Trade a refresh token for a fresh pair once the access token expires.
    *
    * Single use: the presented token is revoked as it is redeemed, so store the
    * new `refreshToken` that comes back.
+   *
+   * A page sends its session number in `X-Session` and the token comes from the
+   * cookie. A page that still holds a token of its own sends it once with
+   * `X-Session: new` and gets the cookie in exchange.
    */
   @Post('refresh')
-  refresh(@Req() req: any, @Body() dto: RefreshDto) { return this.auth.refresh(dto.refreshToken, meta(req)); }
+  async refresh(@Req() req: any, @Res({ passthrough: true }) res: any, @Body() dto: RefreshDto) {
+    const id = pageSession(req)?.id;
+    const token = id ? sessionCookies(req).find((c) => c.id === id)?.token : dto.refreshToken;
+    if (!token) throw new UnauthorizedException('Invalid refresh token');
+    return this.hand(req, res, await this.auth.refresh(token, meta(req)));
+  }
 
   /** Password reset step 1 — email a one-time code. Public and enumeration-safe. */
   // Sends mail on every call: unmetered, it is a free spam cannon aimed at
@@ -399,11 +430,15 @@ export class AuthController {
     return this.auth.resetPassword(dto.email, dto.code, dto.newPassword, meta(req));
   }
 
-  /** Revoke one refresh token, or every one the caller holds when the body is empty. */
+  /** End this sign-in (`X-Session`), the one of the token in the body, or with neither every one the caller holds. */
   @ApiBearerAuth(SECURITY.bearer)
   @UseGuards(AuthGuard)
   @Post('logout')
-  logout(@Req() req: any, @Body() dto: Partial<RefreshDto>) { return this.auth.logout(req.user.sub, dto.refreshToken, meta(req)); }
+  logout(@Req() req: any, @Res({ passthrough: true }) res: any, @Body() dto: RefreshDto) {
+    const id = this.numberOf(req);
+    if (id) res.append('Set-Cookie', sessionCookie(req, id, null, 0));
+    return this.auth.logout(req.user.sub, dto?.refreshToken, meta(req), id);
+  }
 
   /** The signed-in user's profile. Handy for checking a token is live. */
   @ApiBearerAuth(SECURITY.bearer)
@@ -465,20 +500,20 @@ export class AuthController {
     return this.auth.listSessions(req.user.sub);
   }
 
-  /** The same list, with the session that presents its own refresh token flagged `current`. */
+  /** The same list, with the caller's own session flagged `current`. */
   @ApiBearerAuth(SECURITY.bearer)
   @UseGuards(AuthGuard)
   @HttpCode(200)
   @Post('sessions/list')
   sessionsWithCurrent(@Req() req: any, @Body() dto: RevokeOtherSessionsDto) {
-    return this.auth.listSessions(req.user.sub, dto?.refreshToken);
+    return this.auth.listSessions(req.user.sub, dto?.refreshToken, this.numberOf(req));
   }
 
-  /** Sign out everywhere else, keeping the session that presents its own refresh token. */
+  /** Sign out everywhere else, keeping the caller's own session. */
   @ApiBearerAuth(SECURITY.bearer)
   @UseGuards(AuthGuard)
   @Post('sessions/revoke-others')
   revokeOtherSessions(@Req() req: any, @Body() dto: RevokeOtherSessionsDto) {
-    return this.auth.revokeOtherSessions(req.user.sub, dto?.refreshToken, meta(req));
+    return this.auth.revokeOtherSessions(req.user.sub, dto?.refreshToken, meta(req), this.numberOf(req));
   }
 }

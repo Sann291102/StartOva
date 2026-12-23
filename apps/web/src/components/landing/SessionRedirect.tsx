@@ -1,6 +1,10 @@
 'use client';
 
 import { useEffect } from 'react';
+import { AUTH_HINT_COOKIE, syncAuthHint } from '@/lib/api';
+import { nextPath } from '@/lib/next-path';
+import { decideSessionRedirect } from '@/lib/session-redirect';
+import { clearSession } from '@/lib/session-storage';
 
 /**
  * Client-navigation counterpart to the pre-paint session check in `layout.tsx`
@@ -12,21 +16,15 @@ import { useEffect } from 'react';
 export function SessionRedirect() {
   useEffect(() => {
     try {
-      let token = sessionStorage.getItem('startova_token');
-      if (!token && !sessionStorage.getItem('startova_tab_claimed')) {
-        token = localStorage.getItem('startova_token');
-      }
-      const hasCookie = document.cookie.indexOf('tw_auth=') !== -1;
-      if (token && !hasCookie) {
-        sessionStorage.removeItem('startova_token');
-        sessionStorage.removeItem('startova_refresh_token');
-        localStorage.removeItem('startova_token');
-        localStorage.removeItem('startova_refresh_token');
-        return;
-      }
-      if (token && hasCookie && window.location.search.indexOf('next=') === -1) {
-        window.location.replace('/dashboard');
-      }
+      const ownToken = Boolean(sessionStorage.getItem('startova_token'));
+      const hasToken = ownToken || (!sessionStorage.getItem('startova_tab_claimed') && Boolean(localStorage.getItem('startova_token')));
+      const hasCookie = () => document.cookie.includes(`${AUTH_HINT_COOKIE}=`);
+      const { search } = window.location;
+      const decision = decideSessionRedirect({ hasToken, ownToken, hasCookie: hasCookie(), cameFromMiddleware: search.includes('next=') });
+      if (decision === 'restore-cookie') syncAuthHint();
+      // A browser that keeps no cookies cannot pass the gate; sending it on would loop.
+      if (decision === 'redirect' || (decision === 'restore-cookie' && hasCookie())) window.location.replace(nextPath(search) ?? '/dashboard');
+      if (decision === 'clear-stale-token') clearSession();
     } catch {
       // Ignore storage access errors in locked-down browsers.
     }

@@ -269,13 +269,14 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
   {
     slug: 'cookie-policy',
     title: 'Cookie Policy',
-    summary: 'The one cookie StartOva sets, and what it is for.',
+    summary: 'The cookies StartOva sets, and what they are for.',
     reviewed: false,
     body: [
       {
         heading: 'What StartOva sets',
         paragraphs: [
-          'StartOva sets a single cookie, `tw_auth`. It holds no value beyond its own presence: it exists so the server can decide, before rendering, whether to show the workspace or the landing page. It is not an identifier, it proves nothing, and forging it grants no access — every real authorisation decision is made against the bearer token.',
+          'StartOva sets the cookie `tw_auth`. It holds no value beyond its own presence: it exists so the server can decide, before rendering, whether to show the workspace or the landing page. It is not an identifier, it proves nothing, and forging it grants no access — every real authorisation decision is made against the bearer token.',
+          'Each sign-in has a cookie whose name begins with `so_session_`. It keeps you signed in for up to 30 days without use, and only our server can read it.',
           'The Google sign-in flow sets a short-lived state cookie for the duration of that round trip.',
         ],
       },

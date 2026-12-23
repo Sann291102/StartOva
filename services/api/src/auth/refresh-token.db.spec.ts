@@ -120,6 +120,37 @@ describe.skipIf(!DATABASE_URL)('renewing a session (real Postgres)', () => {
     }
   });
 
+  it('a session number stays the same through renewals, and names one sign-in', async () => {
+    const again = (t: string) => service.refresh(t);
+    const first = await service['issue'](userId, 'x');
+    const second = await again((await again(first.refreshToken)).refreshToken);
+    expect(second.sessionId).toBe(first.sessionId);
+    const other = await service['issue'](userId, 'x');
+    await again((await service['issue'](userId, 'x')).refreshToken);
+    const { sessions } = await service.listSessions(userId, undefined, first.sessionId);
+    expect(sessions.map((s) => s.current).sort()).toEqual([false, false, true]);
+    // One of the others was never renewed: it has no `sessionId` in its row.
+    expect(await service.revokeOtherSessions(userId, undefined, {}, first.sessionId)).toEqual({ revoked: 2 });
+    await expect(again(other.refreshToken)).rejects.toMatchObject({ status: 401 });
+    await service.logout('somebody-else', undefined, {}, first.sessionId);
+    expect(await open()).toBe(1);
+    await service.logout(userId, undefined, {}, first.sessionId);
+    expect(await open()).toBe(0);
+  });
+
+  it('a browser drops the sign-ins that are over first, then the oldest, which ends', async () => {
+    const held = [];
+    for (let n = 0; n < 6; n += 1) {
+      const s = await service['issue'](userId, 'x');
+      await prisma.refreshToken.update({ where: { id: s.sessionId }, data: { createdAt: new Date(Date.now() - 60_000 + n * 1000) } });
+      held.push({ id: s.sessionId, token: s.refreshToken });
+    }
+    await service.logout(userId, held[3]!.token);
+    expect(await service.surplusSessions(held.slice(0, 4), 4)).toEqual([]);
+    expect((await service.surplusSessions(held, 4)).sort()).toEqual([held[0]!.id, held[3]!.id].sort());
+    expect(await open()).toBe(4);
+  });
+
   it('a token ended by logging out is refused and ends nothing else', async () => {
     const token = await signIn();
     await signIn();

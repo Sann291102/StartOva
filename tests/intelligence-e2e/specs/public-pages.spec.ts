@@ -91,7 +91,7 @@ test('sign up, log out, come back to the wanted page, reset the password', async
   await page.goto('/profile');
   await page.getByRole('button', { name: 'Log out' }).click();
   await expect(page.getByRole('heading', { name: 'You are logged out' })).toBeVisible();
-  expect(await page.evaluate(() => [sessionStorage.getItem('startova_token'), localStorage.getItem('startova_token'), localStorage.getItem('startova_refresh_token')])).toEqual([null, null, null]);
+  expect(await page.evaluate(() => [sessionStorage.getItem('startova_token'), localStorage.getItem('startova_token'), localStorage.getItem('startova_session')])).toEqual([null, null, null]);
 
   await page.goto('/settings/account');
   await expect(page).toHaveURL(/\/login\?next=%2Fsettings%2Faccount/);
@@ -125,8 +125,8 @@ test('sign up, log out, come back to the wanted page, reset the password', async
   await other.close();
 
   // The reset ended the first browser's session: it cannot renew any more.
-  const old = await page.evaluate(() => sessionStorage.getItem('startova_refresh_token'));
-  expect((await page.request.post(`${API}/auth/refresh`, { data: { refreshToken: old } })).status()).toBe(401);
+  const session = await page.evaluate(() => sessionStorage.getItem('startova_session')!);
+  expect((await page.request.post('/api/auth/refresh', { headers: { 'X-Session': session }, data: {} })).status()).toBe(401);
 });
 
 test('two tabs of one person both stay signed in when each renews', async ({ page, context }) => {
@@ -135,14 +135,76 @@ test('two tabs of one person both stay signed in when each renews', async ({ pag
   const second = await context.newPage();
   await second.goto('/news');
   await expect.poll(() => second.evaluate(() => sessionStorage.getItem('startova_token'))).not.toBeNull();
-  // An access token that is no longer accepted makes the next request renew the session.
-  const spoil = (p: Page) => p.evaluate(() => { const [h, b] = sessionStorage.getItem('startova_token')!.split('.'); sessionStorage.setItem('startova_token', `${h}.${b}.spoiled`); });
-  for (const tab of [page, second, page, second]) {
-    await spoil(tab);
-    await tab.reload();
-    await expect.poll(() => tab.evaluate(() => sessionStorage.getItem('startova_token') ?? 'gone')).not.toMatch(/spoiled$|^gone$/);
-  }
+  for (const tab of [page, second, page, second]) await renews(tab);
   await expect(second).toHaveURL(/\/news/);
+});
+
+/** An access token that is no longer accepted makes the next request renew the session. */
+async function renews(tab: Page) {
+  await tab.evaluate(() => { const [h, b] = sessionStorage.getItem('startova_token')!.split('.'); sessionStorage.setItem('startova_token', `${h}.${b}.spoiled`); });
+  await tab.reload();
+  await expect.poll(() => tab.evaluate(() => sessionStorage.getItem('startova_token') ?? 'gone')).not.toMatch(/spoiled$|^gone$/);
+}
+const stored = (tab: Page) => tab.evaluate(() => JSON.stringify([{ ...sessionStorage }, { ...localStorage }, document.cookie]));
+
+test('two people in two tabs: the 30-day token is out of reach, and one can log out', async ({ page, context, browser }) => {
+  const [anna, ben] = [newPerson('anna'), newPerson('ben')];
+  await registerAndVerify(page, anna);
+  await page.goto('/news');
+  const held = async () => (await context.cookies()).filter((c) => c.name.startsWith('so_session_'));
+  const [cookie] = await held();
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict', path: '/api/auth' });
+  expect(await stored(page)).not.toContain(cookie!.value);
+  // Neither the cookie without our header, nor a request from another site, renews anything.
+  expect((await page.request.post('/api/auth/refresh', { data: {} })).status()).toBe(401);
+  expect((await page.request.post('/api/auth/refresh', { headers: { 'X-Session': cookie!.name.slice(11), 'Sec-Fetch-Site': 'cross-site' }, data: {} })).status()).toBe(403);
+
+  // Ben signs up elsewhere, then signs in here, in a tab of his own.
+  const elsewhere = await browser.newContext();
+  await registerAndVerify(await elsewhere.newPage(), ben);
+  await elsewhere.close();
+  const second = await context.newPage();
+  await second.addInitScript(() => sessionStorage.setItem('startova_tab_claimed', '1'));
+  await second.goto('/login');
+  await signIn(second, ben.email, ben.password);
+  await expect(second).toHaveURL(/\/dashboard/);
+  expect(await held()).toHaveLength(2);
+  await second.goto('/profile');
+  await second.getByRole('button', { name: 'Log out' }).click();
+  await expect(second.getByRole('heading', { name: 'You are logged out' })).toBeVisible();
+  expect(await held()).toHaveLength(1);
+
+  // Anna's next full page load is not sent to sign in for good, and she can still renew.
+  await page.goto('/profile');
+  await expect(page).toHaveURL(/\/profile/);
+  await expect(page.getByText(anna.email).first()).toBeVisible();
+  await renews(page);
+  await expect(page).toHaveURL(/\/profile/);
+});
+
+test('a person who signed in before the change stays signed in', async ({ page, context }) => {
+  const person = newPerson('before');
+  await registerAndVerify(page, person);
+  await context.clearCookies();
+  // A client without the header still gets its token in the answer, as every browser did.
+  const old = (await (await page.request.post(`${API}/auth/login`, { data: { email: person.email, password: person.password } })).json()) as { accessToken: string; refreshToken: string };
+  await page.evaluate(({ accessToken, refreshToken }) => {
+    const { sub } = JSON.parse(atob(accessToken.split('.')[1]!)) as { sub: string };
+    for (const s of [sessionStorage, localStorage]) {
+      s.removeItem('startova_session');
+      s.setItem('startova_token', accessToken);
+      s.setItem('startova_refresh_token', refreshToken);
+    }
+    localStorage.setItem(`startova_refresh:${sub}`, refreshToken);
+    document.cookie = 'tw_auth=1; path=/';
+  }, old);
+  await page.goto('/profile');
+  await renews(page);
+  await expect(page).toHaveURL(/\/profile/);
+  await expect(page.getByText(person.email).first()).toBeVisible();
+  expect(await stored(page)).not.toContain(old.refreshToken);
+  expect((await context.cookies()).filter((c) => c.name.startsWith('so_session_'))).toHaveLength(1);
+  await renews(page);
 });
 
 test('Google that did not finish, a wrong address, and the legal pages', async ({ page }) => {

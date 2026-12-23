@@ -4,15 +4,15 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { buttonClasses } from '@startova/ui';
-import { API_URL, setSession } from '@/lib/api';
+import { API_URL, startSession } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { PublicBox, PublicFrame } from '@/components/public/PublicFrame';
 
 /**
- * Where Google sends people back to. The tokens arrive in the part of the
- * address after `#`, which no server ever sees; they are stored and removed from
- * the address at once. Without tokens the sign-in did not finish.
+ * Where Google sends people back to. The address carries the number of the new
+ * sign-in; its token is already in a cookie, and with it the page asks for the
+ * first access token. Without a number the sign-in did not finish.
  */
 export default function AuthCallbackPage() {
   const router = useRouter();
@@ -20,11 +20,11 @@ export default function AuthCallbackPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
-    const accessToken = params.get('accessToken');
+    const session = params.get('session');
     window.history.replaceState(null, '', '/auth/callback');
-    if (!accessToken) return setFailed(true);
-    setSession(accessToken, params.get('refreshToken') ?? undefined);
+    if (!session) return setFailed(true);
     void (async () => {
+      if (!(await startSession(session))) return setFailed(true);
       await useSessionStore.getState().init();
       await useSettingsStore.getState().hydrate();
       router.replace(useSettingsStore.getState().prefs.general.landingRoute || '/dashboard');
