@@ -127,13 +127,6 @@ export class ControlController {
   pauseTrading() {
     return notImplemented('trading pause', 'No kill switch exists in the order path yet');
   }
-
-  /** Arm live execution. Refused with 501 — there is no live execution path. */
-  @ApiResponse({ status: 501, description: 'No live execution path exists in StartOva Core.' })
-  @Post('trading/live/authorize')
-  authorizeLive() {
-    return notImplemented('live authorization', 'No live execution path exists in StartOva Core');
-  }
 }
 
 /** Only the block `ControlGuard` attaches is read here, so the request is typed

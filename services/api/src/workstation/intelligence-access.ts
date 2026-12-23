@@ -99,11 +99,11 @@ export function decideAccess(gate: AccessGate, facts: AccessFacts): AccessDecisi
 export const ACCESS_TEXT: Record<AccessReason, string> = {
   admin_grant: 'Access granted by StartOva.',
   admin_revoked: 'Access to Intelligence was withdrawn by StartOva. Contact support if you think this is a mistake.',
-  sentinel: 'Included with your AI Sentinel access.',
+  sentinel: 'Included with your current plan.',
   addon_plan: 'Included with your Intelligence add-on.',
-  existing_sentinel: 'Included for existing AI Sentinel subscribers, at no extra cost.',
+  existing_sentinel: 'Included for existing subscribers, at no extra cost.',
   addon_required: 'Intelligence is an add-on for new subscribers. It is not on sale yet.',
-  no_sentinel: 'Intelligence is in preview for AI Sentinel subscribers.',
+  no_sentinel: 'Intelligence is in preview for existing subscribers.',
 };
 
 /** Limits for an admin grant or revoke. */

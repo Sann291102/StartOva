@@ -1,9 +1,10 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
 import { OrderSide, OrderStatus, OrderType, OrderValidity, ProductType } from '@prisma/client';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
+import { MAX_ORDER_PRICE, MAX_ORDER_QUANTITY } from './order-limits';
 import { OrderService } from './order.service';
 import { PositionService } from './position.service';
 import { PortfolioService } from './portfolio.service';
@@ -32,7 +33,7 @@ class ConvertPositionDto {
   to!: ProductType;
 }
 
-class PlaceOrderDto {
+export class PlaceOrderDto {
   @ApiProperty({ description: 'Instrument symbol.', example: 'RELIANCE' })
   @IsString()
   symbol!: string;
@@ -48,6 +49,7 @@ class PlaceOrderDto {
   @ApiProperty({ minimum: 1, description: 'Whole units. Lot sizing is applied server-side.', example: 10 })
   @IsInt()
   @Min(1)
+  @Max(MAX_ORDER_QUANTITY)
   quantity!: number;
 
   @ApiProperty({ enum: ProductType, required: false, default: 'MIS' })
@@ -65,6 +67,7 @@ class PlaceOrderDto {
   @IsOptional()
   @IsNumber()
   @Min(0.01)
+  @Max(MAX_ORDER_PRICE)
   price?: number;
 
   /** Required for SL and SL_M. */
@@ -72,6 +75,7 @@ class PlaceOrderDto {
   @IsOptional()
   @IsNumber()
   @Min(0.01)
+  @Max(MAX_ORDER_PRICE)
   triggerPrice?: number;
 
   /**
@@ -94,23 +98,26 @@ class PlaceOrderDto {
   overrideReason?: string;
 }
 
-class ModifyOrderDto {
+export class ModifyOrderDto {
   @ApiProperty({ required: false, minimum: 1 })
   @IsOptional()
   @IsInt()
   @Min(1)
+  @Max(MAX_ORDER_QUANTITY)
   quantity?: number;
 
   @ApiProperty({ required: false, minimum: 0.01 })
   @IsOptional()
   @IsNumber()
   @Min(0.01)
+  @Max(MAX_ORDER_PRICE)
   price?: number;
 
   @ApiProperty({ required: false, minimum: 0.01 })
   @IsOptional()
   @IsNumber()
   @Min(0.01)
+  @Max(MAX_ORDER_PRICE)
   triggerPrice?: number;
 }
 

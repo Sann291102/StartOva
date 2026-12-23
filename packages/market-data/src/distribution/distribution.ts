@@ -183,3 +183,13 @@ export function bridgeHealth(i: BridgeHealthInput): { status: 'ok' | 'degraded';
   }
   return { status: reasons.length ? 'degraded' : 'ok', reason: reasons.length ? reasons.join('; ') : null };
 }
+
+/**
+ * What `/status` tells anyone on the internet: it is on the website's public
+ * /feed allowlist. Named fields only, so nothing added to the bridge's inside
+ * state can appear here by accident. Reasons, credential state, coverage and
+ * paths are on `/health`, which is not proxied.
+ */
+export function publicBridgeStatus<D>(state: { marketOpen: boolean; feedStatus: string; display: D }, now: Date = new Date()) {
+  return { marketOpen: state.marketOpen, feedStatus: state.feedStatus, now: now.toISOString(), display: state.display };
+}

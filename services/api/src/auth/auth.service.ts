@@ -1,4 +1,5 @@
 import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { TERMS_VERSION } from '@startova/types';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash } from 'crypto';
@@ -37,6 +38,7 @@ const PROFILE_SELECT = {
   experienceLevel: true,
   optionsFamiliarity: true,
   emailVerifiedAt: true,
+  termsAcceptedAt: true,
   createdAt: true,
 } as const;
 
@@ -174,7 +176,7 @@ export class AuthService {
     let user;
     try {
       user = await this.prisma.user.create({
-        data: { email: normalizedEmail, passwordHash, firstName, lastName, termsAcceptedAt: new Date() },
+        data: { email: normalizedEmail, passwordHash, firstName, lastName, termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION },
       });
     } catch (err) {
       // Two concurrent signups for one address both pass the findUnique above;
@@ -323,11 +325,27 @@ export class AuthService {
 
     const byEmail = await this.prisma.user.findUnique({ where: { email } });
     if (byEmail) {
-      const updated = await this.prisma.user.update({
-        where: { id: byEmail.id },
-        // Google has verified this address, so the account's email is now
-        // proven too (if it was not already).
-        data: { googleId: profile.googleId, emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date() },
+      // An account whose address was never proven may have been registered by
+      // someone else, waiting for the owner of the address to arrive. Google has
+      // now shown who that owner is, so whatever was set up before ends here:
+      // its password, and every session opened with it.
+      const unproven = !byEmail.emailVerifiedAt;
+      const updated = await this.prisma.$transaction(async (tx) => {
+        if (unproven) {
+          await tx.refreshToken.updateMany({
+            where: { userId: byEmail.id, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+        }
+        return tx.user.update({
+          where: { id: byEmail.id },
+          data: {
+            googleId: profile.googleId,
+            emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(),
+            // What a stranger agreed to is not the owner's agreement either.
+            ...(unproven ? { passwordHash: null, termsAcceptedAt: null, termsVersion: null } : {}),
+          },
+        });
       });
       await this.audit('user.google.linked', updated.id, meta);
       this.notifyLogin(updated.email, 'google', meta, updated.id);
@@ -424,6 +442,20 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: PROFILE_SELECT });
     if (!user) throw new UnauthorizedException('User not found');
     return toProfile(user);
+  }
+
+  /**
+   * Record that a person accepted the Terms and the Privacy Policy. Only the
+   * e-mail form asks at sign-up; Google and phone accounts are asked once by the
+   * app before it opens. A second call changes nothing.
+   */
+  async acceptTerms(userId: string, meta: RequestMeta = {}) {
+    const { count } = await this.prisma.user.updateMany({
+      where: { id: userId, termsAcceptedAt: null },
+      data: { termsAcceptedAt: new Date(), termsVersion: TERMS_VERSION },
+    });
+    if (count > 0) await this.audit('user.terms.accepted', userId, meta, { version: TERMS_VERSION });
+    return this.me(userId);
   }
 
   async updateMe(
@@ -643,8 +675,9 @@ function toProfile(user: {
   experienceLevel: string | null;
   optionsFamiliarity: string | null;
   emailVerifiedAt: Date | null;
+  termsAcceptedAt: Date | null;
   createdAt: Date;
 }) {
-  const { emailVerifiedAt, ...rest } = user;
-  return { ...rest, emailVerified: Boolean(emailVerifiedAt), emailVerifiedAt };
+  const { emailVerifiedAt, termsAcceptedAt, ...rest } = user;
+  return { ...rest, emailVerified: Boolean(emailVerifiedAt), emailVerifiedAt, termsAccepted: Boolean(termsAcceptedAt) };
 }

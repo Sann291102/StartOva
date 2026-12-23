@@ -78,7 +78,7 @@ const CAPABILITY_REPLY = (name: string) =>
     '',
     '**I explain the market.** Structure, levels, volatility, options positioning, breadth, news context, and what any of it means. Ask me "why did this move" or "what is this chart showing" and I read what you are actually looking at.',
     '',
-    "What I don't do: place or cancel orders, give trade calls, entries, exits, targets or stop-losses, or narrate Sentinel's premium analysis.",
+    "What I don't do: place or cancel orders, give trade calls, entries, exits, targets or stop-losses, or narrate StartOva Intelligence's analysis.",
   ].join('\n');
 
 const REFUSALS: Record<string, string> = {
@@ -87,7 +87,7 @@ const REFUSALS: Record<string, string> = {
   'order-boundary':
     "I don't place, modify or cancel orders — I have no order capability at all, by design. You'd do that yourself on the order ticket. I can open it for you if that helps.",
   'sentinel-boundary':
-    "Sentinel's analysis is its own to deliver — I don't relay or summarise it. I can take you to the Sentinel workspace, and I'm happy to explain anything on the market side myself.",
+    "StartOva Intelligence shows its own analysis — I don't relay or summarise it. I can take you to the Intelligence screen, and I'm happy to explain anything on the market side myself.",
   'out-of-domain':
     "That's outside what I do. I'm built for markets and for this application — charts, levels, options, portfolio, news, and how StartOva works. Ask me something in that space and I'll go deep.",
 };

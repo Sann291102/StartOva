@@ -17,6 +17,7 @@ import { useSessionStore } from '@/lib/store/sessionStore';
 import { CommandPalette } from '../workspace/CommandPalette';
 import { ShortcutsHelp } from '../workspace/ShortcutsHelp';
 import { DisciplinePanel } from '../discipline/DisciplinePanel';
+import { TermsGate } from './TermsGate';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
 
 /**
@@ -189,6 +190,8 @@ export function AppFrame({ children }: { children: ReactNode }) {
           the command palette. It renders nothing unless the server says a
           session is needed — see DisciplinePanel / disciplineStore. */}
   <DisciplinePanel />
+      {/* Above everything: a Google or phone account has not accepted the Terms yet. */}
+      <TermsGate />
     </div >
   );
 }

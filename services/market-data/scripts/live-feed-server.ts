@@ -43,6 +43,7 @@ import {
   DistributionStats,
   TickClock,
   bridgeHealth,
+  publicBridgeStatus,
   consumerOf,
   routeOf,
   DelayedSnapshotBuffer,
@@ -2742,33 +2743,10 @@ async function main(): Promise<void> {
           },
           distribution: { since: new Date(distribution.since).toISOString(), consumers: distribution.snapshot() },
           coordinator: dhanCoordinator.stats(),
-        }),
-      );
-      return;
-    }
-
-    if (url.pathname === '/status') {
-      res.setHeader('Content-Type', 'application/json');
-      res.end(
-        JSON.stringify({
-          marketOpen: isMarketOpen(),
-          feedStatus,
-          feedReason,
           lttEncoding,
-          now: new Date().toISOString(),
-          // Live or delayed, and who delivers the data (Task 9B). Public, like
-          // the rest of /status: it is what the customer's screen is told.
+          // Live or delayed, and who delivers the data (Task 9B).
           display: displayStamp(DISPLAY, displayWarmingUp()),
           universe: { stocks: stocks.length, etfs: etfs.length, commodities: commodities.length },
-          // ── THE FIELD THAT WOULD HAVE ENDED THE 2026-08-17 INCIDENT IN A
-          // MINUTE. The bridge was up, answering, reporting a healthy-looking
-          // status, and streaming quotes from its in-memory tick map — while
-          // every authenticated REST call was being refused for a dead token.
-          // There was nothing to look at that said so, so the fault presented as
-          // "Sentinel has no market data" and the investigation started in the
-          // wrong service.
-          // /status IS public (web /feed allowlist): no fingerprint here.
-          credential: { ...dhanCredential.state(), fingerprint: undefined },
           // Price coverage, so "the dashboard shows no price" is answerable
           // without guessing. `known` counts instruments the bridge can quote
           // from a last valid price; `unpriced` are the ones it would render as
@@ -2786,12 +2764,18 @@ async function main(): Promise<void> {
             optionQueueDepth: dhanCoordinator.stats().families.optionchain.queueDepth,
             coordinator: dhanCoordinator.stats(),
           },
-          ticks: { lastAt: tickClock.lastAt() === null ? null : new Date(tickClock.lastAt() as number).toISOString(), lastMinute: tickClock.perMinute() },
-          // NO per-consumer distribution here: /status is on the web app's
-          // public /feed allowlist (apps/web/feed-proxy-routes.mjs), and which
-          // internal services read this bridge is not the internet's business.
-          // It is on /health, which is not proxied.
         }),
+      );
+      return;
+    }
+
+    // Public: on the web app's /feed allowlist. See `publicBridgeStatus`.
+    if (url.pathname === '/status') {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(
+        JSON.stringify(
+          publicBridgeStatus({ marketOpen: isMarketOpen(), feedStatus, display: displayStamp(DISPLAY, displayWarmingUp()) }),
+        ),
       );
       return;
     }

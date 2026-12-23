@@ -237,7 +237,7 @@ describe('OrderService.executeFill — what it stamps as the session open', () =
         }),
       },
       paperWallet: { update: vi.fn(async () => ({})) },
-      order: { update: vi.fn(async () => ({ id: 'o1' })) },
+      order: { update: vi.fn(async () => ({ id: 'o1' })), updateMany: vi.fn(async () => ({ count: 0 })) },
     };
     const discipline = { applyRealizedPnl: vi.fn(async () => undefined) };
     const service = new OrderService({} as never, {} as never, discipline as never);

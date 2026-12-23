@@ -11,7 +11,8 @@ import { newPerson, passDisciplineGate, registerAndVerify } from './helpers';
  *         notice says live prices are unavailable, and no price, % or P&L
  *         digit appears anywhere a price would be.
  *   up    the bridge is running. The notice is gone and the cards carry the
- *         bridge's real values (live, or last session labelled closed).
+ *         bridge's own values (live, or last session labelled closed). In the
+ *         nightly run the feed is `test-feed.mjs`, whose values are made up.
  */
 const FEED_STATE = process.env.E2E_FEED_STATE;
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { API_URL, getToken, refreshSessionToken } from '@/lib/api';
+import { API_URL, getToken, renewSession } from '@/lib/api';
 
 /**
  * M6 live push for the Intelligence screen.
@@ -155,6 +155,13 @@ export function applyNotice(client: QueryClient, frame: SseFrame, firstHello: bo
 
 // ------------------------------------------------------------------ connection
 
+/** When to try again after asking for a new token. Null only when the session was refused. */
+async function afterRenewal(attempt: number): Promise<{ ms: number; note: string | null } | null> {
+  const renewal = await renewSession();
+  if (renewal === 'refused') return null;
+  return renewal === 'renewed' ? { ms: 0, note: null } : { ms: backoffMs(attempt), note: 'Connection lost' };
+}
+
 /**
  * Keeps one live stream open while `enabled` (the screen is mounted and the
  * customer has access). Safe to mount once; unmount closes it.
@@ -203,7 +210,7 @@ export function useIntelligenceLive(enabled: boolean): void {
         });
         if (res.status === 401) {
           // An expired access token: refresh it once, then try again straight away.
-          next = (await refreshSessionToken()) ? { ms: 0, note: null } : null;
+          next = await afterRenewal(attempt);
           if (!next) setState({ status: 'polling', note: 'Signed out' });
           return;
         }
@@ -247,7 +254,7 @@ export function useIntelligenceLive(enabled: boolean): void {
               setState({ status: 'off', note: 'No Intelligence access' });
             } else if (frame.event === 'bye') {
               const reason = (frame.data as { reason?: string } | null)?.reason;
-              if (reason === 'token-expiry') next = (await refreshSessionToken()) ? { ms: 0, note: null } : null;
+              if (reason === 'token-expiry') next = await afterRenewal(attempt);
               else if (reason === 'replaced') next = null;
               else next = { ms: backoffMs(attempt), note: reason === 'shutdown' ? 'Server restarting' : 'Connection lost' };
               if (reason === 'replaced') setState({ status: 'polling', note: 'Live updates moved to a newer tab' });

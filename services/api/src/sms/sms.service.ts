@@ -28,7 +28,8 @@ export class SmsService {
   private readonly sid = process.env.TWILIO_ACCOUNT_SID;
   private readonly token = process.env.TWILIO_AUTH_TOKEN;
   private readonly from = process.env.TWILIO_FROM;
-  private readonly configured: boolean;
+  /** True when a message can really be sent. */
+  readonly configured: boolean;
 
   constructor() {
     this.configured = Boolean(this.sid && this.token && this.from);

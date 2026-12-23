@@ -47,6 +47,11 @@ export const RULES = [
     re: /api\.kite\.trade\/orders|api(?:-hft|-v2)?\.upstox\.com\/v[23]\/order|angelbroking\.com\/rest\/secure\/angelbroking\/order|api(?:-t1)?\.fyers\.in\/api\/v[23]\/orders|groww\.in\/v1\/order/i,
   },
   {
+    id: 'live-trading-permission',
+    why: 'a permission or a route for trading real money, which must not even be named',
+    re: /['"`]live[_-]?trade['"`]|['"`]execute[_-]?orders['"`]|trading\/live\b/i,
+  },
+  {
     id: 'sdk-order-call',
     why: 'a broker SDK order call',
     re: /\b(?:dhan|kite|smart_?api|upstox|fyers|broker)\w*\.(?:place_order|placeOrder|place_slice_order|place_super_order|modify_order|cancel_order)\s*\(/i,
@@ -112,6 +117,8 @@ function selfTest() {
     ['dhanhq-sdk', '    "dhanhq": "^1.0.0",'],
     ['broker-order-endpoint', "requests.post('https://api.kite.trade/orders/regular')"],
     ['broker-order-endpoint', 'https://api-hft.upstox.com/v3/order/place'],
+    ['live-trading-permission', "const ALLOWED = new Set(['paper_trade', 'live_trade']);"],
+    ['live-trading-permission', "@Post('trading/live/authorize')"],
     ['sdk-order-call', 'kite.place_order(variety="regular")'],
     ['sdk-order-call', 'dhan.place_order(security_id="1333")'],
     ['sdk-order-call', 'smartApi.placeOrder(params)'],
@@ -127,6 +134,7 @@ function selfTest() {
     "metadata: { link: '/orders' }",
     '# The DhanHQ v2 "Live Market Feed" documentation.',
     "router.push('/orders');",
+    "environment: 'PAPER', liveExecutionAvailable: false",
   ];
   let failed = 0;
   for (const [rule, sample] of mustMatch) {

@@ -350,7 +350,7 @@ export class MarketSessionOrchestratorService implements OnModuleInit, OnModuleD
     ]);
 
     if (dhanReadiness) this.lastDhanReadiness = dhanReadiness;
-    const bridgeHealth = await this.fetchBridgeJson('/status');
+    const bridgeHealth = await this.fetchBridgeJson('/health');
     const authOk = dhanReadiness ? dhanReadiness.authenticated : true;
     const dataPlanOk = dhanReadiness ? dhanReadiness.dataEntitled : true;
     const failingEdges = (edges as Array<{ id: string; status: string; reason: string }>)

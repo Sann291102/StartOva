@@ -598,21 +598,27 @@ export class AdminService {
    * Grant or revoke portal access. The portal's only destructive action, so it
    * is deliberately narrow: it takes an email, flips one boolean, and writes an
    * audit row naming the admin who did it.
+   *
+   * One transaction: rights never change without their record. The row belongs
+   * to the account whose rights changed; who changed them is in the metadata,
+   * because an operator is not a User and `AuditEvent.userId` must be one.
    */
   async setAdmin(email: string, isAdmin: boolean, actorId: string) {
-    const user = await this.prisma.user.update({
-      where: { email },
-      data: { isAdmin },
-      select: { id: true, email: true, isAdmin: true },
+    return this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { email },
+        data: { isAdmin },
+        select: { id: true, email: true, isAdmin: true },
+      });
+      await tx.auditEvent.create({
+        data: {
+          userId: user.id,
+          eventType: isAdmin ? 'admin.granted' : 'admin.revoked',
+          metadata: { actorId, targetUserId: user.id, targetEmail: user.email },
+        },
+      });
+      return user;
     });
-    await this.prisma.auditEvent.create({
-      data: {
-        userId: actorId,
-        eventType: isAdmin ? 'admin.granted' : 'admin.revoked',
-        metadata: { targetUserId: user.id, targetEmail: user.email },
-      },
-    });
-    return user;
   }
 
   /**

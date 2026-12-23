@@ -35,6 +35,7 @@
 
 export {
   NSE_HOLIDAYS_2026,
+  NSE_HOLIDAYS_2027,
   hasCalendarFor,
   isHoliday,
   isTradingDay,

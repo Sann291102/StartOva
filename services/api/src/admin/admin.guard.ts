@@ -65,28 +65,17 @@ export class AdminGuard implements CanActivate {
     // Factor 2 first: it is a constant-time string compare with no database
     // round-trip, so an unauthorised prober never reaches the user lookup.
     //
-    // The query-param fallback exists for SSE routes under /admin (currently
-    // `GET /admin/stream` and `GET /admin/knowledge/stream`): `EventSource`
-    // cannot set request headers, so an SSE subscriber has no way to present
-    // credentials otherwise. It is narrowed to an explicit allowlist of paths
-    // rather than allowed everywhere, because credentials in a URL end up in
-    // access logs, proxy logs and browser history — acceptable for a small,
-    // read-only set of streams, not as a general authentication mode.
-    const ADMIN_SSE_ROUTES = new Set(['/admin/stream', '/admin/knowledge/stream']);
-    const requestPath = typeof req.url === 'string' ? req.url.split('?')[0] : '';
-    const streamRoute = ADMIN_SSE_ROUTES.has(requestPath);
-    const presented = req.headers?.['x-admin-token'] ?? (streamRoute ? req.query?.admin_token : undefined);
+    // Headers only, on the stream routes too. Credentials in an address end up
+    // in access logs, proxy logs and browser history; the console reads its
+    // streams with `fetch`, which can send headers.
+    const presented = req.headers?.['x-admin-token'];
     if (typeof presented !== 'string' || !constantTimeEquals(presented, expected)) {
       deny('admin.portal.token_denied', { presented: typeof presented === 'string' });
       throw new UnauthorizedException('Invalid admin token');
     }
 
     const header = req.headers?.authorization || '';
-    const token = header.startsWith('Bearer ')
-      ? header.slice(7)
-      : streamRoute && typeof req.query?.access_token === 'string'
-        ? req.query.access_token
-        : null;
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
 
     // No second factor, no access. The standalone `apps/admin` console reaches
     // this API through `AdminAccessGuard`'s operator path, which presents a

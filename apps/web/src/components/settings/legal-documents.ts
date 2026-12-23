@@ -40,7 +40,7 @@ export interface LegalDocument {
 }
 
 const OBSERVATION_ONLY =
-  'StartOva is a market research, education and paper-trading product. Nothing it produces — including AI Sentinel output, research, learning material or any figure on any screen — is investment advice, a recommendation, or a solicitation to buy or sell any security.';
+  'StartOva is a market research, education and paper-trading product. Nothing it produces — including StartOva Intelligence output, research, learning material or any figure on any screen — is investment advice, a recommendation, or a solicitation to buy or sell any security.';
 
 export const LEGAL_DOCUMENTS: LegalDocument[] = [
   {
@@ -169,15 +169,15 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
   },
   {
     slug: 'ai-disclosure',
-    title: 'AI & Sentinel Disclosure',
+    title: 'AI & Intelligence Disclosure',
     summary: 'What the AI does, what it cannot do, and where it can be wrong.',
     reviewed: false,
     body: [
       {
-        heading: 'What AI Sentinel is',
+        heading: 'What StartOva Intelligence is',
         paragraphs: [
-          'AI Sentinel observes market conditions and the strategies you have defined, and describes what it sees. It is an observer.',
-          'It does not place orders on your behalf, and it does not accept buy or sell commands. That boundary is enforced in the software, not just stated here.',
+          'StartOva Intelligence observes market conditions and describes what it sees, with the evidence behind it.',
+          'It does not send any order to a broker and does not accept buy or sell commands. If the Autonomous Paper Trading add-on is open to you and you give consent, an agent can place simulated orders in your paper account, inside limits you set. No real money is involved.',
         ],
       },
       {

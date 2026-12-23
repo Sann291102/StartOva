@@ -786,7 +786,7 @@ export class CheckoutService {
       throw new BadRequestException('Only an active subscription can switch plans.');
     }
     if (sub.plan.code !== newItem.planCode) {
-      throw new BadRequestException('Switch plans within the same product (e.g. Sentinel Pro terms).');
+      throw new BadRequestException('Switch plans within the same product (for example another term of the same plan).');
     }
 
     try {

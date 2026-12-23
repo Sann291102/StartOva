@@ -1,5 +1,6 @@
-import { BadGatewayException, GatewayTimeoutException, Injectable } from '@nestjs/common';
+import { BadGatewayException, GatewayTimeoutException, Injectable, Logger } from '@nestjs/common';
 import { EntitlementsService } from '../entitlements/entitlements.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 /**
  * services/api side of the Learning Platform — the only caller of the internal
@@ -26,16 +27,23 @@ import { EntitlementsService } from '../entitlements/entitlements.service';
 const LEARNING_TIMEOUT_MS = Number(process.env.SENTINEL_LEARNING_TIMEOUT_MS ?? 90_000);
 const LEARNING_REFRESH_TIMEOUT_MS = Number(process.env.SENTINEL_REINDEX_TIMEOUT_MS ?? 600_000);
 
+const logger = new Logger('LearningApiService');
+
+/** The cause goes to our log; the customer reads a sentence they can act on. */
 function unreachable(path: string, err: Error): never {
+  logger.warn(`${path}: ${err?.name ?? 'error'} ${err?.message ?? ''}`);
   if (err?.name === 'TimeoutError') {
-    throw new GatewayTimeoutException(`Sentinel learning service did not answer ${path} within the time limit`);
+    throw new GatewayTimeoutException('The learning service did not answer in time. Please try again.');
   }
-  throw new BadGatewayException(`Sentinel learning service unreachable: ${err.message}`);
+  throw new BadGatewayException('The learning service cannot be reached right now. Please try again.');
 }
 
 @Injectable()
 export class LearningApiService {
-  constructor(private readonly entitlements: EntitlementsService) {}
+  constructor(
+    private readonly entitlements: EntitlementsService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   private get baseUrl(): string {
     return (process.env.SENTINEL_SERVICE_URL ?? 'http://localhost:4010').replace(/\/$/, '');
@@ -59,10 +67,18 @@ export class LearningApiService {
 
   // ------------------------------------------------------------- admin + access
 
-  /** Whether this user is a learning administrator (unlocks all + admin tools). */
+  /**
+   * Whether this user is a learning administrator (unlocks all + admin tools).
+   *
+   * An address on the allowlist counts only once its owner has proven it.
+   * Otherwise whoever registers a listed address first is an administrator.
+   */
   async isAdmin(userId: string, email?: string | null): Promise<boolean> {
-    if (email && this.adminEmails.includes(email.toLowerCase())) return true;
     try {
+      if (email && this.adminEmails.includes(email.toLowerCase())) {
+        const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } });
+        if (user?.emailVerifiedAt && this.adminEmails.includes(user.email.toLowerCase())) return true;
+      }
       const decision = await this.entitlements.check(userId, 'learning_admin');
       return decision.allowed;
     } catch {
@@ -104,7 +120,7 @@ export class LearningApiService {
   lockedPayload() {
     return {
       locked: true,
-      title: 'Requires Learning Pro or Sentinel Pro',
+      title: 'Requires Learning Pro or StartOva Intelligence',
       unlocks: [
         'AI Teacher',
         'Interactive Lessons',
@@ -155,7 +171,7 @@ export class LearningApiService {
     const res = await fetch(`${this.baseUrl}${path}`, { headers: this.headers, signal: AbortSignal.timeout(LEARNING_TIMEOUT_MS) }).catch(
       (err) => unreachable(path, err),
     );
-    if (!res.ok) throw new BadGatewayException(`Sentinel learning service error: ${res.status}`);
+    if (!res.ok) throw new BadGatewayException(`The learning service answered with an error (${res.status}).`);
     return res.json();
   }
 
@@ -166,7 +182,7 @@ export class LearningApiService {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(path === '/learning/refresh' ? LEARNING_REFRESH_TIMEOUT_MS : LEARNING_TIMEOUT_MS),
     }).catch((err) => unreachable(path, err));
-    if (!res.ok) throw new BadGatewayException(`Sentinel learning service error: ${res.status}`);
+    if (!res.ok) throw new BadGatewayException(`The learning service answered with an error (${res.status}).`);
     return res.json();
   }
 }

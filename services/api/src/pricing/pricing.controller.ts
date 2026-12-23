@@ -8,7 +8,6 @@ import {
   INTELLIGENCE_PASSES,
   passPerDayInr,
   type PassTerm,
-  FREE_PAPER_ORDERS_PER_DAY,
   LEARNING_MONTHLY,
   SENTINEL_TERMS,
   sentinelSaving,
@@ -63,7 +62,6 @@ export class PricingController {
       sentinel: SENTINEL_TERMS.map((t) => ({ ...t, saving: sentinelSaving(t) })),
       learning: { monthly: LEARNING_MONTHLY },
       demoPasses: DEMO_PASSES,
-      free: { paperOrdersPerDay: FREE_PAPER_ORDERS_PER_DAY },
       // Stated in the payload rather than only in the UI: any client rendering
       // this list is obliged to say the same thing, and a client that forgets
       // cannot claim it was not told.

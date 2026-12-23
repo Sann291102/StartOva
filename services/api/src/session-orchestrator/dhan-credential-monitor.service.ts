@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { emitHeartbeat } from '@startova/ai-core';
 import { LeaderElectionService } from '../common/leader-election';
+import { nonOverlapping } from '../common/non-overlapping';
 import { NotificationService } from '../notification/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { notifyOperators } from './operator-alerts';
@@ -94,9 +95,10 @@ export class DhanCredentialMonitorService implements OnModuleInit, OnModuleDestr
   onModuleInit(): void {
     if ((process.env.DHAN_CREDENTIAL_MONITOR_ENABLED ?? 'true').toLowerCase() === 'false') return;
     this.leader.register(JOB);
-    this.timer = setInterval(() => void this.tick().catch((e) => this.logger.warn(`credential check failed: ${e}`)), TICK_MS);
+    const check = nonOverlapping(async () => void (await this.tick()));
+    this.timer = setInterval(() => void check().catch((e) => this.logger.warn(`credential check failed: ${e}`)), TICK_MS);
     this.timer.unref?.();
-    setTimeout(() => void this.tick().catch(() => undefined), 10_000).unref?.();
+    setTimeout(() => void check().catch(() => undefined), 10_000).unref?.();
   }
 
   onModuleDestroy(): void {

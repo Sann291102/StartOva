@@ -6,6 +6,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { AdminTokenGuard } from '../auth/admin-token.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { securityLog } from '../common/security-log';
+import { primaryFrontendUrl } from '../common/frontend-url';
 import { clearSecureCookie, readCookie, serializeSecureCookie } from '../common/secure-cookie';
 import { STATE_TTL_MS } from './oauth-state';
 import { DhanAuthService, denyCrossUserAccess } from './dhan-auth.service';
@@ -194,7 +195,7 @@ export class DhanAuthController {
     @Req() req: AuthedRequest,
     @Res() res: RedirectingResponse,
   ) {
-    const appBase = (process.env.FRONTEND_URL || 'http://localhost:3000').split(',')[0].trim();
+    const appBase = primaryFrontendUrl();
     const meta = metaOf(req);
 
     // The cookie is cleared on every outcome. A binding value that survives its

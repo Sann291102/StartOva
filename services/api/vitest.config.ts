@@ -316,6 +316,15 @@ export default defineConfig({
       // duplicate sweeps closing a position once (real Postgres; skips without
       // TEST_DATABASE_URL).
       'src/sim/square-off-recovery.db.spec.ts',
+      // One account, simultaneous actions: money and shares must always add up.
+      'src/sim/account-consistency.db.spec.ts',
+      'src/sim/order-limits.spec.ts',
+      // The read-only check for paper accounts that no longer add up.
+      'src/sim/account-check.spec.ts',
+      // A timed job never starts while its last run is still going.
+      'src/common/non-overlapping.spec.ts',
+      // What a production start refuses to do without.
+      'src/common/production-settings.spec.ts',
       // Who is allowed to use a paid capability, and until when.
       // Active pricing served to every surface. Asserts across the API boundary
       // that no route can produce a withdrawn annual Sentinel term.
@@ -339,6 +348,17 @@ export default defineConfig({
       // and, with STRIPE_TEST_SECRET_KEY, the real Stripe test-mode API.
       // Skipped, not simulated, when either is absent.
       'src/billing/billing-catalog.spec.ts',
+      'src/billing/earlier-plan-name.spec.ts',
+      // Written earlier and never listed, so they had not run. `suite-list.spec.ts` stops that.
+      'src/billing/billing-fixes.spec.ts',
+      'src/notebook/notebook.service.spec.ts',
+      'src/notebook/quality-analytics.spec.ts',
+      'src/notification/notification.service.spec.ts',
+      'src/sim/round-trip.spec.ts',
+      'src/common/suite-list.spec.ts',
+      'src/sim/instrument-race.db.spec.ts',
+      'src/auth/terms.spec.ts',
+      'src/session-orchestrator/calendar-watch.spec.ts',
       // Owner pricing 2026-12-22: a pass bought early starts where the running one ends.
       'src/billing/billing-pass-stacking.spec.ts',
       'src/billing/billing-disputes.spec.ts',
@@ -353,6 +373,11 @@ export default defineConfig({
       // outage turned POST /auth/otp/request into an OTP oracle for any
       // address. Pinned in both directions, for mail and SMS.
       'src/auth/otp-disclosure.spec.ts',
+      // Production never returns a code or a link, and never starts without mail.
+      'src/auth/production-disclosure.spec.ts',
+      // Google linking, the state cookie behind /api, one address for links.
+      'src/auth/google-sign-in.spec.ts',
+      'src/auth/sessions-address.spec.ts',
       // Mail provider selection, and the `preview`-only-in-console-mode
       // invariant the disclosure rule above is built on.
       'src/mail/mail.service.spec.ts',
@@ -364,6 +389,9 @@ export default defineConfig({
       // The two-door admin gate: the operator door never weakens the product-
       // admin door, and the operator token is required-but-never-sufficient.
       'src/admin/admin-access.guard.spec.ts',
+      // Rights and their record are one change; no secret in an address.
+      'src/admin/admin-rights.db.spec.ts',
+      'src/admin/admin-guard-address.spec.ts',
       // Operator identity: assertion signed with its OWN key (not JWT_SECRET),
       // revocation as a per-request store read, and login lockout.
       'src/admin/operator/operator.service.spec.ts',
@@ -379,6 +407,8 @@ export default defineConfig({
       // reported. The old /research page shipped exactly those, hardcoded, so
       // the replacement's arithmetic is asserted rather than eyeballed.
       'src/research/research-pipeline.spec.ts',
+      // Model text for customers passes the advice filter.
+      'src/research/analysis-compliance.spec.ts',
       // No configuration name reaches a customer through a research reason.
       'src/research/customer-reason.spec.ts',
       // The regression gate: the specific fabricated values the old page

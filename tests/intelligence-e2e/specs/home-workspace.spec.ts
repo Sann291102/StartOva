@@ -11,7 +11,8 @@ import { newPerson, passDisciplineGate, registerAndVerify } from './helpers';
  *   - the chart keeps its controls.
  * Screenshots in light and dark at desktop width, and at phone width.
  *
- * Real market data (Dhan, via the bridge); no TEST DATA values are used.
+ * It compares the screen with whatever the stack's feed sends: real prices from the
+ * bridge, or the made-up ones of `test-feed.mjs` in the nightly run.
  */
 
 const BRIDGE = process.env.E2E_BRIDGE_URL || 'http://127.0.0.1:4610';

@@ -94,7 +94,7 @@ test('the account overview and profile picture are the caller’s own, decided b
 
   // Uploads are rate-limited: keep writing until the route bucket refuses.
   let limited = false;
-  for (let i = 0; i < 20 && !limited; i++) {
+  for (let i = 0; i < 60 && !limited; i++) {
     res = await page.request.put(`${API}/account/avatar`, { headers: auth, data: { mime: 'image/png', data: PNG_1X1 } });
     limited = res.status() === 429;
   }

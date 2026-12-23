@@ -19,6 +19,8 @@
  *    same product as the workspace it came from.
  */
 
+import { primaryFrontendUrl } from '../common/frontend-url';
+
 /** The one place the product's outward identity is spelled. */
 const BRAND = {
   name: 'StartOva',
@@ -33,7 +35,7 @@ const BRAND = {
   border: '#e3e8ee',
   // Where "not you? / manage" links point. Overridable so staging emails don't
   // send people to production.
-  webUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
+  webUrl: primaryFrontendUrl(),
   supportEmail: process.env.SUPPORT_EMAIL || 'support@startova.example',
 };
 

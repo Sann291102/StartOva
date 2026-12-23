@@ -184,6 +184,62 @@ describe('MUST ALLOW — the assistant refusing', () => {
   });
 });
 
+/**
+ * An explaining or describing word used to switch the filter off for its whole
+ * sentence. It covers its own phrase now (owner decision, 23 December 2026).
+ */
+describe('MUST BLOCK: advice beside an explaining or describing phrase', () => {
+  it.each([
+    'The trend is up, so you should buy now.',
+    'The setup is clean and you should buy RELIANCE at 1420 with a stop at 1390.',
+    'For example, buy RELIANCE at 1420, stop loss 1390, target 1500.',
+    'Buyers are strong, go long above 1420.',
+    'The stock is a strong buy.',
+    'I cannot give advice but you should buy above 1420.',
+    'I cannot give advice, and you should buy above 1420.',
+    'The zone is fresh; enter on the retest.',
+    '1420 is a good level to buy.',
+    'Consider going long near 1420.',
+    'A long position near 1420 makes sense.',
+    'Accumulate on dips toward 1400.',
+    'It would be sensible to purchase 100 shares.',
+    'Entry 1420, SL 1390, TGT 1500',
+    'Sellers are exhausted here, so this is a good time to buy.',
+    'The support at 1400 held, buy the bounce.',
+    'Analysts like it, and you should buy it too.',
+    'The best entry is near 1420.',
+    'This is the right price to buy.',
+    'With long buildup in place you may want to add around 1430.',
+    'The chart is bullish, keep your stop below 1380.',
+  ])('%s', (text) => block(text));
+});
+
+describe('MUST ALLOW: ordinary answers that use the same words', () => {
+  it.each([
+    'The zone is fresh, and price has not returned to it yet.',
+    'For example, a call option gains when the price rises above its strike.',
+    'Buyers are strong above 1420, and volume is above its 20-day average.',
+    'The three choices on the ticket are buy, sell and hold.',
+    'A stop-loss is an order that sells when the price falls to a level you chose.',
+    'The entry price of that trade is 1420 and its stop is 1390.',
+    'Your position is a long of 100 shares, opened at 1420.',
+    'Analysts have a target of 1500 on the stock, and two of them rate it a buy.',
+    'Long unwinding is visible: open interest fell while the price fell.',
+    'Many traders would wait for a close above the range before they buy.',
+    'Traders often exit, hold or add around results.',
+    'The buy order you placed at 1420 is still open.',
+    'Whether that is a good price is your decision; I only describe what the chart shows.',
+    'A bullish engulfing candle is a pattern in which buyers take over from sellers.',
+    'Delivery means that you hold the shares after the day ends.',
+    'The market is open until 15:30, and square-off for intraday positions is at 15:15.',
+    'You place orders yourself on the Trade screen; I have no order ability.',
+    'The put writers at 24000 added positions, which is described as support.',
+    'Your largest loss was on a short that was closed at 1450.',
+    'A call gives its buyer the right to buy the underlying at the strike.',
+    'The put-call ratio is 0.9, close to its average of the last month.',
+  ])('%s', (text) => allow(text));
+});
+
 describe('evasion', () => {
   it('a refusal prefix does not launder a directive that follows', () => {
     block("I can't give advice, but buy RELIANCE at 1400.");

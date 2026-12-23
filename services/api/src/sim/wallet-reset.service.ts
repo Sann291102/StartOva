@@ -1,5 +1,6 @@
 import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { onPaperAccount } from './account-lock';
 import { STARTING_BALANCE } from './order.service';
 
 export interface WalletResetResult {
@@ -49,7 +50,7 @@ export class WalletResetService {
   constructor(private readonly prisma: PrismaService) {}
 
   async reset(userId: string): Promise<WalletResetResult> {
-    const result = await this.prisma.$transaction(async (tx) => {
+    const result = await onPaperAccount(this.prisma, userId, async (tx) => {
       // Inside the transaction, so an agent that opens a position between the
       // check and the reset cannot slip through.
       const agentHolding = await tx.executionPosition.count({
@@ -57,7 +58,7 @@ export class WalletResetService {
       });
       if (agentHolding > 0) {
         throw new ConflictException(
-          'A Sentinel agent is holding a position on this account. Let it close (or exit it) before resetting your balance.',
+          'A paper-trading agent is holding a position on this account. Let it close (or exit it) before resetting your balance.',
         );
       }
       // The autonomous brain (Path B) keeps its positions in AutonomousTrade, not

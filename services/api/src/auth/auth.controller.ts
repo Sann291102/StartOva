@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Equals, IsBoolean, IsEmail, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
@@ -41,6 +41,12 @@ class AuthDto {
  * at least 8 characters with a letter and a digit; login keeps accepting the
  * 6-character passwords older accounts were created with.
  */
+class AcceptTermsDto {
+  @ApiProperty({ description: 'Must be true: the person accepts the Terms of Service and the Privacy Policy.' })
+  @Equals(true, { message: 'You must accept the Terms of Service and Privacy Policy.' })
+  acceptTerms!: boolean;
+}
+
 class SignupDto {
   @ApiProperty({ format: 'email', example: 'trader@example.com' })
   @IsEmail()
@@ -231,7 +237,7 @@ export class AuthController {
     return {
       password: true,
       google: this.google.configured,
-      phone: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN),
+      phone: Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM),
     };
   }
 
@@ -240,14 +246,16 @@ export class AuthController {
   startGoogle(@Res() res: any) {
     const { url, rawState } = this.google.start();
     // The raw state rides in an HttpOnly cookie; only its hash goes to Google.
-    // Scoped to /auth so it is not attached to every request to this origin.
+    // Path is `/` because the browser reaches this route as `/api/auth/google`
+    // behind the proxy, and a cookie limited to `/auth` never comes back to
+    // `/api/auth/google/callback`. It is opaque, single use and lives ten minutes.
     res.setHeader(
       'Set-Cookie',
       serializeSecureCookie({
         name: GOOGLE_STATE_COOKIE,
         value: rawState,
         maxAgeSeconds: GOOGLE_STATE_TTL_SECONDS,
-        path: '/auth',
+        path: '/',
       }),
     );
     return res.redirect(url);
@@ -270,7 +278,7 @@ export class AuthController {
     const frontend = this.google.frontendUrl;
     // Always clear the binding cookie, on every exit path — a state that
     // survives its flow is a credential with no expiry.
-    res.setHeader('Set-Cookie', clearSecureCookie(GOOGLE_STATE_COOKIE, '/auth'));
+    res.setHeader('Set-Cookie', clearSecureCookie(GOOGLE_STATE_COOKIE, '/'));
 
     const fail = (reason: string) =>
       res.redirect(`${frontend}/?auth_error=${encodeURIComponent(reason)}#auth`);
@@ -404,6 +412,13 @@ export class AuthController {
   @Patch('me')
   updateMe(@Req() req: any, @Body() dto: UpdateProfileDto) { return this.auth.updateMe(req.user.sub, dto, meta(req)); }
 
+  /** Accept the Terms and the Privacy Policy, for accounts made with Google or a phone number. */
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  @Post('terms/accept')
+  acceptTerms(@Req() req: any, @Body() _dto: AcceptTermsDto) { return this.auth.acceptTerms(req.user.sub, meta(req)); }
+
   /** Every stored preference for the caller. */
   @ApiBearerAuth(SECURITY.bearer)
   @UseGuards(AuthGuard)
@@ -434,15 +449,24 @@ export class AuthController {
   }
 
   /**
-   * The caller's live sessions. `?refreshToken=` is optional and only decides
-   * which row is flagged `current` — it grants nothing, and the list is always
-   * scoped to the token's subject.
+   * The caller's live sessions, always scoped to the token's subject. No row is
+   * flagged `current`: that takes the refresh token, which has no place in an
+   * address. Kept for clients that have not moved to `sessions/list` yet.
    */
   @ApiBearerAuth(SECURITY.bearer)
   @UseGuards(AuthGuard)
   @Get('sessions')
-  sessions(@Req() req: any, @Query('refreshToken') refreshToken?: string) {
-    return this.auth.listSessions(req.user.sub, refreshToken);
+  sessions(@Req() req: any) {
+    return this.auth.listSessions(req.user.sub);
+  }
+
+  /** The same list, with the session that presents its own refresh token flagged `current`. */
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @HttpCode(200)
+  @Post('sessions/list')
+  sessionsWithCurrent(@Req() req: any, @Body() dto: RevokeOtherSessionsDto) {
+    return this.auth.listSessions(req.user.sub, dto?.refreshToken);
   }
 
   /** Sign out everywhere else, keeping the session that presents its own refresh token. */

@@ -1,6 +1,8 @@
 import { BadRequestException, GoneException, Injectable } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
 import { OtpPurpose } from '@prisma/client';
+import { mayDiscloseDevSecrets } from '../common/dev-disclosure';
+import { primaryFrontendUrl } from '../common/frontend-url';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../mail/email.service';
 
@@ -35,8 +37,7 @@ export class EmailVerificationService {
   }
 
   private verifyUrl(token: string): string {
-    const base = (process.env.FRONTEND_URL || 'http://localhost:3000').replace(/\/$/, '');
-    return `${base}/verify-email?token=${encodeURIComponent(token)}`;
+    return `${primaryFrontendUrl()}/verify-email?token=${encodeURIComponent(token)}`;
   }
 
   /**
@@ -68,9 +69,9 @@ export class EmailVerificationService {
       { FirstName: user.firstName || 'there', Email: destination, VerifyUrl: url, ExpiresInHours: String(VERIFY_TOKEN_TTL_HOURS) },
       { userId: user.id },
     );
-    // Same disclosure rule as OtpService: only in console mode (no provider,
-    // so the link never left this process) is it returned to the caller.
-    return result.preview !== undefined ? { devVerifyUrl: url } : {};
+    // Same disclosure rule as OtpService: only outside production, and only in
+    // console mode (no provider, so the link never left this process).
+    return mayDiscloseDevSecrets() && result.preview !== undefined ? { devVerifyUrl: url } : {};
   }
 
   /**

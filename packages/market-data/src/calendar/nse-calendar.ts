@@ -54,12 +54,10 @@
  * runner of its own — `npm test -w @startova/market-data` runs the binary-parser
  * verifier — so those two are where the list is actually guarded.
  *
- * !! UNVERIFIED AGAINST THE OFFICIAL CIRCULAR !!
- * These dates were derived from the usual Indian holiday calendar, not read
- * off NSE's published 2026 trading-holiday circular. Several are lunar and
- * move year to year (Holi, Ram Navami, Bakri Id, Muharram, Dussehra, Diwali),
- * and Diwali Balipratipada in particular is the kind of date that shifts by a
- * day. Reconcile this list against the circular before launch.
+ * Where the dates come from: a broker's published list, compared on 23 December
+ * 2026. Until then this list was derived from the usual holiday calendar and
+ * had four dates wrong. The circular itself (NSE, 23 December 2025) could not be
+ * opened from here.
  *
  * The cost of a wrong date is now higher than it was when this list only fed
  * the discipline panel: Sentinel's watch and observation gate on it, so a
@@ -67,6 +65,7 @@
  * one makes Sentinel silent on a day it should be watching.
  */
 export const NSE_HOLIDAYS_2026: readonly string[] = [
+  '2026-01-15', // Municipal elections in Maharashtra (Thu)
   '2026-01-26', // Republic Day (Mon)
   '2026-03-03', // Holi (Tue)
   '2026-03-26', // Shri Ram Navami (Thu)
@@ -74,24 +73,43 @@ export const NSE_HOLIDAYS_2026: readonly string[] = [
   '2026-04-03', // Good Friday (Fri)
   '2026-04-14', // Dr. Baba Saheb Ambedkar Jayanti (Tue)
   '2026-05-01', // Maharashtra Day (Fri)
-  '2026-05-27', // Bakri Id (Wed)
+  '2026-05-28', // Bakri Id (Thu)
   '2026-06-26', // Muharram (Fri)
-  '2026-08-26', // Ganesh Chaturthi (Wed)
+  '2026-09-14', // Ganesh Chaturthi (Mon)
   '2026-10-02', // Mahatma Gandhi Jayanti (Fri)
   '2026-10-20', // Dussehra (Tue)
-  '2026-11-09', // Diwali Laxmi Pujan (Mon)
   '2026-11-10', // Diwali Balipratipada (Tue)
   '2026-11-24', // Guru Nanak Jayanti (Tue)
   '2026-12-25', // Christmas (Fri)
 ] as const;
 
 /**
- * Every year's holidays, keyed by year. Adding 2027 is one entry here, and
+ * 2027, from the NSE circular of 22 December 2026 (CMTR78111 and FAOP78112) as
+ * reported by a search of its text; two brokers' lists agree on all ten days.
+ * Weekend holidays are left out, as above. The exchange may still move a day
+ * that depends on the moon: compare again when it says so.
+ */
+export const NSE_HOLIDAYS_2027: readonly string[] = [
+  '2027-01-26', // Republic Day (Tue)
+  '2027-03-10', // Id-Ul-Fitr (Wed)
+  '2027-03-22', // Holi (Mon)
+  '2027-03-26', // Good Friday (Fri)
+  '2027-04-14', // Dr. Baba Saheb Ambedkar Jayanti (Wed)
+  '2027-04-15', // Shri Ram Navami (Thu)
+  '2027-04-19', // Mahavir Jayanti (Mon)
+  '2027-05-17', // Bakri Id (Mon)
+  '2027-06-16', // Muharram (Wed)
+  '2027-10-29', // Diwali Laxmi Pujan (Fri); only the evening Muhurat session trades
+];
+
+/**
+ * Every year's holidays, keyed by year. Adding 2028 is one entry here, and
  * every caller picks it up — `isTradingDay` reads this map, never the 2026
  * constant directly.
  */
 const HOLIDAYS_BY_YEAR: Record<string, readonly string[]> = {
   '2026': NSE_HOLIDAYS_2026,
+  '2027': NSE_HOLIDAYS_2027,
 };
 
 const IST_DATE = new Intl.DateTimeFormat('en-CA', {

@@ -129,7 +129,7 @@ const commandsProvider: SearchProvider = {
       { id: 'cmd-shortcuts', title: 'Keyboard shortcuts', subtitle: 'Ctrl/⌘ + /', icon: SettingsIcon, action: ctx.openShortcutsHelp },
       { id: 'cmd-reset-layout', title: 'Reset workspace layout', icon: LayoutIcon, action: ctx.resetLayout },
       { id: 'cmd-new-tab', title: 'New workspace tab', icon: PlusIcon, action: ctx.newWorkspaceTab },
-      { id: 'cmd-upgrade', title: 'Sentinel plans & pricing', icon: SentinelIcon, action: () => ctx.navigate('/settings') },
+      { id: 'cmd-upgrade', title: 'StartOva Intelligence plans', subtitle: 'Plans and pricing', icon: SentinelIcon, action: () => ctx.navigate('/intelligence/plans') },
     ];
     return all.filter((c) => matches(query, c.title, c.subtitle ?? ''));
   },

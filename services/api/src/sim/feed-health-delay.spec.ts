@@ -18,7 +18,7 @@ let MarketPriceService: typeof import('./market-price.service').MarketPriceServi
 beforeAll(async () => {
   server = createServer((req, res) => {
     res.setHeader('Content-Type', 'application/json');
-    if (req.url?.startsWith('/status')) {
+    if (req.url?.startsWith('/health')) {
       res.end(JSON.stringify({ marketOpen: true, feedStatus: 'connected', credential: { healthy: true }, display }));
       return;
     }

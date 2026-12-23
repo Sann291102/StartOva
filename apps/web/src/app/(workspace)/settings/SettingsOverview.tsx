@@ -92,7 +92,7 @@ export function SettingsOverview() {
                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
                   <Badge tone="warning" className="px-1.5 py-0 text-[9px]">PAPER</Badge>
                   {hasSentinel && (
-                    <Badge tone="positive" className="px-1.5 py-0 text-[9px]">SENTINEL</Badge>
+                    <Badge tone="positive" className="px-1.5 py-0 text-[9px]">INTELLIGENCE</Badge>
                   )}
                 </div>
               </div>

@@ -30,6 +30,8 @@ export interface BillingProduct {
   taxCode: string;
   /** Env var that may pin the Stripe Product id (test and live ids differ). */
   productIdEnv: string;
+  /** What the product was called when it was made in Stripe, if that differs. For finding it, never for showing. */
+  createdInStripeAs?: string;
 }
 
 export const BILLING_PRODUCTS: Record<BillingProductKey, BillingProduct> = {
@@ -41,7 +43,9 @@ export const BILLING_PRODUCTS: Record<BillingProductKey, BillingProduct> = {
   },
   sentinel_pro: {
     key: 'sentinel_pro',
-    name: 'Sentinel Pro',
+    // The plan that StartOva Intelligence replaced. Existing subscriptions renew on it.
+    name: 'StartOva Intelligence (earlier plan)',
+    createdInStripeAs: 'Sentinel Pro',
     taxCode: 'txcd_10000000', // General: Electronically Supplied Services
     productIdEnv: 'STRIPE_PRODUCT_SENTINEL_PRO',
   },
@@ -124,7 +128,7 @@ export const LEARNING_ITEM: BillingItem = {
 
 export const SENTINEL_ITEMS: ReadonlyArray<BillingItem> = SENTINEL_TERMS.map((t) => ({
   id: t.id,
-  label: t.months === 1 ? 'Sentinel Pro (monthly)' : `Sentinel Pro (every ${t.months} months)`,
+  label: `StartOva Intelligence, earlier plan (${t.months === 1 ? 'monthly' : `every ${t.months} months`})`,
   product: 'sentinel_pro' as const,
   planCode: 'sentinel_pro',
   kind: 'recurring' as const,
@@ -141,7 +145,7 @@ export const SENTINEL_ITEMS: ReadonlyArray<BillingItem> = SENTINEL_TERMS.map((t)
 /** The 7-day pass: a one-time PaymentIntent, not a subscription. */
 export const TRIAL_ITEM: BillingItem = {
   id: SENTINEL_TRIAL.id,
-  label: `Sentinel Pro ${SENTINEL_TRIAL.term} pass`,
+  label: `StartOva Intelligence, earlier ${SENTINEL_TRIAL.term} pass`,
   product: 'sentinel_pro',
   planCode: 'sentinel_pro',
   kind: 'one_time',

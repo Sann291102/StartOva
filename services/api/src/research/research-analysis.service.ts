@@ -1,5 +1,6 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { AiUsageService } from '../ai-usage/ai-usage.service';
+import { evaluateCompliance } from '../ai/compliance/compliance.rules';
 import {
   BALANCE_METRICS,
   CASH_FLOW_METRICS,
@@ -167,7 +168,7 @@ export class ResearchAnalysisService {
       if (reservation) await this.usage!.settle(reservation, spend);
     }
 
-    const sections = parseSections(raw);
+    const sections = withoutAdvice(parseSections(raw));
     if (sections.length === 0) {
       return unavailable(
         'AI analysis is unavailable because the model did not return a readable response. Nothing is shown rather than a partial or reformatted answer.',
@@ -338,6 +339,29 @@ function fmt(n: number): string {
  * reconstructed from a partial answer: half a briefing presented as a whole one
  * is exactly the failure mode this service exists to avoid.
  */
+const breaksAdviceRule = (text: string) => evaluateCompliance(text).decision === 'block';
+
+/**
+ * Passes the model's text through the same advice filter as the assistant's.
+ *
+ * The prompt already forbids a recommendation; this is what holds when the model
+ * does not listen. Sentence by sentence, so one bad sentence does not cost the
+ * reader the facts around it, and never silently: the section says that
+ * something was left out.
+ */
+export function withoutAdvice(sections: ResearchAnalysis['sections']): ResearchAnalysis['sections'] {
+  return sections.map((section) => {
+    if (!breaksAdviceRule(section.body)) return section;
+    const kept = section.body
+      .split(/(?<=[.!?])\s+(?=[A-Z"“₹(])/)
+      .filter((sentence) => !breaksAdviceRule(sentence))
+      .join(' ');
+    // Two halves that are harmless alone can still be advice together.
+    const body = kept && !breaksAdviceRule(kept) ? `${kept} ` : '';
+    return { ...section, body: `${body}(Part of this section was left out because it read like trading advice.)` };
+  });
+}
+
 export function parseSections(raw: string): ResearchAnalysis['sections'] {
   const text = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
   const start = text.indexOf('{');

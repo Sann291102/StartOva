@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 
 from app.market.calendar import (
     NSE_HOLIDAYS_2026,
+    NSE_HOLIDAYS_2027,
     is_holiday,
     is_trading_day,
     is_weekend,
@@ -38,6 +39,7 @@ class TestCalendarData:
         # Full equality, not a spot check: the point of this test is that the
         # two lists are the same list. Update BOTH files or fail here.
         assert NSE_HOLIDAYS_2026 == (
+            "2026-01-15",
             "2026-01-26",
             "2026-03-03",
             "2026-03-26",
@@ -45,24 +47,38 @@ class TestCalendarData:
             "2026-04-03",
             "2026-04-14",
             "2026-05-01",
-            "2026-05-27",
+            "2026-05-28",
             "2026-06-26",
-            "2026-08-26",
+            "2026-09-14",
             "2026-10-02",
             "2026-10-20",
-            "2026-11-09",
             "2026-11-10",
             "2026-11-24",
             "2026-12-25",
         )
 
+    def test_the_2027_list_is_the_one_the_typescript_package_carries(self):
+        assert NSE_HOLIDAYS_2027 == (
+            "2027-01-26",
+            "2027-03-10",
+            "2027-03-22",
+            "2027-03-26",
+            "2027-04-14",
+            "2027-04-15",
+            "2027-04-19",
+            "2027-05-17",
+            "2027-06-16",
+            "2027-10-29",
+        )
+
     def test_the_list_is_sorted_and_free_of_duplicates(self):
-        assert list(NSE_HOLIDAYS_2026) == sorted(set(NSE_HOLIDAYS_2026))
+        for days in (NSE_HOLIDAYS_2026, NSE_HOLIDAYS_2027):
+            assert list(days) == sorted(set(days))
 
     def test_every_listed_holiday_is_a_weekday(self):
         # A weekend entry would imply this list is the reason the market is
         # shut, when the weekend check already closed the day.
-        for day in NSE_HOLIDAYS_2026:
+        for day in NSE_HOLIDAYS_2026 + NSE_HOLIDAYS_2027:
             assert not is_weekend(ist(f"{day} 11:00")), day
 
     def test_an_unknown_year_is_treated_as_all_trading_days(self):
@@ -78,17 +94,17 @@ class TestTradingDay:
         assert is_trading_day(ist("2026-08-09 11:00")) is False  # Sunday
 
     def test_a_weekday_holiday_is_not_a_trading_day(self):
-        # Ganesh Chaturthi 2026 is a Wednesday — the case a weekday check
+        # Ganesh Chaturthi 2026 is a Monday — the case a weekday check
         # structurally cannot catch, and the whole reason this module exists.
-        assert is_weekend(ist("2026-08-26 11:00")) is False
-        assert is_trading_day(ist("2026-08-26 11:00")) is False
+        assert is_weekend(ist("2026-09-14 11:00")) is False
+        assert is_trading_day(ist("2026-09-14 11:00")) is False
 
     def test_a_normal_weekday_is_a_trading_day(self):
         assert is_trading_day(ist("2026-08-25 11:00")) is True  # Tuesday
 
     def test_the_reason_distinguishes_a_weekend_from_a_holiday(self):
         assert non_trading_reason(ist("2026-08-08 11:00")) == "weekend"
-        assert non_trading_reason(ist("2026-08-26 11:00")) == "holiday"
+        assert non_trading_reason(ist("2026-09-14 11:00")) == "holiday"
         assert non_trading_reason(ist("2026-08-25 11:00")) is None
 
     def test_the_ist_day_decides_not_the_utc_day(self):
@@ -101,7 +117,7 @@ class TestTradingDay:
 class TestClockGate:
     def test_the_market_is_shut_all_day_on_a_holiday(self):
         for hhmm in ("09:15", "11:00", "15:30"):
-            assert is_market_open(ist(f"2026-08-26 {hhmm}")) is False, hhmm
+            assert is_market_open(ist(f"2026-09-14 {hhmm}")) is False, hhmm
 
     def test_the_market_is_shut_all_day_at_the_weekend(self):
         for hhmm in ("09:15", "11:00", "15:30"):

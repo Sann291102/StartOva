@@ -229,9 +229,6 @@ export function passDuration(t: PassTerm): string {
   return t.days === 1 ? '24 hours' : `${t.days} days`;
 }
 
-/** Free-tier paper order allowance per day (SUBSCRIPTIONS.md §1). */
-export const FREE_PAPER_ORDERS_PER_DAY = 2;
-
 /** Format US cents for display: 4900 → "$49.00". */
 export function usd(cents: number): string {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2 }).format(cents / 100);

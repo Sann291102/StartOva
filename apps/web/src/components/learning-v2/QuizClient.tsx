@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Badge, Card, cn } from '@startova/ui';
@@ -58,9 +58,13 @@ export function QuizClient({ lessonId }: { lessonId: string }) {
     else setError(e instanceof Error ? e.message : 'Something went wrong.');
   }, []);
 
+  // The attempt a new quiz has just replaced. The URL still names it for a
+  // moment, and it must not be loaded again over the new one.
+  const replaced = useRef<string | null>(null);
+
   // Resume an attempt named in the URL.
   useEffect(() => {
-    if (!attemptParam || attempt?.attemptId === attemptParam) return;
+    if (!attemptParam || attempt?.attemptId === attemptParam || replaced.current === attemptParam) return;
     let cancelled = false;
     setBusy(true);
     learningV2Api
@@ -81,6 +85,8 @@ export function QuizClient({ lessonId }: { lessonId: string }) {
       .finally(() => !cancelled && setBusy(false));
     return () => {
       cancelled = true;
+      // The cancelled load no longer clears this, and a busy quiz takes no answer.
+      setBusy(false);
     };
   }, [attemptParam, attempt?.attemptId, lessonId, adopt, fail, pathname, router]);
 
@@ -89,6 +95,7 @@ export function QuizClient({ lessonId }: { lessonId: string }) {
     setError(null);
     try {
       const a = await learningV2Api.startQuiz(lessonId);
+      replaced.current = attemptParam;
       adopt(a);
       router.replace(`${pathname}?attempt=${a.attemptId}`);
     } catch (e) {

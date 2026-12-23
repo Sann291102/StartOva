@@ -24,8 +24,8 @@ const TRADING = new Date('2026-08-04T05:30:00.000Z');
 const SATURDAY = new Date('2026-08-08T05:30:00.000Z');
 /** Tuesday 20:00 IST — after the close. */
 const AFTER_CLOSE = new Date('2026-08-04T14:30:00.000Z');
-/** Ganesh Chaturthi 2026 — a WEDNESDAY the NSE is shut, 11:00 IST. */
-const NSE_HOLIDAY = new Date('2026-08-26T05:30:00.000Z');
+/** Ganesh Chaturthi 2026 — a MONDAY the NSE is shut, 11:00 IST. */
+const NSE_HOLIDAY = new Date('2026-09-14T05:30:00.000Z');
 
 function detection(strategyId: string, validated = true): StrategyDetection {
   return {

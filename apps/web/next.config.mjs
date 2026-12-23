@@ -143,11 +143,12 @@ const securityHeaders = [
   // parties in a Referer header.
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
   // Deny the device APIs this application has no use for, so an injected script
-  // cannot silently request them.
+  // cannot silently request them. The microphone is the exception, for our own
+  // pages only: it is how a person speaks to Tara, and the browser still asks.
   {
     key: 'Permissions-Policy',
     value:
-      'camera=(), microphone=(), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=()',
+      'camera=(), microphone=(self), geolocation=(), payment=(), usb=(), magnetometer=(), gyroscope=(), accelerometer=(), display-capture=()',
   },
   // Keeps this origin out of other pages' process, blunting cross-origin
   // side-channel reads.

@@ -38,6 +38,8 @@ export interface SessionUser {
   lastName?: string | null;
   /** False until the verification link is used. Billing is gated on it. */
   emailVerified?: boolean;
+  /** False for a Google or phone account that has not accepted the Terms yet. */
+  termsAccepted?: boolean;
   country: string;
   experienceLevel: string | null;
   optionsFamiliarity: string | null;
@@ -51,10 +53,12 @@ interface SessionState {
   user: SessionUser | null;
   /** Capability strings from GET /entitlements/me, e.g. ['sentinel', 'ai_research']. */
   capabilities: string[];
-  /** True when the last init() failed because the API was unreachable (not a real 401) — the
+  /** True when the last init() failed for any reason but a refused session — the
    *  token is kept in that case so a later retry can still succeed once the backend is back. */
   offline: boolean;
   init: () => Promise<void>;
+  /** Accept the Terms and the Privacy Policy. Throws when the server did not record it. */
+  acceptTerms: () => Promise<void>;
   logout: () => Promise<void>;
   hasCapability: (capability: string) => boolean;
   /**
@@ -64,8 +68,21 @@ interface SessionState {
   redeemCoupon: (code: string) => Promise<{ success: boolean; message: string }>;
 }
 
-function isOfflineError(err: unknown): boolean {
-  return /fetch/i.test(err instanceof Error ? err.message : String(err));
+/**
+ * Did the server refuse this session? Everything else (no connection, a restart,
+ * a rate limit, a fault) says nothing about who is signed in, and keeps it.
+ * `api()` only reports a 401 after the renewal was refused too.
+ */
+function sessionRefused(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401;
+}
+
+/** While the server is away, look again by ourselves: 5 s, 10 s, 20 s, then every 30 s. */
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let retries = 0;
+function stopRetrying() {
+  if (retryTimer) clearTimeout(retryTimer);
+  retryTimer = null;
 }
 
 /**
@@ -100,6 +117,7 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
   offline: false,
 
   init: async () => {
+    stopRetrying();
     if (!getToken()) {
       // No credential, so any `tw_auth` still sitting in the cookie jar is an
       // orphan that outlived its token. Drop it, or middleware keeps waving
@@ -113,7 +131,8 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
     // cleared by another tab signing out. Re-assert it, or the next navigation
     // gets bounced to the landing page by middleware.
     syncAuthHint();
-    set({ status: 'loading' });
+    // Not while looking again after a fault: the page would flicker every time.
+    if (!get().offline) set({ status: 'loading' });
     try {
       const [user, entitlements] = await Promise.all([api('/auth/me'), api('/entitlements/me')]);
       // Server truth, unmodified. Nothing is merged in on top — see the note
@@ -124,14 +143,22 @@ export const useSessionStore = create<SessionState>()((set, get) => ({
         capabilities: entitlements.capabilities ?? [],
         offline: false,
       });
+      retries = 0;
     } catch (err) {
-      const offline = isOfflineError(err);
+      const offline = !sessionRefused(err);
       if (!offline) clearToken();
       set({ status: 'unauthenticated', user: null, capabilities: [], offline });
+      if (offline) retryTimer = setTimeout(() => void get().init(), Math.min(30_000, 5_000 * 2 ** retries++));
     }
   },
 
+  acceptTerms: async () => {
+    const user = await api('/auth/terms/accept', { method: 'POST', body: JSON.stringify({ acceptTerms: true }) });
+    set({ user });
+  },
+
   logout: async () => {
+    stopRetrying();
     const refreshToken = getRefreshToken();
     try {
       await api('/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken }) });
