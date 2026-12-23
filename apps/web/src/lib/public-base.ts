@@ -7,7 +7,8 @@
  * VISITOR's device for port 4000, and sign-in fails with "Couldn't reach the
  * StartOva server".
  *
- * So a loopback target is used only by a loopback page. Any other page goes
+ * So a loopback target is used only by a loopback page, and for the API only by
+ * one of the same name. Any other page goes
  * through the web origin's own proxy (`/api`, `/feed` in next.config.mjs), as
  * production does. A non-loopback or relative setting is always respected.
  */
@@ -22,9 +23,14 @@ export function resolvePublicBase(
   proxyPath: '/api' | '/feed',
   pageHostname: string | undefined = typeof window === 'undefined' ? undefined : window.location.hostname,
 ): string {
-  if (!pageHostname || isLoopback(pageHostname)) return configured;
+  if (!pageHostname) return configured;
   try {
-    return isLoopback(new URL(configured).hostname) ? proxyPath : configured;
+    const { hostname } = new URL(configured);
+    if (!isLoopback(hostname)) return configured;
+    // `localhost` and `127.0.0.1` are two sites to a browser: the sign-in cookie
+    // of one is not sent from a page of the other.
+    const direct = isLoopback(pageHostname) && (proxyPath === '/feed' || hostname === pageHostname);
+    return direct ? configured : proxyPath;
   } catch {
     // A relative value such as `/api` is already same-origin.
     return configured;

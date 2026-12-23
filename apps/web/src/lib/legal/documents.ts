@@ -623,7 +623,8 @@ const cookies: LegalDocument = {
           head: ['Item', 'Kind', 'Purpose', 'Lifetime', 'Essential'],
           rows: [
             ['tw_auth', 'Cookie', 'A valueless marker telling the app which pages to route you to. It is not a credential and proves nothing on its own.', 'Until you sign out', 'Yes'],
-            ['startova_token / startova_refresh_token', 'Session storage', 'Your actual sign-in credential. Kept per browser tab so two accounts open in two tabs cannot displace each other.', 'Until the tab is closed', 'Yes'],
+            ['so_session_…', 'Cookie', 'Keeps you signed in. One for each sign-in on this browser, at most five. Only our server can read it, not a script on the page.', 'Until you sign out, or 30 days without use', 'Yes'],
+            ['startova_token / startova_session', 'Session and local storage', 'A sign-in pass that is valid for 15 minutes, and the number of your sign-in. Kept per browser tab so two accounts open in two tabs cannot displace each other; the latest one is also kept for new tabs.', 'Until you sign out', 'Yes'],
             ['startova_tab_claimed', 'Session storage', 'Marks a tab as having taken its own session, so a sign-in elsewhere cannot change who this tab is signed in as.', 'Until the tab is closed', 'Yes'],
             ['startova-workspace-v1', 'Local storage', 'Your theme and workspace layout, applied before the page paints so it does not flash.', 'Until you clear it', 'Functional'],
             ['startova-trade-basket-v1', 'Local storage', 'The contents of your trade basket, so it survives a reload.', 'Until you clear it', 'Functional'],

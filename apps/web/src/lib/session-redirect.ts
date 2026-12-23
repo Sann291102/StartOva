@@ -21,8 +21,10 @@
  */
 
 export interface SessionState {
-  /** localStorage `startova_token` is present. */
+  /** This tab, or for a tab without a session the device, holds an access token. */
   hasToken: boolean;
+  /** It is this tab's own, not the device's. */
+  ownToken: boolean;
   /** The `tw_auth` cookie is present — what the middleware actually checks. */
   hasCookie: boolean;
   /** The URL carries `next=`, meaning the middleware just redirected us here. */
@@ -32,12 +34,19 @@ export interface SessionState {
 export type SessionDecision =
   /** Send them to the workspace. */
   | 'redirect'
+  /** This tab is signed in and somebody else's log-out took the marker away: set it, then redirect. */
+  | 'restore-cookie'
   /** Token is stale: drop it and render the landing page. */
   | 'clear-stale-token'
   /** Do nothing. */
   | 'stay';
 
 export function decideSessionRedirect(s: SessionState): SessionDecision {
+  // The marker is one per browser and people are one per tab. Nothing loops: the
+  // marker is there afterwards, and if the sign-in is over, the first request
+  // says so and both are removed (see `sessionStore.init`).
+  if (s.ownToken && !s.hasCookie) return 'restore-cookie';
+
   // A token without the cookie cannot pass the middleware, so following it is
   // guaranteed to bounce. Treat it as stale rather than chasing it.
   if (s.hasToken && !s.hasCookie) return 'clear-stale-token';

@@ -52,8 +52,8 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
   const flip = () => { setError(''); onModeChange(signup ? 'login' : 'signup'); };
 
   /** The page they were on their way to, else the start page they chose in Settings. */
-  async function enter(accessToken: string, refreshToken?: string) {
-    setSession(accessToken, refreshToken);
+  async function enter(accessToken: string, sessionId: string) {
+    setSession(accessToken, sessionId);
     await useSessionStore.getState().init();
     const wanted = nextPath(window.location.search);
     if (wanted) return router.push(wanted);
@@ -77,14 +77,14 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
   function submitEmail(e: FormEvent) {
     e.preventDefault();
     const { email, password, firstName, lastName, confirmPassword } = person;
-    if (!signup) return void attempt('login', async () => { const s = await post('/auth/login', { email, password }); await enter(s.accessToken, s.refreshToken); });
+    if (!signup) return void attempt('login', async () => { const s = await post('/auth/login', { email, password }); await enter(s.accessToken, s.sessionId); });
     if (password !== confirmPassword) return setError('The two passwords do not match.');
     if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) return setError('Use at least 8 characters, including a letter and a number.');
     if (!acceptTerms) return setError('Please accept the Terms of Service and Privacy Policy to continue.');
     void attempt('signup', async () => {
       const aiPersonaName = readLocalPersonaName();
       const s = await post('/auth/signup', { email, password, confirmPassword, firstName, lastName, acceptTerms, ...(aiPersonaName ? { aiPersonaName } : {}) });
-      setSession(s.accessToken, s.refreshToken);
+      setSession(s.accessToken, s.sessionId);
       await useSessionStore.getState().init();
       // Never in the address: that would end up in history and logs.
       try {
@@ -99,7 +99,7 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
   }
   function verifyCode(e: FormEvent) {
     e.preventDefault();
-    void attempt('phone', async () => { const s = await post('/auth/phone/verify', { phone, code }); await enter(s.accessToken, s.refreshToken); });
+    void attempt('phone', async () => { const s = await post('/auth/phone/verify', { phone, code }); await enter(s.accessToken, s.sessionId); });
   }
 
   const ways = [['email', 'Email'], ['google', 'Google'], ['phone', 'Phone']] as const;

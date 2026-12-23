@@ -360,6 +360,7 @@ export default defineConfig({
       'src/auth/terms.spec.ts',
       // One answer for known and unknown addresses; one winner per refresh token.
       'src/auth/same-answer.spec.ts',
+      'src/auth/session-cookie.spec.ts',
       'src/auth/refresh-token.db.spec.ts',
       'src/session-orchestrator/calendar-watch.spec.ts',
       // Owner pricing 2026-12-22: a pass bought early starts where the running one ends.

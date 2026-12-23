@@ -15,6 +15,7 @@ import { AppModule } from './app.module';
 import { RuntimeMarkerService } from './common/runtime-marker.service';
 import { requireProductionSettings } from './common/production-settings';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { isAllowedOrigin } from './common/frontend-url';
 import { SWAGGER_PATH, isSwaggerEnabled, setupSwagger } from './swagger/swagger.setup';
 
 async function bootstrap() {
@@ -64,11 +65,6 @@ async function bootstrap() {
    */
   app.enableShutdownHooks();
 
-  // Allowed browser origins. FRONTEND_URL may be a comma-separated list.
-  const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
   const isProd = process.env.NODE_ENV === 'production';
 
   /**
@@ -129,23 +125,14 @@ async function bootstrap() {
     // 127.0.0.1 port (the web dev server uses a dynamic port) and non-browser
     // tools (no Origin header), so the frontend can reach the API regardless of
     // which port the dev server landed on.
-    origin: isProd
-      ? allowedOrigins
-      : (origin, cb) => {
-          const ok =
-            !origin ||
-            allowedOrigins.includes(origin) ||
-            /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin) ||
-            (typeof origin === 'string' && origin.endsWith('.trycloudflare.com'));
-          cb(null, ok);
-        },
+    origin: (origin, cb) => cb(null, origin ? isAllowedOrigin(origin) : !isProd),
     credentials: true,
     // The broker callback and the admin routes are the only consumers of these
     // beyond the defaults; listed explicitly so a preflight for them is not
     // rejected in production.
     // X-Request-Id lets the web app correlate a browser-side action with the
     // server row the admin portal shows for it.
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Token', 'X-Request-Id'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Admin-Token', 'X-Request-Id', 'X-Session'],
     // A response header the browser cannot read might as well not have been
     // sent: `fetch` hides everything not on this list when the response is
     // cross-origin, which every call from apps/web is. `Retry-After` is the

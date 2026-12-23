@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   clearSession,
   getAccessToken,
-  getRefreshTokenValue,
+  getSessionId,
   writeSession,
 } from './session-storage';
 
@@ -101,19 +101,19 @@ describe('the multi-tab bug', () => {
     }
   });
 
-  it('isolates refresh tokens too, not just access tokens', () => {
+  it('isolates session numbers too, not just access tokens', () => {
     const tab1 = openTab();
     const tab2 = openTab();
 
     focus(tab1);
-    writeSession('access-1', 'refresh-1');
+    writeSession('access-1', 'session-1');
     focus(tab2);
-    writeSession('access-2', 'refresh-2');
+    writeSession('access-2', 'session-2');
 
     focus(tab1);
-    expect(getRefreshTokenValue()).toBe('refresh-1');
+    expect(getSessionId()).toBe('session-1');
     focus(tab2);
-    expect(getRefreshTokenValue()).toBe('refresh-2');
+    expect(getSessionId()).toBe('session-2');
   });
 });
 
@@ -125,11 +125,11 @@ describe('the ordinary single-user case still works', () => {
    */
   it('a brand new tab adopts the most recent session', () => {
     focus(openTab());
-    writeSession('token-user1', 'refresh-1');
+    writeSession('token-user1', 'session-1');
 
     focus(openTab()); // e.g. opened tomorrow, or a link in a new tab
     expect(getAccessToken()).toBe('token-user1');
-    expect(getRefreshTokenValue()).toBe('refresh-1');
+    expect(getSessionId()).toBe('session-1');
   });
 
   it('a tab that adopted a session then keeps it when another tab signs in', () => {
@@ -152,7 +152,7 @@ describe('the ordinary single-user case still works', () => {
   it('a fresh tab with no session anywhere is signed out', () => {
     focus(openTab());
     expect(getAccessToken()).toBeNull();
-    expect(getRefreshTokenValue()).toBeNull();
+    expect(getSessionId()).toBeNull();
   });
 });
 
@@ -221,6 +221,6 @@ describe('hostile storage', () => {
   it('reports no session during SSR rather than reaching for storage', () => {
     delete (globalThis as { window?: unknown }).window;
     expect(getAccessToken()).toBeNull();
-    expect(getRefreshTokenValue()).toBeNull();
+    expect(getSessionId()).toBeNull();
   });
 });

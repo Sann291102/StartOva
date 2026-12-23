@@ -1,23 +1,22 @@
 /**
  * Cookie serialization with secure flags on by default.
  *
- * This application authenticates with a bearer token in `localStorage`, so it
- * has historically set no cookies at all. The broker OAuth flow introduces the
- * first one — a short-lived, opaque binding value — and the point of this helper
- * is that the flags are not a per-call decision:
+ * Used by the short-lived binding values of the OAuth flows and by the 30-day
+ * token of a sign-in (auth/session-cookie.ts). The point of this helper is that
+ * the flags are not a per-call decision:
  *
  *  · HttpOnly  — never readable from JavaScript. The value is only ever compared
  *                server-side, so script access has no legitimate use and would
  *                only widen XSS impact.
  *  · Secure    — HTTPS only, except on localhost, where a dev server has no
  *                certificate and the flag would silently drop the cookie.
- *  · SameSite  — `Lax`, not `Strict`. The cookie must survive the broker's
+ *  · SameSite  — `Lax` unless asked for `Strict`. An OAuth cookie must survive the broker's
  *                top-level redirect back to us (a cross-site GET navigation),
  *                which `Strict` would strip. `Lax` still withholds it from
  *                cross-site subrequests and form POSTs, which is the CSRF-
  *                relevant case.
- *  · Path      — scoped to the broker routes so it is not attached to every
- *                request to this origin.
+ *  · Path      — scoped to the routes that need it, so it is not attached to
+ *                every request to this origin.
  *  · Max-Age   — always set. A session cookie that outlives the flow is a
  *                credential with no expiry.
  *

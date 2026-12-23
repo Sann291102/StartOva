@@ -18,10 +18,11 @@ test('a phone account accepts the Terms once', async ({ page, request, baseURL }
     const asked = await request.post(`${baseURL}/api/auth/phone/request`, { data: { phone } });
     expect(asked.status(), await asked.text()).toBeLessThan(300);
     const { devCode } = (await asked.json()) as { devCode: string };
-    const done = await request.post(`${baseURL}/api/auth/phone/verify`, { data: { phone, code: devCode } });
+    // Like coming back from Google: the token is in a cookie of this browser, the address has the number.
+    const done = await page.request.post(`${baseURL}/api/auth/phone/verify`, { headers: { 'X-Session': 'new' }, data: { phone, code: devCode } });
     expect(done.status(), await done.text()).toBeLessThan(300);
-    const tokens = (await done.json()) as { accessToken: string; refreshToken: string };
-    await page.goto(`/auth/callback#${new URLSearchParams({ accessToken: tokens.accessToken, refreshToken: tokens.refreshToken })}`);
+    const { sessionId } = (await done.json()) as { sessionId: string };
+    await page.goto(`/auth/callback#session=${sessionId}`);
   };
 
   await signIn();

@@ -48,6 +48,13 @@
  *
  * The second line is what makes "open the app again tomorrow" still work.
  *
+ * ── WHAT IS NOT HERE ───────────────────────────────────────────────────────
+ *
+ * The 30-day token. It lives in a cookie no script can read, one per sign-in
+ * (services/api auth/session-cookie.ts). What is kept here is the 15-minute
+ * access token and the session number, which says whose cookie to use and opens
+ * nothing by itself.
+ *
  * ── STILL SHARED, DELIBERATELY ─────────────────────────────────────────────
  *
  * The `tw_auth` routing cookie (lib/api.ts) remains device-wide, because
@@ -58,6 +65,13 @@
  */
 
 const ACCESS_KEY = 'startova_token';
+const SESSION_KEY = 'startova_session';
+/**
+ * Where the 30-day token was until December 2026. Read once, to exchange it for
+ * a cookie, and deleted then. Such a token lives 30 days, so this and everything
+ * marked OLD TOKEN can go 30 days after the release that contains it. That change
+ * should also delete every `startova_refresh:…` key it finds.
+ */
 const REFRESH_KEY = 'startova_refresh_token';
 /** Set once a tab owns a session, so it stops reading the device mirror. */
 const CLAIMED_KEY = 'startova_tab_claimed';
@@ -98,6 +112,15 @@ function drop(store: 'session' | 'local', key: string): void {
 }
 
 /**
+ * The session number on the device. OLD TOKEN: next to an old token it is left
+ * over from somebody else. This code always removes that token, so its presence
+ * means a tab on the old version signed in or renewed last.
+ */
+function deviceSessionId(): string | null {
+  return read('local', REFRESH_KEY) ? null : read('local', SESSION_KEY);
+}
+
+/**
  * Take ownership of the device's most recent session, once.
  *
  * Only ever called for a tab with no session of its own. Copying the tokens in
@@ -112,8 +135,9 @@ function claimDeviceSession(): void {
   const access = read('local', ACCESS_KEY);
   if (!access) return;
   write('session', ACCESS_KEY, access);
-  const refresh = read('local', REFRESH_KEY);
-  if (refresh) write('session', REFRESH_KEY, refresh);
+  for (const [key, value] of [[SESSION_KEY, deviceSessionId()], [REFRESH_KEY, read('local', REFRESH_KEY)]] as const) {
+    if (value) write('session', key, value);
+  }
 }
 
 export function getAccessToken(): string | null {
@@ -140,10 +164,6 @@ export function hasStoredSession(): boolean {
   return Boolean(read('session', ACCESS_KEY) || read('local', ACCESS_KEY));
 }
 
-/** The newest refresh token of one person on this device. Two tabs of two people never share a name. */
-const personKey = (sub: string) => `startova_refresh:${sub}`;
-const ENDED = 'ended';
-
 /** Whose access token this is. Read, not checked: only the server can check it. */
 export function tokenOwner(accessToken: string | null): string | null {
   try {
@@ -155,43 +175,84 @@ export function tokenOwner(accessToken: string | null): string | null {
   }
 }
 
-/**
- * The refresh token to use now. Tokens are single use, so when another tab of
- * the SAME person renewed the session, this tab's own copy is used up; the
- * newest one is kept per person for that case. Falls back to this tab's copy.
- */
-export function newestRefreshToken(): string | null {
-  const owner = tokenOwner(read('session', ACCESS_KEY));
-  const newest = owner ? read('local', personKey(owner)) : null;
-  if (newest === ENDED) return null;
-  return newest || getRefreshTokenValue();
-}
-
-export function getRefreshTokenValue(): string | null {
-  const own = read('session', REFRESH_KEY);
+/** The number of this tab's sign-in. */
+export function getSessionId(): string | null {
+  const own = read('session', SESSION_KEY);
   if (own) return own;
   claimDeviceSession();
-  return read('session', REFRESH_KEY);
+  return read('session', SESSION_KEY) ?? movedSession();
+}
+
+/** OLD TOKEN. The newest one of a person was kept under this name, for all their tabs. */
+const personKey = (sub: string) => `startova_refresh:${sub}`;
+const ENDED = 'ended';
+const MOVED = 'session:';
+const newestOfPerson = () => {
+  const owner = tokenOwner(read('session', ACCESS_KEY));
+  return owner ? read('local', personKey(owner)) : null;
+};
+
+/** OLD TOKEN. Another tab of this person already exchanged it: this tab joins that session. */
+function movedSession(): string | null {
+  const newest = newestOfPerson();
+  if (!newest?.startsWith(MOVED)) return null;
+  write('session', SESSION_KEY, newest.slice(MOVED.length));
+  drop('session', REFRESH_KEY);
+  return newest.slice(MOVED.length);
+}
+
+/** OLD TOKEN. The one to exchange for a cookie, for a tab without a session number. */
+export function oldRefreshToken(): string | null {
+  if (getSessionId()) return null;
+  const newest = newestOfPerson();
+  return newest === ENDED ? null : newest || read('session', REFRESH_KEY);
 }
 
 /**
- * Store a freshly issued session.
+ * Store a sign-in.
  *
  * Writes the tab copy FIRST. If the localStorage write were to fail (quota,
  * privacy mode) the tab still has a working session, which is the outcome that
  * matters; the reverse order would leave the tab signed out while the device
  * mirror said otherwise.
  */
-export function writeSession(accessToken: string, refreshToken?: string): void {
+export function writeSession(accessToken: string, sessionId?: string): void {
   write('session', CLAIMED_KEY, '1');
-  write('session', ACCESS_KEY, accessToken);
-  write('local', ACCESS_KEY, accessToken);
-  if (refreshToken) {
-    write('session', REFRESH_KEY, refreshToken);
-    write('local', REFRESH_KEY, refreshToken);
-    const owner = tokenOwner(accessToken);
-    if (owner) write('local', personKey(owner), refreshToken);
+  for (const store of ['session', 'local'] as const) {
+    write(store, ACCESS_KEY, accessToken);
+    if (!sessionId) continue;
+    write(store, SESSION_KEY, sessionId);
+    drop(store, REFRESH_KEY);
   }
+  const owner = tokenOwner(accessToken);
+  if (sessionId && owner && read('local', personKey(owner))) write('local', personKey(owner), MOVED + sessionId);
+}
+
+/**
+ * Store a renewed access token.
+ *
+ * The device copy is renewed only when it is of the same session. Otherwise a
+ * renewal would bring back what another tab logged out, or replace the person
+ * who signed in last.
+ */
+export function writeRenewal(accessToken: string, sessionId: string): void {
+  const owner = tokenOwner(accessToken);
+  const device = deviceSessionId();
+  const sameOnDevice = device ? device === sessionId : Boolean(owner) && tokenOwner(read('local', ACCESS_KEY)) === owner;
+  const exchanged = read('session', REFRESH_KEY);
+  write('session', ACCESS_KEY, accessToken);
+  write('session', SESSION_KEY, sessionId);
+  drop('session', REFRESH_KEY);
+  if (sameOnDevice) {
+    write('local', ACCESS_KEY, accessToken);
+    write('local', SESSION_KEY, sessionId);
+    drop('local', REFRESH_KEY);
+  }
+  // Another tab may hold a copy of the token that was just exchanged. Using it
+  // would look like a theft, so it is told which session to join.
+  if (!owner) return;
+  const old = read('local', personKey(owner));
+  if (exchanged || (old && old !== ENDED && !old.startsWith(MOVED))) write('local', personKey(owner), MOVED + sessionId);
 }
 
 /**
@@ -207,11 +268,27 @@ export function writeSession(accessToken: string, refreshToken?: string): void {
 export function clearSession(): void {
   write('session', CLAIMED_KEY, '1');
   const owner = tokenOwner(read('session', ACCESS_KEY));
-  // Not removed but marked: another tab of this person must stop too, and not
-  // fall back to a copy that was used up long ago, which looks like a theft.
-  if (owner) write('local', personKey(owner), ENDED);
-  drop('session', ACCESS_KEY);
-  drop('session', REFRESH_KEY);
-  drop('local', ACCESS_KEY);
-  drop('local', REFRESH_KEY);
+  if (owner && read('local', personKey(owner))) write('local', personKey(owner), ENDED);
+  for (const store of ['session', 'local'] as const) {
+    for (const key of [ACCESS_KEY, SESSION_KEY, REFRESH_KEY]) drop(store, key);
+  }
+}
+
+/** Log-outs that did not reach the server. Their cookies still work, and only the server can remove them. */
+const PENDING_KEY = 'startova_logout_pending';
+
+export function pendingLogOuts(): string[] {
+  try {
+    const list: unknown = JSON.parse(read('local', PENDING_KEY) ?? '[]');
+    return Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function setLogOutPending(sessionId: string, pending: boolean): void {
+  const rest = pendingLogOuts().filter((id) => id !== sessionId);
+  if (pending) rest.push(sessionId);
+  if (rest.length) write('local', PENDING_KEY, JSON.stringify(rest));
+  else drop('local', PENDING_KEY);
 }
