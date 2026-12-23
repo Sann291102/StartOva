@@ -22,8 +22,8 @@ export interface NotBuiltYetProps {
 /**
  * The shell for a navigable product area that has no implementation yet.
  *
- * StartOva's nav now names areas the repository does not implement — Community
- * has no backend, and there is no backtesting engine anywhere in it. There
+ * StartOva's nav now names areas with no working screen — Community has no
+ * backend, and the backtest engine has no page that runs it. There
  * were two honest options: leave them out of the nav, or put them in and say
  * so. This is the second, and the entire point of it is the `status` line:
  * a page that renders sample posts, a fake equity curve or a seeded report

@@ -72,9 +72,9 @@ export const NAV_ITEMS: NavItem[] = [
   // Intelligence. `/sentinel` still resolves (subscribers are sent on to
   // /intelligence; others see the plans, which unlock Intelligence).
   { href: '/learning', label: 'Learning', icon: LearningIcon, group: 'primary' },
-  // Badged SOON and honest about it: there is no backtesting engine in this
-  // repository — no strategy runner, no historical simulation, nothing behind
-  // `/backtesting` but a page that says so and points at what does exist.
+  // Badged SOON and honest about it: the engine in services/api/src/backtest
+  // has no screen, so `/backtesting` is a page that says so and points at what
+  // does exist.
   { href: '/backtesting', label: 'Backtesting', icon: BacktestingIcon, comingSoon: true, group: 'primary' },
   // Research is the existing /research workspace, unchanged. There is no
   // separate "Analytics" page in apps/web to rename — `services/analytics` and

@@ -20,6 +20,7 @@ import {
 } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
 import { NseService } from '../nse/nse.service';
+import { customerReason } from './customer-reason';
 import { ResearchCacheService } from './research-cache.service';
 import {
   available,
@@ -499,6 +500,12 @@ export class ResearchService {
     }
   }
 
+  /** The cause is for the operator; the reader only needs to know that no news arrived. */
+  private newsFeedDown(cause: string): ResearchSection<ResearchNews> {
+    this.logger.warn(`company news feed failed: ${cause}`);
+    return unavailable('the news feed is not answering right now');
+  }
+
   async companyNewsSection(symbol: string): Promise<ResearchSection<ResearchNews>> {
     const profile = await this.profileSection(symbol);
     const companyName = profile.ok ? profile.value.name : null;
@@ -514,7 +521,7 @@ export class ResearchService {
         },
       );
       if (!res.ok) {
-        return unavailable(`company news is unavailable because the news feed returned HTTP ${res.status}`);
+        return this.newsFeedDown(`HTTP ${res.status}`);
       }
       const xml = await res.text();
       const items = parseCompanyNews(xml)
@@ -534,9 +541,7 @@ export class ResearchService {
         },
       );
     } catch (err) {
-      return unavailable(
-        `company news is unavailable because the news feed could not be reached (${err instanceof Error ? err.message : String(err)})`,
-      );
+      return this.newsFeedDown(err instanceof Error ? err.message : String(err));
     } finally {
       clearTimeout(timer);
     }
@@ -941,7 +946,12 @@ function firstProvenance(period: StatementPeriod | undefined): Provenance | null
  * becomes a generic sentence and the specifics go to the log.
  */
 function describe(err: unknown): string {
-  if (err instanceof FundamentalsUnavailableError) return err.detail;
+  if (err instanceof FundamentalsUnavailableError) {
+    const shown = customerReason(err.detail);
+    // The operator still needs the exact cause, which the customer no longer sees.
+    if (shown !== err.detail) new Logger('ResearchService').warn(`research source unavailable: ${err.detail}`);
+    return shown;
+  }
   return 'the fundamental-data provider could not be reached';
 }
 

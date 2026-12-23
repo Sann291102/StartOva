@@ -188,6 +188,9 @@ export default defineConfig({
       // wrong password, a mistyped API URL and a dead upstream — is how that
       // screen reported every one of those.
       'src/lib/auth-mode.test.ts',
+      // Customer sentences: no configuration names, no untrue claims.
+      'src/lib/auth-error.test.ts',
+      'src/lib/customer-texts.test.tsx',
       // The live position mark. Pure arithmetic, and every way it can be wrong
       // is a plausible-looking number on a trading screen: a short read the
       // wrong way round, a dailyPnl recomputed instead of shifted, or a row

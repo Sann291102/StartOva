@@ -169,13 +169,10 @@ export class DhanAuthService {
     const appId = process.env.DHAN_APP_ID;
     const appSecret = process.env.DHAN_APP_SECRET;
     const clientId = process.env.DHAN_CLIENT_ID;
-    if (!appId || !appSecret) {
-      throw new ServiceUnavailableException(
-        'DHAN_APP_ID and DHAN_APP_SECRET are not configured. Add them to services/api/.env.',
-      );
-    }
-    if (!clientId) {
-      throw new ServiceUnavailableException('DHAN_CLIENT_ID is not configured.');
+    if (!appId || !appSecret || !clientId) {
+      // Customers read this on Settings, Integrations. Which setting is missing is for the operator.
+      this.logger.error('Dhan connection refused: DHAN_APP_ID, DHAN_APP_SECRET and DHAN_CLIENT_ID must all be configured.');
+      throw new ServiceUnavailableException('Connecting a Dhan account is not available on StartOva yet.');
     }
     return { appId, appSecret, clientId };
   }
