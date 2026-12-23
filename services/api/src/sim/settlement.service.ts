@@ -1,8 +1,10 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
 import { nonOverlapping } from '../common/non-overlapping';
 import { onPaperAccount } from './account-lock';
+import { NotificationService } from '../notification/notification.service';
+import { announceLeftoverExits, cancelLeftoverExits } from './leftover-exits';
 
 const SWEEP_MS = 5 * 60_000; // settlement is date-granular, not price-driven — no need for MatchingEngineService's 3s cadence
 /** Lease name — see common/leader-election.ts. */
@@ -49,6 +51,7 @@ export class SettlementService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly leader: LeaderElectionService,
+    @Optional() private readonly notifications?: NotificationService,
   ) {}
 
   onModuleInit(): void {
@@ -107,7 +110,7 @@ export class SettlementService implements OnModuleInit, OnModuleDestroy {
     });
     if (due.length === 0) return;
 
-    for (const { id } of due) {
+    for (const { id, instrumentId, productType } of due) {
       await onPaperAccount(this.prisma, userId, async (tx) => {
         // Several screens ask at the same moment, and the sweep may be running
         // too. Read again under the lock: only the first still finds it due.
@@ -141,7 +144,9 @@ export class SettlementService implements OnModuleInit, OnModuleDestroy {
           where: { id: position.id },
           data: { quantity: 0, marginUsed: 0, settlesAt: null, closeReason: 'SETTLED' },
         });
+        await cancelLeftoverExits(tx, position);
       });
+      void announceLeftoverExits(this.prisma, this.notifications, { userId, instrumentId, productType });
     }
   }
 }

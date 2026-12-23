@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Instrument } from '@prisma/client';
 import type { LeaderElectionService } from '../common/leader-election';
 import { DisciplineService } from '../discipline/discipline.service';
@@ -7,6 +7,7 @@ import { HoldingsService } from './holdings.service';
 import type { LivePrice, MarketPriceService } from './market-price.service';
 import { MatchingEngineService } from './matching-engine.service';
 import { OrderService } from './order.service';
+import type { NotificationService } from '../notification/notification.service';
 import { PositionService } from './position.service';
 import { SettlementService } from './settlement.service';
 import { WalletResetService } from './wallet-reset.service';
@@ -61,6 +62,8 @@ describe.skipIf(!DATABASE_URL)('a paper account under simultaneous actions (real
   let instrument: Instrument;
   let userId = '';
   const users: string[] = [];
+  /** What the app would have told the person. */
+  const told: string[] = [];
 
   beforeAll(async () => {
     process.env.DATABASE_URL = DATABASE_URL;
@@ -79,16 +82,18 @@ describe.skipIf(!DATABASE_URL)('a paper account under simultaneous actions (real
         return { ltp: 100, bid: 100, ask: 100, previousClose: 100, marketOpen: true };
       },
     } as unknown as MarketPriceService;
+    const notifications = { create: async (_: string, n: { body: string }) => void told.push(n.body) } as unknown as NotificationService;
     const leader = { register: () => undefined, isLeader: () => true } as unknown as LeaderElectionService;
-    orders = new OrderService(prisma, prices, new DisciplineService(prisma));
+    orders = new OrderService(prisma, prices, new DisciplineService(prisma), notifications);
     engine = new MatchingEngineService(prisma, prices, orders, leader) as unknown as Engine;
-    settlement = new SettlementService(prisma, leader);
+    settlement = new SettlementService(prisma, leader, notifications);
     holdings = new HoldingsService(prisma, prices, settlement);
-    positions = new PositionService(prisma, prices, settlement);
+    positions = new PositionService(prisma, prices, settlement, notifications);
   }, 60_000);
 
   beforeEach(async () => {
     slowPrice = null;
+    told.length = 0;
     // Other tests' resting orders must not be part of this test's engine pass.
     await prisma.order.updateMany({ where: { userId: { in: users }, status: { in: ['OPEN', 'TRIGGER_PENDING'] } }, data: { status: 'EXPIRED' } });
     const user = await prisma.user.create({ data: { email: `account-${RUN.toLowerCase()}-${users.length}@example.com` } });
@@ -279,6 +284,85 @@ describe.skipIf(!DATABASE_URL)('a paper account under simultaneous actions (real
     expect(r.ok).toBe(1);
     expect(await held('CNC')).toBe(100);
     await expectAddsUp();
+  });
+
+  describe('a stop whose position is gone', () => {
+    const stop = (quantity: number, over = {}) =>
+      orders.placeOrder(userId, { symbol: SYMBOL, side: 'SELL', type: 'SL_M', triggerPrice: 95, quantity, productType: 'MIS', ...over });
+    /** The engine pass in which the price has reached the stop. */
+    const reach = async (id: string) => {
+      await prisma.order.updateMany({ where: { id, status: 'TRIGGER_PENDING' }, data: { triggerPrice: 100 } });
+      await engine.evaluate(await resting(id));
+    };
+    const reason = expect.stringMatching(/position .* closed/i);
+
+    it('is cancelled with the reason when the position is closed by hand', async () => {
+      await buy(100, { productType: 'MIS' });
+      const order = await stop(100);
+      await orders.exitPosition(userId, instrument.id, 'MIS');
+      expect(await resting(order.id)).toMatchObject({ status: 'CANCELLED', rejectReason: reason });
+      await vi.waitFor(() => expect(told.filter((t) => /was cancelled because/.test(t))).toHaveLength(1));
+      await expectAddsUp();
+    });
+
+    it('is cancelled when another stop closed the position', async () => {
+      await buy(100, { productType: 'MIS' });
+      const [first, second] = [await stop(100), await stop(100)];
+      await reach(first.id);
+      expect((await resting(first.id)).status).toBe('FILLED');
+      expect((await resting(second.id)).status).toBe('CANCELLED');
+      expect(await held('MIS')).toBe(0);
+      await expectAddsUp();
+    });
+
+    it('is cancelled when the position turns to the other side', async () => {
+      await buy(100, { productType: 'MIS' });
+      const order = await stop(100);
+      await orders.placeOrder(userId, { symbol: SYMBOL, side: 'SELL', type: 'MARKET', quantity: 150, productType: 'MIS' });
+      expect((await resting(order.id)).status).toBe('CANCELLED');
+      expect(await held('MIS')).toBe(-50);
+    });
+
+    it('is cancelled when the position moves to delivery or settles', async () => {
+      await buy(10, { productType: 'MIS' });
+      const intraday = await stop(10);
+      await positions.convert(userId, instrument.id, 'MIS', 'CNC');
+      expect((await resting(intraday.id)).status).toBe('CANCELLED');
+      const delivery = await stop(10, { productType: 'CNC' });
+      await prisma.position.updateMany({ where: { userId, productType: 'CNC' }, data: { settlesAt: new Date(Date.now() - 1000) } });
+      await settlement.settleUser(userId);
+      expect((await resting(delivery.id)).status).toBe('CANCELLED');
+      await vi.waitFor(() => expect(told.filter((t) => /was cancelled because/.test(t)).length).toBeGreaterThanOrEqual(2));
+    });
+
+    it('sells only what is left after a part was sold, and never opens a new position', async () => {
+      await buy(100, { productType: 'MIS' });
+      const order = await stop(100);
+      await orders.placeOrder(userId, { symbol: SYMBOL, side: 'SELL', type: 'MARKET', quantity: 60, productType: 'MIS' });
+      await reach(order.id);
+      expect(await resting(order.id)).toMatchObject({ status: 'FILLED', filledQuantity: 40 });
+      expect(await held('MIS')).toBe(0);
+      await expectAddsUp();
+    });
+
+    it('leaves orders alone that open a position of their own, and those of other products', async () => {
+      await buy(100, { productType: 'MIS' });
+      const entry = await limit(5, { productType: 'MIS' });
+      const other = await limit(5);
+      await orders.exitPosition(userId, instrument.id, 'MIS');
+      expect([(await resting(entry.id)).status, (await resting(other.id)).status]).toEqual(['OPEN', 'OPEN']);
+      await expectAddsUp();
+    });
+
+    it('still costs nothing after its price was changed, even with no cash left', async () => {
+      await buy(100, { productType: 'MIS' });
+      const order = await stop(100);
+      const free = await prisma.paperWallet.findUniqueOrThrow({ where: { userId } });
+      await prisma.paperWallet.update({ where: { userId }, data: { cashBalance: 0, startingBalance: { decrement: free.cashBalance } } });
+      await orders.modifyOrder(userId, order.id, { triggerPrice: 97 });
+      expect(Number((await resting(order.id)).marginBlocked)).toBe(0);
+      await expectAddsUp();
+    });
   });
 
   it('adds up after a busy mix of actions, without a deadlock', async () => {

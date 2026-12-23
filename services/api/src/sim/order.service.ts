@@ -7,6 +7,7 @@ import { DisciplineService } from '../discipline/discipline.service';
 import { nextTradingDay } from '../discipline/market-calendar';
 import { NotificationService } from '../notification/notification.service';
 import { onPaperAccount } from './account-lock';
+import { announceLeftoverExits, cancelLeftoverExits, type PositionKey } from './leftover-exits';
 import { MarketPriceService } from './market-price.service';
 import { istDayKey, todayIstSessionEnd } from './ist-time.util';
 import { ATTRIBUTION_INCLUDE, attributionOf } from './order-attribution';
@@ -486,6 +487,7 @@ export class OrderService {
 
   /** Emit a `'trade'` in-app notification when a human trader's paper order fills. */
   notifyOrderFilled(order: Order, symbol: string): void {
+    void this.notifyLeftoverExits(order);
     if (order.placedByAgent || !this.notifications) return;
     const price = order.avgFillPrice != null ? ` at ₹${Number(order.avgFillPrice).toFixed(2)}` : '';
     void this.notifications
@@ -497,6 +499,11 @@ export class OrderService {
         metadata: { orderId: order.id, symbol, side: order.side, quantity: order.filledQuantity, status: order.status, link: '/orders' },
       })
       .catch(() => undefined);
+  }
+
+  /** Call after the transaction that closed the position. See `announceLeftoverExits`. */
+  notifyLeftoverExits(position: PositionKey): Promise<void> {
+    return announceLeftoverExits(this.prisma, this.notifications, position);
   }
 
   /**
@@ -698,6 +705,11 @@ export class OrderService {
     // never opened a session today.
     await this.discipline.applyRealizedPnl(tx, order.userId, realizedPnlDelta);
 
+    // Closed, or turned to the other side: what was resting to close it is over.
+    if (existing && existing.quantity !== 0 && Math.sign(newQuantity) !== Math.sign(existing.quantity)) {
+      await cancelLeftoverExits(tx, order, order.id);
+    }
+
     return tx.order.update({
       where: { id: order.id },
       data: {
@@ -728,7 +740,15 @@ export class OrderService {
     const newPrice = patch.price ?? (order.price ? Number(order.price) : undefined);
     const newTrigger = patch.triggerPrice ?? (order.triggerPrice ? Number(order.triggerPrice) : undefined);
     const referencePrice = order.type === 'LIMIT' ? newPrice! : (newTrigger ?? Number(order.price ?? 0));
-    const newMargin = computeMargin(order.instrument, order.side, order.productType, referencePrice, newQuantity);
+    // As at placement: an order that only reduces the position blocks nothing.
+    const held = await tx.position.findUnique({
+      where: { userId_instrumentId_productType: { userId, instrumentId: order.instrumentId, productType: order.productType } },
+      select: { quantity: true },
+    });
+    const newMargin =
+      computeOrderIntent(held?.quantity ?? 0, order.side, newQuantity) === 'reduce'
+        ? 0
+        : computeMargin(order.instrument, order.side, order.productType, referencePrice, newQuantity);
     const marginDelta = newMargin - Number(order.marginBlocked);
 
     if (marginDelta !== 0) {
@@ -956,7 +976,7 @@ export class OrderService {
     if (!(settlementPrice >= 0) || !Number.isFinite(settlementPrice)) {
       throw new BadRequestException('Settlement price must be a non-negative number');
     }
-    return onPaperAccount(this.prisma, userId, async (tx) => {
+    const settled = await onPaperAccount(this.prisma, userId, async (tx) => {
       const position = await tx.position.findUnique({
         where: { userId_instrumentId_productType: { userId, instrumentId, productType } },
         include: { instrument: true },
@@ -984,5 +1004,7 @@ export class OrderService {
       // alternative is to date the whole position's lifetime P&L to today.
       return this.executeFill(tx, order, position.instrument, settlementPrice, qty);
     });
+    void this.notifyLeftoverExits(settled);
+    return settled;
   }
 }

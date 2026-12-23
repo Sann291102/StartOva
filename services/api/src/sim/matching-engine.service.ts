@@ -4,6 +4,7 @@ import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
 import { nonOverlapping } from '../common/non-overlapping';
 import { onPaperAccount } from './account-lock';
+import { LEFTOVER_EXIT_REASON, tradableQuantity } from './leftover-exits';
 import { MarketPriceService } from './market-price.service';
 import { OrderService } from './order.service';
 
@@ -136,10 +137,13 @@ export class MatchingEngineService implements OnModuleInit, OnModuleDestroy {
     referenceLtp: number,
     sessionOpenMark?: number | null,
   ): Promise<void> {
-    const filled = await this.whileUnchanged(order, (tx, current) =>
-      this.orders.executeFill(tx, current, order.instrument, fillPrice, current.quantity, referenceLtp, sessionOpenMark),
-    );
+    const filled = await this.whileUnchanged(order, async (tx, current) => {
+      const quantity = await tradableQuantity(tx, current);
+      if (quantity === 0) return tx.order.update({ where: { id: current.id }, data: { status: 'CANCELLED', rejectReason: LEFTOVER_EXIT_REASON } });
+      return this.orders.executeFill(tx, current, order.instrument, fillPrice, quantity, referenceLtp, sessionOpenMark);
+    });
     if (!filled) return;
+    if (filled.status === 'CANCELLED') return void this.orders.notifyLeftoverExits(filled);
     this.orders.notifyOrderFilled(filled, order.instrument.symbol);
   }
 

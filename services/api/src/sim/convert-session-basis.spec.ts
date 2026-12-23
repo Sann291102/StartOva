@@ -239,7 +239,7 @@ function harness(opts: { rows: Row[]; prices: Price[] | 'unavailable'; instrumen
     },
     paperWallet: { findUnique: vi.fn(async () => ({ resetAt: null })), update: vi.fn(async () => ({})) },
     trade: { aggregate: vi.fn(async () => ({ _sum: { realizedPnl: 0 } })) },
-    $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({ position, paperWallet: prisma.paperWallet, $queryRaw: async () => [{ cashBalance: 10_000_000 }] })),
+    $transaction: vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn({ position, paperWallet: prisma.paperWallet, $queryRaw: async () => [{ cashBalance: 10_000_000 }], order: { updateMany: async () => ({ count: 0 }) } })),
   };
 
   let priceCall = 0;

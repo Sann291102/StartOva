@@ -1,7 +1,9 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Position, Prisma, ProductType } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { onPaperAccount } from './account-lock';
+import { NotificationService } from '../notification/notification.service';
+import { announceLeftoverExits, cancelLeftoverExits } from './leftover-exits';
 import { MarketPriceService } from './market-price.service';
 import { SettlementService } from './settlement.service';
 import { computeMargin } from './order.service';
@@ -122,6 +124,7 @@ export class PositionService {
     private readonly prisma: PrismaService,
     private readonly marketPrice: MarketPriceService,
     private readonly settlement: SettlementService,
+    @Optional() private readonly notifications?: NotificationService,
   ) {}
 
   async list(userId: string): Promise<PositionDto[]> {
@@ -499,6 +502,7 @@ export class PositionService {
         where: { id: source.id },
         data: { quantity: 0, marginUsed: 0, settlesAt: null, closeReason: 'CONVERTED', sessionOpenQty: 0 },
       });
+      await cancelLeftoverExits(tx, source);
 
       const marginDelta = newMargin - releasedMargin;
       if (marginDelta !== 0) {
@@ -510,6 +514,7 @@ export class PositionService {
 
       return resultId;
     });
+    void announceLeftoverExits(this.prisma, this.notifications, { userId, instrumentId, productType: from });
     // Priced after the transaction: a slow bridge must not hold the account.
     const final = await this.prisma.position.findUniqueOrThrow({ where: { id: resultId }, include: { instrument: true } });
     return this.toDto(final, await this.walletResetAt(userId));
