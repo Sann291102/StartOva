@@ -3,6 +3,7 @@ import {
   clearSession,
   getAccessToken,
   getRefreshTokenValue,
+  newestRefreshToken,
   hasStoredSession,
   writeSession,
 } from './session-storage';
@@ -148,8 +149,14 @@ let refreshInFlight: Promise<Renewal> | null = null;
  */
 export type Renewal = 'renewed' | 'refused' | 'unavailable';
 
-async function performRefresh(): Promise<Renewal> {
-  const refreshToken = getRefreshToken();
+/** One renewal at a time on this device, so two tabs never present the same single-use token. */
+function performRefresh(): Promise<Renewal> {
+  if (typeof navigator === 'undefined' || !navigator.locks) return askForNewTokens();
+  return navigator.locks.request('startova-refresh', askForNewTokens);
+}
+
+async function askForNewTokens(): Promise<Renewal> {
+  const refreshToken = newestRefreshToken();
   if (!refreshToken) return 'refused';
   const res = await fetch(`${API_URL}/auth/refresh`, {
     method: 'POST',

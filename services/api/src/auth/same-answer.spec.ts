@@ -1,0 +1,46 @@
+import * as bcrypt from 'bcryptjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AuthService } from './auth.service';
+
+/** Nobody can learn from an answer, or from how long it takes, whether an address has an account. */
+vi.mock('bcryptjs', async (load) => {
+  const loaded = await load<typeof import('bcryptjs') & { default?: typeof import('bcryptjs') }>();
+  const real = loaded.default ?? loaded;
+  return { ...real, default: real, compare: vi.fn(real.compare) };
+});
+afterEach(() => { vi.unstubAllEnvs(); vi.mocked(bcrypt.compare).mockClear(); });
+
+const quietLog = { warn: () => undefined };
+function signInService(user: object | null) {
+  const service = Object.create(AuthService.prototype) as AuthService;
+  Object.assign(service, { log: quietLog, audit: async () => undefined, recordFailedLogin: async () => undefined, prisma: { user: { findUnique: async () => user } } });
+  return service;
+}
+
+describe('a refused sign-in', () => {
+  const hash = bcrypt.hashSync('right-password-1', 12);
+  it.each([
+    ['unknown address', null],
+    ['Google-only account', { id: 'u', passwordHash: null }],
+    ['locked account, right password', { id: 'u', passwordHash: hash, lockedUntil: new Date(Date.now() + 60_000) }],
+    ['wrong password', { id: 'u', passwordHash: bcrypt.hashSync('another-1', 12), lockedUntil: null }],
+  ])('%s: the same words after the same work', async (_, user) => {
+    await expect(signInService(user).login('a@example.com', 'right-password-1')).rejects.toMatchObject({ status: 401, message: 'Invalid credentials' });
+    expect(bcrypt.compare).toHaveBeenCalledOnce();
+    expect(vi.mocked(bcrypt.compare).mock.calls[0]![1]).toMatch(/^\$2[aby]\$12\$/);
+  });
+});
+
+describe('asking for a reset code in production', () => {
+  const ask = (user: object | null, request: () => Promise<object>) => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const service = Object.create(AuthService.prototype) as AuthService;
+    Object.assign(service, { log: quietLog, audit: async () => undefined, prisma: { user: { findUnique: async () => user } }, otp: { request } });
+    return service.requestPasswordReset('a@example.com');
+  };
+  it('does not wait for the mail and does not report a second request within a minute', async () => {
+    const unknown = await ask(null, async () => ({}));
+    expect(await ask({ id: 'u' }, () => new Promise(() => undefined))).toEqual(unknown);
+    expect(await ask({ id: 'u' }, async () => { throw new Error('A code was just sent.'); })).toEqual(unknown);
+  });
+});

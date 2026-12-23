@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Logger, BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Equals, IsBoolean, IsEmail, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
@@ -219,6 +219,8 @@ function meta(req: any) {
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
+  private readonly log = new Logger(AuthController.name);
+
   constructor(
     private readonly auth: AuthService,
     private readonly google: GoogleOauthService,
@@ -280,8 +282,11 @@ export class AuthController {
     // survives its flow is a credential with no expiry.
     res.setHeader('Set-Cookie', clearSecureCookie(GOOGLE_STATE_COOKIE, '/'));
 
-    const fail = (reason: string) =>
-      res.redirect(`${frontend}/?auth_error=${encodeURIComponent(reason)}#auth`);
+    // The page says the same for every reason; the reason itself is for the log.
+    const fail = (reason: string) => {
+      this.log.warn(`Google sign-in did not finish: ${reason}`);
+      return res.redirect(`${frontend}/auth/callback#failed=1`);
+    };
 
     // The user pressed Cancel on the consent screen, or Google refused.
     if (error) return fail('Google sign-in was cancelled.');

@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Card, CandleLoader, StartOvaLogo, buttonClasses } from '@startova/ui';
+import { Button, Field, TextInput, buttonClasses } from '@startova/ui';
 import { ApiError, api, getToken } from '@/lib/api';
 import { useSessionStore } from '@/lib/store/sessionStore';
+import { PublicBox, PublicFrame } from '@/components/public/PublicFrame';
 
 type State =
   | { kind: 'verifying' }
@@ -94,104 +95,39 @@ export function VerifyEmailClient() {
     }
   }
 
-  const resendForm = (
-    <form onSubmit={resend} className="mt-5 space-y-3" aria-label="Send a new verification link">
-      <label className="block text-sm">
-        <span className="text-faint">Email address</span>
-        <input
-          type="email"
-          required
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          className="mt-1 w-full rounded-lg border border-border2 bg-bg px-3 py-2 text-sm text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-        />
-      </label>
-      <button type="submit" disabled={busy || !email} className={buttonClasses({ variant: 'outline', className: 'w-full' })}>
-        {busy ? 'Sending…' : 'Send a new link'}
-      </button>
-      {resendMsg && (
-        <p role="status" className={`text-xs ${resendMsg.ok ? 'text-up' : 'text-down'}`}>
-          {resendMsg.text}
-        </p>
-      )}
+  const resendForm = (label: string) => (
+    <form onSubmit={resend} className="flex flex-col gap-3.5" aria-label="Send a new verification link">
+      {!initialEmail && <Field label="Email address">{(c) => <TextInput {...c} type="email" required maxLength={254} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />}</Field>}
+      <Button type="submit" variant={state.kind === 'pending' ? 'outline' : 'primary'} disabled={busy || !email}>{busy ? 'Sending…' : label}</Button>
+      {resendMsg && <p role="status" className={resendMsg.ok ? 'text-[13px] text-up-text' : 'text-[13px] text-down-text'}>{resendMsg.text}</p>}
       {resendDev && <DevLink url={resendDev} />}
     </form>
   );
+  const signedIn = Boolean(getToken());
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-bg px-4 py-10">
-      <Card className="w-full max-w-md">
-        <div className="p-2">
-          <StartOvaLogo height={26} />
-          <p className="mt-3 text-[11px] font-bold uppercase tracking-wide text-accent">Account</p>
+    <PublicFrame>
+      {state.kind === 'verifying' && <PublicBox title="Verifying your email" role="status"><p>This takes a moment.</p></PublicBox>}
 
-          {state.kind === 'verifying' && (
-            <div className="mt-4 flex items-center gap-3" role="status" aria-live="polite">
-              <CandleLoader size="sm" decorative />
-              <p className="text-sm text-muted">Verifying your email…</p>
-            </div>
-          )}
+      {(state.kind === 'verified' || state.kind === 'already') && (
+        <PublicBox title={state.kind === 'verified' ? 'Email verified' : 'Already verified'} role="status">
+          <p>{state.kind === 'verified' ? 'Your paper account is ready.' : 'This address was already confirmed. Nothing else to do.'}</p>
+          <Link href={signedIn ? '/dashboard' : '/login'} className={buttonClasses()}>{signedIn ? 'Go to Home' : 'Sign in'}</Link>
+        </PublicBox>
+      )}
 
-          {(state.kind === 'verified' || state.kind === 'already') && (
-            <div role="status" aria-live="polite">
-              <h1 className="mt-2 text-xl font-bold text-text">
-                {state.kind === 'verified' ? 'Email verified' : 'Already verified'}
-              </h1>
-              <p className="mt-2 text-sm text-muted">
-                {state.kind === 'verified'
-                  ? `Thanks${email ? `, ${email} is confirmed` : ''}. Billing and the rest of your account are unlocked.`
-                  : 'This address was already confirmed. Nothing else to do.'}
-              </p>
-              <div className="mt-5 flex gap-2">
-                <Link href={getToken() ? '/dashboard' : '/#auth'} className={buttonClasses({ className: 'flex-1' })}>
-                  {getToken() ? 'Go to dashboard' : 'Sign in'}
-                </Link>
-                {getToken() && (
-                  <Link href="/profile#billing" className={buttonClasses({ variant: 'outline', className: 'flex-1' })}>
-                    Billing
-                  </Link>
-                )}
-              </div>
-            </div>
-          )}
+      {state.kind === 'expired' && <PublicBox title="This link has expired" role="alert"><p>Links work for one day.</p>{resendForm('Send a new link')}</PublicBox>}
+      {state.kind === 'invalid' && <PublicBox title="This link doesn't work" role="alert"><p>{state.message}</p>{resendForm('Send a new link')}</PublicBox>}
 
-          {state.kind === 'expired' && (
-            <div role="alert">
-              <h1 className="mt-2 text-xl font-bold text-text">This link has expired</h1>
-              <p className="mt-2 text-sm text-muted">Verification links last 24 hours. Ask for a new one below.</p>
-              {resendForm}
-            </div>
-          )}
-
-          {state.kind === 'invalid' && (
-            <div role="alert">
-              <h1 className="mt-2 text-xl font-bold text-text">This link doesn&apos;t work</h1>
-              <p className="mt-2 text-sm text-muted">{state.message}</p>
-              {resendForm}
-            </div>
-          )}
-
-          {state.kind === 'pending' && (
-            <div>
-              <h1 className="mt-2 text-xl font-bold text-text">Check your inbox</h1>
-              <p className="mt-2 text-sm text-muted">
-                We sent a verification link{initialEmail ? ` to ${initialEmail}` : ''}. Open it to confirm your address.
-                Until then you can look around, but billing stays locked.
-              </p>
-              {devUrl && <DevLink url={devUrl} />}
-              <p className="mt-5 text-xs text-faint">Didn&apos;t get it? Check spam, or send a new one.</p>
-              {resendForm}
-              {getToken() && (
-                <Link href="/dashboard" className="mt-4 block text-center text-sm text-accent hover:underline">
-                  Continue to the dashboard
-                </Link>
-              )}
-            </div>
-          )}
-        </div>
-      </Card>
-    </main>
+      {state.kind === 'pending' && (
+        <PublicBox title="Check your email">
+          <p>{initialEmail ? `We sent a link to ${initialEmail}.` : 'We sent you a link.'} Open it to confirm your address. Until then you can look around, but paid plans stay locked.</p>
+          {devUrl && <DevLink url={devUrl} />}
+          {resendForm('Send again')}
+          {signedIn && <Link href="/dashboard" className="self-start py-1 text-accent hover:underline">Look around first</Link>}
+        </PublicBox>
+      )}
+    </PublicFrame>
   );
 }
 
@@ -206,7 +142,7 @@ function DevLink({ url }: { url: string }) {
     /* keep as given */
   }
   return (
-    <p className="mt-4 rounded-lg border border-amber/40 bg-amber-bg px-3 py-2 text-xs text-amber">
+    <p className="rounded-control bg-amber-bg px-3 py-2.5 text-[13px] text-amber">
       No mail provider is configured on this server, so the link was logged instead of sent.{' '}
       <a href={href} className="font-semibold underline">
         Open the verification link

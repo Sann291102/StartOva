@@ -34,6 +34,7 @@ export function authErrorMessage(err: unknown, context: ErrorContext, developer 
   switch (err.status) {
     case 400:
       // ValidationPipe's constraint list, which is specific and worth showing.
+      if (/already registered/i.test(message)) return 'An account with that email already exists. Sign in instead.';
       return message || 'Those details were rejected. Check the email and password and try again.';
     case 401:
       if (context === 'login') return 'Email or password is incorrect.';

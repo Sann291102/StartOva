@@ -1,3 +1,7 @@
 [
-  { "board": "States", "path": "/dev/parts?board=States", "app": { "1536": [1480, 781] }, "sizes": [[1536, 864], [390, 844]] }
+  {"board": "States", "path": "/dev/parts?board=States", "app": {"1536": [1480, 781]}, "sizes": [[1536, 864], [390, 844]]},
+  {"board": "Landing", "path": "/"},
+  {"board": "Login", "path": "/login"},
+  {"board": "Signup", "path": "/signup"},
+  {"board": "Signed-Out", "path": "/signed-out"}
 ]

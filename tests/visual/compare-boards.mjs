@@ -50,12 +50,17 @@ const browser = await chromium.launch({ executablePath: installedChromium() });
 async function picture(url, { theme, size, region, mask = [], css = '', ready, storage }) {
   const context = await browser.newContext({ viewport: { width: size[0], height: size[1] }, reducedMotion: 'reduce', ...(storage ? { storageState: storage } : {}) });
   try {
-    await context.addInitScript((t) => localStorage.setItem('so-theme', t), theme);
+    // The board's own key, and the app's: it applies its stored theme after loading.
+    await context.addInitScript((t) => {
+      localStorage.setItem('so-theme', t);
+      const own = JSON.parse(localStorage.getItem('startova-workspace-v1') ?? '{"state":{}}');
+      localStorage.setItem('startova-workspace-v1', JSON.stringify({ ...own, state: { ...own.state, theme: t } }));
+    }, theme);
     const page = await context.newPage();
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForSelector(ready ?? region);
     await page.evaluate((t) => { if (!document.querySelector('.so')) document.documentElement.setAttribute('data-theme', t); }, theme);
-    await page.addStyleTag({ content: `html,body{height:auto!important;overflow:visible!important}*{caret-color:transparent!important}.fab,nextjs-portal{display:none!important}${css}${mask.length ? `${mask.join(',')}{background:#808080!important;color:transparent!important}` : ''}` });
+    await page.addStyleTag({ content: `html,body,.h-dvh{height:auto!important;min-height:100dvh;overflow:visible!important}*{caret-color:transparent!important}.fab,nextjs-portal{display:none!important}${css}${mask.length ? `${mask.join(',')}{background:#808080!important;color:transparent!important}` : ''}` });
     await page.waitForTimeout(700);
     return await page.locator(region).first().screenshot();
   } finally {

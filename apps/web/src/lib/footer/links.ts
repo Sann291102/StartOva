@@ -107,8 +107,8 @@ export const FOOTER_GROUPS: FooterGroup[] = [
     id: 'account',
     heading: 'Account',
     links: [
-      { label: 'Sign in', href: '/#auth', verifiedOn: V },
-      { label: 'Create account', href: '/#auth', verifiedOn: V },
+      { label: 'Sign in', href: '/login', verifiedOn: V },
+      { label: 'Create account', href: '/signup', verifiedOn: V },
       // Public by design in proxy.ts — it is reached from an email link by
       // someone who by definition cannot sign in.
       { label: 'Reset password', href: '/reset', verifiedOn: V },
@@ -116,7 +116,7 @@ export const FOOTER_GROUPS: FooterGroup[] = [
   },
   {
     id: 'legal',
-    heading: 'Legal & Trust',
+    heading: 'Legal and trust',
     alwaysOpen: true,
     links: [
       { label: 'Privacy Policy', href: '/legal/privacy', verifiedOn: V },

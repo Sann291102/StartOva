@@ -58,6 +58,7 @@ export const DISALLOWED_CRAWL_PATHS = [
   '/reset',
   '/login',
   '/signup',
+  '/signed-out',
   '/dashboard',
   '/trade',
   '/markets',

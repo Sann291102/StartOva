@@ -1,9 +1,10 @@
-import { Injectable, BadRequestException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger, UnauthorizedException } from '@nestjs/common';
 import { TERMS_VERSION } from '@startova/types';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash } from 'crypto';
 import { OtpPurpose } from '@prisma/client';
+import { mayDiscloseDevSecrets } from '../common/dev-disclosure';
 import { PrismaService } from '../prisma/prisma.service';
 import { PersonaService } from '../ai/persona/persona.service';
 import { OtpService } from './otp.service';
@@ -42,8 +43,14 @@ const PROFILE_SELECT = {
   createdAt: true,
 } as const;
 
+/** What an unknown address is compared with. Nobody knows the password behind it. */
+const NOBODYS_HASH = bcrypt.hash(randomBytes(24).toString('hex'), 12);
+/** Two tabs may present the same refresh token within this time without it counting as copied. */
+const REPEAT_GRACE_MS = 60_000;
+
 @Injectable()
 export class AuthService {
+  private readonly log = new Logger(AuthService.name);
   private readonly refreshDays = Number(process.env.REFRESH_TOKEN_DAYS || 30);
 
   constructor(
@@ -115,8 +122,21 @@ export class AuthService {
       // Deliberately do nothing observable — same shape, no email sent.
       return { ok: true };
     }
-    const { devCode } = await this.otp.request(normalized, 'password_reset');
-    await this.audit('user.password_reset.requested', user.id, meta);
+    // Sending takes time and a second request within a minute is refused. Both
+    // would tell a known address from an unknown one, so neither is waited for
+    // or reported. A developer's machine waits, to show the code.
+    const sent = this.otp
+      .request(normalized, 'password_reset')
+      .then(async ({ devCode }) => {
+        await this.audit('user.password_reset.requested', user.id, meta);
+        return devCode;
+      })
+      .catch((err: unknown) => {
+        this.log.warn(`password reset code was not sent: ${err instanceof Error ? err.message : 'unknown fault'}`);
+        return undefined;
+      });
+    if (!mayDiscloseDevSecrets()) return { ok: true };
+    const devCode = await sent;
     return devCode ? { ok: true, devCode } : { ok: true };
   }
 
@@ -220,28 +240,28 @@ export class AuthService {
 
   async login(email: string, password: string, meta: RequestMeta = {}) {
     const user = await this.prisma.user.findUnique({ where: { email: email.trim().toLowerCase() } });
+    // Always one comparison, whoever is asking for: an answer that comes faster
+    // for an unknown address, a Google-only account or a locked one would say so.
+    const matches = await bcrypt.compare(password, user?.passwordHash ?? (await NOBODYS_HASH));
     if (!user) {
       await this.audit('user.login.failure', null, meta, { email: email.trim().toLowerCase() });
       throw new UnauthorizedException('Invalid credentials');
     }
-    // A Google-only or phone-only account has no password credential. Reject
-    // before bcrypt: `compare(password, null)` is not a meaningful question,
-    // and the answer must be indistinguishable from a wrong password so this
-    // cannot be used to discover which accounts are Google-linked.
+    // A Google-only or phone-only account has no password credential. The answer
+    // is the same as for a wrong password, so this cannot be used to discover
+    // which accounts are Google-linked.
     if (!user.passwordHash) {
       await this.audit('user.login.failure', user.id, meta, { reason: 'no_password_credential' });
       throw new UnauthorizedException('Invalid credentials');
     }
-    // Lockout. A locked account answers exactly like a wrong password, and the
-    // password is not even checked: a distinct "locked" message would tell an
-    // attacker which addresses are registered, and checking the password while
-    // locked would let guessing continue during the lock.
+    // Lockout. A locked account answers exactly like a wrong password, also for
+    // the right one: a distinct "locked" message would tell an attacker which
+    // addresses are registered, and a success would let guessing go on.
     if (user.lockedUntil && user.lockedUntil > new Date()) {
       await this.audit('user.login.failure', user.id, meta, { reason: 'locked' });
       throw new UnauthorizedException('Invalid credentials');
     }
-    const ok = await bcrypt.compare(password, user.passwordHash);
-    if (!ok) {
+    if (!matches) {
       await this.recordFailedLogin(user, meta);
       throw new UnauthorizedException('Invalid credentials');
     }
@@ -416,13 +436,44 @@ export class AuthService {
   async refresh(refreshToken: string, meta: RequestMeta = {}) {
     const tokenHash = this.hash(refreshToken);
     const row = await this.prisma.refreshToken.findUnique({ where: { tokenHash }, include: { user: true } });
-    if (!row || row.revokedAt || row.expiresAt < new Date()) {
+    const now = new Date();
+    const refuse = async () => {
       await this.audit('session.refresh.failure', row?.userId || null, meta);
       throw new UnauthorizedException('Invalid refresh token');
+    };
+    if (!row || row.expiresAt < now) return refuse();
+    if (row.revokedAt) {
+      // Every token is exchanged once. The browser may ask twice within a moment
+      // (two tabs, a lost answer); one that comes back later was copied.
+      if (row.rotatedAt && now.getTime() - row.rotatedAt.getTime() > REPEAT_GRACE_MS) await this.endCopiedSession(row.user, meta);
+      return refuse();
     }
-    await this.prisma.refreshToken.update({ where: { id: row.id }, data: { revokedAt: new Date() } });
+    // One statement decides who exchanges it, however many ask at once.
+    const { count } = await this.prisma.refreshToken.updateMany({ where: { id: row.id, revokedAt: null }, data: { revokedAt: now, rotatedAt: now } });
+    if (count !== 1) return refuse();
     await this.audit('session.refresh.success', row.userId, meta);
     return this.issue(row.user.id, row.user.email);
+  }
+
+  /** Somebody else holds a token of this person. Which of the two is asking cannot be told, so both must sign in again. */
+  private async endCopiedSession(user: { id: string; email: string }, meta: RequestMeta) {
+    const { count } = await this.prisma.refreshToken.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await this.audit('session.refresh.reused', user.id, meta, { sessionsEnded: count });
+    if (count === 0) return;
+    this.email.dispatch(
+      'login_security_notification',
+      user.email,
+      {
+        Email: user.email,
+        EventTitle: 'You were signed out everywhere',
+        EventDetail: `An old sign-in of ${user.email} was used again, which can mean that someone copied it. Every device was signed out. Sign in again, and change your password if you did not expect this.`,
+        When: this.nowLabel(),
+        Method: 'Saved session',
+        Ip: meta.ip,
+        Device: meta.userAgent,
+      },
+      { userId: user.id },
+    );
   }
 
   async logout(userId: string, refreshToken?: string, meta: RequestMeta = {}) {

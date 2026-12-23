@@ -140,6 +140,33 @@ export function hasStoredSession(): boolean {
   return Boolean(read('session', ACCESS_KEY) || read('local', ACCESS_KEY));
 }
 
+/** The newest refresh token of one person on this device. Two tabs of two people never share a name. */
+const personKey = (sub: string) => `startova_refresh:${sub}`;
+const ENDED = 'ended';
+
+/** Whose access token this is. Read, not checked: only the server can check it. */
+export function tokenOwner(accessToken: string | null): string | null {
+  try {
+    const part = accessToken!.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/');
+    const { sub } = JSON.parse(atob(part)) as { sub?: unknown };
+    return typeof sub === 'string' ? sub : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The refresh token to use now. Tokens are single use, so when another tab of
+ * the SAME person renewed the session, this tab's own copy is used up; the
+ * newest one is kept per person for that case. Falls back to this tab's copy.
+ */
+export function newestRefreshToken(): string | null {
+  const owner = tokenOwner(read('session', ACCESS_KEY));
+  const newest = owner ? read('local', personKey(owner)) : null;
+  if (newest === ENDED) return null;
+  return newest || getRefreshTokenValue();
+}
+
 export function getRefreshTokenValue(): string | null {
   const own = read('session', REFRESH_KEY);
   if (own) return own;
@@ -162,6 +189,8 @@ export function writeSession(accessToken: string, refreshToken?: string): void {
   if (refreshToken) {
     write('session', REFRESH_KEY, refreshToken);
     write('local', REFRESH_KEY, refreshToken);
+    const owner = tokenOwner(accessToken);
+    if (owner) write('local', personKey(owner), refreshToken);
   }
 }
 
@@ -177,6 +206,10 @@ export function writeSession(accessToken: string, refreshToken?: string): void {
  */
 export function clearSession(): void {
   write('session', CLAIMED_KEY, '1');
+  const owner = tokenOwner(read('session', ACCESS_KEY));
+  // Not removed but marked: another tab of this person must stop too, and not
+  // fall back to a copy that was used up long ago, which looks like a theft.
+  if (owner) write('local', personKey(owner), ENDED);
   drop('session', ACCESS_KEY);
   drop('session', REFRESH_KEY);
   drop('local', ACCESS_KEY);

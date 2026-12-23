@@ -131,6 +131,8 @@
   --map-5: #157355;
   --map-6: #07804f;
   --map-none: #5b6478;
+  /* Google's own mark */
+  --google: #ea4335;
 
   /* motion v2 — theme-invariant; --dur-tick is zeroed in the
    * prefers-reduced-motion block below alongside the existing durations */
@@ -284,6 +286,61 @@
   --glow-teal: 0 0 0 2px #a78bfa;
   --glow-up: 0 0 0 2px #00e676;
   --glow-down: 0 0 0 2px #ff5252;
+}
+
+/* The stage: its own quiet ground for one large market picture. Light in the
+ * light and dark themes, dark in high contrast. */
+.stage {
+  color-scheme: light;
+  --bg: #fbfcfc;
+  --card: #ffffff;
+  --text: #101715;
+  --muted: #53615b;
+  --border: #d3dbd7;
+  --border2: #b9c4bf;
+  --green: #067a52;
+  --red: #c3203f;
+  --up-text: #067a52;
+  --down-text: #c3203f;
+  --hover: #f0f4f2;
+  --accent: #6d28d9;
+  --accent-bg: #efe8fd;
+  background: var(--bg);
+  color: var(--text);
+}
+[data-theme='high-contrast'] .stage {
+  color-scheme: dark;
+  --bg: #0b100e;
+  --card: #0b100e;
+  --text: #eef3f0;
+  --muted: #a3b1ab;
+  --border: #2b3632;
+  --border2: #4a5a54;
+  --green: #35c98d;
+  --red: #ff6b84;
+  --up-text: #35c98d;
+  --down-text: #ff6b84;
+  --hover: #17201c;
+  --accent: #a78bfa;
+  --accent-bg: #2a2350;
+}
+
+/* The lines of the opening picture draw themselves once, from left to right. */
+.fan-lines {
+  animation: fan-draw 1.5s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+@keyframes fan-draw {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fan-lines {
+    animation: none;
+  }
 }
 
 /* The dark round ground Tara stands on, the same in every theme. */

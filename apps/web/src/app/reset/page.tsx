@@ -1,129 +1,76 @@
 'use client';
-import { useState } from 'react';
+
+import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Card, Button, StartOvaLogo } from '@startova/ui';
+import { Button, Field, TextInput } from '@startova/ui';
 import { api } from '@/lib/api';
+import { authErrorMessage } from '@/lib/auth-error';
+import { PublicBox, PublicFrame, PublicNote } from '@/components/public/PublicFrame';
 
 /**
- * Password reset via email OTP.
- *
- * Two steps in one screen. Step 1 requests a code for the email; step 2 takes
- * the code plus a new password. The backend is enumeration-safe (identical
- * response whether or not the account exists), so this UI likewise never tells
- * the user whether the address was found — it just says "if that email exists,
- * a code is on its way." In dev the API returns a `devCode` (no SMTP), which we
- * prefill so the flow is testable without a mailbox.
+ * Reset by a code from the email. The page never says whether an address has an
+ * account: the answer and the next step are the same for both.
  */
 export default function ResetPage() {
   const router = useRouter();
-  const [step, setStep] = useState<'request' | 'verify'>('request');
+  const [asked, setAsked] = useState(false);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [notice, setNotice] = useState('');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function requestCode(e: React.FormEvent) {
-    e.preventDefault();
+  async function send(path: string, body: object, then: (answer: { devCode?: string }) => void) {
     setError('');
-    setNotice('');
     setBusy(true);
     try {
-      const res = await api('/auth/password/forgot', { method: 'POST', body: JSON.stringify({ email }) });
-      // devCode only comes back in dev (SMTP unconfigured) — prefill it so the
-      // reset can be completed locally without a real inbox.
-      if (res?.devCode) setCode(res.devCode);
-      setNotice('If that email is registered, a 6-digit code is on its way. Enter it below.');
-      setStep('verify');
-    } catch (err: any) {
-      setError(err?.message || 'Something went wrong. Please try again.');
+      then(await api(path, { method: 'POST', body: JSON.stringify(body) }));
+    } catch (err) {
+      setError(authErrorMessage(err, 'signup'));
     } finally {
       setBusy(false);
     }
   }
-
-  async function submitReset(e: React.FormEvent) {
+  function request(e: FormEvent) {
     e.preventDefault();
-    setError('');
-    setBusy(true);
-    try {
-      await api('/auth/password/reset', {
-        method: 'POST',
-        body: JSON.stringify({ email, code, newPassword }),
-      });
-      router.push('/login?reset=1');
-    } catch (err: any) {
-      setError(err?.message || 'That code is invalid or has expired.');
-    } finally {
-      setBusy(false);
-    }
+    // `devCode` comes only from a developer's machine without a mail provider.
+    void send('/auth/password/forgot', { email }, (r) => { setCode(r.devCode ?? ''); setAsked(true); });
   }
-
-  const inputClass =
-    'mt-1 w-full rounded-lg border border-border2 bg-bg px-3 py-2.5 text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus';
+  function save(e: FormEvent) {
+    e.preventDefault();
+    if (password !== again) return setError('The two passwords do not match.');
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) return setError('Use at least 8 characters, including a letter and a number.');
+    void send('/auth/password/reset', { email, code, newPassword: password }, () => router.push('/login?reset=1'));
+  }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <Card className="w-full max-w-md p-8">
-        <StartOvaLogo height={28} className="mb-2" />
-        <h1 className="mt-2 text-3xl font-bold">Reset password</h1>
-
-        {step === 'request' ? (
-          <form onSubmit={requestCode} className="mt-6 space-y-3">
-            <label className="block text-sm">
-              <span className="text-faint">Email</span>
-              <input
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={inputClass}
-              />
-            </label>
-            {error && <p className="rounded-lg border border-amber/40 bg-amber-bg px-3 py-2 text-xs text-amber">{error}</p>}
-            <Button type="submit" disabled={busy} className="w-full">
-              {busy ? 'Sending…' : 'Send reset code'}
-            </Button>
+    <PublicFrame>
+      {asked ? (
+        <PublicBox title="Choose a new password">
+          <p role="status">If {email} has an account, a 6-digit code arrives within a few minutes.</p>
+          {error && <PublicNote>{error}</PublicNote>}
+          <form onSubmit={save} noValidate className="flex flex-col gap-3.5">
+            <Field label="Code from the email">{(c) => <TextInput {...c} inputMode="numeric" maxLength={6} autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="6-digit code" />}</Field>
+            <Field label="New password">{(c) => <TextInput {...c} type="password" maxLength={128} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+            <Field label="New password again">{(c) => <TextInput {...c} type="password" maxLength={128} autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />}</Field>
+            <Button type="submit" disabled={busy || code.length !== 6}>{busy ? 'Saving…' : 'Save password'}</Button>
           </form>
-        ) : (
-          <form onSubmit={submitReset} className="mt-6 space-y-3">
-            {notice && <p className="rounded-lg border border-accent bg-panel px-3 py-2 text-xs text-faint">{notice}</p>}
-            <label className="block text-sm">
-              <span className="text-faint">6-digit code</span>
-              <input
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                className={inputClass}
-              />
-            </label>
-            <label className="block text-sm">
-              <span className="text-faint">New password</span>
-              <input
-                type="password"
-                autoComplete="new-password"
-                minLength={8}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className={inputClass}
-              />
-            </label>
-            {error && <p className="rounded-lg border border-amber/40 bg-amber-bg px-3 py-2 text-xs text-amber">{error}</p>}
-            <Button type="submit" disabled={busy} className="w-full">
-              {busy ? 'Updating…' : 'Set new password'}
-            </Button>
+          <p className="text-[12px] text-muted">It signs out every device.</p>
+          <button type="button" onClick={() => { setAsked(false); setError(''); }} className="self-start rounded-tag py-1 text-[12px] text-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">Use another address or ask for a new code</button>
+        </PublicBox>
+      ) : (
+        <PublicBox title="Reset your password">
+          {error && <PublicNote>{error}</PublicNote>}
+          <form onSubmit={request} className="flex flex-col gap-3.5">
+            <Field label="Email address">{(c) => <TextInput {...c} type="email" required maxLength={254} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />}</Field>
+            <Button type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send reset code'}</Button>
           </form>
-        )}
-
-        <div className="mt-4 text-sm">
-          <Link className="text-accent hover:underline" href="/login">
-            ← Back to log in
-          </Link>
-        </div>
-      </Card>
-    </main>
+          <p className="text-[12px] text-muted">If the address has an account, a code arrives within a few minutes.</p>
+          <Link href="/login" className="self-start py-1 text-[12px] text-accent hover:underline">Back to log in</Link>
+        </PublicBox>
+      )}
+    </PublicFrame>
   );
 }

@@ -1,4 +1,4 @@
-import { LandingPage } from '@/components/landing/LandingPage';
+import { Landing } from '@/components/public/Landing';
 import { SessionRedirect } from '@/components/landing/SessionRedirect';
 
 export const metadata = {
@@ -22,9 +22,9 @@ export const metadata = {
  *
  * 2. The comment that used to live here also said there was "no login wall in
  *    front of the Phase-1 workspace, which runs on mock data". There is one
- *    now — see `proxy.ts`. The workspace is no longer reachable without
- *    an account, so the landing page is where everyone starts and sign-in
- *    happens in its `#auth` section rather than on a separate page.
+ *    now — see `proxy.ts`. The workspace is not reachable without an account:
+ *    a signed-out visitor to an inner page is sent to `/login`, and brought
+ *    back to that page afterwards.
  *
  * `/` is already in nav-config's BARE_ROUTES, so AppFrame renders this without
  * the Sidebar/TopBar/Ticker chrome — no shell changes were needed.
@@ -88,7 +88,7 @@ export default function Home() {
   return (
     <>
       <SessionRedirect />
-      <LandingPage />
+      <Landing />
     </>
   );
 }
