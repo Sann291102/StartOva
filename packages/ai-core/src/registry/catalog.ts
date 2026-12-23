@@ -547,7 +547,6 @@ const RAW_COMPONENTS: ComponentSpec[] = [
     analysesMarket: false,
     findings: null,
     decisionPath: null,
-    gate: null,
     telemetry: { leaseJob: 'calendar-watch' },
   },
   {
