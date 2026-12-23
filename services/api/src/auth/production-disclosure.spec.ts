@@ -2,7 +2,7 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import { OtpPurpose } from '@prisma/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailService } from '../mail/email.service';
-import { requireMailProviderInProduction } from '../mail/mail-config';
+import { missingMailProvider } from '../mail/mail-config';
 import type { MailService } from '../mail/mail.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { SmsService } from '../sms/sms.service';
@@ -79,19 +79,13 @@ describe('outside production', () => {
   });
 });
 
-describe('requireMailProviderInProduction', () => {
-  const smtp = { EMAIL_HOST: 'smtp.example.com', EMAIL_USERNAME: 'u', EMAIL_PASSWORD: 'p' };
-
-  it('refuses a production start without a provider, naming the settings', () => {
-    expect(() => requireMailProviderInProduction({ NODE_ENV: 'production' })).toThrow(/EMAIL_HOST/);
+describe('missingMailProvider', () => {
+  it('names the settings when there is no provider, also when console mode was asked for', () => {
+    expect(missingMailProvider({})).toMatch(/EMAIL_HOST/);
+    expect(missingMailProvider({ EMAIL_PROVIDER: 'console' })).toMatch(/EMAIL_HOST/);
   });
 
-  it('refuses console mode in production even when it was asked for', () => {
-    expect(() => requireMailProviderInProduction({ NODE_ENV: 'production', EMAIL_PROVIDER: 'console' })).toThrow();
-  });
-
-  it('accepts a configured provider, and anything outside production', () => {
-    expect(() => requireMailProviderInProduction({ NODE_ENV: 'production', ...smtp })).not.toThrow();
-    expect(() => requireMailProviderInProduction({ NODE_ENV: 'development' })).not.toThrow();
+  it('is content with a configured provider', () => {
+    expect(missingMailProvider({ EMAIL_HOST: 'smtp.example.com', EMAIL_USERNAME: 'u', EMAIL_PASSWORD: 'p' })).toBeNull();
   });
 });

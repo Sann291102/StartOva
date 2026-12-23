@@ -74,20 +74,16 @@ export function resolveMailConfig(env: NodeJS.ProcessEnv = process.env): MailCon
 }
 
 /**
- * Refuse a production start without a mail provider.
- *
- * Password reset, email verification and the sign-in warnings all depend on
- * mail. Without a provider they fail quietly, one customer at a time; stopping
- * here makes it a deploy error instead.
+ * Why this server cannot send mail, or null when it can. A production start asks
+ * (`production-settings.ts`): password reset, email verification and the sign-in
+ * warnings all depend on it, and without a provider they fail quietly, one
+ * customer at a time.
  */
-export function requireMailProviderInProduction(env: NodeJS.ProcessEnv = process.env): void {
-  if (env.NODE_ENV !== 'production') return;
+export function missingMailProvider(env: NodeJS.ProcessEnv = process.env): string | null {
   const config = resolveMailConfig(env);
-  if (config.provider !== 'console') return;
-  throw new Error(
-    '[mail] No email provider is configured, and this is a production start. ' +
-      `${config.warning ? `${config.warning}. ` : ''}` +
-      'Set EMAIL_HOST, EMAIL_USERNAME and EMAIL_PASSWORD (or SMTP_HOST, SMTP_USER and SMTP_PASS, or SENDGRID_API_KEY). ' +
-      'Without one, customers cannot reset a password or verify their email.',
+  if (config.provider !== 'console') return null;
+  return (
+    'EMAIL_HOST, EMAIL_USERNAME and EMAIL_PASSWORD (or SMTP_HOST, SMTP_USER and SMTP_PASS, or SENDGRID_API_KEY): ' +
+    `an email provider.${config.warning ? ` ${config.warning}.` : ''} Without one, customers cannot reset a password or verify their email.`
   );
 }

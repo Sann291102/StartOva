@@ -27,6 +27,8 @@ export default defineConfig({
       // address too many — including the keep-list typo that would revoke the
       // very account the flag was protecting.
       'src/admin-reconcile.spec.ts',
+      // An account with a published password never reaches a server.
+      'src/demo-account.spec.ts',
     ],
     environment: 'node',
   },

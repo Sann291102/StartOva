@@ -319,6 +319,8 @@ export default defineConfig({
       'src/sim/account-check.spec.ts',
       // A timed job never starts while its last run is still going.
       'src/common/non-overlapping.spec.ts',
+      // What a production start refuses to do without.
+      'src/common/production-settings.spec.ts',
       // Who is allowed to use a paid capability, and until when.
       // Active pricing served to every surface. Asserts across the API boundary
       // that no route can produce a withdrawn annual Sentinel term.

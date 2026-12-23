@@ -13,12 +13,12 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { RuntimeMarkerService } from './common/runtime-marker.service';
-import { requireMailProviderInProduction } from './mail/mail-config';
+import { requireProductionSettings } from './common/production-settings';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
 import { SWAGGER_PATH, isSwaggerEnabled, setupSwagger } from './swagger/swagger.setup';
 
 async function bootstrap() {
-  requireMailProviderInProduction();
+  requireProductionSettings();
   // `rawBody` is required by ControlGuard: the Admin Control Plane's Ed25519
   // signature covers the exact bytes sent, and re-serializing the parsed body
   // would not reproduce them (key order, unicode escaping, duplicate keys).

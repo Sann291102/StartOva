@@ -4,6 +4,7 @@ import { PrismaClient, InstrumentType } from '@prisma/client';
 // bcryptjs v2 is CommonJS. A namespace import then exposes the exports under
 // `.default` and `bcrypt.hash` is undefined at runtime.
 import bcrypt from 'bcryptjs';
+import { mayCreateDemoAccount } from '../src/demo-account';
 const prisma = new PrismaClient();
 
 const expiry = new Date('2026-07-30T00:00:00.000Z');
@@ -228,6 +229,10 @@ async function seedPlans() {
  * architecture — this account is the one exception, seeded deliberately.
  */
 async function seedDemoAccount() {
+  if (!mayCreateDemoAccount(process.env)) {
+    console.log('Skipped the demo account: this is not a database on this machine.');
+    return;
+  }
   const email = 'founder@startova.local';
   const passwordHash = await bcrypt.hash('sentinel-demo', 10);
   const user = await prisma.user.upsert({
@@ -247,7 +252,7 @@ async function seedDemoAccount() {
       data: { userId: user.id, planId: plan.id, status: 'ACTIVE', billingProvider: 'none' },
     });
   }
-  console.log(`Seeded demo account ${email} (password: sentinel-demo) with an active Sentinel Pro subscription`);
+  console.log(`Seeded demo account ${email} with an active Sentinel Pro subscription`);
 }
 
 main()

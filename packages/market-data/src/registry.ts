@@ -45,9 +45,17 @@ export interface RegistryDependencies {
  * Defaults to the simulator on purpose: an operator must opt in to a live feed,
  * and a missing/typo'd env var can never silently start billing against a real
  * data subscription or produce data labelled as live when it is not.
+ *
+ * In production there is no simulator. A server whose feed was forgotten or
+ * mistyped stops here instead of writing invented quotes for real customers.
  */
 export function loadMarketDataConfigFromEnv(env: NodeJS.ProcessEnv = process.env): MarketDataConfig {
   const feed = normaliseFeed(env.MARKET_DATA_FEED) ?? 'simulated';
+  if (env.NODE_ENV === 'production' && feed === 'simulated') {
+    throw new Error(
+      `MARKET_DATA_FEED is ${env.MARKET_DATA_FEED ? `"${env.MARKET_DATA_FEED}"` : 'not set'}, and a production server must not write simulated prices. Set MARKET_DATA_FEED=bridge.`,
+    );
+  }
   // The bridge feed is push-only; the pull provider stays on its own setting.
   const provider = normaliseName(env.MARKET_DATA_PROVIDER) ?? (feed === 'bridge' ? 'simulated' : feed);
   return {

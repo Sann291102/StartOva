@@ -299,7 +299,9 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
   }, 60_000);
 
   it('shows both closed trades in the agent paper book, per stock and per check, read from the same tables', async () => {
-    const book = await new ZoneBookService(prisma, control, zone).book(1, marketHours(15 * 60));
+    // `marketHours` is next Monday and the exits carry today's date, so one day
+    // back from Monday finds them on some weekdays only. Eight days always do.
+    const book = await new ZoneBookService(prisma, control, zone).book(8, marketHours(15 * 60));
     const mine = book.perStock.filter((r) => r.symbol === BULL || r.symbol === BEAR);
     expect(mine.map((r) => r.symbol).sort()).toEqual([BEAR, BULL].sort());
     for (const row of mine) expect(row).toMatchObject({ trades: 1, losses: 1, wins: 0 });
