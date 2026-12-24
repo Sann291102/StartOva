@@ -63,7 +63,15 @@ test('Home welcomes a new person, then shows the market as the bridge sends it',
   }
   await expect(page.getByRole('list', { name: 'My watchlist' })).toContainText(mine.symbol);
 
-  await cards.getByRole('button', { name: /^Bank Nifty/ }).click();
+  // Each card opens the chart of its index.
+  for (const [name, symbol] of [['NIFTY 50', 'NIFTY'], ['Bank Nifty', 'BANKNIFTY'], ['Sensex', 'SENSEX'], ['Fin Nifty', 'FINNIFTY']]) {
+    await cards.getByRole('link', { name: new RegExp(`^${name}`) }).click();
+    await expect(page).toHaveURL(new RegExp(`/trade\\?symbol=${symbol}$`), { timeout: 60_000 });
+    await expect(page.getByTestId('trade-chart')).toBeVisible({ timeout: 30_000 });
+    await page.goBack();
+    await expect(cards).toBeVisible({ timeout: 30_000 });
+  }
+  await page.getByRole('group', { name: 'Index', exact: true }).getByRole('button', { name: 'Bank Nifty' }).click();
   await expect(page.getByRole('heading', { level: 2, name: 'Bank Nifty' })).toBeVisible();
   await page.getByRole('button', { name: '1W', exact: true }).click();
   await expect(page.locator('[data-chart-frame] canvas').first()).toBeVisible({ timeout: 30_000 });

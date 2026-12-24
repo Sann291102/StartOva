@@ -130,7 +130,7 @@ test('option chain: choose a contract, its figures, a strategy, and an order in 
 
   const act = page.getByRole('group', { name: 'With the chosen contract' });
   await expect(act.getByRole('button', { name: 'Buy' })).toBeDisabled();
-  await page.getByRole('button', { name: / 10,100 Call, / }).press('Enter');
+  await page.getByRole('button', { name: /^Select .* 10,100 Call$/ }).press('Enter');
   await act.getByRole('button', { name: 'Analyse' }).click();
   const side = page.getByRole('dialog', { name: /10,100 Call/ });
   await expect(side.getByText('Implied volatility', { exact: true })).toBeVisible();
@@ -138,7 +138,7 @@ test('option chain: choose a contract, its figures, a strategy, and an order in 
   await side.getByRole('button', { name: 'Close' }).click();
 
   await act.getByRole('button', { name: 'Strategy' }).click();
-  await page.getByRole('button', { name: / 10,200 Call, / }).click();
+  await page.getByRole('button', { name: /^Select .* 10,200 Call$/ }).click();
   await act.getByRole('button', { name: 'Strategy' }).click();
   const basket = page.getByTestId('strategy-basket');
   await basket.getByRole('group', { name: 'Side of 10200 CE' }).getByRole('button', { name: 'Short' }).click();
@@ -147,7 +147,7 @@ test('option chain: choose a contract, its figures, a strategy, and an order in 
   await page.reload();
   await expect(basket.getByText('10,200 Call')).toBeVisible({ timeout: 30_000 });
 
-  await page.getByRole('button', { name: / 10,100 Call, / }).click();
+  await page.getByRole('button', { name: /^Select .* 10,100 Call$/ }).click();
   await act.getByRole('button', { name: 'Buy' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('10,100 Call');
   await expect(page.getByTestId('contract-facts').getByText('Time value')).toBeVisible();
@@ -158,6 +158,46 @@ test('option chain: choose a contract, its figures, a strategy, and an order in 
   await blotter(page).getByRole('row', { name: /10100/ }).getByRole('button', { name: /^NIFTY/ }).click();
   await expect(page.getByTestId('chosen-position').getByRole('link', { name: 'See on chart' })).toHaveAttribute('href', /strike=10100&type=CE&expiry=/);
 });
+
+test('option chain: one click on a price opens the chart of that contract, and Back the same expiry', async ({ page }) => {
+  await trader(page, 'tradeopen');
+  await page.goto('/trade?view=optionChain');
+  const second = page.getByRole('group', { name: 'Expiry' }).getByRole('button').nth(1);
+  await second.click({ timeout: 30_000 });
+  for (const [side, type] of [['Call', 'CE'], ['Put', 'PE']]) {
+    await page.getByRole('button', { name: new RegExp(` 10,100 ${side}, .*open the chart$`) }).click({ timeout: 30_000 });
+    await expect(page).toHaveURL(new RegExp(`symbol=NIFTY&strike=10100&type=${type}&expiry=\\d{4}-\\d\\d-\\d\\d$`));
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(`10,100 ${side}`);
+    await expect(page.getByTestId('contract-facts')).toBeVisible({ timeout: 30_000 });
+    await page.goBack();
+    await expect(second).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+  }
+});
+
+for (const [width, height] of [[1536, 864], [1920, 1080], [1280, 640]] as const) {
+  test(`the chart uses the window, ${width} by ${height}`, async ({ page }) => {
+    await trader(page, 'tradesize');
+    await page.setViewportSize({ width, height });
+    for (const address of ['/trade?symbol=NIFTY', '/trade?symbol=TESTONE']) {
+      await page.goto(address);
+      const frame = page.locator('[data-testid="trade-chart"] [data-chart-frame]');
+      await expect(frame.locator('canvas').first()).toBeVisible({ timeout: 60_000 });
+      await expect.poll(async () => {
+        const box = (await frame.boundingBox())!;
+        // Down to the window's end, or 500 px where the window is too low for that.
+        return box.height >= 499 && (box.height < 501 || Math.abs(height - box.y - box.height) <= 24);
+      }).toBe(true);
+    }
+    // The menu lies over the chart and its drawing tools.
+    const menu = page.getByRole('navigation', { name: 'Main' });
+    if (height > 760 && (await menu.getAttribute('data-open')) === 'false') {
+      await menu.getByRole('link', { name: 'Markets', exact: true }).hover();
+      const part = menu.getByRole('link', { name: 'Institutional flow' });
+      await expect(part).toBeVisible();
+      expect(await part.evaluate((el) => { const b = el.getBoundingClientRect(); return [0.05, 0.3, 0.9].every((x) => el.contains(document.elementFromPoint(b.x + b.width * x, b.y + b.height / 2))); })).toBe(true);
+    }
+  });
+}
 
 test('layouts: closed, moved by keyboard, back after a reload and on another computer', async ({ page, browser }) => {
   const { person } = await trader(page, 'tradelayout');

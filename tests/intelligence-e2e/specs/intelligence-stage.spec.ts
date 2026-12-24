@@ -110,8 +110,15 @@ test('the stage counts what the server sent, and every part of it leads to one s
     await list.getByRole('button', { name: /^Stock/ }).click();
     const first = [...stocks].map((s) => s.symbol).sort((a, b) => a.localeCompare(b));
     await expect.poll(async () => [first[0], first[first.length - 1]].includes((await list.getByTestId('stage-list-row').first().textContent()) ?? '')).toBe(true);
+    const symbol = (await list.getByTestId('stage-list-row').first().textContent())!;
     await list.getByTestId('stage-list-row').first().click();
-    await expect(page.getByTestId('intel-focus')).toBeVisible();
+    await expect(page.getByTestId('intel-focus')).toHaveAttribute('data-symbol', symbol);
+    // The rest of the row does the same as the name.
+    await page.goBack();
+    const row = list.getByRole('row').nth(1);
+    const there = (await row.getByTestId('stage-list-row').textContent())!;
+    await row.getByRole('cell').nth(4).click();
+    await expect(page.getByTestId('intel-focus')).toHaveAttribute('data-symbol', there);
   });
 });
 

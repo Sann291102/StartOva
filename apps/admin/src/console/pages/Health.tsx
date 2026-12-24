@@ -11,7 +11,7 @@ import { hourBars } from './Overview';
 
 const TONE: Record<string, Tone> = { up: 'good', down: 'bad', unknown: 'none' };
 /** What a job's state means here. "Silent" is said as it is: nothing was reported, which is not the same as idle. */
-const WORD: Record<string, [string, Tone]> = { working: ['Working', 'good'], idle: ['Waiting', 'good'], late: ['Late', 'wait'], failed: ['Failed', 'bad'], off: ['Switched off', 'none'], silent: ['Not measured', 'none'] };
+const WORD: Record<string, [string, Tone]> = { working: ['Working', 'good'], idle: ['Waiting', 'good'], late: ['Late', 'wait'], failed: ['Failed', 'bad'], offline: ['Market closed', 'none'], off: ['Switched off', 'none'], silent: ['Not measured', 'none'] };
 /** A route as a person would call it. */
 const page = (method: string, path: string) => `${method === 'GET' ? '' : `${plain(method)} `}${path}`;
 

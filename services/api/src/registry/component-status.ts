@@ -14,7 +14,8 @@ import { indianMarketState } from '@startova/market-data';
  *  · `degraded`      — it is working, but on a fallback, partially, or with recent errors
  *  · `failing`       — its most recent unit of work failed
  *  · `stale`         — a timed component whose last work is older than 3× its interval
- *  · `dormant`       — intentionally sleeping because Indian exchange session is closed / holiday
+ *  · `dormant`       — intentionally sleeping: the exchange is closed, on holiday, or in a
+ *                      phase of the day this component has no work in
  *  · `disabled`      — its switch is off (read from config or reported by the component)
  *  · `lease-only`    — its process holds its job lease, but the work itself is not
  *                      instrumented, so whether the work succeeds is UNKNOWN
@@ -148,7 +149,14 @@ export function deriveStatus(spec: ComponentSpec, ev: ComponentEvidence, gateOn:
     };
   }
   const session = indianMarketState(now);
-  if (spec.sessionBound && session.isDormant) {
+  // From the close to the evening the session is "post market", not dormant. A
+  // component without work in that phase is as asleep then as at night.
+  const outsideItsPhases = !session.isContinuousScanAllowed && !!spec.activePhases?.length && !spec.activePhases.includes(session.scheduleState);
+  if (spec.sessionBound && (session.isDormant || outsideItsPhases)) {
+    // Sleep does not hide how the last work ended.
+    if (ev.activity?.lastState === 'error' && ev.activity.lastAt?.getTime() === lastWorkAt?.getTime()) {
+      return { status: 'failing', reason: `Most recent work failed: ${ev.activity.lastDetail ?? 'last transition was an error'}`.slice(0, 300), lastWorkAt };
+    }
     return {
       status: 'dormant',
       reason: session.reason,

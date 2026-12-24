@@ -20,9 +20,11 @@ describe('the word an agent gets', () => {
     ['degraded', ago(0), false, 'idle'],
     ['failing', ago(0), false, 'failed'],
     ['stale', ago(2), false, 'late'],
-    ['dormant', ago(10), false, 'idle'],
-    ['dormant', ago(40), false, 'silent'],
-    ['dormant', null, false, 'silent'],
+    ['dormant', ago(10), false, 'offline'],
+    // A long weekend: the last run is older than a day, and nothing was due since.
+    ['dormant', ago(40), false, 'offline'],
+    ['dormant', null, false, 'offline'],
+    ['dormant', ago(0), true, 'working'],
     ['idle', ago(40), false, 'silent'],
     ['lease-only', null, false, 'silent'],
     ['not-reporting', null, false, 'silent'],
@@ -35,10 +37,39 @@ describe('the word an agent gets', () => {
       for (const spec of COMPONENTS) {
         for (const gateOn of [true, false]) {
           const word = agentWord(deriveStatus(spec, NONE, gateOn, now), false, now);
-          expect(word, spec.id).toBe(gateOn ? 'silent' : 'off');
+          const asleep = now === SUNDAY && spec.sessionBound;
+          expect(word, spec.id).toBe(!gateOn ? 'off' : asleep ? 'offline' : 'silent');
         }
       }
     }
+  });
+});
+
+describe('the agents of the market pass, by the clock of the exchange', () => {
+  const pass = COMPONENTS.filter((c) => c.telemetry.system === 'intelligence');
+  const word = (iso: string, hoursAgo: number, state = 'done') => {
+    const now = new Date(iso);
+    const lastAt = new Date(now.getTime() - hoursAgo * 3_600_000);
+    const activity = { count24h: 5, errors24h: state === 'error' ? 1 : 0, lastAt, lastState: state, lastDetail: null };
+    return new Set(pass.map((spec) => agentWord(deriveStatus(spec, { ...NONE, activity }, true, now), false, now)));
+  };
+
+  it.each([
+    ['a holiday on a weekday', '2026-12-25T11:00:00+05:30', 19.5],
+    ['a quarter of an hour after the close', '2026-12-24T15:50:00+05:30', 0.4],
+    ['the evening', '2026-12-24T20:00:00+05:30', 4.5],
+    ['before the open', '2026-12-24T09:05:00+05:30', 17.5],
+  ])('%s: offline, not late', (_when, iso, hours) => {
+    expect(pass.length).toBeGreaterThan(5);
+    expect(word(iso, hours)).toEqual(new Set(['offline']));
+  });
+
+  it('is still late when a run is missing while the market is open', () => {
+    expect(word('2026-12-24T11:00:00+05:30', 1)).toEqual(new Set(['late']));
+  });
+
+  it('a last run that failed is still told in the evening', () => {
+    expect(word('2026-12-24T20:00:00+05:30', 4.5, 'error')).toEqual(new Set(['failed']));
   });
 });
 

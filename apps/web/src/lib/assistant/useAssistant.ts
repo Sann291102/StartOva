@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceStore, type ChartTimeframe } from '../store/workspaceStore';
-import { DETECTORS } from '../charts/detectors';
 import { INDICATORS, isRefusal } from '@startova/indicators';
 import { summarizeIndicator, toIndicatorDrawings } from '../charts/indicatorDrawings';
 import { getVelaController } from '../charts/vela/chartControl';
@@ -28,7 +27,7 @@ import type { QuoteAsk } from './quotes';
 import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
 import { fetchMarketAnalysis, formatObservation, observationSteps } from './analysis';
 import { rememberStep } from '../charts/taraSteps';
-import { barsToDrawOn, drawingsOn, foundNothing, foundSomething, hasDrawn, indicatorOn, lookFor, nothingFor, ownDrawings, type Answer } from './chartHands';
+import { barsToDrawOn, detectOn, drawingsOn, foundNothing, foundSomething, hasDrawn, indicatorOn, lookFor, nothingFor, ownDrawings, type Answer } from './chartHands';
 import { fetchBreadth, fetchFiiDii, fetchParticipantOi } from '../sentinel/nse';
 import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
@@ -408,7 +407,6 @@ export function useAssistant() {
   const toggleSidebar = useWorkspaceStore((s) => s.toggleSidebar);
   const addWorkspaceTab = useWorkspaceStore((s) => s.addWorkspaceTab);
   const setChartTimeframe = useWorkspaceStore((s) => s.setChartTimeframe);
-  const replaceChartDrawings = useWorkspaceStore((s) => s.replaceChartDrawings);
   const replaceChartDrawingsBySource = useWorkspaceStore((s) => s.replaceChartDrawingsBySource);
   const clearChartDrawings = useWorkspaceStore((s) => s.clearChartDrawings);
 
@@ -609,41 +607,14 @@ export function useAssistant() {
            */
           if (!useWorkspaceStore.getState().chartSeries) router.push('/trade');
           break;
-        case 'chartDetect': {
-          /**
-           * Detection runs HERE, not in the resolver, because this is the first
-           * point that has the bars. `chartSeries` is whatever the visible
-           * chart last published, so the zones are computed from exactly the
-           * candles on screen rather than from a second fetch that could return
-           * a different window.
-           */
-          const spec = DETECTORS[action.detector];
-          // Say so rather than drawing nothing and reporting success — an
-          // empty chart and a detector that found nothing look identical.
-          const series = barsToDrawOn(answer);
-          if (!series) break;
-          const result = spec.run(series.candles, series.lastPrice);
-          if (result.drawings.length) rememberStep({ seriesKey: series.seriesKey, before: drawingsOn(series.seriesKey) });
-          replaceChartDrawings(series.seriesKey, spec.tag, result.drawings);
-          setTurns((prev) => [
-            ...prev,
-            {
-              id: turnId(),
-              role: 'assistant',
-              intent: 'command',
-              // Observation about structure, not a call — but it is a statement
-              // about the market, so it carries the disclaimer.
-              disclaimer: true,
-              draws: true,
-              text: result.summary,
-              steps: result.steps,
-            },
-          ]);
+        case 'chartDetect':
+          // Run in the hands, not in the resolver: only they have the bars, and know
+          // which part of them is on screen.
+          workRef.current.push(detectOn(action, answer));
           break;
-        }
         case 'chartIndicator': {
           /**
-           * Runs HERE for the same reason detection does: this is the first
+           * Runs HERE and not in the resolver: this is the first
            * point that has the bars. The settings are measured on exactly the
            * candles on screen, so what the user is told about the tolerance is
            * true of the chart they are looking at and not of a second window
@@ -833,7 +804,6 @@ export function useAssistant() {
     [
       router,
       setChartTimeframe,
-      replaceChartDrawings,
       replaceChartDrawingsBySource,
       clearChartDrawings,
       setSelectedSymbol,

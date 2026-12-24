@@ -2,6 +2,8 @@ import { matchDestination } from './destinations';
 import type { ChartTimeframe, PanelKind, ThemeName } from '../store/workspaceStore';
 import { commandPlan, type AssistantAction, type AssistantPlan } from './types';
 import { EXPLAIN_RE as CONCEPT_EXPLAIN_RE } from './concepts';
+import { readFvgRequest } from './fvgRequest';
+import { FVG_DEFAULT, FVG_MOST } from '../charts/fvg';
 import { contractHref, findSymbol, parseContract } from './instruments';
 import { averageLength, OTHER_INDICATORS, VELA_INDICATOR_ALIASES, velaIndicatorLabel } from '../charts/vela/chartControl';
 import { STUDY_WORDS, studyAskedFor } from '../charts/studies/catalogue';
@@ -235,6 +237,7 @@ function matchContract(text: string, today: Date): AssistantPlan | null {
   }
   if (FVG_RE.test(text)) {
     const fvg = matchDetect(clauseFor(FVG_RE));
+    if (fvg && !fvg.actions.length) return fvg;
     if (fvg) {
       const fvgActions = fvg.actions.filter((a) => a.type !== 'chartFocus');
       actions.push(...fvgActions);
@@ -414,11 +417,16 @@ function matchDetect(text: string): AssistantPlan | null {
     ]);
   }
 
+  const request = readFvgRequest(text);
+  // Settled: nothing is opened or drawn, and no other answer is looked for.
+  if ('tooMany' in request) return { ...commandPlan(`I can draw ${FVG_MOST} fair value gaps at most. Ask for ${FVG_MOST} or fewer.`, [], [`Asked for ${request.tooMany}, the limit is ${FVG_MOST}`]), final: true };
+  const plain = request.count === FVG_DEFAULT && request.pick === 'major' && !request.exact;
+
   return commandPlan(
     'Marking fair value gaps on the chart…',
     [
       { type: 'chartFocus' },
-      { type: 'chartDetect', detector: 'fvg' },
+      { type: 'chartDetect', detector: 'fvg', ...(plain ? {} : { request }) },
     ],
     ['Classified → chart detection', 'Detector → fair value gaps'],
   );

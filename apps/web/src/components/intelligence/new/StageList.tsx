@@ -52,7 +52,7 @@ export function StageList({ day, keep, onOpen, phone }: { day: StageDay; keep: R
       {phone ? (
         <QuoteLines label={title} rows={rows.map(({ s }) => ({ key: s.symbol, name: s.symbol, under: s.state ? `${s.state}${s.checks ? `, ${s.checks.held} of ${s.checks.of} checks` : ''}` : 'No setup now', price: fmt(s.ltp), changePct: s.pct, onOpen: () => onOpen(s.symbol) }))} />
       ) : (
-        <DataTable caption={title} rows={rows} rowKey={(r) => r.s.symbol} columns={columns} maxHeight="calc(100dvh - 300px)" className="min-h-[320px]" empty="No stock matches. Clear a filter to see more." />
+        <DataTable caption={title} rows={rows} rowKey={(r) => r.s.symbol} columns={columns} onRow={(r) => onOpen(r.s.symbol)} maxHeight="calc(100dvh - 300px)" className="min-h-[320px]" empty="No stock matches. Clear a filter to see more." />
       )}
       <p className="max-w-[760px] pt-3 text-[12px] text-muted">Each row is one line of the stage. The day: its path from yesterday’s close. Ten marks are ten checks in three groups; a filled one holds. It is a count, not a grade. Press a heading to sort.</p>
     </div>

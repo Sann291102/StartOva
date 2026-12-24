@@ -1,6 +1,8 @@
 import { runStudy, type IndicatorLines } from '../charts/studies/run';
 import { STUDY_FACTS, STUDY_NEEDS, type StudyId } from '../charts/studies/catalogue';
 import { loadFacts } from '../charts/studies/facts';
+import { DETECTORS } from '../charts/detectors';
+import type { VisibleRange } from '../charts/fvg';
 import { candleTime, type ChartDrawing } from '../charts/drawings';
 import { motionWanted } from '../charts/motion/usePlay';
 import { MAIN_LINE, readIndicator } from '../charts/indicatorReadings';
@@ -191,6 +193,42 @@ export async function lookFor(study: StudyId, answer: Answer): Promise<void> {
   // A set has no drawing of ours: the star shows its first line instead.
   const shows = drew || (isSet && !!follow[0] && !!hands?.follow(follow[0]));
   answer(!played && result.sayStill ? result.sayStill : result.say, result.steps, { draws: shows, disclaimer: true });
+}
+
+/** The part of the chart on screen, once it stands still: a chart that was just opened still moves to its bars. */
+async function settledView(seriesKey: string): Promise<VisibleRange | null> {
+  let last: VisibleRange | null = null;
+  for (let i = 0; i < 40; i++) {
+    const now = getVelaController(seriesKey)?.view() ?? null;
+    if (now && last && now.from === last.from && now.to === last.to) return now;
+    last = now;
+    await wait(60);
+  }
+  return last;
+}
+
+/** Find something on the part of the chart the person sees, and draw only what they asked for. */
+export async function detectOn({ detector, request }: Extract<AssistantAction, { type: 'chartDetect' }>, answer: Answer): Promise<void> {
+  const spec = DETECTORS[detector];
+  const open = barsToDrawOn(answer);
+  if (!open) return foundNothing(detector);
+  const { seriesKey } = open;
+  const view = await settledView(seriesKey);
+  // The newest bars: some may have arrived while she waited for the chart.
+  const series = store().chartSeries;
+  if (series?.seriesKey !== seriesKey) return gone(detector, answer);
+  if (!view) {
+    foundNothing(detector);
+    answer('I cannot see which part of the chart is on screen, so I drew nothing. Ask me again in a moment.', ['The chart did not say what it shows']);
+    return;
+  }
+  const { drawings, summary, steps } = spec.run(series.candles, view, request);
+  const before = drawingsOn(seriesKey);
+  if (drawings.length || before.some((d) => d.tag === spec.tag)) rememberStep({ seriesKey, before });
+  if (drawings.length) foundSomething(detector); else foundNothing(detector);
+  // Also when there is nothing: older zones must not stay under an answer that says no.
+  store().replaceChartDrawings(seriesKey, spec.tag, drawings);
+  answer(summary, steps, { draws: drawings.length > 0, disclaimer: true });
 }
 
 export function ownDrawings(op: 'clear' | 'undo' | 'keep', answer: Answer): void {

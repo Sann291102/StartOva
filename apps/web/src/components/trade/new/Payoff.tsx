@@ -49,13 +49,24 @@ export function Payoff({ profile, name, symbol, lot, estimated, small, className
   }, [points, legs, spot]);
   const marks = Array.from(new Set([...legs.map((l) => l.strikePrice), ...breakevens])).filter((p) => p > g.low && p < g.high).sort((a, b) => a - b);
   const prices = Array.from(new Set([g.low, ...marks, g.high].map((p) => Math.round(p)))).sort((a, b) => a - b);
+  // A price too near its neighbour moves to a second line, and is left out only when that is taken too.
+  const apart = small ? 130 : 60;
+  const ends = [-Infinity, -Infinity];
+  const labels = marks.flatMap((p) => {
+    const line = ends.findIndex((x) => g.x(p) - x > apart);
+    if (line < 0) return [];
+    ends[line] = g.x(p);
+    return [{ p, line }];
+  });
+  const font = small ? 30 : 15;
+  const deep = labels.some((l) => l.line === 1) ? font + 4 : 0;
   const best = profile.maxProfit;
   const worst = profile.maxLoss;
   const words = `Best case ${best === null ? 'without a fixed limit' : signed(best * size)}, worst case ${worst === null ? 'without a fixed limit' : signed(worst * size)}`;
 
   return (
     <div className={className}>
-      <svg viewBox={`0 0 ${W} ${H + 24}`} className="w-full" role="img" aria-label={`Result of ${name} at expiry. ${words}.`}>
+      <svg viewBox={`0 0 ${W} ${H + 24 + deep}`} className="w-full" role="img" aria-label={`Result of ${name} at expiry. ${words}.`}>
         <defs>
           <clipPath id={`${id}u`}><rect width={W} height={g.zero} /></clipPath>
           <clipPath id={`${id}d`}><rect y={g.zero} width={W} height={H - g.zero} /></clipPath>
@@ -65,7 +76,7 @@ export function Payoff({ profile, name, symbol, lot, estimated, small, className
         <line x1="10" x2={W - 10} y1={g.zero} y2={g.zero} stroke="var(--border2)" />
         {marks.map((p) => <line key={p} x1={g.x(p)} x2={g.x(p)} y1="14" y2={H - 6} stroke="var(--border2)" strokeDasharray="4 4" />)}
         <polyline points={g.line} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinejoin="round" />
-        {marks.filter((p, i) => i === 0 || g.x(p) - g.x(marks[i - 1]!) > 60).map((p) => <text key={p} x={g.x(p)} y={H + 16} textAnchor="middle" fill="var(--muted)" fontSize={small ? 30 : 15}>{strikeText(Math.round(p))}</text>)}
+        {labels.map(({ p, line }) => <text key={p} x={g.x(p)} y={H + 16 + line * (font + 4)} textAnchor="middle" fill="var(--muted)" fontSize={font}>{strikeText(Math.round(p))}</text>)}
         {!small && <><text x="14" y="18" fill="var(--text)" fontSize="15">Best case, {best === null ? 'no fixed limit' : signed(best * size)}</text><text x="14" y={H - 8} fill="var(--text)" fontSize="15">Worst case, {worst === null ? 'no fixed limit' : signed(worst * size)}</text></>}
       </svg>
       {!small && (

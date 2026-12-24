@@ -9,8 +9,8 @@ import { Columns, Orb, Page, State, Tile, Tiles, Wait, useAddress, useRead, useW
 import { NONE, ago, clock, count, long, many, plain, share, took, usd, when } from '../words';
 
 const SYSTEMS = [{ value: 'sentinel', label: 'Sentinel' }, { value: 'autonomous', label: 'Autonomous Brain' }, { value: 'startova-ai', label: 'StartOva AI' }];
-const WORD: Record<RegistryComponentRow['word'], [string, Tone]> = { working: ['Working now', 'good'], idle: ['Worked today', 'good'], late: ['Late', 'wait'], failed: ['Failed', 'bad'], off: ['Switched off', 'none'], silent: ['Not measured', 'none'] };
-const FILTERS = [{ value: 'all', label: 'All' }, { value: 'working', label: 'Working now' }, { value: 'idle', label: 'Worked today' }, { value: 'trouble', label: 'Late or failed' }, { value: 'silent', label: 'Silent' }];
+const WORD: Record<RegistryComponentRow['word'], [string, Tone]> = { working: ['Working now', 'good'], idle: ['Worked today', 'good'], late: ['Late', 'wait'], failed: ['Failed', 'bad'], offline: ['Offline, market closed', 'none'], off: ['Switched off', 'none'], silent: ['Not measured', 'none'] };
+const FILTERS = [{ value: 'all', label: 'All' }, { value: 'working', label: 'Working now' }, { value: 'idle', label: 'Worked today' }, { value: 'trouble', label: 'Late or failed' }, { value: 'offline', label: 'Offline' }, { value: 'silent', label: 'Silent' }];
 const cadence = (ms: number | null) => (ms == null ? 'When asked' : `Every ${long(ms)}`);
 export const seen = (c: RegistryComponentRow) => c.lastWorkAt ?? c.evidence.heartbeats?.[0]?.lastBeatAt ?? null;
 const DOING: Record<string, string> = { queued: 'Waiting its turn', thinking: 'Thinking', sending: 'Handing on', receiving: 'Reading', done: 'Finished', error: 'Failed', idle: 'Waiting' };

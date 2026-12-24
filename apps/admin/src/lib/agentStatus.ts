@@ -48,7 +48,7 @@ export interface StatusInput {
   sessionDormant?: boolean;
   sessionReason?: string | null;
   /** The registry's word and its reason. When known it decides: the customer screen shows the same word. */
-  measured?: { word: 'working' | 'idle' | 'late' | 'failed' | 'off' | 'silent'; reason: string } | null;
+  measured?: { word: 'working' | 'idle' | 'late' | 'failed' | 'offline' | 'off' | 'silent'; reason: string } | null;
   now: number;
 }
 
@@ -109,6 +109,7 @@ export function deriveAgentStatus(input: StatusInput): AgentStatus {
 
   if (input.measured?.word === 'failed') return make('failed', input.measured.reason);
   if (input.measured?.word === 'late') return { ...make('waiting', input.measured.reason), label: 'Late' };
+  if (input.measured?.word === 'offline') return { ...make('dormant', input.measured.reason), label: 'Offline, market closed' };
   if (input.measured?.word === 'silent') return make('unknown', input.measured.reason);
 
   if (input.sessionDormant) {

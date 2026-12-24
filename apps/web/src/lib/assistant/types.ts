@@ -1,6 +1,7 @@
 import type { ChartTimeframe, PanelKind, ThemeName } from '../store/workspaceStore';
 import type { DrawingTag } from '../charts/drawings';
 import type { DetectorId } from '../charts/detectors';
+import type { FvgRequest } from '../charts/fvg';
 import type { StudyId } from '../charts/studies/catalogue';
 import type { IndicatorId } from '@startova/indicators';
 import type { QuoteAsk } from './quotes';
@@ -72,8 +73,10 @@ export type AssistantAction =
    * and has no candles, so it cannot compute a zone's price bounds. It names
    * the detector to run; the executor, which does have the series, runs it.
    * Asking the grammar to emit coordinates would mean inventing them.
+   *
+   * `request` says how many and which; without it the detector's own default holds.
    */
-  | { type: 'chartDetect'; detector: DetectorId }
+  | { type: 'chartDetect'; detector: DetectorId; request?: FvgRequest }
   /**
    * Put a chart on screen WITHOUT choosing which instrument goes on it.
    *
