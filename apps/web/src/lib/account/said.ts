@@ -12,7 +12,7 @@ const sentence = (text: string) => {
 export function said(err: unknown): string {
   if (err instanceof Refused) return sentence(err.message);
   if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
-    if (/^reduce-only|No open position|No settled holding/i.test(err.message)) return 'It is closed already, or smaller than it was. The list is being read again.';
+    if (/^(?:reduce-only|No open position|No settled holding)/i.test(err.message)) return 'It is closed already, or smaller than it was. The list is being read again.';
     if (/an order in status/.test(err.message)) return 'The order is no longer waiting. The list is being read again.';
     return sentence(err.message);
   }

@@ -1,10 +1,11 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { Button, ConfirmAction, KeyValue, PageHeader, Section, SegmentedControl, Skeleton, Tabs, UiLink, Unavailable, buttonClasses } from '@startova/ui';
 import { Ask, type Asked } from '@/components/account/Ask';
-import { ManagePosition, type ManageTab } from '@/components/account/ManagePosition';
+import type { ManageTab } from '@/components/account/ManagePosition';
 import { useAccount, useAction } from '@/components/account/parts';
 import { reportCsv } from '@/lib/account/overview';
 import { dayKey, isWaiting } from '@/lib/account/words';
@@ -15,10 +16,16 @@ import { fetchHoldings, fetchPerformanceOverview, fetchPortfolio, fetchPositions
 import { useHoldings, usePortfolioSummary } from '@/lib/query/usePortfolio';
 import { downloadFile } from '@/lib/settings/export';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { History } from './History';
-import { Holdings, Orders, Positions } from './Lists';
 import { Overview } from './Overview';
-import { Performance } from './Performance';
+
+// Every page fetches the page behind each link of the rail beforehand. A view that is not open comes when it is.
+const loading = () => <Skeleton className="mt-3 h-[240px] w-full" />;
+const History = dynamic(() => import('./History').then((m) => m.History), { loading });
+const Holdings = dynamic(() => import('./Lists').then((m) => m.Holdings), { loading });
+const Orders = dynamic(() => import('./Lists').then((m) => m.Orders), { loading });
+const Positions = dynamic(() => import('./Lists').then((m) => m.Positions), { loading });
+const Performance = dynamic(() => import('./Performance').then((m) => m.Performance), { loading });
+const ManagePosition = dynamic(() => import('@/components/account/ManagePosition').then((m) => m.ManagePosition));
 
 const VIEWS = [
   { value: 'overview', label: 'Overview' }, { value: 'holdings', label: 'Holdings' }, { value: 'positions', label: 'Positions' },
@@ -83,7 +90,7 @@ export function Portfolio() {
         : <Tabs label="Portfolio" current={href(view)} items={VIEWS.map((v) => ({ href: href(v.value), label: v.label }))} />}
       {body}
       <Ask asked={asked} onClose={() => setAsked(null)} />
-      <ManagePosition position={account.open?.find((p) => p.id === managed?.id) ?? null} tab={managed?.tab ?? 'part'} orders={account.orders.data} trades={account.trades.data} onClose={() => setManaged(null)} />
+      {managed && <ManagePosition position={account.open?.find((p) => p.id === managed.id) ?? null} tab={managed.tab} orders={account.orders.data} trades={account.trades.data} onClose={() => setManaged(null)} />}
       <Reset open={resetting} positions={account.open?.length ?? 0} holdings={holdings.data?.length ?? 0} orders={account.orders.data?.filter(isWaiting).length ?? 0} onClose={() => setResetting(false)} />
     </div>
   );
