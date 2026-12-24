@@ -57,6 +57,8 @@ export interface PortfolioSummary {
    * the Trade at sale time — a schema change, deliberately not made here.
    */
   dailyPnl: number;
+  /** The part of `dailyPnl` that closing fills made today, before charges. */
+  todaysRealizedPnl: number;
   /** Open positions' current market value only — see currentValue for
    *  positions + holdings combined. */
   positionValue: number;
@@ -244,6 +246,7 @@ export class PortfolioService {
       realizedPnl,
       unrealizedPnl,
       dailyPnl,
+      todaysRealizedPnl,
       positionValue,
       netWorth,
       openPositionsCount: openPositions.length,

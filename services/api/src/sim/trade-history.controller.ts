@@ -20,14 +20,17 @@ const ApiTradeHistoryFilters = () =>
     ApiQuery({ name: 'pageSize', required: false, type: Number, example: 50 }),
   );
 
+/** A plain date is that whole day in India, its first or last moment; anything else is the moment it names. */
+const dayOrMoment = (text: string, time: string) => new Date(/^\d{4}-\d{2}-\d{2}$/.test(text) ? `${text}T${time}+05:30` : text);
+
 /** Parses the shared query params both routes below accept. Empty/missing
  *  values are simply omitted rather than passed through as invalid dates —
  *  an unparsable `from`/`to` is treated as "no filter" rather than a 400,
  *  matching how the rest of this controller favors a working response over
  *  a strict-but-brittle one for read endpoints. */
-function parseFilters(query: Record<string, string | undefined>): TradeHistoryFilters {
-  const from = query.from ? new Date(query.from) : undefined;
-  const to = query.to ? new Date(query.to) : undefined;
+export function parseFilters(query: Record<string, string | undefined>): TradeHistoryFilters {
+  const from = query.from ? dayOrMoment(query.from, '00:00:00.000') : undefined;
+  const to = query.to ? dayOrMoment(query.to, '23:59:59.999') : undefined;
   return {
     from: from && !Number.isNaN(from.getTime()) ? from : undefined,
     to: to && !Number.isNaN(to.getTime()) ? to : undefined,

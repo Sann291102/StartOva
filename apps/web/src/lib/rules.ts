@@ -1,7 +1,8 @@
-import type { DisciplineSessionDto, TradingRules } from './discipline';
+import type { DisciplineLimit, DisciplineSessionDto, TradingRules } from './discipline';
 
 /** Words and small sums for the trading rules (boards Limits-Gate, Limits-Every-Day). Every count is the server's. */
 export const FULL_DAY = 24 * 60;
+export const LIMIT_WORD: Record<DisciplineLimit, string> = { MAX_TRADES: 'Trades', MAX_LOSS: 'Loss', MAX_MINUTES: 'Time' };
 export const START: TradingRules = { maxMinutes: 240, maxTrades: 10, maxLoss: 10_000, targetProfit: null };
 
 export const rupees = (n: number) => `₹${Math.abs(n).toLocaleString('en-IN', { maximumFractionDigits: 0 })}`;

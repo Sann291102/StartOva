@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
 import { OrderSide, OrderStatus, OrderType, OrderValidity, ProductType } from '@prisma/client';
@@ -216,8 +216,14 @@ export class SimController {
   }
 
   @Post('positions/:instrumentId/exit')
-  exitOne(@Req() req: any, @Param('instrumentId') instrumentId: string, @Query('productType') productType?: ProductType) {
-    return this.orderService.exitPosition(req.user.sub, instrumentId, productType ?? 'MIS');
+  @ApiQuery({ name: 'quantity', required: false, type: Number, description: 'Close only so many of it. Omit to close all.' })
+  exitOne(
+    @Req() req: any,
+    @Param('instrumentId') instrumentId: string,
+    @Query('productType') productType?: ProductType,
+    @Query('quantity', new ParseIntPipe({ optional: true })) quantity?: number,
+  ) {
+    return this.orderService.exitPosition(req.user.sub, instrumentId, productType ?? 'MIS', quantity);
   }
 
   @Get('positions/:instrumentId/convert-preview')

@@ -15,7 +15,8 @@ import { eachOnce, known } from '@/lib/markets/stocks';
 import { usePortfolioSummary } from '@/lib/query/usePortfolio';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { HomeChart } from './HomeChart';
-import { ContinueLearning, HomeNews, HomeSectors, HomeWatchlist, Money, More, Movers, OtherMarkets, PaperAccount, TodaysTrades, useMapData, useNextLesson } from './HomeParts';
+import { Money } from '@/components/account/parts';
+import { ContinueLearning, HomeNews, HomeSectors, HomeWatchlist, More, Movers, OtherMarkets, PaperAccount, TodaysTrades, useMapData, useNextLesson } from './HomeParts';
 import { MiniCandles } from './MiniCandles';
 import { HOME_INDICES, useDailyCandles, useFirstDay, useSignedInNow } from './useHome';
 

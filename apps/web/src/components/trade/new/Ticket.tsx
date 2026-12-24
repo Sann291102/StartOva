@@ -263,7 +263,7 @@ export function Ticket({ instrument, contract, contractPrice, firstSide, onSide,
     <section ref={box} aria-label="Paper order" data-testid="paper-order" style={!page && (sending || ask || answer) ? { minHeight: tall } : undefined} className={cn('flex flex-col gap-[11px]', page ? 'min-h-[calc(100dvh-190px)]' : 'rounded-card border border-border bg-card p-3.5')}>
       {!page && <div className="flex items-center gap-2"><h2 className="shrink-0 text-[14px] font-semibold">Paper order</h2><span className="truncate text-[12px] text-muted" title={name}>{name}</span><Tag tone="amber" className="ml-auto">Paper</Tag></div>}
       {body}
-      <FrictionPrompt onConfirm={async (reason) => { if (!stopped) return; await place({ ...stopped, ...reason }); setStopped(null); }} />
+      {stopped && <FrictionPrompt onConfirm={async (reason) => { await place({ ...stopped, ...reason }); setStopped(null); }} />}
     </section>
   );
 }

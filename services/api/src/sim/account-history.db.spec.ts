@@ -12,6 +12,7 @@ import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { LeaderElectionService } from '../common/leader-election';
 import type { PrismaService } from '../prisma/prisma.service';
+import { isTradingDay, istDateKey } from '../discipline/market-calendar';
 import { PerformanceService } from './performance.service';
 import type { PortfolioService } from './portfolio.service';
 import { TradeHistoryService } from './trade-history.service';
@@ -49,11 +50,12 @@ describe.skipIf(!URL)('history and performance (real Postgres)', () => {
     instrumentId = (await prisma.instrument.findFirstOrThrow({ select: { id: true } })).id;
     const db = prisma as unknown as PrismaService;
     history = new TradeHistoryService(db);
-    const summary = async () => ({ netWorth: 1_000_050, dailyPnl: 0, startingBalance: 1_000_000, overallPnl: 50 });
+    const summary = async () => ({ netWorth: 1_000_452, dailyPnl: 30, todaysRealizedPnl: 0, unrealizedPnl: 30, todaysCharges: 0, startingBalance: 1_000_000, overallPnl: 50 });
     performance = new PerformanceService(db, { summary } as unknown as PortfolioService, {} as LeaderElectionService);
   });
   afterAll(async () => {
     if (!prisma) return;
+    await prisma.portfolioSnapshot.deleteMany({ where: { userId: { in: users } } });
     await prisma.trade.deleteMany({ where: { userId: { in: users } } });
     await prisma.order.deleteMany({ where: { userId: { in: users } } });
     await prisma.paperWallet.deleteMany({ where: { userId: { in: users } } });
@@ -83,14 +85,18 @@ describe.skipIf(!URL)('history and performance (real Postgres)', () => {
   it('reads a year of days with a handful of queries, and the same figures everywhere', async () => {
     const me = await person();
     for (const [ago, result] of [[300, 500], [200, -100], [199, -50], [30, 80]] as const) await closed(me, ago, result);
+    // The close of today was written before the account moved once more.
+    const today = istDateKey();
+    await prisma.portfolioSnapshot.create({ data: { userId: me, dateKey: today, openingValue: 1, closingValue: 1, cashBalance: 1, holdingsValue: 0, positionsValue: 0, marginUsed: 0, realizedPnl: 0, unrealizedPnl: 0, charges: 0, tradesCount: 0, winCount: 0, lossCount: 0 } });
+    const now = isTradingDay(new Date()) ? 1_000_452 : 1_000_422;
     queries = 0;
     const [values, bars] = [await performance.portfolioValueSeries(me, '1Y'), await performance.dailyPnl(me, '1Y')];
     expect(values.length).toBeGreaterThan(180);
     expect(queries).toBeLessThan(12);
-    expect(values[values.length - 1].value).toBe(1_000_422);
+    expect(values[values.length - 1].value).toBe(now);
     // Also a trade of a day without a bar is in the sum.
     const first = values[0].value - bars[0].change;
-    expect(first + bars.reduce((a, b) => a + b.change, 0)).toBeCloseTo(1_000_422, 2);
+    expect(first + bars.reduce((a, b) => a + b.change, 0)).toBeCloseTo(now, 2);
 
     const o = await performance.overview(me);
     expect(o).toMatchObject({ totalTrades: 4, winCount: 2, lossCount: 2, averageWin: 290, averageLoss: 75, expectancy: 107.5, longestLosingRun: 2 });

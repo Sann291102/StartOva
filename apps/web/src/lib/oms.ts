@@ -46,6 +46,8 @@ export interface OrderAttribution {
   decisionId?: string | null;
   strategyName?: string | null;
   placedByAgent?: string | null;
+  /** Set when StartOva itself closed the position: at the end of the day or at the expiry of a contract. */
+  closedBySystem?: 'SQUARE_OFF' | 'EXPIRY' | null;
 }
 
 /** Wording for `exitReason`; unknown values are shown as sent, never hidden. */
@@ -86,6 +88,8 @@ export interface OrderDto extends OrderAttribution {
   triggerPrice: string | null;
   avgFillPrice: string | null;
   charges: string;
+  /** Money a waiting order holds back. A waiting order that only closes a position holds back nothing. */
+  marginBlocked?: string;
   rejectReason: string | null;
   placedAt: string;
   instrument?: { symbol: string; displayName: string; lotSize: number };
@@ -149,6 +153,8 @@ export interface PositionDto {
   marginUsed: number;
   positionStatus: 'OPEN' | 'CLOSED';
   priceStatus: 'live' | 'stale';
+  /** Orders of this instrument are a multiple of this. */
+  lotSize: number;
   /** The agent managing this position on the user's own paper account; null when they opened it themselves. */
   agent?: { id: string; name: string; status: string; quantity: number } | null;
 }
@@ -182,6 +188,8 @@ export interface PortfolioSummary {
    *  open rows' own `dailyPnl`, which stay gross and cannot see a position
    *  opened and closed today — see services/api/src/sim/daily-pnl.ts. */
   dailyPnl: number;
+  /** The part of it that closing fills made today, before charges. */
+  todaysRealizedPnl: number;
   positionValue: number;
   netWorth: number;
   openPositionsCount: number;
@@ -241,11 +249,21 @@ export interface TradeHistoryFilters {
   to?: string;
   symbol?: string;
   search?: string;
+  /** Who closed it: the person, an agent, or StartOva at the end of the day. */
+  closedBy?: 'you' | 'agent' | 'system';
   page?: number;
   pageSize?: number;
 }
 
-export type PortfolioValueRange = '1W' | '1M' | '3M' | '1Y' | 'ALL';
+/** Sums of the whole filtered list, not of the page that is shown. `result` is before charges. */
+export interface TradeHistorySummary {
+  trades: number;
+  won: number;
+  lost: number;
+  result: number;
+}
+
+export type PortfolioValueRange = '1W' | '1M' | '3M' | '6M' | '1Y' | 'ALL';
 export type MonthlyReturnsRange = '3M' | '6M' | '1Y';
 
 export interface PerformanceOverview {
@@ -264,6 +282,13 @@ export interface PerformanceOverview {
   totalTrades: number;
   winCount: number;
   lossCount: number;
+  /** Before charges, like every single result. Null when there is no such trade yet. */
+  averageWin: number | null;
+  averageLoss: number | null;
+  expectancy: number | null;
+  longestLosingRun: number;
+  /** The deepest fall of the account from an earlier high, in percent, zero or below. */
+  largestFallPct: number;
 }
 
 export interface TodayPerformance {
@@ -289,6 +314,8 @@ export interface DailyPnlBar {
   charges: number;
   /** realized + unrealized - charges. */
   netPnl: number;
+  /** How far the account's value moved since the bar before; the bars add up to the change of the line. */
+  change: number;
 }
 export interface MonthlyReturnBar {
   month: string;
@@ -437,8 +464,9 @@ export function fetchPortfolio(): Promise<PortfolioSummary> {
   return api('/sim/portfolio');
 }
 
-export function exitPosition(instrumentId: string, productType: ProductType = 'MIS'): Promise<OrderDto> {
-  return api(`/sim/positions/${instrumentId}/exit?productType=${productType}`, { method: 'POST' });
+/** Closes all of it, or `quantity` of it. The server refuses more than is held, so it never opens the other side. */
+export function exitPosition(instrumentId: string, productType: ProductType = 'MIS', quantity?: number): Promise<OrderDto> {
+  return api(`/sim/positions/${instrumentId}/exit?productType=${productType}${quantity ? `&quantity=${quantity}` : ''}`, { method: 'POST' });
 }
 
 /** One answer for each position: a refused or failed exit does not stop the others. */
@@ -472,22 +500,27 @@ function tradeHistoryQuery(filters: TradeHistoryFilters): string {
   if (filters.to) params.set('to', filters.to);
   if (filters.symbol) params.set('symbol', filters.symbol);
   if (filters.search) params.set('search', filters.search);
+  if (filters.closedBy) params.set('closedBy', filters.closedBy);
   if (filters.page) params.set('page', String(filters.page));
   if (filters.pageSize) params.set('pageSize', String(filters.pageSize));
   return params.toString();
 }
 
-export function fetchTradeHistory(filters: TradeHistoryFilters): Promise<{ rows: TradeHistoryRow[]; total: number }> {
+export function fetchTradeHistory(filters: TradeHistoryFilters): Promise<{ rows: TradeHistoryRow[]; total: number; summary: TradeHistorySummary }> {
   return api(`/sim/trade-history?${tradeHistoryQuery(filters)}`);
 }
 
 /** CSV export needs a raw (non-JSON) fetch — `api()` always parses JSON —
  *  then a client-side Blob download, since the browser has no other way to
  *  save an authenticated fetch response as a file. */
-export async function downloadTradeHistoryCsv(filters: Omit<TradeHistoryFilters, 'page' | 'pageSize'>): Promise<void> {
+export async function fetchTradeHistoryCsv(filters: Omit<TradeHistoryFilters, 'page' | 'pageSize'>): Promise<string> {
   const res = await apiFetch(`/sim/trade-history/export?${tradeHistoryQuery(filters)}`);
   if (!res.ok) throw new Error('Could not export trade history');
-  const blob = await res.blob();
+  return res.text();
+}
+
+export async function downloadTradeHistoryCsv(filters: Omit<TradeHistoryFilters, 'page' | 'pageSize'>): Promise<void> {
+  const blob = new Blob([await fetchTradeHistoryCsv(filters)], { type: 'text/csv;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

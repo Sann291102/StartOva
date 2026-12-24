@@ -845,11 +845,11 @@ export class OrderService {
   }
 
   /**
-   * Flattens one position with a MARKET order in the opposite direction.
-   * Reduce-only: if another closer got there first, this is refused (409)
+   * Closes one position, or `quantity` of it, with a MARKET order in the
+   * opposite direction. Reduce-only: if another closer got there first, this is refused (409)
    * rather than opening the opposite position.
    */
-  async exitPosition(userId: string, instrumentId: string, productType: ProductType = 'MIS'): Promise<Order> {
+  async exitPosition(userId: string, instrumentId: string, productType: ProductType = 'MIS', quantity?: number): Promise<Order> {
     const position = await this.prisma.position.findUnique({
       where: { userId_instrumentId_productType: { userId, instrumentId, productType } },
       include: { instrument: true },
@@ -859,7 +859,7 @@ export class OrderService {
       symbol: position.instrument.symbol,
       side: position.quantity > 0 ? 'SELL' : 'BUY',
       type: 'MARKET',
-      quantity: Math.abs(position.quantity),
+      quantity: quantity ?? Math.abs(position.quantity),
       productType,
       reduceOnly: true,
     });

@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { LeaderElectionService } from '../common/leader-election';
 import { nonOverlapping } from '../common/non-overlapping';
 import { PrismaService } from '../prisma/prisma.service';
-import { PortfolioService } from './portfolio.service';
+import { PortfolioService, type PortfolioSummary } from './portfolio.service';
 import { buildDays, largestFallPct, moversOf, pctReturn, round2, tradeFigures, type DayTrade, type TradeFigures } from './performance-days';
 import { isTradingDay, istDateKey, istMidnightUtc } from '../discipline/market-calendar';
 
@@ -292,7 +292,7 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** The days of a range, oldest first, from two reads whatever the range. */
-  private async history(userId: string, range: PortfolioValueRange | MonthlyReturnsRange): Promise<{ startingBalance: number; trades: DayTrade[]; days: DiaryEntry[] }> {
+  private async history(userId: string, range: PortfolioValueRange | MonthlyReturnsRange, known?: PortfolioSummary): Promise<{ startingBalance: number; trades: DayTrade[]; days: DiaryEntry[] }> {
     const wallet = await this.prisma.paperWallet.findUnique({ where: { userId }, select: { startingBalance: true, resetAt: true } });
     const startingBalance = wallet ? Number(wallet.startingBalance) : 0;
     const epoch = wallet?.resetAt ?? null;
@@ -316,18 +316,38 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
       captured.map((c) => ({ ...c, openingValue: Number(c.openingValue), closingValue: Number(c.closingValue), realizedPnl: Number(c.realizedPnl), unrealizedPnl: Number(c.unrealizedPnl), charges: Number(c.charges) })),
       epochDay,
     );
+    // The close of today is written once, soon after the session. Until midnight the
+    // account can still move, so today is always what the account is worth now.
+    const last = days[days.length - 1];
+    if (last?.dateKey === istDateKey()) {
+      const now = known ?? (await this.portfolio.summary(userId));
+      const today = trades.filter((t) => istDateKey(t.executedAt) === last.dateKey);
+      const openingValue = round2(now.netWorth - now.dailyPnl);
+      days[days.length - 1] = {
+        ...last,
+        openingValue,
+        closingValue: now.netWorth,
+        dailyReturnPct: pctReturn(openingValue, now.netWorth),
+        realizedPnl: now.todaysRealizedPnl,
+        unrealizedPnl: now.unrealizedPnl,
+        charges: now.todaysCharges,
+        tradesCount: today.length,
+        winCount: today.filter((t) => (t.realizedPnl ?? 0) > 0).length,
+        lossCount: today.filter((t) => (t.realizedPnl ?? 0) < 0).length,
+      };
+    }
     return { startingBalance, trades, days };
   }
 
   async overview(userId: string): Promise<PerformanceOverview> {
     const { dayKey: epochDay } = await this.epochOf(userId);
-    const [summary, prevSnapshot, past] = await Promise.all([
-      this.portfolio.summary(userId),
+    const summary = await this.portfolio.summary(userId);
+    const [prevSnapshot, past] = await Promise.all([
       this.prisma.portfolioSnapshot.findFirst({
         where: { userId, dateKey: { lt: istDateKey(), ...(epochDay ? { gt: epochDay } : {}) } },
         orderBy: { dateKey: 'desc' },
       }),
-      this.history(userId, 'ALL'),
+      this.history(userId, 'ALL', summary),
     ]);
     const prevClose = prevSnapshot ? Number(prevSnapshot.closingValue) : summary.startingBalance;
     const changeAmount = round2(summary.netWorth - prevClose);
@@ -347,7 +367,7 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
       availableMargin: summary.availableMargin,
       ...tradeFigures(past.trades.flatMap((t) => (t.realizedPnl === null ? [] : [t.realizedPnl]))),
       // The live value is the last point: a fall that is going on counts too.
-      largestFallPct: largestFallPct(past.startingBalance, [...past.days.slice(0, -1).map((d) => d.closingValue), summary.netWorth]),
+      largestFallPct: largestFallPct(past.startingBalance, [...past.days.map((d) => d.closingValue), summary.netWorth]),
     };
   }
 

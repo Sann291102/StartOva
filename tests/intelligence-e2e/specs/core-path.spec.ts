@@ -44,10 +44,11 @@ test('a new customer signs up, trades on paper and stays signed in', async ({ pa
 
   await page.goto('/portfolio');
   await passDisciplineGate(page);
-  await page.getByRole('button', { name: 'Positions', exact: true }).click();
+  const views = page.getByRole('navigation', { name: 'Portfolio' });
+  await views.getByRole('link', { name: 'Positions', exact: true }).click();
   await expect(page.getByText('TESTONE').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Orders', exact: true }).click();
-  await page.getByRole('tab', { name: 'Cancelled', exact: true }).click();
+  await views.getByRole('link', { name: 'Orders', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancelled', exact: true }).click();
   await expect(page.getByText('TESTONE').first()).toBeVisible();
 
   const exited = await request.post(sim('positions/exit-all'), { headers });

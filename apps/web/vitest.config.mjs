@@ -54,6 +54,8 @@ export default defineConfig({
       // privately with the workspace; the helpers that remain keep their tests here.
       // Option-chain strike selection and formatting: pure, no DOM.
       'src/lib/sentinel/**/*.test.ts',
+      // The paper account: own stop and exit, lines on the chart, what is sent and what is said.
+      'src/lib/account/account.test.ts',
       // The assistant's utterance resolver. Belongs under the "a mistake here is
       // an exposure, not a rendering bug" rule above: this grammar decides
       // whether "should I buy NIFTY at this price" is answered with a number or

@@ -56,6 +56,8 @@ export interface PositionDto {
    *  row still renders (using avgPrice as a placeholder) rather than
    *  disappearing or erroring the whole list. */
   priceStatus: 'live' | 'stale';
+  /** Orders of this instrument are a multiple of this. */
+  lotSize: number;
   /** The agent managing this position on the caller's own paper account. Null
    *  when the caller opened it themselves; absent on closed rows and when it
    *  could not be read. */
@@ -399,6 +401,7 @@ export class PositionService {
       marginUsed: Number(p.marginUsed),
       positionStatus: p.quantity === 0 ? 'CLOSED' : 'OPEN',
       priceStatus,
+      lotSize: p.instrument.lotSize,
     };
   }
 

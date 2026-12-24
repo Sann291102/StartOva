@@ -155,7 +155,8 @@ test('option chain: choose a contract, its figures, a strategy, and an order in 
   await form.getByRole('button', { name: 'Buy 65 on paper' }).click();
   // Filled at the price of the option and not of the index.
   await expect(form.getByText(/^Bought 65 NIFTY .* 10,100 Call at \d{1,3}\.\d\d on paper\.$/)).toBeVisible({ timeout: 20_000 });
-  await expect(blotter(page).getByRole('link', { name: /10100/ })).toHaveAttribute('href', /strike=10100&type=CE&expiry=/);
+  await blotter(page).getByRole('row', { name: /10100/ }).getByRole('button', { name: /^NIFTY/ }).click();
+  await expect(page.getByTestId('chosen-position').getByRole('link', { name: 'See on chart' })).toHaveAttribute('href', /strike=10100&type=CE&expiry=/);
 });
 
 test('layouts: closed, moved by keyboard, back after a reload and on another computer', async ({ page, browser }) => {

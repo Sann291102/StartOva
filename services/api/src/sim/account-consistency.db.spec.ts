@@ -345,6 +345,18 @@ describe.skipIf(!DATABASE_URL)('a paper account under simultaneous actions (real
       await expectAddsUp();
     });
 
+    it('closes a part on request, never more than is held, and the stop covers the rest', async () => {
+      await buy(100, { productType: 'MIS' });
+      const order = await stop(100);
+      await orders.exitPosition(userId, instrument.id, 'MIS', 30);
+      expect(await held('MIS')).toBe(70);
+      expect((await resting(order.id)).status).toBe('TRIGGER_PENDING');
+      await expect(orders.exitPosition(userId, instrument.id, 'MIS', 71)).rejects.toThrow(/^reduce-only/);
+      for (const wrong of [0, -5]) await expect(orders.exitPosition(userId, instrument.id, 'MIS', wrong)).rejects.toThrow(/positive integer/);
+      expect(await held('MIS')).toBe(70);
+      await expectAddsUp();
+    });
+
     it('leaves orders alone that open a position of their own, and those of other products', async () => {
       await buy(100, { productType: 'MIS' });
       const entry = await limit(5, { productType: 'MIS' });
