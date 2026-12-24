@@ -8,6 +8,7 @@ import { EmailService } from '../mail/email.service';
 import { EMAIL_TEMPLATES, listTemplates, renderTemplate, TemplateRenderError, type EmailTemplateKey } from '../mail/email-templates';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminAccessGuard } from './admin-access.guard';
+import { NoReason, OnlyReads, Right } from './operator/operator-rights';
 
 class PreviewDto {
   @ApiProperty({ required: false, type: Object, description: 'Override sample values (string values only).' })
@@ -41,6 +42,7 @@ function cleanVars(vars: Record<string, unknown> | undefined): Record<string, st
 @ApiTags('Admin')
 @ApiBearerAuth(SECURITY.bearer)
 @UseGuards(AdminAccessGuard)
+@Right('messages')
 @Controller('admin/email-templates')
 export class AdminEmailTemplatesController {
   constructor(
@@ -64,6 +66,7 @@ export class AdminEmailTemplatesController {
     };
   }
 
+  @OnlyReads()
   @Post(':key/preview')
   preview(@Param('key') key: string, @Body() dto: PreviewDto) {
     const k = templateOr404(key);
@@ -77,6 +80,7 @@ export class AdminEmailTemplatesController {
   }
 
   @Throttle(OTP_LIMIT)
+  @NoReason()
   @Post(':key/test-send')
   async testSend(@Param('key') key: string, @Req() req: { user?: { email?: string } }) {
     const k = templateOr404(key);

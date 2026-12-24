@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TEMPLATES } from '../curriculum';
 import { freshSeed } from '../curriculum/rng';
@@ -68,6 +68,13 @@ export class LearningQualityService {
     );
     const answers = rows.reduce((s, r) => s + r.answers, 0) + orphanAnswers;
     const correct = rows.reduce((s, r) => s + r.correct, 0);
+    const reviews = await this.prisma.questionReview.findMany({ where: { templateId: { in: rows.map((r) => r.templateId) } }, orderBy: { createdAt: 'desc' }, distinct: ['templateId'], select: { templateId: true, flags: true, operatorEmail: true, createdAt: true } });
+    const reviewOf = new Map(reviews.map((r) => [r.templateId, r]));
+    const templates = rows.map((r) => {
+      const review = reviewOf.get(r.templateId);
+      const seen = review && review.flags === flagText(r.flags) ? { at: review.createdAt.toISOString(), by: review.operatorEmail } : null;
+      return { ...r, seen };
+    });
     const byStatus = Object.fromEntries(attempts.map((a) => [a.status, a._count._all]));
     return {
       windowDays: days,
@@ -82,10 +89,22 @@ export class LearningQualityService {
         attemptsStarted: attempts.reduce((s, a) => s + a._count._all, 0),
         attemptsFinished: byStatus.finished ?? 0,
         templates: rows.length,
-        flagged: rows.filter((r) => !r.flags.includes('ok') && !(r.flags.length === 1 && (r.flags[0] === 'unused' || r.flags[0] === 'low-data'))).length,
+        flagged: rows.filter((r) => isFlagged(r.flags)).length,
+        toLookAt: templates.filter((r) => isFlagged(r.flags) && !r.seen).length,
         orphanAnswers,
       },
-      templates: rows,
+      templates,
     };
   }
+
+  /** An operator looked at this template as it is now flagged. */
+  async markSeen(templateId: string, operator: { id: string; email: string | null }) {
+    const row = (await this.quality(30)).templates.find((t) => t.templateId === templateId);
+    if (!row) throw new NotFoundException('No quiz template has this number.');
+    if (!row.seen) await this.prisma.questionReview.create({ data: { templateId, flags: flagText(row.flags), operatorId: operator.id, operatorEmail: operator.email } });
+    return { ok: true };
+  }
 }
+
+const isFlagged = (flags: readonly string[]) => !flags.includes('ok') && !(flags.length === 1 && (flags[0] === 'unused' || flags[0] === 'low-data'));
+const flagText = (flags: readonly string[]) => [...flags].sort().join(',');

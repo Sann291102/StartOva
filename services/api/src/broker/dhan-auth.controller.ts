@@ -10,6 +10,7 @@ import { primaryFrontendUrl } from '../common/frontend-url';
 import { clearSecureCookie, readCookie, serializeSecureCookie } from '../common/secure-cookie';
 import { STATE_TTL_MS } from './oauth-state';
 import { DhanAuthService, denyCrossUserAccess } from './dhan-auth.service';
+import { Right } from '../admin/operator/operator-rights';
 
 /**
  * Only the members actually used are declared, so this stays structural rather
@@ -165,6 +166,7 @@ export class DhanAuthController {
   @ApiBearerAuth(SECURITY.bearer)
   @UseGuards(AdminAccessGuard)
   @Throttle({ route: { ttl: 60_000, limit: 10 } })
+  @Right('look')
   @Get('readiness')
   readiness() {
     return this.dhan.readinessCached();

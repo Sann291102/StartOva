@@ -8,6 +8,7 @@ import { billingAudit } from '../billing/billing-audit';
 import { toClientError } from '../billing/stripe-errors';
 import { SECURITY } from '../swagger/swagger.setup';
 import { AdminAccessGuard } from './admin-access.guard';
+import { NoReason, Right } from './operator/operator-rights';
 
 class RefundDto {
   @ApiProperty({ required: false, description: 'Optional partial refund in minor units (cents/paise). Omit for full refund.' })
@@ -30,6 +31,7 @@ class RefundDto {
 @ApiTags('Admin')
 @ApiBearerAuth(SECURITY.bearer)
 @UseGuards(AdminAccessGuard)
+@Right('billing')
 @Controller('admin/billing')
 export class AdminBillingController {
   constructor(
@@ -98,6 +100,7 @@ export class AdminBillingController {
     return { events };
   }
 
+  @NoReason()
   @Post('webhooks/:eventId/retry')
   async retryWebhook(@Param('eventId') eventId: string) {
     try {

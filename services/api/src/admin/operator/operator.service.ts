@@ -70,6 +70,7 @@ export interface OperatorIdentity {
   id: string;
   email: string;
   name: string | null;
+  role: string;
 }
 
 export interface OperatorLoginResult {
@@ -194,7 +195,7 @@ export class OperatorService {
 
     return {
       ok: true,
-      result: { assertion, expiresAtMs, operator: { id: account.id, email: account.email, name: account.name } },
+      result: { assertion, expiresAtMs, operator: { id: account.id, email: account.email, name: account.name, role: account.role } },
     };
   }
 
@@ -226,13 +227,13 @@ export class OperatorService {
 
     const account = await this.prisma.operatorAccount.findUnique({
       where: { id: claims.sub },
-      select: { id: true, email: true, name: true, disabledAt: true },
+      select: { id: true, email: true, name: true, role: true, disabledAt: true },
     });
 
     if (!account) return { ok: false, reason: 'unknown_account' };
     if (account.disabledAt) return { ok: false, reason: 'account_disabled' };
 
-    return { ok: true, operator: { id: account.id, email: account.email, name: account.name } };
+    return { ok: true, operator: { id: account.id, email: account.email, name: account.name, role: account.role } };
   }
 
   /** Fire-and-forget liveness stamp, so the console can show who is currently

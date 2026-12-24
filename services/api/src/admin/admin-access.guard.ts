@@ -4,6 +4,7 @@ import { securityLog } from '../common/security-log';
 import { isSecretAcceptable } from '../common/secret-validation';
 import { AdminGuard } from './admin.guard';
 import { OperatorService } from './operator/operator.service';
+import { RIGHT_KEY, isOperatorRole, mayDo, type AdminActor, type OperatorRight } from './operator/operator-rights';
 
 /**
  * The gate on `AdminController`. Two ways in, and the operator token is
@@ -60,7 +61,10 @@ export class AdminAccessGuard implements CanActivate {
     // own operator-token check, its own JWT verification, its own database
     // `isAdmin` lookup and its own denial logging.
     if (typeof assertion !== 'string' || assertion.length === 0) {
-      return this.productAdmin.canActivate(context);
+      const allowed = await this.productAdmin.canActivate(context);
+      // The admin of the product is the owner's own account, without a role.
+      if (allowed) req.adminActor = { id: req.user?.sub ?? 'unknown', email: req.user?.email ?? null, role: 'owner' } satisfies AdminActor;
+      return allowed;
     }
 
     const ip = req.ip ?? null;
@@ -100,6 +104,16 @@ export class AdminAccessGuard implements CanActivate {
         ? new ForbiddenException('Operator account is disabled')
         : new UnauthorizedException('Invalid operator assertion');
     }
+
+    // The account is genuine. What it may do is a second question, and the answer
+    // is read from the database with it, so a changed role counts at once.
+    const { role } = verdict.operator;
+    const right = (Reflect.getMetadata(RIGHT_KEY, context.getHandler()) ?? Reflect.getMetadata(RIGHT_KEY, context.getClass())) as OperatorRight | undefined;
+    if (!isOperatorRole(role) || !mayDo(role, right)) {
+      deny('admin.operator.right_denied', { operatorId: verdict.operator.id, role, right: right ?? 'owner_only' });
+      throw new ForbiddenException('Your role does not allow this. Nothing was changed.');
+    }
+    req.adminActor = { id: `operator:${verdict.operator.id}`, email: verdict.operator.email, role } satisfies AdminActor;
 
     // Shaped exactly like the product-admin path's `req.user`, so every handler
     // downstream is oblivious to which door the request came through. `sub` is

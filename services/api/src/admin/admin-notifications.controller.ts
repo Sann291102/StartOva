@@ -4,6 +4,7 @@ import { IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-va
 import { NotificationService } from '../notification/notification.service';
 import { SECURITY } from '../swagger/swagger.setup';
 import { AdminAccessGuard } from './admin-access.guard';
+import { NoReason, Right } from './operator/operator-rights';
 
 class BroadcastAnnouncementDto {
   @ApiProperty({ maxLength: 160 })
@@ -27,6 +28,7 @@ class BroadcastAnnouncementDto {
 @ApiTags('Admin')
 @ApiBearerAuth(SECURITY.bearer)
 @UseGuards(AdminAccessGuard)
+@Right('messages')
 @Controller('admin/notifications')
 export class AdminNotificationsController {
   constructor(private readonly notifications: NotificationService) {}
@@ -47,6 +49,8 @@ export class AdminNotificationsController {
     });
   }
 
+  @Right('accounts')
+  @NoReason()
   @Post('cleanup')
   cleanup() {
     return this.notifications.cleanupOldRecords();
