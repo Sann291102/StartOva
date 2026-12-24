@@ -96,6 +96,7 @@ async function seedPlans() {
         { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 5, quotaPeriod: 'DAY' },
         { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 40000, quotaPeriod: 'DAY' },
         { capability: 'backtest_runs', quotaMetric: 'backtest.runs', quotaLimit: 5, quotaPeriod: 'DAY' },
+        { capability: 'price_alerts', quotaLimit: 5 },
       ],
     },
     {
@@ -122,6 +123,7 @@ async function seedPlans() {
         { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 50, quotaPeriod: 'DAY' },
         { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 250000, quotaPeriod: 'DAY' },
         { capability: 'backtest_runs', quotaMetric: 'backtest.runs', quotaLimit: 20, quotaPeriod: 'DAY' },
+        { capability: 'price_alerts', quotaLimit: 20 },
       ],
     },
     {
@@ -138,6 +140,7 @@ async function seedPlans() {
         { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 50, quotaPeriod: 'DAY' },
         { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 250000, quotaPeriod: 'DAY' },
         { capability: 'backtest_runs', quotaMetric: 'backtest.runs', quotaLimit: 20, quotaPeriod: 'DAY' },
+        { capability: 'price_alerts', quotaLimit: 20 },
         { capability: 'ai_research' },
       ],
     },
@@ -157,6 +160,7 @@ async function seedPlans() {
         { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 50, quotaPeriod: 'DAY' },
         { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 250000, quotaPeriod: 'DAY' },
         { capability: 'backtest_runs', quotaMetric: 'backtest.runs', quotaLimit: 20, quotaPeriod: 'DAY' },
+        { capability: 'price_alerts', quotaLimit: 20 },
         { capability: 'ai_research' },
       ],
     },
@@ -185,6 +189,7 @@ async function seedPlans() {
         { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 50, quotaPeriod: 'DAY' },
         { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 250000, quotaPeriod: 'DAY' },
         { capability: 'backtest_runs', quotaMetric: 'backtest.runs', quotaLimit: 20, quotaPeriod: 'DAY' },
+        { capability: 'price_alerts', quotaLimit: 20 },
       ],
     },
     {
@@ -204,6 +209,7 @@ async function seedPlans() {
         { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: 50, quotaPeriod: 'DAY' },
         { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: 250000, quotaPeriod: 'DAY' },
         { capability: 'backtest_runs', quotaMetric: 'backtest.runs', quotaLimit: 20, quotaPeriod: 'DAY' },
+        { capability: 'price_alerts', quotaLimit: 20 },
       ],
     },
   ];

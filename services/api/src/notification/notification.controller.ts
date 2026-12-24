@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
@@ -102,6 +102,13 @@ export class NotificationController {
   async markRead(@Req() req: AuthedRequest, @Param('id') id: string) {
     await this.notifications.markRead(req.user.sub, id);
     return { ok: true };
+  }
+
+  /** Remove one of the caller's own messages for good. A foreign id answers 404. */
+  @HttpCode(204)
+  @Delete(':id')
+  async remove(@Req() req: AuthedRequest, @Param('id') id: string) {
+    await this.notifications.remove(req.user.sub, id);
   }
 
   /** Mark every notification read. */

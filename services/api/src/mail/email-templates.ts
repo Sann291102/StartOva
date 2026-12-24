@@ -45,7 +45,8 @@ export type EmailTemplateKey =
   | 'subscription_expired'
   | 'subscription_past_due'
   | 'plan_changed'
-  | 'system_announcement';
+  | 'system_announcement'
+  | 'price_alert';
 
 export interface EmailTemplateDef {
   key: EmailTemplateKey;
@@ -446,6 +447,18 @@ export const EMAIL_TEMPLATES: Record<EmailTemplateKey, EmailTemplateDef> = {
     paragraphs: ['{{Message}}'],
     cta: { label: 'Open workspace', url: '{{AppUrl}}/dashboard' },
     sample: { ...SAMPLE_PERSON, Title: 'Scheduled maintenance', Message: 'Market data sync will refresh at 08:00 IST.' },
+  },
+  price_alert: {
+    key: 'price_alert',
+    version: 1,
+    name: 'Price Alert',
+    description: 'A price alert the person set was reached. Sent once per alert.',
+    subject: '{{Title}}',
+    preheader: '{{Message}}',
+    heading: '{{Title}}',
+    paragraphs: ['{{Message}}', 'An alert says what happened. It never says what to do about it.'],
+    cta: { label: 'See my alerts', url: '{{AppUrl}}/notifications?view=alerts' },
+    sample: { ...SAMPLE_PERSON, Title: 'TESTONE reached 110 from below', Message: 'The price was 110.05. Your alert, set 21 Dec.' },
   },
 };
 

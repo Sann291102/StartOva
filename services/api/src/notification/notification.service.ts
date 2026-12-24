@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { NotificationCategory, Prisma } from '@prisma/client';
 import { Observable, Subject } from 'rxjs';
 import { LeaderElectionService } from '../common/leader-election';
@@ -128,6 +128,11 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       where: { id, userId },
       data: { read: true },
     });
+  }
+
+  async remove(userId: string, id: string): Promise<void> {
+    const { count } = await this.prisma.notification.deleteMany({ where: { id, userId } });
+    if (count === 0) throw new NotFoundException('Message not found');
   }
 
   async markAllRead(userId: string): Promise<void> {

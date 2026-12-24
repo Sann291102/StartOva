@@ -187,6 +187,7 @@ model User {
   entitlementOverrides       EntitlementOverride[]
   journalEntries             JournalEntry[]
   notifications              Notification[]
+  priceAlerts PriceAlert[]
   aiConversations            AiConversation[]
   disciplineSessions         DisciplineSession[]
   disciplineRules            DisciplineRules?
@@ -1312,6 +1313,27 @@ enum NotificationCategory {
   broker
   billing
   announcement
+}
+
+/// A price alert a person typed. Sent once per round; turning it on again starts a new round.
+model PriceAlert {
+  id        String    @id @default(uuid())
+  userId    String
+  symbol    String
+  name      String
+  kind      String // ABOVE | BELOW | MOVE (percent of the day, up or down)
+  value     Decimal   @db.Decimal(14, 2)
+  state     String    @default("ACTIVE") // ACTIVE | PAUSED | SENT
+  round     Int       @default(1)
+  byEmail   Boolean   @default(false)
+  sentAt    DateTime?
+  sentValue String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([state, id])
 }
 
 model Notification {

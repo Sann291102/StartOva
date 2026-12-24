@@ -21,6 +21,7 @@ describe('email template registry', () => {
         'payment_method_removed',
         'payment_successful',
         'plan_changed',
+        'price_alert',
         'refund_confirmation',
         'resend_verification',
         'subscription_canceled',
