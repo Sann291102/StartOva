@@ -1,12 +1,13 @@
-import { LearningClient } from '@/components/learning/LearningClient';
+import { Suspense } from 'react';
+import { Skeleton } from '@startova/ui';
+import { Library } from '@/components/learning/new/Courses';
 
-export const metadata = { title: 'Knowledge library — StartOva Learning' };
+export const metadata = { title: 'Library, StartOva Learning' };
 
-/**
- * The generated course hub (services/api LearningController proxying the
- * learning-platform generator), unchanged. It was the Learning homepage until
- * Task 4C made the structured lesson tracks the home; it lives here now.
- */
 export default function LearningLibraryPage() {
-  return <LearningClient />;
+  return (
+    <Suspense fallback={<Skeleton className="m-5 h-[420px]" />}>
+      <Library />
+    </Suspense>
+  );
 }

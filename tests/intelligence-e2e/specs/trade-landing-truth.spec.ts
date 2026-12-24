@@ -59,8 +59,8 @@ test.describe('option chain and strategy picker', () => {
       await page.getByRole('button', { name: /^See .* on a chart$/ }).first().click();
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByTestId('expiries-unavailable')).toBeVisible({ timeout: 60_000 });
-      await expect(dialog.getByRole('button', { name: 'Show on chart' })).toBeDisabled();
-      await expect(dialog.locator('option')).toHaveCount(0);
+      await expect(dialog.getByRole('button', { name: 'Draw it' })).toBeDisabled();
+      await expect(dialog.getByLabel('Expiry')).toHaveCount(0);
     } else {
       // Real expiries: each tab is a date label from Dhan's list ("29 Dec").
       const tabs = page.getByRole('group', { name: 'Expiry' }).getByRole('button');
@@ -71,8 +71,8 @@ test.describe('option chain and strategy picker', () => {
       await page.goto('/learning/strategies');
       await page.getByRole('button', { name: /^See .* on a chart$/ }).first().click();
       const dialog = page.getByRole('dialog');
-      await expect(dialog.getByRole('button', { name: 'Show on chart' })).toBeEnabled({ timeout: 60_000 });
-      await expect(dialog.locator('option').first()).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);
+      await expect(dialog.getByRole('button', { name: 'Draw it' })).toBeEnabled({ timeout: 60_000 });
+      await expect(dialog.getByLabel('Expiry').locator('option').first()).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);
     }
   });
 });

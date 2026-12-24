@@ -1,10 +1,8 @@
-import { CoursePathClient } from '@/components/learning/CoursePathClient';
+import { Course } from '@/components/learning/new/Courses';
 
-export const metadata = { title: 'Course — StartOva Learning' };
+export const metadata = { title: 'Course, StartOva Learning' };
 
-/** Restored 2026-08-04. A generated learning path. `courseId` selects the course. */
-export default async function CoursePage({ params: paramsPromise }: { params: Promise<{ courseId: string }> }) {
-  // Next 15+ passes route params as a Promise.
-  const params = await paramsPromise;
-  return <CoursePathClient courseId={params.courseId} />;
+export default async function CoursePage({ params }: { params: Promise<{ courseId: string }> }) {
+  const { courseId } = await params;
+  return <Course courseId={decodeURIComponent(courseId)} />;
 }

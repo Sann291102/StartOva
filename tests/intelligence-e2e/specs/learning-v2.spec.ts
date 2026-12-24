@@ -5,7 +5,7 @@ import { API, accessToken, grantPlan, newPerson, passDisciplineGate, registerAnd
  * Task 4C (Learning v2 screens), against a RUNNING isolated stack with
  * nothing stubbed: the real `/learning/v2` API, its quiz engine and grading.
  *
- *   - The Learning home shows the beginner, intermediate and advanced tracks.
+ *   - The Learning home shows every lesson, by topic, and goes on where somebody stopped.
  *   - A lesson shows its objectives and an illustration that is labelled as
  *     one (synthetic, no price axis), never as market data.
  *   - A quiz is answered through the screen; every answer gets the server's
@@ -26,10 +26,17 @@ async function answerCurrent(page: Page) {
   const format = await card.getAttribute('data-format');
   if (format === 'numeric') {
     await card.getByTestId('quiz-number').fill('1');
-  } else if (format !== 'ordering') {
-    await card.getByTestId('quiz-option').first().click();
+  } else if (format === 'ordering') {
+    // Moved with the keyboard: the focus stays on the item that moved.
+    const first = await card.getByRole('listitem').first().getAttribute('data-item');
+    await card.getByRole('button', { name: /^Move down/ }).first().press('Enter');
+    await expect(card.getByRole('listitem').nth(1)).toHaveAttribute('data-item', first!);
+    await expect(card.getByRole('listitem').nth(1).getByRole('button', { name: /^Move/ }).and(page.locator(':focus'))).toHaveCount(1);
+  } else {
+    await card.getByRole('radio').first().press('Space');
+    await expect(card.getByRole('radio').first()).toBeChecked();
   }
-  await card.getByTestId('quiz-submit').click();
+  await card.getByTestId('quiz-submit').press('Enter');
   const feedback = card.getByTestId('quiz-feedback');
   await expect(feedback).toBeVisible();
   const correct = await feedback.getAttribute('data-correct');
@@ -64,15 +71,17 @@ test('Learning v2: tracks, illustrated lesson, adaptive quiz, progress and the p
   // Home: three tracks; the beginner lessons are open, the advanced ones locked for a free account.
   await page.goto('/learning');
   await passDisciplineGate(page);
-  for (const track of ['beginner', 'intermediate', 'advanced']) {
-    await expect(page.getByTestId(`learning-track-${track}`)).toBeVisible({ timeout: 90_000 });
-  }
+  await expect(page.getByRole('heading', { name: /^All \d+ lessons$/ })).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId('learning-now')).toContainText('Start here');
+  await page.getByRole('group', { name: 'Topic' }).getByRole('button', { name: 'Smart money' }).click();
+  await expect(page.getByTestId('learning-lesson-support-resistance')).toHaveCount(0);
+  await page.getByRole('group', { name: 'Topic' }).getByRole('button', { name: 'All', exact: true }).click();
   await expect(page.getByTestId('learning-lesson-support-resistance')).toHaveAttribute('data-locked', 'false');
   await expect(page.getByTestId('learning-lesson-order-blocks')).toHaveAttribute('data-locked', 'true');
   await expect(page.getByTestId('learning-progress-strip')).toBeVisible();
 
   // Lesson: objectives and a labelled synthetic illustration.
-  await page.getByTestId('learning-lesson-support-resistance').click();
+  await page.getByTestId('learning-lesson-support-resistance').getByRole('link').click();
   await expect(page).toHaveURL(/\/learning\/lessons\/support-resistance$/, { timeout: 60_000 });
   await expect(page.getByTestId('lesson-title')).toContainText(/support/i, { timeout: 60_000 });
   await expect(page.getByTestId('lesson-objectives').locator('li').first()).toBeVisible();
@@ -82,8 +91,23 @@ test('Learning v2: tracks, illustrated lesson, adaptive quiz, progress and the p
   await expect(chart.locator('svg text').first()).toHaveText('Illustration');
   await expect(chart.locator('figcaption')).not.toBeEmpty();
 
-  // Quiz 1, answered through the screen.
-  await page.getByTestId('lesson-start-quiz').click();
+  // Part by part; the part stands in the address and is where the home page goes on.
+  await page.getByRole('button', { name: 'Next part' }).click();
+  await expect(page).toHaveURL(/[?&]part=2$/);
+  await expect(page.getByTestId('lesson-section').getByRole('heading')).toBeFocused();
+  await page.getByRole('button', { name: 'Show answer' }).click();
+  await expect(page.getByTestId('flash-answer')).not.toBeEmpty();
+  await page.goto('/learning');
+  await expect(page.getByTestId('learning-now')).toHaveAttribute('data-lesson', 'support-resistance', { timeout: 60_000 });
+  await expect(page.getByTestId('learning-now')).toContainText(/Part 2 of \d/);
+  await page.getByTestId('learning-now').getByRole('link', { name: 'Continue' }).click();
+  await expect(page.getByTestId('lesson-section')).toHaveAttribute('data-part', '2', { timeout: 60_000 });
+  await page.getByRole('list').getByRole('button', { name: 'Common mistakes' }).click();
+  await page.getByTestId('lesson-mark-read').click();
+  await expect(page.getByTestId('lesson-mark-read')).toHaveText('Marked as read');
+
+  // Quiz 1, answered through the screen and with the keyboard.
+  await page.getByRole('link', { name: /^Take (the|a new) quiz$/ }).click();
   await expect(page).toHaveURL(/\/learning\/lessons\/support-resistance\/quiz/);
   await page.getByTestId('quiz-start').click();
   await expect(page).toHaveURL(/[?&]attempt=[0-9a-f-]{36}/, { timeout: 60_000 });
@@ -115,7 +139,8 @@ test('Learning v2: tracks, illustrated lesson, adaptive quiz, progress and the p
   if (analytics.accuracy !== null) {
     await expect(page.getByTestId('stat-accuracy')).toContainText(`${Math.round(analytics.accuracy * 100)}%`);
   }
-  await expect(page.getByTestId('progress-lessons')).toContainText(/support/i);
+  await expect(page.getByTestId('progress-lessons').getByRole('row', { name: /^Support/ })).toContainText('Yes');
+  await expect(page.getByTestId('learning-week').locator('[data-state="done"]')).toHaveCount(1);
 
   // Premium lock: the screen and the server agree, then Intelligence opens it.
   expect((await page.request.get(`${API}/learning/v2/lessons/order-blocks`, { headers: auth })).status()).toBe(403);
@@ -130,4 +155,9 @@ test('Learning v2: tracks, illustrated lesson, adaptive quiz, progress and the p
   // The old course library is still reachable.
   await page.goto('/learning/library');
   await expect(page).toHaveURL(/\/learning\/library$/);
+  const courses = (await (await page.request.get(`${API}/learning/courses`, { headers: auth })).json()) as { courses: { id: string; name: string; lessonCount: number }[] };
+  await expect(page.getByTestId(`course-${courses.courses[0].id}`)).toContainText(courses.courses[0].name, { timeout: 60_000 });
+  await expect(page.getByTestId('library-empty')).toHaveCount(courses.courses.every((c) => c.lessonCount === 0) ? 1 : 0);
+  await page.getByTestId(`course-${courses.courses[0].id}`).getByRole('link').click();
+  await expect(page.getByRole('heading', { level: 1, name: courses.courses[0].name })).toBeVisible({ timeout: 60_000 });
 });

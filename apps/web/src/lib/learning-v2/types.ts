@@ -176,6 +176,8 @@ export interface AnalyticsResponse {
   concepts: ConceptStat[];
   lessons: Array<LessonStatus & { title: string; track: Track }>;
   recommendations: Recommendation[];
+  /** Days (IST) with an answer or a finished lesson, newest first. Absent on older API builds. */
+  activeDays?: string[];
   thresholds: { strong: { minAnswers: number; accuracy: number }; weak: { minAnswers: number; accuracy: number }; passPct: number };
 }
 
