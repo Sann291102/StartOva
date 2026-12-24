@@ -58,19 +58,20 @@ function useGreeting(): string {
 }
 const useFirstName = () => useSessionStore((s) => s.user?.firstName?.trim() || null);
 
-function IndexCard({ symbol, name, chosen, onChoose }: { symbol: string; name: string; chosen: boolean; onChoose: () => void }) {
+/** One index, small. It opens its chart. */
+function IndexCard({ symbol, name }: { symbol: string; name: string }) {
   const { quotes, status } = usePrices();
   const candles = useDailyCandles(symbol);
   const q = status === 'unreachable' ? undefined : quotes?.find((x) => x.symbol === symbol);
   return (
-    <button type="button" aria-pressed={chosen} onClick={onChoose} className={cn('min-w-0 rounded-card border bg-card px-2.5 pb-1.5 pt-2.5 text-left hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', chosen ? 'border-accent' : 'border-border')}>
+    <UiLink href={tradeHref(symbol)} className="block min-w-0 rounded-card border border-border bg-card px-2.5 pb-1.5 pt-2.5 text-left text-text hover:border-accent hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
       <span className="flex items-baseline justify-between gap-2 pb-1.5 text-[13px]">
         <b className="text-[14px]">{name}</b>
         <span className="tabular-nums">{known(q?.ltp) ? fmt(q.ltp) : 'No price'}</span>
         <Change value={known(q?.ltp) ? q.changePct : null} missing="" />
       </span>
       {candles.data && candles.data.length > 1 ? <MiniCandles candles={candles.data} name={name} /> : candles.isPending ? <Skeleton className="aspect-[320/118] w-full" /> : <span className="grid aspect-[320/118] place-items-center text-[12px] text-muted">No price history right now</span>}
-    </button>
+    </UiLink>
   );
 }
 
@@ -94,7 +95,7 @@ function DeskHome() {
       {status === 'unreachable' && <p role="status" data-testid="feed-unavailable" className="mb-3 rounded-control bg-amber-bg px-3 py-2 text-[13px] text-amber">Live prices are unavailable right now. Names are shown without prices; nothing is estimated.</p>}
 
       <div role="region" aria-label="Index overview" className="grid grid-cols-4 gap-2.5 max-[1000px]:grid-cols-2">
-        {HOME_INDICES.map((i) => <IndexCard key={i.symbol} {...i} chosen={i === index} onChoose={() => setIndex(i)} />)}
+        {HOME_INDICES.map((i) => <IndexCard key={i.symbol} {...i} />)}
       </div>
       <div className="mt-2.5 rounded-card border border-border bg-card px-3 py-2.5" data-testid="home-breadth">
         {breadth ? <BreadthBar up={breadth.up} unchanged={breadth.unchanged} down={breadth.down} group={`${breadth.counted} F&O stocks`} /> : <p className="text-[13px] text-muted">How many stocks rose is known when prices are there.</p>}
@@ -110,7 +111,7 @@ function DeskHome() {
       </div>
 
       <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] gap-8 pt-5 max-[1000px]:grid-cols-1">
-        <HomeChart symbol={index.symbol} name={index.name} />
+        <HomeChart symbol={index.symbol} name={index.name} onIndex={(symbol) => setIndex(HOME_INDICES.find((i) => i.symbol === symbol)!)} />
         <HomeWatchlist />
       </div>
       <div className="grid grid-cols-3 gap-x-8 gap-y-5 pt-5 max-[1100px]:grid-cols-1">

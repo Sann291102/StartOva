@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { cn } from '../lib/cn';
 
 export interface DataColumn<Row> {
@@ -33,6 +33,8 @@ export interface DataTableProps<Row> {
   /** The body scrolls inside this height with the head fixed. Needed for long lists. */
   maxHeight?: number | string;
   selectedKey?: string | null;
+  /** A click anywhere on a row. Keep a button or link in the row that does the same for the keyboard. */
+  onRow?: (row: Row) => void;
   empty?: ReactNode;
   className?: string;
 }
@@ -58,7 +60,7 @@ export function sortRows<Row>(rows: readonly Row[], column: DataColumn<Row> | un
  * The table of the design: 30px rows, quiet head that stays in view, figures to
  * the right. A real `<table>`; the first column is the row's heading.
  */
-export function DataTable<Row>({ caption, columns, rows, rowKey, sort, onSort, maxHeight, selectedKey, empty, className }: DataTableProps<Row>) {
+export function DataTable<Row>({ caption, columns, rows, rowKey, sort, onSort, maxHeight, selectedKey, onRow, empty, className }: DataTableProps<Row>) {
   const [own, setOwn] = useState<DataSort | null>(null);
   const active = sort === undefined ? own : sort;
   const sorted = useMemo(() => sortRows(rows, columns.find((c) => c.key === active?.key), !!active?.descending), [rows, columns, active?.key, active?.descending]);
@@ -93,6 +95,11 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, sort, onSort, m
   };
   const cell = (c: DataColumn<Row>, i: number) =>
     cn('h-row whitespace-nowrap border-b border-border px-2 font-normal', i === 0 && 'pl-0', c.align === 'left' || i === 0 ? 'text-left' : 'text-right', c.hideOnPhone && 'max-[760px]:hidden');
+  const pressRow = (e: MouseEvent, row: Row) => {
+    // What has its own action keeps it, and marking a figure to copy it is not a click.
+    if ((e.target as Element).closest('a, button, input, select, textarea, label') || window.getSelection()?.toString()) return;
+    onRow?.(row);
+  };
   const gap = (height: number) => height > 0 && <tr aria-hidden="true"><td colSpan={columns.length} style={{ height, padding: 0 }} /></tr>;
 
   if (rows.length === 0 && empty != null) return <div className={cn('py-3 text-[14px] text-text', className)}>{empty}</div>;
@@ -124,7 +131,7 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, sort, onSort, m
           {sorted.slice(from, to).map((row, n) => {
             const key = rowKey(row);
             return (
-              <tr key={key} data-row="" aria-rowindex={from + n + 2} aria-selected={selectedKey === key || undefined} className={cn('hover:bg-hover', selectedKey === key && 'bg-hover')}>
+              <tr key={key} data-row="" aria-rowindex={from + n + 2} aria-selected={selectedKey === key || undefined} onClick={onRow && ((e) => pressRow(e, row))} className={cn('hover:bg-hover', onRow && 'cursor-pointer', selectedKey === key && 'bg-hover')}>
                 {columns.map((c, i) => (i === 0 ? <th key={c.key} scope="row" className={cell(c, i)}>{c.cell(row)}</th> : <td key={c.key} className={cell(c, i)}>{c.cell(row)}</td>))}
               </tr>
             );

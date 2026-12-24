@@ -73,6 +73,12 @@ export function Chain({ instrument, firstExpiry, short }: { instrument: Instrume
   const go = (p: Picked, action?: 'buy' | 'sell') => {
     const q = new URLSearchParams({ symbol, strike: String(p.strike), type: p.type, expiry: expiry!.iso });
     if (action) q.set('action', action);
+    // Back leads to the same expiry again: the address of the chain keeps it.
+    const here = new URL(window.location.href);
+    if (here.searchParams.get('view') === 'optionChain') {
+      here.searchParams.set('expiry', expiry!.iso);
+      window.history.replaceState(null, '', here);
+    }
     router.push(`/trade?${q}`);
   };
   const part = picked && expiry ? { symbol, expiry: expiry.iso, strike: picked.strike, type: picked.type } : null;
@@ -108,12 +114,12 @@ export function Chain({ instrument, firstExpiry, short }: { instrument: Instrume
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => <Line key={r.strike} row={r} near={r.strike === near} fields={fields} picked={picked} onPick={setPicked} title={title} />)}
+                {rows.map((r) => <Line key={r.strike} row={r} near={r.strike === near} fields={fields} picked={picked} onOpen={go} onPick={setPicked} title={title} />)}
               </tbody>
             </table>
           </div>
           <div className="sticky bottom-0 z-[2] flex flex-wrap items-center gap-2 border-t border-border bg-bg py-2.5" role="group" aria-label="With the chosen contract">
-            <p className="basis-full text-[12px] text-muted" role="status">{picked ? <><b className="text-text">{title(picked)}</b> {leg?.price != null ? fmt(leg.price) : 'No price'}</> : 'Press a price in the table to choose a contract. Then:'}</p>
+            <p className="basis-full text-[12px] text-muted" role="status">{picked ? <><b className="text-text">{title(picked)}</b> {leg?.price != null ? fmt(leg.price) : 'No price'}</> : 'Press a price to open its chart. Press + to select a contract, then:'}</p>
             <Button variant="outline" disabled={!picked} onClick={() => go(picked!, 'buy')}>Buy</Button>
             <Button variant="outline" disabled={!picked} onClick={() => go(picked!, 'sell')}>Sell</Button>
             <Button variant="outline" disabled={!picked} onClick={() => go(picked!)}>Chart</Button>
@@ -132,7 +138,7 @@ export function Chain({ instrument, firstExpiry, short }: { instrument: Instrume
   );
 }
 
-function Line({ row, near, fields, picked, onPick, title }: { row: ChainRow; near: boolean; fields: (typeof FIELDS)[Shown]; picked: Picked | null; onPick: (p: Picked) => void; title: (p: Picked) => string }) {
+function Line({ row, near, fields, picked, onOpen, onPick, title }: { row: ChainRow; near: boolean; fields: (typeof FIELDS)[Shown]; picked: Picked | null; onOpen: (p: Picked) => void; onPick: (p: Picked) => void; title: (p: Picked) => string }) {
   const cell = 'h-row whitespace-nowrap border-b border-border px-2';
   const price = (type: 'CE' | 'PE', leg: ChainLeg | null) => {
     const p = { strike: row.strike, type };
@@ -140,9 +146,14 @@ function Line({ row, near, fields, picked, onPick, title }: { row: ChainRow; nea
     return (
       <td key={type} className={cell}>
         {leg?.price == null ? none : (
-          <button type="button" aria-pressed={on} aria-label={`${title(p)}, ${fmt(leg.price)}`} onClick={() => onPick(p)} className={cn('min-h-[24px] rounded-tag px-1.5 font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent', on ? 'bg-accent-bg text-accent' : 'text-text hover:bg-hover')}>
-            {fmt(leg.price)}
-          </button>
+          <span className="inline-flex items-center gap-1">
+            <button type="button" aria-label={`${title(p)}, ${fmt(leg.price)}, open the chart`} title="Open the chart" onClick={() => onOpen(p)} className={cn('min-h-[24px] rounded-tag px-1.5 font-semibold hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent', on ? 'bg-accent-bg text-accent' : 'text-text hover:bg-hover')}>
+              {fmt(leg.price)}
+            </button>
+            <button type="button" aria-pressed={on} aria-label={`Select ${title(p)}`} title="Select this contract" onClick={() => onPick(p)} className={cn('grid h-6 w-6 place-items-center rounded-tag border font-semibold leading-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent', on ? 'border-accent bg-accent-bg text-accent' : 'border-border2 text-muted hover:bg-hover hover:text-text')}>
+              +
+            </button>
+          </span>
         )}
       </td>
     );

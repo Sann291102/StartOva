@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { Skeleton } from '@startova/ui';
+import { Skeleton, cn } from '@startova/ui';
 import type { VelaChartViewProps } from './vela/VelaChartView';
 import { VelaErrorBoundary } from './vela/VelaErrorBoundary';
 
@@ -20,7 +20,7 @@ const Chart = dynamic(() => import('./vela/VelaChartView').then((m) => m.VelaCha
  */
 export function ChartFrame({ height = 320, className, ...props }: VelaChartViewProps) {
   return (
-    <div className={className} style={{ height }} data-chart-frame="">
+    <div className={cn('isolate', className)} style={{ height }} data-chart-frame="">
       <VelaErrorBoundary height={height}>
         <Chart height={height} {...props} />
       </VelaErrorBoundary>

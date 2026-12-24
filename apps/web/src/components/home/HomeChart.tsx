@@ -9,7 +9,7 @@ import { useActiveChart } from '@/lib/hooks/useActiveChart';
 import { useCandles } from '@/lib/hooks/useCandles';
 import { instrumentBySymbol } from '@/lib/instruments/catalog';
 import { groupCandles } from '@/lib/markets/candles';
-import { DAILY_SPAN } from './useHome';
+import { DAILY_SPAN, HOME_INDICES } from './useHome';
 
 /** The candle, how many days back, and what several days are put together to. */
 const TIMES: Record<string, { interval: CandleInterval; days: number; minutes?: number; by?: 'week' | 'month' }> = {
@@ -22,8 +22,8 @@ const TIMES: Record<string, { interval: CandleInterval; days: number; minutes?: 
   '1Y': { interval: '1d', days: 365 },
 };
 
-/** The chart of the index chosen above. */
-export function HomeChart({ symbol, name, small }: { symbol: string; name: string; small?: boolean }) {
+/** The chart of one index. With `onIndex` another one can be chosen in it. */
+export function HomeChart({ symbol, name, small, onIndex }: { symbol: string; name: string; small?: boolean; onIndex?: (symbol: string) => void }) {
   const [time, setTime] = useState('1D');
   const [line, setLine] = useState(false);
   const [large, setLarge] = useState(false);
@@ -45,6 +45,7 @@ export function HomeChart({ symbol, name, small }: { symbol: string; name: strin
       className={cn(large && 'fixed inset-0 z-50 overflow-auto bg-bg p-5')}
       actions={small ? <UiLink href={tradeHref(symbol)} className="text-[12px] text-accent hover:underline">Open in Trade</UiLink> : (
         <span className="flex flex-wrap items-center gap-2.5">
+          {onIndex && <SegmentedControl label="Index" value={symbol} onChange={onIndex} options={HOME_INDICES.map((i) => ({ value: i.symbol as string, label: i.name }))} />}
           <SegmentedControl label="Time" value={time} onChange={setTime} options={Object.keys(TIMES).map((value) => ({ value, label: value }))} />
           <SegmentedControl label="Kind of chart" value={line ? 'line' : 'candles'} onChange={(v) => setLine(v === 'line')} options={[{ value: 'candles', label: 'Candles' }, { value: 'line', label: 'Line' }]} />
           <Button variant="outline" aria-pressed={large} onClick={() => setLarge(!large)}>{large ? 'Smaller' : 'Larger'}</Button>
