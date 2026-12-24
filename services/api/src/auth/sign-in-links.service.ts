@@ -78,16 +78,20 @@ export class SignInLinksService {
     return `${user.id}.${until}.${this.sign(user, until, stateHash)}`;
   }
   /**
-   * Whose link this is, or null: not made for this answer of Google, too old, or the
-   * sessions of the person were ended (a changed password, a suspension) since.
+   * Whose link this is, or null when nobody asked for one. Refuses a ticket that was not
+   * made for this answer of Google, is too old, or whose person had their sessions ended
+   * since (a changed password, a suspension). It never turns into a sign-in.
    */
   async readGoogleTicket(ticket: string | null, stateHash: string, now = Date.now()): Promise<string | null> {
-    const [userId, until, mac] = ticket?.split('.') ?? [];
-    if (!userId || !until || !mac || !(Number(until) > now)) return null;
+    if (!ticket) return null;
+    const refused = new UnauthorizedException('The link was not begun in this browser, or it is over.');
+    const [userId, until, mac] = ticket.split('.');
+    if (!userId || !until || !mac || !(Number(until) > now)) throw refused;
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, sessionVersion: true, suspendedAt: true } });
-    if (!user || user.suspendedAt) return null;
+    if (!user || user.suspendedAt) throw refused;
     const [a, b] = [Buffer.from(mac), Buffer.from(this.sign(user, until, stateHash))];
-    return a.length === b.length && timingSafeEqual(a, b) ? userId : null;
+    if (a.length !== b.length || !timingSafeEqual(a, b)) throw refused;
+    return user.id;
   }
   private sign(user: Pick<User, 'id' | 'sessionVersion'>, until: string, stateHash: string): string {
     return createHmac('sha256', process.env.JWT_SECRET ?? '').update(`google-link|${user.id}|${user.sessionVersion}|${until}|${stateHash}`).digest('base64url');

@@ -129,12 +129,13 @@ describe.skipIf(!URL)('account status and sign-in links (real Postgres)', () => 
     const [me, other] = [await person(), await person()];
     const ticket = links.googleTicket(me, 'state-1');
     expect(await links.readGoogleTicket(ticket, 'state-1')).toBe(me.id);
-    for (const bad of [null, '', me.id, `${other.id}.${ticket.split('.').slice(1).join('.')}`]) expect(await links.readGoogleTicket(bad, 'state-1')).toBeNull();
-    expect(await links.readGoogleTicket(ticket, 'state-2')).toBeNull();
+    expect(await links.readGoogleTicket(null, 'state-1')).toBeNull();
+    for (const bad of [me.id, `${other.id}.${ticket.split('.').slice(1).join('.')}`]) await expect(links.readGoogleTicket(bad, 'state-1')).rejects.toMatchObject({ status: 401 });
+    await expect(links.readGoogleTicket(ticket, 'state-2')).rejects.toMatchObject({ status: 401 });
     // Not after ten minutes, and not after the sessions of the person were ended.
-    expect(await links.readGoogleTicket(ticket, 'state-1', Date.now() + 11 * 60_000)).toBeNull();
+    await expect(links.readGoogleTicket(ticket, 'state-1', Date.now() + 11 * 60_000)).rejects.toMatchObject({ status: 401 });
     await auth.revokeOtherSessions(me.id);
-    expect(await links.readGoogleTicket(ticket, 'state-1')).toBeNull();
+    await expect(links.readGoogleTicket(ticket, 'state-1')).rejects.toMatchObject({ status: 401 });
 
     const google = { googleId: `g-${randomUUID()}`, email: 'another@example.com', emailVerified: true };
     const both = await Promise.allSettled([links.addGoogle(me.id, google), links.addGoogle(other.id, google)]);

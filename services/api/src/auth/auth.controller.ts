@@ -348,11 +348,11 @@ export class AuthController {
 
     try {
       const profile = await this.google.exchange(code);
-      if (ticket) {
-        // Somebody signed in asked to add Google. This never signs anybody in.
-        const userId = await this.links.readGoogleTicket(ticket, state!);
-        if (!userId) return fail('The link was not begun in this browser.');
-        await this.links.addGoogle(userId, profile, meta(req));
+      // Somebody signed in asked to add Google. This never signs anybody in: a ticket
+      // that does not hold is refused, not passed over.
+      const linkFor = await this.links.readGoogleTicket(ticket, state!);
+      if (linkFor) {
+        await this.links.addGoogle(linkFor, profile, meta(req));
         return res.redirect(`${frontend}/settings/integrations?link=google`);
       }
       const tokens = await this.auth.loginWithGoogle(profile, meta(req));
