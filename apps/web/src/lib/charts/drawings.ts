@@ -2,9 +2,9 @@
  * The chart drawing model — Tara's hands on the chart (AI-OPERATING-SYSTEM.md §5).
  *
  * Everything downstream ("FVG", "draw trendline", support and resistance,
- * order blocks, liquidity zones) renders through the three shapes declared
- * here, so this file is deliberately the whole vocabulary: a drawing that
- * cannot be expressed as a zone, a line or a level does not exist yet.
+ * order blocks, liquidity zones) renders through the shapes declared here, so
+ * this file is deliberately the whole vocabulary: zone, line and level make a
+ * claim; dots, ring and note point at the bars that claim stands on.
  *
  * Keeping the vocabulary this small is a decision, not an unfinished state.
  * Every shape has to be resolved against a viewport that can refuse to place
@@ -59,6 +59,8 @@ export type DrawingTag =
   | 'order-block'
   | 'liquidity'
   | 'indicator'
+  /** What Tara found and drew when asked (`lib/charts/studies`). */
+  | 'study'
   | 'user';
 
 /** Bullish/bearish drive the color; `neutral` renders in the muted token. */
@@ -163,7 +165,31 @@ export interface LevelDrawing extends DrawingBase {
   dashed?: boolean;
 }
 
-export type ChartDrawing = ZoneDrawing | LineDrawing | LevelDrawing;
+/** Bars that prove something: the touches of a level, the swings of a line. */
+export interface DotsDrawing extends DrawingBase {
+  kind: 'dots';
+  points: ReadonlyArray<{ time: number; price: number }>;
+}
+
+/** A ring around one candle, or a few beside each other. */
+export interface RingDrawing extends DrawingBase {
+  kind: 'ring';
+  fromTime: number;
+  toTime: number;
+  top: number;
+  bottom: number;
+}
+
+/** A few words tied to one price of one bar by a short dotted line. */
+export interface NoteDrawing extends DrawingBase {
+  kind: 'note';
+  time: number;
+  price: number;
+  /** Which side of the price has room: over a high, under a low. */
+  side: 'above' | 'below';
+}
+
+export type ChartDrawing = ZoneDrawing | LineDrawing | LevelDrawing | DotsDrawing | RingDrawing | NoteDrawing;
 
 // ---------------------------------------------------------------------------
 // Tag-scoped collection edits
@@ -256,6 +282,8 @@ export interface DrawingViewport {
    * part that can be pushed off the canvas by its own size.
    */
   paneHeight: number;
+  /** Where the price pane begins, 0 when it starts at the top. */
+  paneTop?: number;
 }
 
 export interface ResolvedRect {
@@ -352,6 +380,32 @@ export function resolveLevelRay(level: LevelDrawing, view: DrawingViewport): Res
   return { x1, y1: y, x2: view.paneWidth, y2: y };
 }
 
+/** A bar and its price as a pixel, or null when the chart cannot place one of them. */
+export function resolvePoint(point: { time: number; price: number }, view: DrawingViewport): { x: number; y: number } | null {
+  const x = view.timeToX(point.time);
+  const y = view.priceToY(point.price);
+  return x === null || y === null ? null : { x, y };
+}
+
+/** The dots the chart can place. One that is not on this series is left out: it has no bar to sit on. */
+export function resolveDots(dots: DotsDrawing, view: DrawingViewport): Array<{ x: number; y: number }> {
+  return dots.points.map((p) => resolvePoint(p, view)).filter((p): p is { x: number; y: number } => p !== null);
+}
+
+const RING_PAD_X = 12;
+const RING_PAD_Y = 8;
+
+/**
+ * Place a ring, or null. As strict as a line: a ring says "these bars", so one
+ * that cannot find both of its bars would circle the wrong ones.
+ */
+export function resolveRing(ring: RingDrawing, view: DrawingViewport): { cx: number; cy: number; rx: number; ry: number } | null {
+  const a = resolvePoint({ time: ring.fromTime, price: ring.top }, view);
+  const b = resolvePoint({ time: ring.toTime, price: ring.bottom }, view);
+  if (!a || !b) return null;
+  return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, rx: Math.abs(b.x - a.x) / 2 + RING_PAD_X, ry: Math.abs(b.y - a.y) / 2 + RING_PAD_Y };
+}
+
 // ---------------------------------------------------------------------------
 // Label layout
 // ---------------------------------------------------------------------------
@@ -401,6 +455,8 @@ export interface PlacedLabel {
 const LABEL_PAD_X = 5;
 const LABEL_PAD_Y = 3;
 const LABEL_GAP = 4;
+/** A note keeps this far from its bar, so the wick stays visible. */
+const NOTE_GAP = 14;
 
 function overlaps(a: LabelBox, b: LabelBox): boolean {
   return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -443,6 +499,7 @@ function clampBox(box: LabelBox, view: DrawingViewport): LabelBox {
  *    because that is where the eye finishes travelling.
  *  · **level** — the right edge, beside the price scale, which is where every
  *    charting tool in the world puts a level's name.
+ *  · **ring, note, dots** — over or under the bar they point at.
  *
  * Returns null when the drawing itself does not resolve, so a label can never
  * be painted for something that was not drawn.
@@ -467,6 +524,23 @@ export function labelBoxFor(
     return clampBox({ x: seg.x2 - w, y: seg.y2 - LABEL_GAP - h, w, h }, view);
   }
 
+  const inside = (x: number) => x >= 0 && x <= view.paneWidth;
+
+  if (drawing.kind === 'ring') {
+    const ring = resolveRing(drawing, view);
+    if (!ring || !inside(ring.cx)) return null;
+    // Under a ring at a low, over one at a high: away from the bars beside it.
+    const y = drawing.direction === 'bullish' ? ring.cy + ring.ry + LABEL_GAP : ring.cy - ring.ry - LABEL_GAP - h;
+    return clampBox({ x: ring.cx - w / 2, y, w, h }, view);
+  }
+
+  if (drawing.kind === 'note' || drawing.kind === 'dots') {
+    const last = drawing.kind === 'note' ? resolvePoint(drawing, view) : resolveDots(drawing, view).at(-1);
+    if (!last || !inside(last.x)) return null;
+    const below = drawing.kind === 'note' ? drawing.side === 'below' : drawing.direction === 'bullish';
+    return clampBox({ x: last.x - w / 2, y: below ? last.y + NOTE_GAP : last.y - NOTE_GAP - h, w, h }, view);
+  }
+
   const seg = resolveLineSegment(drawing, view);
   if (!seg) return null;
 
@@ -486,6 +560,16 @@ export function labelBoxFor(
   const right = seg.x2 >= seg.x1 ? { x: seg.x2, y: seg.y2 } : { x: seg.x1, y: seg.y1 };
   const x = Math.min(right.x, view.paneWidth);
   return clampBox({ x: x - w, y: right.y - LABEL_GAP - h, w, h }, view);
+}
+
+/** A note may step further out when its place is taken: its dotted line still ties it to its bar. */
+function stepOut(box: LabelBox, side: NoteDrawing['side'], placed: readonly PlacedLabel[], view: DrawingViewport): LabelBox {
+  const step = (side === 'below' ? 1 : -1) * (box.h + 2);
+  for (let i = 0, at = box; i < 4; i++, at = { ...at, y: at.y + step }) {
+    if (at.y < 0 || at.y + at.h > view.paneHeight) break;
+    if (!placed.some((p) => overlaps(p.box, at))) return at;
+  }
+  return box;
 }
 
 /**
@@ -517,8 +601,9 @@ export function layoutDrawingLabels(
     const text = drawing.label?.trim();
     if (!text) continue;
 
-    const box = labelBoxFor(drawing, view, measure(text));
-    if (!box) continue;
+    const wanted = labelBoxFor(drawing, view, measure(text));
+    if (!wanted) continue;
+    const box = drawing.kind === 'note' ? stepOut(wanted, drawing.side, placed, view) : wanted;
     if (placed.some((p) => overlaps(p.box, box))) continue;
 
     placed.push({

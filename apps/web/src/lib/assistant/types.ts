@@ -1,6 +1,7 @@
 import type { ChartTimeframe, PanelKind, ThemeName } from '../store/workspaceStore';
 import type { DrawingTag } from '../charts/drawings';
 import type { DetectorId } from '../charts/detectors';
+import type { StudyId } from '../charts/studies/catalogue';
 import type { IndicatorId } from '@startova/indicators';
 import type { QuoteAsk } from './quotes';
 import type { FlowAsk } from './flows';
@@ -108,6 +109,17 @@ export type AssistantAction =
    * absence-is-the-enforcement posture as `safety.ts`'s missing order tier.
    */
   | { type: 'chartIndicator'; indicator: IndicatorId }
+  /**
+   * Look for one thing on the chart in front of the person and draw it, or say why there
+   * is nothing to draw. Like `chartIndicator`, it names what to look for and nothing else:
+   * the finder (`lib/charts/studies/run.ts`) gets every price and bar from the chart.
+   */
+  | { type: 'chartStudy'; study: StudyId }
+  /**
+   * Tara's own drawings as a whole: take them all away, take back the last request, or
+   * bring back the average she took away. Never what the person drew (tag `user`).
+   */
+  | { type: 'taraDrawings'; op: 'clear' | 'undo' | 'keep' }
   /** Erase one producer's drawings. Tag-scoped — there is no "clear the chart". */
   | { type: 'chartClearDrawings'; tag: DrawingTag }
   /**
@@ -116,7 +128,15 @@ export type AssistantAction =
    * Validated against `VELA_INDICATOR_ID_RE` on both sides and verified
    * against Vela's live `availableNativeIndicators()` catalog at execution.
    */
-  | { type: 'velaIndicator'; indicator: string; op: 'add' | 'remove' }
+  | {
+      type: 'velaIndicator';
+      indicator: string;
+      op: 'add' | 'remove';
+      /** For an average only: how many bars. Without it the chart's own setting is used. */
+      length?: number;
+      /** "One more average": another length than the ones on the chart. */
+      more?: boolean;
+    }
   /**
    * Set the chart's timeframe.
    *

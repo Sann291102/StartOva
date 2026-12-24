@@ -112,6 +112,8 @@ export function ChartHarness() {
   const [showFvg, setShowFvg] = useState(false);
   const [showManual, setShowManual] = useState(false);
   const [showLevels, setShowLevels] = useState(true);
+  /** Rupees added to the last price, to see that a new price does not start the star again. */
+  const [tick, setTick] = useState(0);
 
   const lastPrice = candles.length ? candles[candles.length - 1].close : null;
 
@@ -155,12 +157,17 @@ export function ChartHarness() {
         <button type="button" className={BTN} onClick={() => setShowLevels((v) => !v)}>
           {showLevels ? 'Hide' : 'Show'} support &amp; resistance
         </button>
+        <button type="button" className={BTN} onClick={() => setTick((v) => v + 1)}>
+          New price
+        </button>
       </div>
 
       <div className={CARD}>
         <ChartFrame
           candles={candles}
           drawings={drawings}
+          liveLast={lastPrice === null || !tick ? undefined : lastPrice + tick}
+          fitKey="harness|15m"
           height={460}
           intervalMinutes={15}
           symbol="BTCUSDT"

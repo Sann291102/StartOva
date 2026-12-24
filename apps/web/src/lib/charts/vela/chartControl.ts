@@ -24,12 +24,19 @@ export interface NativeIndicatorSummary {
 
 export interface VelaChartController {
   seriesKey: string;
-  addIndicator(type: string): { ok: boolean; error?: string; present: string[] };
+  /** With a `length` this is one more average; without, a type that is there already is left alone. */
+  addIndicator(type: string, length?: number): { ok: boolean; error?: string; present: string[]; id?: string };
+  /** The averages on the chart, oldest first. */
+  averages(): Average[];
+  /** Take one indicator off by its own id, whoever else has the same type. */
+  removeById(id: string): boolean;
   removeIndicator(type: string): { ok: boolean; removed: number; present: string[] };
   listIndicators(): string[];
   availableIndicators(): Promise<NativeIndicatorSummary[]>;
   clearManualDrawings(): void;
 }
+
+export interface Average { id: string; type: string; length: number | null }
 
 const controllers = new Map<string, VelaChartController>();
 
@@ -93,6 +100,14 @@ export const VELA_INDICATOR_ALIASES: ReadonlyArray<{
   { id: 'parabolic-sar', label: 'Parabolic SAR', aliases: ['parabolic sar', 'psar', 'sar'] },
   { id: 'volume', label: 'Volume', aliases: ['volume'] },
 ];
+
+/** The averages that are drawn over the candles and take a number of bars. */
+export const AVERAGE_TYPES: readonly string[] = ['sma', 'ema', 'moving-average'];
+
+/** A number of bars an average can have, or null. */
+export function averageLength(v: unknown): number | null {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 2 && v <= 500 ? v : null;
+}
 
 export const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 

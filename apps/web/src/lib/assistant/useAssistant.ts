@@ -27,6 +27,9 @@ import { traceLine, verifyAction, type WorkspaceSnapshot } from './verify';
 import type { QuoteAsk } from './quotes';
 import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
 import { fetchMarketAnalysis, formatObservation, observationSteps } from './analysis';
+import { runStudy } from '../charts/studies/run';
+import { rememberStep, takeReplaced, takeStep } from '../charts/taraSteps';
+import { AVERAGE_TYPES, averageLength } from '../charts/vela/chartControl';
 import { fetchBreadth, fetchFiiDii, fetchParticipantOi } from '../sentinel/nse';
 import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
@@ -64,6 +67,8 @@ export interface AssistantTurn {
   pendingPlan?: MultiStepPlan;
   /** Per-step outcome, shown after a multi-step plan runs. */
   planSteps?: PlanStep[];
+  /** This answer belongs to a drawing: its words wait until the star has finished. */
+  draws?: boolean;
   /** True while SSE tokens are actively streaming into this turn. */
   streaming?: boolean;
 }
@@ -301,6 +306,14 @@ function buildChatPageContext(): ChatPageContext {
   return ctx;
 }
 
+/** The study that ran last. The check reads it, so "looked, found nothing" is not called a failure. */
+let lastStudy: { id: string; drew: boolean } | null = null;
+
+/** Lengths for "one more average", in the order people usually add them. */
+const USUAL_AVERAGES = [20, 50, 10, 100, 200] as const;
+/** More averages than this on one chart can no longer be read. */
+const MOST_AVERAGES = 3;
+
 /**
  * What the workspace ACTUALLY looks like, read after a plan has run.
  *
@@ -322,6 +335,7 @@ function workspaceSnapshot(): WorkspaceSnapshot {
     drawingSources: Array.from(
       new Set((s.chartDrawings?.drawings ?? []).flatMap((d) => (d.source ? [d.source] : []))),
     ),
+    lastStudy,
     chartOnScreen: s.chartSeries !== null,
     chartSeriesKey: s.chartContext?.seriesKey ?? null,
     chartDrawable: s.chartContext?.drawable ?? false,
@@ -404,6 +418,7 @@ export function useAssistant() {
   const replaceChartDrawings = useWorkspaceStore((s) => s.replaceChartDrawings);
   const replaceChartDrawingsBySource = useWorkspaceStore((s) => s.replaceChartDrawingsBySource);
   const clearChartDrawings = useWorkspaceStore((s) => s.clearChartDrawings);
+  const setChartDrawings = useWorkspaceStore((s) => s.setChartDrawings);
 
   const [turns, setTurns] = useState<AssistantTurn[]>([GREETING]);
   const [personaName, setPersonaName] = useState<string>(ASSISTANT_NAME);
@@ -457,6 +472,34 @@ export function useAssistant() {
    */
   const executeAction = useCallback(
     (action: AssistantAction) => {
+      const answer = (text: string, steps: string[], more?: Partial<AssistantTurn>) =>
+        setTurns((prev) => [...prev, { id: turnId(), role: 'assistant', intent: 'command', text, steps, ...more }]);
+      /** The bars to draw on, or null after saying why there are none. */
+      const drawable = () => {
+        const { chartSeries, chartContext } = useWorkspaceStore.getState();
+        if (chartContext?.surface === 'embed') {
+          answer('This chart comes from TradingView, so I can’t draw on it. I can draw on the chart of any stock or index in Trade.', ['The chart is a TradingView window: nothing of ours can be placed on it']);
+        } else if (chartContext && !chartContext.barCount) {
+          answer('The chart is still loading its bars. Ask me again in a moment.', ['The chart is open, its bars are not there yet']);
+        } else if (chartContext && !chartContext.drawable) {
+          answer(`I can read ${chartContext.symbol}, but I can’t draw on this chart.`, ['The active chart does not take drawings']);
+        } else if (!chartSeries?.candles.length) {
+          answer("I don't have any chart data loaded yet — open a chart and ask me again.", ['No series published by the chart']);
+        } else {
+          return chartSeries;
+        }
+        return null;
+      };
+      /** What is on the chart before a request, so it can be undone as one step. */
+      const remember = (seriesKey: string, changes = true) => {
+        const { chartDrawings } = useWorkspaceStore.getState();
+        const before = chartDrawings?.seriesKey === seriesKey ? chartDrawings.drawings : [];
+        if (changes) rememberStep({ kind: 'drawings', seriesKey, before });
+      };
+      /** Nothing was drawn, and the answer says why: that is a finished step, not a failed one. */
+      const foundNothing = (id: string) => { lastStudy = { id, drew: false }; };
+      const has = (source: string) => !!useWorkspaceStore.getState().chartDrawings?.drawings.some((d) => d.source === source);
+      lastStudy = null;
       switch (action.type) {
         case 'navigate':
           router.push(action.href);
@@ -605,39 +648,13 @@ export function useAssistant() {
            * candles on screen rather than from a second fetch that could return
            * a different window.
            */
-          const state = useWorkspaceStore.getState();
-          const series = state.chartSeries;
-          const ctx = state.chartContext;
           const spec = DETECTORS[action.detector];
-          if (ctx && !ctx.drawable) {
-            setTurns((prev) => [
-              ...prev,
-              {
-                id: turnId(),
-                role: 'assistant',
-                intent: 'command',
-                text: `I can read ${ctx.symbol}, but I can't draw on it right now.`,
-                steps: ['Active chart is marked undrawable — no drawings written'],
-              },
-            ]);
-            break;
-          }
-          if (!series || series.candles.length === 0) {
-            // Say so rather than drawing nothing and reporting success — an
-            // empty chart and a detector that found nothing look identical.
-            setTurns((prev) => [
-              ...prev,
-              {
-                id: turnId(),
-                role: 'assistant',
-                intent: 'command',
-                text: "I don't have any chart data loaded yet — open a chart and ask me again.",
-                steps: ['No series published by the chart'],
-              },
-            ]);
-            break;
-          }
+          // Say so rather than drawing nothing and reporting success — an
+          // empty chart and a detector that found nothing look identical.
+          const series = drawable();
+          if (!series) break;
           const result = spec.run(series.candles, series.lastPrice);
+          remember(series.seriesKey, result.drawings.length > 0);
           replaceChartDrawings(series.seriesKey, spec.tag, result.drawings);
           setTurns((prev) => [
             ...prev,
@@ -648,6 +665,7 @@ export function useAssistant() {
               // Observation about structure, not a call — but it is a statement
               // about the market, so it carries the disclaimer.
               disclaimer: true,
+              draws: true,
               text: result.summary,
               steps: result.steps,
             },
@@ -662,38 +680,11 @@ export function useAssistant() {
            * true of the chart they are looking at and not of a second window
            * fetched separately.
            */
-          const state = useWorkspaceStore.getState();
-          const series = state.chartSeries;
-          const ctx = state.chartContext;
-          const spec = INDICATORS[action.indicator];
-          if (ctx && !ctx.drawable) {
-            setTurns((prev) => [
-              ...prev,
-              {
-                id: turnId(),
-                role: 'assistant',
-                intent: 'command',
-                text: `I can read ${ctx.symbol}, but I can't draw on it right now.`,
-                steps: ['Active chart is marked undrawable — no levels written'],
-              },
-            ]);
-            break;
-          }
-          if (!series || series.candles.length === 0) {
-            setTurns((prev) => [
-              ...prev,
-              {
-                id: turnId(),
-                role: 'assistant',
-                intent: 'command',
-                text: "I don't have any chart data loaded yet — open a chart and ask me again.",
-                steps: ['No series published by the chart'],
-              },
-            ]);
-            break;
-          }
+          const series = drawable();
+          if (!series) break;
 
-          const outcome = spec.run(series.candles);
+          const outcome = INDICATORS[action.indicator].run(series.candles);
+          remember(series.seriesKey, !isRefusal(outcome) || has(action.indicator));
           if (isRefusal(outcome)) {
             // A refusal IS the answer, not an error. "These bars cannot
             // support a level" is more useful than levels fitted to bars that
@@ -704,6 +695,7 @@ export function useAssistant() {
             // drawn from an older window is a contradiction the user has to
             // resolve, and they would be right to trust the picture.
             replaceChartDrawingsBySource(series.seriesKey, action.indicator, []);
+            foundNothing(action.indicator);
             setTurns((prev) => [
               ...prev,
               {
@@ -732,13 +724,64 @@ export function useAssistant() {
               // A statement about the market, so it carries the disclaimer —
               // the same rule detection follows.
               disclaimer: true,
-              text: summarizeIndicator(outcome),
+              draws: true,
+              text: summarizeIndicator(outcome, series.candles),
               steps: outcome.steps,
             },
           ]);
           break;
         }
+        case 'chartStudy': {
+          const series = drawable();
+          if (!series) { foundNothing(action.study); break; }
+          const { chartDrawings, chartContext } = useWorkspaceStore.getState();
+          const drawings = chartDrawings?.seriesKey === series.seriesKey ? chartDrawings.drawings : [];
+          const result = runStudy(action.study, { candles: series.candles, lastPrice: series.lastPrice, drawings, fresh: chartContext?.fresh ?? 'none', now: new Date() });
+          lastStudy = { id: action.study, drew: result.drawings.length > 0 };
+          remember(series.seriesKey, result.drawings.length > 0 || has(action.study));
+          // Also when there is nothing: an older run must not stay under an answer that says no.
+          replaceChartDrawingsBySource(series.seriesKey, action.study, result.drawings);
+          answer(result.say, result.steps, { draws: lastStudy.drew, disclaimer: true });
+          break;
+        }
+        case 'taraDrawings': {
+          const { chartSeries, chartContext, chartDrawings } = useWorkspaceStore.getState();
+          const key = chartSeries?.seriesKey ?? null;
+          const ctrl = getVelaController(chartContext?.seriesKey);
+          const here = chartDrawings && chartDrawings.seriesKey === key ? chartDrawings.drawings : [];
+          if (!key) { answer('There is no chart open that I drew on.', ['No series published by the chart']); break; }
+          if (action.op === 'clear') {
+            const kept = here.filter((d) => d.tag === 'user');
+            if (kept.length === here.length) { answer('I have nothing on this chart. Drawings you made yourself stay as they are.', ['None of my drawings here']); break; }
+            remember(key);
+            setChartDrawings(key, kept);
+            answer('My drawings are gone. The ones you made yourself stay.', [`Removed ${here.length - kept.length} shapes`]);
+            break;
+          }
+          if (action.op === 'keep') {
+            const back = takeReplaced(key);
+            const res = back && ctrl?.addIndicator(back.type, back.length);
+            answer(back && res?.ok ? `${back.label} is back.` : 'There is no average to bring back.', [back ? `Added ${back.type} again` : 'None was taken away']);
+            break;
+          }
+          const step = takeStep(key);
+          if (!step) { answer('There is nothing of mine to take back on this chart.', ['No earlier request on this chart']); break; }
+          if (step.kind === 'drawings') {
+            setChartDrawings(key, step.before);
+            const left = step.before.filter((d) => d.tag !== 'user').length;
+            answer(left ? 'I took back the last drawing and left the earlier ones.' : 'I took it back. Nothing of mine is left on the chart.', ['Put back the drawings from before the last request']);
+          } else {
+            ctrl?.removeById(step.id);
+            if (step.replaced) ctrl?.addIndicator(step.replaced.type, step.replaced.length);
+            answer(`I took ${step.label} off${step.replaced ? ` and put ${step.replaced.label} back` : ''}.`, ['Removed the last indicator I added']);
+          }
+          break;
+        }
         case 'chartClearDrawings':
+          {
+            const { chartDrawings } = useWorkspaceStore.getState();
+            if (chartDrawings && action.tag !== 'user') remember(chartDrawings.seriesKey);
+          }
           clearChartDrawings(action.tag);
           if (action.tag === 'user') {
             const key = useWorkspaceStore.getState().chartContext?.seriesKey;
@@ -748,7 +791,20 @@ export function useAssistant() {
         case 'velaIndicator': {
           const capturedKey = useWorkspaceStore.getState().chartContext?.seriesKey ?? null;
           const ctrl = getVelaController(capturedKey);
-          const label = velaIndicatorLabel(action.indicator);
+          const average = AVERAGE_TYPES.includes(action.indicator);
+          const taken = average ? (ctrl?.averages() ?? []) : [];
+          // "One more": the first usual length that is not there yet.
+          const length = averageLength(action.length) ?? (action.more ? (USUAL_AVERAGES.find((n) => !taken.some((a) => a.length === n)) ?? 200) : undefined);
+          const nameOf = (type: string, bars: number | null | undefined) => (bars ? `${velaIndicatorLabel(type)} ${bars}` : velaIndicatorLabel(type));
+          const label = nameOf(action.indicator, length);
+          if (action.op === 'add' && length) {
+            const bars = useWorkspaceStore.getState().chartContext?.barCount ?? 0;
+            if (ctrl && bars < length) {
+              answer(`An average of ${length} bars needs ${length} bars. This chart has ${bars}. A shorter one fits, or a smaller candle time with more bars.`, [`${bars} bars on the chart, ${length} needed`]);
+              foundNothing(action.indicator);
+              break;
+            }
+          }
           if (!ctrl || !capturedKey) {
             setTurns((prev) => [
               ...prev,
@@ -807,7 +863,19 @@ export function useAssistant() {
               ]);
               return;
             }
-            const res = ctrl.addIndicator(action.indicator);
+            // Three averages can be read. For a fourth, the oldest one makes room, and it is said.
+            const now = average && length ? ctrl.averages() : [];
+            const isNew = !now.some((a) => a.type === action.indicator && a.length === length);
+            const oldest = isNew && now.length >= MOST_AVERAGES ? now[0] : undefined;
+            const res = ctrl.addIndicator(action.indicator, length);
+            if (res.ok && res.id) {
+              const replaced = oldest && ctrl.removeById(oldest.id) ? { type: oldest.type, length: oldest.length ?? undefined, label: nameOf(oldest.type, oldest.length) } : undefined;
+              rememberStep({ kind: 'indicator', seriesKey: capturedKey, id: res.id, label: length ? label : info.title, replaced });
+              if (replaced) {
+                answer(`Three averages are enough to read. I added ${label} and took away ${replaced.label}. Say “keep both” if you want it back.`, [`Added ${info.type}, removed the oldest average`]);
+                return;
+              }
+            }
             setTurns((prev) => [
               ...prev,
               {
@@ -815,7 +883,7 @@ export function useAssistant() {
                 role: 'assistant',
                 intent: 'command',
                 text: res.ok
-                  ? `${info.title} is now on the chart.`
+                  ? `${length ? label : info.title} is ${res.id ? 'now' : 'already'} on the chart.`
                   : `Couldn't add ${info.title}: ${res.error ?? 'unknown error'}.`,
                 steps: [res.ok ? `Added ${info.type} via Vela controller` : `Failed to add ${info.type}`],
               },
@@ -938,6 +1006,7 @@ export function useAssistant() {
       replaceChartDrawings,
       replaceChartDrawingsBySource,
       clearChartDrawings,
+      setChartDrawings,
       setSelectedSymbol,
       setCommandPaletteOpen,
       setNotificationCenterOpen,
@@ -952,7 +1021,7 @@ export function useAssistant() {
   );
 
   const isChartStep = (a: AssistantAction) =>
-    a.type === 'chartDetect' || a.type === 'chartIndicator' || a.type === 'velaIndicator';
+    a.type === 'chartDetect' || a.type === 'chartIndicator' || a.type === 'chartStudy' || a.type === 'velaIndicator';
 
   const navigateChangesTarget = (href: string): boolean => {
     if (typeof window === 'undefined') return false;
@@ -1125,7 +1194,7 @@ export function useAssistant() {
       const TIMEOUT_MS = 6000;
       const POLL_MS = 150;
       const needsDrawable = deferred.some(
-        (s) => s.action.type === 'chartDetect' || s.action.type === 'chartIndicator',
+        (s) => s.action.type === 'chartDetect' || s.action.type === 'chartIndicator' || s.action.type === 'chartStudy',
       );
       const needsVela = deferred.some((s) => s.action.type === 'velaIndicator');
 
@@ -1498,13 +1567,14 @@ export function useAssistant() {
         return;
       }
 
+      // The question stands first. An action that answers at once adds its turn while the
+      // plan runs, and would otherwise be read above the words that asked for it.
+      const replyId = turnId();
+      setTurns((prev) => [...prev, { id: turnId(), role: 'user', text }, { id: replyId, role: 'assistant', text: plan.reply, intent: plan.intent }]);
       const { done, failed, trace, deferred, targetHref, targetTf } = runPlan(plan);
       const rawSteps = plan.steps.length ? trace : plan.steps.map((s) => s.describe);
-      const replyId = turnId();
 
-      setTurns((prev) => [
-        ...prev,
-        { id: turnId(), role: 'user', text },
+      setTurns((prev) => prev.map((t) => (t.id !== replyId ? t :
         {
           id: replyId,
           role: 'assistant',
@@ -1518,8 +1588,7 @@ export function useAssistant() {
           intent: plan.intent,
           refusalReason: plan.refusalReason,
           disclaimer: plan.disclaimer,
-        },
-      ]);
+        })));
 
       // Read the workspace back and correct the trace to match it.
       if (deferred.length) {

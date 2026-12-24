@@ -81,7 +81,9 @@ const ASKS = new Set(['price', 'range', 'volume']);
 const TIMEFRAMES = new Set(['1m', '5m', '15m', '1H', '1D', '1W']);
 const DETECTORS = new Set(['fvg']);
 const INDICATORS = new Set(['support-resistance']);
-const DRAWING_TAGS = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'user']);
+const DRAWING_TAGS = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'study', 'user']);
+/** The same list as `STUDY_IDS` in `apps/web/src/lib/charts/studies/catalogue.ts`; a test there compares them. */
+export const STUDY_IDS = ['gap-filled', 'gaps-down', 'swing-low', 'swing-high', 'day-high', 'day-low', 'support-check', 'resistance-check'] as const;
 const LAYOUT_IDS = new Set(['scalping', 'swing', 'options', 'learning', 'research', 'minimal']);
 const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
@@ -157,6 +159,13 @@ export function validateAction(a: unknown): Record<string, unknown> | null {
     case 'chartIndicator':
       if (!isStr(act.indicator) || !INDICATORS.has(act.indicator)) return null;
       return { type: 'chartIndicator', indicator: act.indicator };
+    case 'chartStudy':
+      // What to look for, never where: the browser finds every price on the chart itself.
+      if (!(STUDY_IDS as readonly unknown[]).includes(act.study)) return null;
+      return { type: 'chartStudy', study: act.study };
+    case 'taraDrawings':
+      if (act.op !== 'clear' && act.op !== 'undo') return null;
+      return { type: 'taraDrawings', op: act.op };
     case 'chartClearDrawings':
       if (!isStr(act.tag) || !DRAWING_TAGS.has(act.tag)) return null;
       return { type: 'chartClearDrawings', tag: act.tag };
@@ -164,7 +173,8 @@ export function validateAction(a: unknown): Record<string, unknown> | null {
       const id = isStr(act.indicator) ? act.indicator.trim().toLowerCase() : '';
       const op = act.op === 'add' || act.op === 'remove' ? act.op : null;
       if (!id || !VELA_INDICATOR_ID_RE.test(id) || !op) return null;
-      return { type: 'velaIndicator', indicator: id, op };
+      const length = typeof act.length === 'number' && Number.isInteger(act.length) && act.length >= 2 && act.length <= 500 ? act.length : null;
+      return { type: 'velaIndicator', indicator: id, op, ...(length ? { length } : {}) };
     }
     case 'toggleSidebar':
       return { type: 'toggleSidebar' };

@@ -1,5 +1,6 @@
 import { INDICATORS } from '@startova/indicators';
 import { DETECTORS } from './detectors';
+import { isStudyId, STUDY_WORDS } from './studies/catalogue';
 import type { ChartDrawing } from './drawings';
 
 /**
@@ -65,7 +66,7 @@ function fallbackLabel(id: string): string {
  * wrong, so it is dropped and the remainder re-capitalised.
  */
 function asNoun(label: string): string {
-  const stripped = label.replace(/^(?:mark|draw|plot|show)\s+/i, '');
+  const stripped = label.replace(/^(?:mark|draw|plot|show)\s+(?:the\s+)?|^check\s+(?:the|if)\s+(?:the\s+)?/i, '');
   return stripped.charAt(0).toUpperCase() + stripped.slice(1);
 }
 
@@ -93,7 +94,8 @@ export function appliedLayers(drawings: readonly ChartDrawing[] | null | undefin
   // targets below es2015, where iterating a Map is a compile error.
   const layers: AppliedLayer[] = [
     ...Array.from(bySource, ([source, count]): AppliedLayer => {
-      const spec = catalogue[catalogueId(source)];
+      const id = catalogueId(source);
+      const spec = catalogue[id] ?? (isStudyId(id) ? STUDY_WORDS[id] : undefined);
       return {
         key: source,
         label: spec ? asNoun(spec.label) : fallbackLabel(catalogueId(source)),

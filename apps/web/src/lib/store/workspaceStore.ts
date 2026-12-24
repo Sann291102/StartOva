@@ -267,6 +267,8 @@ export interface ChartContext {
    * implying the chart is live.
    */
   dataMode: 'live' | 'historical';
+  /** How new the last price is, when the page knows it: said with an answer about today. */
+  fresh?: 'live' | 'closed' | 'delayed' | 'late' | 'none';
   /** Bars on screen. 0 on an embed, whose bars we cannot see or count. */
   barCount: number;
   /**
@@ -484,6 +486,9 @@ interface WorkspaceStore {
    * preference they have to re-set every session is not a preference.
    */
   assistantSpeech: boolean;
+  /** Tara's star draws while the person watches. Off: every drawing appears at once. */
+  assistantMotion: boolean;
+  setAssistantMotion: (on: boolean) => void;
   setAssistantSpeech: (on: boolean) => void;
   sidebarCollapsed: boolean;
   toggleSidebar: () => void;
@@ -581,6 +586,8 @@ interface WorkspaceStore {
    */
   replaceChartDrawingsBySource: (seriesKey: string, source: string, next: ChartDrawing[]) => void;
   clearChartDrawings: (tag: DrawingTag) => void;
+  /** The whole list of one chart: for undo, and for clearing everything Tara drew. */
+  setChartDrawings: (seriesKey: string, drawings: ChartDrawing[]) => void;
 
   /**
    * The open layout of the Trade page: the one thing that decides which panels it
@@ -666,6 +673,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
       assistantSpeech: false,
       setAssistantSpeech: (on) => set({ assistantSpeech: on }),
+      assistantMotion: true,
+      setAssistantMotion: (on) => set({ assistantMotion: on }),
       sidebarCollapsed: true,
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 
@@ -718,6 +727,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           const existing = s.chartDrawings?.seriesKey === seriesKey ? s.chartDrawings.drawings : [];
           return { chartDrawings: { seriesKey, drawings: replaceDrawingsByTag(existing, tag, next) } };
         }),
+      setChartDrawings: (seriesKey, drawings) => set({ chartDrawings: { seriesKey, drawings } }),
       clearChartDrawings: (tag) =>
         set((s) =>
           s.chartDrawings
@@ -929,6 +939,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         theme: s.theme,
         assistantMode: s.assistantMode,
         assistantSpeech: s.assistantSpeech,
+        assistantMotion: s.assistantMotion,
         sidebarCollapsed: s.sidebarCollapsed,
         // marketCurrency is continuity state; marketVenue deliberately is NOT
         // (it is a claim about the current screen — see MarketVenue).

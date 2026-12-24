@@ -11,6 +11,7 @@ import { useVoiceOutput } from '@/lib/assistant/useVoiceOutput';
 import { NARRATION_MODES } from '@/lib/assistant/narration';
 import { chartContextLine } from '@/lib/assistant/chartContextLine';
 import { appliedLayerNames } from '@/lib/charts/appliedLayers';
+import { useTaraMotion } from '@/lib/charts/motion/store';
 import {
   ASSISTANT_DISCLAIMER,
   ASSISTANT_NAME,
@@ -63,6 +64,12 @@ export default function TaraPanel() {
       ? appliedLayerNames(chartDrawings.drawings)
       : [];
   const chartLine = chartContextLine(chartContext, applied);
+
+  /** Her star is drawing: the words of that answer wait until the picture is complete. */
+  const star = useTaraMotion();
+  const drawing = star.playing;
+  const motionOn = useWorkspaceStore((s) => s.assistantMotion);
+  const setMotionOn = useWorkspaceStore((s) => s.setAssistantMotion);
   const [draft, setDraft] = useState('');
   const question = useWorkspaceStore((s) => s.assistantQuestion);
   const clearQuestion = useWorkspaceStore((s) => s.askAssistant);
@@ -86,7 +93,7 @@ export default function TaraPanel() {
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [turns]);
+  }, [turns, drawing]);
 
   function submit(text: string) {
     send(text);
@@ -122,17 +129,20 @@ export default function TaraPanel() {
     const last = turns[turns.length - 1];
     if (!last || last.role !== 'assistant') return;
     if (last.streaming || last.text === 'Working that out…') return;
+    if (last.draws && drawing) return;
     if (spokenRef.current === last.id) return;
     spokenRef.current = last.id;
     // The greeting is not spoken: the dock opens on a click, and a voice
     // arriving unprompted from a click is startling.
     if (last.id === 'greeting') return;
     speech.speak(last.text);
-  }, [turns, speech]);
+  }, [turns, speech, drawing]);
 
   const said = lastTurn?.role === 'assistant' && !lastTurn.streaming ? lastTurn : null;
   const cutOff = said?.fault === 'unreachable';
   const face = voice.listening ? 'listen' : speech.speaking ? 'speak' : cutOff ? 'off' : said?.intent === 'refusal' || said?.fault === 'quota' ? 'no' : 'smile';
+  /** On a phone the chart stays on top while they talk about it, and she takes the lower half. */
+  const beside = !!chartContext?.drawable && (drawing || !!lastTurn?.draws);
   /** The last thing the person asked, for "Try again". */
   const lastAsked = [...turns].reverse().find((t) => t.role === 'user')?.text;
   const small = 'grid h-8 min-w-8 place-items-center rounded-control text-muted hover:bg-hover hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:h-11 max-[760px]:min-w-11';
@@ -170,7 +180,7 @@ export default function TaraPanel() {
              * the order ticket, the command palette. Only the observation-only
              * assistant sits above it.
              */
-            className="fixed bottom-5 right-5 z-[120] flex h-[560px] max-h-[calc(100dvh-40px)] w-[380px] flex-col overflow-hidden rounded-[14px] border border-accent bg-card text-[13px] text-text shadow-elev3 max-[760px]:inset-0 max-[760px]:h-dvh max-[760px]:max-h-none max-[760px]:w-full max-[760px]:rounded-none max-[760px]:border-0 max-[760px]:bg-bg"
+            className={cn('fixed bottom-5 right-5 z-[120] flex h-[560px] max-h-[calc(100dvh-40px)] w-[380px] flex-col overflow-hidden rounded-[14px] border border-accent bg-card text-[13px] text-text shadow-elev3 max-[760px]:inset-x-0 max-[760px]:bottom-0 max-[760px]:max-h-none max-[760px]:w-full max-[760px]:rounded-none max-[760px]:border-0 max-[760px]:bg-bg', beside ? 'max-[760px]:h-[46dvh] max-[760px]:!border-t' : 'max-[760px]:h-dvh')}
           >
             <header className="flex items-center gap-[9px] border-b border-border px-3.5 py-[11px] max-[760px]:bg-card max-[760px]:px-2 max-[760px]:py-1.5">
               <button type="button" onClick={() => setOpen(false)} aria-label="Back" className={cn(small, 'min-[761px]:hidden')}><LineIcon name="left" size={18} /></button>
@@ -246,7 +256,7 @@ export default function TaraPanel() {
             <div
               role="radiogroup"
               aria-label="How much the assistant explains"
-              className="flex items-center gap-1 border-b border-border px-3 py-[7px]"
+              className={cn('flex items-center gap-1 border-b border-border px-3 py-[7px]', beside && 'max-[760px]:hidden')}
             >
               {NARRATION_MODES.map((m) => (
                 <button
@@ -268,11 +278,18 @@ export default function TaraPanel() {
               ))}
             </div>
 
+            <label className={cn('flex cursor-pointer items-center gap-2 border-b border-border px-3.5 py-[7px] text-[12px] text-muted max-[760px]:min-h-[36px]', beside && 'max-[760px]:hidden')}>
+              <input type="checkbox" checked={!motionOn} onChange={(e) => setMotionOn(!e.target.checked)} className="h-3.5 w-3.5 accent-[var(--fill)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" />
+              Draw at once, without the moving star
+            </label>
+
             <div ref={scrollRef} aria-live="polite" className="flex flex-1 flex-col gap-2.5 overflow-auto p-3.5">
               {turns.map((turn) => (
                 <Turn
                   key={turn.id}
                   turn={turn}
+                  doing={turn === lastTurn && turn.draws && drawing ? `Working on the chart, ${star.step} of ${star.of}` : undefined}
+                  tookOver={turn === lastTurn && !!turn.draws && !drawing && star.ended === 'person'}
                   onConfirm={() => confirmPlan(turn.id)}
                   onCancel={() => cancelPlan(turn.id)}
                   onRetry={turn === lastTurn && lastAsked ? () => submit(lastAsked) : undefined}
@@ -286,7 +303,7 @@ export default function TaraPanel() {
               )}
             </div>
 
-            <div className="flex flex-wrap gap-1.5 px-3.5 pb-[9px]">
+            <div className={cn('flex flex-wrap gap-1.5 px-3.5 pb-[9px]', beside && 'max-[760px]:hidden')}>
               {QUICK_CHIPS.map((c) => (
                 <button
                   key={c}
@@ -357,10 +374,12 @@ export default function TaraPanel() {
  * than reading like a normal answer — a boundary should look like a boundary,
  * not like a failure to understand.
  */
-function Turn({ turn, onConfirm, onCancel, onRetry }: { turn: AssistantTurn; onConfirm: () => void; onCancel: () => void; onRetry?: () => void }) {
+function Turn({ turn, doing, tookOver, onConfirm, onCancel, onRetry }: { turn: AssistantTurn; doing?: string; tookOver?: boolean; onConfirm: () => void; onCancel: () => void; onRetry?: () => void }) {
   if (turn.role === 'user') {
     return <p className="max-w-[85%] self-end rounded-[12px] rounded-br-[3px] bg-fill px-3 py-2 text-fill-on">{turn.text}</p>;
   }
+  // A screen reader gets the answer when it is there, not every step of the star.
+  if (doing) return <p aria-hidden="true" data-testid="tara-doing" className="flex items-center gap-2 px-1 py-1 text-muted"><TaraStar size={18} />{doing}</p>;
   const limit = turn.intent === 'refusal' || turn.fault;
   return (
     <div className="flex max-w-[92%] flex-col gap-[5px]">
@@ -372,6 +391,7 @@ function Turn({ turn, onConfirm, onCancel, onRetry }: { turn: AssistantTurn; onC
         ))}
         {turn.streaming && <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-1.5 bg-fill align-middle motion-safe:animate-pulse" />}
       </div>
+      {tookOver && <p className="pl-1 text-[12px] text-muted">You moved the chart, so I finished at once.</p>}
       {turn.fault === 'unreachable' && onRetry && <Button variant="outline" size="sm" className="self-start" onClick={onRetry}>Try again</Button>}
 
       {/* The plan is shown in full BEFORE anything runs (lib/assistant/safety.ts). */}

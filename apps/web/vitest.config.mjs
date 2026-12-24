@@ -158,6 +158,8 @@ export default defineConfig({
       // drawings precisely so that cannot happen, and these assertions are what
       // keep it derived rather than quietly replaced by a stored copy.
       'src/lib/charts/appliedLayers.test.ts',
+      'src/lib/charts/motion/*.test.ts',
+      'src/lib/charts/studies/*.test.ts',
       // Vendor symbol -> TradingView symbol for the crypto/FX venues. Squarely
       // in this file's "a mistake is an exposure, not a rendering bug" rule: a
       // wrong prefix points the embedded chart at a different exchange from the

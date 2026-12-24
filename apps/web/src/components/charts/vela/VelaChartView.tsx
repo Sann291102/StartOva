@@ -29,9 +29,13 @@ import {
   savePersistedDrawings,
 } from '@/lib/charts/vela/symbolSafety';
 import {
+  AVERAGE_TYPES,
+  averageLength,
   registerVelaController,
   unregisterVelaController,
 } from '@/lib/charts/vela/chartControl';
+import { ensureTaraStarLayer } from '@/lib/charts/vela/starLayer';
+import { usePlay } from '@/lib/charts/motion/usePlay';
 import { VelaErrorBoundary } from './VelaErrorBoundary';
 import { IndicatorPickerBar } from './IndicatorPickerBar';
 import type { ChartMarker, ChartPriceLine } from '@/lib/charts/types';
@@ -215,6 +219,7 @@ function VelaChartInner({
 
     ensureStartOvaDrawingsLayer();
     ensureStartOvaLevelsLayer();
+    ensureTaraStarLayer();
 
     const initialBars = candlesToVelaOhlcv(candles);
     barsRef.current = initialBars;
@@ -345,20 +350,38 @@ function VelaChartInner({
         return [];
       }
     };
+    const averages = () =>
+      readyChart.indicators()
+        .filter((h) => h.nativeType && AVERAGE_TYPES.includes(h.nativeType))
+        .map((h) => ({ id: h.id, type: h.nativeType!, length: averageLength(h.inputValues().length) }));
     const controller = {
       seriesKey: key,
-      addIndicator(type: string) {
+      averages() {
+        try { return averages(); } catch { return []; }
+      },
+      removeById(id: string) {
+        try {
+          const handle = readyChart.indicators().find((h) => h.id === id);
+          handle?.remove();
+          return !!handle;
+        } catch {
+          return false;
+        }
+      },
+      addIndicator(type: string, length?: number) {
         try {
           const presentBefore = safePresent();
-          if (presentBefore.includes(type)) {
+          const same = length ? averages().some((a) => a.type === type && a.length === length) : presentBefore.includes(type);
+          if (same) {
             return { ok: true, present: presentBefore };
           }
-          readyChart.addNativeIndicator(type);
+          const added = readyChart.addNativeIndicator(type, length ? { inputs: { length } } : undefined);
           const present = safePresent();
           return {
             ok: present.includes(type),
             error: present.includes(type) ? undefined : `Vela did not add "${type}"`,
             present,
+            id: added.id,
           };
         } catch (err) {
           return {
@@ -535,10 +558,8 @@ function VelaChartInner({
     feed.pushBar(nextBar);
   }, [liveLast, candles]);
 
-  // Push StartOva programmatic drawings (Tara FVG, S&R, trendlines).
-  useEffect(() => {
-    rendererRef.current?.setNativeData(STARTOVA_DRAWINGS_LAYER_ID, drawings ?? []);
-  }, [drawings]);
+  // What Tara drew. New shapes are drawn by her star, once (`lib/charts/motion`).
+  usePlay(rendererRef, containerRef, drawings, fitKey, !!readyChart);
 
   // Push horizontal price lines (strategy strikes, breakevens, optional PDH/PDL).
   useEffect(() => {

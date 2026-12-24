@@ -1,5 +1,6 @@
 import { DETECTORS } from '../charts/detectors';
 import { INDICATORS } from '@startova/indicators';
+import { STUDY_WORDS } from '../charts/studies/catalogue';
 import { velaIndicatorLabel } from '../charts/vela/chartControl';
 import { resolveUtterance } from './router';
 import { riskOf } from './safety';
@@ -140,10 +141,14 @@ export function describeAction(a: AssistantAction): string {
       return 'Make sure a chart is on screen';
     case 'chartIndicator':
       return INDICATORS[a.indicator].label;
+    case 'chartStudy':
+      return STUDY_WORDS[a.study].label;
+    case 'taraDrawings':
+      return a.op === 'clear' ? 'Clear everything Tara drew' : a.op === 'undo' ? 'Take back the last drawing' : 'Bring back the average';
     case 'chartClearDrawings':
       return `Clear the ${a.tag} drawings`;
     case 'velaIndicator':
-      return `${a.op === 'add' ? 'Add' : 'Remove'} ${velaIndicatorLabel(a.indicator)}`;
+      return `${a.op === 'add' ? 'Add' : 'Remove'} ${a.length ? `${a.length}-bar ` : ''}${velaIndicatorLabel(a.indicator)}`;
     case 'chartTimeframe':
       return `Switch the chart to ${a.timeframe}`;
     case 'analyzeMarket':
