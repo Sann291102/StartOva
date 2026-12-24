@@ -23,6 +23,7 @@ import { BOARD_SIZE, computeMarketIntel, structureIndexUniverse, structureUniver
 import { MarketIntelService } from './market-intel.service';
 import { PIPELINE_SYSTEM, PIPELINE_TRIGGER, PipelineTally, type SymbolOutcome } from './pipeline-run';
 import { SectorMapService } from './sector-map.service';
+import { StageService } from './stage.service';
 import {
   CANDLE_MS,
   STRUCTURE_RULES_VERSION,
@@ -43,6 +44,8 @@ const TICK_MS = 30_000;
 const SETTLE_MS = 20_000;
 /** Symbols fetched at once. The bridge queues Dhan calls behind its own limiter; this keeps us gentle. */
 const CONCURRENCY = 2;
+/** Waits before re-reading the symbols a pass missed: the shared Dhan rate limit clears within a minute. */
+const RETRY_WAITS_MS = [20_000, 45_000];
 const CANDLE_TIMEOUT_MS = 10_000;
 /** Newest zones kept per symbol per scan; older ones stay as stored. */
 const ZONES_PER_SYMBOL = 10;
@@ -148,8 +151,11 @@ export function parseCandles(body: unknown): Candle[] {
  * - Writes: `StructureSnapshot` (latest evidence per symbol, upsert) and
  *   `StructureZone` (insert-only edges; status, touches and brokenAt update).
  *   A zone is never repainted.
+ * - Symbols missed to a passing fault (timeout, rate limit) are read again before
+ *   the pass ends; after the close there is no later pass to pick them up.
  * - A symbol the bridge cannot serve is stored as unavailable with a reason
  *   code, never estimated.
+ * - Market stage: keeps the session's closed candles (`StageSession`, latest only).
  * - Milestone 4: after a fresh read, appends evidence-record entries where a
  *   side's state or a check result changed. A stale or unreadable read writes
  *   no entry, so the record's state stays as it was.
@@ -165,6 +171,8 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
   /** The last pass stopped on an expired or rejected Dhan token; retried every tick until it reads again. */
   private waitingForLogin = false;
   private lastPrune = 0;
+  /** Replaced in tests, so a retry does not take real time. */
+  wait: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms));
 
   constructor(
     private readonly prisma: PrismaService,
@@ -172,6 +180,7 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     private readonly market: MarketIntelService,
     private readonly records: EvidenceRecordService,
     private readonly sectors: SectorMapService,
+    private readonly stage: StageService,
   ) {}
 
   onModuleInit(): void {
@@ -336,16 +345,22 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     let rvolRead = 0;
     let openGaps = 0;
     let next = 0;
+    let queue = symbols;
+    let missed: string[] = [];
     let credentialFault = false;
     const fresh: FreshRead[] = [];
     const worker = async () => {
       // A credential fault stops the pass: the token is account-wide, so the
       // remaining symbols would fail the same way (and cost bridge calls).
-      while (next < symbols.length && !credentialFault) {
-        const symbol = symbols[next++];
+      while (next < queue.length && !credentialFault) {
+        const symbol = queue[next++];
         const r = await this.scanOne(symbol, now, ctx);
         if (r === 'credential') {
           credentialFault = true;
+          continue;
+        }
+        if (r === 'unreachable') {
+          missed.push(symbol);
           continue;
         }
         if (r === 'unavailable') {
@@ -360,7 +375,17 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
         await progress();
       }
     };
-    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, symbols.length) }, worker));
+    const sweep = () => Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
+    await sweep();
+    for (const ms of RETRY_WAITS_MS) {
+      if (missed.length === 0 || credentialFault) break;
+      await this.wait(ms);
+      queue = missed;
+      missed = [];
+      next = 0;
+      await sweep();
+    }
+    unavailable += missed.length;
     return { counts: { ok, unavailable, credentialFault }, fresh, rvolRead, openGaps };
   }
 
@@ -475,7 +500,8 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * One symbol's 5-minute candles from the live-feed bridge (env-configured
-   * host; the symbol is URL-encoded). Null when unreachable or malformed,
+   * host; the symbol is URL-encoded). Null when unreachable, or when the bridge
+   * names a fault such as `rate-limit`: that is a failed read, not a stock without candles.
    * 'credential' on an expired Dhan token. Public for the admin chart view
    * (M5 phase 2), which reads the same candles the scan reads.
    */
@@ -486,13 +512,14 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       if (!res.ok) return null;
       const body = await res.json();
       if (isCredentialFault(body)) return 'credential';
+      if (typeof (body as { fault?: unknown } | null)?.fault === 'string') return null;
       return parseCandles(body);
     } catch {
       return null;
     }
   }
 
-  private async scanOne(symbol: string, now: number, ctx: ScanContext): Promise<ScanOneResult | 'unavailable' | 'credential'> {
+  private async scanOne(symbol: string, now: number, ctx: ScanContext): Promise<ScanOneResult | 'unavailable' | 'unreachable' | 'credential'> {
     const candles = await this.fetchCandles(symbol);
     const scannedAt = new Date(now);
     // Nothing is written: the last good evidence stays and ages into "stale".
@@ -502,8 +529,10 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       // stays on the board and ages into "stale" by its own candle time. Only a symbol with no
       // good read is marked unreachable. Nothing is invented either way.
       if (!(await this.hasGoodRead(symbol))) await this.writeSnapshot(symbol, null, scannedAt, { unavailable: 'candles_unreachable' });
-      return 'unavailable';
+      return 'unreachable';
     }
+    // The market stage keeps this session's candles, even when there are too few for a structure read.
+    if (!ctx.contextOnly?.has(symbol)) await this.stage.store(symbol, candles, now);
     // The structure engine reads the same five days it always has; the context reads below use all eight.
     const out = analyseStructure(lastIstDays(candles, now, STRUCTURE_DAYS), now);
     if (!out.ok) {

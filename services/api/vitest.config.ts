@@ -613,6 +613,8 @@ export default defineConfig({
       'src/workstation/structure-engine.spec.ts',
       // M3 scan: opt-in switch, lease, unavailable symbols stored with a reason, rows joined without invention.
       'src/workstation/structure-scan.spec.ts',
+      // Market stage: session bars, paths, volume shape, reasons for missing history, both routes' gates.
+      'src/workstation/stage.spec.ts',
       // M4 evidence records: every engine-state mapping, append-on-change only, terminal invalidation, wording rules.
       'src/workstation/evidence-record.spec.ts',
       // M4 writer and GET /workstation/evidence/:symbol: append-only, no change no entry, stale keeps state, no prices.

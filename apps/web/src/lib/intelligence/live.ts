@@ -117,6 +117,8 @@ export function liveInterval(ms: number): () => number {
 // ------------------------------------------------------------------ notices -> queries
 
 const PASS_KEYS = ['pipeline', 'decisions', 'core', 'agents', 'evidence', 'chart', 'market'];
+/** A pass announces every step; the stage's closed candles are complete only when it has finished. */
+const STAGE_KEYS = ['stage', 'stage-candles'];
 const AGENT_KEYS = ['agents', 'core', 'activity', 'agent'];
 
 function invalidate(client: QueryClient, groups: readonly string[]): void {
@@ -134,6 +136,7 @@ export function applyNotice(client: QueryClient, frame: SseFrame, firstHello: bo
       return;
     case 'pass':
       invalidate(client, PASS_KEYS);
+      if ((frame.data as { status?: unknown } | null)?.status === 'ok') invalidate(client, STAGE_KEYS);
       return;
     case 'agents':
       invalidate(client, AGENT_KEYS);

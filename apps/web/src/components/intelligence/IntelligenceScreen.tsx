@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import type { LiveQuote } from '@/lib/marketData';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
@@ -18,29 +18,25 @@ import { MarketBrief, MarketRail } from './MarketRail';
 import { MarketIntelPanel } from './MarketIntelPanel';
 import { PaperAutopilotPanel } from './PaperAutopilotPanel';
 import { IntelligenceCore } from './IntelligenceCore';
-import { FeedReadBanner, LiveStatus } from './LiveStatus';
-import { StrengthBoard } from './StrengthBoard';
+import { FeedReadBanner } from './LiveStatus';
+import { StageSection } from './stage/StageSection';
+import { Notice } from './stage/light';
 import { INTEL, fmtTimeIst } from './ui';
 
 /**
- * StartOva Intelligence: one screen, read in the trader's order. Market first,
- * then side, then the shortlist, then the zone and the decision, with the
- * agents that produced it in view the whole time (design artifact, System board).
- *
- * Milestone 1 wires what the platform can already back: the command bar, the
- * market rail and brief prices, the Intelligence core's agent states and run
- * counts, the activity stream and the agent network. Milestone 2 adds the
- * Bullish Strength / Bearish Strength boards, market intelligence (breadth,
- * sectors, index strength) and stage 01 counts, all from one server snapshot
- * of the live feed. Milestone 4 adds the evidence record for the row a
- * customer opens (or the top Bullish Strength row until they do), and
- * milestone 5 charts that symbol with the structure engine's event markers.
- * Every other
- * panel keeps its place in the layout and says what it needs, so the gaps
- * stay visible.
+ * StartOva Intelligence. The first screen is the market stage: every F&O stock
+ * as one line from its previous close, joined to ranked panels, with search
+ * and filters. Opening a stock goes to its record below: the chart with the
+ * structure engine's event markers, the evidence record and the agents' votes.
+ * Under that sit the open setups, the last pass, the index brief, market
+ * breadth, activity and the agents. Phase 4 of the stage plan moves those into
+ * a focus view and a drawer.
  */
 /** A symbol in a link: the same character set the API accepts for /workstation/evidence. */
 const LINKED_SYMBOL = /^[A-Z0-9&_-]{1,30}$/;
+
+/** Smooth only for people who have not asked for less motion. */
+const scrollMode = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
 export function IntelligenceScreen() {
   const [selected, setSelected] = useState('NIFTY');
@@ -54,8 +50,7 @@ export function IntelligenceScreen() {
   // An index put on the chart from the market brief. Opening a board row puts that stock back.
   const [chartIndex, setChartIndex] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
-  // The boards show the top 25 each until the customer asks for every stock (or searches).
-  const [rowsMode, setRowsMode] = useState<'top' | 'all'>('top');
+  const record = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 5000);
@@ -69,7 +64,7 @@ export function IntelligenceScreen() {
   const feed = useDhanLiveFeed();
   const agentsQ = useWorkstationAgents();
   const coreQ = useWorkstationCore();
-  const marketQ = useWorkstationMarket(rowsMode);
+  const marketQ = useWorkstationMarket();
   const pipelineQ = usePipeline();
   const intelOk = marketQ.data?.status === 'ok' ? marketQ.data : null;
   const todayIst = new Date(now).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
@@ -91,91 +86,53 @@ export function IntelligenceScreen() {
   const market = RAIL_MARKETS.find((m) => m.symbol === selected) ?? RAIL_MARKETS[0];
   // Until a row is opened, the evidence panel follows the top Bullish Strength row.
   const evidenceSymbol = evidence?.symbol ?? intelOk?.boards.bull.rows[0]?.symbol ?? null;
-  const onEvidence = (symbol: string, side: BoardSide) => {
+  /** From the stage, the list or a setup row: put the stock in the panels below and go to them. */
+  const openRecord = (symbol: string, side: BoardSide) => {
     setChartIndex(null);
     setEvidence({ symbol, side });
+    record.current?.scrollIntoView({ behavior: scrollMode() });
   };
+  // A link that names a stock wants its record, not the top of the stage.
+  useEffect(() => {
+    if (LINKED_SYMBOL.test(linked)) record.current?.scrollIntoView();
+  }, [linked]);
 
   return (
     <div className={`${INTEL.page} min-h-full`} data-testid="intel-screen">
-      <main className="mx-auto max-w-[1680px] space-y-4 px-3 py-4 sm:px-5">
-        <CommandBar reference={quotes.get('NIFTY')} quotesFailed={quotesFailed} />
-        <LiveStatus />
-        <FeedReadBanner />
-
-        {intelOk?.stale && (
-          <div
-            role="status"
-            data-testid="intel-feed-stale-banner"
-            className="rounded-xl border border-amber-400/30 bg-amber-400/[0.07] px-4 py-2.5 text-[12.5px] text-amber-100"
-          >
-            Market feed stale: no F&amp;O stock has ticked since {fmtTimeIst(intelOk.newestTickAt)} IST while the market is open. Breadth,
-            sectors and both boards below are frozen at that snapshot and are not live.
-          </div>
+      <StageSection
+        onOpen={openRecord}
+        bar={(sectors) => (
+          <CommandBar reference={quotes.get('NIFTY')} quotesFailed={quotesFailed}>
+            {sectors}
+          </CommandBar>
         )}
+        notices={
+          <>
+            <FeedReadBanner />
+            {intelOk?.stale && (
+              <Notice testId="intel-feed-stale-banner">
+                Market feed stale: no F&amp;O stock has ticked since {fmtTimeIst(intelOk.newestTickAt)} IST while the market is open. The stage is
+                frozen at that snapshot and is not live.
+              </Notice>
+            )}
+          </>
+        }
+      />
 
-        <MarketRail
-          quotes={quotes}
-          loading={quotesLoading}
-          failed={quotesFailed}
-          selected={selected}
-          onSelect={setSelected}
-          now={now}
-        />
-
-        <MarketBrief market={market} quote={quotes.get(market.symbol)} now={now} intel={intelOk} onChart={setChartIndex} />
-
-        {/* The triptych: the AI core sits between the boards on purpose. Under
-            1320 px the core moves above the boards; under 820 px everything stacks. */}
-        <div className="grid gap-4 min-[1320px]:grid-cols-[1fr_minmax(380px,0.95fr)_1fr]">
-          <div className="order-2 min-[1320px]:order-1">
-            <StrengthBoard
-              side="bull"
-              intel={marketQ.data}
-              loading={marketQ.isLoading}
-              failed={marketQ.isError}
-              fetchedAt={marketQ.dataUpdatedAt}
-              todayIst={todayIst}
-              evidenceSymbol={evidenceSymbol}
-              onEvidence={onEvidence}
-              showAll={rowsMode === 'all'}
-              onShowAll={(all) => setRowsMode(all ? 'all' : 'top')}
-              onChartIndex={setChartIndex}
-            />
-          </div>
-          <div className="order-1 min-[1320px]:order-2">
-            <IntelligenceCore
-              agents={agentsQ.data}
-              core={coreQ.data}
-              agentsFailed={agentsQ.isError}
-              coreFailed={coreQ.isError}
-              pipeline={pipelineQ.data}
-              pipelineFailed={pipelineQ.isError}
-              feedStatus={feed.status}
-              feedTickAt={feedTickAt}
-              onOpenAgent={setOpenAgent}
-              structure={structureFunnel(intelOk?.boards)}
-            />
-          </div>
-          <div className="order-3">
-            <StrengthBoard
-              side="bear"
-              intel={marketQ.data}
-              loading={marketQ.isLoading}
-              failed={marketQ.isError}
-              fetchedAt={marketQ.dataUpdatedAt}
-              todayIst={todayIst}
-              evidenceSymbol={evidenceSymbol}
-              onEvidence={onEvidence}
-              showAll={rowsMode === 'all'}
-              onShowAll={(all) => setRowsMode(all ? 'all' : 'top')}
-              onChartIndex={setChartIndex}
-            />
-          </div>
+      <div ref={record} id="intel-record" className="mx-auto max-w-[1680px] space-y-4 px-3 py-4 sm:px-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <h2 className={`text-[17px] ${INTEL.heading}`} data-testid="intel-record-title">
+            {chartIndex ?? evidenceSymbol ?? 'No stock open'}
+          </h2>
+          <button
+            type="button"
+            data-testid="intel-back-to-stage"
+            className="rounded-lg border border-white/15 px-3 py-1 text-[13px] text-slate-200 hover:bg-white/5"
+            onClick={() => record.current?.previousElementSibling?.scrollIntoView({ behavior: scrollMode() })}
+          >
+            Back to the stage
+          </button>
         </div>
-
-        {/* Every open setup from the last finished pass, and what holds each one back. A row opens its record below. */}
-        <DecisionBoard onOpen={onEvidence} />
 
         <div className="grid gap-4 xl:grid-cols-[2fr_1fr]">
           {/* Milestone 5: the evidence symbol on StartOva's chart, with event
@@ -196,6 +153,26 @@ export function IntelligenceScreen() {
 
         {/* Each pipeline agent's vote on the open record: its check, read as agree / disagree / no input. */}
         <AgentVotesPanel symbol={evidenceSymbol} side={evidence?.side ?? null} />
+
+        {/* Every open setup from the last finished pass, and what holds each one back. A row opens its record above. */}
+        <DecisionBoard onOpen={openRecord} />
+
+        <IntelligenceCore
+          agents={agentsQ.data}
+          core={coreQ.data}
+          agentsFailed={agentsQ.isError}
+          coreFailed={coreQ.isError}
+          pipeline={pipelineQ.data}
+          pipelineFailed={pipelineQ.isError}
+          feedStatus={feed.status}
+          feedTickAt={feedTickAt}
+          onOpenAgent={setOpenAgent}
+          structure={structureFunnel(intelOk?.boards)}
+        />
+
+        <MarketRail quotes={quotes} loading={quotesLoading} failed={quotesFailed} selected={selected} onSelect={setSelected} now={now} />
+
+        <MarketBrief market={market} quote={quotes.get(market.symbol)} now={now} intel={intelOk} onChart={setChartIndex} />
 
         {/* M5 phase 4: renders nothing unless the platform switch PAPER_AUTOPILOT is on. */}
         <PaperAutopilotPanel />
@@ -221,7 +198,7 @@ export function IntelligenceScreen() {
           </p>
           <p>Paper only. StartOva never places a real order. Research and simulation, not investment advice.</p>
         </footer>
-      </main>
+      </div>
     </div>
   );
 }

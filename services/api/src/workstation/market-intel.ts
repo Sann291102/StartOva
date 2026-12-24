@@ -519,6 +519,53 @@ export interface MarketIntelOptions {
   allRows?: boolean;
 }
 
+export interface UniverseRead {
+  /** The latest session any stock reports; every ranked quote belongs to it. */
+  session: string | null;
+  quotes: Ranked['q'][];
+  excluded: { symbol: string; reason: ExclusionReason }[];
+}
+
+/** Which stocks can be ranked, and why each other one cannot. The one membership rule for the boards and the stage. */
+function readUniverse(stocks: CleanQuote[]): UniverseRead {
+  const excluded: UniverseRead['excluded'] = [];
+  const seen = new Set<string>();
+  const universe: CleanQuote[] = [];
+  for (const q of stocks) {
+    const id = q.instrumentId ?? `sym:${q.symbol}`;
+    if (LEGACY_ALIAS_SYMBOLS.has(q.symbol)) excluded.push({ symbol: q.symbol, reason: 'legacy_alias' });
+    else if (seen.has(id)) excluded.push({ symbol: q.symbol, reason: 'duplicate' });
+    else {
+      seen.add(id);
+      universe.push(q);
+    }
+  }
+  let session: string | null = null;
+  for (const q of universe) if (q.session && (!session || q.session > session)) session = q.session;
+
+  const quotes: Ranked['q'][] = [];
+  for (const q of universe) {
+    const reason: ExclusionReason | null =
+      q.ltp === null
+        ? 'no_price'
+        : q.previousClose === null
+          ? 'no_previous_close'
+          : q.open === null || q.high === null || q.low === null || q.high < q.low
+            ? 'incomplete_day_range'
+            : !q.session || q.session !== session
+              ? 'older_session'
+              : null;
+    if (reason) excluded.push({ symbol: q.symbol, reason });
+    else quotes.push(q as Ranked['q']);
+  }
+  return { session, quotes, excluded };
+}
+
+/** The same read for the market stage, from a raw snapshot. */
+export function rankedUniverse(snapshot: FeedSnapshot): UniverseRead {
+  return readUniverse(group(snapshot.stocks));
+}
+
 export function computeMarketIntel(
   snapshot: FeedSnapshot,
   now: Date,
@@ -531,58 +578,24 @@ export function computeMarketIntel(
   const indices = group(snapshot.indices);
   const sectorRows = group(snapshot.sectors);
 
-  // ---- universe: one row per security, F&O names only
+  const { session, quotes, excluded: left } = readUniverse(stocks);
   const excluded: Partial<Record<ExclusionReason, number>> = {};
-  const bump = (r: ExclusionReason) => (excluded[r] = (excluded[r] ?? 0) + 1);
-  const seen = new Set<string>();
-  const universe: CleanQuote[] = [];
-  for (const q of stocks) {
-    if (LEGACY_ALIAS_SYMBOLS.has(q.symbol)) {
-      bump('legacy_alias');
-      continue;
-    }
-    const id = q.instrumentId ?? `sym:${q.symbol}`;
-    if (seen.has(id)) {
-      bump('duplicate');
-      continue;
-    }
-    seen.add(id);
-    universe.push(q);
-  }
+  for (const x of left) excluded[x.reason] = (excluded[x.reason] ?? 0) + 1;
+  // Aliases and duplicates are not securities of their own, so they are not in the total.
+  const total = quotes.length + left.filter((x) => x.reason !== 'legacy_alias' && x.reason !== 'duplicate').length;
 
-  // ---- the session every ranked figure belongs to: the latest one any stock reports
-  let session: string | null = null;
-  for (const q of universe) if (q.session && (!session || q.session > session)) session = q.session;
-
-  const ranked: Ranked[] = [];
   let newestTick: number | null = null;
-  for (const q of universe) {
-    if (q.ltp === null) {
-      bump('no_price');
-      continue;
-    }
-    if (q.previousClose === null) {
-      bump('no_previous_close');
-      continue;
-    }
-    if (q.open === null || q.high === null || q.low === null || q.high < q.low) {
-      bump('incomplete_day_range');
-      continue;
-    }
-    if (!q.session || q.session !== session) {
-      bump('older_session');
-      continue;
-    }
+  const ranked: Ranked[] = quotes.map((q) => {
     const t = q.updatedAt ? Date.parse(q.updatedAt) : NaN;
     if (Number.isFinite(t) && (newestTick === null || t > newestTick)) newestTick = t;
-    ranked.push({
-      q: q as Ranked['q'],
+    return {
+      q,
       changePct: pctChange(q.ltp, q.previousClose)!,
       relativePct: null,
       range: rangePosition(q.ltp, q.high, q.low),
       fromOpenPct: ((q.ltp - q.open) / q.open) * 100,
-    });
-  }
+    };
+  });
 
   if (ranked.length === 0 || !session) {
     return { status: 'unavailable', reason: 'no_ranked_universe', snapshotAt, rulesVersion: MARKET_RULES_VERSION };
@@ -632,7 +645,7 @@ export function computeMarketIntel(
     marketOpen,
     stale: marketOpen && (newestTick === null || now.getTime() - newestTick > STALE_AFTER_MS),
     newestTickAt: newestTick === null ? null : new Date(newestTick).toISOString(),
-    universe: { name: 'NSE F&O stocks', total: universe.length, ranked: ranked.length, excluded },
+    universe: { name: 'NSE F&O stocks', total, ranked: ranked.length, excluded },
     benchmark: benchQ ? toIndex(benchQ, benchChangeRaw) : null,
     breadth: {
       advancing,

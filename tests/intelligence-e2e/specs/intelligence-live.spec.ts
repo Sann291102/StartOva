@@ -98,7 +98,8 @@ test.describe('Live updates (M6)', () => {
     const reread = await page.waitForResponse((r) => r.url().includes('/workstation/agents') && r.request().method() === 'GET', { timeout: 15_000 });
     expect(reread.status()).toBe(200);
     expect(Date.now() - askedAt).toBeLessThan(15_000);
-    await expect(page.getByTestId('intel-live-last')).toBeVisible();
+    // Shown on wide windows only, so its text is what matters here.
+    await expect(page.getByTestId('intel-live-last')).toHaveText(/Last update \d\d:\d\d:\d\d IST/);
   });
 
   /**

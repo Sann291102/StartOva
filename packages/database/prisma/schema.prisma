@@ -5960,6 +5960,22 @@ model StructureSnapshot {
   evidence     Json
 }
 
+/// StartOva Intelligence market stage: the latest regular session's closed
+/// 5-minute candles per F&O stock (one row per symbol), kept by the leader's
+/// structure scan from the candles it already reads. Read by
+/// GET /workstation/stage, which works out the path and the volume shape from
+/// these bars, so there is one stored source for all three.
+model StageSession {
+  symbol       String   @id
+  /// IST trading day of the bars, YYYY-MM-DD.
+  session      String
+  /// Open time of the newest closed candle stored.
+  lastClosedAt DateTime
+  scannedAt    DateTime
+  /// [[slot, open, high, low, close, volume]], slot 0 = the 09:15 IST candle. A missing candle is absent.
+  bars         Json
+}
+
 /// StartOva Intelligence (milestone 4) evidence record: one row per ENTRY.
 /// A record is every row sharing `recordKey` (symbol | side | zone), in `seq`
 /// order. Append-only: a database trigger rejects UPDATE and DELETE (see the

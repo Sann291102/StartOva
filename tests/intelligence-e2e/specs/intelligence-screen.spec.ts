@@ -182,8 +182,9 @@ test.describe('StartOva Intelligence screen', () => {
     await stream.getByTestId('intel-activity-market').selectOption('');
 
     // Panels without a backend say so; nothing is filled with sample data.
-    // The boards were built in milestone 2 (covered by intelligence-m2-market.spec.ts).
-    await expect(page.getByTestId('intel-board-bull').getByTestId('not-built-yet')).toHaveCount(0);
+    // The market stage took the place of the two boards (intelligence-stage-screen.spec.ts).
+    await expect(page.getByTestId('intel-stage')).toBeVisible();
+    await expect(page.getByTestId('intel-board-bull')).toHaveCount(0);
     // Milestone 4 replaced the decision placeholder with the evidence record (intelligence-m4-evidence.spec.ts).
     await expect(page.getByTestId('intel-evidence')).toBeVisible();
     // Agent votes replaced the agent-evidence placeholder (intelligence-core.spec.ts).
