@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BacktestAllowance } from './backtest-allowance';
 import { BacktestAnalysisService } from './backtest-analysis.service';
 import { BacktestController } from './backtest.controller';
 import { BacktestRunnerService } from './backtest-runner.service';
@@ -33,11 +34,17 @@ import { SentinelBacktestClient } from './sentinel-backtest.client';
  * do.
  */
 @Module({
-  // No imports. `PrismaModule` and `CommonModule` (which provides
-  // `LeaderElectionService`) are both @Global, and this module deliberately
+  // No imports. `PrismaModule`, `EntitlementsModule` and `CommonModule` (which
+  // provides `LeaderElectionService`) are all @Global, and this module deliberately
   // pulls in nothing else — see the note above.
   controllers: [BacktestController],
-  providers: [BacktestService, BacktestRunnerService, BacktestAnalysisService, SentinelBacktestClient],
+  providers: [
+    BacktestService,
+    BacktestAllowance,
+    BacktestRunnerService,
+    BacktestAnalysisService,
+    SentinelBacktestClient,
+  ],
   exports: [BacktestService],
 })
 export class BacktestModule {}

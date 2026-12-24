@@ -1,11 +1,33 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { BacktestStatus, OrderType, ProductType } from '@prisma/client';
-import { IsArray, IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsISO8601,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
+import { EXPENSIVE_LIMIT } from '../common/throttling';
 import { SECURITY } from '../swagger/swagger.setup';
+import { BacktestAllowance } from './backtest-allowance';
 import { BacktestAnalysisService } from './backtest-analysis.service';
 import { BacktestService } from './backtest.service';
+
+/** The bar sizes the replay service accepts. */
+const BACKTEST_TIMEFRAMES = ['1m', '5m', '15m', '1h', '1d'];
 
 /**
  * DTOs are declared ABOVE the controller, and must stay there.
@@ -21,36 +43,44 @@ import { BacktestService } from './backtest.service';
  * records: the swagger CLI plugin applies only its controller visitor in this
  * codebase, so DTO properties are not auto-derived.
  */
-class CreateBacktestDto {
+export class CreateBacktestDto {
   @ApiPropertyOptional({ description: 'A name for this run. Optional.' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   label?: string;
 
   @ApiProperty({ description: 'Instrument symbol, e.g. NIFTY.', example: 'NIFTY' })
   @IsString()
+  @MinLength(1)
+  @MaxLength(40)
   symbol!: string;
 
   @ApiPropertyOptional({ description: 'Exchange. Defaults to the instrument\'s own.', example: 'NSE' })
   @IsOptional()
   @IsString()
+  @MaxLength(12)
   exchange?: string;
 
   @ApiProperty({ description: 'Bar timeframe: 1m | 5m | 15m | 1h | 1d.', example: '15m' })
   @IsString()
+  @IsIn(BACKTEST_TIMEFRAMES)
   timeframe!: string;
 
   @ApiProperty({ description: 'Start of the historical window (ISO).' })
   @IsString()
+  @IsISO8601()
   startAt!: string;
 
   @ApiProperty({ description: 'End of the historical window (ISO).' })
   @IsString()
+  @IsISO8601()
   endAt!: string;
 
   @ApiPropertyOptional({ description: 'Strategy id, or omitted for any enabled strategy.' })
   @IsOptional()
   @IsString()
+  @MaxLength(80)
   strategyId?: string | null;
 
   @ApiPropertyOptional({ description: 'Confidence floor a detection must clear, 0-100.' })
@@ -73,16 +103,21 @@ class CreateBacktestDto {
   @ApiPropertyOptional({ description: 'Starting capital in rupees.' })
   @IsOptional()
   @IsNumber()
+  @Min(1_000)
+  @Max(1_000_000_000)
   initialCapital?: number;
 
   @ApiPropertyOptional({ description: 'FIXED_QUANTITY | FIXED_LOTS | CAPITAL_PCT | RISK_PCT.' })
   @IsOptional()
   @IsString()
+  @IsIn(['FIXED_QUANTITY', 'FIXED_LOTS', 'CAPITAL_PCT', 'RISK_PCT'])
   sizingMode?: 'FIXED_QUANTITY' | 'FIXED_LOTS' | 'CAPITAL_PCT' | 'RISK_PCT';
 
   @ApiPropertyOptional({ description: 'Interpreted by sizingMode.' })
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(10_000_000)
   sizingValue?: number;
 
   @ApiPropertyOptional({ enum: ProductType })
@@ -98,56 +133,77 @@ class CreateBacktestDto {
   @ApiPropertyOptional({ description: 'Charges per leg as a fraction of traded value, e.g. 0.0003.' })
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(0.1)
   feeRate?: number;
 
   @ApiPropertyOptional({ description: 'Modelled slippage as a fraction of price, charged on both legs.' })
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(0.1)
   slippageRate?: number;
 
   @ApiPropertyOptional({ description: 'SIGNAL_BAR | PERCENT | NONE.' })
   @IsOptional()
   @IsString()
+  @IsIn(['SIGNAL_BAR', 'PERCENT', 'NONE'])
   stopMode?: 'SIGNAL_BAR' | 'PERCENT' | 'NONE';
 
   @ApiPropertyOptional({ description: 'Stop distance as a fraction of entry, when stopMode is PERCENT.' })
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(0.1)
   stopPct?: number;
 
   @ApiPropertyOptional({ description: 'Target = entry + rewardRisk x risk.' })
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(100)
   rewardRisk?: number;
 
   @ApiPropertyOptional({ description: 'Force-exit after N bars. 0 disables.' })
   @IsOptional()
   @IsInt()
+  @Min(0)
+  @Max(10_000)
   timeoutBars?: number;
 
   @ApiPropertyOptional({ description: 'Bars to stay flat after a trade closes.' })
   @IsOptional()
   @IsInt()
+  @Min(0)
+  @Max(10_000)
   cooldownBars?: number;
 
   @ApiPropertyOptional({ description: 'Concurrent positions allowed.' })
   @IsOptional()
   @IsInt()
+  @Min(1)
+  @Max(100)
   maxOpenPositions?: number;
 
   @ApiPropertyOptional({ description: 'Entries allowed per IST day.' })
   @IsOptional()
   @IsInt()
+  @Min(1)
+  @Max(1_000)
   maxOrdersPerDay?: number;
 
   @ApiPropertyOptional({ description: 'Positive rupees. A day below -this takes no more entries.' })
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  @Max(1_000_000_000)
   maxLossPerDay?: number;
 
   @ApiPropertyOptional({ description: 'IST minute-of-day at which intraday positions are closed.' })
   @IsOptional()
   @IsInt()
+  @Min(0)
+  @Max(1440)
   squareOffMinute?: number;
 
   @ApiPropertyOptional({ description: 'Close every position at the last bar of each session.' })
@@ -158,14 +214,28 @@ class CreateBacktestDto {
   @ApiPropertyOptional({ description: 'Copy risk policy from one of your own execution profiles.' })
   @IsOptional()
   @IsString()
+  @MaxLength(64)
   sourceProfileId?: string;
 }
 
-class CompareBacktestsDto {
+export class CompareBacktestsDto {
   @ApiProperty({ description: 'Two to six backtest ids, all your own.', type: [String] })
   @IsArray()
   @IsString({ each: true })
+  @ArrayMinSize(2)
+  @ArrayMaxSize(6)
+  @MaxLength(64, { each: true })
   ids!: string[];
+}
+
+/** A query value that is not a date or a whole number is ignored, not a 500. */
+function dateOf(v?: string): Date | undefined {
+  const d = v ? new Date(v) : null;
+  return d && !Number.isNaN(d.getTime()) ? d : undefined;
+}
+function wholeOf(v?: string): number | undefined {
+  const n = v ? Number(v) : NaN;
+  return Number.isSafeInteger(n) ? n : undefined;
 }
 
 interface AuthedRequest {
@@ -197,9 +267,18 @@ export class BacktestController {
   constructor(
     private readonly backtests: BacktestService,
     private readonly analysis: BacktestAnalysisService,
+    private readonly allowance: BacktestAllowance,
   ) {}
 
-  /** Queue a historical simulation. Returns immediately with a QUEUED row. */
+  /** Today's runs: how many the plan gives, how many are used, when they reset. */
+  @Get('allowance')
+  usage(@Req() req: AuthedRequest) {
+    return this.allowance.usage(req.user!.sub!);
+  }
+
+  /** Queue a historical simulation. Returns immediately with a QUEUED row, or
+   *  429 `backtest_runs_exhausted` when the day's runs are used. */
+  @Throttle(EXPENSIVE_LIMIT)
   @Post()
   create(@Req() req: AuthedRequest, @Body() body: CreateBacktestDto) {
     return this.backtests.create(req.user!.sub!, body);
@@ -234,10 +313,10 @@ export class BacktestController {
       symbol: symbol || undefined,
       timeframe: timeframe || undefined,
       profitable: profitable === undefined || profitable === '' ? undefined : profitable === 'true',
-      from: from ? new Date(from) : undefined,
-      to: to ? new Date(to) : undefined,
-      limit: limit ? Number(limit) : undefined,
-      offset: offset ? Number(offset) : undefined,
+      from: dateOf(from),
+      to: dateOf(to),
+      limit: wholeOf(limit),
+      offset: wholeOf(offset),
     });
   }
 
@@ -270,8 +349,8 @@ export class BacktestController {
     @Query('offset') offset?: string,
   ) {
     return this.backtests.trades(req.user!.sub!, id, {
-      limit: limit ? Number(limit) : undefined,
-      offset: offset ? Number(offset) : undefined,
+      limit: wholeOf(limit),
+      offset: wholeOf(offset),
     });
   }
 
@@ -294,6 +373,7 @@ export class BacktestController {
    * trade list — and its output is additive commentary that cannot alter the
    * result. See `BacktestAnalysisService`.
    */
+  @Throttle(EXPENSIVE_LIMIT)
   @Post(':id/analysis')
   analyse(@Req() req: AuthedRequest, @Param('id') id: string) {
     return this.analysis.generate(req.user!.sub!, id);

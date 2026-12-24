@@ -45,6 +45,7 @@ const CAPABILITY_LABELS: Record<string, string> = {
   ai_research: 'AI-assisted research in the Research workspace',
   ai_assistant: 'Daily AI questions to Tara and the AI research tools',
   ai_tokens: 'Daily AI token allowance for those questions',
+  backtest_runs: 'Daily backtest runs',
 };
 
 /** Where a lapsed or prepaid plan is bought again. */

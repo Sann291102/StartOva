@@ -114,6 +114,7 @@ export default defineConfig({
       'src/backtest/execution-simulator.spec.ts',
       'src/backtest/backtest-metrics.spec.ts',
       'src/backtest/backtest-config.spec.ts',
+      'src/backtest/backtest-allowance.db.spec.ts',
       // Canonical market analysis: which symbols have an NSE analysis path,
       // that a crypto request makes NO outbound call to the NSE engine at all,
       // and that Sentinel's premium verdict cannot cross this route.
