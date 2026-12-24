@@ -4,8 +4,9 @@ import { Button, Change, Section, SelectInput, Skeleton, Tabs, Tag, Toggle, UiLi
 import { StockName, tradeHref } from '@/components/markets/StockName';
 import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
-import { eachOnce, known, stocksNamed } from '@/lib/markets/stocks';
+import { usePrices } from '@/lib/hooks/usePrices';
+import { eachOnce, known } from '@/lib/markets/stocks';
+import { useNamesIn } from '@/lib/markets/useNamesIn';
 import { useFreshness } from '@/lib/markets/useFreshness';
 import { newsTime, type NewsItem } from '@/lib/news';
 import { useNews } from '@/lib/query/useNews';
@@ -27,7 +28,7 @@ export function dayTitle(date: string, now = new Date()): string {
 export function News() {
   const [params, set] = useAddress();
   const { items, error, refetch } = useNews();
-  const { stocks } = useDhanLiveFeed();
+  const { stocks } = usePrices();
   const fresh = useFreshness();
   const lists = useWatchlists().data;
   const all = eachOnce(stocks);
@@ -35,9 +36,10 @@ export function News() {
   const source = params.get('source') ?? '';
   const mine = params.get('mine') === '1';
   const named = params.get('named') === '1';
+  const namesIn = useNamesIn();
 
   const watched = new Set(lists?.lists.flatMap((l) => l.items.map((i) => i.symbol)));
-  const stories = (items ?? []).map((n) => ({ n, on: stocksNamed(n.title, all) }));
+  const stories = (items ?? []).map((n) => ({ n, on: namesIn(n.title) }));
   const shown = stories.filter(({ n, on }) => (!subject || n.category === subject) && (!source || n.publisher === source) && (!mine || on.some((s) => watched.has(s))) && (!named || on.length > 0));
   const days = Array.from(new Set(shown.map(({ n }) => day(n.publishedAt))));
   const inNews = Array.from(new Set(stories.flatMap((s) => s.on))).slice(0, 8);
@@ -91,7 +93,7 @@ export function News() {
 }
 
 export function StocksNamed({ symbols, fresh }: { symbols: readonly string[]; fresh: ReturnType<typeof useFreshness> }) {
-  const { stocks } = useDhanLiveFeed();
+  const { stocks } = usePrices();
   const all = eachOnce(stocks);
   return (
     <ul>

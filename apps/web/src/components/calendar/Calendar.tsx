@@ -5,7 +5,7 @@ import { Button, Change, DataTable, DayPicker, Section, SegmentedControl, Skelet
 import { StockName } from '@/components/markets/StockName';
 import { api } from '@/lib/api';
 import { useAddress } from '@/lib/hooks/useAddress';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { exchangeDay, isDay, move, weeks } from '@/lib/markets/days';
 import { useFreshness } from '@/lib/markets/useFreshness';
 import { useWatchlists } from '@/lib/query/useWatchlists';
@@ -32,13 +32,15 @@ export function Calendar() {
     queryFn: () => api(`/nse/events?from=${from}&to=${to}`) as Promise<{ events: Event[] | null; holidays: string[]; fetchedAt: string | null }>,
     staleTime: 5 * 60_000,
   });
-  const { quotes, stocks } = useDhanLiveFeed();
+  const { quotes, stocks } = usePrices();
   const fresh = useFreshness();
   const lists = useWatchlists().data;
   const watched = new Set(lists?.lists.flatMap((l) => l.items.map((i) => i.symbol)));
   const price = new Map([...(quotes ?? []), ...(stocks ?? [])].map((q) => [q.symbol, q]));
   const all = (events.data?.events ?? []).filter((e) => !mine || (e.symbol !== null && watched.has(e.symbol)));
   const on = (d: string) => all.filter((e) => exchangeDay(e.date) === d);
+  // Weekend days take room only when there is something on one.
+  const weekend = view !== 'day' && rows.some((w) => w.slice(5).some((d) => d === day || on(d).length > 0));
   const holiday = events.data?.holidays.includes(day);
   const chosen = on(day);
   const span = view === 'day' ? words(day, { day: 'numeric', month: 'long' }) : view === 'week' ? `${words(from, { day: 'numeric', month: 'short' })} to ${words(to, { day: 'numeric', month: 'short' })}` : words(day, { month: 'long', year: 'numeric' });
@@ -64,7 +66,7 @@ export function Calendar() {
         <label className="ml-2 flex min-h-[34px] items-center gap-2 text-[14px]"><input type="checkbox" checked={mine} onChange={(e) => set({ mine: e.target.checked ? '1' : null })} className="h-[18px] w-[18px] accent-[var(--fill)]" />Only my watchlists</label>
       </div>
           <div className="flex flex-col gap-2">
-            {rows.map((week) => <DayPicker key={week[0]} label={`Days from ${words(week[0]!, { day: 'numeric', month: 'long' })}`} value={day} onChange={(d) => set({ day: d === today ? null : d })} days={week.map((date) => ({ date, count: events.data?.events ? on(date).length : undefined, closed: events.data?.holidays.includes(date) ? 'Market holiday' : undefined }))} />)}
+            {rows.map((week) => <DayPicker key={week[0]} label={`Days from ${words(week[0]!, { day: 'numeric', month: 'long' })}`} value={day} onChange={(d) => set({ day: d === today ? null : d })} days={(weekend ? week : week.slice(0, 5)).map((date) => ({ date, count: events.data?.events ? on(date).length : undefined, closed: events.data?.holidays.includes(date) ? 'Market holiday' : undefined }))} />)}
           </div>
           <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] gap-8 pt-4 max-[1000px]:grid-cols-1">
             <Section title={words(day, { weekday: 'long', day: 'numeric', month: 'long' })} meta={holiday ? 'The exchange is closed' : undefined}>

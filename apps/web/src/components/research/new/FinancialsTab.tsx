@@ -140,7 +140,7 @@ function Earnings({ symbol, period, short }: { symbol: string; period: PeriodTyp
               const eps = [h.eps?.toFixed(2) ?? <Missing key="e" />, h.epsGrowthPct === undefined ? <Missing key="g" /> : percent(h.epsGrowthPct)];
               return { key: h.periodEnd, cells: [periodLabel(h), ...(short ? [] : [h.revenue !== undefined && h.currency ? compactMoney(h.revenue, h.currency) : <Missing key="r" />, h.revenueGrowthPct === undefined ? <Missing key="rg" /> : percent(h.revenueGrowthPct)]), ...eps] };
             })} /> : <p className="text-muted">No reported periods are there.</p>}
-            <div><h3 className="font-semibold">Upcoming</h3>{d.upcoming.length ? d.upcoming.slice(0, 4).map((e, i) => <p key={i}>{e.purpose ?? 'Company event'}, {e.date ?? 'day not published'}</p>) : <p className="text-muted">No meeting about results is announced.</p>}</div>
+            <div><h3 className="font-semibold">Upcoming</h3>{d.upcoming.length ? d.upcoming.slice(0, 4).map((e, i) => <p key={i}>{e.purpose ?? 'Company event'}, {e.date ?? 'day not published'}</p>) : <p className="text-muted">{d.calendarRead === false ? 'Not known right now.' : 'No meeting about results is announced.'}</p>}</div>
             {!short && <div><h3 className="font-semibold">Recent earnings articles</h3>{d.recentEarningsNews.length ? <Headlines label="Earnings articles" items={d.recentEarningsNews} /> : <p className="text-muted">None right now.</p>}</div>}
             {!short && d.unavailableDetails.length > 0 && <Gaps list={d.unavailableDetails} />}
           </div>

@@ -3,7 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
 import { PUBLIC_PROXY_LIMIT } from '../common/throttling';
 import { isHoliday } from '@startova/market-data';
-import { NseService } from './nse.service';
+import { MAX_EVENTS, NseService } from './nse.service';
 
 /**
  * NSE public market data — institutional flow, positioning, breadth.
@@ -83,7 +83,7 @@ export class NseController {
     if (!(days >= 0 && days <= 45)) throw new BadRequestException('from and to must be days (YYYY-MM-DD), at most 45 days apart.');
     const holidays = Array.from({ length: days + 1 }, (_, i) => new Date(start! + i * 86_400_000).toISOString().slice(0, 10)).filter(isHoliday);
     // The holidays are StartOva's own list, so they stay when the exchange does not answer.
-    const answer = await this.nse.eventCalendar(500, { from: from!, to: to! }).catch(() => ({ events: null, fetchedAt: null }));
+    const answer = await this.nse.eventCalendar(MAX_EVENTS, { from: from!, to: to! }).catch(() => ({ events: null, fetchedAt: null }));
     return { ...answer, holidays };
   }
 }

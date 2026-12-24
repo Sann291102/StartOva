@@ -61,6 +61,12 @@ describe.skipIf(!DATABASE_URL)('watchlists and saved scans (real Postgres)', () 
     await expect(lists.remove(me, metals.id)).rejects.toMatchObject({ status: 409 });
   });
 
+  it('takes a name as it is written, not as a pattern', async () => {
+    await lists.all(me);
+    await lists.create(me, '5% movers');
+    for (const name of ['5%', '5_', 'back\\']) expect((await lists.create(me, name)).lists.map((l) => l.name)).toContain(name);
+  });
+
   it('adds twice without a double, tells a contract from its stock, and moves', async () => {
     const a = (await lists.all(me)).lists[0].id;
     const b = (await lists.create(me, 'Second')).lists[1].id;

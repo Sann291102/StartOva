@@ -116,8 +116,8 @@ export class WatchlistsService {
   }
 
   private async nameIsFree(db: Prisma.TransactionClient, userId: string, name: string, except?: string) {
-    const same = await db.watchlist.findFirst({ where: { userId, name: { equals: name, mode: 'insensitive' }, id: { not: except } }, select: { id: true } });
-    if (same) throw new ConflictException('You already have a list with this name.');
+    const mine = await db.watchlist.findMany({ where: { userId }, take: MAX_LISTS, select: { id: true, name: true } });
+    if (mine.some((l) => l.id !== except && l.name.toLowerCase() === name.toLowerCase())) throw new ConflictException('You already have a list with this name.');
   }
 
   private read(db: Prisma.TransactionClient, userId: string) {

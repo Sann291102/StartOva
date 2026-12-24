@@ -3,7 +3,7 @@ import { ValidationPipe, type Type } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import { sectorMapEnabled } from '../workstation/sector-map.service';
 import { ItemsDto, NameDto, SaveScanDto, ScanDto } from './markets.dto';
-import { runScan, scanRows } from './scan';
+import { asRowNames, runScan, scanRows } from './scan';
 import { oldWatchlist } from './watchlists.service';
 
 const quote = (symbol: string, over = {}) => ({ instrumentId: symbol, symbol, displayName: symbol, ltp: 110, changePct: 10, previousClose: 100, open: 102, high: 112, low: 100, volume: 1_000_000, ...over });
@@ -20,6 +20,11 @@ describe('scan', () => {
     expect(rows[0].gapPct).toBeCloseTo(2);
     expect(rows[0].rangePct).toBeCloseTo(83.33, 1);
     expect(rows[1]).toMatchObject({ changePct: null, valueCr: null, gapPct: null, rangePct: null });
+  });
+
+  it('finds a stock of a list under its other name', () => {
+    const stocks = [quote('ETERNAL', { instrumentId: '1' }), quote('ZOMATO', { instrumentId: '1' }), quote('TCS')];
+    expect(runScan(scanRows(stocks, new Map()), { listId: 'x' }, asRowNames(stocks, ['ZOMATO', 'GONE'])).map((r) => r.symbol)).toEqual(['ETERNAL']);
   });
 
   it('never matches an unknown figure, not even against zero or less', () => {

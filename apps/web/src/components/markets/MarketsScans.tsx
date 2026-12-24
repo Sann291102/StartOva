@@ -8,7 +8,7 @@ import { saveCsv } from '@/lib/csv';
 import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePhone } from '@/lib/hooks/usePhone';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { FIGURES, READY, inWords, readConditions, writeConditions, type ScanConditions } from '@/lib/markets/scans';
 import { useFreshness } from '@/lib/markets/useFreshness';
 import { qk } from '@/lib/query/keys';
@@ -36,7 +36,7 @@ export function MarketsScans() {
   const client = useQueryClient();
   const signedIn = useSessionStore((s) => s.status === 'authenticated');
   const fresh = useFreshness();
-  const { stocks } = useDhanLiveFeed();
+  const { stocks } = usePrices();
   const { sectorOf } = useSectors();
   const lists = useWatchlists().data;
   const change = useChangeWatchlists();
@@ -68,6 +68,8 @@ export function MarketsScans() {
   const sectors = useMemo(() => Array.from(new Set(Object.values(sectorOf))).sort(), [sectorOf]);
   const rows = scan.data?.rows ?? [];
   const old = scan.isError ? null : scan.data;
+  /** The rows are still those of the conditions before. */
+  const behind = scan.isPlaceholderData;
 
   const columns: DataColumn<ScanRow>[] = [
     { key: 'stock', label: 'Stock', align: 'left', sortBy: (r) => r.symbol, cell: (r) => <StockName symbol={r.symbol} quote={quotes.get(r.symbol)} sector={r.sector} fresh={fresh} /> },
@@ -129,8 +131,8 @@ export function MarketsScans() {
 
       <div className="flex flex-wrap items-center gap-2.5 pb-2">
         <SegmentedControl label="Show the result as" value={asMap ? 'map' : 'table'} onChange={(v) => set({ show: v === 'map' ? 'map' : null })} options={[{ value: 'table', label: 'Overview' }, { value: 'map', label: 'Map' }]} />
-        <b role="status" className="text-[13px]">{old ? `${old.rows.length} of ${old.of} match` : ''}</b>
-        {rows.length > 0 && !scan.isError && (
+        <b role="status" className="text-[13px]">{behind ? 'Searching…' : old ? `${old.rows.length} of ${old.of} match` : ''}</b>
+        {rows.length > 0 && !scan.isError && !behind && (
           <span className="ml-auto flex flex-wrap gap-2.5">
             <Button variant="outline" onClick={() => { change.reset(); setTo(lists?.lists[0]?.id ?? ''); setAdding(true); }}>Add all to a list</Button>
             {rows.length > 1 && <UiLink href={`/research/compare?symbols=${rows.slice(0, 4).map((r) => encodeURIComponent(r.symbol)).join(',')}`} className={buttonClasses({ variant: 'outline' })}>Compare{rows.length > 4 ? ' the first 4' : ''}</UiLink>}
@@ -148,7 +150,7 @@ export function MarketsScans() {
       ) : asMap ? (
         <><SectorMapKey className="overflow-x-auto pb-3" /><SectorMap height={420} label={`${rows.length} stocks of this scan by sector`} stocks={rows.map((r) => ({ symbol: r.symbol, sector: r.sector, changePct: r.changePct, size: Math.max(r.valueCr ?? 0, 1) }))} onOpen={(s) => window.location.assign(`/trade?symbol=${encodeURIComponent(s)}`)} /></>
       ) : (
-        <DataTable caption="Stocks that match" columns={columns} rows={rows} rowKey={(r) => r.symbol} maxHeight="max(360px, calc(100dvh - 420px))" />
+        <DataTable caption="Stocks that match" columns={columns} rows={rows} rowKey={(r) => r.symbol} maxHeight="max(360px, calc(100dvh - 420px))" className={behind ? 'opacity-55' : undefined} />
       )}
       <p className="pt-2.5 text-[12px] text-muted">A scan only describes. It has no buy or sell result. Averages, RSI, 52-week ranges and usual volume need a stored daily history, which does not exist yet. Company-number filters are left out because there is no source for them.</p>
 

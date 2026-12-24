@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { QuoteLines } from '@/components/markets/QuoteLines';
 import { tradeHref } from '@/components/markets/StockName';
 import { fmt } from '@/lib/format';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { contractHref, contractName } from '@/lib/markets/contracts';
 import { known } from '@/lib/markets/stocks';
 import { useWatchlists } from '@/lib/query/useWatchlists';
@@ -14,7 +14,7 @@ import type { DockPanelContentProps } from './types';
 /** The person's lists beside the chart: the same as on Home and in Markets. A name opens its chart. */
 export function WatchlistPanel({ className, actions, collapsed }: DockPanelContentProps) {
   const { data, isError } = useWatchlists();
-  const { quotes, stocks, etfs, commodities } = useDhanLiveFeed();
+  const { quotes, stocks, etfs, commodities } = usePrices();
   const [id, setId] = useState('');
   const list = data?.lists.find((l) => l.id === id) ?? data?.lists[0];
   const price = new Map([...(quotes ?? []), ...(stocks ?? []), ...(etfs ?? []), ...(commodities ?? [])].map((q) => [q.symbol, q]));

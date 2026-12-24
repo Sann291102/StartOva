@@ -7,7 +7,7 @@ import { StockCard } from '@/components/markets/StockCard';
 import { tradeHref } from '@/components/markets/StockName';
 import { LearningIcon, MarketsIcon, TradeIcon } from '@/components/shell/icons';
 import { fmt, inr } from '@/lib/format';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { usePhone } from '@/lib/hooks/usePhone';
 import { displayLabels } from '@/lib/markets/displayLabel';
 import { breadthOf, fmtAsOfIst, latestUpdate, rankSectors } from '@/lib/markets/homeSummary';
@@ -34,12 +34,12 @@ export function Home() {
 
 /** Late prices are said in a sentence. Live ones need none: the price line names the source. */
 function LateNote() {
-  const labels = displayLabels(useDhanLiveFeed().display);
+  const labels = displayLabels(usePrices().display);
   return labels.delayed ? <p role="status" data-testid="home-display-source" className="mt-3 rounded-control bg-amber-bg px-3 py-2 text-[13px] text-amber">{labels.sentence}</p> : null;
 }
 
 function useMarketWords() {
-  const { quotes, status, display } = useDhanLiveFeed();
+  const { quotes, status, display } = usePrices();
   const labels = displayLabels(display);
   const at = status === 'live' || status === 'closed' ? latestUpdate(quotes) : null;
   const state = status === 'live' ? 'Market open' : status === 'closed' ? 'Market closed' : status === 'loading' ? 'Loading prices' : labels.warmingUp ? 'Delayed prices are starting' : 'Live prices are unavailable right now';
@@ -58,7 +58,7 @@ function useGreeting(): string {
 const useFirstName = () => useSessionStore((s) => s.user?.firstName?.trim() || null);
 
 function IndexCard({ symbol, name, chosen, onChoose }: { symbol: string; name: string; chosen: boolean; onChoose: () => void }) {
-  const { quotes, status } = useDhanLiveFeed();
+  const { quotes, status } = usePrices();
   const candles = useDailyCandles(symbol);
   const q = status === 'unreachable' ? undefined : quotes?.find((x) => x.symbol === symbol);
   return (
@@ -79,7 +79,7 @@ function DeskHome() {
   const name = useFirstName();
   const [index, setIndex] = useState<(typeof HOME_INDICES)[number]>(HOME_INDICES[0]);
   const [open, setOpen] = useState<string | null>(null);
-  const { stocks, sectorOf } = useMapData();
+  const { stocks, sectorOf, loading } = useMapData();
   const live = status === 'live' || status === 'closed';
   const breadth = live ? breadthOf(stocks) : null;
   const tiles = useMemo(() => mapStocks(stocks, sectorOf), [stocks, sectorOf]);
@@ -104,7 +104,7 @@ function DeskHome() {
         <Movers />
         <section aria-labelledby="home-map" className="min-w-0 max-[1300px]:col-span-2">
           <div className="flex items-center justify-between pb-1.5"><h2 id="home-map" className="text-[14px] font-semibold">F&O stocks, today</h2><More href="/markets/map">Open map</More></div>
-          {live && tiles.length > 0 ? <SectorMap stocks={tiles} height={306} label={`${tiles.length} stocks by sector`} onOpen={setOpen} /> : status === 'loading' ? <Skeleton className="h-[306px] w-full" /> : <Unavailable reason="There is no map without live prices." />}
+          {live && loading ? <Skeleton className="h-[306px] w-full" /> : live && tiles.length > 0 ? <SectorMap stocks={tiles} height={306} label={`${tiles.length} stocks by sector`} onOpen={setOpen} /> : status === 'loading' ? <Skeleton className="h-[306px] w-full" /> : <Unavailable reason="There is no map without live prices." />}
         </section>
       </div>
 
@@ -127,7 +127,7 @@ function DeskHome() {
 
 function PhoneHome() {
   const { state, at, status } = useMarketWords();
-  const { quotes, sectors, stocks } = useDhanLiveFeed();
+  const { quotes, sectors, stocks } = usePrices();
   const account = usePortfolioSummary(useSignedInNow());
   const live = status === 'live' || status === 'closed';
   const ranking = rankSectors(live ? sectors : null, live ? stocks : null);
@@ -174,7 +174,7 @@ function SectorFill({ change }: { change: number | null }) {
 function FirstDay({ phone }: { phone: boolean }) {
   const name = useFirstName();
   const account = usePortfolioSummary(useSignedInNow());
-  const { stocks, status } = useDhanLiveFeed();
+  const { stocks, status } = usePrices();
   const { lesson } = useNextLesson();
   const all = eachOnce(stocks);
   const most = all.filter((q) => known(q.changePct)).sort((a, b) => Math.abs(b.changePct!) - Math.abs(a.changePct!)).slice(0, 6);

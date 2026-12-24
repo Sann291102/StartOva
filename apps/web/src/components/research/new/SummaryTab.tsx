@@ -4,11 +4,13 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Change, EvidenceChip, KeyValue, Locked, Section, Skeleton, UiLink, Unavailable } from '@startova/ui';
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
+import { api } from '@/lib/api';
 import { fmt } from '@/lib/format';
+import { addDays, exchangeDay } from '@/lib/markets/days';
 import { useInstrumentMeta } from '@/lib/hooks/useInstrumentMeta';
 import { usePhone } from '@/lib/hooks/usePhone';
 import { known, valueCr } from '@/lib/markets/stocks';
-import { fetchEarningsIntelligence, fetchResearchAnalysis } from '@/lib/research/api';
+import { fetchResearchAnalysis } from '@/lib/research/api';
 import { asOf, asOfDate, compactMoney, multiple, percent } from '@/lib/research/format';
 import { strikeLabel, useOptionsPositioning } from '@/lib/research/options';
 import { ratioOf, readRatios, sourceName } from '@/lib/research/read';
@@ -32,8 +34,10 @@ export function SummaryTab({ snapshot, quote }: { snapshot: ResearchSnapshot; qu
   const options = useOptionsPositioning(symbol);
   const positions = options.data?.available ? options.data.data.latest : null;
   const lot = useInstrumentMeta(symbol)?.lotSize;
-  const earnings = useQuery({ queryKey: ['research', 'earnings', symbol, 'annual'], queryFn: () => fetchEarningsIntelligence(symbol, 'annual'), staleTime: 10 * 60_000, retry: 1 });
-  const next = earnings.data?.available ? earnings.data.data.upcoming[0] : undefined;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+  const until = addDays(today, 45);
+  const events = useQuery({ queryKey: ['nse', 'events', today, until], queryFn: () => api(`/nse/events?from=${today}&to=${until}`) as Promise<{ events: Array<{ symbol: string | null; purpose: string | null; date: string | null }> | null }>, staleTime: 5 * 60_000, retry: false });
+  const next = events.data?.events?.filter((e) => e.symbol === symbol).sort((a, b) => (exchangeDay(a.date) ?? '9').localeCompare(exchangeDay(b.date) ?? '9'))[0];
   const currency = stats?.currency ?? 'INR';
   const money = (n: number | undefined) => (n === undefined ? null : compactMoney(n, currency));
   const ratio = (label: string, ...keys: string[]) => { const r = ratioOf(stats, ...keys); return { label: r?.label ?? label, value: r ? inUnit(r.unit, r.value, currency) : null }; };
@@ -67,7 +71,7 @@ export function SummaryTab({ snapshot, quote }: { snapshot: ResearchSnapshot; qu
         <div className="max-[1000px]:order-last">
           <CompanyNews symbol={symbol} lines={phone ? 3 : 5} />
           <Section title="Next event" className="mt-5">
-            {earnings.isPending ? <Skeleton className="h-6 w-2/3" /> : <p className="text-[14px]">{next ? `${next.purpose ?? 'Company event'}, ${next.date ?? 'day not published'}` : earnings.data?.available ? 'No meeting announced.' : 'Not known right now.'}</p>}
+            {events.isPending ? <Skeleton className="h-6 w-2/3" /> : <p className="text-[14px]">{next ? `${next.purpose ?? 'Company event'}, ${next.date ?? 'day not published'}` : events.data?.events ? 'No meeting announced for the next 45 days.' : 'Not known right now.'}</p>}
             <UiLink href="/calendar" className="mt-2 inline-block text-[12px] text-accent hover:underline">Open calendar</UiLink>
           </Section>
         </div>

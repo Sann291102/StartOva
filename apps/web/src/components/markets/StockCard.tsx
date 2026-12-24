@@ -4,13 +4,13 @@ import { Change, Dialog, FreshnessStamp, KeyValue, UiLink, buttonClasses } from 
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { fmt } from '@/lib/format';
 import { known, valueCr } from '@/lib/markets/stocks';
-import { useFreshness } from '@/lib/markets/useFreshness';
+import { freshnessOf, useFreshness } from '@/lib/markets/useFreshness';
 import { AddToWatchlist } from './AddToWatchlist';
 import { researchHref, tradeHref } from './StockName';
 
 /** One stock of a map, opened by a press, a tap or Enter. */
 export function StockCard({ symbol, quote, sector, onClose }: { symbol: string | null; quote?: DhanLiveQuote; sector?: string; onClose: () => void }) {
-  const fresh = useFreshness();
+  const fresh = freshnessOf(useFreshness(), quote);
   const value = quote ? valueCr(quote) : null;
   return (
     <Dialog open={symbol !== null} title={symbol ?? ''} onClose={onClose}

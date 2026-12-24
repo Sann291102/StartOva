@@ -18,10 +18,10 @@ export function move(day: string, by: 'day' | 'week' | 'month', n: number): stri
   return text(d);
 }
 
-/** Weeks of Monday to Friday that the view covers. */
+/** Weeks from Monday that the view covers. Companies also meet on Saturdays and Sundays. */
 export function weeks(day: string, by: 'day' | 'week' | 'month'): string[][] {
   if (by === 'day') return [[day]];
-  const week = (from: string) => [0, 1, 2, 3, 4].map((n) => addDays(from, n));
+  const week = (from: string) => [0, 1, 2, 3, 4, 5, 6].map((n) => addDays(from, n));
   if (by === 'week') return [week(monday(day))];
   const month = day.slice(0, 7);
   const all: string[][] = [];

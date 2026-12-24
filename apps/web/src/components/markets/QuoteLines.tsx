@@ -36,7 +36,7 @@ export function QuoteLines({ label, rows }: { label: string; rows: readonly Quot
           const line = 'flex min-h-[52px] w-full items-center justify-between gap-3 border-b border-border text-left text-text';
           return (
             <li key={r.key}>
-              {r.href ? <UiLink href={r.href} className={line}>{inside}</UiLink> : <button type="button" onClick={r.onOpen} className={`${line} focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}>{inside}</button>}
+              {r.href ? <UiLink href={r.href} className={line}>{inside}</UiLink> : !r.onOpen ? <div className={line}>{inside}</div> : <button type="button" onClick={r.onOpen} className={`${line} focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent`}>{inside}</button>}
             </li>
           );
         })}

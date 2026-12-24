@@ -1,6 +1,7 @@
 'use client';
 
-import { usePathname } from 'next/navigation';
+import { Suspense } from 'react';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { FreshnessStamp, LineIcon, UiLink, cn } from '@startova/ui';
 import { useFreshness } from '@/lib/markets/useFreshness';
 
@@ -13,10 +14,16 @@ export const MARKET_VIEWS = [
   { href: '/markets/watchlists', label: 'Watchlists', phoneTitle: 'Watchlists' },
 ] as const;
 
+/** Only for prices of the feed: crypto, currencies and commodities keep other hours. */
+function Stamp() {
+  const elsewhere = /^(crypto|forex|commodities)$/i.test(useSearchParams().get('cat') ?? '');
+  const fresh = useFreshness();
+  return elsewhere ? null : <FreshnessStamp {...fresh} className="ml-auto" />;
+}
+
 /** The head of every Markets view: its parts as addresses, and how new the prices are. */
 export function MarketsHead() {
   const path = usePathname();
-  const fresh = useFreshness();
   const here = MARKET_VIEWS.find((v) => v.href === path) ?? MARKET_VIEWS[0];
   return (
     <header className="flex flex-wrap items-center gap-x-4 gap-y-2.5 pb-3 pt-3.5">
@@ -37,7 +44,7 @@ export function MarketsHead() {
           </UiLink>
         ))}
       </nav>
-      <FreshnessStamp {...fresh} className="ml-auto" />
+      <Suspense><Stamp /></Suspense>
     </header>
   );
 }

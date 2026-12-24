@@ -1,18 +1,19 @@
 'use client';
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Button, Change, ConfirmAction, DataTable, Dialog, Field, SegmentedControl, SelectInput, Skeleton, TextInput, UiLink, Unavailable, buttonClasses, type DataColumn } from '@startova/ui';
 import { saveCsv } from '@/lib/csv';
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { contractHref, contractName, contractText } from '@/lib/markets/contracts';
-import { eachOnce, known } from '@/lib/markets/stocks';
+import { known } from '@/lib/markets/stocks';
 import { useFreshness } from '@/lib/markets/useFreshness';
 import { useSectors } from '@/lib/query/useSectors';
 import { useChangeWatchlists, useWatchlists, type WatchlistItem } from '@/lib/query/useWatchlists';
 import { FO_STOCK_UNIVERSE } from '@/lib/reference/foUniverse';
+import { useSessionStore } from '@/lib/store/sessionStore';
 import { useHydrateTradeBasket, useTradeBasketStore } from '@/lib/store/tradeBasketStore';
 import { StockName } from './StockName';
 
@@ -21,7 +22,7 @@ export function MarketsWatchlists() {
   const [params, set] = useAddress();
   const { data, isPending, isError, error, refetch, isFetching } = useWatchlists();
   const change = useChangeWatchlists();
-  const { quotes, stocks, etfs, commodities } = useDhanLiveFeed();
+  const { quotes, stocks, etfs, commodities } = usePrices();
   const { sectorOf } = useSectors();
   const fresh = useFreshness();
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -30,10 +31,10 @@ export function MarketsWatchlists() {
   const [asking, setAsking] = useState<'new' | 'rename' | 'delete' | 'move' | null>(null);
   const [text, setText] = useState('');
 
-  /** What can be added, by symbol. Two feed names of one stock are one entry. */
+  /** What can be added, by symbol. */
   const names = useMemo(() => {
     const all = new Map<string, { name: string; quote?: DhanLiveQuote }>(FO_STOCK_UNIVERSE.map((s) => [s.symbol, { name: s.name }]));
-    for (const q of [...(quotes ?? []), ...eachOnce(stocks), ...(etfs ?? []), ...(commodities ?? [])]) all.set(q.symbol, { name: all.get(q.symbol)?.name ?? q.displayName, quote: q });
+    for (const q of [...(quotes ?? []), ...(stocks ?? []), ...(etfs ?? []), ...(commodities ?? [])]) all.set(q.symbol, { name: all.get(q.symbol)?.name ?? q.displayName, quote: q });
     return all;
   }, [quotes, stocks, etfs, commodities]);
 
@@ -133,19 +134,29 @@ export function MarketsWatchlists() {
  * Option contracts an earlier version kept only in this browser. The browser
  * cannot say whose they are, so they are copied only when the person says so.
  */
+const NOT_MINE = 'startova-old-contracts-not-mine';
 function FromThisBrowser() {
   useHydrateTradeBasket();
   const contracts = useTradeBasketStore((s) => s.watchlist);
+  const me = useSessionStore((s) => s.user?.id ?? null);
   const { data } = useWatchlists();
   const change = useChangeWatchlists();
-  if (contracts.length === 0 || !data) return null;
-  const forget = () => useTradeBasketStore.setState({ watchlist: [] });
+  const [hiddenFor, setHiddenFor] = useState<string | null>(null);
+  useEffect(() => { try { setHiddenFor(localStorage.getItem(NOT_MINE)); } catch { /* asked again next time */ } }, []);
+  if (contracts.length === 0 || !data || !me || hiddenFor === me) return null;
+  // Only hidden for this person: they may be somebody else's, and this is the only copy.
+  const hide = () => { setHiddenFor(me); try { localStorage.setItem(NOT_MINE, me); } catch { /* asked again next time */ } };
+  const some = contracts.slice(0, 50);
   const n = contracts.length === 1 ? '1 option contract' : `${contracts.length} option contracts`;
+  const add = () => change.mutate(
+    { do: 'add', id: data.lists[0]!.id, items: some.map((c) => ({ symbol: c.underlying, contract: contractText({ ...c, expiry: c.expiryLabel }) })) },
+    { onSuccess: () => useTradeBasketStore.setState((now) => ({ watchlist: now.watchlist.filter((c) => !some.includes(c)) })) },
+  );
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2.5 rounded-control border border-border2 bg-card px-3 py-2 text-[13px]">
       <p className="mr-auto">This browser holds {n} from an older list.{change.isError && <span role="alert" className="text-down-text"> {change.error.message}</span>}</p>
-      <Button size="sm" disabled={change.isPending} onClick={() => change.mutate({ do: 'add', id: data.lists[0]!.id, items: contracts.slice(0, 100).map((c) => ({ symbol: c.underlying, contract: contractText({ ...c, expiry: c.expiryLabel }) })) }, { onSuccess: forget })}>Add to “{data.lists[0]!.name}”</Button>
-      <Button size="sm" variant="outline" onClick={forget}>They are not mine</Button>
+      <Button size="sm" disabled={change.isPending} onClick={add}>Add {some.length < contracts.length ? `the first ${some.length} ` : ''}to “{data.lists[0]!.name}”</Button>
+      <Button size="sm" variant="outline" onClick={hide}>They are not mine</Button>
     </div>
   );
 }

@@ -7,8 +7,8 @@ import { Button, Change, DataTable, Section, UiLink } from '@startova/ui';
 import { api } from '@/lib/api';
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { fmt } from '@/lib/format';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
-import { eachOnce, known } from '@/lib/markets/stocks';
+import { usePrices } from '@/lib/hooks/usePrices';
+import { known } from '@/lib/markets/stocks';
 import { searchCompanies } from '@/lib/research/api';
 import { FO_STOCK_UNIVERSE } from '@/lib/reference/foUniverse';
 import { HEADLINE_INDICES } from '@/lib/reference/instruments';
@@ -27,15 +27,15 @@ export function match(words: string, names: readonly Hit[], limit = 12): Hit[] {
 }
 
 /** Every stock, index and fund of the feed and the lists, by symbol. */
-export function useNames(): { names: Hit[]; price: Map<string, DhanLiveQuote>; funds: Set<string> } {
-  const { quotes, sectors, stocks, etfs } = useDhanLiveFeed();
+export function useNames(): { names: Hit[]; price: Map<string, DhanLiveQuote>; funds: Set<string>; waiting: boolean } {
+  const { quotes, sectors, stocks, etfs, status } = usePrices();
   return useMemo(() => {
     const funds = [...(quotes ?? []), ...(sectors ?? []), ...(etfs ?? [])];
-    const live = [...funds, ...eachOnce(stocks)];
+    const live = [...funds, ...(stocks ?? [])];
     const names = new Map([...HEADLINE_INDICES, ...FO_STOCK_UNIVERSE].map((s) => [s.symbol, s.name]));
     for (const q of live) if (!names.has(q.symbol)) names.set(q.symbol, q.displayName);
-    return { names: Array.from(names, ([symbol, name]) => ({ symbol, name })), price: new Map(live.map((q) => [q.symbol, q])), funds: new Set([...HEADLINE_INDICES.map((i) => i.symbol), ...funds.map((q) => q.symbol)]) };
-  }, [quotes, sectors, stocks, etfs]);
+    return { names: Array.from(names, ([symbol, name]) => ({ symbol, name })), price: new Map(live.map((q) => [q.symbol, q])), funds: new Set([...HEADLINE_INDICES.map((i) => i.symbol), ...funds.map((q) => q.symbol)]), waiting: status === 'loading' };
+  }, [quotes, sectors, stocks, etfs, status]);
 }
 
 /** Board "Research-Search": where Research begins. */

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Change, DataTable, Section, UiLink, buttonClasses, type DataColumn } from '@startova/ui';
 import { StockName } from '@/components/markets/StockName';
 import { fmt } from '@/lib/format';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { known, valueCr } from '@/lib/markets/stocks';
 import { useFreshness } from '@/lib/markets/useFreshness';
 import { fetchKnowledgeGraph, fetchPeerResearch } from '@/lib/research/api';
@@ -50,7 +50,7 @@ export function PeopleTab({ snapshot }: { snapshot: ResearchSnapshot }) {
 
 function Peers({ symbol }: { symbol: string }) {
   const q = useQuery({ queryKey: ['research', 'peers', symbol, 'annual'], queryFn: () => fetchPeerResearch(symbol, 'annual'), staleTime: 10 * 60_000, retry: 1 });
-  const { stocks } = useDhanLiveFeed();
+  const { stocks } = usePrices();
   const fresh = useFreshness();
   const price = new Map((stocks ?? []).map((s) => [s.symbol, s]));
   const figure = (n: number | undefined, text: (n: number) => string) => (n === undefined ? <Missing>–</Missing> : text(n));

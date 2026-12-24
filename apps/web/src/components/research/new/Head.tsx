@@ -6,11 +6,11 @@ import { tradeHref } from '@/components/markets/StockName';
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { fmt } from '@/lib/format';
 import { known } from '@/lib/markets/stocks';
-import { useFreshness } from '@/lib/markets/useFreshness';
+import { freshnessOf, useFreshness } from '@/lib/markets/useFreshness';
 
 /** Name, price and what can be done, above every group. On a phone the two buttons stand at the bottom. */
 export function Head({ symbol, name, tags, quote }: { symbol: string; name?: string; tags: readonly string[]; quote?: DhanLiveQuote }) {
-  const fresh = useFreshness();
+  const fresh = freshnessOf(useFreshness(), quote);
   const actions = (
     <>
       <AddToWatchlist symbol={symbol} name={name} className={buttonClasses({ variant: 'outline', className: 'max-[760px]:min-h-[44px] max-[760px]:flex-1' })} />

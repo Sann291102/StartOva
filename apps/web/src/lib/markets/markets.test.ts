@@ -7,7 +7,8 @@ import { groupCandles } from './candles';
 import { contractHref, contractName, contractText } from './contracts';
 import { addDays, exchangeDay, isDay, move, weeks } from './days';
 import { READY, readConditions, writeConditions } from './scans';
-import { eachOnce, sectorMoves, stocksNamed, valueCr } from './stocks';
+import { eachOnce, namesIn, onList, sectorMoves, valueCr } from './stocks';
+import { freshnessOf } from './useFreshness';
 
 const quote = (symbol: string, over: Partial<DhanLiveQuote> = {}) => ({ instrumentId: symbol, symbol, displayName: symbol, ltp: 100, changePct: 1, volume: 1_000_000, ...over }) as DhanLiveQuote;
 
@@ -15,6 +16,15 @@ describe('figures from the feed', () => {
   it('counts an instrument with two names once', () => {
     expect(eachOnce([quote('LTIM'), quote('LTM', { instrumentId: 'LTIM' }), quote('TCS')]).map((q) => q.symbol)).toEqual(['LTIM', 'TCS']);
     expect(eachOnce(null)).toEqual([]);
+  });
+  it('finds a stock of a list under both of its names', () => {
+    const feed = [quote('ETERNAL', { instrumentId: '5097' }), quote('ZOMATO', { instrumentId: '5097' }), quote('TCS')];
+    expect(Array.from(onList(feed, new Set(['ZOMATO'])))).toEqual(['5097']);
+  });
+  it('calls a price live only when that price is', () => {
+    const at = new Date('2026-12-24T05:00:00Z');
+    const of = (state: 'live' | 'closed' | 'none', priceSource: 'live' | 'previous-close', ltp: number | null = 100) => freshnessOf({ state, at }, { ltp, priceSource, updatedAt: at.toISOString() }).state;
+    expect([of('live', 'live'), of('live', 'previous-close'), of('closed', 'previous-close'), of('live', 'live', null), of('none', 'live')]).toEqual(['live', 'late', 'closed', 'none', 'none']);
   });
   it('knows no value without a price or a volume', () => {
     expect(valueCr(quote('A'))).toBe(10);
@@ -25,9 +35,9 @@ describe('figures from the feed', () => {
     const of = { A: 'Metals', B: 'Metals', C: 'Metals', D: 'Banks', E: 'Energy' };
     const rows = sectorMoves([quote('A', { changePct: 3 }), quote('B', { changePct: -1 }), quote('C', { changePct: null }), quote('D', { changePct: 0 }), quote('E', { changePct: null }), quote('F')], of);
     expect(rows).toEqual([
-      { sector: 'Metals', stocks: 3, up: 1, down: 1, changePct: 1 },
-      { sector: 'Banks', stocks: 1, up: 0, down: 0, changePct: 0 },
-      { sector: 'Energy', stocks: 1, up: 0, down: 0, changePct: null },
+      { sector: 'Metals', stocks: 3, up: 1, unchanged: 0, down: 1, changePct: 1 },
+      { sector: 'Banks', stocks: 1, up: 0, unchanged: 1, down: 0, changePct: 0 },
+      { sector: 'Energy', stocks: 1, up: 0, unchanged: 0, down: 0, changePct: null },
     ]);
   });
   it('draws every stock, an unpriced one without a move', () => {
@@ -42,7 +52,7 @@ describe('figures from the feed', () => {
 });
 
 describe('stocks a headline names', () => {
-  const stocks = [['RELIANCE', 'Reliance Industries'], ['TITAN', 'Titan Company'], ['INFY', 'Infosys'], ['INDIANB', 'Indian Bank'], ['SAIL', 'Steel Authority of India'], ['TATAMOTORS', 'Tata Motors'], ['M&M', 'Mahindra & Mahindra']].map(([symbol, displayName]) => ({ symbol: symbol!, displayName: displayName! }));
+  const stocks = [['RELIANCE', 'Reliance Industries'], ['TITAN', 'Titan Company'], ['INFY', 'Infosys'], ['INDIANB', 'Indian Bank'], ['SAIL', 'Steel Authority of India'], ['TATAMOTORS', 'Tata Motors'], ['M&M', 'Mahindra & Mahindra'], ['BANKINDIA', 'Bank of India'], ['SBIN', 'State Bank of India'], ['BANKBARODA', 'Bank of Baroda']].map(([symbol, displayName]) => ({ symbol: symbol!, displayName: displayName! }));
   it.each([
     ['Reliance Industries posts higher profit', ['RELIANCE']],
     ['Infosys, Tata Motors in focus today', ['INFY', 'TATAMOTORS']],
@@ -52,7 +62,11 @@ describe('stocks a headline names', () => {
     ['Indian Bank deposits grow across lenders', []],
     ['Ships set sail as trade resumes', []],
     ['Subinfosystems opens an office', []],
-  ])('%s', (headline, named) => expect(stocksNamed(headline, stocks)).toEqual(named));
+    ['Bank of England cuts rates', []],
+    ['Reserve Bank of India holds repo rate', []],
+    ['State Bank of India raises deposit rates', ['SBIN']],
+    ['Bank of Baroda Q3 profit up, Bank of India flat', ['BANKBARODA', 'BANKINDIA']],
+  ])('%s', (headline, named) => expect(namesIn(stocks)(headline)).toEqual(named));
 });
 
 describe('a scan in the address', () => {
@@ -78,12 +92,12 @@ describe('days', () => {
     expect(move('2027-01-31', 'month', 1)).toBe('2027-02-01');
     expect(move('2026-12-24', 'week', -1)).toBe('2026-12-17');
   });
-  it('shows weeks from Monday to Friday', () => {
-    expect(weeks('2026-12-27', 'week')).toEqual([['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25']]);
+  it('covers whole weeks, so a meeting on a Saturday is asked for', () => {
+    expect(weeks('2026-12-27', 'week')).toEqual([['2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26', '2026-12-27']]);
     const december = weeks('2026-12-24', 'month');
-    expect([december.length, december[0]![0], december[4]![4]]).toEqual([5, '2026-11-30', '2027-01-01']);
-    // 1 August 2026 is a Saturday: its week has no trading day of August.
-    expect(weeks('2026-08-10', 'month')[0]![0]).toBe('2026-08-03');
+    expect([december.length, december[0]![0], december[4]![6]]).toEqual([5, '2026-11-30', '2027-01-03']);
+    // 1 August 2026 is a Saturday, and its week belongs to the month.
+    expect(weeks('2026-08-10', 'month')[0]![0]).toBe('2026-07-27');
   });
   it('reads only real days', () => {
     expect([isDay('2026-02-30'), isDay('2026-02-28'), isDay('x'), isDay(null)]).toEqual([false, true, false, false]);

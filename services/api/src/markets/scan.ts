@@ -65,6 +65,20 @@ export function scanRows(stocks: unknown, sectors: ReadonlyMap<string, string>):
   return rows;
 }
 
+/** The names on a list as the rows of a scan call them: the feed knows some stocks by two names. */
+export function asRowNames(stocks: unknown, names: readonly string[]): Set<string> {
+  const first = new Map<unknown, string>();
+  const row = new Map<string, string>();
+  for (const raw of Array.isArray(stocks) ? stocks : []) {
+    const q = (raw ?? {}) as Record<string, unknown>;
+    if (typeof q.symbol !== 'string' || positive(q.ltp) === null) continue;
+    const id = q.instrumentId ?? q.symbol;
+    if (!first.has(id)) first.set(id, q.symbol);
+    row.set(q.symbol, first.get(id)!);
+  }
+  return new Set(names.map((n) => row.get(n) ?? n));
+}
+
 const within = (v: number | null, min?: number, max?: number) =>
   (min === undefined && max === undefined) || (v !== null && (min === undefined || v >= min) && (max === undefined || v <= max));
 

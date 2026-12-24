@@ -6,12 +6,13 @@ import { StockName, tradeHref } from '@/components/markets/StockName';
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { fetchCryptoQuotes, fetchFxQuotes } from '@/lib/externalMarkets';
 import { fmt, inr } from '@/lib/format';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { usePaths } from '@/lib/learning-v2/api';
 import { contractHref, contractName } from '@/lib/markets/contracts';
 import { rankSectors } from '@/lib/markets/homeSummary';
-import { eachOnce, known, stocksNamed, valueCr } from '@/lib/markets/stocks';
+import { eachOnce, known, valueCr } from '@/lib/markets/stocks';
 import { useFreshness } from '@/lib/markets/useFreshness';
+import { useNamesIn } from '@/lib/markets/useNamesIn';
 import { newsTime } from '@/lib/news';
 import { fetchTradeHistory } from '@/lib/oms';
 import { qk } from '@/lib/query/keys';
@@ -35,7 +36,7 @@ export function Money({ value, digits = 0 }: { value: number; digits?: 0 | 2 }) 
 interface Mover { quote: DhanLiveQuote; list: string }
 /** What moved most today. The last column only names the list a stock is on. */
 export function Movers() {
-  const { stocks, status } = useDhanLiveFeed();
+  const { stocks, status } = usePrices();
   const fresh = useFreshness();
   const all = eachOnce(stocks);
   if (status === 'loading') return <Wait lines={10} />;
@@ -61,7 +62,7 @@ export function Movers() {
 /** The person's first list. It is edited in Markets. */
 export function HomeWatchlist() {
   const { data, isPending, isError } = useWatchlists();
-  const { quotes, stocks, etfs, commodities } = useDhanLiveFeed();
+  const { quotes, stocks, etfs, commodities } = usePrices();
   const fresh = useFreshness();
   const list = data?.lists[0];
   const price = new Map([...(quotes ?? []), ...(stocks ?? []), ...(etfs ?? []), ...(commodities ?? [])].map((q) => [q.symbol, q]));
@@ -90,15 +91,16 @@ export function HomeWatchlist() {
 /** Headlines, with the stock a headline names when it is certain. */
 export function HomeNews({ lines = 8 }: { lines?: number }) {
   const { items, error, refetch } = useNews(lines);
-  const { stocks } = useDhanLiveFeed();
+  const { stocks } = usePrices();
   const all = eachOnce(stocks);
+  const named = useNamesIn();
   return (
     <Section title="News" actions={<More href="/news">All news</More>}>
       {error ? <Unavailable reason="The news cannot be loaded right now." onRetry={refetch} /> : !items ? <Wait lines={lines} /> : items.length === 0 ? <p className="text-[13px] text-muted">No headlines right now.</p> : (
         <ul aria-label="Latest headlines">
           {items.map((n) => {
-            const named = stocksNamed(n.title, all)[0];
-            const q = named ? all.find((s) => s.symbol === named) : undefined;
+            const first = named(n.title)[0];
+            const q = first ? all.find((s) => s.symbol === first) : undefined;
             return (
               <li key={n.id} className="grid min-h-[36px] grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-2.5 border-b border-border text-[13px]">
                 <time dateTime={n.publishedAt} className="text-[12px] text-muted">{newsTime(n.publishedAt)}</time>
@@ -114,7 +116,7 @@ export function HomeNews({ lines = 8 }: { lines?: number }) {
 }
 
 export function HomeSectors() {
-  const { sectors, stocks, status } = useDhanLiveFeed();
+  const { sectors, stocks, status } = usePrices();
   const live = status === 'live' || status === 'closed';
   const ranking = rankSectors(live ? sectors : null, live ? stocks : null);
   return (
@@ -126,7 +128,7 @@ export function HomeSectors() {
 
 interface Other { key: string; name: string; last: string | null; changePct: number | null | undefined; href: string }
 export function OtherMarkets() {
-  const { commodities, status } = useDhanLiveFeed();
+  const { commodities, status } = usePrices();
   const often = { staleTime: 60_000, refetchInterval: 60_000, retry: 1 };
   const forex = useQuery({ queryKey: ['markets', 'forex'], queryFn: () => fetchFxQuotes(), ...often });
   const crypto = useQuery({ queryKey: ['markets', 'crypto'], queryFn: () => fetchCryptoQuotes(), ...often });
@@ -158,10 +160,10 @@ export function TodaysTrades() {
     ...(closed.data?.rows ?? []).map((t) => ({ key: t.id, name: t.displayName, side: t.side, price: t.entryPrice, result: <Money value={t.netPnl} digits={2} /> })),
     ...(positions.data ?? []).filter((p) => p.positionStatus === 'OPEN').map((p) => ({ key: p.id, name: p.displayName, side: p.quantity > 0 ? 'BUY' : 'SELL', price: p.avgPrice, result: 'Open' as const })),
   ].slice(0, 8);
-  const failed = closed.isError && !closed.data;
+  const failed = (closed.isError && !closed.data) || (positions.isError && !positions.data);
   return (
     <Section title="Today's trades" meta="Paper" actions={<More href="/portfolio">View all</More>}>
-      {failed ? <Unavailable reason="Your trades cannot be loaded right now." onRetry={() => void closed.refetch()} busy={closed.isFetching} /> : !closed.data || positions.isPending ? <Wait lines={3} /> : (
+      {failed ? <Unavailable reason="Your trades cannot be loaded right now." onRetry={() => { void closed.refetch(); void positions.refetch(); }} busy={closed.isFetching || positions.isFetching} /> : !closed.data || positions.isPending ? <Wait lines={3} /> : (
         <DataTable caption="Paper trades of today and open positions" rows={rows} rowKey={(r) => r.key} empty={<span className="text-[13px] text-muted">None yet.</span>} columns={[
           { key: 'name', label: 'Contract', cell: (r) => <b className="font-semibold">{r.name}</b> },
           { key: 'side', label: 'Side', align: 'left', cell: (r) => (r.side === 'BUY' ? 'Buy' : 'Sell') },
@@ -215,7 +217,7 @@ export function ContinueLearning() {
 
 /** The map of Home and the sector tiles of a phone need the same. */
 export function useMapData() {
-  const { stocks } = useDhanLiveFeed();
-  const { sectorOf } = useSectors();
-  return { stocks: eachOnce(stocks), sectorOf };
+  const { stocks } = usePrices();
+  const { sectorOf, loading } = useSectors();
+  return { stocks: eachOnce(stocks), sectorOf, loading };
 }

@@ -3,8 +3,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button, Section, Skeleton, Tag, UiLink, Unavailable, buttonClasses } from '@startova/ui';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
-import { eachOnce, stocksNamed } from '@/lib/markets/stocks';
+import { useNamesIn } from '@/lib/markets/useNamesIn';
 import { useFreshness } from '@/lib/markets/useFreshness';
 import { newsTime } from '@/lib/news';
 import { useNews } from '@/lib/query/useNews';
@@ -14,7 +13,7 @@ import { SUBJECTS, StocksNamed, storyHref } from './News';
 export function Story() {
   const id = useSearchParams().get('id');
   const { items, error, refetch } = useNews();
-  const { stocks } = useDhanLiveFeed();
+  const namesIn = useNamesIn();
   const fresh = useFreshness();
   const [copied, setCopied] = useState<boolean | null>(null);
   const back = <UiLink href="/news" className="text-[12px] text-accent hover:underline">All news</UiLink>;
@@ -22,9 +21,8 @@ export function Story() {
   if (!items) return <Skeleton className="m-5 h-[240px]" />;
   const story = items.find((n) => n.id === id);
   if (!story) return <div className="flex flex-col gap-3 p-5">{back}<h1 className="text-[20px] font-bold">This story is no longer here</h1><p className="text-[14px]">StartOva shows the newest headlines and does not keep older ones.</p></div>;
-  const all = eachOnce(stocks);
-  const named = stocksNamed(`${story.title}\n${story.summary}`, all);
-  const more = items.filter((n) => n !== story && (n.category === story.category || stocksNamed(n.title, all).some((s) => named.includes(s)))).slice(0, 6);
+  const named = namesIn(`${story.title}\n${story.summary}`);
+  const more = items.filter((n) => n !== story && (n.category === story.category || namesIn(n.title).some((s) => named.includes(s)))).slice(0, 6);
   return (
     <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] gap-8 px-5 pb-10 pt-5 max-[1000px]:grid-cols-1 max-[760px]:px-4">
       <article className="flex max-w-[640px] flex-col items-start gap-3">

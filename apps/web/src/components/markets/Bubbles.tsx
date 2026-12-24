@@ -83,7 +83,7 @@ export function Bubbles({ stocks, x, y, sized, onOpen }: { stocks: readonly Dhan
             cx={px(d.a)} cy={py(d.b)} r={d.r} fill={known(d.q.changePct) ? `var(--map-${mapStep(d.q.changePct)})` : 'var(--map-none)'} fillOpacity={0.85}
             onClick={() => onOpen(d.q.symbol)} onFocus={() => setAt(order.indexOf(i))}
             className="cursor-pointer stroke-bg hover:stroke-text hover:[stroke-width:2] focus-visible:stroke-text focus-visible:outline-none focus-visible:[stroke-width:3]">
-            <title>{`${d.q.symbol} ${AXES.change.text(d.q.changePct ?? 0)}`}</title>
+            <title>{`${d.q.symbol} ${known(d.q.changePct) ? AXES.change.text(d.q.changePct) : 'no price'}`}</title>
           </circle>
         ))}
         <g aria-hidden="true" className="pointer-events-none fill-text stroke-bg text-[12px]" style={{ paintOrder: 'stroke', strokeWidth: 3 }}>

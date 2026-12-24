@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketIntelService } from '../workstation/market-intel.service';
 import { SectorMapService } from '../workstation/sector-map.service';
-import { runScan, scanRows, type ScanConditions } from './scan';
+import { asRowNames, runScan, scanRows, type ScanConditions } from './scan';
 
 export const MAX_SAVED_SCANS = 20;
 
@@ -17,11 +17,11 @@ export class ScansService {
 
   /** Reads the same quotes the browser gets, in the same display mode: the bridge delays them, not this. */
   async run(userId: string, conditions: ScanConditions) {
-    let list: Set<string> | undefined;
+    let list: string[] | undefined;
     if (conditions.listId) {
       const own = await this.prisma.watchlist.findFirst({ where: { id: conditions.listId, userId }, select: { items: { select: { symbol: true } } } });
       if (!own) throw new NotFoundException('This list does not exist.');
-      list = new Set(own.items.map((i) => i.symbol));
+      list = own.items.map((i) => i.symbol);
     }
     const [feed, sectorOf] = await Promise.all([
       this.market.feed().catch(() => {
@@ -30,7 +30,7 @@ export class ScansService {
       this.sectors.sectorOf(),
     ]);
     const all = scanRows(feed.stocks, sectorOf);
-    return { of: all.length, rows: runScan(all, conditions, list) };
+    return { of: all.length, rows: runScan(all, conditions, list && asRowNames(feed.stocks, list)) };
   }
 
   async saved(userId: string) {

@@ -5,9 +5,9 @@ import { Button, Change, DataTable, SectorMap, SectorMapKey, SegmentedControl, S
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { fmtPrice, fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { usePhone } from '@/lib/hooks/usePhone';
-import { eachOnce, known, sectorMoves, valueCr } from '@/lib/markets/stocks';
+import { eachOnce, known, onList, sectorMoves, valueCr } from '@/lib/markets/stocks';
 import { useFreshness } from '@/lib/markets/useFreshness';
 import { useSectors } from '@/lib/query/useSectors';
 import { useWatchlists } from '@/lib/query/useWatchlists';
@@ -30,9 +30,9 @@ export function MarketsMap() {
   const [params, set] = useAddress();
   const phone = usePhone();
   const fresh = useFreshness();
-  const { stocks, status } = useDhanLiveFeed();
-  const { sectorOf } = useSectors();
-  const { data: lists } = useWatchlists();
+  const { stocks, status } = usePrices();
+  const { sectorOf, loading } = useSectors();
+  const { data: lists, isPending } = useWatchlists();
   const [open, setOpen] = useState<string | null>(null);
   const [find, setFind] = useState('');
   const [x, setX] = useState<Axis>('change');
@@ -47,15 +47,16 @@ export function MarketsMap() {
   const all = useMemo(() => eachOnce(stocks), [stocks]);
   const shown = useMemo(() => {
     if (!list) return all;
-    const mine = new Set(list.items.map((i) => i.symbol));
-    return all.filter((q) => mine.has(q.symbol));
-  }, [all, list]);
+    const mine = onList(stocks, new Set(list.items.map((i) => i.symbol)));
+    return all.filter((q) => mine.has(q.instrumentId || q.symbol));
+  }, [all, stocks, list]);
   const tiles = useMemo(() => mapStocks(shown, sectorOf), [shown, sectorOf]);
   const wanted = find.trim().toUpperCase();
   const marked = useMemo(() => new Set(wanted ? shown.filter((q) => q.symbol.startsWith(wanted) || q.displayName.toUpperCase().includes(wanted)).map((q) => q.symbol) : []), [shown, wanted]);
   const unpriced = shown.filter((q) => !known(q.ltp) || !known(q.changePct)).length;
 
-  if (status === 'loading') return <Skeleton className="h-[560px] w-full" />;
+  // Drawn once everything that places a tile is there, so that no tile jumps.
+  if (status === 'loading' || loading || isPending) return <Skeleton className="h-[760px] w-full" />;
   if (status === 'unreachable') return <Unavailable reason="Live prices are unavailable right now, so there is no map to draw." detail="It comes back by itself when the prices do." />;
 
   const table = (

@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { BreadthBar, Change, DataTable, RankedBars, Section, SegmentedControl, Skeleton, Unavailable, type DataColumn, type RankedRow } from '@startova/ui';
 import { useAddress } from '@/lib/hooks/useAddress';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { breadthOf } from '@/lib/markets/homeSummary';
 import { eachOnce, known, sectorMoves, type SectorMove } from '@/lib/markets/stocks';
 import { useSectors } from '@/lib/query/useSectors';
@@ -17,7 +17,7 @@ type Of = (typeof OF)[number]['value'];
  */
 export function MarketsPerformance() {
   const [params, set] = useAddress();
-  const { quotes, sectors, stocks, commodities, status } = useDhanLiveFeed();
+  const { quotes, sectors, stocks, commodities, status } = usePrices();
   const { sectorOf, loading } = useSectors();
   const of: Of = OF.find((o) => o.value === params.get('of'))?.value ?? 'sectors';
   const all = useMemo(() => eachOnce(stocks), [stocks]);
@@ -33,7 +33,7 @@ export function MarketsPerformance() {
   const bars: Array<[string, RankedRow[]]> = {
     sectors: [['1 day', moves.map((m) => ({ key: m.sector, label: m.sector, value: m.changePct, href: `/markets?cat=stocks&sector=${encodeURIComponent(m.sector)}` }))] as [string, RankedRow[]]],
     indices: [['1 day', ranked([...(quotes ?? []), ...(sectors ?? []).filter((s) => !quotes?.some((q) => q.symbol === s.symbol))])] as [string, RankedRow[]]],
-    stocks: [['1 day, rose most', stockRows.slice(0, 12)], ['1 day, fell most', stockRows.slice(-12).reverse()]] as Array<[string, RankedRow[]]>,
+    stocks: [['1 day, rose most', stockRows.filter((r) => r.value! > 0).slice(0, 12)], ['1 day, fell most', stockRows.filter((r) => r.value! < 0).slice(-12).reverse()]] as Array<[string, RankedRow[]]>,
     commodities: [['1 day', ranked(commodities ?? [])] as [string, RankedRow[]]],
   }[of];
   const columns: DataColumn<SectorMove>[] = [
@@ -61,7 +61,7 @@ export function MarketsPerformance() {
             {moves.map((m) => (
               <li key={m.sector} className="grid min-h-[30px] grid-cols-[minmax(0,130px)_1fr_70px] items-center gap-3 text-[13px]">
                 <span className="truncate">{m.sector}</span>
-                <span aria-hidden="true" className="flex h-2 gap-0.5">{m.up > 0 && <span className="bg-up" style={{ flex: m.up }} />}{m.stocks - m.up - m.down > 0 && <span className="bg-flat" style={{ flex: m.stocks - m.up - m.down }} />}{m.down > 0 && <span className="bg-down" style={{ flex: m.down }} />}</span>
+                <span aria-hidden="true" className="flex h-2 gap-0.5">{m.up > 0 && <span className="bg-up" style={{ flex: m.up }} />}{m.unchanged > 0 && <span className="bg-flat" style={{ flex: m.unchanged }} />}{m.down > 0 && <span className="bg-down" style={{ flex: m.down }} />}</span>
                 <span className="text-right tabular-nums text-muted">{m.up} of {m.stocks}</span>
               </li>
             ))}

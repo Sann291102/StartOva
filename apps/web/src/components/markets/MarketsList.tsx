@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Change, DataTable, Dialog, Field, FilterBar, SegmentedControl, SelectInput, Skeleton, TextInput, Toggle, UiLink, Unavailable, type DataColumn } from '@startova/ui';
+import { Button, Change, DataTable, Dialog, Field, FilterBar, SegmentedControl, SelectInput, Skeleton, Toggle, UiLink, Unavailable, type DataColumn } from '@startova/ui';
 import { saveCsv } from '@/lib/csv';
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { CRYPTO_POLL_MS, FX_POLL_MS, fetchCryptoQuotes, fetchFxQuotes } from '@/lib/externalMarkets';
 import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { usePhone } from '@/lib/hooks/usePhone';
 import { eachOnce, known, valueCr } from '@/lib/markets/stocks';
 import { useFreshness } from '@/lib/markets/useFreshness';
@@ -17,6 +17,7 @@ import { FO_STOCK_UNIVERSE } from '@/lib/reference/foUniverse';
 import { COMMODITIES, SECTORS, SECTOR_CONSTITUENTS } from '@/lib/reference/instruments';
 import { ALL_NSE_INDICES, NSE_INDICES_AS_OF } from '@/lib/reference/nseIndices';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
+import { FilterText } from './FilterText';
 import { MARKET_VIEWS } from './MarketsHead';
 import { PairChart, type Pair } from './PairChart';
 import { QuoteLines } from './QuoteLines';
@@ -95,7 +96,7 @@ export function MarketsList() {
   const [params, set] = useAddress();
   const phone = usePhone();
   const fresh = useFreshness();
-  const feed = useDhanLiveFeed();
+  const feed = usePrices();
   const { sectorOf } = useSectors();
   const [askColumns, setAskColumns] = useState(false);
   const [askFilter, setAskFilter] = useState(false);
@@ -221,7 +222,7 @@ export function MarketsList() {
           </div>
         ) : (
           <>
-            <TextInput type="search" aria-label="Filter this list" placeholder="Filter this list" value={words} maxLength={60} onChange={(e) => set({ q: e.target.value })} className="!w-[220px]" />
+            <FilterText key={kind} aria-label="Filter this list" placeholder="Filter this list" value={words} onChange={(q) => set({ q })} className="!w-[220px]" />
             {kind === 'stocks' && <SectorChoice value={sector} names={sectorNames} old={old?.name} onChange={(v) => set({ sector: v, cat: 'stocks' })} />}
             <span className="ml-auto flex flex-wrap items-center gap-2.5">
               <SegmentedControl label="Markets priced in" value={inDollars(kind) ? 'usd' : 'inr'} onChange={(v) => { if ((v === 'usd') !== inDollars(kind)) pick(v === 'usd' ? 'forex' : 'indices'); }} options={[{ value: 'inr', label: '₹ INR' }, { value: 'usd', label: '$ USD' }]} />
@@ -243,7 +244,7 @@ export function MarketsList() {
       ) : rows.length === 0 ? (
         <Unavailable reason={filters ? 'Nothing in this list fits your filter.' : `No ${label} are there right now.`} detail={filters ? <button type="button" className="text-accent hover:underline" onClick={() => set({ q: null, sector: null, cat: kind })}>Take the filter away</button> : undefined} />
       ) : phone ? (
-        <QuoteLines key={kind} label={label} rows={rows.map((r) => ({ key: r.key, name: r.name, under: r.sector ?? r.under, price: r.price == null ? 'No price' : price(r.price), changePct: r.changePct, ...(inDollars(kind) || !r.trade ? { onOpen: () => inDollars(kind) && set({ pair: r.key }, true) } : { href: tradeHref(r.trade) }) }))} />
+        <QuoteLines key={kind} label={label} rows={rows.map((r) => ({ key: r.key, name: r.name, under: r.sector ?? r.under, price: r.price == null ? 'No price' : price(r.price), changePct: r.changePct, ...(inDollars(kind) ? { onOpen: () => set({ pair: r.key }, true) } : r.trade ? { href: tradeHref(r.trade) } : {}) }))} />
       ) : (
         <DataTable key={kind} caption={label} columns={columns} rows={rows} rowKey={(r) => r.key} selectedKey={pair} sort={sort} onSort={(s) => set({ sort: s.key, dir: s.descending ? null : 'up' })} maxHeight="max(420px, calc(100dvh - 262px))" />
       )}
@@ -253,7 +254,7 @@ export function MarketsList() {
       </Dialog>
       <Dialog open={askFilter} title="Filter" onClose={() => setAskFilter(false)} actions={<Button onClick={() => setAskFilter(false)}>Show {rows.length}</Button>}>
         <FilterBar label="Filter this list" active={filters} onReset={() => set({ q: null, sector: null, cat: kind })}>
-          <Field label="Name" className="w-full">{(p) => <TextInput {...p} type="search" value={words} maxLength={60} onChange={(e) => set({ q: e.target.value, cat: kind })} />}</Field>
+          <Field label="Name" className="w-full">{(p) => <FilterText {...p} value={words} onChange={(q) => set({ q, cat: kind })} />}</Field>
           {kind === 'stocks' && <Field label="Sector" className="w-full">{(p) => <SectorChoice id={p.id} value={sector} names={sectorNames} old={old?.name} onChange={(v) => set({ sector: v, cat: 'stocks' })} />}</Field>}
         </FilterBar>
       </Dialog>

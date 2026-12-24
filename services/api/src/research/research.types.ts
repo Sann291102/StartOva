@@ -178,6 +178,8 @@ export interface EarningsIntelligence {
   symbol: string;
   history: EarningsHistoryRow[];
   upcoming: UpcomingEarningsEvent[];
+  /** False when the calendar of the exchange could not be read, so an empty list says nothing. */
+  calendarRead: boolean;
   recentEarningsNews: ResearchNewsItem[];
   unavailableDetails: string[];
 }

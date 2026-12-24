@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Skeleton, Tabs, Unavailable } from '@startova/ui';
 import { useAddress } from '@/lib/hooks/useAddress';
-import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePrices } from '@/lib/hooks/usePrices';
 import { fetchResearchSnapshot } from '@/lib/research/api';
 import { asOf } from '@/lib/research/format';
 import { sourceName } from '@/lib/research/read';
@@ -28,7 +28,7 @@ import { changeKept, visited } from './useKept';
 export function Research() {
   const symbol = useSearchParams().get('symbol')?.trim().toUpperCase().slice(0, 40);
   const { funds, price, names } = useNames();
-  const { etfs, status } = useDhanLiveFeed();
+  const { etfs, status } = usePrices();
   if (!symbol) return <ResearchSearch />;
   if (funds.has(symbol)) return <Fund key={symbol} symbol={symbol} name={names.find((n) => n.symbol === symbol)?.name ?? symbol} index={!etfs?.some((q) => q.symbol === symbol)} quote={price.get(symbol)} />;
   // Before the feed answers, a fund cannot be told from a company, and a company costs a paid look-up.
@@ -40,7 +40,7 @@ function Company({ symbol }: { symbol: string }) {
   const [params, set] = useAddress();
   const client = useQueryClient();
   const { price, names } = useNames();
-  const { stocks } = useDhanLiveFeed();
+  const { stocks } = usePrices();
   const { sectorOf } = useSectors();
   const signedIn = useSessionStore((s) => s.status === 'authenticated');
   const { group, view } = place(params.get('section'), params.get('view'));

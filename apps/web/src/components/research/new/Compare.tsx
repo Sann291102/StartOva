@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
-import { Button, Change, LineIcon, Section, SegmentedControl, Skeleton, TextInput, UiLink } from '@startova/ui';
+import { Button, Change, LineIcon, Section, SegmentedControl, Skeleton, TextInput, UiLink, Unavailable } from '@startova/ui';
 import { fetchDhanCandles, type DhanCandle } from '@/lib/dhanLiveFeed';
 import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
@@ -39,7 +39,7 @@ export function fromStart(series: ReadonlyArray<readonly DhanCandle[]>, days: nu
 /** Board "Research-Compare". */
 export function Compare() {
   const [params, set] = useAddress();
-  const { names, price, funds } = useNames();
+  const { names, price, funds, waiting: noFeed } = useNames();
   const { sectorOf } = useSectors();
   const signedIn = useSessionStore((s) => s.status === 'authenticated');
   const [span, setSpan] = useState<Span>('3M');
@@ -49,10 +49,12 @@ export function Compare() {
   const put = (list: string[]) => set({ symbols: list.join(',') }, true);
 
   const years = useQueries({ queries: symbols.map((s) => ({ queryKey: ['research', 'year', s], queryFn: () => fetchDhanCandles(s, '1d', 365), staleTime: 10 * 60_000, retry: 1 })) });
-  const companies = useQueries({ queries: symbols.map((s) => ({ queryKey: ['research', 'snapshot', s, 'annual'], queryFn: () => fetchResearchSnapshot(s, 'annual'), enabled: signedIn && !funds.has(s), staleTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false })) });
+  const companies = useQueries({ queries: symbols.map((s) => ({ queryKey: ['research', 'snapshot', s, 'annual'], queryFn: () => fetchResearchSnapshot(s, 'annual'), enabled: signedIn && !noFeed && !funds.has(s), staleTime: 10 * 60_000, retry: 1, refetchOnWindowFocus: false })) });
   const data = years.map((y) => y.data ?? []);
   const { days, lines } = fromStart(data, SPANS[span]);
   const waiting = years.some((y) => y.isPending);
+  const failed = symbols.filter((_, i) => years[i]!.isError);
+  const noHistory = (s: string, i: number) => <Missing key={s}>{years[i]!.isError ? 'Not loaded' : 'No history'}</Missing>;
   const stats = companies.map((c) => (c.data?.overview.available ? c.data.overview.data.statistics : undefined));
 
   const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -88,7 +90,7 @@ export function Compare() {
             ))}
             <SegmentedControl label="How far back" value={span} onChange={setSpan} options={(Object.keys(SPANS) as Span[]).map((value) => ({ value, label: value }))} className="ml-auto" />
           </div>
-          {waiting ? <Skeleton className="h-[300px] w-full" /> : days.length < 2 ? <p className="py-10 text-[14px]">There is no shared price history for these to draw.</p> : (
+          {waiting ? <Skeleton className="h-[300px] w-full" /> : days.length < 2 ? (failed.length ? <Unavailable className="py-10" reason={`The price history of ${failed.join(', ')} cannot be loaded right now.`} onRetry={() => years.forEach((y) => { if (y.isError) void y.refetch(); })} busy={years.some((y) => y.isFetching)} /> : <p className="py-10 text-[14px]">There is no shared price history for these to draw.</p>) : (
             <figure>
               <svg viewBox="0 0 1000 300" preserveAspectRatio="none" role="img" aria-label={`Change since ${day(days[0]!)}: ${symbols.map((s, i) => (lines[i]!.length ? `${s} ${lines[i]![lines[i]!.length - 1]!.toFixed(1)}%` : `${s} no history`)).join(', ')}`} className="h-[300px] w-full border-b border-border2">
                 <line x1={0} x2={1000} y1={y(0)} y2={y(0)} className="stroke-border2" vectorEffect="non-scaling-stroke" strokeDasharray="4 4" />
@@ -101,8 +103,8 @@ export function Compare() {
             <Rows caption="Side by side" head={['Measure', ...symbols]} rows={[
               cells('Price', (_, i) => (known(rows[i]?.ltp) ? fmt(rows[i]!.ltp!) : null)),
               cells('Day', (s, i) => (known(rows[i]?.changePct) ? <Change key={s} value={rows[i]!.changePct} /> : null)),
-              cells(`Since ${days.length ? day(days[0]!) : 'the first day'}`, (s, i) => (lines[i]?.length ? <Change key={s} value={lines[i]![lines[i]!.length - 1]} /> : <Missing key={s}>No history</Missing>)),
-              cells('30 days', (s, i) => { const p = period(data[i]!, 30); return p ? <Change key={s} value={p.change} /> : <Missing key={s}>No history</Missing>; }),
+              cells(`Since ${days.length ? day(days[0]!) : 'the first day'}`, (s, i) => (lines[i]?.length ? <Change key={s} value={lines[i]![lines[i]!.length - 1]} /> : noHistory(s, i))),
+              cells('30 days', (s, i) => { const p = period(data[i]!, 30); return p ? <Change key={s} value={p.change} /> : noHistory(s, i); }),
               cells('Traded value, Cr', (s, i) => { const v = rows[i] && !funds.has(s) ? valueCr(rows[i]!) : null; return v === null ? null : fmt(v); }),
               cells('Sector', (s) => sectorOf[s] ?? (funds.has(s) ? 'Index or fund' : null)),
               cells('Price to earnings', (_, i) => figure(stats[i], 'pe')),

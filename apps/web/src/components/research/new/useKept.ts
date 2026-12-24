@@ -13,11 +13,13 @@ export const useKept = () => useQuery({ queryKey: KEY, queryFn: fetchResearchPre
 let last: Promise<unknown> = Promise.resolve();
 /** One change after the other, each on what the server holds now: a visit never writes over a note. */
 export function changeKept(change: (now: ResearchPreferences) => ResearchPreferences): Promise<ResearchPreferences> {
-  const next = last.catch(() => undefined).then(async () => {
+  const work = async () => {
     const value = change(await fetchResearchPreferences());
     await saveResearchPreferences(value);
     return value;
-  });
+  };
+  // The lock makes other tabs of this browser wait too.
+  const next = last.catch(() => undefined).then(() => (navigator.locks ? navigator.locks.request('startova-research', work).then((v) => v) : work()));
   last = next;
   return next;
 }

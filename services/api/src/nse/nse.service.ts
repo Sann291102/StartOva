@@ -102,7 +102,8 @@ export interface NseEvent {
   /** As the exchange writes it: "24-Dec-2026". */
   date: string | null;
 }
-const MAX_EVENTS = 3000;
+/** More than the exchange publishes; it only bounds a broken answer. */
+export const MAX_EVENTS = 3000;
 const SILENT_MS = 60_000;
 /** What a caller hears; the reason itself is in the log. */
 const silence = () => new ServiceUnavailableException('The website of NSE does not answer right now.');
@@ -311,6 +312,8 @@ export class NseService {
         return hit.value as T;
       }
       this.logger.warn(`NSE ${key} did not answer (${(err as Error).message})`);
+      // A key can hold text of a caller, so the list may not grow without end.
+      if (this.silent.size >= 100) this.silent.clear();
       this.silent.set(key, Date.now());
       throw silence();
     }
