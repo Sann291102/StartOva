@@ -37,6 +37,9 @@ const QUICK_CHIPS = [
   'What can you do',
 ];
 
+/** With a chart in front of the person, what she can do on it comes first. */
+const CHART_CHIPS = ['Draw support and resistance', 'Draw the trend line', 'Explain this chart', 'What can you do'];
+
 export default function TaraPanel() {
   const open = useWorkspaceStore((s) => s.aiDockOpen);
   const setOpen = useWorkspaceStore((s) => s.setAiDockOpen);
@@ -304,7 +307,7 @@ export default function TaraPanel() {
             </div>
 
             <div className={cn('flex flex-wrap gap-1.5 px-3.5 pb-[9px]', beside && 'max-[760px]:hidden')}>
-              {QUICK_CHIPS.map((c) => (
+              {(chartContext?.drawable ? CHART_CHIPS : QUICK_CHIPS).map((c) => (
                 <button
                   key={c}
                   type="button"
