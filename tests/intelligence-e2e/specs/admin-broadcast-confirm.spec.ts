@@ -39,7 +39,7 @@ test('a broadcast is previewed, can be cancelled, and is sent only when confirme
   const received = async () => (await (await request.get(`${API}/notifications?limit=100`, { headers })).text()).includes(title);
 
   await page.getByLabel('Title').fill(title);
-  await page.getByLabel('Message').fill('Written by an automated check on a throwaway stack.');
+  await page.getByLabel('Message', { exact: true }).fill('Written by an automated check on a throwaway stack.');
   await page.getByRole('button', { name: 'Preview' }).click();
   const confirm = page.getByRole('group', { name: 'Confirm announcement' });
   await expect(confirm).toContainText(title);
