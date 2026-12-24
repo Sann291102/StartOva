@@ -19,6 +19,12 @@ const LOOKUP_TIMEOUT_MS = 10_000;
 const CACHE_TTL_MS = 60_000;
 const MAX_LABEL = 80;
 
+/** Its own switch (`SECTOR_MAP`); without one it follows the structure scan, as before. */
+export function sectorMapEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const v = (env.SECTOR_MAP ?? '').trim().toLowerCase();
+  return v === 'on' || (v !== 'off' && structureScanEnabled(env));
+}
+
 /** Sector and industry from a bridge `/companyinfo` body; null when the body carries no usable sector. */
 export function parseSectorInfo(body: unknown): { sector: string; industry: string | null } | null {
   const co = (body as { info?: { sections?: { CO?: Record<string, unknown> } } } | null)?.info?.sections?.CO;
@@ -47,9 +53,8 @@ export function dueSymbols(universe: string[], stored: Map<string, Date>, now: n
  * The stock-to-sector map behind sector agreement and sector breadth.
  *
  * Source: Dhan company info through the live-feed bridge (`/companyinfo`,
- * section CO), the same call the research pages make. Runs only where the
- * structure scan runs (`WORKSTATION_STRUCTURE_SCAN=on`, it spends Dhan quota),
- * on the leader only, one lookup every 1.5 s. A stock with no sector in the
+ * section CO), the same call the research pages make. It spends Dhan quota, so
+ * it runs only where `SECTOR_MAP` or the structure scan is on, on the leader only, one lookup every 1.5 s. A stock with no sector in the
  * answer is simply left out; nothing is guessed.
  */
 @Injectable()
@@ -67,7 +72,7 @@ export class SectorMapService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit(): void {
-    if (!structureScanEnabled()) return;
+    if (!sectorMapEnabled()) return;
     this.leader.register(SECTOR_MAP_JOB);
     this.timer = setInterval(() => void this.tick(), TICK_MS);
     this.timer.unref?.();
