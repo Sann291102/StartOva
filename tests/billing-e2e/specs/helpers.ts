@@ -25,14 +25,12 @@ export async function billingMode(request: APIRequestContext): Promise<{ enabled
  * user would so it does not cover the page under test.
  */
 export async function passDisciplineGate(page: Page) {
+  // It can open seconds after the page, so it is answered whenever it stands in front of a step.
   const dialog = page.getByRole('dialog').filter({ hasText: 'Your trading rules' });
-  if (await dialog.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await dialog.getByRole('button', { name: '1 hour', exact: true }).click();
-    await dialog.getByRole('button', { name: '3', exact: true }).first().click();
-    await dialog.getByRole('button', { name: '₹10,000', exact: true }).click();
+  await page.addLocatorHandler(dialog, async () => {
     await dialog.getByRole('button', { name: 'Save my rules' }).click();
-    await expect(dialog).toBeHidden();
-  }
+    await dialog.waitFor({ state: 'hidden' });
+  });
 }
 
 export async function register(page: Page, person: ReturnType<typeof newPerson>) {
@@ -64,8 +62,7 @@ export async function verifyFromDevLink(page: Page) {
 export async function addBillingAddress(page: Page) {
   await page.goto('/profile#billing');
   await passDisciplineGate(page);
-  const group = page.locator('section, div').filter({ has: page.getByRole('heading', { name: /Billing address/ }) }).last();
-  await group.getByRole('button', { name: /^(Add|Edit) billing address$/ }).click();
+  await page.getByRole('button', { name: /^(Add|Edit) billing address$/ }).click();
   const form = page.getByRole('form', { name: 'Billing address' });
   await form.getByLabel('Country').selectOption('US');
   await form.getByLabel('Name').fill('E2E Buyer');

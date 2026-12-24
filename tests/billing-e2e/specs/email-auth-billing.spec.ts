@@ -24,7 +24,7 @@ test.describe('email authentication', () => {
 
     await page.goto('/profile#billing');
     await expect(page.getByText(person.email).first()).toBeVisible();
-    await expect(page.getByText('Verified', { exact: true })).toBeVisible();
+    await expect(page.getByTestId('profile-identity').getByText('Verified', { exact: true })).toBeVisible();
   });
 
   test('an invalid verification link explains itself and offers a resend', async ({ page }) => {
@@ -64,7 +64,7 @@ test.describe('email authentication', () => {
     await form.getByLabel('Confirm password').fill(person.password);
     await form.getByRole('checkbox').check();
     await form.getByRole('button', { name: 'Create account' }).click();
-    await expect(page.getByRole('alert').filter({ hasText: /already registered/i })).toBeVisible();
+    await expect(page.getByRole('alert').filter({ hasText: /already exists/i })).toBeVisible();
   });
 });
 
@@ -75,8 +75,7 @@ test.describe('billing profile', () => {
     await verifyFromDevLink(page);
     await page.goto('/profile#billing');
     await passDisciplineGate(page);
-    const group = page.locator('section, div').filter({ has: page.getByRole('heading', { name: /Billing address/ }) }).last();
-    await group.getByRole('button', { name: 'Add billing address' }).click();
+    await page.getByRole('button', { name: 'Add billing address' }).click();
     const form = page.getByRole('form', { name: 'Billing address' });
     await form.getByLabel('Country').selectOption('US');
     await form.getByLabel('Name').fill('E2E Buyer');
