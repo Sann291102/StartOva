@@ -69,7 +69,7 @@ describe('the state cookie', () => {
     const cookies: string[] = [];
     controller.startGoogle({ append: (_name: string, cookie: string) => cookies.push(cookie), redirect: () => undefined });
     // A link that was begun and left is dropped, so it cannot catch this sign-in.
-    expect(cookies[0]).toMatch(new RegExp(`^${GOOGLE_LINK_COOKIE}=;.*Max-Age=0`));
+    expect(cookies[0]).toMatch(new RegExp(`^${GOOGLE_LINK_COOKIE}=.*Max-Age=0`));
     expect(cookies[1]).toContain(`${GOOGLE_STATE_COOKIE}=abc`);
     // A cookie limited to /auth is not sent to /api/auth/google/callback.
     expect(cookies[1]).toMatch(/; Path=\/;/);

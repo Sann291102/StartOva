@@ -334,7 +334,7 @@ export class AuthController {
     // The page says the same for every reason; the reason itself is for the log.
     const fail = (reason: string) => {
       this.log.warn(`Google sign-in did not finish: ${reason}`);
-      return res.redirect(ticket ? `${frontend}/settings/account?link=failed` : `${frontend}/auth/callback#failed=1`);
+      return res.redirect(ticket ? `${frontend}/settings/integrations?link=failed` : `${frontend}/auth/callback#failed=1`);
     };
 
     // The user pressed Cancel on the consent screen, or Google refused.
@@ -353,7 +353,7 @@ export class AuthController {
         const userId = this.links.readGoogleTicket(ticket, state!);
         if (!userId) return fail('The link was not begun in this browser.');
         await this.links.addGoogle(userId, profile, meta(req));
-        return res.redirect(`${frontend}/settings/account?link=google`);
+        return res.redirect(`${frontend}/settings/integrations?link=google`);
       }
       const tokens = await this.auth.loginWithGoogle(profile, meta(req));
       const { sessionId } = await this.hand(req, res, tokens, true);

@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Button, PageHeader, SegmentedControl, Skeleton, Tabs, Tag, UiLink, Unavailable, buttonClasses, cn } from '@startova/ui';
 import { CATEGORIES, byDay, linkOf, shortTime, tagOf } from '@/lib/alerts';
@@ -7,7 +8,9 @@ import { useAddress } from '@/lib/hooks/useAddress';
 import type { NotificationItem } from '@/lib/notifications';
 import { useMarkAllNotificationsRead, useMarkNotificationRead, useNotifications, useRemoveNotification } from '@/lib/query/useNotifications';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { MyAlerts } from './MyAlerts';
+
+// Linked in the rail, so every page fetches this one beforehand; the second part comes when it is opened.
+const MyAlerts = dynamic(() => import('./MyAlerts').then((m) => m.MyAlerts), { loading: () => <Skeleton className="mt-4 h-[200px] w-full" /> });
 
 /** The page `/notifications` (boards "Alerts-Messages" and "Alerts-Rules"). The open part stands in the address. */
 export function Alerts() {
