@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseParticipantOi } from './nse.service';
+import { NseController } from './nse.controller';
+import { NseService, eventDay, parseParticipantOi } from './nse.service';
 
 /**
  * The participant-OI report is the derivatives half of "what are institutions
@@ -122,5 +123,41 @@ describe('breadth under a delayed price display (Task 9B)', () => {
 
   it('withholds the near-live index level and change when delayed, keeping the counts', async () => {
     expect(await breadthWith('15')).toEqual({ ...live, last: null, percentChange: null });
+  });
+});
+
+describe('the calendar of the exchange', () => {
+  const row = (symbol: string, date: string) => ({ symbol, company: symbol, purpose: 'Financial Results', date, bm_desc: 'written by the company' });
+  const answering = (rows: unknown) => {
+    const svc = new NseService();
+    (svc as unknown as { readJson: () => Promise<unknown> }).readJson = async () => rows;
+    return svc;
+  };
+  const rows = [row('A', '23-Dec-2026'), row('B', '24-Dec-2026'), row('C', '4-Jan-2027'), row('D', 'soon')];
+
+  it('reads the day as the exchange writes it, and nothing else', () => {
+    expect(['24-Dec-2026', '4-JAN-2027', '24-Xyz-2026', '2026-12-24', null].map(eventDay)).toEqual(['2026-12-24', '2027-01-04', null, null, null]);
+  });
+
+  it('a small question first does not shorten the next answer', async () => {
+    const svc = answering(rows);
+    expect((await svc.eventCalendar(1)).events).toHaveLength(1);
+    expect((await svc.eventCalendar(100)).events).toHaveLength(4);
+  });
+
+  it('a silent exchange is asked once a minute, and the holidays stay', async () => {
+    let asked = 0;
+    const svc = new NseService();
+    (svc as unknown as { readJson: () => Promise<unknown> }).readJson = async () => { asked += 1; throw new Error('refused by host'); };
+    await expect(svc.fiiDiiFlow()).rejects.toMatchObject({ status: 503, message: 'The website of NSE does not answer right now.' });
+    await expect(svc.fiiDiiFlow()).rejects.toMatchObject({ status: 503 });
+    expect(asked).toBe(1);
+    expect(await new NseController(svc).events(undefined, '2026-12-25', '2026-12-25')).toEqual({ events: null, fetchedAt: null, holidays: ['2026-12-25'] });
+  });
+
+  it('answers a range with its holidays, and refuses a bad or a long one', async () => {
+    const controller = new NseController(answering(rows));
+    expect(await controller.events(undefined, '2026-12-24', '2027-01-04')).toMatchObject({ events: [{ symbol: 'B' }, { symbol: 'C' }], holidays: ['2026-12-25'] });
+    for (const [from, to] of [['2026-12-24', undefined], ['x', '2026-12-24'], ['2026-12-24', '2026-12-23'], ['2026-01-01', '2026-12-31']] as const) await expect(controller.events(undefined, from, to)).rejects.toMatchObject({ status: 400 });
   });
 });

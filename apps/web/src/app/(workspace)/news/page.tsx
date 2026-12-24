@@ -1,15 +1,9 @@
-import { NewsClient } from './NewsClient';
+import type { Metadata } from 'next';
+import { Suspense } from 'react';
+import { News } from '@/components/news/News';
 
-export const metadata = { title: 'Market News — StartOva' };
+export const metadata: Metadata = { title: 'News — StartOva' };
 
-/**
- * Market News — its own sidebar destination.
- *
- * Moved off the dashboard, where it competed for space with the market widgets
- * and could only show six items. Headlines are real, from Indian financial
- * newswires via services/api's /news; the previous dashboard widget rendered a
- * hardcoded array from lib/mock/market.ts.
- */
 export default function NewsPage() {
-  return <NewsClient />;
+  return <Suspense><News /></Suspense>;
 }

@@ -1,73 +1,35 @@
 'use client';
 
-import Link from 'next/link';
-import { useQuery } from '@tanstack/react-query';
-import { Panel, cn } from '@startova/ui';
-import { DEFAULT_WATCHLIST } from '@/lib/reference/instruments';
-import { fmtPrice, pctOrDash } from '@/lib/format';
-import { fetchResearchPreferences } from '@/lib/research/storage';
-import { useSignedIn } from '@/lib/query/usePortfolio';
+import { Panel, SelectInput, UiLink } from '@startova/ui';
+import { useState } from 'react';
+import { QuoteLines } from '@/components/markets/QuoteLines';
+import { tradeHref } from '@/components/markets/StockName';
+import { fmt } from '@/lib/format';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
-import { directionClass, directionOf } from '@/lib/markets/quoteDisplay';
+import { contractHref, contractName } from '@/lib/markets/contracts';
+import { known } from '@/lib/markets/stocks';
+import { useWatchlists } from '@/lib/query/useWatchlists';
 import type { DockPanelContentProps } from './types';
 
-/**
- * Watchlist slot — the canonical left-rail watchlist as a terminal panel.
- *
- * The list is the signed-in user's saved watchlist, or the starter names in
- * DEFAULT_WATCHLIST. Prices and moves come only from the live feed, merged by
- * symbol, exactly as on Home's Watchlist card; without a live price a row shows
- * its name and "—". It used to show a fixed list of invented prices (audit P0,
- * 2026-12-22).
- */
+/** The person's lists beside the chart: the same as on Home and in Markets. A name opens its chart. */
 export function WatchlistPanel({ className, actions, collapsed }: DockPanelContentProps) {
-  const signedIn = useSignedIn();
-  const prefs = useQuery({
-    queryKey: ['research', 'prefs'],
-    queryFn: fetchResearchPreferences,
-    enabled: signedIn,
-    staleTime: 60_000,
-    retry: 1,
-  });
-  const { quotes, stocks, status } = useDhanLiveFeed();
-  const live = status === 'live' || status === 'closed';
-  const liveBySymbol = live ? new Map([...(quotes ?? []), ...(stocks ?? [])].map((q) => [q.symbol, q])) : null;
-
-  const saved = !!prefs.data && prefs.data.watchlist.length > 0;
-  const entries = saved
-    ? prefs.data!.watchlist.map((entry) => ({
-        symbol: entry.symbol,
-        name: entry.name,
-        href: `/research?symbol=${encodeURIComponent(entry.symbol)}`,
-      }))
-    : DEFAULT_WATCHLIST.map((entry) => ({ ...entry, href: '/markets' }));
-
+  const { data, isError } = useWatchlists();
+  const { quotes, stocks, etfs, commodities } = useDhanLiveFeed();
+  const [id, setId] = useState('');
+  const list = data?.lists.find((l) => l.id === id) ?? data?.lists[0];
+  const price = new Map([...(quotes ?? []), ...(stocks ?? []), ...(etfs ?? []), ...(commodities ?? [])].map((q) => [q.symbol, q]));
   return (
     <Panel title="Watchlist" className={className} actions={actions} collapsed={collapsed}>
-      <ul className="-mx-1 divide-y divide-border">
-        {entries.map((w) => {
-          const liveMatch = liveBySymbol?.get(w.symbol);
-          const ltp = liveMatch?.ltp ?? null;
-          const changePct = liveMatch ? liveMatch.changePct : null;
-          return (
-            <li key={w.symbol}>
-              <Link href={w.href} className="flex items-center gap-2 px-1 py-1.5 transition-colors hover:bg-hover">
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold text-text">{w.symbol}</div>
-                  <div className="truncate text-[10px] text-faint">{w.name}</div>
-                </div>
-                {saved && <div className="w-11 text-center text-[9px] text-faint">Research</div>}
-                <div className="w-16 text-right">
-                  <div className="font-mono text-[12px] tabular-nums text-text">{fmtPrice(ltp)}</div>
-                  <div className={cn('font-mono text-[10px] tabular-nums', directionClass(directionOf(changePct)))}>
-                    {ltp == null && saved ? 'saved' : pctOrDash(changePct)}
-                  </div>
-                </div>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {data && data.lists.length > 1 && <SelectInput aria-label="Which list" value={list?.id} onChange={(e) => setId(e.target.value)}>{data.lists.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</SelectInput>}
+      {isError && <p className="text-[13px] text-muted">Your list cannot be loaded right now.</p>}
+      {list && list.items.length === 0 && <p className="py-2 text-[13px] text-muted">Empty. Add a stock and it appears here.</p>}
+      {list && (
+        <QuoteLines key={list.id} label={list.name} rows={list.items.map((i) => {
+          const q = i.contract ? undefined : price.get(i.symbol);
+          return { key: i.id, name: i.contract ? contractName(i.symbol, i.contract) : i.symbol, under: i.contract ? 'Option' : i.name, price: known(q?.ltp) ? fmt(q.ltp) : i.contract ? 'On its chart' : 'No price', changePct: q?.changePct ?? null, href: i.contract ? contractHref(i.symbol, i.contract) : tradeHref(i.symbol) };
+        })} />
+      )}
+      <UiLink href="/markets/watchlists" className="mt-2 inline-block text-[12px] text-accent hover:underline">Manage lists</UiLink>
     </Panel>
   );
 }

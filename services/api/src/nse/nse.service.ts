@@ -95,6 +95,26 @@ export interface BreadthSnapshot {
   fetchedAt: string;
 }
 
+export interface NseEvent {
+  symbol: string | null;
+  company: string | null;
+  purpose: string | null;
+  /** As the exchange writes it: "24-Dec-2026". */
+  date: string | null;
+}
+const MAX_EVENTS = 3000;
+const SILENT_MS = 60_000;
+/** What a caller hears; the reason itself is in the log. */
+const silence = () => new ServiceUnavailableException('The website of NSE does not answer right now.');
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+/** "24-Dec-2026" as "2026-12-24"; null for anything else. */
+export function eventDay(date: string | null): string | null {
+  const [, day, name, year] = /^(\d{1,2})-([A-Za-z]{3})-(\d{4})$/.exec(date ?? '') ?? [];
+  const month = MONTHS.indexOf((name ?? '').toLowerCase()) + 1;
+  return month > 0 ? `${year}-${String(month).padStart(2, '0')}-${day!.padStart(2, '0')}` : null;
+}
+
 interface CacheEntry {
   at: number;
   value: unknown;
@@ -104,6 +124,7 @@ interface CacheEntry {
 export class NseService {
   private readonly logger = new Logger(NseService.name);
   private readonly cache = new Map<string, CacheEntry>();
+  private readonly silent = new Map<string, number>();
   /** Live or delayed price display (Task 9B); read once, like the bridge. */
   private readonly delayedDisplay = loadDisplayPolicy().mode === 'delayed';
 
@@ -240,14 +261,21 @@ export class NseService {
    * can reach a model as instruction. Symbol, company, purpose and date carry
    * the event risk; the description carries only the injection surface.
    */
-  async eventCalendar(limit = 25): Promise<{ events: unknown[]; fetchedAt: string }> {
+  async eventCalendar(limit = 25, range?: { from: string; to: string }): Promise<{ events: NseEvent[]; fetchedAt: string }> {
+    const all = await this.allEvents();
+    const events = range ? all.events.filter((e) => { const day = eventDay(e.date); return day !== null && day >= range.from && day <= range.to; }) : all.events;
+    return { events: events.slice(0, limit), fetchedAt: all.fetchedAt };
+  }
+
+  /** The whole answer of the exchange is kept; each caller takes its own part of it. */
+  private allEvents(): Promise<{ events: NseEvent[]; fetchedAt: string }> {
     return this.cached('event-calendar', async () => {
       const raw = await this.readJson('event-calendar');
       const list = Array.isArray(raw) ? raw : [];
       const events = list
         .map(asRecord)
         .filter((r): r is Record<string, unknown> => r !== null)
-        .slice(0, limit)
+        .slice(0, MAX_EVENTS)
         .map((r) => ({
           symbol: str(r.symbol),
           company: str(r.company),
@@ -266,10 +294,13 @@ export class NseService {
 
     const hit = this.cache.get(key);
     if (hit && Date.now() - hit.at < ttl) return hit.value as T;
+    // It takes ten seconds to find out that NSE does not answer. For a minute nobody else has to.
+    if (!hit && Date.now() - (this.silent.get(key) ?? 0) < SILENT_MS) throw silence();
 
     try {
       const value = await load();
       this.cache.set(key, { at: Date.now(), value });
+      this.silent.delete(key);
       return value;
     } catch (err) {
       // A stale reading with a visible timestamp beats a gap: NSE refusing this
@@ -279,7 +310,9 @@ export class NseService {
         this.logger.warn(`NSE ${key} refresh failed (${(err as Error).message}); serving cached`);
         return hit.value as T;
       }
-      throw err;
+      this.logger.warn(`NSE ${key} did not answer (${(err as Error).message})`);
+      this.silent.set(key, Date.now());
+      throw silence();
     }
   }
 

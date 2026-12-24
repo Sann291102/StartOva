@@ -27,9 +27,9 @@ export const STARTOVA_DRAWINGS_LAYER_ID = 'startova-drawings';
 let registered = false;
 
 function directionColor(direction: DrawingDirection): string {
-  if (direction === 'bullish') return readCssToken('--green', '#26a69a');
-  if (direction === 'bearish') return readCssToken('--red', '#ef5350');
-  return readCssToken('--muted', '#8ea0c4');
+  if (direction === 'bullish') return readCssToken('--green');
+  if (direction === 'bearish') return readCssToken('--red');
+  return readCssToken('--muted');
 }
 
 function paintDrawings(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, args: RendererLayerArgs): void {

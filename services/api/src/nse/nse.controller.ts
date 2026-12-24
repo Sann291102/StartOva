@@ -1,7 +1,8 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { BadRequestException, Controller, Get, Query } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags } from '@nestjs/swagger';
 import { PUBLIC_PROXY_LIMIT } from '../common/throttling';
+import { isHoliday } from '@startova/market-data';
 import { NseService } from './nse.service';
 
 /**
@@ -66,10 +67,23 @@ export class NseController {
     return this.nse.marketStatus();
   }
 
-  /** GET /nse/events[?limit=25] — upcoming corporate board meetings. */
+  /**
+   * GET /nse/events[?limit=25] — upcoming corporate board meetings. With
+   * `from` and `to` (YYYY-MM-DD, at most 45 days) those of that time, and the
+   * days in it on which the exchange is closed for a holiday.
+   */
   @Get('events')
-  events(@Query('limit') limit?: string) {
-    const n = Number(limit);
-    return this.nse.eventCalendar(Number.isFinite(n) && n > 0 ? Math.min(n, 100) : 25);
+  async events(@Query('limit') limit?: string, @Query('from') from?: string, @Query('to') to?: string) {
+    if (from === undefined && to === undefined) {
+      const n = Number(limit);
+      return this.nse.eventCalendar(Number.isFinite(n) && n > 0 ? Math.min(n, 100) : 25);
+    }
+    const [start, end] = [from, to].map((d) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? Date.parse(`${d}T00:00:00Z`) : NaN));
+    const days = (end! - start!) / 86_400_000;
+    if (!(days >= 0 && days <= 45)) throw new BadRequestException('from and to must be days (YYYY-MM-DD), at most 45 days apart.');
+    const holidays = Array.from({ length: days + 1 }, (_, i) => new Date(start! + i * 86_400_000).toISOString().slice(0, 10)).filter(isHoliday);
+    // The holidays are StartOva's own list, so they stay when the exchange does not answer.
+    const answer = await this.nse.eventCalendar(500, { from: from!, to: to! }).catch(() => ({ events: null, fetchedAt: null }));
+    return { ...answer, holidays };
   }
 }

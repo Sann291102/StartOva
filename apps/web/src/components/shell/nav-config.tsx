@@ -63,8 +63,11 @@ export const NAV_ITEMS: NavItem[] = [
     href: '/markets', label: 'Markets', icon: MarketsIcon, group: 'primary',
     parts: [
       { href: '/markets', label: 'List' },
-      { href: '/markets?cat=crypto', label: 'Crypto' },
-      { href: '/markets?cat=forex', label: 'Currencies' },
+      { href: '/markets/map', label: 'Map' },
+      { href: '/markets/performance', label: 'Performance' },
+      { href: '/markets/scans', label: 'Scans' },
+      { href: '/markets/flow', label: 'Institutional flow' },
+      { href: '/markets/watchlists', label: 'Watchlists' },
     ],
   },
   { href: '/portfolio', label: 'Portfolio', icon: PortfolioIcon, group: 'primary' },

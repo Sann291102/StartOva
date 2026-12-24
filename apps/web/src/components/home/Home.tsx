@@ -1,0 +1,205 @@
+'use client';
+
+import { useEffect, useMemo, useState } from 'react';
+import { BreadthBar, Change, RankedBars, Section, SectorMap, Skeleton, UiLink, Unavailable, buttonClasses, cn, mapStep } from '@startova/ui';
+import { mapStocks } from '@/components/markets/MarketsMap';
+import { StockCard } from '@/components/markets/StockCard';
+import { tradeHref } from '@/components/markets/StockName';
+import { LearningIcon, MarketsIcon, TradeIcon } from '@/components/shell/icons';
+import { fmt, inr } from '@/lib/format';
+import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
+import { usePhone } from '@/lib/hooks/usePhone';
+import { displayLabels } from '@/lib/markets/displayLabel';
+import { breadthOf, fmtAsOfIst, latestUpdate, rankSectors } from '@/lib/markets/homeSummary';
+import { eachOnce, known } from '@/lib/markets/stocks';
+import { usePortfolioSummary } from '@/lib/query/usePortfolio';
+import { useSessionStore } from '@/lib/store/sessionStore';
+import { HomeChart } from './HomeChart';
+import { ContinueLearning, HomeNews, HomeSectors, HomeWatchlist, Money, More, Movers, OtherMarkets, PaperAccount, TodaysTrades, useMapData, useNextLesson } from './HomeParts';
+import { MiniCandles } from './MiniCandles';
+import { HOME_INDICES, useDailyCandles, useFirstDay, useSignedInNow } from './useHome';
+
+/** The page `/dashboard`: boards "Main", "Home-First-Day" and "Phone-Home". */
+export function Home() {
+  const phone = usePhone();
+  const first = useFirstDay();
+  if (first === null) return <Skeleton className="m-5 h-[420px]" />;
+  return (
+    <div className="px-5 pb-12 max-[760px]:px-4">
+      {first ? <FirstDay phone={phone} /> : phone ? <PhoneHome /> : <DeskHome />}
+    </div>
+  );
+}
+
+function useMarketWords() {
+  const { quotes, status, display } = useDhanLiveFeed();
+  const labels = displayLabels(display);
+  const at = status === 'live' || status === 'closed' ? latestUpdate(quotes) : null;
+  const state = status === 'live' ? 'Market open' : status === 'closed' ? 'Market closed' : status === 'loading' ? 'Loading prices' : labels.warmingUp ? 'Delayed prices are starting' : 'Live prices are unavailable right now';
+  return { state, at, late: labels.delayed ? labels.badge : null, status, vix: status === 'unreachable' ? undefined : quotes?.find((q) => q.symbol === 'INDIAVIX') };
+}
+
+/** By the clock of India, after the page has loaded: the server does not know the visitor. */
+function useGreeting(): string {
+  const [greeting, setGreeting] = useState('Welcome');
+  useEffect(() => {
+    const hour = Number(new Date().toLocaleString('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }));
+    setGreeting(hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening');
+  }, []);
+  return greeting;
+}
+const useFirstName = () => useSessionStore((s) => s.user?.firstName?.trim() || null);
+
+function IndexCard({ symbol, name, chosen, onChoose }: { symbol: string; name: string; chosen: boolean; onChoose: () => void }) {
+  const { quotes, status } = useDhanLiveFeed();
+  const candles = useDailyCandles(symbol);
+  const q = status === 'unreachable' ? undefined : quotes?.find((x) => x.symbol === symbol);
+  return (
+    <button type="button" aria-pressed={chosen} onClick={onChoose} className={cn('min-w-0 rounded-card border bg-card px-2.5 pb-1.5 pt-2.5 text-left hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent', chosen ? 'border-accent' : 'border-border')}>
+      <span className="flex items-baseline justify-between gap-2 pb-1.5 text-[13px]">
+        <b className="text-[14px]">{name}</b>
+        <span className="tabular-nums">{known(q?.ltp) ? fmt(q.ltp) : 'No price'}</span>
+        <Change value={known(q?.ltp) ? q.changePct : null} missing="" />
+      </span>
+      {candles.data && candles.data.length > 1 ? <MiniCandles candles={candles.data} name={name} /> : candles.isPending ? <Skeleton className="aspect-[320/118] w-full" /> : <span className="grid aspect-[320/118] place-items-center text-[12px] text-muted">No price history right now</span>}
+    </button>
+  );
+}
+
+function DeskHome() {
+  const { state, at, late, status, vix } = useMarketWords();
+  const greeting = useGreeting();
+  const name = useFirstName();
+  const [index, setIndex] = useState<(typeof HOME_INDICES)[number]>(HOME_INDICES[0]);
+  const [open, setOpen] = useState<string | null>(null);
+  const { stocks, sectorOf } = useMapData();
+  const live = status === 'live' || status === 'closed';
+  const breadth = live ? breadthOf(stocks) : null;
+  const tiles = useMemo(() => mapStocks(stocks, sectorOf), [stocks, sectorOf]);
+  return (
+    <>
+      <header className="flex flex-wrap items-center gap-x-3.5 gap-y-1 pb-3 pt-3.5">
+        <h1 className="text-[20px] font-bold leading-7 text-text">{greeting}{name ? `, ${name}` : ''}</h1>
+        <p className="text-[13px] text-muted" data-testid="home-market-state">{state}.{at && ` Prices ${status === 'live' ? 'of' : 'are from'} ${fmtAsOfIst(at)}.`}{late && ` ${late}.`}</p>
+        {known(vix?.ltp) && <p className="ml-auto text-[12px]">India VIX <b className="tabular-nums">{fmt(vix.ltp)}</b> <Change value={vix.changePct} /></p>}
+      </header>
+      {status === 'unreachable' && <p role="status" data-testid="feed-unavailable" className="mb-3 rounded-control bg-amber-bg px-3 py-2 text-[13px] text-amber">Live prices are unavailable right now. Names are shown without prices; nothing is estimated.</p>}
+
+      <div role="region" aria-label="Index overview" className="grid grid-cols-4 gap-2.5 max-[1000px]:grid-cols-2">
+        {HOME_INDICES.map((i) => <IndexCard key={i.symbol} {...i} chosen={i === index} onChoose={() => setIndex(i)} />)}
+      </div>
+      <div className="mt-2.5 rounded-card border border-border bg-card px-3 py-2.5" data-testid="home-breadth">
+        {breadth ? <BreadthBar up={breadth.up} unchanged={breadth.unchanged} down={breadth.down} group={`${breadth.counted} F&O stocks`} /> : <p className="text-[13px] text-muted">How many stocks rose is known when prices are there.</p>}
+      </div>
+      {breadth && <p className="pt-2 text-[12px] text-muted">{breadth.counted} F&O stocks with a price today.</p>}
+
+      <div className="grid grid-cols-[1fr_1fr_1.36fr] gap-6 pt-3 max-[1300px]:grid-cols-2">
+        <Movers />
+        <section aria-labelledby="home-map" className="min-w-0 max-[1300px]:col-span-2">
+          <div className="flex items-center justify-between pb-1.5"><h2 id="home-map" className="text-[14px] font-semibold">F&O stocks, today</h2><More href="/markets/map">Open map</More></div>
+          {live && tiles.length > 0 ? <SectorMap stocks={tiles} height={306} label={`${tiles.length} stocks by sector`} onOpen={setOpen} /> : status === 'loading' ? <Skeleton className="h-[306px] w-full" /> : <Unavailable reason="There is no map without live prices." />}
+        </section>
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] gap-8 pt-5 max-[1000px]:grid-cols-1">
+        <HomeChart symbol={index.symbol} name={index.name} />
+        <HomeWatchlist />
+      </div>
+      <div className="grid grid-cols-3 gap-x-8 gap-y-5 pt-5 max-[1100px]:grid-cols-1">
+        <HomeNews />
+        <HomeSectors />
+        <OtherMarkets />
+        <TodaysTrades />
+        <PaperAccount />
+        <ContinueLearning />
+      </div>
+      <StockCard symbol={open} quote={stocks.find((q) => q.symbol === open)} sector={open ? sectorOf[open] : undefined} onClose={() => setOpen(null)} />
+    </>
+  );
+}
+
+function PhoneHome() {
+  const { state, at, status } = useMarketWords();
+  const { quotes, sectors, stocks } = useDhanLiveFeed();
+  const account = usePortfolioSummary(useSignedInNow());
+  const live = status === 'live' || status === 'closed';
+  const ranking = rankSectors(live ? sectors : null, live ? stocks : null);
+  const most = eachOnce(live ? stocks : null).filter((q) => known(q.changePct)).sort((a, b) => Math.abs(b.changePct!) - Math.abs(a.changePct!)).slice(0, 3);
+  const line = 'flex min-h-[52px] items-center justify-between gap-3 border-b border-border text-text';
+  const two = (name: string, under: string, price: number | null | undefined, change: number | null | undefined, href: string) => (
+    <li key={name}><UiLink href={href} className={line}>
+      <span className="min-w-0"><b className="block text-[14px]">{name}</b><span className="block truncate text-[12px] text-muted">{under}</span></span>
+      <span className="shrink-0 text-right"><b className="block text-[14px] tabular-nums">{known(price) ? fmt(price) : 'No price'}</b><Change value={known(price) ? change : null} missing="" className="block text-[12px]" /></span>
+    </UiLink></li>
+  );
+  const index = (symbol: string) => (live ? quotes?.find((q) => q.symbol === symbol) : undefined);
+  return (
+    <>
+      <header className="pb-1 pt-3.5"><h1 className="text-[20px] font-bold leading-7">{state}</h1>{at && <p className="text-[12px] text-muted" data-testid="home-market-state">Prices {status === 'live' ? 'of' : 'are from'} {fmtAsOfIst(at)}</p>}</header>
+      <ul aria-label="Index overview">{HOME_INDICES.slice(0, 2).map((i) => two(i.name, 'Index', index(i.symbol)?.ltp, index(i.symbol)?.changePct, tradeHref(i.symbol)))}</ul>
+      <section aria-labelledby="phone-sectors" className="pt-4">
+        <div className="flex items-center justify-between pb-2"><h2 id="phone-sectors" className="text-[14px] font-semibold">Today by sector</h2><UiLink href="/markets/map" className="text-[14px] text-accent">Open map</UiLink></div>
+        <ul className="grid grid-cols-4 gap-0.5">
+          {ranking.rows.map((r) => <li key={r.key}><UiLink href={r.href} className="relative flex min-h-[53px] flex-col items-center justify-center px-1 text-center text-[12px] text-fill-on"><SectorFill change={r.changePct} /><span className="relative line-clamp-1">{r.name}</span><b className="relative tabular-nums">{known(r.changePct) ? `${r.changePct > 0 ? '+' : r.changePct < 0 ? '−' : ''}${Math.abs(r.changePct).toFixed(2)}%` : 'No price'}</b></UiLink></li>)}
+        </ul>
+      </section>
+      <section aria-labelledby="phone-moving" className="pt-4"><h2 id="phone-moving" className="text-[14px] font-semibold">Moving most</h2>
+        {most.length ? <ul>{most.map((q) => two(q.symbol, q.displayName, q.ltp, q.changePct, tradeHref(q.symbol)))}</ul> : <p className="py-2 text-[13px] text-muted">Known when prices are there.</p>}
+      </section>
+      <section aria-labelledby="phone-account" className="pt-4"><h2 id="phone-account" className="text-[14px] font-semibold">My paper account</h2>
+        {account.data ? (
+          <UiLink href="/portfolio" className={line}>
+            <span><b className="block text-[14px] tabular-nums">{inr(account.data.netWorth)}</b><span className="block text-[12px] text-muted">{account.data.openPositionsCount === 1 ? '1 position open' : `${account.data.openPositionsCount} positions open`}</span></span>
+            <span className="text-right text-[14px]"><Money value={account.data.dailyPnl} /><span className="block text-[12px]">Today</span></span>
+          </UiLink>
+        ) : account.isError ? <Unavailable reason="Your account cannot be loaded right now." onRetry={() => void account.refetch()} busy={account.isFetching} className="py-2" /> : <Skeleton className="my-2 h-10" />}
+      </section>
+    </>
+  );
+}
+
+/** The colour behind a sector tile, the same seven steps as the map. */
+function SectorFill({ change }: { change: number | null }) {
+  return <span aria-hidden="true" className="absolute inset-0" style={{ background: known(change) ? `var(--map-${mapStep(change)})` : 'var(--map-none)' }} />;
+}
+
+/** The first visit: where to begin, instead of empty tables. */
+function FirstDay({ phone }: { phone: boolean }) {
+  const name = useFirstName();
+  const account = usePortfolioSummary(useSignedInNow());
+  const { stocks, status } = useDhanLiveFeed();
+  const { lesson } = useNextLesson();
+  const all = eachOnce(stocks);
+  const most = all.filter((q) => known(q.changePct)).sort((a, b) => Math.abs(b.changePct!) - Math.abs(a.changePct!)).slice(0, 6);
+  const step = (Icon: typeof TradeIcon, title: string, text: string, href: string, action: string, main = false) => (
+    <li className="rounded-card border border-border bg-card p-[18px]">
+      <h2 className="flex items-center gap-2.5 text-[15px] font-bold"><span className="grid h-9 w-9 place-items-center rounded-control bg-accent-bg text-accent"><Icon className="h-[18px] w-[18px]" aria-hidden="true" /></span>{title}</h2>
+      <p className="py-2.5 text-[13px] text-muted">{text}</p>
+      <UiLink href={href} className={buttonClasses({ variant: main ? 'primary' : 'outline' })}>{action}</UiLink>
+    </li>
+  );
+  return (
+    <>
+      <header className="pb-5 pt-7">
+        <h1 className="text-[28px] font-bold leading-9 max-[760px]:text-[22px] max-[760px]:leading-7">Welcome{name ? `, ${name}` : ''}. Your paper account is ready.</h1>
+        <p className="pt-1.5 text-[15px]">{account.data && `You have ${inr(account.data.availableBalance)} of practice money. `}Nothing here can touch real money.</p>
+      </header>
+      <ul className="grid grid-cols-3 gap-3 max-[1000px]:grid-cols-1">
+        {step(LearningIcon, lesson?.title ?? 'Start with a lesson', lesson ? `${lesson.minutes} minutes, with a short quiz` : 'Short lessons with a quiz', lesson ? `/learning/lessons/${lesson.id}` : '/learning', 'Start the lesson', true)}
+        {step(MarketsIcon, 'Watch a few stocks', all.length ? `Pick from ${all.length} F&O stocks` : 'Pick from the F&O stocks', '/markets/watchlists', 'Make a list')}
+        {step(TradeIcon, 'Place your first paper order', 'You set your own limits first', '/trade', 'Open Trade')}
+      </ul>
+      <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,1fr)] gap-8 pt-5 max-[1000px]:grid-cols-1">
+        {!phone && <HomeChart symbol="NIFTY" name="NIFTY 50" small />}
+        <Section title="Moving most" actions={<More href="/markets">Markets</More>}>
+          {most.length ? <RankedBars label="Stocks that moved most today" rows={most.map((q) => ({ key: q.symbol, label: q.symbol, value: q.changePct, href: tradeHref(q.symbol) }))} /> : <p className="text-[13px] text-muted">{status === 'loading' ? 'Loading prices…' : 'Known when prices are there.'}</p>}
+        </Section>
+      </div>
+      <div className="grid grid-cols-3 gap-x-8 gap-y-5 pt-5 max-[1100px]:grid-cols-1">
+        <HomeWatchlist />
+        <TodaysTrades />
+        <HomeNews lines={4} />
+      </div>
+    </>
+  );
+}

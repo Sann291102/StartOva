@@ -80,6 +80,16 @@ export const qk = {
     diary: (page: number, pageSize: number) => ['performance', 'diary', page, pageSize] as const,
   },
 
+  /** The person's lists and scans, and what the server knows about stocks besides prices. */
+  markets: {
+    all: ['markets'] as const,
+    sectors: () => ['markets', 'sectors'] as const,
+    watchlists: () => ['markets', 'watchlists'] as const,
+    scan: (conditions: object) => ['markets', 'scan', conditions] as const,
+    savedScans: () => ['markets', 'saved-scans'] as const,
+    dailyCandles: (symbol: string) => ['markets', 'daily-candles', symbol] as const,
+  },
+
   /** Live market data. Short staleTime at the call site — see lib/query/live.ts. */
   quotes: {
     all: ['quotes'] as const,

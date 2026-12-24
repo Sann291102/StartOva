@@ -39,7 +39,7 @@ function markerShape(shape: ChartMarker['shape']): 'circle' | 'square' | 'diamon
 
 export function chartMarkersToTimelineMarks(markers: readonly ChartMarker[]): TimelineMark[] {
   return markers.map((m, idx) => {
-    const color = readCssToken(m.colorToken, '#8ea0c4');
+    const color = readCssToken(m.colorToken);
     return {
       id: `m-${m.time}-${m.text}-${idx}`,
       time: m.time * 1000,

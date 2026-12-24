@@ -32,25 +32,25 @@ export interface ResolvedStartOvaTheme {
   cardColor: string;
 }
 
-function cssVar(name: string, fallback: string): string {
+function cssVar(name: string, fallback = 'gray'): string {
   if (typeof document === 'undefined') return fallback;
   const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   return val || fallback;
 }
 
 export function readStartOvaTheme(): ResolvedStartOvaTheme {
-  const bgColor = cssVar('--bg', '#0d1524');
-  const cardColor = cssVar('--card', '#131e33');
-  const textColor = cssVar('--text', '#e2e8f0');
-  const mutedColor = cssVar('--muted', '#8ea0c4');
-  const borderColor = cssVar('--border', '#1e2c47');
-  const border2Color = cssVar('--border2', '#2a3a5c');
-  const green = cssVar('--green', '#26a69a');
-  const red = cssVar('--red', '#ef5350');
+  const bgColor = cssVar('--bg');
+  const cardColor = cssVar('--card');
+  const textColor = cssVar('--text');
+  const mutedColor = cssVar('--muted');
+  const borderColor = cssVar('--border');
+  const border2Color = cssVar('--border2');
+  const green = cssVar('--green');
+  const red = cssVar('--red');
   const upColor = cssVar('--candle-up', green) || green;
   const downColor = cssVar('--candle-down', red) || red;
-  const greenBg = cssVar('--green-bg', 'rgba(38, 166, 154, 0.16)');
-  const redBg = cssVar('--red-bg', 'rgba(239, 83, 80, 0.16)');
+  const greenBg = cssVar('--green-bg');
+  const redBg = cssVar('--red-bg');
 
   const theme: VelaTheme = {
     background: cardColor,
@@ -133,6 +133,6 @@ export function buildVelaConfigPatch(
 }
 
 /** Read a live CSS custom property with fallback (safe during SSR). */
-export function readCssToken(name: string, fallback = '#888888'): string {
+export function readCssToken(name: string, fallback = 'gray'): string {
   return cssVar(name, fallback);
 }

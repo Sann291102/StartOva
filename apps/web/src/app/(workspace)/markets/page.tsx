@@ -1,16 +1,10 @@
+import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import { CandleLoader } from '@startova/ui';
-import { MarketsWorkspace } from '@/components/markets/MarketsWorkspace';
+import { MarketsList } from '@/components/markets/MarketsList';
 
-/**
- * Markets page — thin wrapper so `MarketsWorkspace` can read `?sector=` via
- * `useSearchParams` (requires a Suspense boundary in the app router — same
- * pattern as `app/trade/page.tsx`).
- */
+export const metadata: Metadata = { title: 'Markets — StartOva' };
+
+/** Suspense: the list reads its filter from the address. */
 export default function MarketsPage() {
-  return (
-    <Suspense fallback={<CandleLoader size="sm" className="m-4" label="Loading page" />}>
-      <MarketsWorkspace />
-    </Suspense>
-  );
+  return <Suspense><MarketsList /></Suspense>;
 }
