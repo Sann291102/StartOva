@@ -97,7 +97,7 @@ test.describe('open market', () => {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let i = 0; i < 12 && (await first.getAttribute('data-rows')) === 'true'; i++) { await page.mouse.wheel(0, 400); await page.waitForTimeout(150); }
     await expect(first).toHaveAttribute('data-rows', 'false');
-    await expect(first.getByTestId('fp-state')).toContainText('Zoom in');
+    await expect(first.getByTestId('fp-hint')).toContainText('zoom in for all');
     await shot(page, 'desktop-zoomed-out');
 
     // The choices are still there after a reload.
@@ -118,6 +118,80 @@ test.describe('open market', () => {
     await expect(tiles(page)).toHaveCount(4);
   });
 
+  test('zoomed out, a click opens the footprint of that candle alone; zoomed in, all are open', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1536, height: 864 });
+    await enter(page, request, INSIDE!);
+    const token = await accessToken(page);
+    await grantIntelligence(request, token);
+    await page.goto('/intelligence?view=footprint');
+    await passDisciplineGate(page);
+    const tile = tiles(page).first(), card = tile.getByTestId('fp-candle'), plot = tile.locator('[data-chart-engine="vela"]');
+    await expect(tile).toHaveAttribute('data-rows', 'true');
+    const box = (await plot.boundingBox())!;
+    const x = (part: number) => box.x + box.width * part, y = box.y + box.height * 0.5;
+    const zoom = async (way: 1 | -1, until: 'true' | 'false') => {
+      await page.mouse.move(x(0.75), y);
+      for (let i = 0; i < 16 && (await tile.getAttribute('data-rows')) !== until; i++) { await page.mouse.wheel(0, way * 300); await page.waitForTimeout(150); }
+      await expect(tile).toHaveAttribute('data-rows', until);
+    };
+
+    // All are open: a click has nothing to add.
+    await page.mouse.click(x(0.5), y);
+    await page.waitForTimeout(400);
+    await expect(card).toHaveCount(0);
+
+    await zoom(1, 'false');
+    await expect(tile.getByTestId('fp-hint')).toContainText('Click a candle');
+    await page.mouse.click(x(0.6), y);
+    await expect(card).toBeVisible();
+    await shot(page, 'candle-open');
+    // The numbers are those of that candle, whichever one the click has met.
+    const time = Number(await card.getAttribute('data-time'));
+    const { charts } = await (await ask(request, token, '/footprint/bars?charts=NSE:TESTONE:5')).json();
+    const rows: number[][] = charts[0].bars.find((b: { time: number }) => b.time === time).rows;
+    const sums = card.getByTestId('fp-candle-sums');
+    await expect(sums).toHaveAttribute('data-sold', String(rows.reduce((n, r) => n + r[1]!, 0)));
+    await expect(sums).toHaveAttribute('data-bought', String(rows.reduce((n, r) => n + r[2]!, 0)));
+    await expect(card.locator('[data-poc]')).toHaveCount(1);
+    // The card stays inside its own chart, and only this chart has one.
+    const c = (await card.boundingBox())!;
+    expect(c.x >= box.x && c.y >= box.y && c.x + c.width <= box.x + box.width && c.y + c.height <= box.y + box.height).toBe(true);
+    await expect(page.getByTestId('fp-candle')).toHaveCount(1);
+
+    // Another candle takes its place; the keys go on from there; a drag moves the chart and picks nothing.
+    await page.mouse.click(x(0.3), y);
+    await expect.poll(() => card.getAttribute('data-time')).not.toBe(String(time));
+    const second = Number(await card.getAttribute('data-time'));
+    expect(second).toBeLessThan(time);
+    await page.keyboard.press('ArrowRight');
+    await expect(card).toHaveAttribute('data-time', String(second + 300_000));
+    await page.mouse.move(x(0.8), y); await page.mouse.down(); await page.mouse.move(x(0.86), y, { steps: 6 }); await page.mouse.up();
+    await page.waitForTimeout(400);
+    await expect(card).toHaveAttribute('data-time', String(second + 300_000));
+    await card.getByRole('button', { name: 'Earlier candle' }).click();
+    await expect(card).toHaveAttribute('data-time', String(second));
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+
+    // Without a mouse: the hint opens the newest candle, which is still growing.
+    await tile.getByTestId('fp-hint').press('Enter');
+    await expect(card).toContainText('still growing');
+    // The whole candle is in the card without scrolling.
+    expect(await card.locator('[data-rows-list]').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(1);
+    await shot(page, 'candle-newest');
+    const now = async () => `${await sums.getAttribute('data-bought')}|${await sums.getAttribute('data-sold')}`;
+    let grown = await now();
+    await expect.poll(async () => {
+      // A candle may end just now; the next one is the newest then.
+      if (!(await card.textContent())!.includes('still growing')) { await tile.getByTestId('fp-hint').press('Enter'); grown = await now(); }
+      return (await now()) !== grown;
+    }, { timeout: 15_000 }).toBe(true);
+
+    await zoom(-1, 'true');
+    await expect(card).toHaveCount(0);
+    await shot(page, 'candle-all-open');
+  });
+
   test('on a phone: one chart at a time, the others one tap away', async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enter(page, request, INSIDE!);
@@ -129,6 +203,13 @@ test.describe('open market', () => {
     await expect(page.getByTestId('fp-estimated')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     await shot(page, 'phone');
+    const chart = (await tiles(page).first().locator('[data-chart-engine="vela"]').boundingBox())!;
+    await page.mouse.move(chart.x + 200, chart.y + 150);
+    for (let i = 0; i < 16 && (await tiles(page).first().getAttribute('data-rows')) === 'true'; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(150); }
+    await page.mouse.click(chart.x + 200, chart.y + 150);
+    await expect(page.getByTestId('fp-candle')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    await shot(page, 'phone-candle');
     await page.getByRole('group', { name: 'Your charts' }).getByRole('button', { name: /TESTONE.*BSE/ }).click();
     await expect(tiles(page).first()).toHaveAttribute('data-key', 'BSE:TESTONE');
   });
@@ -205,4 +286,11 @@ test(`the state "${STATE}" is said on every chart`, async ({ page, request }) =>
   const [tag, text] = SAYS[STATE]!;
   for (const t of await tiles(page).all()) { await expect(t.getByTestId('fp-state')).toHaveText(tag); await expect(t.getByTestId('fp-note')).toHaveText(text); }
   await shot(page, `state-${STATE}`);
+  // What is saved can still be opened, candle by candle.
+  const tile = tiles(page).first(), box = (await tile.locator('[data-chart-engine="vela"]').boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  for (let i = 0; i < 16 && (await tile.getAttribute('data-rows')) === 'true'; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(150); }
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(tile.getByTestId('fp-candle-sums')).toBeVisible();
+  await shot(page, `state-${STATE}-candle`);
 });

@@ -18,6 +18,10 @@ export interface FootprintLayerData {
   steps: number | null;
   ratio: number;
   colors: FootprintColors;
+  /** The one candle whose footprint is open while the others are normal candles; its start, or null. */
+  open?: number | null;
+  /** Told where the open candle stands, in pixels from the left, each time it is drawn. */
+  onPlace?: (x: number) => void;
   /** Told when the chart changes between rows and normal candles. */
   onMode?: (rows: boolean) => void;
 }
@@ -89,6 +93,15 @@ function createLayer() {
       const foot = bounds.top + bounds.height - FOOT_PX;
       const most = Math.max(1, ...seen.map((s) => s.cells?.most ?? 0));
 
+      const open = rows || data.open == null ? undefined : seen.find((s) => s.bar.time === data.open);
+      if (open) {
+        const w = Math.max(9, pitch);
+        ctx.fillStyle = data.colors.accent;
+        ctx.globalAlpha = 0.2;
+        ctx.fillRect(open.x - w / 2, bounds.top, w, bounds.height);
+        ctx.globalAlpha = 1;
+        data.onPlace?.(open.x);
+      }
       if (rows) recordingStart(ctx, seen, pitch, bounds.top, foot, data.colors);
       for (const s of seen) {
         candle(ctx, s.bar, s.x, y, s.cells ? 3 : Math.max(1, Math.min(18, pitch * 0.62)), data.colors);
