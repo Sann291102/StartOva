@@ -79,7 +79,7 @@ interface Props {
   onLine: (symbol: string) => void;
   /** What that press opens, for the button and the guide. */
   lineOpens: 'footprint' | 'record';
-  /** The prices are not late. */
+  /** The market is open and its prices are not late: also before the first candle has closed. */
   fresh: boolean;
   onClear: () => void;
   foot: React.ReactNode;
@@ -109,7 +109,7 @@ export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, 
   const line = dark ? 'white' : 'black';
   const litStock = lit === null ? null : day.stocks.find((s) => s.symbol === lit) ?? null;
   // In the past of the day nothing arrives, whatever the feed does.
-  const arrivals = useArrival(lit, litStock?.ltp ?? null, fresh && day.live && k === day.last);
+  const arrivals = useArrival(lit, litStock?.ltp ?? null, fresh && k === day.last);
 
   // What lights up without a pointer: a filter, or what the step of the story is about.
   const set = useMemo(() => {

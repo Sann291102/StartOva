@@ -137,7 +137,7 @@ function Screen() {
   else if (res.status === 'disabled') body = <p className="py-6 text-[14px]" data-testid="intel-stage-disabled">The market is not shown here at the moment.</p>;
   else if (!ok || day.stocks.length === 0) body = <Unavailable className="py-6" reason="There are no prices for the stocks of the stage right now. Nothing is drawn in their place." onRetry={() => void q.refetch()} busy={q.isFetching} />;
   else if (view === 'list') body = <StageList day={day} keep={keep} onOpen={open} phone={phone} />;
-  else body = <Stage day={day} keep={keep} filter={[query, side, sector, setup].join('|')} found={found} dark={dark} guide={guide} onGuide={setGuide} onOpen={open} onLine={openLine} lineOpens={recorded ? 'footprint' : 'record'} fresh={live.feed !== 'stale' && live.feed !== 'unavailable' && !ok.stale} onClear={clear} foot={foot} phone={phone} />;
+  else body = <Stage day={day} keep={keep} filter={[query, side, sector, setup].join('|')} found={found} dark={dark} guide={guide} onGuide={setGuide} onOpen={open} onLine={openLine} lineOpens={recorded ? 'footprint' : 'record'} fresh={ok.marketOpen && ok.sessionLive && live.feed !== 'stale' && live.feed !== 'unavailable' && !ok.stale} onClear={clear} foot={foot} phone={phone} />;
 
   const missing = missingHistory(res);
   const tools = !symbol && view !== 'agents' && view !== 'footprint';
