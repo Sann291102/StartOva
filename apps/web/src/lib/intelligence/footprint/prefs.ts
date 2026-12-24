@@ -1,0 +1,51 @@
+import { useSyncExternalStore } from 'react';
+import type { FootprintChart, FootprintMinutes, FootprintStatus } from './api';
+
+/** What a person chose for this view. A matter of this screen, so this browser keeps it. */
+export interface FootprintPrefs {
+  charts: FootprintChart[];
+  /** Price steps per row, or null for automatic. */
+  steps: number | null;
+  ratio: number;
+}
+
+/** Four charts for now. The grid, the request and the server's limit all follow their own copy of this number. */
+export const CHARTS = 4;
+export const STEPS = [1, 2, 5, 10, 20, 50] as const;
+export const RATIOS = [2, 3, 4, 5] as const;
+export const MINUTES: readonly FootprintMinutes[] = [1, 5, 15];
+const STORE = 'startova.footprint';
+const FIRST: FootprintPrefs = { charts: [], steps: null, ratio: 3 };
+
+/** Reads what a browser kept, which may be old or touched by hand: anything unknown falls back. */
+export function readPrefs(raw: string | null): FootprintPrefs {
+  try {
+    const v = JSON.parse(raw ?? '{}') as Partial<FootprintPrefs>;
+    return {
+      charts: (Array.isArray(v.charts) ? v.charts : []).filter((c) => /^(NSE|BSE):[A-Z0-9&_-]{1,30}$/.test(c?.key) && MINUTES.includes(c.minutes)).slice(0, CHARTS).map(({ key, minutes }) => ({ key, minutes })),
+      steps: (STEPS as readonly unknown[]).includes(v.steps) ? v.steps! : null,
+      ratio: (RATIOS as readonly unknown[]).includes(v.ratio) ? v.ratio! : FIRST.ratio,
+    };
+  } catch {
+    return FIRST;
+  }
+}
+
+let state: FootprintPrefs | null = null;
+const listeners = new Set<() => void>();
+const now = () => (state ??= readPrefs((() => { try { return localStorage.getItem(STORE); } catch { return null; } })()));
+export function setFootprintPrefs(change: Partial<FootprintPrefs>): void {
+  state = { ...now(), ...change };
+  try { localStorage.setItem(STORE, JSON.stringify(state)); } catch { /* it holds until the page is left */ }
+  listeners.forEach((l) => l());
+}
+export const useFootprintPrefs = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, now, () => FIRST);
+
+/** The chosen charts that are still recorded; empty places get the next stocks: first one company on both exchanges, then others. */
+export function chartsToShow(chosen: readonly FootprintChart[], instruments: FootprintStatus['instruments']): FootprintChart[] {
+  const known = new Set(instruments.map((i) => i.key));
+  const kept = chosen.filter((c) => known.has(c.key));
+  const first = instruments[0]?.symbol;
+  const next = [...instruments.filter((i) => i.symbol === first), ...instruments.filter((i) => i.symbol !== first && i.exchange === 'NSE'), ...instruments.filter((i) => i.symbol !== first && i.exchange === 'BSE')].filter((i) => !kept.some((c) => c.key === i.key));
+  return [...kept, ...next.map((i): FootprintChart => ({ key: i.key, minutes: 5 }))].slice(0, CHARTS);
+}
