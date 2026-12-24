@@ -6,6 +6,7 @@ export interface NotificationItem {
   title: string;
   body: string;
   time: string;
+  createdAt: string;
   read: boolean;
   /**
    * The producer's structured payload. Sentinel puts the alert tier here; see
@@ -26,6 +27,10 @@ export async function fetchUnreadCount(): Promise<{ count: number }> {
 
 export async function markNotificationRead(id: string): Promise<void> {
   await api(`/notifications/${id}/read`, { method: 'PATCH' });
+}
+
+export async function removeNotification(id: string): Promise<void> {
+  await api(`/notifications/${id}`, { method: 'DELETE' });
 }
 
 export async function markAllNotificationsRead(): Promise<void> {

@@ -2,6 +2,7 @@
 
 import { Change, FreshnessStamp, LineIcon, Tag, UiLink, buttonClasses } from '@startova/ui';
 import { AddToWatchlist } from '@/components/markets/AddToWatchlist';
+import { setAlertHref } from '@/lib/alerts';
 import { tradeHref } from '@/components/markets/StockName';
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { fmt } from '@/lib/format';
@@ -14,6 +15,7 @@ export function Head({ symbol, name, tags, quote }: { symbol: string; name?: str
   const actions = (
     <>
       <AddToWatchlist symbol={symbol} name={name} className={buttonClasses({ variant: 'outline', className: 'max-[760px]:min-h-[44px] max-[760px]:flex-1' })} />
+      <UiLink href={setAlertHref(symbol)} className={buttonClasses({ variant: 'outline', className: 'max-[760px]:hidden' })}>Set alert</UiLink>
       <UiLink href={tradeHref(symbol)} className={buttonClasses({ className: 'max-[760px]:min-h-[44px] max-[760px]:flex-1' })}>Trade on paper</UiLink>
     </>
   );

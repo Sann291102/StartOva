@@ -56,6 +56,8 @@ export default defineConfig({
       'src/lib/sentinel/**/*.test.ts',
       // The paper account: own stop and exit, lines on the chart, what is sent and what is said.
       'src/lib/account/account.test.ts',
+      // Messages by day, their links, and the value of a price alert.
+      'src/lib/alerts.test.ts',
       // The assistant's utterance resolver. Belongs under the "a mistake here is
       // an exposure, not a rendering bug" rule above: this grammar decides
       // whether "should I buy NIFTY at this price" is answered with a number or

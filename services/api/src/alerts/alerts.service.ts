@@ -81,6 +81,8 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
     const alert = await this.prisma.$transaction(async (tx) => {
       await this.takePlace(tx, userId, limit);
       if ((await tx.priceAlert.count({ where: { userId } })) >= MOST_ROWS) throw new ConflictException('Delete some of your sent alerts first.');
+      // Pressed twice, or sent again after an answer that never arrived.
+      if (await tx.priceAlert.findFirst({ where: { userId, symbol: input.symbol, kind: input.kind, value: input.value, state: { not: 'SENT' } }, select: { id: true } })) throw new ConflictException('You have this alert already.');
       return tx.priceAlert.create({ data: { userId, symbol: input.symbol, name: displayName, kind: input.kind, value: input.value, byEmail: input.byEmail ?? false } });
     });
     return toDto(alert);

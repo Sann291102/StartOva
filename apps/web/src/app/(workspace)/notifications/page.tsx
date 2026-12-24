@@ -1,7 +1,8 @@
-import { NotificationsClient } from './NotificationsClient';
+import { Suspense } from 'react';
+import { Alerts } from '@/components/alerts/Alerts';
 
-export const metadata = { title: 'Notifications — StartOva' };
+export const metadata = { title: 'Alerts — StartOva' };
 
 export default function NotificationsPage() {
-  return <NotificationsClient />;
+  return <Suspense><Alerts /></Suspense>;
 }

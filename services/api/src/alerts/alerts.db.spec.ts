@@ -121,6 +121,12 @@ describe.skipIf(!URL)('price alerts (real Postgres)', () => {
     expect((await alerts.list(me)).alerts.find((a) => a.id === id)?.state).toBe('SENT');
   });
 
+  it('makes one alert when the same is asked for twice at once', async () => {
+    const both = await Promise.allSettled([above(110), above(110)]);
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await alerts.list(me)).toMatchObject({ used: 1 });
+  });
+
   it('a paused one is silent; pausing and deleting work without a price', async () => {
     const { id } = await above(110);
     price = new Error('bridge away');

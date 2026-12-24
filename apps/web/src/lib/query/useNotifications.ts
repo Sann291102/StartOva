@@ -5,8 +5,10 @@ import {
   fetchNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  removeNotification,
   type NotificationItem,
 } from '@/lib/notifications';
+import { isOwnAlert } from '@/lib/alerts';
 import { qk } from './keys';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 
@@ -54,7 +56,7 @@ export function useNotifications(enabled: boolean) {
     refetchInterval: enabled ? NOTIFICATIONS_POLL_MS : (false as const),
     // An unknown category (a producer newer than this build) is shown rather
         // than hidden: failing open is the right direction for an alert.
-    select: (rows: NotificationItem[]) => rows.filter((n) => categories[n.category] !== false),
+    select: (rows: NotificationItem[]) => rows.filter((n) => isOwnAlert(n) || categories[n.category] !== false),
   });
 }
 
@@ -110,5 +112,24 @@ export function useMarkAllNotificationsRead() {
     onSettled: () => {
       void client.invalidateQueries({ queryKey: qk.notifications.all });
     },
+  });
+}
+
+/** Take one message away for good. It leaves the list at once and comes back if the server refuses. */
+export function useRemoveNotification() {
+  const client = useQueryClient();
+  const key = qk.notifications.list(NOTIFICATIONS_LIMIT);
+  return useMutation({
+    mutationFn: removeNotification,
+    onMutate: async (id: string) => {
+      await client.cancelQueries({ queryKey: key });
+      const previous = client.getQueryData<NotificationItem[]>(key);
+      client.setQueryData<NotificationItem[]>(key, (rows) => rows?.filter((n) => n.id !== id));
+      return { previous };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previous) client.setQueryData(key, context.previous);
+    },
+    onSettled: () => void client.invalidateQueries({ queryKey: qk.notifications.all }),
   });
 }

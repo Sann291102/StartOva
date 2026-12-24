@@ -16,6 +16,8 @@ export interface NotificationItem {
   title: string;
   body: string;
   time: string;
+  /** The moment itself; `time` is words and grows old on an open page. */
+  createdAt: string;
   read: boolean;
   /**
    * The producer's own structured payload, passed through untouched.
@@ -101,6 +103,7 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
       title: n.title,
       body: n.body,
       time: this.formatTime(n.createdAt),
+      createdAt: n.createdAt.toISOString(),
       read: n.read,
       metadata: n.metadata ?? null,
     };
