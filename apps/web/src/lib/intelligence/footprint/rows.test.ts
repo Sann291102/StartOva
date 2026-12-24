@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { autoSteps, buildCells, compact, mergeCandles, type FootprintSeriesBar } from './rows';
+import { autoSteps, buildCells, compact, fitSteps, mergeCandles, type FootprintSeriesBar } from './rows';
 
 const bar = (rows: [number, number, number][], over: Partial<FootprintSeriesBar> = {}): FootprintSeriesBar => ({ time: 0, open: 100, high: 101, low: 99, close: 100, rows, ...over });
 const opts = { tick: 0.05, steps: 1, ratio: 3 };
@@ -75,5 +75,22 @@ describe('the candle in the middle', () => {
 describe('numbers in a cell', () => {
   it('are short', () => {
     expect([0, 7, 999, 1000, 1249, 9_999, 12_400, 99_600, 250_000, 12_300_000].map(compact)).toEqual(['0', '7', '999', '1.0K', '1.2K', '10K', '12K', '1.0L', '2.5L', '1.2Cr']);
+  });
+});
+
+describe('the footprint of one candle alone', () => {
+  it('takes the fewest price steps that show the whole candle in the rows there are', () => {
+    const b = bar(Array.from({ length: 41 }, (_, i): [number, number, number] => [Math.round((1430.05 + i * 0.05) * 100) / 100, 1, 1]));
+    for (const most of [4, 8, 12, 41]) {
+      const steps = fitSteps(b, 0.05, most);
+      expect(buildCells(b, { ...opts, steps })!.cells.length).toBeLessThanOrEqual(most);
+      expect(buildCells(b, { ...opts, steps })!.total).toBe(82);
+    }
+    expect(fitSteps(b, 0.05, 41)).toBe(1);
+    expect(fitSteps(b, 0.05, 40)).toBe(2);
+  });
+  it('a candle at one price is one row, and one without a recording asks for nothing', () => {
+    expect(fitSteps(bar([[100, 5, 0]]), 0.05, 8)).toBe(1);
+    expect(fitSteps(bar([]), 0.05, 8)).toBe(1);
   });
 });
