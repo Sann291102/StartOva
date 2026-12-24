@@ -1,0 +1,89 @@
+'use client';
+
+import { useMemo, useRef } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { api } from '@/lib/api';
+import { mergeCandles, type FootprintCandleBar, type FootprintSeriesBar } from './rows';
+
+/** Reads the guarded footprint routes. No number here is made up: a failed read leaves the last one standing and says so. */
+
+export type FootprintMinutes = 1 | 5 | 15;
+export interface FootprintChart { key: string; minutes: FootprintMinutes }
+
+/** Mirrors `FootprintScreenStatus` in services/api/src/footprint/footprint.service.ts. */
+export interface FootprintStatus {
+  source: string;
+  testData: boolean;
+  now: number;
+  marketOpen: boolean;
+  feed: { state: 'connected' | 'connecting' | 'disconnected' | 'auth' | 'unreachable'; since: number | null; reason: string | null };
+  storage: { ok: boolean; reason: string | null };
+  instruments: { key: string; exchange: 'NSE' | 'BSE'; symbol: string; name: string; tickSize: number; lastTradeAt: number | null }[];
+}
+interface BarsAnswer { status: FootprintStatus; charts: { key: string; timeframe: FootprintMinutes; bars: FootprintSeriesBar[] }[] }
+
+export const chartId = (c: FootprintChart) => `${c.key}:${c.minutes}`;
+
+/** Whether this account sees the view at all. The routes check again on every request. */
+export function useFootprintAccess(enabled: boolean) {
+  return useQuery({ queryKey: ['intelligence', 'footprint', 'access'], queryFn: () => api('/footprint/access') as Promise<{ available: boolean }>, enabled, staleTime: 60_000, retry: 1 });
+}
+
+export function useFootprintStatus() {
+  return useQuery({ queryKey: ['intelligence', 'footprint', 'status'], queryFn: () => api('/footprint/status') as Promise<FootprintStatus>, staleTime: 60_000, retry: 1 });
+}
+
+const LIVE_MS = 2_000;
+const CLOSED_MS = 30_000;
+
+/**
+ * All charts of the screen in one request every two seconds. After the first load
+ * only the newest candles are asked for: the last one is still growing, and the one
+ * before it may have got its final trades late.
+ */
+export function useFootprintBars(charts: readonly FootprintChart[]) {
+  const held = useRef(new Map<string, Map<number, FootprintSeriesBar>>());
+  const ids = Array.from(new Set(charts.map(chartId))).sort();
+  return useQuery({
+    queryKey: ['intelligence', 'footprint', 'bars', ids.join(',')],
+    enabled: ids.length > 0,
+    placeholderData: keepPreviousData,
+    retry: 1,
+    refetchInterval: (q) => (q.state.data && !q.state.data.status.marketOpen ? CLOSED_MS : LIVE_MS),
+    queryFn: async () => {
+      const ask = ids.map((id) => {
+        const times = Array.from(held.current.get(id)?.keys() ?? []);
+        const from = times[times.length - 2];
+        return from === undefined ? id : `${id}:${from}`;
+      });
+      const answer = (await api(`/footprint/bars?charts=${encodeURIComponent(ask.join(','))}`)) as BarsAnswer;
+      const series: Record<string, FootprintSeriesBar[]> = {};
+      for (const c of answer.charts) {
+        const id = `${c.key}:${c.timeframe}`;
+        const all = new Map(held.current.get(id));
+        for (const b of c.bars) all.set(b.time, b);
+        held.current.set(id, all);
+        series[id] = Array.from(all.values());
+      }
+      return { status: answer.status, series };
+    },
+  });
+}
+
+/** Normal candles, for the time before the recording. */
+export function useFootprintCandles(chart: FootprintChart) {
+  return useQuery({
+    queryKey: ['intelligence', 'footprint', 'candles', chartId(chart)],
+    queryFn: async () => ((await api(`/footprint/candles?key=${encodeURIComponent(chart.key)}&tf=${chart.minutes}`)) as { candles: FootprintCandleBar[] }).candles,
+    staleTime: 5 * 60_000,
+    refetchInterval: 5 * 60_000,
+    retry: 1,
+  });
+}
+
+/** One chart's candles, old and recorded, in time order. */
+export function useFootprintSeries(chart: FootprintChart, recorded: FootprintSeriesBar[] | undefined) {
+  const candles = useFootprintCandles(chart);
+  const bars = useMemo(() => mergeCandles(candles.data ?? [], recorded ?? []), [candles.data, recorded]);
+  return { bars, waiting: candles.isPending || recorded === undefined };
+}

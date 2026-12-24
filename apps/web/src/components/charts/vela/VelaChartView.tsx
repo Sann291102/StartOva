@@ -80,7 +80,7 @@ export interface VelaChartViewProps {
  * Gives TRUE O(1) forming-bar live updates (`onBar`) with ZERO full series
  * reload and ZERO zoom/pan reset when `liveLast` ticks.
  */
-class InlineSeriesFeed implements MarketDataFeed {
+export class InlineSeriesFeed implements MarketDataFeed {
   private bars: OHLCV[] = [];
   private onBarCb: ((bar: OHLCV) => void) | null = null;
   private ticker: string;

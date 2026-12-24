@@ -99,6 +99,11 @@ export default defineConfig({
       // Task 9B: the licensing switch. Delayed prices must never be served
       // younger than the delay, and a malformed setting must not go live.
       'src/display/display-policy.spec.ts',
+      // Footprint: which side a trade was on, and every way volume could land on a
+      // price it was not traded at (reconnect, opening auction, NSE against BSE).
+      'src/footprint/footprint.spec.ts',
+      'src/footprint/recorder.spec.ts',
+      'src/providers/dhan/dhan-footprint.spec.ts',
     ],
     environment: 'node',
     testTimeout: 5_000,
