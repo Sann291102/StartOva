@@ -1,10 +1,8 @@
-import { LessonClient } from '@/components/learning/LessonClient';
+import { CourseLesson } from '@/components/learning/new/Courses';
 
-export const metadata = { title: 'Lesson — StartOva Learning' };
+export const metadata = { title: 'Lesson, StartOva Learning' };
 
-/** Restored 2026-08-04. Generated lesson viewer. `courseId` + `conceptId` compose the lesson id. */
-export default async function LessonPage({ params: paramsPromise }: { params: Promise<{ courseId: string; conceptId: string }> }) {
-  // Next 15+ passes route params as a Promise.
-  const params = await paramsPromise;
-  return <LessonClient courseId={params.courseId} conceptId={params.conceptId} />;
+export default async function CourseLessonPage({ params }: { params: Promise<{ courseId: string; conceptId: string }> }) {
+  const { courseId, conceptId } = await params;
+  return <CourseLesson courseId={decodeURIComponent(courseId)} conceptId={decodeURIComponent(conceptId)} />;
 }

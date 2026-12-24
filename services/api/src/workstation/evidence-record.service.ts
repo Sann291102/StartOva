@@ -65,7 +65,7 @@ const STEP: Record<RecordState, number> = { watching: 1, waiting_retest: 2, rete
 const VALID_RESULTS = new Set<CheckResult>(['pass', 'fail', 'not_assessed']);
 
 /** Stored JSON back into checks, field by field (nothing else from the row reaches the browser). */
-function readChecks(v: unknown): RecordCheck[] {
+export function readChecks(v: unknown): RecordCheck[] {
   if (!Array.isArray(v)) return [];
   return v
     .filter((c): c is RecordCheck => !!c && typeof c === 'object' && typeof c.key === 'string' && typeof c.label === 'string' && typeof c.detail === 'string' && VALID_RESULTS.has(c.result))

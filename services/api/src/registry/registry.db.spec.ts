@@ -128,6 +128,23 @@ describe.skipIf(!hasDatabase)('registry (real Postgres)', () => {
     expect(new Date(desk.lastWorkAt!).getTime()).toBeLessThan(now.getTime() - 3_600_000);
   });
 
+  it('counts the runs and errors of each agent over one day, for the customer screen', async () => {
+    const now = new Date();
+    const run = (id: string, hours: number, status: string, agentsRan: string[]) => ({ runId: `${MARK}-w-${id}`, system: 'intelligence', trigger: 'structure-scan', agentsRan, status, startedAt: new Date(now.getTime() - hours * 3_600_000) });
+    const before = await new RegistryService(prisma as unknown as PrismaService, telemetry).agentWords(now);
+    await prisma.agentRun.createMany({ data: [run('a', 1, 'ok', ['zone-detector', 'gap-detector']), run('b', 2, 'error', ['zone-detector']), run('old', 25, 'error', ['zone-detector'])] });
+    const fresh = new RegistryService(prisma as unknown as PrismaService, telemetry);
+    const words = await fresh.agentWords(now);
+    const added = (agent: string) => {
+      const [x, y] = [words.get(`intelligence|${agent}`)!, before.get(`intelligence|${agent}`)!];
+      return [x.runs24h - y.runs24h, x.errors24h - y.errors24h];
+    };
+    expect(added('zone-detector')).toEqual([2, 1]);
+    expect(added('gap-detector')).toEqual([1, 0]);
+    // Asked again within seconds, the same answer is given without reading the table.
+    expect(fresh.agentWords(new Date(now.getTime() + 1_000))).toBe(fresh.agentWords(new Date(now.getTime() + 2_000)));
+  });
+
   it('derives abandoned runs at read time and never writes the row', async () => {
     const started = new Date(Date.now() - ABANDONED_RUN_MS - 60_000);
     await prisma.agentRun.create({

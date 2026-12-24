@@ -1,6 +1,7 @@
 import { getQueryClient } from '../queryClient';
 import { useDisciplineStore } from './disciplineStore';
 import { useSessionStore } from './sessionStore';
+import { useStrategyBasket } from './strategyBasketStore';
 import { useWorkspaceStore } from './workspaceStore';
 
 /**
@@ -23,5 +24,28 @@ function look({ user, status, offline }: Pick<ReturnType<typeof useSessionStore.
   useWorkspaceStore.setState({ notifications: [] });
 }
 
+const LAST = 'startova:last-person';
+/**
+ * What this browser keeps between visits, the layout of Trade and the strategy
+ * basket, belongs to the person who made it. It is dropped when somebody else
+ * signs in, also days later, and stays when the same person comes back.
+ */
+function keep(id: string | undefined) {
+  if (!id || typeof window === 'undefined') return;
+  try {
+    const last = window.localStorage.getItem(LAST);
+    if (last === id) return;
+    window.localStorage.setItem(LAST, id);
+    if (last === null) return;
+    useWorkspaceStore.getState().freshWorkspace();
+    useStrategyBasket.getState().empty();
+  } catch {
+    // Without storage nothing was kept.
+  }
+}
+
 look(useSessionStore.getState());
-useSessionStore.subscribe(look);
+useSessionStore.subscribe((s) => {
+  look(s);
+  keep(s.user?.id);
+});

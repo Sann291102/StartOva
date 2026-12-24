@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { BacktestStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CHARGES_RATE } from '../sim/order.service';
+import { BacktestAllowance } from './backtest-allowance';
 import {
   BacktestConfigError,
   DEFAULT_CONFIG,
@@ -43,7 +44,10 @@ export interface CreateBacktestInput extends Partial<BacktestConfig> {
 
 @Injectable()
 export class BacktestService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly allowance: BacktestAllowance,
+  ) {}
 
   /**
    * Queue a run.
@@ -63,15 +67,6 @@ export class BacktestService {
       );
     }
 
-    const active = await this.prisma.backtest.count({
-      where: { userId, status: { in: [BacktestStatus.QUEUED, BacktestStatus.RUNNING] } },
-    });
-    if (active >= MAX_ACTIVE_PER_USER) {
-      throw new ConflictException(
-        `You already have ${active} backtests queued or running. Wait for one to finish, or cancel it.`,
-      );
-    }
-
     let cfg: BacktestConfig;
     try {
       cfg = resolveConfig(await this.withProfileDefaults(userId, input));
@@ -86,25 +81,44 @@ export class BacktestService {
     // list page renders.
     const provisionalHash = configurationHash(cfg, 'pending', null);
 
-    return this.prisma.backtest.create({
-      data: {
-        userId,
-        label: input.label?.trim() || null,
-        status: BacktestStatus.QUEUED,
-        strategyId: cfg.strategyId ?? 'auto',
-        strategyName: cfg.strategyId ?? 'Auto (any enabled strategy)',
-        strategyVersion: 'pending',
-        symbol: cfg.symbol,
-        exchange: cfg.exchange,
-        timeframe: cfg.timeframe,
-        startAt: new Date(cfg.startAt),
-        endAt: new Date(cfg.endAt),
-        initialCapital: cfg.initialCapital,
-        configuration: cfg as unknown as Prisma.InputJsonValue,
-        configurationHash: provisionalHash,
-        sourceProfileId: input.sourceProfileId ?? null,
-        engineVersion: ENGINE_VERSION,
-      },
+    const limit = await this.allowance.limitFor(userId);
+
+    // Counting and saving are one transaction behind a per-person lock. Without
+    // the lock, twenty requests sent together would each read "none active" and
+    // all be queued. A refused run is neither saved nor counted.
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`backtest:${userId}`}))`;
+      const active = await tx.backtest.count({
+        where: { userId, status: { in: [BacktestStatus.QUEUED, BacktestStatus.RUNNING] } },
+      });
+      if (active >= MAX_ACTIVE_PER_USER) {
+        throw new ConflictException(
+          `You already have ${active} backtests queued or running. Wait for one to finish, or cancel it.`,
+        );
+      }
+      const now = new Date();
+      await this.allowance.take(tx, userId, limit, now);
+      return tx.backtest.create({
+        data: {
+          createdAt: now,
+          userId,
+          label: input.label?.trim() || null,
+          status: BacktestStatus.QUEUED,
+          strategyId: cfg.strategyId ?? 'auto',
+          strategyName: cfg.strategyId ?? 'Auto (any enabled strategy)',
+          strategyVersion: 'pending',
+          symbol: cfg.symbol,
+          exchange: cfg.exchange,
+          timeframe: cfg.timeframe,
+          startAt: new Date(cfg.startAt),
+          endAt: new Date(cfg.endAt),
+          initialCapital: cfg.initialCapital,
+          configuration: cfg as unknown as Prisma.InputJsonValue,
+          configurationHash: provisionalHash,
+          sourceProfileId: input.sourceProfileId ?? null,
+          engineVersion: ENGINE_VERSION,
+        },
+      });
     });
   }
 
@@ -244,13 +258,21 @@ export class BacktestService {
    */
   async cancel(userId: string, id: string) {
     await this.assertOwned(userId, id);
-    const updated = await this.prisma.backtest.updateMany({
-      where: { id, userId, status: { in: [BacktestStatus.QUEUED, BacktestStatus.RUNNING] } },
-      data: {
-        status: BacktestStatus.CANCELLED,
-        failureReason: 'Cancelled by the user.',
-        completedAt: new Date(),
-      },
+    const data = {
+      status: BacktestStatus.CANCELLED,
+      failureReason: 'Cancelled by the user.',
+      completedAt: new Date(),
+    };
+    // A run cancelled while it was still waiting did no work, so it is given
+    // back to the day's number. One that had started is not.
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const waiting = await tx.backtest.updateMany({ where: { id, userId, status: BacktestStatus.QUEUED }, data });
+      if (waiting.count) {
+        const row = await tx.backtest.findUniqueOrThrow({ where: { id }, select: { createdAt: true } });
+        await this.allowance.giveBack(tx, userId, row.createdAt);
+        return waiting;
+      }
+      return tx.backtest.updateMany({ where: { id, userId, status: BacktestStatus.RUNNING }, data });
     });
     if (updated.count === 0) {
       const current = await this.prisma.backtest.findFirst({ where: { id, userId }, select: { status: true } });

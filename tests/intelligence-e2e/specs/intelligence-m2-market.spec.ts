@@ -34,7 +34,7 @@ async function market(request: APIRequestContext, token: string) {
 }
 
 test.describe('StartOva Intelligence, milestone 2', () => {
-  test('guards, figures that trace to their prices, and the boards on screen', async ({ browser, request }) => {
+  test('guards, figures that trace to their prices, and the counts on screen', async ({ browser, request }) => {
     test.setTimeout(240_000);
 
     // ---- two real accounts: B without the capability, A with it.
@@ -126,80 +126,10 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     // with the snapshot the API serves now, not the one checked above a minute ago.
     // (Run outside market hours for a fully stable comparison.)
     const ms = await market(request, tokenA);
-    const bull = page.getByTestId('intel-board-bull');
-    const bear = page.getByTestId('intel-board-bear');
-    await expect(bull.getByRole('heading', { name: /Bullish Strength/ })).toBeVisible();
-    await expect(bear.getByRole('heading', { name: /Bearish Strength/ })).toBeVisible();
-    await expect(page.getByTestId('intel-board-bull-count')).toHaveText(`${ms.boards.bull.rows.length} / ${ms.boards.bull.candidates}`);
-    await expect(page.getByTestId('intel-board-bear-count')).toHaveText(`${ms.boards.bear.rows.length} / ${ms.boards.bear.candidates}`);
-
-    const firstBull = bull.getByTestId('intel-board-row').first();
-    await expect(firstBull).toHaveAttribute('data-symbol', ms.boards.bull.rows[0].symbol);
-    await expect(bear.getByTestId('intel-board-row').first()).toHaveAttribute('data-symbol', ms.boards.bear.rows[0].symbol);
-
-    // Opening a row shows the prices it was computed from.
-    await firstBull.getByRole('button').click();
-    const working = firstBull.getByTestId('intel-board-row-working');
-    await expect(working).toContainText('Why ranked here');
-    await expect(firstBull.getByTestId('intel-board-row-structure')).toBeVisible();
-    if (ms.boards.bull.rows[0]?.structure?.status === 'ok') {
-      await expect(working.getByTestId('intel-board-row-structure-working')).toContainText('closed 5-minute candles');
-    }
-    await expect(working.getByTestId('intel-board-row-footer')).toContainText(/Evidence \d\/\d · updated/);
-    await expect(working).toContainText('Prev close');
-    await expect(working).toContainText(ms.boards.bull.rows[0].inputs.previousClose.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-    await expect(working).toContainText('not a probability');
-    await page.screenshot({ path: 'test-results/m2-01-triptych.png', clip: (await page.getByTestId('intel-board-bull').boundingBox())! });
-
-    // Search narrows the board to the one symbol.
-    const second = ms.boards.bull.rows[1].symbol;
-    await bull.getByRole('searchbox').fill(second);
-    await expect(bull.getByTestId('intel-board-row')).toHaveCount(1);
-    await expect(bull.getByTestId('intel-board-row').first()).toHaveAttribute('data-symbol', second);
-    await bull.getByRole('searchbox').fill('');
-    // A search lists every candidate, and the list stays that way until asked back
-    // to the top 25. Back to the top 25, so the figures below are the snapshot's.
-    const backToTop = bull.getByRole('button', { name: 'Show top 25' });
-    if (await backToTop.isVisible()) await backToTop.click();
-    await expect(page.getByTestId('intel-board-bull-count')).toHaveText(`${ms.boards.bull.rows.length} / ${ms.boards.bull.candidates}`);
-
-    // %Chg re-sorts on screen; the server rank stays on the row.
-    await bull.getByRole('button', { name: '%Chg', exact: true }).click();
-    const top = [...ms.boards.bull.rows].sort((x: Row, y: Row) => y.changePct - x.changePct || x.rank - y.rank)[0];
-    await expect(bull.getByTestId('intel-board-row').first()).toHaveAttribute('data-symbol', top.symbol);
-    await expect(bull.getByTestId('intel-board-row').first()).toContainText(`#${top.rank}`);
-
-    // Market intelligence shows the same snapshot's figures.
-    const panel = page.getByTestId('intel-market-intel');
-    await expect(page.getByTestId('intel-breadth-adv')).toContainText(`${ms.breadth.advancing} advancing`);
-    await expect(page.getByTestId('intel-breadth-dec')).toContainText(`${ms.breadth.declining} declining`);
-    await expect(page.getByTestId('intel-breadth-label')).toHaveText(ms.breadth.label);
-    // Today's picks (top 5 of each board) are marked on the distribution.
-    const pickBands = await page.getByTestId('intel-breadth-pick').count();
-    if (ms.boards.bull.rows.length + ms.boards.bear.rows.length > 0) expect(pickBands).toBeGreaterThan(0);
-    await expect(panel.getByTestId('intel-sector-tile')).toHaveCount(ms.sectors.length);
-    await expect(page.getByTestId('intel-index-strength').locator('li')).toHaveCount(ms.indices.length);
-    // The core's stage counts come from the Intelligence pass record (intelligence-core.spec.ts).
-    // The structure funnel counts the board rows the scan read, or says plainly that none was read.
-    const rowsAll = [...ms.boards.bull.rows, ...ms.boards.bear.rows];
-    const read = rowsAll.filter((r) => r.structure?.status === 'ok');
-    if (read.length > 0) {
-      await expect(page.getByTestId('intel-structure-funnel-read')).toContainText(`${read.length}`);
-      await expect(page.getByTestId('intel-structure-funnel-read')).toContainText(`rows scanned (of ${rowsAll.length})`);
-      const key = (k: string) => read.filter((r) => r.structure?.status === 'ok' && r.structure.state.key === k).length;
-      await expect(page.getByTestId('intel-structure-funnel-retesting')).toContainText(String(key('retest-in-progress')));
-      await expect(page.getByTestId('intel-structure-funnel-broken')).toContainText(String(key('zone-broken')));
-      await expect(page.getByTestId('intel-structure-funnel-active')).toContainText(
-        String(key('fresh-untested') + key('retest-in-progress') + key('retested')),
-      );
-    } else {
-      await expect(page.getByTestId('intel-structure-funnel-empty')).toBeVisible();
-    }
-    await expect(page.getByTestId('intel-brief-breadth')).toContainText(`${ms.breadth.advancing} of ${ms.universe.ranked} F&O up`);
-    await panel.scrollIntoViewIfNeeded();
-    await panel.screenshot({ path: 'test-results/m2-02-market-intel.png' });
-    await page.getByTestId('intel-core').screenshot({ path: 'test-results/m2-03-core.png' });
-    await bear.screenshot({ path: 'test-results/m2-04-bear.png' });
+    await page.goto('/intelligence?view=agents');
+    const counts = page.getByTestId('intel-counts');
+    await expect(counts).toContainText(`${ms.breadth.advancing} of ${ms.universe.ranked}`);
+    await expect(counts).toContainText(`${ms.breadth.aboveOpen} of ${ms.universe.ranked}`);
 
     // Nothing on the page reads as a call or as sample data.
     const body = (await page.locator('body').innerText()).toLowerCase();
@@ -209,7 +139,7 @@ test.describe('StartOva Intelligence, milestone 2', () => {
 
     // ---- rate limit on the new route
     let limited = false;
-    for (let i = 0; i < 400 && !limited; i++) {
+    for (let i = 0; i < Number(process.env.E2E_ROUTE_LIMIT ?? 400) && !limited; i++) {
       const r = await request.get(`${API}/workstation/market`, { headers: { Authorization: `Bearer ${tokenA}` } });
       if (r.status() === 429) limited = true;
       else expect(r.status()).toBe(200);

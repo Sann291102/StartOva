@@ -3,6 +3,8 @@
  * so each rule here has a unit test (`model.test.ts`).
  */
 
+export { preferredSide, triggerLabel } from './words';
+
 // ------------------------------------------------------------------ markets
 
 export interface RailMarket {
@@ -297,25 +299,6 @@ export function coreCounts(agents: Array<{ state: string; lastSeen: string | nul
   };
 }
 
-/** Plain words for a run's trigger. Unknown triggers are shown as they are. */
-export function triggerLabel(trigger: string): string {
-  switch (trigger) {
-    case 'observe':
-      return 'Observation pass';
-    case 'watch':
-      return 'Market-watch sweep';
-    case 'reason':
-      return 'Layer A reasoning run';
-    case 'market-close':
-      return 'Market-close review';
-    case 'backtest':
-      return 'Backtest replay';
-    case 'chat':
-      return 'Assistant request';
-    default:
-      return trigger;
-  }
-}
 
 // ------------------------------------------------------------------ strength boards (milestone 2)
 
@@ -600,21 +583,6 @@ export function tallyText(t: { pass: number; assessed: number; total: number }):
   return `${t.pass} of ${t.assessed} assessed check${t.assessed === 1 ? '' : 's'} hold${na > 0 ? ` · ${na} not assessed` : ''}`;
 }
 
-type SideLike = { status: 'record' | 'live'; open: boolean } | { status: 'none' };
-
-/**
- * Which side the panel opens on: the caller's choice when given, else the
- * side with an open record, else a side with anything to show, else bullish.
- */
-export function preferredSide(sides: { bull: SideLike; bear: SideLike }, wanted: BoardSide | null): BoardSide {
-  if (wanted) return wanted;
-  const open = (s: SideLike) => s.status !== 'none' && s.open;
-  if (open(sides.bull)) return 'bull';
-  if (open(sides.bear)) return 'bear';
-  if (sides.bull.status !== 'none') return 'bull';
-  if (sides.bear.status !== 'none') return 'bear';
-  return 'bull';
-}
 
 /**
  * The panel's closing note, as the M4 spec words it. It names what the panel

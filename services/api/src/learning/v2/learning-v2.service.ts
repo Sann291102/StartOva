@@ -37,6 +37,12 @@ const SERIES_LIMIT = 250;
  */
 const SERIES_TTL_MS = 15 * 60_000;
 
+/** The last days (IST) on which something was done, each once, newest first. */
+export function activeDays(times: readonly Date[]): string[] {
+  const days = new Set(times.map((t) => new Date(t.getTime() + 330 * 60_000).toISOString().slice(0, 10)));
+  return [...days].sort().reverse().slice(0, 60);
+}
+
 export interface Viewer {
   userId: string;
   email?: string | null;
@@ -100,7 +106,7 @@ export class LearningV2Service implements OnModuleInit {
 
   // ------------------------------------------------------------------- reading
 
-  private async history(userId: string): Promise<{ answers: AnswerRecord[]; finished: FinishedAttempt[]; read: Set<string> }> {
+  private async history(userId: string): Promise<{ answers: AnswerRecord[]; finished: FinishedAttempt[]; read: Set<string>; activeDays: string[] }> {
     const [answers, finished, read] = await Promise.all([
       this.prisma.learningAnswer.findMany({
         where: { userId },
@@ -114,12 +120,13 @@ export class LearningV2Service implements OnModuleInit {
         take: FINISHED_LIMIT,
         select: { lessonId: true, total: true, correct: true, finishedAt: true, createdAt: true },
       }),
-      this.prisma.learningLessonCompletion.findMany({ where: { userId }, select: { lessonId: true }, take: 500 }),
+      this.prisma.learningLessonCompletion.findMany({ where: { userId }, select: { lessonId: true, completedAt: true }, take: 500 }),
     ]);
     return {
       answers,
       finished: finished.map((f) => ({ lessonId: f.lessonId, total: f.total, correct: f.correct, finishedAt: f.finishedAt ?? f.createdAt })),
       read: new Set(read.map((r) => r.lessonId)),
+      activeDays: activeDays([...answers.map((a) => a.createdAt), ...read.map((r) => r.completedAt)]),
     };
   }
 
@@ -378,6 +385,8 @@ export class LearningV2Service implements OnModuleInit {
       concepts,
       lessons: lessons.map((l) => ({ ...l, title: lessonById(l.lessonId)!.title, track: lessonById(l.lessonId)!.track })),
       recommendations: recs,
+      /** Days in India with an answer or a finished lesson, newest first. */
+      activeDays: h.activeDays,
       thresholds: { strong: STRONG, weak: WEAK, passPct: 70 },
     };
   }

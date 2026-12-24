@@ -1,9 +1,11 @@
 import { COMPONENTS, ROSTER_DISPLAY } from '@startova/ai-core';
 import { isVenueOpen } from '@startova/market-data';
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { STAGE_LABEL, brainStage, type TradeStage } from '../common/agent-trade-stage';
 import { PrismaService } from '../prisma/prisma.service';
+import { AGENT_WORD_LABEL, type AgentWord } from '../registry/agent-word';
+import { RegistryService } from '../registry/registry.service';
 import { agentHealth, agentIdentity, type AgentHealth, type AgentIdentity } from './agent-detail';
 import {
   agentVoteTally,
@@ -73,6 +75,12 @@ export interface WorkstationAgent {
   inputs: string[];
   outputs: string[];
   state: AgentRunState;
+  /** The word the console shows for it too (`registry/agent-word.ts`). */
+  word: AgentWord;
+  wordLabel: string;
+  /** Runs of the last 24 hours it took part in, and how many failed. */
+  runs24h: number;
+  errors24h: number;
   /** Last transition the caller may see; null when nothing was seen in 24 h. */
   lastSeen: string | null;
   /** Detail line of that transition, only for market-wide or own runs. */
@@ -161,7 +169,12 @@ export function workstationRoster(): Array<{ system: WorkstationSystem; name: st
 
 @Injectable()
 export class WorkstationService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(WorkstationService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly registry?: RegistryService,
+  ) {}
 
   /** Runs the caller may see: market-wide, or their own. */
   private visibleRuns(userId: string) {
@@ -243,6 +256,11 @@ export class WorkstationService {
     const totalByKey = new Map(totals.map((t) => [`${t.system}|${t.agent}`, t._count._all]));
 
     const now = Date.now();
+    // The roster stands without it: a failed read costs the words, not the list.
+    const words = await this.registry?.agentWords().catch((err: unknown) => {
+      this.logger.warn(`agent words unavailable: ${err instanceof Error ? err.message : String(err)}`);
+      return undefined;
+    });
     return roster.map((a) => {
       const row = latest.get(`${a.system}|${a.name}`);
       const fresh = row ? now - row.createdAt.getTime() <= RECENCY_SECONDS[a.system] * 1000 : false;
@@ -250,10 +268,18 @@ export class WorkstationService {
       // said: Sentinel's agents end on "sending", with no closing transition.
       const runFinished = row ? visible.get(row.runId) !== 'running' : true;
       const recent = fresh ? toRunState(row?.state) : row?.state === 'error' ? 'error' : 'idle';
+      const state = recent === 'running' && runFinished ? 'idle' : recent;
+      const facts = words?.get(`${a.system}|${a.name}`);
+      const measured = facts?.word ?? 'silent';
+      const word: AgentWord = state === 'running' && measured !== 'off' ? 'working' : measured;
       return {
         ...a,
         // Beyond the recency window an agent is reported idle, as the console does.
-        state: recent === 'running' && runFinished ? 'idle' : recent,
+        state,
+        word,
+        wordLabel: words || word === 'working' ? AGENT_WORD_LABEL[word] : 'Not known right now',
+        runs24h: facts?.runs24h ?? 0,
+        errors24h: facts?.errors24h ?? 0,
         lastSeen: row ? row.createdAt.toISOString() : null,
         // An `error` transition's detail is the raw exception message
         // (`trackAgent` in ai-core's telemetry bus): database hosts, provider

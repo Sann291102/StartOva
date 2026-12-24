@@ -198,6 +198,10 @@ describe.skipIf(!hasDatabase)('Learning v2 (real Postgres)', () => {
     await svc.completeLesson(v, 'candlestick-anatomy');
     await svc.completeLesson(v, 'candlestick-anatomy');
     expect(await prisma.learningLessonCompletion.count({ where: { userId: u } })).toBe(1);
-    expect((await svc.analytics(v)).lessonsRead).toBe(1);
+    const a = await svc.analytics(v);
+    expect(a.lessonsRead).toBe(1);
+    // Today in India, once, and nobody else's day.
+    expect(a.activeDays).toEqual([new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10)]);
+    expect((await svc.analytics({ userId: await user() })).activeDays).toEqual([]);
   });
 });

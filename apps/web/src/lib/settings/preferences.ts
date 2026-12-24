@@ -1,3 +1,5 @@
+import { readLayout, type TradeLayout } from '../trade/layout';
+
 /**
  * The shape of every server-persisted user preference document.
  *
@@ -229,6 +231,17 @@ export const DEFAULT_PRIVACY: PrivacyPreferences = {
 };
 
 // ---------------------------------------------------------------------------
+// layout
+// ---------------------------------------------------------------------------
+
+export interface LayoutPreferences {
+  /** The Trade page as the person left it, read by `lib/hooks/useKeepLayout.ts`. Null until they change it. */
+  trade: (TradeLayout & { time: string }) | null;
+}
+
+export const DEFAULT_LAYOUT: LayoutPreferences = { trade: null };
+
+// ---------------------------------------------------------------------------
 // the whole set
 // ---------------------------------------------------------------------------
 
@@ -238,6 +251,7 @@ export interface PreferenceSet {
   trading: TradingPreferences;
   notifications: NotificationPreferences;
   privacy: PrivacyPreferences;
+  layout: LayoutPreferences;
 }
 
 export type PreferenceKey = keyof PreferenceSet;
@@ -248,6 +262,7 @@ export const DEFAULT_PREFERENCES: PreferenceSet = {
   trading: DEFAULT_TRADING,
   notifications: DEFAULT_NOTIFICATIONS,
   privacy: DEFAULT_PRIVACY,
+  layout: DEFAULT_LAYOUT,
 };
 
 /** A 3- or 6-digit hex colour. Used to reject a stored value that has been
@@ -320,7 +335,13 @@ export function parsePreferences(raw: Record<string, unknown> | null | undefined
     privacy: {
       productAnalytics: pickBool(p?.productAnalytics, DEFAULT_PRIVACY.productAnalytics),
     },
+    layout: { trade: tradeLayout(asObject(asObject(raw?.layout)?.trade)) },
   };
+}
+
+function tradeLayout(raw: Record<string, unknown> | null): LayoutPreferences['trade'] {
+  const layout = readLayout(raw);
+  return layout && { ...layout, time: typeof raw!.time === 'string' ? raw!.time : '1D' };
 }
 
 /** Lots is a small positive integer. A stored 0, -3 or 10_000 is nonsense the

@@ -151,6 +151,8 @@ export function resolveConfig(input: Partial<BacktestConfig>): BacktestConfig {
   const picked: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(input)) if (known.has(k) && v !== undefined) picked[k] = v;
 
+  for (const k of ['startAt', 'endAt'] as const) if (Number.isNaN(Date.parse(String(input[k])))) throw new BacktestConfigError(`${k} is not a date.`);
+
   const cfg: BacktestConfig = {
     ...DEFAULT_CONFIG,
     ...(picked as Partial<BacktestConfig>),

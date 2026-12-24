@@ -1,7 +1,16 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  BadGatewayException,
+  GatewayTimeoutException,
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { BacktestStatus, Prisma } from '@prisma/client';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
+import { BacktestAllowance } from './backtest-allowance';
 import { ENGINE_VERSION, configurationHash, type BacktestConfig } from './backtest-config';
 import { computeMetrics, sampleEquity } from './backtest-metrics';
 import { simulate, type SimBar, type SimSignal } from './execution-simulator';
@@ -54,6 +63,7 @@ export class BacktestRunnerService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly sentinel: SentinelBacktestClient,
     private readonly leader: LeaderElectionService,
+    private readonly allowance: BacktestAllowance,
   ) {}
 
   onModuleInit(): void {
@@ -310,12 +320,11 @@ export class BacktestRunnerService implements OnModuleInit, OnModuleDestroy {
           `${metrics.totalTrades} trades, ${metrics.totalReturnPct}% return`,
       );
     } catch (err) {
-      const message =
-        err instanceof BacktestScanRejected
-          ? extractMessage(err.message)
-          : `The backtest engine failed: ${(err as Error).message}`;
-      this.logger.error(`backtest ${backtestId} failed: ${message}`);
-      await this.fail(backtestId, message, null).catch(() => undefined);
+      // The stored reason is read by the customer, so it is in their terms. The
+      // internal detail (service names, upstream bodies, setting names) is only
+      // logged.
+      this.logger.error(`backtest ${backtestId} failed: ${(err as Error)?.message ?? String(err)}`);
+      await this.fail(backtestId, publicFailureReason(err), null, isOurFault(err)).catch(() => undefined);
     } finally {
       this.inFlight.delete(backtestId);
     }
@@ -329,19 +338,51 @@ export class BacktestRunnerService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Terminal failure. Guarded on RUNNING so a cancelled run is not relabelled
-   * as failed, and so a terminal row is never rewritten.
+   * as failed, and so a terminal row is never rewritten. A run that failed
+   * because our own service was away is given back to the person's day.
    */
-  private async fail(backtestId: string, reason: string, gaps: object | null): Promise<void> {
-    await this.prisma.backtest.updateMany({
-      where: { id: backtestId, status: BacktestStatus.RUNNING },
-      data: {
-        status: BacktestStatus.FAILED,
-        failureReason: reason,
-        completedAt: new Date(),
-        ...(gaps ? { dataGaps: gaps as Prisma.InputJsonValue } : {}),
-      },
+  private async fail(backtestId: string, reason: string, gaps: object | null, giveBack = false): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const failed = await tx.backtest.updateMany({
+        where: { id: backtestId, status: BacktestStatus.RUNNING },
+        data: {
+          status: BacktestStatus.FAILED,
+          failureReason: reason,
+          completedAt: new Date(),
+          ...(gaps ? { dataGaps: gaps as Prisma.InputJsonValue } : {}),
+        },
+      });
+      if (!giveBack || !failed.count) return;
+      const row = await tx.backtest.findUniqueOrThrow({
+        where: { id: backtestId },
+        select: { userId: true, createdAt: true },
+      });
+      await this.allowance.giveBack(tx, row.userId, row.createdAt);
     });
   }
+}
+
+/** The strategy service was away: not the person's request, and no work was done. */
+function isOurFault(err: unknown): boolean {
+  return err instanceof ServiceUnavailableException || err instanceof BadGatewayException;
+}
+
+/**
+ * The failure reason a customer reads on a FAILED run.
+ *
+ * A rejection by the replay (unknown symbol, unsupported timeframe, a window
+ * too large) is their own request coming back, so its sentence is kept. Any
+ * other message can name services, settings or an upstream body, so it is not.
+ */
+export function publicFailureReason(err: unknown): string {
+  if (err instanceof BacktestScanRejected) return extractMessage(err.message);
+  if (err instanceof GatewayTimeoutException) {
+    return 'The replay took too long and was stopped. Try a shorter period or a larger timeframe.';
+  }
+  if (err instanceof ServiceUnavailableException) {
+    return 'Backtesting is unavailable right now. Nothing was saved. Try again later.';
+  }
+  return 'The backtest could not be completed. Nothing was saved. Try again later.';
 }
 
 /**

@@ -1,0 +1,559 @@
+'use client';
+
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { Button, Change, SegmentedControl, UiLink, cn } from '@startova/ui';
+import { marksOf, type Mark } from '@/lib/intelligence/stage/checks';
+import { leaders, middleOf, move, nth, type StageDay } from '@/lib/intelligence/stage/day';
+import { DESK, PER_SIDE, PHONE, SLOTS, bandPath, barY, candlePaths, curveTo, gather, gridSteps, linePath, pathThrough, profilePaths, scaleOf, stripPaths, zeroPath, type Frame, type Scale, type Slot } from '@/lib/intelligence/stage/draw';
+import { slotOf, type StageBar, type StageStock } from '@/lib/intelligence/stage/model';
+import { marketStory, type Step } from '@/lib/intelligence/stage/story';
+import { useStageBars } from './useStageDay';
+
+const MOMENT_MS = 72;
+const BETWEEN_MS = 4_200;
+
+/** Playing the day: one moment after another, only after a press. With less motion asked for, a press goes a step on. */
+function usePlayer(steps: readonly Step[], last: number) {
+  /** Null is the newest moment, which goes on while the market is open. */
+  const [at, setAt] = useState<number | null>(null);
+  const [step, setStep] = useState<number | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const now = useRef({ steps, last });
+  now.current = { steps, last };
+  const stop = useCallback(() => { clearTimeout(timer.current); setPlaying(false); }, []);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const set = (k: number) => setAt(k >= now.current.last ? null : k);
+
+  const go = useCallback((i: number, on: boolean) => {
+    clearTimeout(timer.current);
+    const s = now.current.steps[i];
+    if (!s) return;
+    setStep(i);
+    if (calm() || s.from === s.to) {
+      set(s.to);
+      const more = on && !calm() && i < now.current.steps.length - 1;
+      setPlaying(more);
+      if (more) timer.current = setTimeout(() => go(i + 1, true), BETWEEN_MS);
+      return;
+    }
+    let k = s.from;
+    set(k);
+    setPlaying(true);
+    const next = () => {
+      k += 1;
+      set(k);
+      if (k < s.to) timer.current = setTimeout(next, MOMENT_MS);
+      else if (on && i < now.current.steps.length - 1) timer.current = setTimeout(() => go(i + 1, true), BETWEEN_MS);
+      else setPlaying(false);
+    };
+    timer.current = setTimeout(next, 500);
+  }, []);
+
+  const current = step === null || step >= steps.length ? steps.length - 1 : step;
+  const press = () => {
+    if (playing) stop();
+    else if (current >= steps.length - 1) go(0, !calm());
+    else go(current + 1, !calm());
+  };
+  const drag = (k: number) => { stop(); setStep(null); set(k); };
+  return { k: at === null ? last : Math.min(at, last), current, playing, press, go: (i: number) => go(i, false), drag, stop };
+}
+
+interface Props {
+  day: StageDay;
+  /** The stocks a search or filter keeps; null for all. */
+  keep: ReadonlySet<string> | null;
+  /** The search and filters as one text: another one starts the panels at the first place. */
+  filter: string;
+  /** What is searched for exactly, if it is a stock. */
+  found: string | null;
+  dark: boolean;
+  guide: boolean;
+  onGuide: (open: boolean) => void;
+  onOpen: (symbol: string) => void;
+  onClear: () => void;
+  foot: React.ReactNode;
+  phone: boolean;
+}
+
+/** The picture of the whole market (boards "Intelligence", "Intelligence-Dark" and "Phone-Intelligence"). */
+export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, onClear, foot, phone }: Props) {
+  const steps = useMemo(() => marketStory(day), [day]);
+  const player = usePlayer(steps, day.last);
+  const { k } = player;
+  const step = steps[player.current]!;
+  const now = day.moment(k);
+  const [hover, setHover] = useState<string | null>(null);
+  const [pin, setPin] = useState<string | null>(null);
+  const [loud, setLoud] = useState(false);
+  const [pages, setPages] = useState({ bull: 0, bear: 0 });
+  const [side, setSide] = useState<'bull' | 'bear'>('bull');
+  const [all, setAll] = useState(false);
+  useEffect(() => { setPin(found); setPages({ bull: 0, bear: 0 }); }, [found, filter]);
+
+  const lead = useMemo(() => leaders(day, keep), [day, keep]);
+  const page = { bull: Math.min(pages.bull, Math.max(0, Math.ceil(lead.bull.length / PER_SIDE) - 1)), bear: Math.min(pages.bear, Math.max(0, Math.ceil(lead.bear.length / PER_SIDE) - 1)) };
+  const shown = { bull: lead.bull.slice(page.bull * PER_SIDE, (page.bull + 1) * PER_SIDE), bear: lead.bear.slice(page.bear * PER_SIDE, (page.bear + 1) * PER_SIDE) };
+  const bars = useStageBars(phone ? [] : [...shown.bull.slice(0, 3), ...shown.bear.slice(0, 3)].map((s) => s.symbol), !phone && day.slots > 0);
+  const lit = guide ? (lead.bull.find((s) => s.checks) ?? lead.bull[0])?.symbol ?? null : (hover ?? pin);
+  const line = dark ? 'white' : 'black';
+
+  // What lights up without a pointer: a filter, or what the step of the story is about.
+  const set = useMemo(() => {
+    if (keep) return keep;
+    if (step.free) return null;
+    if (step.stocks) return new Set(step.stocks);
+    if (step.sectors) return new Set(day.stocks.filter((s) => s.sector && step.sectors!.includes(s.sector)).map((s) => s.symbol));
+    return null;
+  }, [keep, step, day.stocks]);
+
+  const words = (() => {
+    if (keep) {
+      const list = day.stocks.map((s, i) => ({ s, v: day.at(i, k) })).filter((x) => keep.has(x.s.symbol) && x.v !== null);
+      return { title: `${keep.size} ${keep.size === 1 ? 'stock matches' : 'stocks match'}`, text: list.length === 0 ? 'Try a shorter name, or clear the filters.' : `${list.filter((x) => x.v! > 0).length} above yesterday’s close and ${list.filter((x) => x.v! < 0).length} below ${k === day.last && day.live ? 'now' : `at ${day.label(k)}`}. The middle one is at ${move(middleOf(list.map((x) => x.v!)))}. The rest are faded, not removed.` };
+    }
+    if (step.free && k < day.last) return { title: `At ${day.label(k)}, ${now.up} of ${now.order.length} were above yesterday’s close`, text: `The middle stock was at ${move(now.middle)}, and half of all stocks sat between ${move(now.q1)} and ${move(now.q3)}. The panels keep the stocks that lead ${day.live ? 'now' : 'at the close'}, so you can see where they were.` };
+    return { title: step.title, text: step.text.replace('black line', `${line} line`) };
+  })();
+
+  const buttons = (
+    <>
+      <Button className="min-w-[104px]" onClick={player.press} disabled={steps.length < 2}>{player.playing ? 'Pause' : player.current >= steps.length - 1 ? 'Play the day' : 'Carry on'}</Button>
+      {phone ? (
+        <>
+          <Button variant="outline" aria-label="Step before" disabled={player.current === 0} onClick={() => player.go(player.current - 1)}>‹</Button>
+          <Button variant="outline" aria-label="Next step" disabled={player.current >= steps.length - 1} onClick={() => player.go(player.current + 1)}>›</Button>
+          <b className="min-w-0 truncate text-[13px]">{player.current + 1} of {steps.length}. {step.name}</b>
+        </>
+      ) : (
+        <>
+          {steps.map((s, i) => <Button key={s.name} variant="outline" size="sm" className="!px-3 !text-[13px]" aria-current={player.current === i ? 'step' : undefined} onClick={() => player.go(i)}>{i + 1}. {s.name}</Button>)}
+          <Button variant="outline" size="sm" className="!px-3 !text-[13px]" aria-pressed={loud} onClick={() => setLoud(!loud)}>Show every line</Button>
+        </>
+      )}
+    </>
+  );
+  const shared = { day, k, lit, set, filtered: keep !== null, loud, playing: player.playing, onHover: setHover, onPin: (s: string | null) => setPin((p) => (p === s ? null : s)), onDrag: player.drag };
+
+  if (phone) {
+    const list = lead[side];
+    return (
+      <div data-testid="intel-stage">
+        <h2 className="text-[17px] font-bold leading-snug" aria-live="polite">{words.title}</h2>
+        <p className="pt-1 text-[13px]">{step.free && !keep && k === day.last ? 'Touch a line or a stock: both light up. Drag the strip under the lines to any moment.' : words.text}{keep && <> <button type="button" onClick={onClear} className="font-semibold text-accent">Clear filters</button></>}</p>
+        <div className="[--u:calc(100cqw/358)] relative [container-type:inline-size]"><Picture frame={PHONE} {...shared} /></div>
+        {guide && <Guide day={day} stock={day.stocks.find((s) => s.symbol === lit) ?? null} line={line} onClose={() => onGuide(false)} phone />}
+        <div className="flex items-center justify-between pb-1 pt-4">
+          <SegmentedControl label="Side" value={side} onChange={(v) => { setSide(v); setAll(false); }} options={[{ value: 'bull', label: 'Bullish' }, { value: 'bear', label: 'Bearish' }]} />
+          {list.length > 5 && <button type="button" onClick={() => setAll(!all)} className="min-h-[44px] font-semibold text-accent">{all ? 'Show 5' : `Show ${Math.min(PER_SIDE, list.length)}`}</button>}
+        </div>
+        <ol>
+          {list.slice(0, all ? PER_SIDE : 5).map((s, n) => (
+            <li key={s.symbol} className="border-b border-border">
+              <button type="button" onClick={() => onOpen(s.symbol)} onPointerEnter={() => setHover(s.symbol)} onPointerLeave={() => setHover(null)} className="grid min-h-[56px] w-full grid-cols-[20px_minmax(0,1fr)_84px_auto_16px] items-center gap-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
+                <span className="text-[13px] text-muted">{n + 1}</span>
+                <span className="min-w-0"><b className="block truncate text-[14px]">{s.symbol}</b><span className="block truncate text-[12px] text-muted">{s.state ?? 'No setup now'}</span></span>
+                <Spark stock={s} className="h-6 w-full" />
+                <span className="text-right text-[13px] tabular-nums">{s.ltp.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}<Change value={s.pct} className="block" /></span>
+                <span aria-hidden="true">›</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        {list.length === 0 && <p className="py-4 text-[13px] text-muted">No stock on this side{keep ? ' matches' : ' now'}.</p>}
+        <p className="pt-4 text-[12px] text-muted">{foot}</p>
+        <div className="fixed inset-x-0 bottom-[60px] z-30 flex items-center gap-2 border-t border-border bg-bg px-4 py-2.5">{buttons}</div>
+      </div>
+    );
+  }
+
+  const paging = (which: 'bull' | 'bear', of: number) => {
+    const name = which === 'bull' ? 'bullish' : 'bearish';
+    const p = page[which];
+    const button = 'grid h-[calc(var(--u)*18)] w-[calc(var(--u)*22)] place-items-center rounded-tag border border-border2 bg-card disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent';
+    return (
+      <>
+        <span className="text-muted">{of === 0 ? 'none' : `places ${p * PER_SIDE + 1} to ${Math.min(of, (p + 1) * PER_SIDE)} of ${of}`}</span>
+        <button type="button" aria-label={`Stronger ${name} places`} disabled={p < 1} onClick={() => setPages({ ...page, [which]: p - 1 })} className={button}>‹</button>
+        <button type="button" aria-label={`Next ${name} places`} disabled={(p + 1) * PER_SIDE >= of} onClick={() => setPages({ ...page, [which]: p + 1 })} className={button}>›</button>
+      </>
+    );
+  };
+  const head = 'absolute right-0 flex h-[calc(var(--u)*18)] items-center gap-[calc(var(--u)*8)] text-[length:calc(var(--u)*12.5)]';
+  const at = (n: number): CSSProperties => ({ left: `calc(var(--u)*640)`, top: `calc(var(--u)*${n})` });
+  return (
+    <div className="flex min-h-0 flex-1 flex-col" data-testid="intel-stage" data-at={day.label(k)}>
+      <div className="overflow-x-auto overflow-y-hidden">
+        <div className="min-w-[1080px] [container-type:inline-size]">
+          <div className="relative [--u:calc(100cqw/1452)]">
+            <Picture frame={DESK} {...shared}>
+              <Panels day={day} k={k} shown={shown} bars={bars} lit={lit} onHover={setHover} onOpen={onOpen} />
+            </Picture>
+            <div aria-live="polite" className="pointer-events-none absolute left-0 top-0 w-[calc(var(--u)*600)]">
+              <h2 className="text-[length:calc(var(--u)*21)] font-bold leading-tight tracking-tight" data-testid="stage-headline">{words.title}</h2>
+              <p className="max-w-[calc(var(--u)*580)] pt-[calc(var(--u)*5)] text-[length:calc(var(--u)*13.5)] leading-snug">{words.text}{keep && <> <button type="button" onClick={onClear} className="pointer-events-auto font-semibold text-accent hover:underline">Clear filters</button></>}</p>
+            </div>
+            <div className={head} style={at(0)}>
+              <b className="text-up-text">▲ Bullish Strength</b>{paging('bull', lead.bull.length)}
+              <span className="ml-auto text-muted">Tiles: where in the day’s range it traded, low to high.</span>
+              {([['up', 'rising candles'], ['down', 'falling candles']] as const).map(([c, t]) => <span key={c} className="text-muted"><i className={cn('mr-[calc(var(--u)*4)] inline-block h-[calc(var(--u)*9)] w-[calc(var(--u)*9)]', c === 'up' ? 'bg-up' : 'bg-down')} />{t}</span>)}
+            </div>
+            <div className={head} style={at(632)}>
+              <b className="text-down-text">▼ Bearish Strength</b>{paging('bear', lead.bear.length)}
+              <span className="ml-auto text-muted">The {line} line on every chart is yesterday’s close</span>
+            </div>
+            {guide && <Guide day={day} stock={day.stocks.find((s) => s.symbol === lit) ?? null} line={line} onClose={() => onGuide(false)} />}
+          </div>
+        </div>
+      </div>
+      <div className="sticky bottom-0 z-[6] mt-auto flex min-h-[72px] flex-wrap items-center gap-[7px] border-t border-border bg-bg py-2 pr-[92px]">
+        {buttons}
+        <span className="ml-auto text-right text-[12px] leading-snug text-muted">{foot}</span>
+      </div>
+    </div>
+  );
+}
+
+interface PictureProps {
+  frame: Frame;
+  day: StageDay;
+  k: number;
+  lit: string | null;
+  set: ReadonlySet<string> | null;
+  filtered: boolean;
+  loud: boolean;
+  playing: boolean;
+  onHover: (symbol: string | null) => void;
+  onPin: (symbol: string | null) => void;
+  onDrag: (k: number) => void;
+  children?: React.ReactNode;
+}
+
+/** The lines of all stocks, the middle one, and the bar that counts them. */
+function Picture({ frame: f, day, k, lit, set, filtered, loud, playing, onHover, onPin, onDrag, children }: PictureProps) {
+  const id = useId();
+  const desk = f === DESK;
+  const s = useMemo(() => scaleOf(day, f), [day, f]);
+  const lines = useMemo(() => day.stocks.map((_, i) => linePath(day, i, s, f)), [day, s, f]);
+  const still = useMemo(() => {
+    const groups = new Array<string>(10).fill('');
+    lines.forEach((d, i) => { groups[i % 10] += d; });
+    const all = Array.from({ length: day.last + 1 }, (_, n) => day.moment(n).middle);
+    return { groups, band: bandPath(day, s, f), middle: pathThrough(all, s, f), strip: stripPaths(day, s, f) };
+  }, [lines, day, s, f]);
+
+  const now = day.moment(k);
+  const of = now.order.length;
+  const x = s.x(k);
+  const upTo = barY(f, now.up - 0.5, of);
+  const downFrom = barY(f, of - now.down - 0.5, of);
+  const index = lit === null ? -1 : day.stocks.findIndex((q) => q.symbol === lit);
+  const dim = index >= 0 || set !== null;
+  const small = desk ? 12.5 : 11;
+  const barText = f.barX + f.barW / 2;
+
+  const curves = useMemo(() => {
+    let up = '';
+    let down = '';
+    now.order.forEach((i, n) => {
+      if (filtered && set && !set.has(day.stocks[i]!.symbol)) return;
+      const v = day.at(i, k)!;
+      const d = gather(f, s.y(v), barY(f, n, of));
+      if (v >= 0) up += d; else down += d;
+    });
+    return { up, down };
+  }, [now, day, k, f, s, of, filtered, set]);
+  const chosen = useMemo(() => (set ? day.stocks.map((q, i) => (set.has(q.symbol) ? lines[i] : '')).join('') : ''), [set, day.stocks, lines]);
+
+  const pick = (e: MouseEvent<SVGRectElement>) => {
+    if (playing) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const px = f.left + ((e.clientX - r.left) / r.width) * (f.barX - f.left);
+    const py = f.top + ((e.clientY - r.top) / r.height) * (f.bottom - f.top);
+    let n = 0;
+    while (n < k && s.x(n + 1) - px <= px - s.x(n)) n += 1;
+    let best: string | null = null;
+    let near = desk ? 16 : 24;
+    day.stocks.forEach((q, i) => {
+      if (filtered && set && !set.has(q.symbol)) return;
+      const v = day.at(i, n);
+      const d = v === null ? Infinity : Math.abs(s.y(v) - py);
+      if (d < near) { near = d; best = q.symbol; }
+    });
+    onHover(best);
+  };
+  const onBar = (e: MouseEvent<SVGRectElement>) => {
+    if (playing) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const i = now.order[Math.max(0, Math.min(of - 1, Math.floor(((e.clientY - r.top) / r.height) * of)))];
+    onHover(i === undefined ? null : day.stocks[i]!.symbol);
+  };
+
+  const v = index >= 0 ? day.at(index, k) : null;
+  const place = index >= 0 ? now.place[index]! : -1;
+  const early = k < day.last * 0.4;
+  const range = (name: string) => <span className="sr-only">{name}</span>;
+  return (
+    <div className="relative">
+      <svg viewBox={`0 0 ${f.w} ${f.h}`} className="block w-full overflow-visible" role="group" aria-label={`${now.up} stocks up and ${now.down} down ${day.label(k) === 'Now' ? 'now' : `at ${day.label(k)}`}. The list shows every stock.`} fontSize={small}>
+        <defs>
+          <linearGradient id={`${id}g`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={f.top} y2={f.bottom}>
+            <stop offset={(s.zero - f.top) / (f.bottom - f.top)} stopColor="var(--green)" /><stop offset={(s.zero - f.top) / (f.bottom - f.top)} stopColor="var(--red)" />
+          </linearGradient>
+          <clipPath id={`${id}c`}><rect x={f.left - 2} y={f.top - 30} width={Math.max(0, x - f.left + 2)} height={f.bottom - f.top + 60} /></clipPath>
+        </defs>
+        <rect x={f.left} y={f.top} width={f.x1 - f.left} height={s.zero - f.top} fill="var(--green-bg)" opacity=".6" />
+        <rect x={f.left} y={s.zero} width={f.x1 - f.left} height={f.bottom - s.zero} fill="var(--red-bg)" opacity=".6" />
+        {([1, -1] as const).flatMap((sign) => gridSteps(sign > 0 ? s.up : s.down).map((g) => {
+          const y = s.y(sign * g);
+          return Math.abs(y - s.zero) < 13 ? null : <g key={sign * g}><path d={`M${f.left} ${y.toFixed(1)}H${f.x1}`} stroke="var(--border)" /><text x={f.left - 6} y={y + 4} textAnchor="end" fill="var(--muted)">{sign > 0 ? '+' : '−'}{g}%</text></g>;
+        }))}
+        <text x={f.left - 6} y={s.zero + 4} textAnchor="end" fontWeight="700" fill="var(--text)">0%</text>
+        {[8, 20, 32, 44, 56, 68].filter((n) => desk || n % 24 === 8).map((n) => <text key={n} x={s.x(n)} y={f.stripY + f.stripH + (desk ? 23 : 15)} textAnchor="middle" fill="var(--muted)">{`${9 + Math.floor((n + 4) / 12)}:00`.padStart(5, '0')}</text>)}
+
+        <g clipPath={`url(#${id}c)`}>
+          <g stroke={`url(#${id}g)`} fill="none" strokeLinejoin="round" opacity={loud && !dim ? 0.55 : dim ? 0.09 : 0.3}><Groups groups={still.groups} /></g>
+          <path d={still.band} fill="var(--text)" opacity={dim || loud ? 0.05 : 0.13} />
+          {chosen && <path d={chosen} stroke={`url(#${id}g)`} fill="none" strokeWidth="1.2" opacity={index >= 0 ? 0.25 : set!.size > 90 ? 0.4 : 0.75} />}
+          <path d={still.middle} fill="none" stroke="var(--bg)" strokeWidth={desk ? 7 : 5} strokeLinejoin="round" opacity={index >= 0 ? 0 : 1} />
+          <path d={still.middle} fill="none" stroke="var(--text)" strokeWidth={desk ? 3.2 : 2.4} strokeLinejoin="round" opacity={index >= 0 ? 0.35 : 1} />
+          {index >= 0 && <path d={lines[index]} fill="none" stroke={v !== null && v < 0 ? 'var(--red)' : 'var(--green)'} strokeWidth="3" strokeLinejoin="round" />}
+        </g>
+        <g fill="none" strokeWidth="1" opacity={dim && !filtered ? 0.08 : filtered ? 0.5 : 0.26}><path d={curves.up} stroke="var(--green)" /><path d={curves.down} stroke="var(--red)" /></g>
+
+        {/* The bar: every stock in order, the strongest at the top. */}
+        <rect x={f.barX} y={f.top} width={f.barW} height={Math.max(0, upTo - f.top)} fill="var(--green)" />
+        <rect x={f.barX} y={upTo} width={f.barW} height={Math.max(0, downFrom - upTo)} fill="var(--border2)" />
+        <rect x={f.barX} y={downFrom} width={f.barW} height={Math.max(0, f.bottom - downFrom)} fill="var(--red)" />
+        {upTo - f.top > 40 && <g textAnchor="middle" fill="var(--bg)"><text x={barText} y={(f.top + upTo) / 2} fontSize={desk ? 20 : 17} fontWeight="700">{now.up}</text><text x={barText} y={(f.top + upTo) / 2 + 17}>up</text></g>}
+        {f.bottom - downFrom > 40 && <g textAnchor="middle" fill="var(--bg)"><text x={barText} y={(downFrom + f.bottom) / 2} fontSize={desk ? 20 : 17} fontWeight="700">{now.down}</text><text x={barText} y={(downFrom + f.bottom) / 2 + 17}>down</text></g>}
+        <path d={desk ? zeroPath(s.zero, (upTo + downFrom) / 2) : `M${f.left} ${s.zero.toFixed(1)}H${f.x1}C${f.x1 + 26} ${s.zero.toFixed(1)} ${f.barX - 26} ${((upTo + downFrom) / 2).toFixed(1)} ${f.barX} ${((upTo + downFrom) / 2).toFixed(1)}h${f.barW}`} fill="none" stroke="var(--text)" strokeWidth="1.6" />
+
+        {/* How many stood above and below at each candle, with the handle of the slider on it. */}
+        <path d={still.strip.up} fill="var(--green)" /><path d={still.strip.down} fill="var(--red)" />
+        {desk && <text x={f.barX} y={f.stripY + 13} fill="var(--muted)"><tspan>Stocks up and down</tspan><tspan x={f.barX} dy="15">at each candle</tspan></text>}
+
+        {desk && <Steps day={day} k={k} />}
+        <text x={desk ? f.x1 : f.w} y={desk ? 122 : f.stripY + 14} textAnchor="end" fontSize={desk ? 25 : 15} fontWeight="700" fill="var(--text)" data-testid="stage-clock">{day.label(k)}</text>
+        <text x={desk ? f.x1 : f.left} y={desk ? 143 : 12} textAnchor={desk ? 'end' : 'start'} fontWeight={desk ? 400 : 700} fill={desk ? 'var(--muted)' : 'var(--text)'}>Middle stock {move(now.middle)}</text>
+
+        {now.middle !== null && index < 0 && <circle cx={x} cy={s.y(now.middle)} r={desk ? 5 : 4} fill="var(--text)" stroke="var(--bg)" strokeWidth="1.5" />}
+        {desk && now.middle !== null && index < 0 && !set && day.slots > 4 && <Halo x={early ? x + 10 : Math.min(x - 8, f.x1 - 6)} y={s.y(now.middle) - 9} end={!early}>Middle stock {move(now.middle)}</Halo>}
+        {desk && index < 0 && !set && day.last > 60 && k > 60 && day.moment(44).q1 !== null && <Halo x={s.x(44)} y={s.y(day.moment(44).q1!) - 7} middle light>Middle half of all stocks</Halo>}
+        {twoSectors(day, k, set, index, s, desk)}
+
+        {children}
+
+        {index >= 0 && v !== null && (
+          <g pointerEvents="none" data-testid="stage-lit" data-symbol={lit}>
+            <path d={`M${x.toFixed(1)} ${s.y(v).toFixed(1)}H${f.x1}`} stroke={v < 0 ? 'var(--red)' : 'var(--green)'} strokeWidth="2.4" />
+            <path d={gather(f, s.y(v), barY(f, place, of))} fill="none" stroke={v < 0 ? 'var(--red)' : 'var(--green)'} strokeWidth="2.4" />
+            <rect x={f.barX - 2} y={barY(f, place, of) - 1.5} width={f.barW + 4} height="3" fill="var(--text)" stroke="var(--bg)" strokeWidth=".8" />
+            <circle cx={x} cy={s.y(v)} r="4.5" fill={v < 0 ? 'var(--red)' : 'var(--green)'} stroke="var(--bg)" strokeWidth="1.5" />
+            <Halo x={early ? x + 10 : x - 10} y={Math.max(f.top + 12, s.y(v) - 10)} end={!early}>{lit} {move(v)}, {nth(place + 1)} of {of}</Halo>
+          </g>
+        )}
+        <rect x={f.left} y={f.top} width={f.barX - f.left} height={f.bottom - f.top} fill="transparent" onPointerMove={pick} onPointerDown={pick} onPointerLeave={() => onHover(null)} onClick={() => onPin(lit)} />
+        <rect x={f.barX} y={f.top} width={f.barW} height={f.bottom - f.top} fill="transparent" onPointerMove={onBar} onPointerDown={onBar} onPointerLeave={() => onHover(null)} onClick={() => onPin(lit)} />
+      </svg>
+      <label className="contents">{range('Time of day')}
+        <input type="range" min={0} max={day.last} step={1} value={k} onChange={(e) => onDrag(Number(e.target.value))} aria-valuetext={`${day.label(k)}, ${now.up} up, ${now.down} down`} disabled={day.last === 0} className="stage-time"
+          style={{ left: `calc(var(--u)*${f.x0 - 7})`, top: `calc(var(--u)*${f.stripY - 4})`, width: `calc(var(--u)*${s.x(day.last) - f.x0 + 14})`, height: `calc(var(--u)*${f.stripH + 8})` }} />
+      </label>
+      <label className="contents">{range('Walk through the stocks by place')}
+        <input type="range" min={1} max={Math.max(1, of)} step={1} value={place >= 0 ? place + 1 : 1} onChange={(e) => { const i = now.order[Number(e.target.value) - 1]; if (i !== undefined) onPin(day.stocks[i]!.symbol); }} aria-valuetext={v !== null ? `${lit}, ${nth(place + 1)} of ${of}, ${move(v)}` : 'No stock picked'} className="stage-walk"
+          style={{ left: `calc(var(--u)*${f.barX - 6})`, top: `calc(var(--u)*${f.top})`, width: `calc(var(--u)*${f.barW + 12})`, height: `calc(var(--u)*${f.bottom - f.top})` }} />
+      </label>
+    </div>
+  );
+}
+
+const Groups = memo(function Groups({ groups }: { groups: string[] }) {
+  return <>{groups.map((d, i) => <path key={i} d={d} />)}</>;
+});
+
+function Halo({ x, y, end, middle, light, children }: { x: number; y: number; end?: boolean; middle?: boolean; light?: boolean; children: React.ReactNode }) {
+  return <text x={x} y={y} textAnchor={middle ? 'middle' : end ? 'end' : 'start'} fontSize={light ? 12.5 : 13.5} fontWeight={light ? 400 : 700} fill="var(--text)" stroke="var(--bg)" strokeWidth="4" strokeLinejoin="round" paintOrder="stroke" pointerEvents="none">{children}</text>;
+}
+
+/** The middle line of the two sectors a step is about. */
+function twoSectors(day: StageDay, k: number, set: ReadonlySet<string> | null, index: number, s: Scale, desk: boolean) {
+  if (!desk || !set || index >= 0) return null;
+  const names = Array.from(new Set(day.stocks.filter((q) => set.has(q.symbol)).map((q) => q.sector)));
+  if (names.length !== 2 || names.includes(null)) return null;
+  return names.map((name) => {
+    const m = middleOf(day.stocks.flatMap((q, i) => (q.sector === name ? [day.at(i, k)] : [])).filter((v): v is number => v !== null));
+    return m === null ? null : <Halo key={name} x={s.x(k) - 8} y={s.y(m) + (m < 0 ? 18 : -10)} end>{name} {move(m)}</Halo>;
+  });
+}
+
+/** How many stocks sit in each half percent at this moment. */
+function Steps({ day, k }: { day: StageDay; k: number }) {
+  const bins = new Array<number>(18).fill(0);
+  day.stocks.forEach((_, i) => { const v = day.at(i, k); if (v !== null && v !== 0) bins[Math.max(0, Math.min(17, Math.floor(v / 0.5) + 9))]! += 1; });
+  const most = Math.max(1, ...bins);
+  return (
+    <g>
+      <text x="62" y="105" fill="var(--muted)">Stocks by % move, in half-percent steps</text>
+      {bins.map((n, j) => <rect key={j} x={62 + j * 13} y={152 - (n / most) * 38} width="11" height={(n / most) * 38} fill={j > 8 ? 'var(--green)' : 'var(--red)'} />)}
+      <g fill="var(--muted)" textAnchor="middle"><text x="75" y="168">−4%</text><text x="179" y="168">0</text><text x="283" y="168">+4%</text></g>
+    </g>
+  );
+}
+
+/** The three strongest and weakest as charts, the next sixteen of each side as tiles. */
+function Panels({ day, k, shown, bars, lit, onHover, onOpen }: { day: StageDay; k: number; shown: Record<'bull' | 'bear', StageStock[]>; bars: Map<string, StageBar[]>; lit: string | null; onHover: (s: string | null) => void; onOpen: (s: string) => void }) {
+  const now = day.moment(k);
+  const of = now.order.length;
+  const index = useMemo(() => new Map(day.stocks.map((s, i) => [s.symbol, i])), [day.stocks]);
+  const placed = SLOTS.map((slot, n) => ({ slot, stock: shown[slot.side][n % PER_SIDE] }));
+  return (
+    <>
+      <g fill="none">
+        {placed.map(({ slot, stock }) => {
+          if (!stock) return null;
+          const i = index.get(stock.symbol)!;
+          const place = now.place[i]!;
+          if (place < 0) return null;
+          const v = day.at(i, k)!;
+          const on = stock.symbol === lit;
+          return <path key={stock.symbol} d={curveTo(barY(DESK, place, of), slot)} stroke={v < 0 ? 'var(--red)' : 'var(--green)'} strokeWidth={on ? 2.4 : 1} opacity={on ? 1 : lit ? 0.12 : 0.5} />;
+        })}
+      </g>
+      {placed.map(({ slot, stock }) => stock && <Panel key={stock.symbol} slot={slot} stock={stock} v={day.at(index.get(stock.symbol)!, k)} place={now.place[index.get(stock.symbol)!]!} of={of} k={k} day={day} bars={bars.get(stock.symbol)} on={stock.symbol === lit} faded={lit !== null && stock.symbol !== lit} onHover={onHover} onOpen={onOpen} />)}
+      {(['bull', 'bear'] as const).map((side) => shown[side].length === 0 && <text key={side} x="1046" y={side === 'bull' ? 170 : 480} fontSize="14" fill="var(--muted)">No {side === 'bull' ? 'stock above' : 'stock below'} yesterday’s close here</text>)}
+    </>
+  );
+}
+
+const rupees = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Whole rupees where the paise say nothing. */
+const whole = (n: number) => (n < 200 ? rupees(n) : Math.round(n).toLocaleString('en-IN'));
+
+const Panel = memo(function Panel({ slot: g, stock: q, v, place, of, k, day, bars, on, faded, onHover, onOpen }: { slot: Slot; stock: StageStock; v: number | null; place: number; of: number; k: number; day: StageDay; bars: StageBar[] | undefined; on: boolean; faded: boolean; onHover: (s: string | null) => void; onOpen: (s: string) => void }) {
+  const end = k === day.last;
+  const colour = v === null || v === 0 ? 'var(--muted)' : v > 0 ? 'var(--up-text)' : 'var(--down-text)';
+  const label = `${q.symbol}, ${move(v)}${place >= 0 ? `, ${nth(place + 1)} of ${of}` : ''}${end && q.state ? `, ${q.state}` : ''}${end && q.checks ? `, ${q.checks.held} of ${q.checks.of} checks hold` : ''}. Open its record`;
+  return (
+    <a
+      href={`/intelligence?symbol=${encodeURIComponent(q.symbol)}`} aria-label={label} data-testid={`stage-${g.kind}`} data-symbol={q.symbol} className="stage-panel" style={{ opacity: faded ? 0.5 : 1 }}
+      onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); onOpen(q.symbol); }}
+      onPointerEnter={() => onHover(q.symbol)} onPointerLeave={() => onHover(null)} onFocus={() => onHover(q.symbol)} onBlur={() => onHover(null)}
+    >
+      <rect className="edge" x={g.x} y={g.y} width={g.w} height={g.h} fill={g.side === 'bull' ? 'var(--green-bg)' : 'var(--red-bg)'} stroke={on ? 'var(--text)' : 'none'} strokeWidth="1.6" />
+      {g.kind === 'tile' ? <Tile g={g} q={q} v={v} colour={colour} /> : <Card g={g} q={q} v={v} colour={colour} place={place} of={of} k={k} day={day} bars={bars} end={end} />}
+    </a>
+  );
+});
+
+function Tile({ g, q, v, colour }: { g: Slot; q: StageStock; v: number | null; colour: string }) {
+  const p = q.profile && profilePaths(q.profile, { x: g.x + 6, y: g.y + 18, w: g.w - 12, h: g.h - 22 });
+  return (
+    <>
+      <text x={g.x + 6} y={g.y + 13} fontWeight="700" fill="var(--text)" textLength={q.symbol.length > 9 ? g.w - 62 : undefined} lengthAdjust="spacingAndGlyphs">{q.symbol}</text>
+      <text x={g.x + g.w - 5} y={g.y + 13} textAnchor="end" fill={colour}>{v === null ? '–' : move(v)}</text>
+      {p ? <><path d={p.up} fill="var(--green)" /><path d={p.down} fill="var(--red)" /></> : <text x={g.x + 6} y={g.y + 30} fontSize="11" fill="var(--muted)">No volume read</text>}
+    </>
+  );
+}
+
+function Card({ g, q, v, colour, place, of, k, day, bars, end }: { g: Slot; q: StageStock; v: number | null; colour: string; place: number; of: number; k: number; day: StageDay; bars: StageBar[] | undefined; end: boolean }) {
+  const cx = g.x + 198;
+  const cw = g.w - 206;
+  const top = g.y + 7;
+  const h = g.h - 39;
+  const before = q.previousClose;
+  const low = Math.min(before, q.low ?? before, ...(bars ?? []).map((b) => b.l));
+  const high = Math.max(before, q.high ?? before, ...(bars ?? []).map((b) => b.h));
+  const room = (high - low) * 0.03;
+  const y = (n: number) => top + ((high + room - n) / (high - low + 2 * room || 1)) * h;
+  const c = bars && candlePaths(bars, slotOf, end ? Infinity : k, { x: cx + 2, y: top, w: cw - 4, h }, low - room, high + room);
+  const marks = end ? marksOf(q.marks) : null;
+  const seen = end ? null : (bars ?? []).filter((b) => (slotOf(b.t) ?? 99) <= k);
+  const lo = seen ? Math.min(...seen.map((b) => b.l)) : q.low;
+  const hi = seen ? Math.max(...seen.map((b) => b.h)) : q.high;
+  const price = v === null ? null : end ? q.ltp : before * (1 + v / 100);
+  const inRange = lo !== null && hi !== null && Number.isFinite(lo) && Number.isFinite(hi) && hi > lo && price !== null ? Math.max(0, Math.min(1, (price - lo) / (hi - lo))) : null;
+  return (
+    <>
+      <text x={g.x + 10} y={g.y + 18} fontSize="15" fontWeight="700" fill="var(--text)">{q.symbol}</text>
+      <text x={g.x + 188} y={g.y + 18} textAnchor="end" fill="var(--muted)">{place >= 0 ? `${nth(place + 1)} of ${of}` : ''}</text>
+      <text x={g.x + 10} y={g.y + 42} fontSize="21" fontWeight="700" fill={colour}>{v === null ? '–' : move(v)}</text>
+      <text x={g.x + 188} y={g.y + 42} textAnchor="end" fill="var(--text)">{price === null ? '' : `₹${rupees(price)}`}</text>
+      <text x={g.x + 10} y={g.y + 59} fill="var(--text)">{end ? (q.state ?? 'No setup now') : `At ${day.label(k)}`}</text>
+      {marks && <Marks groups={marks} x={g.x + 10} y={g.y + g.h - 29} colour={g.side === 'bull' ? 'var(--green)' : 'var(--red)'} />}
+      <text x={g.x + 10} y={g.y + g.h - 7} fill="var(--muted)">{!end ? 'Checks: at the latest candle only' : q.checks ? `${q.checks.held} of ${q.checks.of} checks hold` : 'Checks need a setup'}</text>
+      <rect x={cx} y={top} width={cw} height={h} fill="var(--card)" />
+      {c && bars.length > 0 ? <><path d={c.up} fill="var(--green)" stroke="var(--green)" strokeWidth=".7" /><path d={c.down} fill="var(--red)" stroke="var(--red)" strokeWidth=".7" /></> : <text x={cx + 8} y={top + 18} fill="var(--muted)">{q.path && !bars ? 'Loading the candles' : 'No candles read'}</text>}
+      <path d={`M${cx} ${y(before).toFixed(1)}h${cw}`} stroke="var(--text)" strokeWidth="1.2" />
+      {inRange !== null && <><rect x={cx} y={g.y + g.h - 25} width={cw} height="4" fill="var(--border)" /><rect x={cx} y={g.y + g.h - 25} width={cw * inRange} height="4" fill={g.side === 'bull' ? 'var(--green)' : 'var(--red)'} /><rect x={cx + cw * inRange - 1.2} y={g.y + g.h - 28} width="2.4" height="10" fill="var(--text)" /><text x={cx} y={g.y + g.h - 7} fill="var(--muted)">Low {whole(lo!)}</text><text x={cx + cw} y={g.y + g.h - 7} textAnchor="end" fill="var(--muted)">High {whole(hi!)}</text></>}
+      <text x={cx + cw / 2} y={g.y + g.h - 7} textAnchor="middle" fill="var(--muted)">Prev close {whole(before)}</text>
+    </>
+  );
+}
+
+/** Ten small squares in three groups: filled holds, empty does not, a short line could not be read. */
+export function Marks({ groups, x, y, colour }: { groups: Mark[][]; x: number; y: number; colour: string }) {
+  let at = x;
+  return (
+    <>
+      {groups.flatMap((g, i) => {
+        const out = g.map((m, j) => {
+          const px = at + j * 9.5;
+          return m === 'pass' ? <rect key={`${i}${j}`} x={px} y={y} width="7" height="7" fill={colour} /> : m === 'fail' ? <rect key={`${i}${j}`} x={px + 0.5} y={y + 0.5} width="6" height="6" fill="none" stroke="var(--muted)" /> : <rect key={`${i}${j}`} x={px} y={y + 3} width="7" height="1.4" fill="var(--muted)" />;
+        });
+        at += g.length * 9.5 + 6;
+        return out;
+      })}
+    </>
+  );
+}
+
+/** The day of one stock as a small line, with yesterday's close under or over it. */
+export function Spark({ stock, className }: { stock: StageStock; className?: string }) {
+  const path = stock.path;
+  if (!path || path.length < 2) return <span className={cn('block text-[11px] text-muted', className)}>No line read</span>;
+  const all = path.filter((v): v is number => v !== null);
+  const lo = Math.min(0, ...all);
+  const hi = Math.max(0, ...all);
+  const y = (v: number) => 2 + ((hi - v) / (hi - lo || 1)) * 16;
+  let pen = false;
+  const d = path.map((v, i) => { if (v === null) { pen = false; return ''; } const c = `${pen ? 'L' : 'M'}${((i / 74) * 116).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; return c; }).join('');
+  return <svg viewBox="0 0 116 20" preserveAspectRatio="none" className={className} aria-hidden="true"><path d={`M0 ${y(0).toFixed(1)}H116`} stroke="var(--text)" strokeWidth="1" vectorEffect="non-scaling-stroke" /><path d={d} fill="none" stroke={stock.pct < 0 ? 'var(--red)' : 'var(--green)'} strokeWidth="1.4" vectorEffect="non-scaling-stroke" /></svg>;
+}
+
+/** What the picture means, on the example of the stock that is lit. */
+function Guide({ day, stock, line, onClose, phone }: { day: StageDay; stock: StageStock | null; line: string; onClose: () => void; phone?: boolean }) {
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => { box.current?.focus({ preventScroll: true }); }, []);
+  const end = day.moment(day.last);
+  const i = stock ? day.stocks.indexOf(stock) : -1;
+  const first = i >= 0 && day.slots > 0 ? day.at(i, 0) : null;
+  const marks = marksOf(stock?.marks);
+  const busy = stock?.profile ? stock.profile.rising.map((r, n) => r + stock.profile!.falling[n]!) : null;
+  const top = busy ? busy.indexOf(Math.max(...busy)) / busy.length : null;
+  const items: Array<[string, string, string]> = [
+    ['One line is one stock', `It starts at yesterday’s close, the ${line} line. Green means above it, red means below.`, stock && first !== null ? `${stock.symbol} was at ${move(first)} by ${day.label(0)} and is at ${move(stock.pct)} ${day.live ? 'now' : 'at the close'}.` : ''],
+    ['Bold line: the middle stock', 'Half of all stocks did better, half did worse. The shaded band holds the middle half.', `The middle stock is at ${move(end.middle)}.`],
+    ['The bar counts them', 'Lines gather here in order, the strongest at the top.', `${end.up} up and ${end.down} down.${i >= 0 && end.place[i]! >= 0 ? ` ${stock!.symbol} is ${nth(end.place[i]! + 1)} from the top.` : ''}`],
+    ['A curve leads to each panel', 'The three strongest and three weakest get a chart, the next sixteen on each side a tile. A tile stacks prices from the day’s low, at the bottom, to its high. A longer bar means more was traded there: green in candles that rose, red in candles that fell.', top !== null ? `${stock!.symbol} traded most in the ${top < 0.34 ? 'lower' : top < 0.67 ? 'middle' : 'upper'} third of its day.` : ''],
+    ['Ten marks are ten checks', 'Three questions: is the stock itself moving this way, is anything else moving with it, is the setup still in one piece? A filled mark holds, an empty one does not, a short line could not be read. It is a count of facts. It is not a grade, and it does not say what comes next.', marks && stock?.checks ? `${stock.symbol}: ${marks.map((g) => `${g.filter((m) => m === 'pass').length} of ${g.length}`).join(', ')}. Together, ${stock.checks.held} of ${stock.checks.of} hold.` : ''],
+  ];
+  return (
+    <section ref={box} tabIndex={-1} aria-label="How to read this" onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }} className={cn('flex flex-col gap-2.5 border border-t-[3px] border-border2 border-t-text bg-card p-4 shadow-elev3 outline-none', phone ? 'mt-3 rounded-b-card' : 'absolute -bottom-2 -left-1.5 -right-1.5 z-[5] rounded-b-card')}>
+      <div className="flex items-center gap-3"><h2 className="text-[17px] font-bold">How to read this{!phone && ', left to right'}</h2>{stock && <span className="text-[13px] text-muted max-[760px]:hidden">Worked example: {stock.symbol}, the line that is lit</span>}<button type="button" onClick={onClose} className="ml-auto min-h-[24px] px-1 font-semibold text-accent hover:underline">Close</button></div>
+      <ol className={cn('grid gap-5', !phone && 'grid-cols-[208fr_222fr_190fr_356fr_380fr]')}>
+        {items.map(([title, text, example], n) => (
+          <li key={title} className="flex flex-col gap-1.5 text-[13px] leading-snug">
+            <b className="flex items-center gap-2 text-[14px]"><span aria-hidden="true" className="grid h-[22px] w-[22px] shrink-0 place-items-center rounded-full bg-accent text-[12px] text-bg">{n + 1}</span>{title}</b>
+            <p>{text}</p>
+            {example && <p className="border-t border-border pt-1.5 text-muted">{example}</p>}
+          </li>
+        ))}
+      </ol>
+      <p className="text-[12px] text-muted">More about one stock: press its panel. <UiLink href="/intelligence?view=list" className="text-accent hover:underline">All of them as a list</UiLink></p>
+    </section>
+  );
+}

@@ -26,9 +26,14 @@ export interface WorkstationAgent {
   inputs: string[];
   outputs: string[];
   state: AgentRunState;
+  /** One word, decided on the server and the same in the console. */
+  word: 'working' | 'idle' | 'late' | 'failed' | 'off' | 'silent';
+  wordLabel: string;
   lastSeen: string | null;
   detail: string | null;
   transitions24h: number;
+  runs24h: number;
+  errors24h: number;
 }
 
 /** Mirrors `WorkstationRun`. */
@@ -189,6 +194,8 @@ export type MarketIntel =
 
 export const intelligenceKeys = {
   market: (rows: 'top' | 'all' = 'top') => ['intelligence', 'market', rows] as const,
+  stage: ['intelligence', 'stage'] as const,
+  stageCandles: (symbols: string) => ['intelligence', 'stage-candles', symbols] as const,
   pipeline: ['intelligence', 'pipeline'] as const,
   agents: ['intelligence', 'agents'] as const,
   core: ['intelligence', 'core'] as const,

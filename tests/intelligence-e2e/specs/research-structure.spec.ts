@@ -32,7 +32,7 @@ test('Research structure is the Intelligence evidence record, behind the same ac
   const locked = page.getByTestId('research-structure-locked');
   await expect(locked).toBeVisible({ timeout: 90_000 });
   await expect(locked).toContainText('part of StartOva Intelligence');
-  await expect(page.getByTestId('intel-evidence')).toHaveCount(0);
+  await expect(page.getByTestId('intel-checks')).toHaveCount(0);
 
   // With Intelligence: the same record Intelligence shows.
   await grantPlan(page.request, token, 'intelligence');
@@ -59,5 +59,5 @@ test('Research structure is the Intelligence evidence record, behind the same ac
   await section.getByRole('link', { name: 'Open in Intelligence' }).click();
   await expect(page).toHaveURL(/\/intelligence\?symbol=RELIANCE/, { timeout: 60_000 });
   await passDisciplineGate(page);
-  await expect(page.getByTestId('intel-evidence-title')).toContainText('RELIANCE', { timeout: 90_000 });
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('RELIANCE', { timeout: 90_000 });
 });

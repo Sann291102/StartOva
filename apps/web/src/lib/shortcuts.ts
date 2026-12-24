@@ -23,6 +23,14 @@ export const SHORTCUTS: ReadonlyArray<{ group: string; keys: ReadonlyArray<{ com
     ],
   },
   {
+    group: 'On the picture of a day in Intelligence',
+    keys: [
+      { combo: 'Left and Right', description: 'A candle back or on, with the time strip chosen' },
+      { combo: 'Home and End', description: 'The first candle, the latest' },
+      { combo: 'Esc', description: 'Close the guide, leave full screen' },
+    ],
+  },
+  {
     group: 'Also',
     keys: [
       { combo: 'Ctrl P', description: 'Search' },

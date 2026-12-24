@@ -54,6 +54,10 @@ export interface VelaChartViewProps {
   showIndicatorBar?: boolean;
   /** Enable volume indicator when symbol has volume data (default false). */
   showVolume?: boolean;
+  /** The candles carry volume, so what needs it can be offered. `showVolume` implies it. */
+  hasVolume?: boolean;
+  /** Opens and closes the drawing tools from outside; without it the chart decides by its size. */
+  toolsOpen?: boolean;
   /** Logarithmic price scale (default false). */
   logScale?: boolean;
   /** LocalStorage key scope for persisting manual user drawings. */
@@ -88,9 +92,10 @@ class InlineSeriesFeed implements MarketDataFeed {
     this.volume = volume;
   }
 
-  setBars(next: OHLCV[], ticker?: string): void {
+  setBars(next: OHLCV[], ticker?: string, volume?: boolean): void {
     this.bars = next;
     if (ticker) this.ticker = ticker;
+    if (volume !== undefined) this.volume = volume;
   }
 
   pushBar(bar: OHLCV): void {
@@ -159,6 +164,8 @@ function VelaChartInner({
   showDrawingToolbar = false,
   showIndicatorBar = false,
   showVolume = false,
+  hasVolume = false,
+  toolsOpen,
   logScale = false,
   persistenceKey,
   indicatorPersistKey,
@@ -176,9 +183,11 @@ function VelaChartInner({
   // Auto-collapse the 79-tool drawing toolbar on narrow mobile viewports or
   // compact stacked tiles (< 300px tall) so candles and attribution have full
   // room; users can toggle it open anytime via `Tools`.
-  const [toolsVisible, setToolsVisible] = useState<boolean>(() =>
+  const [toolsOwn, setToolsVisible] = useState<boolean>(() =>
     height >= 300 && (typeof window !== 'undefined' ? window.innerWidth >= 640 : true),
   );
+
+  const toolsVisible = toolsOpen ?? toolsOwn;
 
   const lastSigRef = useRef<string>('');
   const lastLoadedPersistKeyRef = useRef<string>('');
@@ -214,7 +223,7 @@ function VelaChartInner({
 
     const resolvedTheme = readStartOvaTheme();
     const appearance = useSettingsStore.getState().prefs.appearance;
-    const feed = new InlineSeriesFeed(initialBars, symbol, showVolume);
+    const feed = new InlineSeriesFeed(initialBars, symbol, showVolume || hasVolume);
     const renderer = new NativeRenderer();
     feedRef.current = feed;
     rendererRef.current = renderer;
@@ -275,6 +284,11 @@ function VelaChartInner({
       if (!showDrawingToolbar || !persistenceKey || !chartRef.current) return;
       savePersistedDrawings(persistenceScope, persistenceKey, chartRef.current.drawings.toJSON());
     };
+    // A price that came while the candles were still loading is not lost.
+    const uLoaded = chart.on('load:end', () => {
+      const last = barsRef.current[barsRef.current.length - 1];
+      if (last) feed.pushBar(last);
+    });
     const uCreated = chart.on('drawing:created', persistNow);
     const uEdited = chart.on('drawing:edited', persistNow);
     const uRemoved = chart.on('drawing:removed', persistNow);
@@ -303,6 +317,7 @@ function VelaChartInner({
     onChartReady?.(chart);
 
     return () => {
+      uLoaded();
       uCreated();
       uEdited();
       uRemoved();
@@ -470,7 +485,7 @@ function VelaChartInner({
     const nextBars = candlesToVelaOhlcv(candles);
     const sig = historySignature(nextBars, fitKey, intervalMinutes);
     barsRef.current = nextBars;
-    feed.setBars(nextBars, symbol);
+    feed.setBars(nextBars, symbol, showVolume || hasVolume);
 
     if (nextBars.length >= 2) {
       const dir = nextBars[nextBars.length - 1].close >= nextBars[0].close ? 'up' : 'down';
@@ -500,7 +515,7 @@ function VelaChartInner({
           // Swallow transient cancellation when switching symbols rapidly.
         });
     }
-  }, [candles, fitKey, intervalMinutes, seriesType, symbol]);
+  }, [candles, fitKey, intervalMinutes, seriesType, symbol, showVolume, hasVolume]);
 
   // O(1) live forming-bar patch — ZERO setMarket, ZERO zoom reset!
   useEffect(() => {

@@ -7,6 +7,7 @@ import {
   type ComponentSpec,
 } from '@startova/ai-core';
 import { PrismaService } from '../prisma/prisma.service';
+import { agentWord, type AgentWord } from './agent-word';
 import { probeUrl } from './service-probe.service';
 import { TelemetryService } from '../telemetry/telemetry.service';
 import {
@@ -20,8 +21,16 @@ import {
 } from './component-status';
 
 const DAY_MS = 86_400_000;
+/** The customer screen asks every few seconds; one read serves everyone for this long. */
+const WORDS_TTL_MS = 10_000;
 /** A run still `running` this long after it started is reported as abandoned (derived, never written). */
 export const ABANDONED_RUN_MS = 10 * 60_000;
+
+export interface AgentFacts {
+  word: AgentWord;
+  runs24h: number;
+  errors24h: number;
+}
 
 /** Processes other than the API run their own env; their gates are reported by their heartbeats. */
 function gateOnHere(spec: ComponentSpec): boolean {
@@ -35,10 +44,45 @@ function gateOnHere(spec: ComponentSpec): boolean {
  */
 @Injectable()
 export class RegistryService {
+  /** A cache of public platform facts, per process and safe to lose. */
+  private words: { at: number; value: Promise<Map<string, AgentFacts>> } | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly telemetry: TelemetryService,
   ) {}
+
+  /** Each agent's word, by `system|agent`, without the "working right now" part. */
+  agentWords(now = new Date()): Promise<Map<string, AgentFacts>> {
+    if (this.words && now.getTime() - this.words.at < WORDS_TTL_MS) return this.words.value;
+    const value = Promise.all([this.snapshot(now), this.agentRuns(new Date(now.getTime() - DAY_MS))]).then(
+      ([s, runs]) =>
+        new Map(
+          s.components
+            .filter((c) => c.telemetry.system && c.telemetry.agent)
+            .map((c) => {
+              const key = `${c.telemetry.system}|${c.telemetry.agent}`;
+              return [key, { word: c.word, ...(runs.get(key) ?? { runs24h: 0, errors24h: 0 }) }] as const;
+            }),
+        ),
+    );
+    this.words = { at: now.getTime(), value };
+    // A failed read is not kept: the next caller tries again.
+    value.catch(() => {
+      this.words = null;
+    });
+    return value;
+  }
+
+  /** Runs of the last day each agent took part in, and how many of them failed. */
+  private async agentRuns(since: Date): Promise<Map<string, Omit<AgentFacts, 'word'>>> {
+    const rows = await this.prisma.$queryRaw<Array<{ system: string; agent: string; runs: bigint; errors: bigint }>>`
+      SELECT r.system, a.agent, COUNT(*) AS runs, COUNT(*) FILTER (WHERE r.status = 'error') AS errors
+      FROM "AgentRun" r CROSS JOIN LATERAL unnest(r."agentsRan") AS a(agent)
+      WHERE r."startedAt" >= ${since}
+      GROUP BY r.system, a.agent`;
+    return new Map(rows.map((r) => [`${r.system}|${r.agent}`, { runs24h: Number(r.runs), errors24h: Number(r.errors) }]));
+  }
 
   async snapshot(now = new Date()) {
     const since = new Date(now.getTime() - DAY_MS);
@@ -108,6 +152,7 @@ export class RegistryService {
         ...spec,
         gateOn,
         ...derived,
+        word: agentWord(derived, false, now),
         evidence: {
           ...evidence,
           aiCalls24h: {

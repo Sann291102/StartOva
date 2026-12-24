@@ -54,6 +54,10 @@ const preset: Partial<Config> = {
           DEFAULT: 'var(--fill)',
           on: 'var(--on-fill)',
         },
+        // the two order buttons; everything else that has a direction uses up and down
+        buy: 'var(--buy)',
+        sell: 'var(--sell)',
+        'on-side': 'var(--on-side)',
         flat: 'var(--flat)',
         navy: 'var(--navy)',
         hover: 'var(--hover)',

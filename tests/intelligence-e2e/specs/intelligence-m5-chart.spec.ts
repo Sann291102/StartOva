@@ -9,7 +9,7 @@ import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, reg
  * appear depends on the market, and the journey says what it saw.
  *
  * Proves (owner decision, 2026-12-20): a customer gets markers as times,
- * kinds and words only. No chart JSON, board working line or panel text
+ * kinds and words only. No chart JSON, board working line or mark
  * carries a price, a zone edge or a VWAP value. Guards: 401, 403, 400.
  */
 
@@ -28,7 +28,7 @@ async function chart(request: APIRequestContext, token: string, symbol: string) 
 }
 
 test.describe('StartOva Intelligence, milestone 5', () => {
-  test('chart markers: guards, no prices anywhere, and the chart workspace', async ({ browser, request }) => {
+  test('chart markers: guards, no prices anywhere, and the chart of one stock', async ({ browser, request }) => {
     test.setTimeout(420_000);
 
     // ---- two real accounts: B without the capability, A with it.
@@ -93,42 +93,24 @@ test.describe('StartOva Intelligence, milestone 5', () => {
     test.info().annotations.push({ type: 'marker kinds seen', description: [...kindsSeen].join(', ') || 'none' });
     if (process.env.E2E_EXPECT_MARKERS === '1') expect(withEvents, 'the scan should have written markers').not.toBeNull();
 
-    // ---- the screen: the chart follows the evidence symbol
-    if (withEvents) {
-      // Select it through the user's own pins, as a customer would.
-      expect((await request.put(`${API}/workstation/pins/${encodeURIComponent(withEvents)}`, auth(tokenA))).status()).toBe(200);
-    }
-    await page.goto('/intelligence');
+    // ---- the day of one stock on screen, with the same marks as words and times
+    const symbol = withEvents ?? symbols[0];
+    await page.goto(`/intelligence?symbol=${encodeURIComponent(symbol)}`);
     await passDisciplineGate(page);
-    const ws = page.getByTestId('intel-chart-workspace');
-    await expect(ws).toBeVisible();
-    await expect(ws.getByTestId('not-built-yet')).toHaveCount(0);
-    if (withEvents) {
-      await page.getByTestId('intel-evidence-pins').getByRole('button', { name: withEvents, exact: true }).click();
-      await expect(ws).toContainText(`Chart workspace · ${withEvents}`);
-      await expect(ws.getByTestId('intel-chart-event').first()).toBeVisible();
+    await expect(page.getByTestId('focus-chart').or(page.getByTestId('intel-day-missing'))).toBeVisible({ timeout: 60_000 });
+    if (withEvents && (await page.getByTestId('focus-chart').isVisible())) {
+      const kinds = page.getByRole('group', { name: 'Which marks' });
+      const box = kinds.getByRole('checkbox').first();
+      if (await box.isVisible().catch(() => false)) {
+        const marks = page.getByTestId('focus-mark');
+        for (const name of await kinds.getByRole('checkbox').all()) await name.setChecked(true);
+        await expect(marks.first()).toBeVisible();
+        for (const text of await marks.allTextContents()) expect(text).not.toMatch(/\d[\d,]*\.\d{2}/);
+        await page.getByRole('button', { name: 'Marks', exact: true }).click();
+        await expect(marks).toHaveCount(0);
+      }
     }
-    // Six legend switches; gaps start hidden, and a switch toggles.
-    const legend = ws.getByTestId('intel-chart-legend');
-    await expect(legend.getByRole('button')).toHaveCount(6);
-    await expect(legend.getByTestId('intel-chart-kind-fvg')).toHaveAttribute('aria-pressed', 'false');
-    await legend.getByTestId('intel-chart-kind-bos').click();
-    await expect(legend.getByTestId('intel-chart-kind-bos')).toHaveAttribute('aria-pressed', 'false');
-    await legend.getByTestId('intel-chart-kind-bos').click();
-
-    // Candles from the feed route, or a named reason; never a blank box.
-    await expect(ws.locator('canvas').first().or(ws.getByTestId('intel-chart-candles-unavailable'))).toBeVisible({ timeout: 30_000 });
-
-    // No price or banned word anywhere in the panel's text.
-    const panelText = await ws.innerText();
-    expect(bannedWording(panelText), panelText.slice(0, 600)).toEqual([]);
-
-    // "Open the 5m chart" in the evidence panel scrolls here.
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await page.getByTestId('intel-evidence-chart').click();
-    await expect(page).toHaveURL(/#intel-chart$/);
-    await expect(ws).toBeInViewport();
-    await ws.screenshot({ path: test.info().outputPath('m5-chart-workspace.png') });
+    await page.screenshot({ path: test.info().outputPath('m5-chart.png') });
 
     await ctxA.close();
     await ctxB.close();

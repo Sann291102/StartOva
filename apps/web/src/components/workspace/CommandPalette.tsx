@@ -50,8 +50,7 @@ function SearchWindow({ close }: { close: () => void }) {
       toggleSidebar: s.toggleSidebar,
       openNotifications: () => s.setNotificationCenterOpen(true),
       openShortcutsHelp: () => s.setShortcutsHelpOpen(true),
-      resetLayout: () => s.applyLayout(s.activeTab().activeLayoutId),
-      newWorkspaceTab: () => { s.addWorkspaceTab(); },
+      resetLayout: () => s.applyLayout(useWorkspaceStore.getState().tradeLayout.id),
       askAssistant: (question) => s.askAssistant(question),
     };
   }, [router]);

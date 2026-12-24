@@ -11,10 +11,8 @@ import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, reg
  * It proves:
  *   - the decision list is the last finished pass's own: its three counts are
  *     the pass's stage 06/07/08 counts, and each row is one of the API's rows;
- *   - the filters split the list into "every gating check holds" and "held
- *     back", and every held-back row names the checks that hold it back;
- *   - opening a row shows its record's gating checks and who agrees and who
- *     disagrees, matching GET /workstation/evidence;
+ *   - the last three steps of the pass list exactly their own records, and a
+ *     press on one opens it;
  *   - an agent's drawer shows its health from its own runs, its schedule and,
  *     for a pipeline agent, its votes in the last pass, matching the API;
  *   - an unknown agent is a 404, and nothing here shows price-shaped text.
@@ -83,59 +81,22 @@ test.describe('Decisions and agent detail', () => {
       expect(r.stage === 'setup').toBe(r.gate.blocking.length > 0);
     }
 
-    await page.goto('/intelligence');
+    await page.goto('/intelligence?view=agents');
     await passDisciplineGate(page);
-    const panel = page.getByTestId('intel-decisions');
-    await expect(panel).toBeVisible();
-    await expect(page.getByTestId('intel-decisions-pass')).toHaveAttribute('data-run', d.pass!.runId, { timeout: 60_000 });
-    await expect(page.getByTestId('intel-decisions-count-setups')).toHaveText(String(counts.setups));
-    await expect(page.getByTestId('intel-decisions-count-risk')).toHaveText(String(counts.risk));
-    await expect(page.getByTestId('intel-decisions-count-ready')).toHaveText(String(counts.ready));
-    const rows = panel.getByTestId('intel-decision-row');
-    await expect(rows).toHaveCount(Math.min(d.rows.length, 40));
-    // The first row on screen is the API's first row (furthest along first).
-    if (d.rows.length) {
-      await expect(rows.first()).toHaveAttribute('data-symbol', d.rows[0].symbol);
-      await expect(rows.first()).toHaveAttribute('data-stage', d.rows[0].stage);
+    // The three last steps list their records: all, those that hold every deciding check, those in a retest.
+    for (const [key, count] of [['decision', counts.ready], ['risk', counts.risk], ['setup', counts.setups]] as const) {
+      await page.locator(`[data-testid="intel-step"][data-key="${key}"]`).click();
+      const list = page.getByTestId('intel-open-records');
+      await expect(list).toBeVisible();
+      if (count === 0) await expect(list).toContainText('No record is at this step.');
+      else await expect(list.getByRole('table')).toHaveAttribute('aria-rowcount', String(count + 1));
+      expect(PRICE_SHAPED.test(await list.innerText())).toBe(false);
     }
-    if (d.rows.length > 40) {
-      await panel.getByTestId('intel-decisions-show-all').click();
-      await expect(rows).toHaveCount(d.rows.length);
-    }
-    await panel.screenshot({ path: 'test-results/decisions-01-list.png' });
-
-    // Filters: every gating check holds, and held back (each held-back row says why).
-    await panel.getByTestId('intel-decisions-filter-holding').click();
-    await expect(rows).toHaveCount(Math.min(counts.risk, d.rows.length > 40 ? counts.risk : 40));
-    for (const stage of await rows.evaluateAll((els) => els.map((e) => e.getAttribute('data-stage')))) expect(stage).not.toBe('setup');
-    await panel.getByTestId('intel-decisions-filter-held_back').click();
-    const heldBack = counts.setups - counts.risk;
-    await expect(rows).toHaveCount(d.rows.length > 40 ? heldBack : Math.min(heldBack, 40));
-    if (heldBack > 0) {
-      await expect(rows.first().getByTestId('intel-decision-blocking')).toBeVisible();
-      await expect(rows.first()).toHaveAttribute('data-stage', 'setup');
-    }
-    await panel.getByTestId('intel-decisions-filter-all').click();
-    expect(PRICE_SHAPED.test(await panel.innerText())).toBe(false);
-
-    // Opening a row shows its record's gating checks and who agrees, as the evidence API says.
     if (d.rows.length) {
       const pick = d.rows[0];
-      await rows.first().click();
-      const votes = page.getByTestId('intel-agent-evidence');
-      await expect(votes).toContainText(pick.symbol);
-      const ev = await get<{ status: string; sides: Record<string, { status: string; gate?: { held: number; of: number } }> }>(
-        `/workstation/evidence/${encodeURIComponent(pick.symbol)}`,
-      );
-      const side = ev.sides?.[pick.side];
-      if (side && side.status !== 'none' && side.gate) {
-        await expect(page.getByTestId('intel-votes-gate')).toHaveAttribute('data-held', String(side.gate.held));
-        await expect(page.getByTestId('intel-votes-gate')).toHaveAttribute('data-of', String(side.gate.of));
-        await expect(page.getByTestId('intel-votes-groups')).toContainText('Agree');
-        await expect(page.getByTestId('intel-votes-assessed')).toContainText('IST');
-      }
-      expect(PRICE_SHAPED.test(await votes.innerText())).toBe(false);
-      await votes.screenshot({ path: 'test-results/decisions-02-votes.png' });
+      await page.getByTestId('intel-open-records').getByRole('button', { name: pick.symbol, exact: true }).first().click();
+      await expect(page.getByTestId('intel-focus')).toHaveAttribute('data-symbol', pick.symbol);
+      await page.goBack();
     }
 
     // ---- An agent's drawer: health from its own runs, schedule, votes in the last pass.
@@ -147,21 +108,12 @@ test.describe('Decisions and agent detail', () => {
     }>('/workstation/agents/intelligence/zone-detector');
     expect(detail.health.runs24h).toBeGreaterThan(0);
     expect(detail.schedule.cadenceMs).toBe(300_000);
-    await page.getByTestId('intel-agent-card-zone-detector').click();
-    const drawer = page.getByTestId('intel-agent-drawer');
-    await expect(drawer).toBeVisible();
-    await expect(drawer.getByTestId('intel-agent-health')).toHaveAttribute('data-status', detail.health.status);
-    await expect(drawer.getByTestId('intel-agent-health-counts')).toContainText(`${detail.health.runs24h} runs`);
-    await expect(drawer.getByTestId('intel-agent-schedule')).toContainText('Every 5 min');
-    if (detail.votes) {
-      await expect(drawer.getByTestId('intel-agent-votes')).toHaveAttribute('data-setups', String(detail.votes.setups));
-      for (const c of detail.votes.byCheck) {
-        await expect(drawer.getByTestId(`intel-agent-vote-${c.check}`)).toContainText(`${c.agree} agree`);
-      }
-    }
-    await expect(drawer.getByTestId('intel-agent-finding')).toHaveCount(detail.findings.length);
+    await page.locator('[data-testid="intel-agent"][data-agent="zone-detector"]').click();
+    const drawer = page.getByTestId('intel-agent-panel');
+    await expect(drawer).toContainText('Runs in 24 hours');
+    await expect(drawer.getByRole('listitem')).toHaveCount(Math.min(12, detail.findings.length));
+    if (detail.votes) await expect(drawer).toContainText(`On ${detail.votes.setups} open`);
     expect(PRICE_SHAPED.test(await drawer.innerText())).toBe(false);
-    await drawer.screenshot({ path: 'test-results/decisions-03-agent-drawer.png' });
     await page.keyboard.press('Escape');
 
     // An agent that is not on the roster, or a system that does not exist.
@@ -220,16 +172,13 @@ test.describe('Decisions and agent detail', () => {
     const mine = d.findings.filter(ours);
     expect(d.votes).toBeNull(); // a Sentinel agent owns no gating check
 
-    await page.goto('/intelligence');
+    await page.goto('/intelligence?view=agents');
     await passDisciplineGate(page);
-    await page.getByTestId('intel-agent-card-market-intelligence').click();
-    const drawer = page.getByTestId('intel-agent-drawer');
-    await expect(drawer).toBeVisible();
-    await expect(drawer.getByTestId('intel-agent-health')).toHaveAttribute('data-status', 'reporting');
-    await expect(drawer.getByTestId('intel-agent-findings')).toContainText(mine[0].detail);
-    await expect(drawer.getByTestId('intel-agent-votes')).toHaveCount(0);
+    await page.locator('[data-testid="intel-agent"][data-agent="market-intelligence"]').click();
+    const drawer = page.getByTestId('intel-agent-panel');
+    await expect(drawer).toContainText(mine[0].detail);
+    await expect(drawer).not.toContainText('Its votes in the last pass');
     expect(PRICE_SHAPED.test(await drawer.innerText())).toBe(false);
-    await drawer.screenshot({ path: 'test-results/decisions-04-sentinel-drawer.png' });
 
     // Another subscriber: the same agent, the same health counts, not the question.
     await new Promise((r) => setTimeout(r, 15_000));

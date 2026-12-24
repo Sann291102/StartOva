@@ -31,9 +31,22 @@ export function velaDrawingsStorageKey(scope: string, seriesKey: string): string
   return `startova:vela:drawings:v1:${scope}:${seriesKey}`;
 }
 
+/**
+ * What was kept before choices belonged to a person goes to the first person who
+ * opens the chart again, once, so nobody loses a drawing and nobody else sees it.
+ */
+function adopt(own: string, shared: string): void {
+  if (own === shared || window.localStorage.getItem(own) !== null) return;
+  const old = window.localStorage.getItem(shared);
+  if (old === null) return;
+  window.localStorage.setItem(own, old);
+  window.localStorage.removeItem(shared);
+}
+
 export function loadPersistedDrawings(scope: string, seriesKey: string): unknown | null {
   if (typeof window === 'undefined') return null;
   try {
+    adopt(velaDrawingsStorageKey(scope, seriesKey), velaDrawingsStorageKey('local', seriesKey));
     const raw = window.localStorage.getItem(velaDrawingsStorageKey(scope, seriesKey));
     if (!raw) return null;
     return JSON.parse(raw) as unknown;
@@ -70,6 +83,18 @@ export function loadPersistedIndicators(scope: string, indicatorKey: string): st
     return Array.from(new Set(parsed.filter((v): v is string => typeof v === 'string' && v.trim().length > 0)));
   } catch {
     return [];
+  }
+}
+
+/** The same, but null when nothing was ever chosen for this instrument. */
+export function keptIndicators(scope: string, indicatorKey: string): string[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const own = velaIndicatorsStorageKey(scope, indicatorKey);
+    adopt(own, velaIndicatorsStorageKey('local', indicatorKey));
+    return window.localStorage.getItem(own) === null ? null : loadPersistedIndicators(scope, indicatorKey);
+  } catch {
+    return null;
   }
 }
 

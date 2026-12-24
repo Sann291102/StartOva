@@ -1,8 +1,7 @@
-import { ProgressClient } from '@/components/learning-v2/ProgressClient';
+import { Progress } from '@/components/learning/new/Progress';
 
-export const metadata = { title: 'Your progress — StartOva Learning' };
+export const metadata = { title: 'Your learning progress, StartOva' };
 
-/** Attempts, accuracy, strong and weak concepts, and recommendations from real answers. */
 export default function LearningProgressPage() {
-  return <ProgressClient />;
+  return <Progress />;
 }

@@ -109,6 +109,7 @@ export class LearningController {
         streak: summary.streak,
         lastActivityAt: summary.lastActivityAt,
         continueLearning: summary.continueLearning,
+        completedLessons: summary.completedLessons,
       },
     };
   }

@@ -114,6 +114,7 @@ export default defineConfig({
       'src/backtest/execution-simulator.spec.ts',
       'src/backtest/backtest-metrics.spec.ts',
       'src/backtest/backtest-config.spec.ts',
+      'src/backtest/backtest-allowance.db.spec.ts',
       // Canonical market analysis: which symbols have an NSE analysis path,
       // that a crypto request makes NO outbound call to the NSE engine at all,
       // and that Sentinel's premium verdict cannot cross this route.
@@ -581,6 +582,7 @@ export default defineConfig({
       //  · status is derived from measurements only, and "no measurement" is
       //    never drawn as idle or healthy
       'src/registry/component-status.spec.ts',
+      'src/registry/agent-word.spec.ts',
       //  · the registry is pinned to the code: an unregistered lease job,
       //    agent name, perceptor or heartbeat id fails here
       'src/registry/registry-catalog.spec.ts',
@@ -612,6 +614,8 @@ export default defineConfig({
       'src/workstation/structure-engine.spec.ts',
       // M3 scan: opt-in switch, lease, unavailable symbols stored with a reason, rows joined without invention.
       'src/workstation/structure-scan.spec.ts',
+      // Market stage: session bars, paths, volume shape, reasons for missing history, both routes' gates.
+      'src/workstation/stage.spec.ts',
       // M4 evidence records: every engine-state mapping, append-on-change only, terminal invalidation, wording rules.
       'src/workstation/evidence-record.spec.ts',
       // M4 writer and GET /workstation/evidence/:symbol: append-only, no change no entry, stale keeps state, no prices.

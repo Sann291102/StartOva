@@ -47,6 +47,8 @@ export interface StatusInput {
   /** True when Indian markets are closed / holiday and session-bound agents are sleeping. */
   sessionDormant?: boolean;
   sessionReason?: string | null;
+  /** The registry's word and its reason. When known it decides: the customer screen shows the same word. */
+  measured?: { word: 'working' | 'idle' | 'late' | 'failed' | 'off' | 'silent'; reason: string } | null;
   now: number;
 }
 
@@ -94,6 +96,9 @@ export function deriveAgentStatus(input: StatusInput): AgentStatus {
   const lastActivityAt = latest(input.lastSeen, input.lastRunAt);
   const make = (tone: AgentTone, reason: string): AgentStatus => ({ tone, label: TONE_LABEL[tone], reason, lastActivityAt });
 
+  // Switched off outranks a transition left over from before it was.
+  if (input.measured?.word === 'off') return { ...make('inactive', input.measured.reason), label: 'Switched off' };
+
   // A live transition outranks everything: it is the only "right now" fact.
   if (input.state === 'error') return make('failed', 'Its latest transition was an error.');
   if (input.state === 'thinking') return make('processing', 'Reported a thinking transition just now.');
@@ -101,6 +106,10 @@ export function deriveAgentStatus(input: StatusInput): AgentStatus {
     return make('transmitting', `Reported a ${input.state} transition just now.`);
   }
   if (input.state === 'queued') return make('waiting', 'Queued behind other work.');
+
+  if (input.measured?.word === 'failed') return make('failed', input.measured.reason);
+  if (input.measured?.word === 'late') return { ...make('waiting', input.measured.reason), label: 'Late' };
+  if (input.measured?.word === 'silent') return make('unknown', input.measured.reason);
 
   if (input.sessionDormant) {
     return make('dormant', input.sessionReason ?? 'DORMANT — INDIAN MARKETS CLOSED');

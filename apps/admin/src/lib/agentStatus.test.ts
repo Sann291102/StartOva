@@ -46,6 +46,16 @@ describe('deriveAgentStatus', () => {
     expect(deriveAgentStatus({ ...base, state: 'queued' }).tone).toBe('waiting');
   });
 
+  it('shows the word the customer screen shows', () => {
+    const measured = (word: 'off' | 'late' | 'failed' | 'silent' | 'idle') => ({ word, reason: 'measured' });
+    const busy = { ...base, transitions24h: 50, lastSeen: secondsAgo(5) };
+    expect(deriveAgentStatus({ ...busy, state: 'thinking', measured: measured('off') })).toMatchObject({ label: 'Switched off', tone: 'inactive' });
+    expect(deriveAgentStatus({ ...busy, measured: measured('late') })).toMatchObject({ label: 'Late', tone: 'waiting' });
+    expect(deriveAgentStatus({ ...busy, measured: measured('failed') }).tone).toBe('failed');
+    expect(deriveAgentStatus({ ...base, sessionDormant: true, measured: measured('silent') }).tone).toBe('unknown');
+    expect(deriveAgentStatus({ ...busy, measured: measured('idle') }).tone).toBe('operational');
+  });
+
   it('takes the later of lastSeen and the last run as the latest activity', () => {
     const status = deriveAgentStatus({ ...base, transitions24h: 5, lastSeen: secondsAgo(20), lastRunAt: secondsAgo(90) });
     expect(status.lastActivityAt).toBe(secondsAgo(20));

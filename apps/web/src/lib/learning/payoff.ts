@@ -136,7 +136,11 @@ export function buildPayoffProfile(
   yearsToExpiry: number,
   samples = 161,
 ): PayoffProfile {
-  const legs = resolveLegs(strategy.legs, spot, strikeStep, yearsToExpiry);
+  return profileOf(resolveLegs(strategy.legs, spot, strikeStep, yearsToExpiry), spot, strikeStep, samples);
+}
+
+/** The same for legs whose strikes and prices are already known, live ones for instance. */
+export function profileOf(legs: ResolvedLeg[], spot: number, strikeStep: number, samples = 161): PayoffProfile {
   const strikes = legs.map((l) => l.strikePrice);
 
   // The window has to reach past the BREAKEVENS, not merely past the strikes.

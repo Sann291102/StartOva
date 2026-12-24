@@ -1,126 +1,74 @@
 import { notFound } from 'next/navigation';
-import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Badge, Card } from '@startova/ui';
+import { KeyValue, Section, UiLink } from '@startova/ui';
+import { Shape, UseIt } from '@/components/learning/new/Strategies';
 import { getAllIds, getEntry } from '@/lib/learning/catalog';
 import type { Strategy } from '@/lib/learning/types';
 
-/**
- * A single lesson, rendered from its markdown in `docs/learning/`.
- *
- * Until this route existed the app could show a strategy's payoff shape but
- * never explain it — the prose sat in the repo where no user could reach it.
- * Statically generated at build time, same as the rest of the Hub.
- */
-
+/** One article of the content library (board "Strategy"), written into the page when the site is built. */
 export function generateStaticParams() {
   return getAllIds().map((id) => ({ id }));
 }
 
-export async function generateMetadata({ params: paramsPromise }: { params: Promise<{ id: string }> }) {
-  // Next 15+ passes route params as a Promise.
-  const params = await paramsPromise;
-  const entry = getEntry(params.id);
-  return { title: entry ? `${entry.name} — StartOva Learning` : 'Learning — StartOva' };
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const entry = getEntry((await params).id);
+  return { title: entry ? `${entry.name}, StartOva Learning` : 'Learning, StartOva' };
 }
 
-function isStrategy(entry: NonNullable<ReturnType<typeof getEntry>>): entry is Strategy {
-  return 'legs' in entry;
-}
+const isStrategy = (entry: NonNullable<ReturnType<typeof getEntry>>): entry is Strategy => 'legs' in entry;
 
-export default async function LessonPage({ params: paramsPromise }: { params: Promise<{ id: string }> }) {
-  // Next 15+ passes route params as a Promise.
-  const params = await paramsPromise;
-  const entry = getEntry(params.id);
+/** "moderately-bullish" in the head of an article is "Moderately bullish" on the page. */
+const plain = (t: string) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`.replace(/(\w)-(\w)/g, '$1 $2');
+/** The name stands above the text already. */
+const textOf = (body: string) => body.replace(/^\s*# [^\n]*\n/, '');
+
+const PROSE = [
+  'text-[16px] leading-[1.6]',
+  '[&_h1]:pb-1 [&_h1]:pt-3 [&_h1]:text-[20px] [&_h1]:font-bold [&_h2]:pb-1 [&_h2]:pt-5 [&_h2]:text-[18px] [&_h2]:font-semibold [&_h3]:pb-1 [&_h3]:pt-3 [&_h3]:text-[16px] [&_h3]:font-semibold',
+  '[&_p]:pb-3 [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:mb-3 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:py-0.5',
+  '[&_code]:rounded-tag [&_code]:bg-hover [&_code]:px-1 [&_code]:text-[14px] [&_pre]:mb-3 [&_pre]:overflow-x-auto',
+  '[&_table]:mb-3 [&_table]:w-full [&_table]:text-left [&_table]:text-[13px] [&_th]:border-b [&_th]:border-border2 [&_th]:py-1.5 [&_th]:pr-3 [&_th]:font-semibold [&_td]:border-b [&_td]:border-border [&_td]:py-1.5 [&_td]:pr-3 [&_td]:align-top',
+  '[&_a]:text-accent [&_blockquote]:mb-3 [&_blockquote]:border-l-[3px] [&_blockquote]:border-accent [&_blockquote]:px-3.5 [&_blockquote_p:last-child]:pb-0',
+].join(' ');
+
+export default async function StrategyPage({ params }: { params: Promise<{ id: string }> }) {
+  const entry = getEntry((await params).id);
   if (!entry) notFound();
-
+  const strategy = isStrategy(entry) ? entry : null;
   return (
-    <div className="mx-auto max-w-[820px] space-y-4 p-4">
-      <div>
-        <Link href="/learning" className="text-[11px] font-semibold text-accent hover:underline">
-          ← All lessons
-        </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <h1 className="text-lg font-bold text-text">{entry.name}</h1>
-          <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">
-            {entry.tier}
-          </Badge>
-          {isStrategy(entry) && (
-            <Badge tone="neutral" className="px-1.5 py-0 text-[9px]">
-              {entry.legs.length} {entry.legs.length === 1 ? 'leg' : 'legs'}
-            </Badge>
+    <div className="px-5 pb-10 max-[760px]:px-4 max-[760px]:pb-24" data-testid="strategy-article">
+      <div className="pb-1.5 pt-3.5"><UiLink href="/learning/strategies" className="inline-block py-1 text-[12px] text-accent hover:underline">Strategies</UiLink></div>
+      <div className="flex flex-wrap gap-x-8 gap-y-6">
+        <div className="min-w-0 max-w-full flex-[999_1_560px]">
+          <article className="flex max-w-[72ch] flex-col gap-3.5">
+            <h1 className="text-[28px] font-bold leading-9 max-[760px]:text-[22px] max-[760px]:leading-8">{entry.name}</h1>
+            <p className="text-[16px] leading-[1.6]">{entry.summary}</p>
+            {strategy && <figure className="max-w-[420px]"><Shape legs={strategy.legs} name={strategy.name} /><figcaption className="pt-1 text-[12px] text-muted">The shape of its result at expiry, price from left to right. A drawing without figures.</figcaption></figure>}
+            <div className={`${PROSE} max-w-full overflow-x-auto`}>
+              {/* Links inside the articles are paths of the library and lead nowhere here, so only web addresses stay links. */}
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={{ a: ({ children, href }) => (href?.startsWith('https://') ? <a href={href} rel="noreferrer noopener" target="_blank">{children}</a> : <span>{children}</span>) }}>{textOf(entry.body)}</ReactMarkdown>
+            </div>
+            <p className="text-[12px] text-muted">It describes how a structure behaves. It is not a recommendation, not a signal and not advice for you.</p>
+          </article>
+        </div>
+        <aside className="flex min-w-0 max-w-full flex-[1_1_330px] flex-col gap-5">
+          {strategy && (
+            <>
+              <UseIt strategy={{ id: strategy.id, name: strategy.name, category: strategy.category, tier: strategy.tier, summary: strategy.summary, legs: strategy.legs }} />
+              <Section title="At a glance">
+                <KeyValue items={[
+                  { label: 'Outlook it expresses', value: plain(strategy.outlook) },
+                  { label: 'Opens with', value: strategy.net === 'credit' ? 'A credit' : strategy.net === 'debit' ? 'A debit' : 'No net cost' },
+                  { label: 'Best case', value: strategy.maxProfit }, { label: 'Worst case', value: strategy.maxLoss }, { label: 'Breakeven', value: strategy.breakeven },
+                  ...Object.entries(strategy.greeks).map(([k, v]) => ({ label: `${k.charAt(0).toUpperCase()}${k.slice(1)}`, value: plain(v) })),
+                ]} />
+              </Section>
+            </>
           )}
-        </div>
-        <p className="mt-1 text-[12px] leading-relaxed text-muted">{entry.summary}</p>
+          <Section title="Read first"><UiLink href="/learning/lessons/options-basics" className="block py-1 text-[13px] text-accent hover:underline">Options fundamentals</UiLink><UiLink href="/learning/lessons/risk-advanced" className="block py-1 text-[13px] text-accent hover:underline">Expectancy, drawdown and losing streaks</UiLink></Section>
+        </aside>
       </div>
-
-      {isStrategy(entry) && (
-        <Card title="At a glance">
-          <dl className="grid grid-cols-1 gap-x-6 gap-y-1.5 text-[11.5px] sm:grid-cols-2">
-            <Row label="Outlook it expresses" value={entry.outlook} />
-            <Row label="Opens with" value={entry.net === 'credit' ? 'a credit' : entry.net === 'debit' ? 'a debit' : 'no net cost'} />
-            <Row label="Best case" value={entry.maxProfit} />
-            <Row label="Worst case" value={entry.maxLoss} />
-            <Row label="Breakeven" value={entry.breakeven} />
-            {Object.keys(entry.greeks).length > 0 && (
-              <Row
-                label="Exposures"
-                value={Object.entries(entry.greeks)
-                  .map(([k, v]) => `${k} ${v}`)
-                  .join(' · ')}
-              />
-            )}
-          </dl>
-        </Card>
-      )}
-
-      {/* Prose styling is explicit rather than via a typography plugin, which
-          this app does not include. */}
-      <Card title="Lesson">
-        <div
-          className={[
-            'text-[12.5px] leading-relaxed text-muted',
-            '[&_h1]:mb-2 [&_h1]:text-base [&_h1]:font-bold [&_h1]:text-text',
-            '[&_h2]:mb-1.5 [&_h2]:mt-5 [&_h2]:text-[13px] [&_h2]:font-bold [&_h2]:text-text',
-            '[&_h3]:mb-1 [&_h3]:mt-4 [&_h3]:text-[12px] [&_h3]:font-semibold [&_h3]:text-text',
-            '[&_p]:mb-2.5',
-            '[&_strong]:font-semibold [&_strong]:text-text',
-            '[&_ul]:mb-2.5 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:mb-2.5 [&_ol]:list-decimal [&_ol]:pl-5',
-            '[&_li]:mb-1',
-            '[&_code]:rounded [&_code]:bg-bg [&_code]:px-1 [&_code]:py-0.5 [&_code]:font-mono [&_code]:text-[11px] [&_code]:text-text',
-            '[&_table]:mb-3 [&_table]:w-full [&_table]:text-left [&_table]:text-[11.5px]',
-            '[&_th]:border-b [&_th]:border-border [&_th]:pb-1 [&_th]:pr-3 [&_th]:font-semibold [&_th]:text-text',
-            '[&_td]:border-b [&_td]:border-border [&_td]:py-1 [&_td]:pr-3 [&_td]:align-top',
-            '[&_a]:text-accent hover:[&_a]:underline',
-            '[&_blockquote]:border-l-2 [&_blockquote]:border-border2 [&_blockquote]:pl-3 [&_blockquote]:italic',
-          ].join(' ')}
-        >
-          <ReactMarkdown
-            remarkPlugins={[remarkGfm]}
-            // Cross-references in the markdown are repo paths like
-            // `greeks/gamma.md`. Many targets are not authored yet, so they
-            // render as plain text rather than as links that 404.
-            components={{ a: ({ children, href }) => (href?.startsWith('http') ? <a href={href}>{children}</a> : <span>{children}</span>) }}
-          >
-            {entry.body}
-          </ReactMarkdown>
-        </div>
-      </Card>
-
-      <p className="text-[10px] leading-relaxed text-faint">
-        Educational material describing how a structure behaves. Not a recommendation, not a signal, and not personalised
-        advice. Source: <code className="font-mono">{entry.path}</code>
-      </p>
-    </div>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex gap-2">
-      <dt className="w-36 shrink-0 text-faint">{label}</dt>
-      <dd className="text-text">{value}</dd>
     </div>
   );
 }

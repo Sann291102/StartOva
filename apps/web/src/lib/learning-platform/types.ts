@@ -39,6 +39,8 @@ export interface CoursesResponse {
      *  2026-08-05 so the frontend can link straight to the right lesson
      *  instead of guessing. */
     continueLearning: { lessonId: string; courseId: string } | null;
+    /** The caller's own finished lessons. Absent on older API builds. */
+    completedLessons?: string[];
   };
 }
 

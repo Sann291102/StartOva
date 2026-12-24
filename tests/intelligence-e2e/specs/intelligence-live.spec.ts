@@ -86,8 +86,10 @@ test.describe('Live updates (M6)', () => {
     await passDisciplineGate(page);
     const live = page.getByTestId('intel-live');
     await expect(live).toHaveAttribute('data-status', 'live', { timeout: 30_000 });
-    await expect(page.getByTestId('intel-live-status')).toHaveText('Live updates');
-    await page.getByTestId('intel-live').screenshot({ path: 'test-results/live-01-status.png' });
+    await expect(live).toContainText('New reads arrive by themselves.');
+    // The roster is read on the agents' page.
+    await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Agents' }).click();
+    await expect(page.getByTestId('intel-roster').getByTestId('intel-agent').first()).toBeVisible();
 
     // A run the subscriber starts: its notice makes the screen re-read the roster within seconds.
     // While live, the roster's own timer is once a minute, so a re-read this soon is the push.
@@ -98,7 +100,6 @@ test.describe('Live updates (M6)', () => {
     const reread = await page.waitForResponse((r) => r.url().includes('/workstation/agents') && r.request().method() === 'GET', { timeout: 15_000 });
     expect(reread.status()).toBe(200);
     expect(Date.now() - askedAt).toBeLessThan(15_000);
-    await expect(page.getByTestId('intel-live-last')).toBeVisible();
   });
 
   /**
@@ -123,7 +124,7 @@ test.describe('Live updates (M6)', () => {
     let resyncs = 0;
     let down = false;
     page.on('response', (r) => {
-      if (down && r.url().includes('/workstation/market') && r.status() === 200) resyncs++;
+      if (down && r.url().includes('/workstation/stage') && r.status() === 200) resyncs++;
     });
     const until = Date.now() + windowMs;
     while (Date.now() < until) {
@@ -141,22 +142,22 @@ test.describe('Live updates (M6)', () => {
     }
     expect(seen).toContain('reconnecting');
     expect(seen[seen.length - 1]).toBe('live');
-    // Back on its own, and every panel re-read (the market board among them).
+    // Back on its own, and every panel re-read (the stage among them).
     expect(resyncs).toBeGreaterThan(0);
   });
 
-  test('the stream refuses callers without access, carries notices only, and works across API servers', async ({ page }) => {
+  test('the stream refuses callers without access, carries notices only, and works across API servers', async ({ page: first, browser, baseURL }) => {
     test.setTimeout(600_000);
-    expect((await page.request.get(`${API}/workstation/stream`)).status()).toBe(401);
+    expect((await first.request.get(`${API}/workstation/stream`)).status()).toBe(401);
 
     await new Promise((r) => setTimeout(r, 15_000));
     const locked = newPerson('live-locked');
-    await registerAndVerify(page, locked);
-    const lockedToken = await accessToken(page);
+    await registerAndVerify(first, locked);
+    const lockedToken = await accessToken(first);
     expect((await readStream(API, lockedToken, () => true, 10_000)).status).toBe(403);
 
-    await page.context().clearCookies();
-    await page.evaluate(() => localStorage.clear());
+    // Another person has another browser.
+    const page = await (await browser.newContext({ baseURL })).newPage();
     await new Promise((r) => setTimeout(r, 15_000));
     const { token } = await subscriber(page, 'live-replicas');
 

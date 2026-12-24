@@ -49,32 +49,30 @@ test.describe('option chain and strategy picker', () => {
     await passDisciplineGate(page);
 
     if (FEED_STATE === 'down') {
-      // The chart panel's own connection notice or the chain tab's: either way
-      // it says the chain is missing instead of drawing one.
-      await expect(page.getByText(/Option chain not connected|No live option chain for NIFTY/).first()).toBeVisible({ timeout: 90_000 });
+      await expect(page.getByTestId('option-chain-unavailable')).toContainText('cannot be loaded right now', { timeout: 90_000 });
       // No invented ladder: no strike table, no expiry tabs, no stat tiles.
       await expect(page.getByRole('columnheader', { name: 'Strike' })).toHaveCount(0);
-      await expect(page.getByRole('tablist', { name: 'Expiry' })).toHaveCount(0);
-      await expect(page.getByText('Max Pain')).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Expiry' })).toHaveCount(0);
+      await expect(page.getByText(/max pain/i)).toHaveCount(0);
 
       await page.goto('/learning/strategies');
       await page.getByRole('button', { name: /^See .* on a chart$/ }).first().click();
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByTestId('expiries-unavailable')).toBeVisible({ timeout: 60_000 });
-      await expect(dialog.getByRole('button', { name: 'Show on chart' })).toBeDisabled();
-      await expect(dialog.locator('option')).toHaveCount(0);
+      await expect(dialog.getByRole('button', { name: 'Draw it' })).toBeDisabled();
+      await expect(dialog.getByLabel('Expiry')).toHaveCount(0);
     } else {
       // Real expiries: each tab is a date label from Dhan's list ("29 Dec").
-      const tabs = page.getByRole('tablist', { name: 'Expiry' }).getByRole('tab');
+      const tabs = page.getByRole('group', { name: 'Expiry' }).getByRole('button');
       await expect(tabs.first()).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/, { timeout: 90_000 });
-      await expect(page.getByText(/Live from Dhan's Option Chain API for NIFTY/)).toBeVisible({ timeout: 90_000 });
+      await expect(page.getByRole('region', { name: /^Option chain of NIFTY/ })).toBeVisible({ timeout: 90_000 });
       await expect(page.getByTestId('option-chain-unavailable')).toHaveCount(0);
 
       await page.goto('/learning/strategies');
       await page.getByRole('button', { name: /^See .* on a chart$/ }).first().click();
       const dialog = page.getByRole('dialog');
-      await expect(dialog.getByRole('button', { name: 'Show on chart' })).toBeEnabled({ timeout: 60_000 });
-      await expect(dialog.locator('option').first()).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);
+      await expect(dialog.getByRole('button', { name: 'Draw it' })).toBeEnabled({ timeout: 60_000 });
+      await expect(dialog.getByLabel('Expiry').locator('option').first()).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);
     }
   });
 });

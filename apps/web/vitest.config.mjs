@@ -169,6 +169,11 @@ export default defineConfig({
       'src/lib/intelligence/chart.test.ts',
       // M6 live push: SSE parsing, backoff, which panels each notice re-reads.
       'src/lib/intelligence/live.test.ts',
+      // Market stage: slots, gaps, volume split, ranking and panel geometry.
+      'src/lib/intelligence/stage/stage.test.ts',
+      'src/lib/intelligence/stage/day.test.ts',
+      'src/lib/intelligence/stage/response.test.ts',
+      'src/lib/intelligence/stage/filter.test.ts',
       // The last leg of the market-data path: a bridge quote -> the strings a
       // card renders. Cover for the reported defect where a closed market
       // showed every index at 0.00, and for the `?? 0` reflex that caused it —
@@ -215,6 +220,10 @@ export default defineConfig({
       'src/lib/renewal.test.ts',
       'src/lib/legal/plan-texts.test.ts',
       'src/lib/storage-migration.test.ts',
+      // The order ticket's lot size: a time limit, and never a guessed lot.
+      'src/lib/orders/*.test.ts',
+      // The Trade page: its address, its layouts and what a contract is made of.
+      'src/lib/trade/*.test.ts',
       // Wake-word matching and speech text preparation: pure, no DOM. The
       // matcher's false-positive behaviour is the thing worth asserting — a
       // wake word that fires on ordinary speech is worse than none.
