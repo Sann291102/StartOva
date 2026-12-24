@@ -21,7 +21,7 @@ export function answerFootprint(source: FootprintSource | null, recorder: Footpr
       marketOpen: source.marketOpen(),
       feed: source.feed(),
       storage: recorder.storage(),
-      instruments: source.instruments.map(({ key, exchange, symbol, name, tickSize }) => ({ key, exchange, symbol, name, tickSize, lastTradeAt: recorder.lastTradeAt(key) })),
+      instruments: source.instruments.map(({ key, exchange, symbol, name, tickSize }) => ({ key, exchange, symbol, name, tickSize, lastTradeAt: recorder.lastTradeAt(key), volume: recorder.volume(key) })),
     };
     return send(200, status);
   }

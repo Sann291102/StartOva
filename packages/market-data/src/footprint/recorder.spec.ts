@@ -92,6 +92,17 @@ describe('footprint recorder', () => {
     expect(volume(store.at(NSE, '10:00:00'))).toBe(105);
   });
 
+  it('says what the exchange counted and what was recorded, for the daily check', async () => {
+    const { r, tick } = setup();
+    await r.load();
+    expect(r.volume(NSE)).toEqual({ exchange: null, recorded: 0 });
+    tick('10:00:00', 1000); tick('10:00:10', 1100); tick('10:01:10', 1150);
+    // After the close the exchange goes on counting; the footprint does not.
+    tick('15:31:00', 5000);
+    expect(r.volume(NSE)).toEqual({ exchange: 5000, recorded: 150 });
+    expect(r.volume(BSE)).toEqual({ exchange: null, recorded: 0 });
+  });
+
   it('after a reconnect the volume traded meanwhile is not counted', async () => {
     const { r, store, tick } = setup();
     await r.load();

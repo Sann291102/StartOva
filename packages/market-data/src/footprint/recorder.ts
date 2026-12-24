@@ -45,7 +45,15 @@ export interface FootprintStatus {
   marketOpen: boolean;
   feed: { state: FootprintFeedState; since: number | null; reason: string | null };
   storage: { ok: boolean; reason: string | null };
-  instruments: Array<FootprintInstrument & { lastTradeAt: number | null }>;
+  instruments: Array<FootprintInstrument & { lastTradeAt: number | null; volume: FootprintVolume }>;
+}
+
+/** For checking the recording against the exchange. */
+export interface FootprintVolume {
+  /** Shares traded today as the exchange counts them, from the newest packet; null before the first. */
+  exchange: number | null;
+  /** Shares in today's rows. Less than the exchange's by the auctions and by what traded while nothing was recorded. */
+  recorded: number;
 }
 
 export interface StoredFootprintBar {
@@ -80,6 +88,7 @@ export class FootprintRecorder {
   private readonly bars = new Map<string, FootprintBar>();
   private readonly dirty = new Set<string>();
   private readonly lastTrade = new Map<string, number>();
+  private readonly dayVolume = new Map<string, number>();
   private day: number;
   private loaded = false;
   private busy: Promise<void> | null = null;
@@ -92,6 +101,7 @@ export class FootprintRecorder {
 
   push(tick: FootprintTick): void {
     if (!this.keys.has(tick.key)) return;
+    this.dayVolume.set(tick.key, tick.dayVolume);
     const trade = this.splitter.push(tick);
     if (!trade) return;
     const day = sessionStart(trade.time);
@@ -109,6 +119,12 @@ export class FootprintRecorder {
 
   lastTradeAt(key: string): number | null {
     return this.lastTrade.get(key) ?? null;
+  }
+
+  volume(key: string): FootprintVolume {
+    let recorded = 0;
+    for (const [id, bar] of this.bars) if (bar.time >= this.day && id.startsWith(`${key}|`)) for (const l of bar.levels) recorded += l.sellVolume + l.buyVolume;
+    return { exchange: this.dayVolume.get(key) ?? null, recorded };
   }
 
   storage(): { ok: boolean; reason: string | null } {
