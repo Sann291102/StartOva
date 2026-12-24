@@ -5,6 +5,7 @@ import {
   resolveLevelRay,
   resolveLineSegment,
   resolvePoint,
+  resolveProfile,
   resolveRing,
   resolveZoneRect,
   type ChartDrawing,
@@ -44,6 +45,11 @@ export interface TaraPlay {
 export type DrawingsLayerData = ChartDrawing[] | { drawings: ChartDrawing[]; play: TaraPlay };
 
 let registered = false;
+
+/** What has no direction is grey, except what Tara points out: that is in her own colour. */
+function colorOf(d: ChartDrawing): string {
+  return d.direction === 'neutral' && d.tag === 'study' ? readCssToken('--accent') : directionColor(d.direction);
+}
 
 function directionColor(direction: DrawingDirection): string {
   if (direction === 'bullish') return readCssToken('--green');
@@ -99,7 +105,7 @@ function paintDrawings(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement,
     if (d.kind !== 'zone') continue;
     const rect = resolveZoneRect(d, view);
     if (!rect) continue;
-    const color = directionColor(d.direction);
+    const color = colorOf(d);
     const { shape } = shown(d);
     if (shape === 0) continue;
     const y = Math.min(rect.y1, rect.y2);
@@ -115,6 +121,20 @@ function paintDrawings(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement,
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
     ctx.strokeRect(rect.x1, y, w, h);
+  }
+
+  // Volume by price lies under the lines as well.
+  for (const d of drawings) {
+    if (d.kind !== 'profile') continue;
+    const rows = resolveProfile(d, view), { shape } = shown(d);
+    if (!rows || shape === 0) continue;
+    ctx.fillStyle = readCssToken('--accent');
+    rows.forEach((r, i) => {
+      // Row after row from the top, each growing to its length.
+      const grown = Math.max(0, Math.min(1, shape * rows.length - i));
+      ctx.globalAlpha = (r.inside ? 0.4 : 0.18) * strength(d);
+      ctx.fillRect(r.x, r.y + 0.5, r.w * grown, Math.max(1, r.h - 1));
+    });
   }
 
   // 2. Lines & horizontal levels.
@@ -137,7 +157,7 @@ function paintDrawings(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement,
       y2 = to.y + (to.ey - to.y) * to.p;
     }
     ctx.globalAlpha = strength(d);
-    ctx.strokeStyle = directionColor(d.direction);
+    ctx.strokeStyle = colorOf(d);
     ctx.lineWidth = 1.5;
     ctx.setLineDash(d.dashed ? [5, 4] : []);
     ctx.beginPath();
@@ -161,7 +181,7 @@ function paintDrawings(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement,
   for (const p of placed) {
     const visible = shown(p.drawing).label * strength(p.drawing);
     if (visible === 0) continue;
-    const color = directionColor(p.drawing.direction);
+    const color = colorOf(p.drawing);
     if (p.drawing.kind === 'note') {
       // The dotted line that ties the words to their bar.
       const at = resolvePoint(p.drawing, view);
@@ -199,9 +219,20 @@ function paintPointers(ctx: CanvasRenderingContext2D, drawings: readonly ChartDr
     const { shape } = shown(d);
     if (shape === 0) continue;
     const solid = strength(d);
-    ctx.strokeStyle = ctx.fillStyle = directionColor(d.direction);
+    ctx.strokeStyle = ctx.fillStyle = colorOf(d);
     ctx.globalAlpha = solid;
-    if (d.kind === 'ring') {
+    if (d.kind === 'curve') {
+      const points = resolveDots(d, view), seen = points.filter((p) => p.x >= 0 && p.x <= view.paneWidth);
+      // The same way along the bars in sight as the star goes.
+      const along = ease(shape) * (seen.length - 1), k = Math.floor(along), from = seen[k], to = seen[Math.min(seen.length - 1, k + 1)];
+      if (!from || !to) continue;
+      const end = shape === 1 ? Infinity : from.x + (to.x - from.x) * (along - k);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      points.filter((p) => p.x <= end).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      if (shape < 1) ctx.lineTo(end, from.y + (to.y - from.y) * (along - k));
+      ctx.stroke();
+    } else if (d.kind === 'ring') {
       const r = resolveRing(d, view);
       if (!r) continue;
       ctx.lineWidth = 2;

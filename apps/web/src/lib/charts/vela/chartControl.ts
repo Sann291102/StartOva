@@ -34,6 +34,13 @@ export interface VelaChartController {
   read(id: string): IndicatorReading | null;
   /** Send the star along the curve of an indicator. False when it does not move. */
   follow(id: string, line?: string): boolean;
+  /**
+   * Move closer to these times when the bars are too small to see, in 650 ms. The view the
+   * person had comes back when they touch the chart. False when it is close enough already.
+   */
+  closer(range: { from: number; to: number }, smooth: boolean): Promise<boolean>;
+  /** Hide the bars after this time and play them again, one by one. Ends early on a touch. */
+  replay(from: number, msPerBar: number): Promise<void>;
   /** The averages on the chart, oldest first. */
   averages(): Average[];
   /** Take one indicator off by its own id, whoever else has the same type. */

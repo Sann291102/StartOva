@@ -1,6 +1,8 @@
 import { runStudy, type IndicatorLines } from '../charts/studies/run';
-import { STUDY_NEEDS, type StudyId } from '../charts/studies/catalogue';
-import type { ChartDrawing } from '../charts/drawings';
+import { STUDY_FACTS, STUDY_NEEDS, type StudyId } from '../charts/studies/catalogue';
+import { loadFacts } from '../charts/studies/facts';
+import { candleTime, type ChartDrawing } from '../charts/drawings';
+import { motionWanted } from '../charts/motion/usePlay';
 import { MAIN_LINE, readIndicator } from '../charts/indicatorReadings';
 import { rememberStep, takeReplaced, takeStep, type TaraStep } from '../charts/taraSteps';
 import { AVERAGE_TYPES, averageLength, getVelaController, libraryIndicator, velaIndicatorLabel, type VelaChartController } from '../charts/vela/chartControl';
@@ -15,13 +17,14 @@ import type { AssistantAction } from './types';
 export type Answer = (text: string, steps: string[], more?: { draws?: boolean; disclaimer?: boolean }) => void;
 
 /**
- * What the last request came to. The check after a plan reads it, so that "looked, there
- * is none" or "not enough bars" is a finished step with an answer, and not a failure.
+ * What had nothing to draw when it ran last. The check after a plan reads it, so that
+ * "looked, there is none" or "not enough bars" is a finished step with an answer, and not
+ * a failure. By name, because the next question may come before the check of this one.
  */
-let last: { id: string; drew: boolean } | null = null;
-export const lastLook = () => last;
-export const forgetLook = () => { last = null; };
-export const foundNothing = (id: string) => { last = { id, drew: false }; };
+const empty = new Set<string>();
+export const nothingFor = (): string[] => Array.from(empty);
+export const foundNothing = (id: string) => { empty.add(id); };
+export const foundSomething = (id: string) => { empty.delete(id); };
 
 const store = () => useWorkspaceStore.getState();
 export const drawingsOn = (seriesKey: string): ChartDrawing[] => {
@@ -111,6 +114,7 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
     answer(`Couldn't add ${info.title}: ${res.error ?? 'unknown error'}.`, [`Failed to add ${type}`]);
     return;
   }
+  foundSomething(action.indicator);
   let replaced: TaraStep['replaced'];
   const oldest = there.length >= MOST_AVERAGES ? there[0] : undefined;
   if (res.isNew && oldest && ctrl.removeById(oldest.id)) {
@@ -129,6 +133,12 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
   );
 }
 
+/** The indicators of the last set on a chart. The next set takes their place. */
+const lastSet = new Map<string, string[]>();
+const SETS: readonly StudyId[] = ['trend-set', 'range-set'];
+/** How fast a replay shows one bar. */
+const REPLAY_MS = 90;
+
 export async function lookFor(study: StudyId, answer: Answer): Promise<void> {
   const series = barsToDrawOn(answer);
   if (!series) return foundNothing(study);
@@ -136,29 +146,45 @@ export async function lookFor(study: StudyId, answer: Answer): Promise<void> {
   const added: NonNullable<TaraStep['added']> = [];
   const lines: Record<string, IndicatorLines> = {};
 
-  const needs = STUDY_NEEDS[study] ?? [];
+  const needs = STUDY_NEEDS[study] ?? [], follow: string[] = [], isSet = SETS.includes(study);
   if (needs.length) {
     const ctrl = getVelaController(seriesKey);
     if (!ctrl) { foundNothing(study); answer('I need an open Trade chart for that.', ['No interactive chart']); return; }
+    if (isSet) for (const id of lastSet.get(seriesKey) ?? []) ctrl.removeById(id);
     for (const need of needs) {
       const res = ctrl.addIndicator(need.type, need.inputs);
       const reading = res.id ? await whenRead(ctrl, res.id) : null;
       if (res.id && res.isNew) added.push({ id: res.id, label: need.label });
+      if (res.id) follow.push(res.id);
       // The chart keeps one value per bar, in the order of the bars.
       lines[need.as] = Object.fromEntries((reading?.lines ?? []).map((l) => [l.name, l.points.map((p) => p.value)]));
     }
+    if (isSet) lastSet.set(seriesKey, added.map((a) => a.id));
     if (getVelaController(seriesKey) !== ctrl) return;
   }
 
   const { chartContext } = store();
+  const wanted = STUDY_FACTS[study];
+  const facts = wanted ? await loadFacts(wanted, chartContext?.symbol ?? '') : undefined;
+  // Another chart is open by now: this answer would be drawn on the wrong bars.
+  if (store().chartSeries?.seriesKey !== seriesKey) return;
   const before = drawingsOn(seriesKey);
-  const result = runStudy(study, { candles, lastPrice: series.lastPrice, drawings: before, fresh: chartContext?.fresh ?? 'none', now: new Date(), lines });
-  const drew = result.drawings.length > 0;
-  last = { id: study, drew };
+  const result = runStudy(study, { candles, lastPrice: series.lastPrice, drawings: before, fresh: chartContext?.fresh ?? 'none', now: new Date(), lines, venue: chartContext?.venue, facts });
+  const drew = result.drawings.length > 0, hands = getVelaController(seriesKey), moving = motionWanted();
+  if (drew && result.replayFrom !== undefined && moving) await hands?.replay(candleTime(candles[result.replayFrom]!), REPLAY_MS);
+  if (drew && result.closer) {
+    const last = candles.length - 1, step = candles.length > 1 ? candleTime(candles[last]!) - candleTime(candles[last - 1]!) : 0;
+    // Room on the right when the bars end before the view does.
+    await hands?.closer({ from: candleTime(candles[Math.max(0, result.closer.from)]!), to: candleTime(candles[Math.min(last, result.closer.to)]!) + Math.max(0, result.closer.to - last) * step }, moving);
+  }
+  if (store().chartSeries?.seriesKey !== seriesKey) return;
+  if (drew) foundSomething(study); else foundNothing(study);
   if (drew || added.length || hasDrawn(seriesKey, study)) rememberStep({ seriesKey, before, added });
   // Also when there is nothing: an older run must not stay under an answer that says no.
   store().replaceChartDrawingsBySource(seriesKey, study, result.drawings);
-  answer(result.say, result.steps, { draws: drew, disclaimer: true });
+  // A set has no drawing of ours: the star shows its first line instead.
+  const shows = drew || (isSet && !!follow[0] && !!hands?.follow(follow[0]));
+  answer(result.say, result.steps, { draws: shows, disclaimer: true });
 }
 
 export function ownDrawings(op: 'clear' | 'undo' | 'keep', answer: Answer): void {

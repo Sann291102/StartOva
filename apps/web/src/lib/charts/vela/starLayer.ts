@@ -15,6 +15,21 @@ export const STARTOVA_STAR_LAYER_ID = 'startova-tara-star';
 const TRAIL_STEPS = 9;
 const TRAIL_MS = 14;
 
+/** The live coordinates of each chart, by the element it stands in. */
+const views = new WeakMap<Element, RendererLayerArgs['coords']>();
+
+/**
+ * The view of a chart exactly as it is, in milliseconds: with parts of bars, and with the
+ * empty space after the newest one. The chart's own answer is cut to whole bars, so a view
+ * given back from it would be another one.
+ */
+export function exactView(box: Element): { from: number; to: number } | null {
+  const coords = views.get(box);
+  if (!coords?.barCount) return null;
+  const { from, to } = coords.visibleLogicalRange();
+  return { from: coords.logicalToTime(from), to: coords.logicalToTime(to) };
+}
+
 let registered = false;
 let body: Path2D | null = null;
 
@@ -118,7 +133,12 @@ export function ensureTaraStarLayer(): void {
       let ctx: CanvasRenderingContext2D | null = null;
       return {
         mount(el: HTMLCanvasElement) { canvas = el; ctx = el.getContext('2d'); },
-        hasContent: (args: RendererLayerArgs) => !!args.data,
+        // Asked on every frame, also when there is nothing to paint.
+        hasContent(args: RendererLayerArgs) {
+          const box = canvas?.closest('[data-chart-engine]');
+          if (box) views.set(box, args.coords);
+          return !!args.data;
+        },
         render(args: RendererLayerArgs) { if (canvas && ctx) paintStar(ctx, canvas, args); },
         destroy() { canvas = null; ctx = null; },
       };

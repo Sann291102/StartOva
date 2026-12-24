@@ -16,7 +16,7 @@ const LONGEST_MS = 12_000;
 const NONE: ChartDrawing[] = [];
 
 /** Motion is wanted, and there is somebody to see it. */
-function motionWanted(): boolean {
+export function motionWanted(): boolean {
   const { assistantMotion, assistantMode } = useWorkspaceStore.getState();
   return assistantMotion && assistantMode !== 'silent' && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }

@@ -83,7 +83,22 @@ const DETECTORS = new Set(['fvg']);
 const INDICATORS = new Set(['support-resistance']);
 const DRAWING_TAGS = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'study', 'user']);
 /** The same list as `STUDY_IDS` in `apps/web/src/lib/charts/studies/catalogue.ts`; a test there compares them. */
-export const STUDY_IDS = ['gap-filled', 'gaps-down', 'swing-low', 'swing-high', 'day-high', 'day-low', 'support-check', 'resistance-check', 'average-cross', 'squeeze', 'rsi-high', 'macd-cross', 'trend-strength'] as const;
+export const STUDY_IDS = [
+  'replay', 'explain', 'breakdown', 'morning', 'trend-set', 'range-set', 'compare-moves', 'look-alike', 'my-trades',
+  'rule-break', 'since-yesterday', 'regression', 'inverse-head-shoulders', 'head-shoulders', 'triple-top',
+  'triple-bottom', 'double-top', 'double-bottom', 'pennant', 'flag', 'triangle', 'wedge', 'channel', 'cup',
+  'rectangle', 'turn-shape', 'morning-star', 'evening-star', 'shooting-star', 'hammer', 'bullish-engulfing',
+  'bearish-engulfing', 'engulfing', 'gravestone-doji', 'dragonfly-doji', 'doji', 'white-soldiers', 'black-crows',
+  'harami', 'inside-bar', 'outside-bar', 'marubozu', 'tweezer-lows', 'this-candle', 'gap-filled', 'gaps-down',
+  'swing-range', 'swing-low', 'swing-high', 'previous-day', 'day-high', 'day-low', 'lesson', 'support-check',
+  'resistance-check', 'nearest-support', 'nearest-resistance', 'average-cross', 'squeeze', 'rsi-high', 'macd-cross',
+  'trend-strength', 'falling-line', 'rising-line', 'trend-line', 'fib-extension', 'fibonacci', 'round-numbers',
+  'measure-fall', 'measure-rise', 'pitchfork', 'bos', 'choch', 'structure', 'swing-points', 'trading-range',
+  'failed-retest', 'break-retest', 'false-breakout', 'breakout-volume', 'daily-level', 'order-block', 'breaker',
+  'demand', 'supply', 'liquidity', 'sweep', 'premium-discount', 'best-average', 'divergence-low', 'divergence-high',
+  'divergence', 'volume-spike', 'vwap-high', 'vwap-low', 'profile-move', 'value-area', 'footprint', 'cpr',
+  'opening-range', 'opening-gap-filled', 'opening-gap', 'day-parts', 'expiry', 'open-interest', 'news', 'circuit',
+] as const;
 const LAYOUT_IDS = new Set(['scalping', 'swing', 'options', 'learning', 'research', 'minimal']);
 const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 

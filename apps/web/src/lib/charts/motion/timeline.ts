@@ -3,9 +3,11 @@ import {
   resolveLevelRay,
   resolveLineSegment,
   resolvePoint,
+  resolveProfile,
   resolveRing,
   resolveZoneRect,
   type ChartDrawing,
+  type CurveDrawing,
   type DrawingViewport,
 } from '../drawings';
 
@@ -19,7 +21,7 @@ import {
 
 /** Milliseconds, slowed a little from the product videos so a person can follow. */
 export const BEAT = { arrive: 200, travelMin: 220, travelMax: 560, pause: 170, label: 200, extend: 260, leave: 500, fade: 450 } as const;
-const SHAPE_MS: Record<Visit['kind'], number> = { line: 520, level: 480, zone: 520, ring: 460, note: 240, dots: 210, mark: 320, trace: 1100 };
+const SHAPE_MS: Record<Visit['kind'], number> = { line: 520, level: 480, zone: 520, ring: 460, note: 240, dots: 210, mark: 320, curve: 1100, profile: 800, trace: 1100 };
 
 /** The star visits this many. What comes after them appears together, or a long list would never end. */
 export const MAX_VISITS = 12;
@@ -69,7 +71,8 @@ export function penAt(drawing: Visit, p: number, view: DrawingViewport): Point |
 }
 
 /** The part of a curve inside the view: she does not run along what nobody sees. */
-function onScreen(trace: Trace, view: DrawingViewport): Point[] {
+function onScreen(trace: Trace | CurveDrawing, view: DrawingViewport): Point[] {
+  if (trace.kind === 'curve') return resolveDots(trace, view).filter((p) => p.x >= 0 && p.x <= view.paneWidth);
   return trace.points.flatMap((p) => {
     const x = view.timeToX(p.time);
     if (x === null || x < 0 || x > view.paneWidth) return [];
@@ -99,6 +102,11 @@ function pen(d: Visit, p: number, view: DrawingViewport): Point | null {
       const angle = -Math.PI / 2 + ease(p) * Math.PI * 2;
       return { x: r.cx + r.rx * Math.cos(angle), y: r.cy + r.ry * Math.sin(angle) };
     }
+    case 'profile': {
+      const rows = resolveProfile(d, view), first = rows?.[0], last = rows?.at(-1);
+      return first && last ? { x: first.x + 20, y: mix(first.y, last.y + last.h, p) } : null;
+    }
+    case 'curve':
     case 'trace': {
       const points = onScreen(d, view);
       if (!points.length) return null;
@@ -126,7 +134,7 @@ function pen(d: Visit, p: number, view: DrawingViewport): Point | null {
 
 /** Is any of it inside the pane? A shape nobody can see is not worth a journey. */
 function inSight(d: Visit, view: DrawingViewport): boolean {
-  if (d.kind === 'trace') return onScreen(d, view).length > 0;
+  if (d.kind === 'trace' || d.kind === 'curve') return onScreen(d, view).length > 0;
   const a = pen(d, 0, view), b = pen(d, 1, view);
   if (!a || !b) return false;
   const high = Math.min(a.y, b.y), low = Math.max(a.y, b.y), left = Math.min(a.x, b.x), right = Math.max(a.x, b.x);

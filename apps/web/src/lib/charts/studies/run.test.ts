@@ -110,6 +110,6 @@ describe('is the level still good', () => {
   });
   it('does not count the bar that still moves', () => {
     const falling = [...zigzag.slice(0, 36)];
-    expect(runStudy('support-check', input(falling, { drawings: [support(122)], fresh: 'live' })).say).toMatch(/^Yes/);
+    expect(runStudy('support-check', input(falling, { drawings: [support(122)], now: new Date(falling.at(-1)!.timestamp.getTime() + 60_000) })).say).toMatch(/^Yes/);
   });
 });

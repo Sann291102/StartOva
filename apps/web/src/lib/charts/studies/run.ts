@@ -1,49 +1,24 @@
 import type { Candle } from '@startova/types';
-import { candleTime, type ChartDrawing, type DrawingDirection, type LevelDrawing, type MarkDrawing, type NoteDrawing } from '../drawings';
+import { candleTime, type DrawingDirection, type LevelDrawing, type MarkDrawing, type NoteDrawing } from '../drawings';
 import { detectFVG, nearestGaps, openGaps, toZoneDrawings } from '../fvg';
 import { bestFit, swings, type Swing } from './bars';
 import type { StudyId } from './catalogue';
+import { CANDLE_FINDERS } from './candlePatterns';
+import { DAY_FINDERS } from './day';
+import { dayName, finishedBars, indianDay, nothing, plural, price, type Finder, type StudyInput, type StudyResult } from './kit';
+import { LEVEL_FINDERS } from './levels';
+import { PATTERN_FINDERS } from './patterns';
+import { STRUCTURE_FINDERS } from './structure';
+import { VOLUME_FINDERS } from './volume';
+import { WALK_FINDERS } from './walk';
+import { ZONE_FINDERS } from './zones';
 
-/** One value per bar for every line of an indicator, as the chart shows it. */
-export type IndicatorLines = Record<string, ReadonlyArray<number | null>>;
-
-/** What a study may look at: the bars on the screen, and what Tara already drew there. */
-export interface StudyInput {
-  candles: readonly Candle[];
-  lastPrice: number | null;
-  drawings: readonly ChartDrawing[];
-  /** 'live' while prices arrive. Anything else is said with the answer. */
-  fresh: 'live' | 'closed' | 'delayed' | 'late' | 'none';
-  /** The clock, so a test can choose it. */
-  now: Date;
-  /** The indicators of `STUDY_NEEDS`, by the name given there. */
-  lines?: Record<string, IndicatorLines>;
-}
-
-/** Nothing drawn is an answer too: `drawings` is empty and `say` tells why. */
-export interface StudyResult {
-  drawings: ChartDrawing[];
-  /** Said once the drawing is there. Every number comes from the same bars. */
-  say: string;
-  /** For the trace: what was looked at. */
-  steps: string[];
-}
-
-type Finder = (input: StudyInput) => StudyResult;
-
-const formatter = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 });
-export const price = (n: number) => formatter.format(n);
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-const nothing = (say: string, ...steps: string[]): StudyResult => ({ drawings: [], say, steps });
+export { indianDay, price };
+export type { IndicatorLines, StudyFacts, StudyInput, StudyResult } from './kit';
 
 const own = (id: StudyId, name: string, direction: DrawingDirection) => ({ id: `${id}:${name}`, tag: 'study' as const, source: id, direction });
 const note = (id: StudyId, name: string, at: { time: number; price: number }, side: NoteDrawing['side'], label: string, direction: DrawingDirection): NoteDrawing => ({ kind: 'note', ...own(id, name, direction), ...at, side, label });
 const level = (id: StudyId, name: string, at: number, fromTime: number, label: string | undefined, direction: DrawingDirection): LevelDrawing => ({ kind: 'level', ...own(id, name, direction), price: at, fromTime, label });
-
-const IST_MS = 5.5 * 3_600_000;
-/** The calendar day in India, whatever the clock of the computer says. */
-export const indianDay = (d: Date) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
-const dayWords = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long' });
 
 /** A swing is confirmed by this many lower highs, or higher lows, on both sides. */
 const SWING_BARS = 5;
@@ -74,7 +49,7 @@ function dayExtreme(side: 'high' | 'low'): Finder {
     const day = indianDay(last.timestamp);
     const bars = candles.filter((c) => indianDay(c.timestamp) === day);
     const best = bars.reduce((a, b) => (side === 'high' ? (b.high > a.high ? b : a) : b.low < a.low ? b : a));
-    const at = best[side], today = day === indianDay(now), when = dayWords.format(last.timestamp);
+    const at = best[side], today = day === indianDay(now), when = dayName(last.timestamp);
     const old = !today ? '' : fresh === 'late' ? ' New prices have stopped arriving, so this may be old.' : fresh === 'none' ? ' There is no live price here, so this may be old.' : '';
     return {
       drawings: [{ ...level(id, `level:${day}`, at, candleTime(best), `${side === 'high' ? 'High' : 'Low'} ${today ? 'today' : when} ${price(at)}`, side === 'high' ? 'bearish' : 'bullish'), dashed: true }],
@@ -129,14 +104,15 @@ const gapsDown: Finder = ({ candles, lastPrice }) => {
 function levelCheck(role: 'support' | 'resistance'): Finder {
   const id: StudyId = `${role}-check`;
   const word = role === 'support' ? 'below' : 'above';
-  return ({ candles, drawings, lastPrice, fresh }) => {
+  return (input) => {
+    const { candles, drawings, lastPrice } = input;
     const now = lastPrice ?? candles.at(-1)?.close ?? 0;
     const drawn = drawings
       .filter((d): d is LevelDrawing => d.kind === 'level' && d.tag === 'indicator' && d.direction === (role === 'support' ? 'bullish' : 'bearish'))
       .sort((a, b) => Math.abs(a.price - now) - Math.abs(b.price - now))[0];
     if (!drawn) return nothing(`I have not drawn a ${role} on this chart. Say “draw support and resistance” first, then ask me again.`, `No ${role} among my drawings`);
     // The newest bar still moves while prices arrive, and only a close counts.
-    const closed = fresh === 'live' || fresh === 'delayed' ? candles.slice(0, -1) : candles;
+    const closed = finishedBars(input);
     const beyond = (c: Candle) => (role === 'support' ? c.close < drawn.price : c.close > drawn.price);
     let i = closed.length - 1;
     const broken = i >= 0 && beyond(closed[i]!);
@@ -244,6 +220,14 @@ const trendStrength: Finder = ({ candles, lines }) => {
 };
 
 const FINDERS: Record<StudyId, Finder> = {
+  ...LEVEL_FINDERS,
+  ...STRUCTURE_FINDERS,
+  ...ZONE_FINDERS,
+  ...VOLUME_FINDERS,
+  ...DAY_FINDERS,
+  ...PATTERN_FINDERS,
+  ...CANDLE_FINDERS,
+  ...WALK_FINDERS,
   'average-cross': averageCross,
   squeeze,
   'rsi-high': rsiHigh,
@@ -260,5 +244,6 @@ const FINDERS: Record<StudyId, Finder> = {
 };
 
 export function runStudy(id: StudyId, input: StudyInput): StudyResult {
+  if (!input.candles.length) return nothing('There are no bars on this chart to look at.', 'No bars');
   return FINDERS[id](input);
 }

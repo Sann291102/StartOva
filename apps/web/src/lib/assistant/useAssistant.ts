@@ -27,9 +27,8 @@ import { traceLine, verifyAction, type WorkspaceSnapshot } from './verify';
 import type { QuoteAsk } from './quotes';
 import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
 import { fetchMarketAnalysis, formatObservation, observationSteps } from './analysis';
-import { STUDY_NEEDS } from '../charts/studies/catalogue';
 import { rememberStep } from '../charts/taraSteps';
-import { barsToDrawOn, drawingsOn, forgetLook, foundNothing, hasDrawn, indicatorOn, lastLook, lookFor, ownDrawings, type Answer } from './chartHands';
+import { barsToDrawOn, drawingsOn, foundNothing, foundSomething, hasDrawn, indicatorOn, lookFor, nothingFor, ownDrawings, type Answer } from './chartHands';
 import { fetchBreadth, fetchFiiDii, fetchParticipantOi } from '../sentinel/nse';
 import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
@@ -327,7 +326,7 @@ function workspaceSnapshot(): WorkspaceSnapshot {
     drawingSources: Array.from(
       new Set((s.chartDrawings?.drawings ?? []).flatMap((d) => (d.source ? [d.source] : []))),
     ),
-    lastStudy: lastLook(),
+    nothingFor: nothingFor(),
     chartOnScreen: s.chartSeries !== null,
     chartSeriesKey: s.chartContext?.seriesKey ?? null,
     chartDrawable: s.chartContext?.drawable ?? false,
@@ -347,6 +346,8 @@ function workspaceSnapshot(): WorkspaceSnapshot {
  * trace does not visibly rewrite itself under the user's eyes.
  */
 const VERIFY_SETTLE_MS = 350;
+/** After this the check runs anyway, and says what it sees. A replay of 50 bars fits. */
+const LONGEST_WORK_MS = 15_000;
 
 /** Turn a brain reply into transcript turns. */
 function brainTurns(brain: BrainPlan, mode: ReturnType<typeof narrate> extends never ? never : Parameters<typeof narrate>[0]): AssistantTurn[] {
@@ -455,6 +456,9 @@ export function useAssistant() {
   const turnsRef = useRef(turns);
   turnsRef.current = turns;
 
+  /** Work on the chart that takes a moment: moving closer, an indicator, an answer of the server. */
+  const workRef = useRef<Array<Promise<void>>>([]);
+
   /**
    * The only place an action becomes a side effect. Exhaustive over
    * `AssistantAction` — a new variant is a compile error here until it's
@@ -465,7 +469,6 @@ export function useAssistant() {
     (action: AssistantAction) => {
       const answer: Answer = (text, steps, more) =>
         setTurns((prev) => [...prev, { id: turnId(), role: 'assistant', intent: 'command', text, steps, ...more }]);
-      forgetLook();
       switch (action.type) {
         case 'navigate':
           router.push(action.href);
@@ -676,6 +679,7 @@ export function useAssistant() {
             break;
           }
 
+          foundSomething(action.indicator);
           replaceChartDrawingsBySource(
             series.seriesKey,
             outcome.source,
@@ -698,7 +702,7 @@ export function useAssistant() {
           break;
         }
         case 'chartStudy':
-          void lookFor(action.study, answer);
+          workRef.current.push(lookFor(action.study, answer));
           break;
         case 'taraDrawings':
           ownDrawings(action.op, answer);
@@ -715,7 +719,7 @@ export function useAssistant() {
           }
           break;
         case 'velaIndicator':
-          void indicatorOn(action, answer);
+          workRef.current.push(indicatorOn(action, answer));
           break;
         case 'chartTimeframe':
           // Reaches the chart because the timeframe is store state now. While
@@ -947,16 +951,14 @@ export function useAssistant() {
    * Read the workspace back and rewrite the turn's trace with what is true.
    *
    * Scheduled rather than awaited so the reply lands instantly; the trace
-   * settles after state updates (and waits longer when a `velaIndicator` add
-   * is asynchronously probing Vela's live catalog).
+   * settles after state updates, and after the work on the chart is done.
    */
   const verifyPlan = useCallback(
-    (turnIdToPatch: string, steps: PlanStep[], extraLines: string[] = []) => {
+    async (turnIdToPatch: string, steps: PlanStep[], extraLines: string[] = []) => {
       if (typeof window === 'undefined') return;
-      const hasAsyncVelaAdd = steps.some(
-        (s) => s.status !== 'failed' && ((s.action.type === 'velaIndicator' && s.action.op === 'add') || (s.action.type === 'chartStudy' && !!STUDY_NEEDS[s.action.study])),
-      );
-      const delayMs = hasAsyncVelaAdd ? 900 : VERIFY_SETTLE_MS;
+      // Read back what is true when the work is done, not while she is still at it.
+      const work = workRef.current.splice(0);
+      await Promise.race([Promise.allSettled(work), new Promise((r) => setTimeout(r, LONGEST_WORK_MS))]);
       window.setTimeout(() => {
         const snap = workspaceSnapshot();
         const verified = steps.map((s) => {
@@ -1000,7 +1002,7 @@ export function useAssistant() {
             };
           }),
         );
-      }, delayMs);
+      }, VERIFY_SETTLE_MS);
     },
     [],
   );
@@ -1059,7 +1061,7 @@ export function useAssistant() {
         const merged = initialSteps.map(
           (s) => completedDeferred.find((d) => d.id === s.id) ?? s,
         );
-        verifyPlan(turnIdToPatch, merged, extraLines);
+        void verifyPlan(turnIdToPatch, merged, extraLines);
       };
 
       window.setTimeout(attempt, POLL_MS);
@@ -1365,7 +1367,7 @@ export function useAssistant() {
               if (deferred.length) {
                 runDeferredAndVerify(brainReplyId, done, deferred, targetHref, targetTf, droppedLines);
               } else {
-                verifyPlan(brainReplyId, done, droppedLines);
+                void verifyPlan(brainReplyId, done, droppedLines);
               }
             }
           }
@@ -1419,7 +1421,7 @@ export function useAssistant() {
       if (deferred.length) {
         runDeferredAndVerify(replyId, done, deferred, targetHref, targetTf);
       } else if (done.length) {
-        verifyPlan(replyId, done);
+        void verifyPlan(replyId, done);
       }
     },
     [runPlan, verifyPlan, runDeferredAndVerify],
@@ -1455,7 +1457,7 @@ export function useAssistant() {
       if (deferred.length) {
         runDeferredAndVerify(replyId, done, deferred, targetHref, targetTf);
       } else if (done.length) {
-        verifyPlan(replyId, done);
+        void verifyPlan(replyId, done);
       }
     },
     [runPlan, verifyPlan, runDeferredAndVerify],

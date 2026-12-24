@@ -86,10 +86,9 @@ export async function register(page: Page, person: ReturnType<typeof newPerson>)
  */
 export async function passDisciplineGate(page: Page) {
   const dialog = page.getByText('Your trading rules');
-  if (await dialog.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await page.getByRole('button', { name: '1 hour', exact: true }).click();
-    await page.getByRole('button', { name: '3', exact: true }).first().click();
-    await page.getByRole('button', { name: /1,000/ }).first().click();
+  // `isVisible` does not wait, and the window comes a moment after the page.
+  if (await dialog.waitFor({ state: 'visible', timeout: 6000 }).then(() => true, () => false)) {
+    // The window opens with usual rules filled in.
     await page.getByRole('button', { name: 'Save my rules' }).click();
     await expect(dialog).toBeHidden();
   }

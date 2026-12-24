@@ -1,0 +1,160 @@
+import type { Candle } from '@startova/types';
+import { turns, usualRange, type Swing } from './bars';
+import { nothing, pens, plural, price, type Finder } from './kit';
+import type { StudyId } from './catalogue';
+
+/** Zones: where a fast move began, and where price turned or broke. A zone is a place on the chart, not a reason to trade. */
+
+/** This many usual bars, inside three bars, make a fast move. */
+const FAST = 3;
+const FAST_BARS = 3;
+
+/** Every place where price left quickly: the bar before the move and the end of it. */
+export function fastMoves(candles: readonly Candle[], up: boolean): Array<{ start: number; end: number }> {
+  const need = usualRange(candles) * FAST, out: Array<{ start: number; end: number }> = [];
+  for (let i = 1; i < candles.length; i++) {
+    for (let j = i; j < Math.min(candles.length, i + FAST_BARS); j++) {
+      const bars = candles.slice(i, j + 1);
+      const moved = up ? candles[j]!.close - candles[i]!.open : candles[i]!.open - candles[j]!.close;
+      if (moved < need || !bars.every((c) => (up ? c.close > c.open : c.close < c.open))) continue;
+      if ((out.at(-1)?.end ?? -1) < i) out.push({ start: i, end: j });
+      i = j;
+      break;
+    }
+  }
+  return out;
+}
+
+function base(id: 'demand' | 'supply'): Finder {
+  const up = id === 'demand';
+  return ({ candles }) => {
+    const usual = usualRange(candles), small = (c: Candle) => c.high - c.low <= usual * 1.6 && Math.abs(c.close - c.open) <= usual;
+    const moves = fastMoves(candles, up), looked = `Found ${plural(moves.length, `fast ${up ? 'rise' : 'fall'}`)} of at least ${price(usual * FAST)} within ${FAST_BARS} bars`;
+    for (const { start, end } of moves.reverse()) {
+      let from = start;
+      while (from > 0 && start - from < 3 && small(candles[from - 1]!)) from--;
+      if (from === start) continue;
+      const bars = candles.slice(from, start), top = Math.max(...bars.map((c) => c.high)), bottom = Math.min(...bars.map((c) => c.low));
+      const later = candles.slice(end + 1);
+      if (later.some((c) => (up ? c.close < bottom : c.close > top))) continue;
+      const back = later.filter((c) => (up ? c.low <= top : c.high >= bottom)).length;
+      const pen = pens(id, candles), direction = up ? 'bullish' : 'bearish';
+      return {
+        drawings: [pen.zone(from, null, top, bottom, up ? 'Demand' : 'Supply', direction), pen.line([start, candles[start]!.open], [end, candles[end]!.close], 'Fast move away', direction)],
+        say: `Price paused between ${price(bottom)} and ${price(top)}, then moved ${up ? 'up' : 'down'} fast. People call this a ${id} zone. It is where the move began, nothing more. ${back ? `Price has been back in it in ${plural(back, 'bar')}.` : 'Price has not come back to it.'}`,
+        steps: [looked],
+      };
+    }
+    return nothing(`I see no ${id} zone here: no short pause with a fast ${up ? 'rise' : 'fall'} out of it that still holds.`, looked);
+  };
+}
+
+const orderBlock: Finder = ({ candles }) => {
+  const moves = [...fastMoves(candles, true).map((m) => ({ ...m, up: true })), ...fastMoves(candles, false).map((m) => ({ ...m, up: false }))].sort((a, b) => b.start - a.start);
+  const looked = `Found ${plural(moves.length, 'fast move')}`;
+  for (const { start, end, up } of moves) {
+    let k = start - 1;
+    while (k >= Math.max(0, start - 4) && !(up ? candles[k]!.close < candles[k]!.open : candles[k]!.close > candles[k]!.open)) k--;
+    if (k < Math.max(0, start - 4)) continue;
+    const c = candles[k]!, later = candles.slice(end + 1);
+    if (later.some((x) => (up ? x.close < c.low : x.close > c.high))) continue;
+    const back = later.findIndex((x) => (up ? x.low <= c.high : x.high >= c.low));
+    const pen = pens('order-block', candles), direction = up ? 'bullish' : 'bearish';
+    return {
+      drawings: [pen.zone(k, null, c.high, c.low, 'Order block', direction), pen.line([start, candles[start]!.open], [end, candles[end]!.close], undefined, direction)],
+      say: `The last ${up ? 'falling' : 'rising'} bar before the fast ${up ? 'rise' : 'fall'}, ${price(c.low)} to ${price(c.high)}. ${back < 0 ? 'Price has not come back to it yet.' : `Price came back to it ${plural(back + 1, 'bar')} after the move.`}`,
+      steps: [looked],
+    };
+  }
+  return nothing('I see no order block here: that needs a fast move with a bar the other way right before it, which price has not closed through.', looked);
+};
+
+/** Two turns at the same price, with no close beyond them since. */
+export function equalTurns(candles: readonly Candle[], kind: Swing['kind']) {
+  const all = turns(candles).filter((t) => t.kind === kind), near = usualRange(candles) * 0.35;
+  for (let j = all.length - 1; j > 0; j--) {
+    const b = all[j]!, a = all[j - 1]!;
+    if (Math.abs(a.price - b.price) > near) continue;
+    const edge = kind === 'high' ? Math.max(a.price, b.price) : Math.min(a.price, b.price);
+    if (!candles.slice(b.index + 1).some((c) => (kind === 'high' ? c.close > edge : c.close < edge))) return { a, b, edge };
+  }
+  return null;
+}
+
+const liquidity: Finder = ({ candles }) => {
+  const found = [equalTurns(candles, 'high'), equalTurns(candles, 'low')].filter((x) => x !== null).sort((x, y) => y.b.index - x.b.index)[0];
+  if (!found) return nothing('I see no two highs or lows at the same price that still stand.', 'Compared neighbouring turns');
+  const { a, b, edge } = found, high = b.kind === 'high', pen = pens('liquidity', candles);
+  return {
+    drawings: [pen.dots([[a.index, a.price], [b.index, b.price]]), pen.level(edge, a.index, `Equal ${b.kind}s ${price(edge)}`)],
+    say: `Two ${b.kind}s only ${price(Math.abs(a.price - b.price))} apart. Many stop orders often rest ${high ? 'above equal highs' : 'below equal lows'}. We cannot see the orders themselves.`,
+    steps: ['Compared neighbouring turns, and every close after them'],
+  };
+};
+
+/** Price has to be back inside within this many bars, or it was a break and no sweep. */
+const SWEEP_BARS = 8;
+
+const sweep: Finder = ({ candles }) => {
+  const all = turns(candles), usual = usualRange(candles), looked = `Looked for a turn that was passed by a little and taken back within ${SWEEP_BARS} bars`;
+  let best: { level: Swing; start: number; far: number; back: number } | null = null;
+  for (const level of all) {
+    const low = level.kind === 'low';
+    const start = candles.findIndex((c, i) => i > level.index + 2 && (low ? c.low < level.price : c.high > level.price));
+    if (start < 0) continue;
+    const back = candles.findIndex((c, i) => i >= start && i <= start + SWEEP_BARS && (low ? c.close > level.price : c.close < level.price) && (i > start || true));
+    if (back < 0) continue;
+    let far = start;
+    for (let i = start; i <= back; i++) if (low ? candles[i]!.low < candles[far]!.low : candles[i]!.high > candles[far]!.high) far = i;
+    const depth = low ? level.price - candles[far]!.low : candles[far]!.high - level.price;
+    // A few points are the noise of one bar; a long way is a move of its own.
+    if (depth < usual * 0.6 || depth > usual * 4) continue;
+    if (!best || start > best.start) best = { level, start, far, back };
+  }
+  if (!best) return nothing('I see no sweep here: no turn that price passed by a little and took back soon after.', looked);
+  const { level, start, far, back } = best, low = level.kind === 'low', pen = pens('sweep', candles), edge = low ? candles[far]!.low : candles[far]!.high;
+  return {
+    drawings: [pen.level(level.price, level.index, `Earlier ${level.kind} ${price(level.price)}`), pen.ring(start, Math.max(far, start), 'Sweep'), pen.note([back, candles[back]!.close], low ? 'above' : 'below', low ? 'Back above' : 'Back below', low ? 'bullish' : 'bearish')],
+    say: `Price went ${low ? 'under the low' : 'over the high'} near ${price(level.price)}, reached ${price(edge)}, and then came back ${low ? 'above' : 'below'} it.`,
+    steps: [looked],
+  };
+};
+
+const premium: Finder = ({ candles, lastPrice }) => {
+  const from = Math.max(0, candles.length - 100), bars = candles.slice(from), now = lastPrice ?? candles.at(-1)?.close;
+  const high = Math.max(...bars.map((c) => c.high)), low = Math.min(...bars.map((c) => c.low));
+  if (now === undefined || !(high > low)) return nothing('Price has not moved on these bars, so there is no range to divide.', 'No range');
+  const mid = (high + low) / 2, pen = pens('premium-discount', candles);
+  const start = Math.min(bars.findIndex((c) => c.high === high), bars.findIndex((c) => c.low === low)) + from;
+  return {
+    drawings: [pen.zone(start, null, high, mid, 'Upper half', 'bearish'), pen.zone(start, null, mid, low, 'Lower half', 'bullish'), pen.level(mid, start, `Middle ${price(mid)}`, 'neutral', true)],
+    say: `The range of the newest ${bars.length} bars is ${price(low)} to ${price(high)}. The last price sits at ${Math.round((100 * (now - low)) / (high - low))}% of it.`,
+    steps: [`Highest and lowest of ${plural(bars.length, 'bar')}`],
+  };
+};
+
+const breaker: Finder = ({ candles }) => {
+  const usual = usualRange(candles), looked = 'Looked for a turn that held, was closed through, and has not been won back';
+  for (const t of turns(candles).reverse()) {
+    const low = t.kind === 'low', far = low ? t.price + usual * 1.2 : t.price - usual * 1.2;
+    const cut = candles.findIndex((c, i) => i > t.index && (low ? c.close < t.price : c.close > t.price));
+    if (cut < 0 || candles.slice(cut).some((c) => (low ? c.close > far : c.close < far))) continue;
+    const pen = pens('breaker', candles), top = Math.max(t.price, far), bottom = Math.min(t.price, far);
+    return {
+      drawings: [pen.zone(t.index, cut, top, bottom, low ? 'Was support' : 'Was resistance', low ? 'bullish' : 'bearish'), pen.zone(cut, null, top, bottom, low ? 'Now above price' : 'Now below price', low ? 'bearish' : 'bullish')],
+      say: `The turn at ${price(t.price)} held once and then broke. Price is now ${low ? 'below it, so the same area sits overhead' : 'above it, so the same area lies underneath'}.`,
+      steps: [looked],
+    };
+  }
+  return nothing('No zone has changed sides on these bars.', looked);
+};
+
+export const ZONE_FINDERS = {
+  demand: base('demand'),
+  supply: base('supply'),
+  'order-block': orderBlock,
+  liquidity,
+  sweep,
+  'premium-discount': premium,
+  breaker,
+} satisfies Partial<Record<StudyId, Finder>>;

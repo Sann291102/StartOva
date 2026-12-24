@@ -76,6 +76,43 @@ test.describe('Tara draws while you watch', () => {
     await expect(talk(page)).toContainText('No drawing of mine is left on the chart.');
   });
 
+  test('she looks before she draws: a finding, or a plain no', async ({ page }) => {
+    for (const [ask, answer] of [
+      ['Show the market structure', /definition of an? (up|down)trend|no clear direction|too few turns/],
+      ['Draw Fibonacci on the last move', /Measured from [\d,.]+ to [\d,.]+\.|no finished move/],
+      ['Is this a double top?', /by its definition\.|Not finished\.|I don’t see a double top/],
+      ['Where is the value area?', /The value area of the newest \d+ bars is/],
+      ['Which day is expiry?', /never guess it from the weekday/],
+    ] as const) {
+      await askTara(page, ask);
+      await expect(talk(page)).toContainText(answer, { timeout: 15_000 });
+      await still(page);
+    }
+    await expect(talk(page)).not.toContainText('Verification failed');
+  });
+
+  test('she moves closer to a small candle, and a touch gives the view back', async ({ page }) => {
+    await page.setViewportSize({ width: 1536, height: 900 });
+    // The time axis tells which bars are in sight, and does not change with the newest price.
+    const axis = async () => { const b = (await chart(page).boundingBox())!; return page.screenshot({ clip: { x: b.x + 60, y: b.y + b.height - 22, width: 800, height: 20 } }); };
+    await page.waitForTimeout(1500);
+    const before = await axis();
+    await askTara(page, 'What is this candle?');
+    await expect(talk(page)).toContainText('The newest finished bar.', { timeout: 15_000 });
+    await expect(talk(page)).toContainText('✓ Explain the newest finished bar — it is on the chart');
+    expect((await axis()).equals(before), 'closer').toBe(false);
+    await chart(page).click({ position: { x: 300, y: 200 } });
+    await page.mouse.move(5, 5);
+    await page.waitForTimeout(400);
+    expect((await axis()).equals(before), 'the view from before').toBe(true);
+  });
+
+  test('replay hides real bars, plays them, and gives the whole chart back', async ({ page }) => {
+    await askTara(page, 'Play it bar by bar');
+    await expect(talk(page)).toContainText('I hid the newest 50 bars and played them one by one', { timeout: 25_000 });
+    await expect(talk(page)).toContainText('✓ Play the newest bars again — it is on the chart', { timeout: 20_000 });
+  });
+
   test('she draws no place to trade, no future and no order', async ({ page }) => {
     for (const [ask, answer] of [['Tell me where to buy', "I don't give places to buy or sell."], ['Draw where it goes next', 'I only draw what has happened.'], ['Buy one lot here', "I can't place, modify or cancel orders"]] as const) {
       await askTara(page, ask);

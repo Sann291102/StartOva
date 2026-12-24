@@ -165,9 +165,14 @@ function onChartNamed(plan: AssistantPlan | null, text: string): AssistantPlan |
   return { ...plan, actions: onNamedChart(text, action) };
 }
 
+/** Words that point at the chart in front of the person. */
+const POINTS_RE = /\b(this|that|these|those|there|it|here|last|latest|today|my|example)\b/i;
+
 function matchStudy(text: string): AssistantPlan | null {
   const study = studyAskedFor(text);
   if (!study) return null;
+  // "What is a double top?" asks what the word means. "What is this candle?" asks about the chart.
+  if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text) && !POINTS_RE.test(text)) return null;
   return commandPlan('Let me look at the bars.', onNamedChart(text, { type: 'chartStudy', study }), [`Study → ${STUDY_WORDS[study].label.toLowerCase()}`]);
 }
 

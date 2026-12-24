@@ -195,7 +195,20 @@ export interface MarkDrawing extends DrawingBase {
   time: number;
 }
 
-export type ChartDrawing = ZoneDrawing | LineDrawing | LevelDrawing | DotsDrawing | RingDrawing | NoteDrawing | MarkDrawing;
+/** A line through one value per bar that no indicator of the chart draws: VWAP from a chosen bar, the round of a cup. */
+export interface CurveDrawing extends DrawingBase {
+  kind: 'curve';
+  points: ReadonlyArray<{ time: number; price: number }>;
+}
+
+/** Volume at each price, as bars that lie on their side from `fromTime` to the right. */
+export interface ProfileDrawing extends DrawingBase {
+  kind: 'profile';
+  fromTime: number;
+  rows: ReadonlyArray<{ low: number; high: number; /** Of the busiest row, 0 to 1. */ share: number; /** Part of the value area. */ inside: boolean }>;
+}
+
+export type ChartDrawing = ZoneDrawing | LineDrawing | LevelDrawing | DotsDrawing | RingDrawing | NoteDrawing | MarkDrawing | CurveDrawing | ProfileDrawing;
 
 // ---------------------------------------------------------------------------
 // Tag-scoped collection edits
@@ -393,8 +406,8 @@ export function resolvePoint(point: { time: number; price: number }, view: Drawi
   return x === null || y === null ? null : { x, y };
 }
 
-/** The dots the chart can place. One that is not on this series is left out: it has no bar to sit on. */
-export function resolveDots(dots: DotsDrawing, view: DrawingViewport): Array<{ x: number; y: number }> {
+/** The dots, or the points of a curve, that the chart can place. One that is not on this series is left out: it has no bar to sit on. */
+export function resolveDots(dots: DotsDrawing | CurveDrawing, view: DrawingViewport): Array<{ x: number; y: number }> {
   return dots.points.map((p) => resolvePoint(p, view)).filter((p): p is { x: number; y: number } => p !== null);
 }
 
@@ -410,6 +423,20 @@ export function resolveRing(ring: RingDrawing, view: DrawingViewport): { cx: num
   const b = resolvePoint({ time: ring.toTime, price: ring.bottom }, view);
   if (!a || !b) return null;
   return { cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, rx: Math.abs(b.x - a.x) / 2 + RING_PAD_X, ry: Math.abs(b.y - a.y) / 2 + RING_PAD_Y };
+}
+
+/** The longest row of a profile takes this part of the pane. */
+const PROFILE_WIDTH = 0.22;
+
+/** Rows of a profile from the top price to the lowest, or null when its first bar is not on this chart. */
+export function resolveProfile(profile: ProfileDrawing, view: DrawingViewport): Array<{ x: number; y: number; w: number; h: number; inside: boolean }> | null {
+  const x = view.timeToX(profile.fromTime);
+  if (x === null) return null;
+  const left = Math.max(0, x);
+  return [...profile.rows].reverse().flatMap((r) => {
+    const y = view.priceToY(r.high), end = view.priceToY(r.low);
+    return y === null || end === null ? [] : [{ x: left, y, w: r.share * view.paneWidth * PROFILE_WIDTH, h: end - y, inside: r.inside }];
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -544,6 +571,17 @@ export function labelBoxFor(
     const x = view.timeToX(drawing.time);
     if (x === null || !inside(x)) return null;
     return clampBox({ x: x + LABEL_GAP, y: (view.paneTop ?? 0) + LABEL_GAP, w, h }, view);
+  }
+
+  if (drawing.kind === 'profile') {
+    const first = resolveProfile(drawing, view)?.[0];
+    return first ? clampBox({ x: first.x, y: first.y - LABEL_GAP - h, w, h }, view) : null;
+  }
+
+  if (drawing.kind === 'curve') {
+    // At its newest point in sight, under it: over it is mostly where the price is.
+    const end = resolveDots(drawing, view).filter((p) => inside(p.x)).at(-1);
+    return end ? clampBox({ x: end.x - w, y: end.y + LABEL_GAP, w, h }, view) : null;
   }
 
   if (drawing.kind === 'note' || drawing.kind === 'dots') {
