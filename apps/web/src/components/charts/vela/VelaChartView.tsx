@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { NativeRenderer, Vela, type MarketDataFeed, type MarketConfig, type OHLCV, type SymbolInfo } from '@luxalgo/vela';
+import { Vela, type MarketDataFeed, type MarketConfig, type OHLCV, type SymbolInfo } from '@luxalgo/vela';
 import type { Candle } from '@startova/types';
 import { cn } from '@startova/ui';
 import type { ChartDrawing } from '@/lib/charts/drawings';
@@ -34,6 +34,8 @@ import {
   registerVelaController,
   unregisterVelaController,
 } from '@/lib/charts/vela/chartControl';
+import type { Inputs } from '@/lib/charts/vela/indicatorEntry';
+import { ReadingRenderer } from '@/lib/charts/vela/readingRenderer';
 import { ensureTaraStarLayer } from '@/lib/charts/vela/starLayer';
 import { usePlay } from '@/lib/charts/motion/usePlay';
 import { VelaErrorBoundary } from './VelaErrorBoundary';
@@ -181,7 +183,7 @@ function VelaChartInner({
 }: VelaChartViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<Vela | null>(null);
-  const rendererRef = useRef<NativeRenderer | null>(null);
+  const rendererRef = useRef<ReadingRenderer | null>(null);
   const feedRef = useRef<InlineSeriesFeed | null>(null);
   const [readyChart, setReadyChart] = useState<Vela | null>(null);
   // Auto-collapse the 79-tool drawing toolbar on narrow mobile viewports or
@@ -229,7 +231,7 @@ function VelaChartInner({
     const resolvedTheme = readStartOvaTheme();
     const appearance = useSettingsStore.getState().prefs.appearance;
     const feed = new InlineSeriesFeed(initialBars, symbol, showVolume || hasVolume);
-    const renderer = new NativeRenderer();
+    const renderer = new ReadingRenderer();
     feedRef.current = feed;
     rendererRef.current = renderer;
 
@@ -250,6 +252,9 @@ function VelaChartInner({
       },
       { renderer, dataFeed: feed },
     );
+
+    renderer.paneOrder = () => chart.panes.list().sort((a, b) => a.order - b.order).map((p) => p.id);
+    chart.renderer.set('priceAxisTicks', renderer.noteScale);
 
     chartRef.current = chart;
     lastSigRef.current = historySignature(initialBars, fitKey, intervalMinutes);
@@ -338,6 +343,9 @@ function VelaChartInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showDrawingToolbar]);
 
+  // What Tara drew. New shapes are drawn by her star, once (`lib/charts/motion`).
+  const visit = usePlay(rendererRef, containerRef, drawings, fitKey, !!readyChart);
+
   // Expose safe native-indicator control ONLY for primary charts that opt in,
   // keyed by `fitKey` so sibling charts can never hijack Tara's active chart.
   useEffect(() => {
@@ -359,6 +367,15 @@ function VelaChartInner({
       averages() {
         try { return averages(); } catch { return []; }
       },
+      read: (id: string) => rendererRef.current?.read(id) ?? null,
+      follow(id: string, line?: string) {
+        const renderer = rendererRef.current;
+        // The first line is the one the indicator is named after; the others stand around it.
+        const lines = renderer?.read(id)?.lines;
+        const points = (lines?.find((l) => l.name === line) ?? lines?.[0])?.points.flatMap((p) => (p.value === null ? [] : [{ time: p.time / 1000, value: p.value }]));
+        if (!renderer || !points?.length) return false;
+        return visit([{ kind: 'trace', id: `trace:${id}`, points, toY: (value) => renderer.yOf(id, value) }]);
+      },
       removeById(id: string) {
         try {
           const handle = readyChart.indicators().find((h) => h.id === id);
@@ -368,20 +385,25 @@ function VelaChartInner({
           return false;
         }
       },
-      addIndicator(type: string, length?: number) {
+      addIndicator(type: string, inputs?: Inputs) {
         try {
           const presentBefore = safePresent();
-          const same = length ? averages().some((a) => a.type === type && a.length === length) : presentBefore.includes(type);
+          // Asked for without settings, any one of the type will do.
+          const same = readyChart.indicators().filter((h) => h.nativeType === type).findLast((h) => {
+            const now = h.inputValues();
+            return Object.entries(inputs ?? {}).every(([k, v]) => now[k] === v);
+          });
           if (same) {
-            return { ok: true, present: presentBefore };
+            return { ok: true, present: presentBefore, id: same.id, isNew: false };
           }
-          const added = readyChart.addNativeIndicator(type, length ? { inputs: { length } } : undefined);
+          const added = readyChart.addNativeIndicator(type, inputs ? { inputs } : undefined);
           const present = safePresent();
           return {
             ok: present.includes(type),
             error: present.includes(type) ? undefined : `Vela did not add "${type}"`,
             present,
             id: added.id,
+            isNew: true,
           };
         } catch (err) {
           return {
@@ -428,7 +450,7 @@ function VelaChartInner({
     };
     registerVelaController(controller);
     return () => unregisterVelaController(key, controller);
-  }, [readyChart, registerAssistantControl, fitKey, showDrawingToolbar, persistenceScope, persistenceKey]);
+  }, [readyChart, registerAssistantControl, fitKey, showDrawingToolbar, persistenceScope, persistenceKey, visit]);
 
   // Toggle Vela's drawing toolbar live without destroying the chart.
   useEffect(() => {
@@ -558,8 +580,6 @@ function VelaChartInner({
     feed.pushBar(nextBar);
   }, [liveLast, candles]);
 
-  // What Tara drew. New shapes are drawn by her star, once (`lib/charts/motion`).
-  usePlay(rendererRef, containerRef, drawings, fitKey, !!readyChart);
 
   // Push horizontal price lines (strategy strikes, breakevens, optional PDH/PDL).
   useEffect(() => {

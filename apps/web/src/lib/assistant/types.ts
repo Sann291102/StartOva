@@ -136,6 +136,8 @@ export type AssistantAction =
       length?: number;
       /** "One more average": another length than the ones on the chart. */
       more?: boolean;
+      /** For an envelope only: how far its lines stand from the average. */
+      percent?: number;
     }
   /**
    * Set the chart's timeframe.

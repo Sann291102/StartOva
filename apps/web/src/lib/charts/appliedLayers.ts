@@ -66,7 +66,7 @@ function fallbackLabel(id: string): string {
  * wrong, so it is dropped and the remainder re-capitalised.
  */
 function asNoun(label: string): string {
-  const stripped = label.replace(/^(?:mark|draw|plot|show)\s+(?:the\s+)?|^check\s+(?:the|if)\s+(?:the\s+)?/i, '');
+  const stripped = label.replace(/^(?:mark|draw|plot|show)\s+/i, '');
   return stripped.charAt(0).toUpperCase() + stripped.slice(1);
 }
 
@@ -95,10 +95,10 @@ export function appliedLayers(drawings: readonly ChartDrawing[] | null | undefin
   const layers: AppliedLayer[] = [
     ...Array.from(bySource, ([source, count]): AppliedLayer => {
       const id = catalogueId(source);
-      const spec = catalogue[id] ?? (isStudyId(id) ? STUDY_WORDS[id] : undefined);
+      const spec = catalogue[id];
       return {
         key: source,
-        label: spec ? asNoun(spec.label) : fallbackLabel(catalogueId(source)),
+        label: isStudyId(id) ? STUDY_WORDS[id].name : spec ? asNoun(spec.label) : fallbackLabel(id),
         kind: 'indicator',
         count,
       };

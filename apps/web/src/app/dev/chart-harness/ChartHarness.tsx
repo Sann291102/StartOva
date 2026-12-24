@@ -5,6 +5,7 @@ import type { Candle } from '@startova/types';
 import { ChartFrame } from '@/components/charts/ChartFrame';
 import { candleTime, type ChartDrawing } from '@/lib/charts/drawings';
 import { DETECTORS } from '@/lib/charts/detectors';
+import { getVelaController, libraryIndicator, VELA_INDICATOR_ALIASES } from '@/lib/charts/vela/chartControl';
 import { isRefusal, supportResistance } from '@startova/indicators';
 import { summarizeIndicator, toIndicatorDrawings } from '@/lib/charts/indicatorDrawings';
 
@@ -103,6 +104,27 @@ function manualDrawings(candles: readonly Candle[]): ChartDrawing[] {
   ];
 }
 
+/** Every indicator Tara can name, switched on, read and switched off again on this chart. */
+async function tryIndicators(): Promise<string[]> {
+  const chart = getVelaController('harness|15m');
+  if (!chart) return ['no chart'];
+  const out: string[] = [];
+  for (const { id: name } of VELA_INDICATOR_ALIASES) {
+    const { type, inputs } = libraryIndicator(name);
+    const added = chart.addIndicator(type, inputs);
+    const { id } = added;
+    let read = id ? chart.read(id) : null;
+    for (let i = 0; i < 40 && !read?.lines.some((l) => l.points.length); i++) {
+      await new Promise((r) => setTimeout(r, 25));
+      read = id ? chart.read(id) : null;
+    }
+    const lines = read?.lines.map((l) => `${l.name}=${l.points.findLast((p) => p.value !== null)?.value?.toFixed(2) ?? 'none'}`) ?? [];
+    out.push(`${name} | ${added.ok ? 'on' : added.error} | ${read?.overlay ? 'price' : 'pane'} | ${lines.join(', ')}`);
+    chart.removeIndicator(type);
+  }
+  return out;
+}
+
 const SHELL = 'min-h-screen bg-[var(--bg)] text-[var(--text)] p-6 space-y-4';
 const CARD = 'rounded-xl border border-[var(--border)] bg-[var(--card)] p-4';
 const BTN = 'rounded-lg border border-[var(--border2)] px-3 py-1.5 text-sm hover:bg-[var(--bg)]';
@@ -114,6 +136,7 @@ export function ChartHarness() {
   const [showLevels, setShowLevels] = useState(true);
   /** Rupees added to the last price, to see that a new price does not start the star again. */
   const [tick, setTick] = useState(0);
+  const [tried, setTried] = useState<string[]>([]);
 
   const lastPrice = candles.length ? candles[candles.length - 1].close : null;
 
@@ -160,6 +183,9 @@ export function ChartHarness() {
         <button type="button" className={BTN} onClick={() => setTick((v) => v + 1)}>
           New price
         </button>
+        <button type="button" className={BTN} onClick={() => void tryIndicators().then(setTried)}>
+          Try every indicator
+        </button>
       </div>
 
       <div className={CARD}>
@@ -168,6 +194,7 @@ export function ChartHarness() {
           drawings={drawings}
           liveLast={lastPrice === null || !tick ? undefined : lastPrice + tick}
           fitKey="harness|15m"
+          registerAssistantControl
           height={460}
           intervalMinutes={15}
           symbol="BTCUSDT"
@@ -177,6 +204,8 @@ export function ChartHarness() {
           aria-label="Chart drawing harness"
         />
       </div>
+
+      {tried.length > 0 && <ul data-testid="tried" className={`${CARD} text-sm`}>{tried.map((t) => <li key={t}>{t}</li>)}</ul>}
 
       <div className={`${CARD} space-y-2 text-sm`}>
         <p className="font-medium">Support &amp; resistance — @startova/indicators</p>

@@ -9,7 +9,7 @@ import { STARTOVA_DRAWINGS_LAYER_ID, type TaraPlay } from '@/lib/charts/vela/dra
 import { STARTOVA_STAR_LAYER_ID } from '@/lib/charts/vela/starLayer';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { useTaraMotion } from './store';
-import { stepAt } from './timeline';
+import { stepAt, type Visit } from './timeline';
 
 /** A chart that never paints must not leave her "working" for ever. */
 const LONGEST_MS = 12_000;
@@ -28,7 +28,7 @@ function motionWanted(): boolean {
  * is uncovered. Only ids this chart has not shown before start one, so a new price
  * does not. The person wins: a press, a scroll or a key on the chart ends it at once.
  */
-export function usePlay(rendererRef: RefObject<NativeRenderer | null>, boxRef: RefObject<HTMLElement | null>, drawings: ChartDrawing[] | undefined, seriesKey: string, ready: boolean): void {
+export function usePlay(rendererRef: RefObject<NativeRenderer | null>, boxRef: RefObject<HTMLElement | null>, drawings: ChartDrawing[] | undefined, seriesKey: string, ready: boolean): (visits: Visit[]) => boolean {
   const list = drawings ?? NONE;
   const shown = useRef<{ key: string; list: ChartDrawing[] } | null>(null);
   const play = useRef<TaraPlay | null>(null);
@@ -44,6 +44,42 @@ export function usePlay(rendererRef: RefObject<NativeRenderer | null>, boxRef: R
     useTaraMotion.getState().set({ playing: false, ended });
   }, [rendererRef, boxRef]);
 
+  /** Start her on these shapes. What is on the chart afterwards is `shown`, whatever happens. */
+  const start = useCallback((entering: Visit[], leaving: ChartDrawing[]) => {
+    const renderer = rendererRef.current;
+    if (!renderer) return;
+    const mine: TaraPlay = { entering, leaving, t: 0, timeline: null, name: readLocalPersonaName() ?? ASSISTANT_NAME };
+    play.current = mine;
+    const motion = useTaraMotion.getState();
+    if (entering.length) motion.set({ playing: true, step: 1, of: 1, ended: null });
+    if (boxRef.current) {
+      boxRef.current.dataset.tara = 'drawing';
+      boxRef.current.dataset.taraPlays = String(Number(boxRef.current.dataset.taraPlays ?? 0) + 1);
+    }
+    // On a phone her panel takes the lower half, so the chart has to be in the upper one.
+    if (entering.length && window.matchMedia('(max-width: 760px)').matches) boxRef.current?.scrollIntoView({ block: 'start' });
+    const paint = () => renderer.setNativeData(STARTOVA_DRAWINGS_LAYER_ID, { drawings: shown.current?.list ?? NONE, play: mine });
+    let began = 0;
+    const tick = (now: number) => {
+      if (play.current !== mine) return;
+      began ||= now;
+      mine.t = now - began;
+      if (mine.t > (mine.timeline?.end ?? LONGEST_MS)) return stop('end');
+      paint();
+      renderer.setNativeData(STARTOVA_STAR_LAYER_ID, entering.length ? mine : null);
+      if (mine.timeline && entering.length) {
+        const at = stepAt(mine.timeline, mine.t), was = useTaraMotion.getState();
+        // Her words wait for the picture, not for the star to leave.
+        const playing = mine.t < mine.timeline.done;
+        if (at.step !== was.step || at.of !== was.of || playing !== was.playing) motion.set({ ...at, playing });
+      }
+      frame.current = requestAnimationFrame(tick);
+    };
+    // Covered from the first frame: the finished picture must not flash before she starts.
+    paint();
+    frame.current = requestAnimationFrame(tick);
+  }, [rendererRef, boxRef, stop]);
+
   useLayoutEffect(() => {
     const renderer = rendererRef.current;
     if (!renderer || !ready) return;
@@ -58,37 +94,8 @@ export function usePlay(rendererRef: RefObject<NativeRenderer | null>, boxRef: R
     const had = new Set(before.list.map((d) => d.id)), has = new Set(list.map((d) => d.id));
     const entering = list.filter((d) => !had.has(d.id)), leaving = before.list.filter((d) => !has.has(d.id));
     if (!entering.length && !leaving.length) return;
-
-    const mine: TaraPlay = { entering, leaving, t: 0, timeline: null, name: readLocalPersonaName() ?? ASSISTANT_NAME };
-    play.current = mine;
-    const motion = useTaraMotion.getState();
-    if (entering.length) motion.set({ playing: true, step: 1, of: 1, ended: null });
-    if (boxRef.current) {
-      boxRef.current.dataset.tara = 'drawing';
-      boxRef.current.dataset.taraPlays = String(Number(boxRef.current.dataset.taraPlays ?? 0) + 1);
-    }
-    // On a phone her panel takes the lower half, so the chart has to be in the upper one.
-    if (entering.length && window.matchMedia('(max-width: 760px)').matches) boxRef.current?.scrollIntoView({ block: 'start' });
-    let began = 0;
-    const tick = (now: number) => {
-      if (play.current !== mine) return;
-      began ||= now;
-      mine.t = now - began;
-      if (mine.t > (mine.timeline?.end ?? LONGEST_MS)) return stop('end');
-      renderer.setNativeData(STARTOVA_DRAWINGS_LAYER_ID, { drawings: list, play: mine });
-      renderer.setNativeData(STARTOVA_STAR_LAYER_ID, entering.length ? mine : null);
-      if (mine.timeline && entering.length) {
-        const at = stepAt(mine.timeline, mine.t), was = useTaraMotion.getState();
-        // Her words wait for the picture, not for the star to leave.
-        const playing = mine.t < mine.timeline.done;
-        if (at.step !== was.step || at.of !== was.of || playing !== was.playing) motion.set({ ...at, playing });
-      }
-      frame.current = requestAnimationFrame(tick);
-    };
-    // Covered from the first frame: the finished picture must not flash before she starts.
-    renderer.setNativeData(STARTOVA_DRAWINGS_LAYER_ID, { drawings: list, play: mine });
-    frame.current = requestAnimationFrame(tick);
-  }, [list, seriesKey, ready, rendererRef, boxRef, stop]);
+    start(entering, leaving);
+  }, [list, seriesKey, ready, rendererRef, start, stop]);
 
   useEffect(() => {
     const box = boxRef.current;
@@ -112,4 +119,12 @@ export function usePlay(rendererRef: RefObject<NativeRenderer | null>, boxRef: R
   }, [boxRef, ready, stop]);
 
   useEffect(() => () => stop('end'), [stop]);
+
+  /** Follow something that is on the chart already. False when no star is wanted. */
+  return useCallback((visits) => {
+    if (!visits.length || !motionWanted()) return false;
+    stop('end');
+    start(visits, []);
+    return true;
+  }, [start, stop]);
 }

@@ -33,6 +33,24 @@ describe('how people ask', () => {
   it.each(['what is a swing low', 'what is support and resistance', 'open RELIANCE chart', 'what is NIFTY 50 trading at', 'RELIANCE day range', 'mark the fair value gaps', 'draw support and resistance', 'contact support'])('%s is no study', (text) => expect(studyOf(text)).toBeUndefined());
 });
 
+describe('indicators by name', () => {
+  const added = (text: string) => actions(text).flatMap((a) => (a.type === 'velaIndicator' && a.op === 'add' ? [a.indicator] : []));
+  // The 39 requests of the plan that the chart library answers, in the words of the plan.
+  it.each([
+    ['Where is the 52-week high?', '52-week-high-low'], ['Join the swings', 'zigzag'], ['Show a ribbon', 'average-ribbon'], ['Add a Hull average', 'hull-average'],
+    ['Add Bollinger Bands', 'bollinger-bands'], ['Add Keltner Channels', 'keltner-channels'], ['Show the 20-bar high and low', 'donchian-channels'], ['Add SuperTrend', 'supertrend'],
+    ['Add parabolic SAR', 'parabolic-sar'], ['Add Ichimoku', 'ichimoku-cloud'], ['Put 1% lines around the average', 'ma-envelope'], ['How much does it move per bar?', 'average-true-range'],
+    ['Show the chandelier line', 'chandelier-exit'], ['Add RSI', 'rsi'], ['Add MACD', 'macd'], ['Add stochastic', 'stochastic'], ['Add stoch RSI', 'stochastic-rsi'], ['Add CCI', 'commodity-channel-index'],
+    ['Add Williams R', 'williams-percent-r'], ['Add Williams %R', 'williams-percent-r'], ['How fast is it moving?', 'rate-of-change'], ['Add ADX', 'average-directional-index'], ['Add AO', 'awesome-oscillator'],
+    ['Add Aroon', 'aroon'], ['Add TRIX', 'trix'], ['Is it trending or choppy?', 'choppiness-index'], ['Show volume', 'volume'], ['Add VWAP', 'vwap'], ['Show the volume profile', 'vpvr'],
+    ['Add OBV', 'on-balance-volume'], ['Add MFI', 'money-flow-index'], ['Add CMF', 'chaikin-money-flow'], ['Add pivot points', 'pivot-points'], ['add know sure thing', 'know-sure-thing'],
+  ])('%s', (text, id) => expect(added(text)).toEqual([id]));
+  it.each([['Did the averages cross?', 'average-cross'], ['Is there a squeeze?', 'squeeze'], ['When was RSI above 70?', 'rsi-high'], ['Where did MACD cross?', 'macd-cross'], ['How strong is this trend?', 'trend-strength']])('%s is a study', (text, id) => expect(studyOf(text)).toBe(id));
+  it('takes the percent that is said', () => expect(actions('Put 1.5% lines around the average')).toContainEqual({ type: 'velaIndicator', indicator: 'ma-envelope', op: 'add', percent: 1.5 }));
+  it('goes to the stock that is named', () => expect(actions('add RSI on RELIANCE')).toEqual([{ type: 'selectSymbol', symbol: 'RELIANCE' }, { type: 'navigate', href: '/trade?symbol=RELIANCE' }, { type: 'velaIndicator', indicator: 'rsi', op: 'add' }]));
+  it.each(['RELIANCE 52 week high', 'show momentum stocks', 'show advance decline', 'what is RSI', 'how strong is RELIANCE today'])('%s adds nothing', (text) => expect(added(text)).toEqual([]));
+});
+
 describe('averages', () => {
   it.each([
     ['Add the 200 average', { indicator: 'sma', length: 200 }],

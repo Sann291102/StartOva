@@ -3,7 +3,7 @@ import type { ChartTimeframe, PanelKind, ThemeName } from '../store/workspaceSto
 import { commandPlan, type AssistantAction, type AssistantPlan } from './types';
 import { EXPLAIN_RE as CONCEPT_EXPLAIN_RE } from './concepts';
 import { contractHref, findSymbol, parseContract } from './instruments';
-import { averageLength, VELA_INDICATOR_ALIASES, velaIndicatorLabel } from '../charts/vela/chartControl';
+import { averageLength, OTHER_INDICATORS, VELA_INDICATOR_ALIASES, velaIndicatorLabel } from '../charts/vela/chartControl';
 import { STUDY_WORDS, studyAskedFor } from '../charts/studies/catalogue';
 
 /**
@@ -112,7 +112,7 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
     matchTimeframe(t) ??
     matchDetect(t) ??
     matchIndicator(t) ??
-    matchVelaIndicator(t) ??
+    onChartNamed(matchVelaIndicator(t), t) ??
     matchTheme(lower) ??
     matchOverlay(lower) ??
     matchLayout(lower) ??
@@ -156,6 +156,13 @@ function onNamedChart(text: string, action: AssistantAction): AssistantAction[] 
     ...(timeframe ? ([{ type: 'chartTimeframe', timeframe }] satisfies AssistantAction[]) : []),
     action,
   ];
+}
+
+/** "Add RSI on RELIANCE": the same plan, on the chart that is named. */
+function onChartNamed(plan: AssistantPlan | null, text: string): AssistantPlan | null {
+  const [focus, action, ...more] = plan?.actions ?? [];
+  if (!plan || focus?.type !== 'chartFocus' || !action || more.length || (!findSymbol(text) && !parseTimeframe(text))) return plan;
+  return { ...plan, actions: onNamedChart(text, action) };
 }
 
 function matchStudy(text: string): AssistantPlan | null {
@@ -501,6 +508,17 @@ const VELA_REMOVE_VERB = /\b(remove|hide|delete|erase|clear|disable|turn\s+off|t
  * statements like "RSI is high" or "explain VWAP" never touch the chart.
  */
 function matchVelaIndicator(text: string): AssistantPlan | null {
+  // "How much does it move per bar?" names no indicator and still means one. With a stock
+  // in it, it is a question about that stock's price, and not for the chart.
+  const asked = VELA_INDICATOR_ALIASES.find((e) => e.ask?.test(text));
+  if (asked && !VELA_REMOVE_VERB.test(text) && (VELA_ADD_VERB.test(text) || !findSymbol(text))) {
+    const percent = asked.id === 'ma-envelope' ? Number(/(\d+(?:\.\d+)?)\s*(?:%|percent)/i.exec(text)?.[1]) : NaN;
+    return commandPlan(
+      `Adding ${asked.label} to the chart…`,
+      [{ type: 'chartFocus' }, { type: 'velaIndicator', indicator: asked.id, op: 'add', ...(percent > 0 && percent <= 50 ? { percent } : {}) }],
+      ['Classified → Vela indicator (add)', `Indicator → ${asked.id}`],
+    );
+  }
   if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
   const wantsRemove = VELA_REMOVE_VERB.test(text);
   const wantsAdd = VELA_ADD_VERB.test(text);
@@ -508,13 +526,15 @@ function matchVelaIndicator(text: string): AssistantPlan | null {
 
   const lower = text.toLowerCase();
   // Match longest alias first so "bollinger bands" wins over "bb".
-  const candidates = VELA_INDICATOR_ALIASES.flatMap((entry) =>
+  // The library's other names only with a plain "add" or "remove": "show momentum" is no such request.
+  const plain = /\b(add|draw|plot|put|apply|enable|overlay|turn\s+on)\b/i.test(text) || wantsRemove;
+  const candidates = [...VELA_INDICATOR_ALIASES, ...(plain ? OTHER_INDICATORS : [])].flatMap((entry) =>
     entry.aliases.map((alias) => ({ entry, alias })),
   ).sort((a, b) => b.alias.length - a.alias.length);
 
   for (const { entry, alias } of candidates) {
     const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (!new RegExp(`\\b${escaped}\\b`, 'i').test(lower)) continue;
+    if (!new RegExp(`(?<![\\w%])${escaped}(?!\\w)`, 'i').test(lower)) continue;
 
     // Avoid hijacking quote-style phrasing ("show volume of RELIANCE",
     // "show me the price and volume of NIFTY").
@@ -527,7 +547,7 @@ function matchVelaIndicator(text: string): AssistantPlan | null {
 
     // Prefer whichever verb appears closest before the indicator alias so
     // "clear FVG and plot VWAP" resolves to add, not remove.
-    const idx = lower.search(new RegExp(`\\b${escaped}\\b`, 'i'));
+    const idx = lower.search(new RegExp(`(?<![\\w%])${escaped}(?!\\w)`, 'i'));
     const before = idx >= 0 ? lower.slice(0, idx) : lower;
     const lastMatch = (src: string): number => {
       const re = new RegExp(src, 'gi');

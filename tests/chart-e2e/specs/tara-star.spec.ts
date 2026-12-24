@@ -53,12 +53,27 @@ test.describe('Tara draws while you watch', () => {
     await expect(talk(page)).toContainText('An average of 450 bars needs 450 bars.');
     for (const ask of ['Add the 200 average', 'Add the 20 EMA', 'Add one more average']) {
       await askTara(page, ask);
-      await expect(talk(page)).toContainText({ 'Add the 200 average': 'SMA 200 is now', 'Add the 20 EMA': 'EMA 20 is now', 'Add one more average': 'SMA 50 is now' }[ask]!);
+      await expect(talk(page)).toContainText({ 'Add the 200 average': 'SMA 200 is ', 'Add the 20 EMA': 'EMA 20 is ', 'Add one more average': 'SMA 50 is ' }[ask]!);
     }
     await askTara(page, 'Add one more average');
     await expect(talk(page)).toContainText('I added SMA 10 and took away SMA 200.');
     await askTara(page, 'keep both');
     await expect(talk(page)).toContainText('SMA 200 is back.');
+  });
+
+  test('an indicator: the star follows it, and she says the number the chart shows', async ({ page }) => {
+    await askTara(page, 'Add RSI');
+    await expect(chart(page)).toHaveAttribute('data-tara', 'drawing');
+    await expect(talk(page)).toContainText(/RSI 14 is \d+\.\d\. The lines at 30 and 70/, { timeout: 12_000 });
+    const said = /RSI 14 is (\d+\.\d)/.exec(await talk(page).innerText())![1]!;
+    // The legend of the chart, written by the library itself. A live price may move it a little.
+    const legend = Number(/RSI\s+(\d+\.\d+)/.exec((await chart(page).innerText()).replace(/\s+/g, ' '))![1]);
+    expect(Math.abs(legend - Number(said))).toBeLessThan(1);
+
+    await askTara(page, 'Did the averages cross?');
+    await expect(talk(page)).toContainText(/The last cross was \d+ bars? ago: EMA 9 went (above|below) EMA 21\.|have not crossed/, { timeout: 12_000 });
+    await askTara(page, 'Undo that');
+    await expect(talk(page)).toContainText('No drawing of mine is left on the chart.');
   });
 
   test('she draws no place to trade, no future and no order', async ({ page }) => {

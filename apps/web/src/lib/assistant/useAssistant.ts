@@ -6,7 +6,7 @@ import { useWorkspaceStore, type ChartTimeframe } from '../store/workspaceStore'
 import { DETECTORS } from '../charts/detectors';
 import { INDICATORS, isRefusal } from '@startova/indicators';
 import { summarizeIndicator, toIndicatorDrawings } from '../charts/indicatorDrawings';
-import { getVelaController, velaIndicatorLabel } from '../charts/vela/chartControl';
+import { getVelaController } from '../charts/vela/chartControl';
 import { resolveExpiry } from '../options/expiry';
 import { fetchQuotes, type LiveQuote } from '../marketData';
 import { fetchDhanQuotes } from '../dhanLiveFeed';
@@ -27,9 +27,9 @@ import { traceLine, verifyAction, type WorkspaceSnapshot } from './verify';
 import type { QuoteAsk } from './quotes';
 import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
 import { fetchMarketAnalysis, formatObservation, observationSteps } from './analysis';
-import { runStudy } from '../charts/studies/run';
-import { rememberStep, takeReplaced, takeStep } from '../charts/taraSteps';
-import { AVERAGE_TYPES, averageLength } from '../charts/vela/chartControl';
+import { STUDY_NEEDS } from '../charts/studies/catalogue';
+import { rememberStep } from '../charts/taraSteps';
+import { barsToDrawOn, drawingsOn, forgetLook, foundNothing, hasDrawn, indicatorOn, lastLook, lookFor, ownDrawings, type Answer } from './chartHands';
 import { fetchBreadth, fetchFiiDii, fetchParticipantOi } from '../sentinel/nse';
 import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
@@ -306,14 +306,6 @@ function buildChatPageContext(): ChatPageContext {
   return ctx;
 }
 
-/** The study that ran last. The check reads it, so "looked, found nothing" is not called a failure. */
-let lastStudy: { id: string; drew: boolean } | null = null;
-
-/** Lengths for "one more average", in the order people usually add them. */
-const USUAL_AVERAGES = [20, 50, 10, 100, 200] as const;
-/** More averages than this on one chart can no longer be read. */
-const MOST_AVERAGES = 3;
-
 /**
  * What the workspace ACTUALLY looks like, read after a plan has run.
  *
@@ -335,7 +327,7 @@ function workspaceSnapshot(): WorkspaceSnapshot {
     drawingSources: Array.from(
       new Set((s.chartDrawings?.drawings ?? []).flatMap((d) => (d.source ? [d.source] : []))),
     ),
-    lastStudy,
+    lastStudy: lastLook(),
     chartOnScreen: s.chartSeries !== null,
     chartSeriesKey: s.chartContext?.seriesKey ?? null,
     chartDrawable: s.chartContext?.drawable ?? false,
@@ -418,7 +410,6 @@ export function useAssistant() {
   const replaceChartDrawings = useWorkspaceStore((s) => s.replaceChartDrawings);
   const replaceChartDrawingsBySource = useWorkspaceStore((s) => s.replaceChartDrawingsBySource);
   const clearChartDrawings = useWorkspaceStore((s) => s.clearChartDrawings);
-  const setChartDrawings = useWorkspaceStore((s) => s.setChartDrawings);
 
   const [turns, setTurns] = useState<AssistantTurn[]>([GREETING]);
   const [personaName, setPersonaName] = useState<string>(ASSISTANT_NAME);
@@ -472,34 +463,9 @@ export function useAssistant() {
    */
   const executeAction = useCallback(
     (action: AssistantAction) => {
-      const answer = (text: string, steps: string[], more?: Partial<AssistantTurn>) =>
+      const answer: Answer = (text, steps, more) =>
         setTurns((prev) => [...prev, { id: turnId(), role: 'assistant', intent: 'command', text, steps, ...more }]);
-      /** The bars to draw on, or null after saying why there are none. */
-      const drawable = () => {
-        const { chartSeries, chartContext } = useWorkspaceStore.getState();
-        if (chartContext?.surface === 'embed') {
-          answer('This chart comes from TradingView, so I can’t draw on it. I can draw on the chart of any stock or index in Trade.', ['The chart is a TradingView window: nothing of ours can be placed on it']);
-        } else if (chartContext && !chartContext.barCount) {
-          answer('The chart is still loading its bars. Ask me again in a moment.', ['The chart is open, its bars are not there yet']);
-        } else if (chartContext && !chartContext.drawable) {
-          answer(`I can read ${chartContext.symbol}, but I can’t draw on this chart.`, ['The active chart does not take drawings']);
-        } else if (!chartSeries?.candles.length) {
-          answer("I don't have any chart data loaded yet — open a chart and ask me again.", ['No series published by the chart']);
-        } else {
-          return chartSeries;
-        }
-        return null;
-      };
-      /** What is on the chart before a request, so it can be undone as one step. */
-      const remember = (seriesKey: string, changes = true) => {
-        const { chartDrawings } = useWorkspaceStore.getState();
-        const before = chartDrawings?.seriesKey === seriesKey ? chartDrawings.drawings : [];
-        if (changes) rememberStep({ kind: 'drawings', seriesKey, before });
-      };
-      /** Nothing was drawn, and the answer says why: that is a finished step, not a failed one. */
-      const foundNothing = (id: string) => { lastStudy = { id, drew: false }; };
-      const has = (source: string) => !!useWorkspaceStore.getState().chartDrawings?.drawings.some((d) => d.source === source);
-      lastStudy = null;
+      forgetLook();
       switch (action.type) {
         case 'navigate':
           router.push(action.href);
@@ -651,10 +617,10 @@ export function useAssistant() {
           const spec = DETECTORS[action.detector];
           // Say so rather than drawing nothing and reporting success — an
           // empty chart and a detector that found nothing look identical.
-          const series = drawable();
+          const series = barsToDrawOn(answer);
           if (!series) break;
           const result = spec.run(series.candles, series.lastPrice);
-          remember(series.seriesKey, result.drawings.length > 0);
+          if (result.drawings.length) rememberStep({ seriesKey: series.seriesKey, before: drawingsOn(series.seriesKey) });
           replaceChartDrawings(series.seriesKey, spec.tag, result.drawings);
           setTurns((prev) => [
             ...prev,
@@ -680,11 +646,11 @@ export function useAssistant() {
            * true of the chart they are looking at and not of a second window
            * fetched separately.
            */
-          const series = drawable();
+          const series = barsToDrawOn(answer);
           if (!series) break;
 
           const outcome = INDICATORS[action.indicator].run(series.candles);
-          remember(series.seriesKey, !isRefusal(outcome) || has(action.indicator));
+          if (!isRefusal(outcome) || hasDrawn(series.seriesKey, action.indicator)) rememberStep({ seriesKey: series.seriesKey, before: drawingsOn(series.seriesKey) });
           if (isRefusal(outcome)) {
             // A refusal IS the answer, not an error. "These bars cannot
             // support a level" is more useful than levels fitted to bars that
@@ -731,56 +697,16 @@ export function useAssistant() {
           ]);
           break;
         }
-        case 'chartStudy': {
-          const series = drawable();
-          if (!series) { foundNothing(action.study); break; }
-          const { chartDrawings, chartContext } = useWorkspaceStore.getState();
-          const drawings = chartDrawings?.seriesKey === series.seriesKey ? chartDrawings.drawings : [];
-          const result = runStudy(action.study, { candles: series.candles, lastPrice: series.lastPrice, drawings, fresh: chartContext?.fresh ?? 'none', now: new Date() });
-          lastStudy = { id: action.study, drew: result.drawings.length > 0 };
-          remember(series.seriesKey, result.drawings.length > 0 || has(action.study));
-          // Also when there is nothing: an older run must not stay under an answer that says no.
-          replaceChartDrawingsBySource(series.seriesKey, action.study, result.drawings);
-          answer(result.say, result.steps, { draws: lastStudy.drew, disclaimer: true });
+        case 'chartStudy':
+          void lookFor(action.study, answer);
           break;
-        }
-        case 'taraDrawings': {
-          const { chartSeries, chartContext, chartDrawings } = useWorkspaceStore.getState();
-          const key = chartSeries?.seriesKey ?? null;
-          const ctrl = getVelaController(chartContext?.seriesKey);
-          const here = chartDrawings && chartDrawings.seriesKey === key ? chartDrawings.drawings : [];
-          if (!key) { answer('There is no chart open that I drew on.', ['No series published by the chart']); break; }
-          if (action.op === 'clear') {
-            const kept = here.filter((d) => d.tag === 'user');
-            if (kept.length === here.length) { answer('I have nothing on this chart. Drawings you made yourself stay as they are.', ['None of my drawings here']); break; }
-            remember(key);
-            setChartDrawings(key, kept);
-            answer('My drawings are gone. The ones you made yourself stay.', [`Removed ${here.length - kept.length} shapes`]);
-            break;
-          }
-          if (action.op === 'keep') {
-            const back = takeReplaced(key);
-            const res = back && ctrl?.addIndicator(back.type, back.length);
-            answer(back && res?.ok ? `${back.label} is back.` : 'There is no average to bring back.', [back ? `Added ${back.type} again` : 'None was taken away']);
-            break;
-          }
-          const step = takeStep(key);
-          if (!step) { answer('There is nothing of mine to take back on this chart.', ['No earlier request on this chart']); break; }
-          if (step.kind === 'drawings') {
-            setChartDrawings(key, step.before);
-            const left = step.before.filter((d) => d.tag !== 'user').length;
-            answer(left ? 'I took back the last drawing and left the earlier ones.' : 'I took it back. Nothing of mine is left on the chart.', ['Put back the drawings from before the last request']);
-          } else {
-            ctrl?.removeById(step.id);
-            if (step.replaced) ctrl?.addIndicator(step.replaced.type, step.replaced.length);
-            answer(`I took ${step.label} off${step.replaced ? ` and put ${step.replaced.label} back` : ''}.`, ['Removed the last indicator I added']);
-          }
+        case 'taraDrawings':
+          ownDrawings(action.op, answer);
           break;
-        }
         case 'chartClearDrawings':
           {
             const { chartDrawings } = useWorkspaceStore.getState();
-            if (chartDrawings && action.tag !== 'user') remember(chartDrawings.seriesKey);
+            if (chartDrawings && action.tag !== 'user') rememberStep({ seriesKey: chartDrawings.seriesKey, before: chartDrawings.drawings });
           }
           clearChartDrawings(action.tag);
           if (action.tag === 'user') {
@@ -788,109 +714,9 @@ export function useAssistant() {
             getVelaController(key)?.clearManualDrawings();
           }
           break;
-        case 'velaIndicator': {
-          const capturedKey = useWorkspaceStore.getState().chartContext?.seriesKey ?? null;
-          const ctrl = getVelaController(capturedKey);
-          const average = AVERAGE_TYPES.includes(action.indicator);
-          const taken = average ? (ctrl?.averages() ?? []) : [];
-          // "One more": the first usual length that is not there yet.
-          const length = averageLength(action.length) ?? (action.more ? (USUAL_AVERAGES.find((n) => !taken.some((a) => a.length === n)) ?? 200) : undefined);
-          const nameOf = (type: string, bars: number | null | undefined) => (bars ? `${velaIndicatorLabel(type)} ${bars}` : velaIndicatorLabel(type));
-          const label = nameOf(action.indicator, length);
-          if (action.op === 'add' && length) {
-            const bars = useWorkspaceStore.getState().chartContext?.barCount ?? 0;
-            if (ctrl && bars < length) {
-              answer(`An average of ${length} bars needs ${length} bars. This chart has ${bars}. A shorter one fits, or a smaller candle time with more bars.`, [`${bars} bars on the chart, ${length} needed`]);
-              foundNothing(action.indicator);
-              break;
-            }
-          }
-          if (!ctrl || !capturedKey) {
-            setTurns((prev) => [
-              ...prev,
-              {
-                id: turnId(),
-                role: 'assistant',
-                intent: 'command',
-                text: `I need an open Trade chart before I can ${action.op === 'add' ? 'add' : 'remove'} ${label}.`,
-                steps: ['No interactive Vela chart registered for the active chart'],
-              },
-            ]);
-            break;
-          }
-          if (action.op === 'remove') {
-            const res = ctrl.removeIndicator(action.indicator);
-            setTurns((prev) => [
-              ...prev,
-              {
-                id: turnId(),
-                role: 'assistant',
-                intent: 'command',
-                text: res.removed > 0 ? `Removed ${label}.` : `${label} wasn't on the chart.`,
-                steps: [`Removed ${res.removed} instance(s) of ${action.indicator}`],
-              },
-            ]);
-            break;
-          }
-          // Verify against Vela's live catalog and ensure the same chart is
-          // still active before mutating it (guards against symbol switches).
-          void ctrl.availableIndicators().then((catalog) => {
-            if (getVelaController(capturedKey) !== ctrl || ctrl.seriesKey !== capturedKey) return;
-            const info = catalog.find((i) => i.type === action.indicator);
-            if (!info) {
-              setTurns((prev) => [
-                ...prev,
-                {
-                  id: turnId(),
-                  role: 'assistant',
-                  intent: 'command',
-                  text: `"${label}" is not a built-in indicator on this chart.`,
-                  steps: [`Indicator "${action.indicator}" not found in Vela catalog`],
-                },
-              ]);
-              return;
-            }
-            if (!info.supported) {
-              setTurns((prev) => [
-                ...prev,
-                {
-                  id: turnId(),
-                  role: 'assistant',
-                  intent: 'command',
-                  text: `${info.title} isn't supported on this symbol's data feed.`,
-                  steps: [`Indicator "${action.indicator}" unsupported on current symbol`],
-                },
-              ]);
-              return;
-            }
-            // Three averages can be read. For a fourth, the oldest one makes room, and it is said.
-            const now = average && length ? ctrl.averages() : [];
-            const isNew = !now.some((a) => a.type === action.indicator && a.length === length);
-            const oldest = isNew && now.length >= MOST_AVERAGES ? now[0] : undefined;
-            const res = ctrl.addIndicator(action.indicator, length);
-            if (res.ok && res.id) {
-              const replaced = oldest && ctrl.removeById(oldest.id) ? { type: oldest.type, length: oldest.length ?? undefined, label: nameOf(oldest.type, oldest.length) } : undefined;
-              rememberStep({ kind: 'indicator', seriesKey: capturedKey, id: res.id, label: length ? label : info.title, replaced });
-              if (replaced) {
-                answer(`Three averages are enough to read. I added ${label} and took away ${replaced.label}. Say “keep both” if you want it back.`, [`Added ${info.type}, removed the oldest average`]);
-                return;
-              }
-            }
-            setTurns((prev) => [
-              ...prev,
-              {
-                id: turnId(),
-                role: 'assistant',
-                intent: 'command',
-                text: res.ok
-                  ? `${length ? label : info.title} is ${res.id ? 'now' : 'already'} on the chart.`
-                  : `Couldn't add ${info.title}: ${res.error ?? 'unknown error'}.`,
-                steps: [res.ok ? `Added ${info.type} via Vela controller` : `Failed to add ${info.type}`],
-              },
-            ]);
-          });
+        case 'velaIndicator':
+          void indicatorOn(action, answer);
           break;
-        }
         case 'chartTimeframe':
           // Reaches the chart because the timeframe is store state now. While
           // it was `useState` inside ChartPanel there was nothing to call: the
@@ -1006,7 +832,6 @@ export function useAssistant() {
       replaceChartDrawings,
       replaceChartDrawingsBySource,
       clearChartDrawings,
-      setChartDrawings,
       setSelectedSymbol,
       setCommandPaletteOpen,
       setNotificationCenterOpen,
@@ -1129,7 +954,7 @@ export function useAssistant() {
     (turnIdToPatch: string, steps: PlanStep[], extraLines: string[] = []) => {
       if (typeof window === 'undefined') return;
       const hasAsyncVelaAdd = steps.some(
-        (s) => s.action.type === 'velaIndicator' && s.action.op === 'add' && s.status !== 'failed',
+        (s) => s.status !== 'failed' && ((s.action.type === 'velaIndicator' && s.action.op === 'add') || (s.action.type === 'chartStudy' && !!STUDY_NEEDS[s.action.study])),
       );
       const delayMs = hasAsyncVelaAdd ? 900 : VERIFY_SETTLE_MS;
       window.setTimeout(() => {

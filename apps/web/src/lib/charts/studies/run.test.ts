@@ -66,6 +66,36 @@ describe('gaps', () => {
   it('a rise leaves no gap of a fall', () => expect(runStudy('gaps-down', input(after(116))).say).toContain('No fall'));
 });
 
+describe('with an indicator of the chart', () => {
+  const n = zigzag.length;
+  /** A line that is `before` until bar `k` and `after` from there on. */
+  const step = (k: number, before: number, after: number) => Array.from({ length: n }, (_, i) => (i < 5 ? null : i < k ? before : after));
+
+  it('finds the bar where one average went over the other', () => {
+    const r = runStudy('average-cross', input(zigzag, { lines: { fast: { EMA: step(30, 100, 110) }, slow: { EMA: step(5, 105, 105) } } }));
+    expect(r.say).toBe('The last cross was 10 bars ago: EMA 9 went above EMA 21.');
+    expect(r.drawings).toMatchObject([{ kind: 'ring', direction: 'bullish', fromTime: candleTime(zigzag[28]!), toTime: candleTime(zigzag[32]!) }]);
+  });
+  it('averages that never met have no cross', () => expect(runStudy('average-cross', input(zigzag, { lines: { fast: { EMA: step(5, 1, 1) }, slow: { EMA: step(5, 2, 2) } } })).say).toContain('have not crossed'));
+  it('counts every cross of MACD and marks the last two', () => {
+    const wave = Array.from({ length: n }, (_, i) => (Math.floor(i / 10) % 2 ? 1 : -1));
+    const r = runStudy('macd-cross', input(zigzag, { lines: { macd: { MACD: wave, Signal: Array.from({ length: n }, () => 0) } } }));
+    expect(r.say).toBe('4 crosses on this chart. The last was 0 bars ago.');
+    expect(r.drawings.map((d) => d.label)).toEqual(['Crossed up', 'Crossed down']);
+  });
+  it('marks only the newest stretch of RSI above 70, and counts all of them', () => {
+    const rsi = Array.from({ length: n }, (_, i) => ([7, 8, 20, 21, 22].includes(i) ? 75 : 50));
+    const r = runStudy('rsi-high', input(zigzag, { lines: { rsi: { RSI: rsi } } }));
+    expect(r.say).toMatch(/^5 of these 41 bars/);
+    expect(r.drawings).toMatchObject([{ startTime: candleTime(zigzag[20]!), endTime: candleTime(zigzag[22]!) }]);
+  });
+  it('finds the narrowest bands', () => {
+    const upper = Array.from({ length: n }, (_, i) => 200 + Math.abs(i - 25)), lower = upper.map(() => 190);
+    expect(runStudy('squeeze', input(zigzag, { lines: { bands: { Upper: upper, Lower: lower } } })).say).toMatch(/narrowest 15 bars ago, 10 apart/);
+  });
+  it('says which way the slope goes, and what ADX is', () => expect(runStudy('trend-strength', input(barsThrough([[0, 200], [40, 100]]), { lines: { adx: { ADX: [31.4] } } })).say).toMatch(/is down. ADX is 31.4..*above it.$/));
+});
+
 describe('is the level still good', () => {
   const support = (price: number): LevelDrawing => ({ kind: 'level', id: 's', tag: 'indicator', source: 'support-resistance', direction: 'bullish', price, fromTime: candleTime(zigzag[0]!) });
   it('asks for a level first', () => expect(runStudy('support-check', input(zigzag)).say).toContain('have not drawn a support'));

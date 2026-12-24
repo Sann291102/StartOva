@@ -1,8 +1,11 @@
 import type { Candle } from '@startova/types';
-import { candleTime, type ChartDrawing, type DrawingDirection, type LevelDrawing, type NoteDrawing } from '../drawings';
+import { candleTime, type ChartDrawing, type DrawingDirection, type LevelDrawing, type MarkDrawing, type NoteDrawing } from '../drawings';
 import { detectFVG, nearestGaps, openGaps, toZoneDrawings } from '../fvg';
-import { swings, type Swing } from './bars';
+import { bestFit, swings, type Swing } from './bars';
 import type { StudyId } from './catalogue';
+
+/** One value per bar for every line of an indicator, as the chart shows it. */
+export type IndicatorLines = Record<string, ReadonlyArray<number | null>>;
 
 /** What a study may look at: the bars on the screen, and what Tara already drew there. */
 export interface StudyInput {
@@ -13,6 +16,8 @@ export interface StudyInput {
   fresh: 'live' | 'closed' | 'delayed' | 'late' | 'none';
   /** The clock, so a test can choose it. */
   now: Date;
+  /** The indicators of `STUDY_NEEDS`, by the name given there. */
+  lines?: Record<string, IndicatorLines>;
 }
 
 /** Nothing drawn is an answer too: `drawings` is empty and `say` tells why. */
@@ -147,7 +152,103 @@ function levelCheck(role: 'support' | 'resistance'): Finder {
   };
 }
 
+const NO_VALUES = 'The indicator has no values on these bars yet. A longer chart may have them.';
+/** Every bar at which the first line went over (1) or under (-1) the second. */
+export function crossings(a: ReadonlyArray<number | null> = [], b: ReadonlyArray<number | null> = []): Array<{ index: number; side: 1 | -1 }> {
+  const out: Array<{ index: number; side: 1 | -1 }> = [];
+  let was = 0;
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const x = a[i], y = b[i];
+    if (x == null || y == null || x === y) continue;
+    const side = x > y ? 1 : -1;
+    if (was && side !== was) out.push({ index: i, side });
+    was = side;
+  }
+  return out;
+}
+
+const averageCross: Finder = ({ candles, lines }) => {
+  const fast = lines?.fast?.EMA, slow = lines?.slow?.EMA, id = 'average-cross';
+  if (!fast?.some((v) => v !== null) || !slow?.some((v) => v !== null)) return nothing(NO_VALUES, 'No values to compare');
+  const all = crossings(fast, slow), last = all.at(-1);
+  const looked = `Compared EMA 9 and EMA 21 on ${plural(candles.length, 'bar')}: ${plural(all.length, 'cross', 'crosses')}`;
+  if (!last || !candles[last.index]) return nothing('The two averages have not crossed on these bars.', looked);
+  const from = Math.max(0, last.index - 2), to = Math.min(candles.length - 1, last.index + 2), at = fast[last.index]!;
+  return {
+    drawings: [{ kind: 'ring', ...own(id, `ring:${candleTime(candles[last.index]!)}`, last.side > 0 ? 'bullish' : 'bearish'), fromTime: candleTime(candles[from]!), toTime: candleTime(candles[to]!), top: at, bottom: slow[last.index]!, label: 'Cross' }],
+    say: `The last cross was ${plural(candles.length - 1 - last.index, 'bar')} ago: EMA 9 went ${last.side > 0 ? 'above' : 'below'} EMA 21.`,
+    steps: [looked],
+  };
+};
+
+/** The squeeze is looked for in this many of the newest bars. */
+const SQUEEZE_BARS = 120;
+
+const squeeze: Finder = ({ candles, lines }) => {
+  const up = lines?.bands?.Upper, down = lines?.bands?.Lower;
+  const from = Math.max(0, candles.length - SQUEEZE_BARS);
+  let k = -1;
+  const width = (i: number) => up![i]! - down![i]!;
+  for (let i = from; up && down && i < candles.length; i++) if (up[i] != null && down[i] != null && (k < 0 || width(i) < width(k))) k = i;
+  if (k < 0) return nothing(NO_VALUES, 'No bands to compare');
+  return {
+    drawings: [{ kind: 'ring', ...own('squeeze', `ring:${candleTime(candles[k]!)}`, 'neutral'), fromTime: candleTime(candles[Math.max(0, k - 6)]!), toTime: candleTime(candles[Math.min(candles.length - 1, k + 1)]!), top: up![k]!, bottom: down![k]!, label: 'Narrowest' }],
+    say: `The bands were narrowest ${plural(candles.length - 1 - k, 'bar')} ago, ${price(width(k))} apart. A squeeze says movement was small. It does not say what comes next.`,
+    steps: [`Compared the width of the bands on the newest ${plural(candles.length - from, 'bar')}`],
+  };
+};
+
+const rsiHigh: Finder = ({ candles, lines }) => {
+  const rsi = lines?.rsi?.RSI;
+  if (!rsi?.some((v) => v !== null)) return nothing(NO_VALUES, 'No RSI on these bars');
+  const above = candles.flatMap((_, i) => ((rsi[i] ?? 0) > 70 ? [i] : []));
+  const looked = `Read RSI on ${plural(candles.length, 'bar')}`;
+  if (!above.length) return nothing('RSI has not been above 70 on these bars.', looked);
+  let start = above.at(-1)!;
+  const end = start;
+  while (above.includes(start - 1)) start--;
+  const bars = candles.slice(start, end + 1);
+  return {
+    drawings: [{ kind: 'zone', ...own('rsi-high', `zone:${candleTime(candles[start]!)}`, 'neutral'), top: Math.max(...bars.map((c) => c.high)), bottom: Math.min(...bars.map((c) => c.low)), startTime: candleTime(candles[start]!), endTime: candleTime(candles[end]!), label: 'RSI over 70' }],
+    say: `${above.length} of these ${candles.length} bars had RSI above 70. The newest stretch is marked. In a strong rise it can stay there for long.`,
+    steps: [looked],
+  };
+};
+
+const macdCross: Finder = ({ candles, lines }) => {
+  const all = crossings(lines?.macd?.MACD, lines?.macd?.Signal).filter((c) => candles[c.index]);
+  const looked = `Compared MACD with its signal line on ${plural(candles.length, 'bar')}`;
+  const last = all.at(-1);
+  if (!last) return nothing(lines?.macd?.MACD?.some((v) => v !== null) ? 'MACD has not crossed its signal line on these bars.' : NO_VALUES, looked);
+  return {
+    drawings: all.slice(-2).map((c): MarkDrawing => ({ kind: 'mark', ...own('macd-cross', `mark:${candleTime(candles[c.index]!)}`, c.side > 0 ? 'bullish' : 'bearish'), time: candleTime(candles[c.index]!), label: c.side > 0 ? 'Crossed up' : 'Crossed down' })),
+    say: `${plural(all.length, 'cross', 'crosses')} on this chart. The last was ${plural(candles.length - 1 - last.index, 'bar')} ago.`,
+    steps: [looked],
+  };
+};
+
+/** The slope is measured over this many of the newest bars. */
+const SLOPE_BARS = 70;
+
+const trendStrength: Finder = ({ candles, lines }) => {
+  const adx = lines?.adx?.ADX?.findLast((v) => v !== null);
+  if (adx == null) return nothing(NO_VALUES, 'No ADX on these bars');
+  const from = Math.max(0, candles.length - SLOPE_BARS);
+  const fit = bestFit(candles.slice(from).map((c) => c.close));
+  const last = candles.length - 1 - from, up = fit.slope > 0;
+  return {
+    drawings: [{ kind: 'line', ...own('trend-strength', `line:${candleTime(candles[from]!)}`, up ? 'bullish' : 'bearish'), from: { time: candleTime(candles[from]!), price: fit.at(0) }, to: { time: candleTime(candles.at(-1)!), price: fit.at(last) }, label: 'Slope' }],
+    say: `The slope of the last ${last + 1} bars is ${up ? 'up' : 'down'}. ADX is ${adx.toFixed(1)}. A common reading is that above 25 a trend is strong; this one is ${adx > 25 ? 'above' : 'below'} it.`,
+    steps: [`Fitted one line to the closes of ${plural(last + 1, 'bar')}`, 'Read ADX from the chart'],
+  };
+};
+
 const FINDERS: Record<StudyId, Finder> = {
+  'average-cross': averageCross,
+  squeeze,
+  'rsi-high': rsiHigh,
+  'macd-cross': macdCross,
+  'trend-strength': trendStrength,
   'gap-filled': gapFilled,
   'gaps-down': gapsDown,
   'swing-low': lastSwing('low'),

@@ -189,7 +189,13 @@ export interface NoteDrawing extends DrawingBase {
   side: 'above' | 'below';
 }
 
-export type ChartDrawing = ZoneDrawing | LineDrawing | LevelDrawing | DotsDrawing | RingDrawing | NoteDrawing;
+/** A moment: an upright line through the whole pane at one bar. */
+export interface MarkDrawing extends DrawingBase {
+  kind: 'mark';
+  time: number;
+}
+
+export type ChartDrawing = ZoneDrawing | LineDrawing | LevelDrawing | DotsDrawing | RingDrawing | NoteDrawing | MarkDrawing;
 
 // ---------------------------------------------------------------------------
 // Tag-scoped collection edits
@@ -532,6 +538,12 @@ export function labelBoxFor(
     // Under a ring at a low, over one at a high: away from the bars beside it.
     const y = drawing.direction === 'bullish' ? ring.cy + ring.ry + LABEL_GAP : ring.cy - ring.ry - LABEL_GAP - h;
     return clampBox({ x: ring.cx - w / 2, y, w, h }, view);
+  }
+
+  if (drawing.kind === 'mark') {
+    const x = view.timeToX(drawing.time);
+    if (x === null || !inside(x)) return null;
+    return clampBox({ x: x + LABEL_GAP, y: (view.paneTop ?? 0) + LABEL_GAP, w, h }, view);
   }
 
   if (drawing.kind === 'note' || drawing.kind === 'dots') {

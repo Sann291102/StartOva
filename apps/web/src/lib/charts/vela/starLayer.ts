@@ -60,7 +60,7 @@ function paintStar(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, arg
   const size = args.coords.width < 480 ? 0.4 : 0.52;
   const r = 29.5 * size;
   // Beside the dot, on the side that has room.
-  const low = now.y + r * 2 + 12 > view.paneHeight;
+  const low = now.y + r * 2 + 12 > args.coords.height;
   ctx.font = `600 12px ${args.theme.fontFamily || 'ui-sans-serif, system-ui, sans-serif'}`;
   const tag = ctx.measureText(play.name).width + 16;
   const left = now.x + r * 2 + tag + 8 > args.coords.width;

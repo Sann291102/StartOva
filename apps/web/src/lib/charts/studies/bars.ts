@@ -23,3 +23,15 @@ export function swings(candles: readonly Candle[], strength: number): Swing[] {
   }
   return found;
 }
+
+/** The straight line closest to all values (least squares), with the usual distance from it. */
+export function bestFit(values: readonly number[]): { slope: number; at: (i: number) => number; spread: number } {
+  const n = values.length;
+  if (!n) return { slope: 0, at: () => 0, spread: 0 };
+  const midX = (n - 1) / 2, midY = values.reduce((a, b) => a + b, 0) / n;
+  let up = 0, across = 0;
+  values.forEach((v, i) => { up += (i - midX) * (v - midY); across += (i - midX) ** 2; });
+  const slope = across ? up / across : 0;
+  const at = (i: number) => midY + slope * (i - midX);
+  return { slope, at, spread: Math.sqrt(values.reduce((a, v, i) => a + (v - at(i)) ** 2, 0) / n) };
+}

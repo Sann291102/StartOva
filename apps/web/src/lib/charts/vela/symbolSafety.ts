@@ -73,7 +73,12 @@ export function velaIndicatorsStorageKey(scope: string, indicatorKey: string): s
   return `startova:vela:indicators:v1:${scope}:${indicatorKey}`;
 }
 
+/** Only the types. The settings that may stand behind an "@" are for `keptIndicators`. */
 export function loadPersistedIndicators(scope: string, indicatorKey: string): string[] {
+  return Array.from(new Set(persistedEntries(scope, indicatorKey).map((e) => e.split('@')[0]!)));
+}
+
+function persistedEntries(scope: string, indicatorKey: string): string[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = window.localStorage.getItem(velaIndicatorsStorageKey(scope, indicatorKey));
@@ -92,7 +97,7 @@ export function keptIndicators(scope: string, indicatorKey: string): string[] | 
   try {
     const own = velaIndicatorsStorageKey(scope, indicatorKey);
     adopt(own, velaIndicatorsStorageKey('local', indicatorKey));
-    return window.localStorage.getItem(own) === null ? null : loadPersistedIndicators(scope, indicatorKey);
+    return window.localStorage.getItem(own) === null ? null : persistedEntries(scope, indicatorKey);
   } catch {
     return null;
   }

@@ -19,7 +19,7 @@ import {
 
 /** Milliseconds, slowed a little from the product videos so a person can follow. */
 export const BEAT = { arrive: 200, travelMin: 220, travelMax: 560, pause: 170, label: 200, extend: 260, leave: 500, fade: 450 } as const;
-const SHAPE_MS: Record<ChartDrawing['kind'], number> = { line: 520, level: 480, zone: 520, ring: 460, note: 240, dots: 210 };
+const SHAPE_MS: Record<Visit['kind'], number> = { line: 520, level: 480, zone: 520, ring: 460, note: 240, dots: 210, mark: 320, trace: 1100 };
 
 /** The star visits this many. What comes after them appears together, or a long list would never end. */
 export const MAX_VISITS = 12;
@@ -27,6 +27,19 @@ export const MAX_VISITS = 12;
 export const MAX_MS = 8000;
 
 interface Point { x: number; y: number }
+
+/**
+ * A line that is on the chart already, which the star only follows: the curve of an
+ * indicator. It is never stored and never painted by us; `toY` asks the chart where a
+ * value is, also in a pane below the price.
+ */
+export interface Trace {
+  kind: 'trace';
+  id: string;
+  points: ReadonlyArray<{ time: number; value: number }>;
+  toY: (value: number) => number | null;
+}
+export type Visit = ChartDrawing | Trace;
 
 /** One drawing's turn: the star leaves for it at `goAt`, draws from `drawAt` and is done at `doneAt`. */
 export interface Beat { id: string; goAt: number; drawAt: number; doneAt: number }
@@ -49,13 +62,23 @@ const mix = (a: number, b: number, p: number) => a + (b - a) * p;
 export const ease = (p: number) => (p < 0.5 ? 2 * p * p : 1 - (2 - 2 * p) ** 2 / 2);
 
 /** Where the pen is after `p` of a drawing, or null when the drawing is not in sight. */
-export function penAt(drawing: ChartDrawing, p: number, view: DrawingViewport): Point | null {
+export function penAt(drawing: Visit, p: number, view: DrawingViewport): Point | null {
   const at = pen(drawing, p, view);
   if (!at) return null;
   return { x: clamp(at.x, 0, view.paneWidth), y: at.y };
 }
 
-function pen(d: ChartDrawing, p: number, view: DrawingViewport): Point | null {
+/** The part of a curve inside the view: she does not run along what nobody sees. */
+function onScreen(trace: Trace, view: DrawingViewport): Point[] {
+  return trace.points.flatMap((p) => {
+    const x = view.timeToX(p.time);
+    if (x === null || x < 0 || x > view.paneWidth) return [];
+    const y = trace.toY(p.value);
+    return y === null ? [] : [{ x, y }];
+  });
+}
+
+function pen(d: Visit, p: number, view: DrawingViewport): Point | null {
   switch (d.kind) {
     case 'zone': {
       const r = resolveZoneRect(d, view);
@@ -76,6 +99,17 @@ function pen(d: ChartDrawing, p: number, view: DrawingViewport): Point | null {
       const angle = -Math.PI / 2 + ease(p) * Math.PI * 2;
       return { x: r.cx + r.rx * Math.cos(angle), y: r.cy + r.ry * Math.sin(angle) };
     }
+    case 'trace': {
+      const points = onScreen(d, view);
+      if (!points.length) return null;
+      const at = ease(p) * (points.length - 1), k = Math.floor(at);
+      const from = points[k]!, to = points[Math.min(points.length - 1, k + 1)]!;
+      return { x: mix(from.x, to.x, at - k), y: mix(from.y, to.y, at - k) };
+    }
+    case 'mark': {
+      const x = view.timeToX(d.time), top = view.paneTop ?? 0;
+      return x === null ? null : { x, y: mix(top, view.paneHeight, ease(p)) };
+    }
     case 'note':
       return resolvePoint(d, view);
     case 'dots': {
@@ -91,19 +125,20 @@ function pen(d: ChartDrawing, p: number, view: DrawingViewport): Point | null {
 }
 
 /** Is any of it inside the pane? A shape nobody can see is not worth a journey. */
-function inSight(d: ChartDrawing, view: DrawingViewport): boolean {
+function inSight(d: Visit, view: DrawingViewport): boolean {
+  if (d.kind === 'trace') return onScreen(d, view).length > 0;
   const a = pen(d, 0, view), b = pen(d, 1, view);
   if (!a || !b) return false;
   const high = Math.min(a.y, b.y), low = Math.max(a.y, b.y), left = Math.min(a.x, b.x), right = Math.max(a.x, b.x);
   return right >= 0 && left <= view.paneWidth && low >= (view.paneTop ?? 0) && high <= view.paneHeight;
 }
 
-const lengthOf = (d: ChartDrawing) => (d.kind === 'dots' ? Math.max(1, d.points.length) * SHAPE_MS.dots : SHAPE_MS[d.kind]);
+const lengthOf = (d: Visit) => (d.kind === 'dots' ? Math.max(1, d.points.length) * SHAPE_MS.dots : SHAPE_MS[d.kind]);
 
 /** She comes from the corner next to her panel. */
 const homeOf = (view: DrawingViewport): Point => ({ x: view.paneWidth - 14, y: view.paneHeight - 14 });
 
-export function buildTimeline(drawings: readonly ChartDrawing[], view: DrawingViewport): Timeline {
+export function buildTimeline(drawings: readonly Visit[], view: DrawingViewport): Timeline {
   const visits = drawings.filter((d) => inSight(d, view)).slice(0, MAX_VISITS);
   if (!visits.length) return { beats: [], done: BEAT.fade, end: BEAT.fade };
 
@@ -145,7 +180,7 @@ export function progressAt(timeline: Timeline, id: string, t: number): Progress 
 }
 
 /** Where the star's dot is, and how solid she is. Null before she comes and after she left. */
-export function starAt(timeline: Timeline, drawings: readonly ChartDrawing[], t: number, view: DrawingViewport): (Point & { alpha: number }) | null {
+export function starAt(timeline: Timeline, drawings: readonly Visit[], t: number, view: DrawingViewport): (Point & { alpha: number }) | null {
   if (!timeline.beats.length || t < 0 || t >= timeline.end) return null;
   const find = (id: string) => drawings.find((d) => d.id === id);
   let at = homeOf(view);

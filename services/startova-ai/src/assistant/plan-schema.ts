@@ -83,7 +83,7 @@ const DETECTORS = new Set(['fvg']);
 const INDICATORS = new Set(['support-resistance']);
 const DRAWING_TAGS = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'study', 'user']);
 /** The same list as `STUDY_IDS` in `apps/web/src/lib/charts/studies/catalogue.ts`; a test there compares them. */
-export const STUDY_IDS = ['gap-filled', 'gaps-down', 'swing-low', 'swing-high', 'day-high', 'day-low', 'support-check', 'resistance-check'] as const;
+export const STUDY_IDS = ['gap-filled', 'gaps-down', 'swing-low', 'swing-high', 'day-high', 'day-low', 'support-check', 'resistance-check', 'average-cross', 'squeeze', 'rsi-high', 'macd-cross', 'trend-strength'] as const;
 const LAYOUT_IDS = new Set(['scalping', 'swing', 'options', 'learning', 'research', 'minimal']);
 const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 

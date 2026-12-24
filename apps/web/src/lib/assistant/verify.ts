@@ -1,4 +1,5 @@
 import { NAV_ALIASES } from '@/components/shell/nav-config';
+import { libraryIndicator } from '@/lib/charts/vela/chartControl';
 import type { AssistantAction } from './types';
 
 /**
@@ -249,7 +250,7 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
       if (snap.chartSeriesKey && snap.velaControllerSeriesKey !== snap.chartSeriesKey) {
         return { ok: false, detail: 'active chart controller does not match the chart on screen' };
       }
-      const present = snap.velaIndicators.includes(action.indicator);
+      const present = snap.velaIndicators.includes(libraryIndicator(action.indicator).type);
       if (action.op === 'add') {
         if (snap.lastStudy?.id === action.indicator && !snap.lastStudy.drew) return { ok: true, detail: 'not added, see the answer' };
         return present

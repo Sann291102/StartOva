@@ -72,3 +72,16 @@ test('moving the mouse over the chart does not disturb her', async ({ page }) =>
   await page.mouse.move(500, 300);
   await expect(chart(page)).toHaveAttribute('data-tara', 'drawing');
 });
+
+test('every indicator she can name switches on in the chart library', async ({ page }) => {
+  await open(page);
+  await press(page, 'Try every indicator');
+  const tried = page.getByTestId('tried').locator('li');
+  await expect(tried.first()).toBeVisible({ timeout: 60_000 });
+  const rows = await tried.allInnerTexts();
+  expect(rows.length).toBeGreaterThan(30);
+  expect(rows.filter((r) => !/ \| on \| /.test(r))).toEqual([]);
+  // These are painted by a layer of the library and have no line to read.
+  const unread = rows.filter((r) => /\| $|\|$/.test(r.trimEnd() + '|') && !/=/.test(r)).map((r) => r.split(' | ')[0]);
+  expect(unread.sort()).toEqual(['volume', 'vpvr', 'zigzag']);
+});

@@ -11,7 +11,7 @@ import {
   type DrawingDirection,
   type DrawingViewport,
 } from '@/lib/charts/drawings';
-import { BEAT, COMPLETE, buildTimeline, ease, progressAt, type Progress, type Timeline } from '@/lib/charts/motion/timeline';
+import { BEAT, COMPLETE, buildTimeline, ease, progressAt, type Progress, type Timeline, type Visit } from '@/lib/charts/motion/timeline';
 import { readCssToken } from './theme';
 
 /**
@@ -30,7 +30,7 @@ export const STARTOVA_DRAWINGS_LAYER_ID = 'startova-drawings';
 
 /** Tara at work: which shapes are new, which are going, and how far her clock is. */
 export interface TaraPlay {
-  entering: ChartDrawing[];
+  entering: Visit[];
   leaving: ChartDrawing[];
   /** Milliseconds since she started. */
   t: number;
@@ -208,6 +208,16 @@ function paintPointers(ctx: CanvasRenderingContext2D, drawings: readonly ChartDr
       ctx.beginPath();
       ctx.ellipse(r.cx, r.cy, r.rx, r.ry, 0, -Math.PI / 2, -Math.PI / 2 + ease(shape) * Math.PI * 2);
       ctx.stroke();
+    } else if (d.kind === 'mark') {
+      const x = view.timeToX(d.time), top = view.paneTop ?? 0;
+      if (x === null) continue;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.moveTo(x, top);
+      ctx.lineTo(x, top + (view.paneHeight - top) * ease(shape));
+      ctx.stroke();
+      ctx.setLineDash([]);
     } else if (d.kind === 'note') {
       const at = resolvePoint(d, view);
       if (at) dot(at.x, at.y, 8 - 4.5 * ease(shape));
