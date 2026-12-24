@@ -171,6 +171,7 @@ export default defineConfig({
       'src/lib/intelligence/live.test.ts',
       // Market stage: slots, gaps, volume split, ranking and panel geometry.
       'src/lib/intelligence/stage/stage.test.ts',
+      'src/lib/intelligence/stage/day.test.ts',
       'src/lib/intelligence/stage/response.test.ts',
       'src/lib/intelligence/stage/filter.test.ts',
       // The last leg of the market-data path: a bridge quote -> the strings a

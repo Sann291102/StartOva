@@ -64,6 +64,9 @@ export function Ticket({ instrument, contract, contractPrice, firstSide, onSide,
   /** The order as it was when a limit of the person stopped it: the reason they type belongs to that one. */
   const [stopped, setStopped] = useState<PlaceOrderWithOverride | null>(null);
   const busy = useRef(false);
+  /** The height of the form when it was pressed. The answer keeps it, so that the second click of a double click does not land on what stands below. */
+  const box = useRef<HTMLElement>(null);
+  const [tall, setTall] = useState(0);
   useEffect(() => { if (firstSide) setSide(firstSide); }, [firstSide]);
   useEffect(() => { if (!breach) setStopped(null); }, [breach]);
   // The question about a limit belongs to the order of this form; it goes with it.
@@ -128,6 +131,7 @@ export function Ticket({ instrument, contract, contractPrice, firstSide, onSide,
   }
   function press() {
     if (missing || !symbol || busy.current) return;
+    setTall(box.current?.offsetHeight ?? 0);
     if (changing) { void change(); return; }
     if (useDisciplineStore.getState().askForRules()) return;
     const request: PlaceOrderWithOverride = { symbol, side, type, quantity, productType: product, ...(type === 'LIMIT' ? { price: Number(limit) } : {}) };
@@ -256,7 +260,7 @@ export function Ticket({ instrument, contract, contractPrice, firstSide, onSide,
   }
 
   return (
-    <section aria-label="Paper order" data-testid="paper-order" className={cn('flex flex-col gap-[11px]', page ? 'min-h-[calc(100dvh-190px)]' : 'rounded-card border border-border bg-card p-3.5')}>
+    <section ref={box} aria-label="Paper order" data-testid="paper-order" style={!page && (sending || ask || answer) ? { minHeight: tall } : undefined} className={cn('flex flex-col gap-[11px]', page ? 'min-h-[calc(100dvh-190px)]' : 'rounded-card border border-border bg-card p-3.5')}>
       {!page && <div className="flex items-center gap-2"><h2 className="shrink-0 text-[14px] font-semibold">Paper order</h2><span className="truncate text-[12px] text-muted" title={name}>{name}</span><Tag tone="amber" className="ml-auto">Paper</Tag></div>}
       {body}
       <FrictionPrompt onConfirm={async (reason) => { if (!stopped) return; await place({ ...stopped, ...reason }); setStopped(null); }} />

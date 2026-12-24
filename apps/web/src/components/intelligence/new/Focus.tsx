@@ -25,7 +25,7 @@ const closed = (iso: string | null | undefined) => (iso ? time(new Date(Date.par
  * It shows what was seen on closed candles; it names no zone, level, entry, stop or
  * target, and says what would change the record, never what to do.
  */
-export function Focus({ symbol, day, marketOpen, onBack, onOpen, dark, foot, phone }: { symbol: string; day: StageDay; foot: React.ReactNode; marketOpen: boolean; onBack: () => void; onOpen: (symbol: string) => void; dark: React.ReactNode; phone: boolean }) {
+export function Focus({ symbol, waiting, day, marketOpen, onBack, onOpen, dark, foot, phone }: { symbol: string; /** The stage has not answered yet: nothing is said about the stock before. */ waiting: boolean; day: StageDay; foot: React.ReactNode; marketOpen: boolean; onBack: () => void; onOpen: (symbol: string) => void; dark: React.ReactNode; phone: boolean }) {
   const i = day.stocks.findIndex((s) => s.symbol === symbol);
   const stock = i >= 0 ? day.stocks[i]! : null;
   const evidence = useEvidence(symbol);
@@ -62,7 +62,7 @@ export function Focus({ symbol, day, marketOpen, onBack, onOpen, dark, foot, pho
       {toggle.isError && <p role="alert" className="pb-2 text-[13px] text-down-text">{/409|limit|most/i.test(toggle.error.message) ? `Your watch holds ${pins.data?.max ?? 20} stocks. Take one off first.` : 'Your watch could not be changed. Try again.'}</p>}
 
       <div className="grid grid-cols-[minmax(0,1004fr)_minmax(0,420fr)] gap-x-7 gap-y-6 max-[1000px]:grid-cols-1">
-        <DayChart symbol={symbol} stock={stock} index={i} day={day} place={place >= 0 ? `${nth(place + 1)} of ${of}` : null} phone={phone} />
+        {waiting ? <div><Skeleton className="h-16 w-full" /><Skeleton className="mt-3 h-[480px] w-full" /></div> : <DayChart symbol={symbol} stock={stock} index={i} day={day} place={place >= 0 ? `${nth(place + 1)} of ${of}` : null} phone={phone} />}
         <div>
           {evidence.isError && !e ? <Unavailable reason="The record cannot be loaded right now." onRetry={() => void evidence.refetch()} busy={evidence.isFetching} />
             : evidence.data?.status === 'disabled' ? <p className="text-[14px]">Market structure is not shown at the moment.</p>

@@ -118,7 +118,7 @@ function Screen() {
   );
 
   let body: ReactNode;
-  if (symbol) body = <Focus symbol={symbol} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} />;
+  if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} />;
   else if (view === 'agents') body = <Agents day={day} onOpen={open} />;
   else if (q.isPending) body = <Skeleton className="h-[560px] w-full" />;
   else if (!res) body = <Unavailable className="py-6" reason="The stage cannot be loaded right now. Nothing is drawn in its place." onRetry={() => void q.refetch()} busy={q.isFetching} />;

@@ -16,7 +16,8 @@ export function Home() {
   const { reading } = useReading();
   const [topic, setTopic] = useState<TopicName | 'All'>('All');
 
-  if (!paths.data) return <LearningPage at="/learning">{paths.isError ? <Unavailable className="py-6" reason="The lessons cannot be loaded right now." onRetry={() => void paths.refetch()} busy={paths.isFetching} /> : <Skeleton className="mt-5 h-[520px] w-full" />}</LearningPage>;
+  // Both together, so that nothing moves when the second one comes.
+  if (!paths.data || analytics.isPending) return <LearningPage at="/learning">{paths.isError ? <Unavailable className="py-6" reason="The lessons cannot be loaded right now." onRetry={() => void paths.refetch()} busy={paths.isFetching} /> : <Skeleton className="mt-5 h-[520px] w-full" />}</LearningPage>;
   const lessons = allLessons(paths.data);
   const a = analytics.data ?? null;
   const by = new Map(lessons.map((l) => [l.id, l]));

@@ -36,6 +36,8 @@ test('a market order fills once, however often it is pressed, and can be closed'
   await form.getByRole('button', { name: 'Buy 10 on paper' }).dblclick();
   await expect(form.getByText('Bought 10 TESTONE at 100.00 on paper.')).toBeVisible({ timeout: 20_000 });
   expect(sent).toHaveLength(1);
+  // The second click met the form and not a link that had moved under it.
+  await expect(page).toHaveURL(/\/trade\?symbol=TESTONE/);
   expect(await read('orders')).toHaveLength(1);
 
   await form.getByRole('button', { name: 'See position' }).click();
