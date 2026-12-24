@@ -26,9 +26,16 @@ export function Home() {
   if (first === null) return <Skeleton className="m-5 h-[420px]" />;
   return (
     <div className="px-5 pb-12 max-[760px]:px-4">
+      <LateNote />
       {first ? <FirstDay phone={phone} /> : phone ? <PhoneHome /> : <DeskHome />}
     </div>
   );
+}
+
+/** Late prices are said in a sentence. Live ones need none: the price line names the source. */
+function LateNote() {
+  const labels = displayLabels(useDhanLiveFeed().display);
+  return labels.delayed ? <p role="status" data-testid="home-display-source" className="mt-3 rounded-control bg-amber-bg px-3 py-2 text-[13px] text-amber">{labels.sentence}</p> : null;
 }
 
 function useMarketWords() {
@@ -36,7 +43,7 @@ function useMarketWords() {
   const labels = displayLabels(display);
   const at = status === 'live' || status === 'closed' ? latestUpdate(quotes) : null;
   const state = status === 'live' ? 'Market open' : status === 'closed' ? 'Market closed' : status === 'loading' ? 'Loading prices' : labels.warmingUp ? 'Delayed prices are starting' : 'Live prices are unavailable right now';
-  return { state, at, late: labels.delayed ? labels.badge : null, status, vix: status === 'unreachable' ? undefined : quotes?.find((q) => q.symbol === 'INDIAVIX') };
+  return { state, at, status, vix: status === 'unreachable' ? undefined : quotes?.find((q) => q.symbol === 'INDIAVIX') };
 }
 
 /** By the clock of India, after the page has loaded: the server does not know the visitor. */
@@ -67,7 +74,7 @@ function IndexCard({ symbol, name, chosen, onChoose }: { symbol: string; name: s
 }
 
 function DeskHome() {
-  const { state, at, late, status, vix } = useMarketWords();
+  const { state, at, status, vix } = useMarketWords();
   const greeting = useGreeting();
   const name = useFirstName();
   const [index, setIndex] = useState<(typeof HOME_INDICES)[number]>(HOME_INDICES[0]);
@@ -80,7 +87,7 @@ function DeskHome() {
     <>
       <header className="flex flex-wrap items-center gap-x-3.5 gap-y-1 pb-3 pt-3.5">
         <h1 className="text-[20px] font-bold leading-7 text-text">{greeting}{name ? `, ${name}` : ''}</h1>
-        <p className="text-[13px] text-muted" data-testid="home-market-state">{state}.{at && ` Prices ${status === 'live' ? 'of' : 'are from'} ${fmtAsOfIst(at)}.`}{late && ` ${late}.`}</p>
+        <p className="text-[13px] text-muted" data-testid="home-market-state">{state}.{at && ` Prices ${status === 'live' ? 'of' : 'are from'} ${fmtAsOfIst(at)}.`}</p>
         {known(vix?.ltp) && <p className="ml-auto text-[12px]">India VIX <b className="tabular-nums">{fmt(vix.ltp)}</b> <Change value={vix.changePct} /></p>}
       </header>
       {status === 'unreachable' && <p role="status" data-testid="feed-unavailable" className="mb-3 rounded-control bg-amber-bg px-3 py-2 text-[13px] text-amber">Live prices are unavailable right now. Names are shown without prices; nothing is estimated.</p>}

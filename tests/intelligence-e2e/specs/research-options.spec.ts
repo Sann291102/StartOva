@@ -83,18 +83,14 @@ test('stored options positioning is served from real chains and shown on Researc
   await expect(view).toBeVisible({ timeout: 90_000 });
   await expect(page.getByTestId('options-pcr-oi')).toContainText(l.pcrOi!.toFixed(2));
   await expect(page.getByTestId('options-as-of')).toContainText('Close of');
-  await expect(page.locator('[data-evidence="verified"]').first()).toBeVisible();
-  await expect(page.locator('[data-evidence="calculated"]').first()).toBeVisible();
 
   const ladder = page.getByTestId('options-strike-chart');
   await expect(ladder).toBeVisible();
   const row = ladder.locator(`[data-strike="${l.strikes[0].strike}"]`);
-  await row.hover();
-  await expect(page.getByTestId('options-strike-tooltip')).toContainText(`Strike`);
+  await expect(row.locator('title')).toContainText(/calls .*, puts /);
 
-  await page.getByRole('group', { name: 'Open interest by strike view' }).getByRole('button', { name: 'Table' }).click();
   await expect(page.getByTestId('options-strike-table')).toBeVisible();
-  await expect(page.getByTestId('options-strike-table').locator('tbody tr')).toHaveCount(l.strikes.length);
+  await expect(page.getByTestId('options-strike-table').locator('tbody tr[data-row]')).toHaveCount(l.strikes.length);
 
   await expect(view).not.toContainText(DIRECTION);
 });

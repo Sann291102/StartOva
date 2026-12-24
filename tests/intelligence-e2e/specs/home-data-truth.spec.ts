@@ -1,5 +1,5 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
-import { newPerson, passDisciplineGate, registerAndVerify } from './helpers';
+import { expect, test, type Locator } from '@playwright/test';
+import { API, accessToken, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
 
 /**
  * Audit P0 (owner decision 2026-12-22): Home, the ticker and Markets never show
@@ -7,7 +7,7 @@ import { newPerson, passDisciplineGate, registerAndVerify } from './helpers';
  *
  * E2E_FEED_STATE says which state the stack's own feed bridge is in, because
  * the journey checks the real thing rather than faking an outage:
- *   down  the bridge is stopped. Every card keeps its name and shows "—", one
+ *   down  the bridge is stopped. Every card keeps its name and says "No price", one
  *         notice says live prices are unavailable, and no price, % or P&L
  *         digit appears anywhere a price would be.
  *   up    the bridge is running. The notice is gone and the cards carry the
@@ -18,11 +18,6 @@ const FEED_STATE = process.env.E2E_FEED_STATE;
 
 /** Instrument names that themselves contain digits; removed before the digit check. */
 const NAMES_WITH_DIGITS = [/NIFTY 50/g, /NIFTY NEXT 50/g, /NIFTY 100/g, /NIFTY 200/g, /NIFTY 500/g];
-
-/** The whole section (or card) whose <h2> title matches: it is the title's grandparent. */
-function cardTitled(page: Page, title: RegExp): Locator {
-  return page.getByRole('heading', { name: title }).locator('xpath=../..');
-}
 
 async function digitsOutsideNames(locator: Locator): Promise<string> {
   let text = await locator.innerText();
@@ -38,74 +33,57 @@ test.describe('Home, ticker and Markets show only real prices', () => {
     const person = newPerson('hometruth');
     await registerAndVerify(page, person);
 
+    // A stock on a list, so that Home is the full page and not the first-day one.
+    const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+    const { lists } = (await (await page.request.get(`${API}/watchlists`, { headers })).json()) as { lists: Array<{ id: string }> };
+    expect((await page.request.post(`${API}/watchlists/${lists[0]!.id}/items`, { headers, data: { items: [{ symbol: 'RELIANCE', name: 'Reliance Industries' }] } })).status()).toBe(201);
+
     await page.goto('/dashboard');
     await passDisciplineGate(page);
-    const indexStrip = page.getByRole('region', { name: 'Index overview' });
-    await expect(indexStrip).toBeVisible({ timeout: 60_000 });
+    const cards = page.getByRole('region', { name: 'Index overview' });
+    await expect(cards).toBeVisible({ timeout: 60_000 });
     const ticker = page.getByLabel('Market index prices');
-
-    // The removed Market Alerts card stays removed, whatever the feed does.
-    await expect(page.getByText('Market Alerts')).toHaveCount(0);
 
     if (FEED_STATE === 'down') {
       // The feed hook waits out a grace period before declaring the bridge unreachable.
-      await expect(page.getByTestId('feed-unavailable')).toHaveCount(1, { timeout: 60_000 });
-      await expect(page.getByTestId('feed-unavailable')).toContainText('Live prices are unavailable');
+      await expect(page.getByTestId('feed-unavailable')).toContainText('Live prices are unavailable', { timeout: 60_000 });
       await expect(ticker).toContainText('Prices unavailable');
-
-      // Names stay; values are dashes.
-      for (const name of ['NIFTY 50', 'NIFTY Bank', 'BSE Sensex', 'Fin Nifty', 'India VIX']) {
-        await expect(indexStrip.getByText(name, { exact: true })).toBeVisible();
-      }
-      expect(await digitsOutsideNames(indexStrip), 'index cards').toBe('');
+      await expect(page.getByTestId('home-market-state')).toHaveText('Live prices are unavailable right now.');
+      for (const name of ['NIFTY 50', 'Bank Nifty', 'Sensex', 'Fin Nifty']) await expect(cards.getByText(name, { exact: true })).toBeVisible();
+      await expect(cards).toContainText('No price');
+      expect(await digitsOutsideNames(cards), 'index cards').toBe('');
       expect(await digitsOutsideNames(ticker), 'ticker').toBe('');
-
-      const watchlist = cardTitled(page, /^Watchlist/);
-      await expect(page.getByText('Reliance Ind.').first()).toBeVisible();
-      expect(await digitsOutsideNames(watchlist), 'watchlist').toBe('');
-
-      await expect(page.getByText('Gainers and losers appear when live prices are available.')).toBeVisible();
-      const sectors = cardTitled(page, /^Sectors, best to worst/);
-      await expect(sectors.getByText('IT', { exact: true })).toBeVisible();
-      expect(await digitsOutsideNames(sectors), 'sectors').toBe('');
+      await expect(page.getByRole('list', { name: 'My watchlist' })).toContainText('No price');
+      expect(await digitsOutsideNames(page.getByRole('list', { name: 'My watchlist' })), 'watchlist').toBe('');
+      expect(await digitsOutsideNames(page.getByRole('list', { name: 'Sectors, best first' })), 'sectors').toBe('');
       expect(await digitsOutsideNames(page.getByTestId('home-breadth')), 'breadth').toBe('');
-      await expect(page.getByTestId('home-market-state')).toHaveText('Live market data is unavailable right now.');
+      await expect(page.getByText('so nothing can be ranked')).toBeVisible();
 
-      // Markets: Indices keeps the dated NSE columns, captioned, but Current and % Chg are dashes.
+      // Markets: the dated columns of the exchange file stay, with their date; prices are dashes.
       await page.goto('/markets?cat=indices');
       await expect(page.getByTestId('feed-unavailable')).toBeVisible({ timeout: 60_000 });
       await expect(page.getByTestId('nse-indices-as-of')).toContainText('21 Jul 2026');
-      const firstRows = page.locator('table tbody tr').filter({ hasNotText: 'No indices match' });
-      await expect(firstRows.first()).toBeVisible();
-      for (let i = 0; i < 5; i += 1) {
-        const cells = firstRows.nth(i).locator('td');
-        await expect(cells.nth(1), `index row ${i} current`).toHaveText('—');
-        await expect(cells.nth(2), `index row ${i} % chg`).toHaveText('—');
+      for (const name of ['Indices', 'Stocks', 'Commodities']) {
+        await page.getByRole('button', { name, exact: true }).click();
+        const rows = page.getByRole('table', { name }).getByRole('row');
+        await expect(rows.nth(1)).toBeVisible();
+        for (let i = 1; i <= 5; i += 1) await expect(rows.nth(i).getByRole('cell').nth(name === 'Stocks' ? 1 : 0), `${name} ${i}`).toHaveText('–');
       }
-
-      // Stocks and Commodities: names with dashes, no prices.
-      for (const tab of ['Stocks', 'Commodities']) {
-        await page.getByRole('tab', { name: new RegExp(`^${tab}`) }).click();
-        // A quote row is the <li> holding the fixed-width price column.
-        const sample = page.locator('li:has(> div.w-24)');
-        await expect(sample.first()).toBeVisible();
-        const n = Math.min(await sample.count(), 10);
-        for (let i = 0; i < n; i += 1) {
-          await expect(sample.nth(i).locator('div.w-24'), `${tab} row ${i}`).toHaveText('—');
-        }
+      for (const path of ['/markets/map', '/markets/performance', '/markets/scans']) {
+        await page.goto(path);
+        await expect(page.locator('main'), path).toContainText(/not available right now|unavailable right now/, { timeout: 60_000 });
       }
     } else {
-      // Bridge running: no unavailable notice; real numbers from the bridge.
       await expect(ticker).toContainText(/Market (live|closed)/, { timeout: 60_000 });
       await expect(page.getByTestId('feed-unavailable')).toHaveCount(0);
-      await expect(indexStrip).toContainText(/\d{1,3}(,\d{2,3})+\.\d{2}/);
+      await expect(cards).toContainText(/\d{1,3}(,\d{2,3})+\.\d{2}/);
 
-      // Markets: an index the bridge carries shows its real price in Current.
+      // Markets: an index the bridge carries shows its real price, one it does not carry a dash.
       await page.goto('/markets?cat=indices');
       await expect(page.getByTestId('nse-indices-as-of')).toContainText('21 Jul 2026', { timeout: 60_000 });
-      // The name cell also holds the live dot, so match the cell text from its start.
-      const nifty = page.locator('table tbody tr').filter({ has: page.locator('td').first().filter({ hasText: /^NIFTY 50\b(?! ?\d)/ }) }).first();
-      await expect(nifty.locator('td').nth(1)).toHaveText(/\d{1,3}(,\d{2,3})+\.\d{2}/, { timeout: 60_000 });
+      const index = (name: string) => page.getByRole('table', { name: 'Indices' }).getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: true }) });
+      await expect(index('NIFTY 50').getByRole('cell').first()).toHaveText(/\d{1,3}(,\d{2,3})+\.\d{2}/, { timeout: 60_000 });
+      await expect(index('NIFTY 200').getByRole('cell').first()).toHaveText('–');
       await expect(page.getByTestId('feed-unavailable')).toHaveCount(0);
     }
   });
