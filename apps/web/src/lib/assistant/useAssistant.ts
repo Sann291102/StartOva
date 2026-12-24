@@ -27,7 +27,7 @@ import type { QuoteAsk } from './quotes';
 import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
 import { fetchMarketAnalysis, formatObservation, observationSteps } from './analysis';
 import { rememberStep } from '../charts/taraSteps';
-import { barsToDrawOn, detectOn, drawingsOn, foundNothing, foundSomething, hasDrawn, indicatorOn, lookFor, nothingFor, ownDrawings, type Answer } from './chartHands';
+import { barsToDrawOn, detectOn, drawingsOn, findInChart, handTool, foundNothing, foundSomething, hasDrawn, indicatorOn, lookFor, nothingFor, ownDrawings, type Answer } from './chartHands';
 import { fetchBreadth, fetchFiiDii, fetchParticipantOi } from '../sentinel/nse';
 import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
@@ -332,6 +332,8 @@ function workspaceSnapshot(): WorkspaceSnapshot {
     drawingsSeriesKey: s.chartDrawings?.seriesKey ?? null,
     velaControllerSeriesKey: getVelaController(s.chartContext?.seriesKey)?.seriesKey ?? null,
     velaIndicators: getVelaController(s.chartContext?.seriesKey)?.listIndicators() ?? [],
+    toolsOn: getVelaController(s.chartContext?.seriesKey)?.toolsOn().map((d) => d.type) ?? [],
+    armedTool: getVelaController(s.chartContext?.seriesKey)?.armedTool() ?? null,
   };
 }
 
@@ -689,6 +691,12 @@ export function useAssistant() {
             getVelaController(key)?.clearManualDrawings();
           }
           break;
+        case 'chartTool':
+          workRef.current.push(handTool(action, answer));
+          break;
+        case 'chartFind':
+          workRef.current.push(findInChart(action.words, answer));
+          break;
         case 'velaIndicator':
           workRef.current.push(indicatorOn(action, answer));
           break;
@@ -820,7 +828,7 @@ export function useAssistant() {
   );
 
   const isChartStep = (a: AssistantAction) =>
-    a.type === 'chartDetect' || a.type === 'chartIndicator' || a.type === 'chartStudy' || a.type === 'velaIndicator';
+    a.type === 'chartDetect' || a.type === 'chartIndicator' || a.type === 'chartStudy' || a.type === 'velaIndicator' || a.type === 'chartTool';
 
   const navigateChangesTarget = (href: string): boolean => {
     if (typeof window === 'undefined') return false;
@@ -993,7 +1001,7 @@ export function useAssistant() {
       const needsDrawable = deferred.some(
         (s) => s.action.type === 'chartDetect' || s.action.type === 'chartIndicator' || s.action.type === 'chartStudy',
       );
-      const needsVela = deferred.some((s) => s.action.type === 'velaIndicator');
+      const needsVela = deferred.some((s) => s.action.type === 'velaIndicator' || s.action.type === 'chartTool');
 
       const attempt = () => {
         const st = useWorkspaceStore.getState();

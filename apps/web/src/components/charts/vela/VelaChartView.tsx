@@ -485,6 +485,21 @@ function VelaChartInner({
           return [];
         }
       },
+      placeTool(type: string, anchors: ReadonlyArray<{ time: number; price: number }>) {
+        try { return readyChart.drawings.add(type, { anchors: anchors.map((a) => ({ time: a.time * 1000, price: a.price })) })?.id ?? null; } catch { return null; }
+      },
+      armTool(type: string) {
+        try { return readyChart.drawings.setTool(type).getTool() === type; } catch { return false; }
+      },
+      armedTool() {
+        try { return readyChart.drawings.getTool(); } catch { return null; }
+      },
+      toolsOn() {
+        try { return readyChart.drawings.all().map((d) => ({ id: d.id, type: d.type })); } catch { return []; }
+      },
+      removeTools(ids: readonly string[]) {
+        try { readyChart.drawings.removeMany(ids); } catch { /* the chart is being taken down */ }
+      },
       clearManualDrawings() {
         try {
           readyChart.drawings.clear();

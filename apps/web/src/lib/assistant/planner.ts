@@ -2,6 +2,7 @@ import { DETECTORS } from '../charts/detectors';
 import { INDICATORS } from '@startova/indicators';
 import { STUDY_WORDS } from '../charts/studies/catalogue';
 import { velaIndicatorLabel } from '../charts/vela/chartControl';
+import { TARA_TOOLS } from '../charts/vela/chartTools';
 import { resolveUtterance } from './router';
 import { riskOf } from './safety';
 import type { AssistantPlan, AssistantAction, AssistantIntent, RefusalReason } from './types';
@@ -147,6 +148,10 @@ export function describeAction(a: AssistantAction): string {
       return a.op === 'clear' ? 'Clear everything Tara drew' : a.op === 'undo' ? 'Take back the last drawing' : 'Bring back the average';
     case 'chartClearDrawings':
       return `Clear the ${a.tag} drawings`;
+    case 'chartTool':
+      return a.op === 'still' ? 'Look what is left on the chart' : a.tool === 'volume' ? 'Remove the volume from the chart' : `${a.op === 'draw' ? 'Draw' : 'Remove'} ${TARA_TOOLS.get(a.tool)?.label ?? a.tool}`;
+    case 'chartFind':
+      return a.words ? `Search the chart’s list for “${a.words}”` : 'Read the chart’s list';
     case 'velaIndicator':
       return `${a.op === 'add' ? 'Add' : 'Remove'} ${a.length ? `${a.length}-bar ` : ''}${velaIndicatorLabel(a.indicator)}`;
     case 'chartTimeframe':

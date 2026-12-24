@@ -4,6 +4,7 @@ import type { ChartTimeframe } from '../store/workspaceStore';
 import { isStudyId } from '../charts/studies/catalogue';
 import { averageLength } from '../charts/vela/chartControl';
 import { FVG_MOST } from '../charts/fvg';
+import { TARA_TOOLS } from '../charts/vela/chartTools';
 
 /**
  * Layer 1 of the AI operating system, client half — the LLM fallback
@@ -181,6 +182,14 @@ export function validateAction(raw: unknown): AssistantAction | null {
       const length = averageLength(a.length);
       return { type: 'velaIndicator', indicator: id, op, ...(length ? { length } : {}) };
     }
+    case 'chartTool': {
+      const { tool, op, from } = a;
+      if (op !== 'draw' && op !== 'remove') return null;
+      if (!str(tool) || !(TARA_TOOLS.has(tool) || (op === 'remove' && tool === 'volume'))) return null;
+      return { type: 'chartTool', tool, op, ...(from === 'screen' || from === 'day' || from === 'low' || from === 'high' ? { from } : {}) };
+    }
+    case 'chartFind':
+      return str(a.words) && a.words.length <= 60 ? { type: 'chartFind', words: a.words } : null;
     case 'toggleSidebar':
       return { type: 'toggleSidebar' };
     case 'newWorkspaceTab':
