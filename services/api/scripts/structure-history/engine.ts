@@ -1,8 +1,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { Candle, StructureStateKey } from '../../src/workstation/structure-engine';
 
 /** Builds, feeds and reads `engine.cpp`. See that file for what it is and is not. */
@@ -22,6 +21,8 @@ export interface SideRead {
 export type StructureRead = { atr: number; bull: SideRead; bear: SideRead } | null;
 
 const SOURCE = join(__dirname, 'engine.cpp');
+/** Inside the checkout, not the shared temp folder, where another user of the computer could leave a program under our name. */
+const BUILDS = resolve(__dirname, '../../../../node_modules/.cache/structure-history');
 const CANDLE_BYTES = 48;
 const READ_BYTES = 48;
 const OB = ['none', 'fresh', 'touched'] as const;
@@ -31,7 +32,7 @@ const STATE = ['no-zone', 'fresh-untested', 'retest-in-progress', 'retested', 'z
 /** Compiles the engine once per version of its source and returns the program's path. */
 export function buildEngine(): string {
   const version = createHash('sha256').update(readFileSync(SOURCE)).digest('hex').slice(0, 16);
-  const dir = join(tmpdir(), 'startova-structure-history', version);
+  const dir = join(BUILDS, version);
   const program = join(dir, process.platform === 'win32' ? 'engine.exe' : 'engine');
   if (existsSync(program)) return program;
   mkdirSync(dir, { recursive: true });

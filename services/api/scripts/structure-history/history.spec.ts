@@ -41,7 +41,8 @@ describe('candles of the study', () => {
     expect(w).toEqual([
       { fromDate: '2026-06-08', toDate: '2026-09-06' },
       { fromDate: '2026-09-06', toDate: '2026-12-05' },
-      { fromDate: '2026-12-05', toDate: '2026-12-25' },
+      // Dhan leaves out the end date, so the last call ends tomorrow.
+      { fromDate: '2026-12-05', toDate: '2026-12-26' },
     ]);
   });
 

@@ -43,11 +43,11 @@ export function futureStocks(csv: string): Stock[] {
     .map((symbol) => ({ symbol, securityId: shares.get(symbol)! }));
 }
 
-/** Dhan gives at most 90 days of 5-minute candles a call. Oldest first, each starting where the last ended. */
+/** Dhan gives at most 90 days of 5-minute candles a call. Oldest first, each starting on the end date Dhan left out of the last. */
 export function dateWindows(days: number, now: Date): Array<{ fromDate: string; toDate: string }> {
   const day = (ago: number) => new Date(now.getTime() - ago * 86_400_000).toISOString().slice(0, 10);
   const out = [];
-  for (let from = days; from > 0; from -= 90) out.push({ fromDate: day(from), toDate: day(Math.max(0, from - 90)) });
+  for (let from = days; from > 0; from -= 90) out.push({ fromDate: day(from), toDate: day(from > 90 ? from - 90 : -1) });
   return out;
 }
 
