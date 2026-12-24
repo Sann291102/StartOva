@@ -1,3 +1,4 @@
+import { forgetSteps } from '../charts/taraSteps';
 import { getQueryClient } from '../queryClient';
 import { useDisciplineStore } from './disciplineStore';
 import { useSessionStore } from './sessionStore';
@@ -21,7 +22,9 @@ function look({ user, status, offline }: Pick<ReturnType<typeof useSessionStore.
   if (!before) return;
   getQueryClient().clear();
   useDisciplineStore.getState().reset();
-  useWorkspaceStore.setState({ notifications: [] });
+  // What Tara drew can show their own paper trades, and so can what "undo" would bring back.
+  forgetSteps();
+  useWorkspaceStore.setState({ notifications: [], chartDrawings: null });
 }
 
 const LAST = 'startova:last-person';

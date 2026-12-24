@@ -59,7 +59,7 @@ export function ChartPart({ instrument, contract, contractPrice, lines, height =
   const name = contract ? `${symbol} ${contract.strike} ${contract.type}` : symbol;
 
   const drawings = useChartDrawings(key, candles, price);
-  useActiveChart({ seriesKey: key, symbol: name, venue: instrument.venue, timeframe: time, surface: 'native', dataMode: price != null ? 'live' : 'historical', barCount: candles?.length ?? 0, drawable: !!candles?.length });
+  useActiveChart({ seriesKey: key, symbol: name, venue: instrument.venue, timeframe: time, surface: 'native', dataMode: price != null ? 'live' : 'historical', barCount: candles?.length ?? 0, drawable: !!candles?.length, fresh: instrument.fresh.state });
   const { all, on, toggle } = useIndicators(chart, person, which, FIRST);
   const volume = useMemo(() => !!candles?.some((c) => c.volume > 0), [candles]);
   const possible = new Set(all.map((i) => i.type));

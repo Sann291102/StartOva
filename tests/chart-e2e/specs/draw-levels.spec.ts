@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import {
   askTara,
+  chartLine,
   liveBars,
   newPerson,
   passDisciplineGate,
@@ -77,8 +78,7 @@ test.describe('Tara draws levels on the chart in front of the user', () => {
     await expect(page.getByText(SYMBOL).first()).toBeVisible();
   });
 
-  test('answers with levels or says why not, and never silently nothing', async ({ page, request }) => {
-    const bars = await liveBars(request, SYMBOL);
+  test('answers with levels or says why not, and never silently nothing', async ({ page }) => {
     await askTara(page, 'draw support and resistance');
 
     const said = await settledAnswer(page, DREW, REFUSED);
@@ -92,7 +92,8 @@ test.describe('Tara draws levels on the chart in front of the user', () => {
       expect(said).not.toMatch(/✕ /);
       expect(Number(drew[1])).toBeGreaterThan(0);
       // Measured on the bars the chart really loaded, not a second window.
-      expect(said).toMatch(new RegExp(`Scanned ${bars.count} bars`));
+      const shown = /· (\d+) bars/.exec(await chartLine(page))?.[1];
+      expect(said).toContain(`Scanned ${shown} bars`);
     } else {
       // A refusal is an answer. It must carry its reason and must not have
       // left levels behind from an earlier run.

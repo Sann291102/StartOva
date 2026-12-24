@@ -76,8 +76,11 @@ describe('summarizeIndicator', () => {
 describe('toIndicatorDrawings', () => {
   it('anchors each level at the bar of its first touch, not the left edge', () => {
     const bars = candles(20);
-    const drawings = toIndicatorDrawings(run(), bars);
-    expect(drawings).toHaveLength(2);
+    const all = toIndicatorDrawings(run(), bars);
+    // Each level comes right after the dots of the bars that prove it.
+    expect(all.map((d) => d.kind)).toEqual(['dots', 'level', 'dots', 'level']);
+    expect(all[0]).toMatchObject({ id: `${all[1]!.id}:touches`, source: all[1]!.source, direction: all[1]!.direction });
+    const drawings = all.filter((d) => d.kind === 'level');
     expect(drawings[0]).toMatchObject({ kind: 'level', price: 101, direction: 'bearish' });
     expect(drawings[1]).toMatchObject({ kind: 'level', price: 99, direction: 'bullish' });
   });

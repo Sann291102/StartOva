@@ -1,5 +1,6 @@
 import { INDICATORS } from '@startova/indicators';
 import { DETECTORS } from './detectors';
+import { isStudyId, STUDY_WORDS } from './studies/catalogue';
 import type { ChartDrawing } from './drawings';
 
 /**
@@ -93,10 +94,11 @@ export function appliedLayers(drawings: readonly ChartDrawing[] | null | undefin
   // targets below es2015, where iterating a Map is a compile error.
   const layers: AppliedLayer[] = [
     ...Array.from(bySource, ([source, count]): AppliedLayer => {
-      const spec = catalogue[catalogueId(source)];
+      const id = catalogueId(source);
+      const spec = catalogue[id];
       return {
         key: source,
-        label: spec ? asNoun(spec.label) : fallbackLabel(catalogueId(source)),
+        label: isStudyId(id) ? STUDY_WORDS[id].name : spec ? asNoun(spec.label) : fallbackLabel(id),
         kind: 'indicator',
         count,
       };
