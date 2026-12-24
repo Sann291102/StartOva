@@ -108,7 +108,9 @@ export class DhanFootprintHost implements FootprintSource {
 
   feed() {
     const now = this.now();
-    if (!this.profile.ok && this.profile.kind !== 'unreachable') return { state: 'auth' as const, since: this.since, reason: this.profile.reason };
+    // While packets arrive the token works, whatever the last check said.
+    const hearing = this.state === 'connected' && now - this.lastPacketAt < SILENT_MS;
+    if (!hearing && !this.profile.ok && this.profile.kind !== 'unreachable') return { state: 'auth' as const, since: this.since, reason: this.profile.reason };
     if (this.state === 'connected' && this.marketOpen()) {
       const heard = Math.max(this.lastPacketAt, this.since ?? 0, sessionStart(now));
       if (now - heard > SILENT_MS) return { state: 'disconnected' as const, since: heard, reason: 'The line is open but no trade arrives.' };

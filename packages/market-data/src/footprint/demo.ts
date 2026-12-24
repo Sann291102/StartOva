@@ -107,7 +107,7 @@ export class DemoFootprint implements FootprintSource {
       if (w.volume && at % (30 * SECOND) === 0) push({ key, price: price(w), dayVolume: w.volume, bid: price(w, -1), ask: price(w, 1), tradedAt: open - 7 * 60 * SECOND });
       return;
     }
-    if (rnd(w) > 0.72) return;
+    if (!inSession(at) || rnd(w) > 0.72) return;
     if (rnd(w) < 0.02) w.lean = (rnd(w) - 0.5) * 0.5;
     const up = rnd(w) < 0.5 + w.lean, size = 1 + Math.floor(-Math.log(1 - rnd(w)) * w.size * (rnd(w) < 0.03 ? 6 : 1));
     // The trade takes the standing quote; sometimes that moves the price.

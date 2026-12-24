@@ -9,7 +9,8 @@ import type { FootprintSeriesBar } from '@/lib/intelligence/footprint/rows';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 
 /** The first view: as many candles as fit with room for both numbers. */
-const CANDLE_PX = 84;
+const CANDLE_PX = 80;
+const PRICES_PX = 66;
 const AXIS_PX = 24;
 /** The colours of the ground the chart stands on; on the stage, up and down are its own green and red. */
 function lookOf(el: Element) {
@@ -61,26 +62,31 @@ export default function FootprintChart({ symbol, minutes, bars, tick, steps, rat
     const theme = lookOf(el);
     const feed = new InlineSeriesFeed(first.map(ohlc), symbol, false);
     const renderer = new NativeRenderer();
-    const chart = new Vela(el, { symbol, timeframe: String(minutes), live: true, theme: theme.theme, volume: false, currentPriceLine: true, nativeBackend: 'auto', animations: false, drawings: false, height: '100%' }, { renderer, dataFeed: feed });
+    const chart = new Vela(el, { symbol, timeframe: String(minutes), live: true, theme: theme.theme, volume: false, currentPriceLine: true, nativeBackend: 'auto', drawings: false, height: '100%' }, { renderer, dataFeed: feed });
     live.current = { chart, renderer, feed, shown: first };
     // The mark would lie on the delta of the first candle. The licence allows a visible credit
     // on the same screen in its place: the legend's "Charts by Vela".
     chart.renderer.set('attribution', false);
-    // A renderer that is handed in does not read the chart's `priceStyle` option.
+    // A renderer that is handed in does not read the chart's own options. Without motion the
+    // price on the axis is always a real one, never a step on the way to it.
     chart.renderer.set('priceStyle', FOOTPRINT_STYLE);
+    for (const motion of ['intro', 'animLiveBar', 'animAutoscale']) chart.renderer.set(motion, false);
     const style = () => {
       const t = lookOf(el);
       chart.setTheme(t.theme);
       const plot = Math.max(120, el.clientHeight - AXIS_PX);
-      chart.renderer.applyConfig({ ...buildVelaConfigPatch(t, useSettingsStore.getState().prefs.appearance, { timezone: 'Asia/Kolkata' }), margins: { top: 5, bottom: Math.min(45, ((FOOT_PX + 8) / plot) * 100), right: 0.6 } });
+      chart.renderer.applyConfig({ ...buildVelaConfigPatch(t, useSettingsStore.getState().prefs.appearance, { timezone: 'Asia/Kolkata' }), margins: { top: 9, bottom: Math.min(45, ((FOOT_PX + 14) / plot) * 100), right: 0.6 } });
       push.current();
     };
     style();
     const frame = () => {
       const b = now.current.bars;
       if (!b.length) return;
-      const fit = Math.max(3, Math.floor((el.clientWidth - 64) / CANDLE_PX));
-      chart.setVisibleRange({ from: b[Math.max(0, b.length - fit)]!.time, to: b[b.length - 1]!.time + minutes * 36_000 });
+      const room = el.clientWidth - PRICES_PX;
+      // A phone takes narrower candles rather than fewer than four.
+      const fit = Math.max(3, Math.floor(room / (room < 400 ? 70 : CANDLE_PX)));
+      // Half a candle more on the left, so the first one is whole.
+      chart.setVisibleRange({ from: b[Math.max(0, b.length - fit)]!.time - minutes * 30_000, to: b[b.length - 1]!.time + minutes * 36_000 });
     };
     const offLoad = chart.on('load:end', frame);
     const themes = new MutationObserver(style);

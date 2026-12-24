@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, Dialog, LineIcon, SegmentedControl, SelectInput, Skeleton, Tag, TextInput, Unavailable, cn } from '@startova/ui';
 import { VelaErrorBoundary } from '@/components/charts/vela/VelaErrorBoundary';
 import { VELA_ATTRIBUTION_URL } from '@/lib/charts/vela/symbolSafety';
@@ -13,14 +13,12 @@ import { compact, signed, type FootprintSeriesBar } from '@/lib/intelligence/foo
 const Chart = dynamic(() => import('./FootprintChart'), { ssr: false, loading: () => <Skeleton className="h-full w-full" /> });
 type Instrument = FootprintStatus['instruments'][number];
 
-/** The light stage stands inside a page that may be dark, whose amber is not readable on white. */
-const amberOf = (shade: string) => (shade === 'light' ? ({ '--amber': '#8a3f06', '--amber-bg': '#fff3e0' } as CSSProperties) : undefined);
 const IST = 'Asia/Kolkata';
 const clock = (ms: number, seconds = false) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), timeZone: IST });
 const day = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: IST });
 
 /** Beside the view tabs (board "Intelligence-Footprint"): what the numbers are, and the two settings. */
-export function FootprintTools({ testData, shade }: { testData: boolean; shade: string }) {
+export function FootprintTools({ testData }: { testData: boolean }) {
   const [open, setOpen] = useState(false);
   const { steps, ratio } = useFootprintPrefs();
   const box = useRef<HTMLSpanElement>(null);
@@ -36,7 +34,7 @@ export function FootprintTools({ testData, shade }: { testData: boolean; shade: 
   return (
     <>
       {testData && <Tag tone="accent" data-testid="fp-test-data">TEST DATA</Tag>}
-      <Tag tone="amber" style={amberOf(shade)} data-testid="fp-estimated" title="The exchange does not report which side started a trade. The side is worked out from the price and the quote.">Estimated</Tag>
+      <Tag tone="amber" className="stage-amber" data-testid="fp-estimated" title="The exchange does not report which side started a trade. The side is worked out from the price and the quote.">Estimated</Tag>
       <span className="text-[13px] text-muted max-[1100px]:hidden">Who was more aggressive at each price: sold on the left, bought on the right.</span>
       <span ref={box} className="relative ml-auto">
         <Button variant="outline" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>Chart settings</Button>
@@ -79,7 +77,7 @@ export function Footprint({ shade, phone }: { shade: string; phone: boolean }) {
   const shown = one === null ? charts.map((_, i) => i) : [one];
 
   return (
-    <div data-testid="footprint" data-feed={status.feed.state} data-market={status.marketOpen ? 'open' : 'closed'} style={amberOf(shade)} className="flex flex-1 flex-col">
+    <div data-testid="footprint" data-feed={status.feed.state} data-market={status.marketOpen ? 'open' : 'closed'} className="stage-amber flex flex-1 flex-col">
       {phone && (
         <div role="group" aria-label="Your charts" className="grid grid-cols-4 gap-1.5 pb-2">
           {charts.map((c, i) => <button key={i} type="button" aria-pressed={i === one} onClick={() => setAlone(i)} className="min-h-[48px] min-w-0 rounded-control border border-border2 px-1 text-center text-[12px] leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"><b className="block truncate">{c.key.slice(4)}</b>{c.key.slice(0, 3)}</button>)}

@@ -148,6 +148,10 @@ test.describe('open market', () => {
     await passDisciplineGate(page);
     await expect(page.getByTestId('intel-locked')).toBeVisible();
     await expect(page.getByTestId('footprint')).toHaveCount(0);
+    // The question about trading rules may come after the page; it is answered before the picture.
+    await page.waitForTimeout(2_500);
+    await passDisciplineGate(page);
+    await page.getByTestId('intel-locked').click({ position: { x: 5, y: 5 } });
     await shot(page, 'locked');
 
     // A subscriber who is not on the list: Intelligence as before, without the view.
