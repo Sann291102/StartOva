@@ -79,7 +79,9 @@ export interface ConfirmActionProps {
 export function ConfirmAction({ open, title, effect, action, stay, danger = true, reason, typeToConfirm, busy, error, onConfirm, onClose }: ConfirmActionProps) {
   const [why, setWhy] = useState('');
   const [typed, setTyped] = useState('');
-  useEffect(() => { if (open) { setWhy(''); setTyped(''); } }, [open]);
+  // Emptied while drawing, not after it: an effect would wipe what is typed at once, and show the last reason for a moment.
+  const [was, setWas] = useState(open);
+  if (open !== was) { setWas(open); setWhy(''); setTyped(''); }
   const ready = (!reason || why.trim() !== '') && (!typeToConfirm || typed === typeToConfirm);
   return (
     <Dialog open={open} title={title} onClose={onClose} busy={busy} actions={
