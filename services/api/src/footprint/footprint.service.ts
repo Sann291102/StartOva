@@ -29,12 +29,17 @@ export interface WireBar {
   rows: [number, number, number][];
 }
 
+/** The one 503 of the recorder's routes: services/market-data/scripts/footprint/routes.ts. */
+class RecorderOff extends Error {}
+
 /** Reads what the recorder saved. It writes nothing and asks no vendor. */
 @Injectable()
 export class FootprintService {
   private readonly logger = new Logger(FootprintService.name);
   private readonly delayMs = loadDisplayPolicy().delayMinutes * MINUTE;
   private known: FootprintStatus | null = null;
+  /** The host answers that it records nothing (FOOTPRINT_RECORDER is not on). */
+  private off = false;
   private cache: { at: number; value: Promise<FootprintScreenStatus> } | null = null;
 
   constructor(private readonly prisma: PrismaService) {}
@@ -42,6 +47,11 @@ export class FootprintService {
   status(now = Date.now()): Promise<FootprintScreenStatus> {
     if (!this.cache || now - this.cache.at >= STATUS_TTL_MS) this.cache = { at: now, value: this.readStatus() };
     return this.cache.value;
+  }
+
+  async isOff(): Promise<boolean> {
+    await this.status();
+    return this.off;
   }
 
   async bars(requests: readonly ChartRequest[]) {
@@ -87,9 +97,11 @@ export class FootprintService {
   private async readStatus(): Promise<FootprintScreenStatus> {
     try {
       this.known = await this.ask<FootprintStatus>('status');
+      this.off = false;
       return this.known;
     } catch (err) {
-      this.logger.warn(`footprint recorder: ${(err as Error).message}`);
+      this.off = err instanceof RecorderOff;
+      if (!this.off) this.logger.warn(`footprint recorder: ${(err as Error).message}`);
       const k = this.known;
       return { source: k?.source ?? '', testData: k?.testData ?? false, now: k?.now ?? Date.now(), marketOpen: k?.marketOpen ?? false, storage: k?.storage ?? { ok: true, reason: null }, instruments: k?.instruments ?? [], feed: { state: 'unreachable', since: null, reason: null } };
     }
@@ -98,6 +110,7 @@ export class FootprintService {
   private async ask<T>(path: string): Promise<T> {
     const base = (process.env.FOOTPRINT_FEED_URL || process.env.DHAN_LIVE_URL || 'http://localhost:4600').replace(/\/$/, '');
     const res = await fetch(`${base}/footprint/${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { 'x-startova-caller': 'api-footprint' } });
+    if (res.status === 503) throw new RecorderOff('the recorder is off');
     if (!res.ok) throw new Error(`answered ${res.status}`);
     return (await res.json()) as T;
   }
