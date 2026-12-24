@@ -23,8 +23,8 @@ import { candleTime, type ZoneDrawing } from './drawings';
  * `detectFVG` reports every gap it finds, with no size filter and no cap. A
  * detector that quietly drops "small" gaps is asserting a threshold nobody
  * chose, and the number it reports ("2 gaps") stops meaning what it says.
- * Trimming for what Tara *says out loud* is `nearestGaps`'s job, at the call
- * site, where the trimming is visible.
+ * What is drawn is chosen afterwards by `chooseGaps`, from what was asked for,
+ * and the answer says how many there were.
  *
  * ── NOT ADVICE ─────────────────────────────────────────────────────────────
  *
@@ -165,6 +165,47 @@ export function detectFVG(candles: readonly Candle[], options: DetectFvgOptions 
 /** Gaps price has not yet returned to — the ones normally worth drawing. */
 export function openGaps(gaps: readonly FairValueGap[]): FairValueGap[] {
   return gaps.filter((g) => g.mitigatedAt === null);
+}
+
+/** What a person asked for: how many, which, and whether they named the number themselves. */
+export interface FvgRequest {
+  count: number;
+  pick: 'major' | 'latest';
+  /** Asked for by number, or as the latest: then small ones count too. */
+  exact: boolean;
+}
+/** Drawn when no number is given. */
+export const FVG_DEFAULT = 4;
+/** Drawn for "more" and "all". */
+export const FVG_MORE = 10;
+/** Never more than this. Above it the request is refused. */
+export const FVG_MOST = 20;
+/** Without a number, a gap lower than this part of a usual bar is too small to be a major one. */
+const LEAST_OF_A_BAR = 0.25;
+
+/** The part of a chart on screen, in epoch seconds. */
+export interface VisibleRange { from: number; to: number }
+
+export interface ChosenGaps {
+  /** To draw, the first one first. */
+  gaps: FairValueGap[];
+  /** All of them on the visible part, small ones too. */
+  inView: number;
+}
+
+/**
+ * The gaps to draw: only those whose three bars are all on the visible part of the
+ * chart. The major ones are those price has not come back to, then the highest.
+ */
+export function chooseGaps(gaps: readonly FairValueGap[], candles: readonly Candle[], view: VisibleRange, request: FvgRequest): ChosenGaps {
+  const seen = gaps.filter((g) => g.startTime >= view.from && g.formedAt <= view.to);
+  const height = (g: FairValueGap) => g.top - g.bottom;
+  const count = Math.min(FVG_MOST, Math.max(0, request.count));
+  if (request.pick === 'latest') return { gaps: [...seen].sort((a, b) => b.formedAt - a.formedAt).slice(0, count), inView: seen.length };
+  const bars = candles.filter((c) => candleTime(c) >= view.from && candleTime(c) <= view.to).map((c) => c.high - c.low).sort((a, b) => a - b);
+  const least = request.exact ? 0 : (bars[Math.floor(bars.length / 2)] ?? 0) * LEAST_OF_A_BAR;
+  const major = seen.filter((g) => height(g) >= least).sort((a, b) => Number(a.mitigatedAt !== null) - Number(b.mitigatedAt !== null) || height(b) - height(a));
+  return { gaps: major.slice(0, count), inView: seen.length };
 }
 
 /**

@@ -140,9 +140,9 @@ export function ChartHarness() {
 
   const lastPrice = candles.length ? candles[candles.length - 1].close : null;
 
-  // The detector is run here exactly as `useChartDrawings` runs it, so what is
+  // The detector is run here as Tara runs it, on all bars instead of those on screen, so what is
   // painted below came through the production code path and not a shortcut.
-  const fvg = useMemo(() => DETECTORS.fvg.run(candles, lastPrice), [candles, lastPrice]);
+  const fvg = useMemo(() => DETECTORS.fvg.run(candles), [candles]);
   const manual = useMemo(() => manualDrawings(candles), [candles]);
 
   // The catalogue entry, run exactly as the assistant action will run it.

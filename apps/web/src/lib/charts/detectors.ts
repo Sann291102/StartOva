@@ -1,6 +1,6 @@
 import type { Candle } from '@startova/types';
 import { candleTime, type ChartDrawing, type DrawingTag, type RingDrawing } from './drawings';
-import { detectFVG, nearestGaps, openGaps, toZoneDrawings, type FairValueGap } from './fvg';
+import { FVG_DEFAULT, FVG_MORE, chooseGaps, detectFVG, toZoneDrawings, type FairValueGap, type FvgRequest, type VisibleRange } from './fvg';
 
 /**
  * The registry of things Tara can find on a chart by herself.
@@ -34,14 +34,17 @@ export interface DetectorSpec {
   tag: DrawingTag;
   /** How the detector is named in a plan preview: "Mark fair value gaps". */
   label: string;
-  run(candles: readonly Candle[], lastPrice: number | null): DetectorRun;
+  /** `view` is the part on screen, and the only part that counts. Without it all bars do. */
+  run(candles: readonly Candle[], view?: VisibleRange, request?: FvgRequest): DetectorRun;
 }
 
-/** How many gaps get named individually before the rest are counted. */
-const SPOKEN_GAP_LIMIT = 2;
+/** How many gaps get named individually. */
+const SPOKEN_GAP_LIMIT = 4;
+const PLAIN: FvgRequest = { count: FVG_DEFAULT, pick: 'major', exact: false };
+const plural = (n: number) => `${n} fair value gap${n === 1 ? '' : 's'}`;
 
 function describeGap(g: FairValueGap): string {
-  return `${g.direction} ${round(g.bottom)}–${round(g.top)}`;
+  return `${g.direction} ${round(g.bottom)}–${round(g.top)}${g.mitigatedAt === null ? '' : ', price came back to it'}`;
 }
 
 function round(n: number): string {
@@ -62,45 +65,34 @@ export const DETECTORS: Record<DetectorId, DetectorSpec> = {
     id: 'fvg',
     tag: 'fvg',
     label: 'Mark fair value gaps',
-    run(candles, lastPrice) {
+    run(candles, view = { from: -Infinity, to: Infinity }, request = PLAIN) {
       const all = detectFVG(candles);
-      const open = openGaps(all);
-      // The open ones first, the nearest to the price at the head: that is where the star
-      // goes, and whose name stays when there is no room for all. Then the newest of the rest.
-      const now = lastPrice ?? candles.at(-1)?.close ?? 0;
-      const first = nearestGaps(open, now, open.length);
-      const ring = first[0] ? ringOf(first[0], candles) : null;
-      const drawings: ChartDrawing[] = [...(ring ? [ring] : []), ...toZoneDrawings([...first, ...all.filter((g) => g.mitigatedAt !== null).reverse()])];
-
+      const { gaps, inView } = chooseGaps(all, candles, view, request);
       const steps = [
-        `Scanned ${candles.length} bar${candles.length === 1 ? '' : 's'}`,
-        `Found ${all.length} fair value gap${all.length === 1 ? '' : 's'} · ${open.length} still open`,
+        `Read the ${candles.filter((c) => candleTime(c) >= view.from && candleTime(c) <= view.to).length} bars on screen`,
+        `Found ${plural(inView)} there, drew ${gaps.length}`,
       ];
-
-      if (all.length === 0) {
-        return {
-          drawings,
-          summary: 'No fair value gaps on the bars currently loaded.',
-          steps,
-        };
+      const first = gaps[0];
+      if (!first) {
+        const summary = inView
+          ? `The part of the chart you see has ${plural(inView)}, but only small ones, so I drew none. Say “draw ${Math.min(inView, FVG_DEFAULT)} FVGs” to see them.`
+          : `There is no fair value gap on the part of the chart you see, so I drew nothing.${all.length ? ' There are some on other parts: move the chart and ask me again.' : ''}`;
+        return { drawings: [], summary, steps };
       }
 
-      // Nearest-first, and only when there is a price to measure against —
-      // without one, ordering by "nearest" would be a claim we cannot support.
-      const spoken = lastPrice === null ? open.slice(0, SPOKEN_GAP_LIMIT) : nearestGaps(open, lastPrice, SPOKEN_GAP_LIMIT);
-      const mitigated = all.length - open.length;
-
-      const parts: string[] = [
-        `${open.length} open fair value gap${open.length === 1 ? '' : 's'}`,
-      ];
-      if (spoken.length) parts.push(spoken.map(describeGap).join(', '));
-      if (mitigated > 0) parts.push(`${mitigated} already mitigated`);
-
-      return {
-        drawings,
-        summary: `${parts.join(' — ')}.`,
-        steps,
-      };
+      // The star goes to the first one, and its three bars are circled.
+      const ring = ringOf(first, candles);
+      const drawings: ChartDrawing[] = [...(ring ? [ring] : []), ...toZoneDrawings(gaps)];
+      const n = gaps.length;
+      const lead = request.exact && n < request.count
+        ? `You asked for ${request.count}. The part of the chart you see has ${n}`
+        : request.pick === 'latest'
+          ? n === 1 ? 'The latest fair value gap on screen' : `The latest ${plural(n)} on screen`
+          : n < inView ? `The ${n === 1 ? 'major one' : `${n} major ones`} of ${plural(inView)} on screen` : `${plural(n)} on screen`;
+      const named = gaps.slice(0, SPOKEN_GAP_LIMIT).map(describeGap).join('; ');
+      const rest = n > SPOKEN_GAP_LIMIT ? `; and ${n - SPOKEN_GAP_LIMIT} more` : '';
+      const offer = !request.exact && request.count < FVG_MORE && n === request.count && inView > n ? ' Say “more FVGs” to see more.' : '';
+      return { drawings, summary: `${lead}: ${named}${rest}.${offer}`, steps };
     },
   },
 };

@@ -410,6 +410,10 @@ function VelaChartInner({
           step();
         });
       },
+      view() {
+        const box = containerRef.current, now = box && exactView(box);
+        return now ? { from: now.from / 1000, to: now.to / 1000 } : null;
+      },
       async replay(from: number, msPerBar: number) {
         const { replay } = readyChart, box = containerRef.current;
         await replay.start({ from: from * 1000 });

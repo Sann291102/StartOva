@@ -228,6 +228,7 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
           detail: `${action.detector} zones did not land on the active chart`,
         };
       }
+      if (snap.nothingFor?.includes(action.detector)) return { ok: true, detail: 'nothing to draw, see the answer' };
       return snap.drawingTags.includes(action.detector)
         ? { ok: true, detail: `${action.detector} zones are on the chart` }
         : {

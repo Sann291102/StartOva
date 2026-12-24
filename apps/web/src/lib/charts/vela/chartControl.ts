@@ -39,6 +39,8 @@ export interface VelaChartController {
    * person had comes back when they touch the chart. False when it is close enough already.
    */
   closer(range: { from: number; to: number }, smooth: boolean): Promise<boolean>;
+  /** The part on screen, in epoch seconds, or null before the first paint. */
+  view(): { from: number; to: number } | null;
   /** Hide the bars after this time and play them again, one by one. Ends early on a touch. */
   replay(from: number, msPerBar: number): Promise<void>;
   /** The averages on the chart, oldest first. */

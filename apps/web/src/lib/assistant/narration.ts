@@ -80,7 +80,7 @@ export function explainAction(a: AssistantAction): string | null {
     case 'chartDetect':
       // Platform mechanics, not market commentary — teaching mode explains how
       // the feature works, never what the market is doing (see the docblock).
-      return 'I find these by arithmetic on the bars, not by opinion, so the same chart always gives the same zones — and I draw every one I find rather than picking out the ones that look best.';
+      return 'I find these by arithmetic on the bars, not by opinion, so the same chart always gives the same zones. I look only at the part of the chart you see, and draw the ones price has not come back to first, then the largest. Name a number, up to 20, if you want more or fewer.';
     case 'chartFocus':
       // Platform mechanics, and worth saying out loud precisely because the
       // old behaviour was the opposite: a drawing command used to move you.
