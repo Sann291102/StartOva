@@ -20,5 +20,6 @@ export function freshnessOf(feed: Freshness, quote: Pick<DhanLiveQuote, 'ltp' | 
   if (feed.state === 'none' || quote?.ltp == null) return { state: 'none', at: null };
   const at = quote.updatedAt ? new Date(quote.updatedAt) : null;
   if (feed.state === 'delayed') return { ...feed, at };
-  return quote.priceSource === 'live' || feed.state === 'closed' ? { state: feed.state, at } : { state: 'late', at };
+  const carried = quote.priceSource === 'previous-close' || quote.priceSource === 'last-session-bar';
+  return !carried || feed.state === 'closed' ? { state: feed.state, at } : { state: 'late', at };
 }

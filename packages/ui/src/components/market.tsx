@@ -126,6 +126,8 @@ export function SectorMap({ stocks, height, label, onOpen, marked, className }: 
   const [at, setAt] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
+    // Before the first paint, so that no tile jumps.
+    if (el?.clientWidth) setWidth(el.clientWidth);
     if (!el || typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(() => el.clientWidth && setWidth(el.clientWidth));
     watch.observe(el);

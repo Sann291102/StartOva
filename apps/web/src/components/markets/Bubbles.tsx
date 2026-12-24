@@ -32,6 +32,7 @@ export function Bubbles({ stocks, x, y, sized, onOpen }: { stocks: readonly Dhan
   const [width, setWidth] = useState(1200);
   const [at, setAt] = useState(0);
   useLayoutEffect(() => {
+    if (box.current?.clientWidth) setWidth(box.current.clientWidth);
     const watch = new ResizeObserver(([e]) => e && e.contentRect.width > 0 && setWidth(e.contentRect.width));
     watch.observe(box.current!);
     return () => watch.disconnect();

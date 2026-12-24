@@ -18,7 +18,7 @@ const quote = (symbol, ltp, before = ltp) => ({
   instrumentId: symbol, symbol, displayName: `Test data ${symbol}`, ltp,
   change: ltp - before, changePct: ((ltp - before) / before) * 100,
   open: before, high: Math.max(ltp, before), low: Math.min(ltp, before), close: before, previousClose: before,
-  bid: ltp, ask: ltp, volume: 1000,
+  bid: ltp, ask: ltp, volume: 1000, priceSource: 'live',
   marketStatus: 'open', session: today(), updatedAt: new Date().toISOString(),
 });
 const many = process.argv[3] === 'many';

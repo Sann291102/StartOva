@@ -62,6 +62,7 @@ function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(900);
   useLayoutEffect(() => {
+    if (ref.current?.clientWidth) setWidth(ref.current.clientWidth);
     const watch = new ResizeObserver(([e]) => e && e.contentRect.width > 0 && setWidth(e.contentRect.width));
     watch.observe(ref.current!);
     return () => watch.disconnect();
