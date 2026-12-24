@@ -105,7 +105,7 @@ test.describe('StartOva Intelligence, milestone 5', () => {
         const marks = page.getByTestId('focus-mark');
         for (const name of await kinds.getByRole('checkbox').all()) await name.setChecked(true);
         await expect(marks.first()).toBeVisible();
-        for (const text of await marks.allInnerTexts()) expect(text).not.toMatch(/\d[\d,]*\.\d{2}/);
+        for (const text of await marks.allTextContents()) expect(text).not.toMatch(/\d[\d,]*\.\d{2}/);
         await page.getByRole('button', { name: 'Marks', exact: true }).click();
         await expect(marks).toHaveCount(0);
       }

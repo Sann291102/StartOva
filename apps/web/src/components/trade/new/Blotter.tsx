@@ -61,7 +61,8 @@ export function Blotter({ list, onList, lines }: { list: List; onList: (l: List)
       else await cancelOrder(asked.row.id);
       setAsked(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'It did not work. Try again.');
+      const said = err instanceof Error ? err.message : 'It did not work. Try again.';
+      setError(/^reduce-only/.test(said) ? 'It is closed already, or smaller than it was. The list is being read again.' : said);
     } finally {
       setBusy(false);
       reload();

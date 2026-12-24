@@ -53,6 +53,8 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   /** The form or the lists, shown although the chosen layout has them closed: somebody pressed for them. */
   const [extra, setExtra] = useState<{ orderTicket?: boolean; blotter?: boolean }>({});
   useEffect(() => setExtra({}), [layout.id]);
+  /** Choosing a layout begins without a form somebody had asked for before. */
+  const choose = (on: boolean) => { setExtra({}); set({ layouts: on ? '1' : null, action: null }, true); };
   const order = (s: 'buy' | 'sell') => {
     setExtra((x) => ({ ...x, orderTicket: true }));
     set({ action: s, ...(phone ? { order: '1' } : {}) }, phone);
@@ -125,7 +127,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
         <div className="min-w-0 flex-1">
           <div className={cn(middle.length > 0 && 'grid grid-cols-2 gap-6 max-[1300px]:grid-cols-1')}>
             <div className="min-w-0">
-              {main ?? (withChart || contract ? <>{chart}{contract && <ContractFacts instrument={instrument} contract={contract} leg={leg} spot={spot ?? instrument.price} />}</> : <p className="py-6 text-[14px]">The chart is closed. <button type="button" onClick={() => set({ layouts: '1' }, true)} className="text-accent hover:underline">Open it in Layout</button></p>)}
+              {main ?? (withChart || contract ? <>{chart}{contract && <ContractFacts instrument={instrument} contract={contract} leg={leg} spot={spot ?? instrument.price} />}</> : <p className="py-6 text-[14px]">The chart is closed. <button type="button" onClick={() => choose(true)} className="text-accent hover:underline">Open it in Layout</button></p>)}
             </div>
             {(middle.length > 0 || dragging) && <PlaceBox place="middle" className={cn(middle.length === 0 && 'min-h-[120px] rounded-card border border-dashed border-border2')}>{middle}</PlaceBox>}
           </div>
@@ -144,8 +146,8 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
         <div className="flex flex-wrap items-center gap-2 border-t border-border py-2">
           {tabs}
           <span className="ml-auto flex flex-wrap gap-2 max-[760px]:hidden">
-            <Button variant="outline" aria-pressed={layouts} onClick={() => set({ layouts: layouts ? null : '1' }, true)}>Layout: {layoutName}</Button>
-            <Button variant="outline" onClick={() => set({ layouts: '1' }, true)}>Closed panels, {closed}</Button>
+            <Button variant="outline" aria-pressed={layouts} onClick={() => choose(!layouts)}>Layout: {layoutName}</Button>
+            <Button variant="outline" onClick={() => choose(true)}>Closed panels, {closed}</Button>
             {!layouts && view === 'charts' && <Button variant="outline" disabled={!context} onClick={() => ask(`What does this ${time} chart of ${symbol} show?`)}>Ask Tara about this chart</Button>}
           </span>
         </div>

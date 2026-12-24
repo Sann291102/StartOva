@@ -163,7 +163,7 @@ test.describe('StartOva Intelligence screen', () => {
 
     // ---- 429 last, so the throttle cannot interfere with the screen above.
     let throttled = false;
-    for (let i = 0; i < 400 && !throttled; i++) {
+    for (let i = 0; i < Number(process.env.E2E_ROUTE_LIMIT ?? 400) && !throttled; i++) {
       const res = await request.get(`${API}/workstation/core`, { headers: authA });
       if (res.status() === 429) throttled = true;
     }

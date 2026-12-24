@@ -29,6 +29,8 @@ test('a market order fills once, however often it is pressed, and can be closed'
   await form.getByLabel('Quantity').fill('10');
   await expect(form.getByText('₹1,000', { exact: true })).toBeVisible();
   await expect(form.getByText('About ₹200')).toBeVisible();
+  // An intraday position is closed by itself after hours; a delivery one stays, whatever the time of this test.
+  await form.getByLabel('Product').selectOption('CNC');
   const sent: string[] = [];
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/sim/orders')) sent.push(r.url()); });
   await form.getByRole('button', { name: 'Buy 10 on paper' }).dblclick();
@@ -251,10 +253,12 @@ test('Buy and Sell always lead to the form and to the side that was pressed', as
   // A layout without the form and without the lists still answers a press.
   await page.getByRole('button', { name: /^Layout: / }).click();
   await page.getByRole('button', { name: /^Minimal/ }).click();
+  await page.getByRole('button', { name: 'Back to the chart' }).click();
   await expect(form).toHaveCount(0);
   await sell();
   await expect(side('Sell')).toHaveAttribute('aria-pressed', 'true');
   await side('Buy').click();
+  await form.getByLabel('Product').selectOption('CNC');
   await form.getByLabel('Quantity').fill('1');
   await form.getByRole('button', { name: 'Buy 1 on paper' }).click();
   await form.getByRole('button', { name: 'See position' }).click({ timeout: 20_000 });

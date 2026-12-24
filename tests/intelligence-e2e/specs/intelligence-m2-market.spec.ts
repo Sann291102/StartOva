@@ -139,7 +139,7 @@ test.describe('StartOva Intelligence, milestone 2', () => {
 
     // ---- rate limit on the new route
     let limited = false;
-    for (let i = 0; i < 400 && !limited; i++) {
+    for (let i = 0; i < Number(process.env.E2E_ROUTE_LIMIT ?? 400) && !limited; i++) {
       const r = await request.get(`${API}/workstation/market`, { headers: { Authorization: `Bearer ${tokenA}` } });
       if (r.status() === 429) limited = true;
       else expect(r.status()).toBe(200);
