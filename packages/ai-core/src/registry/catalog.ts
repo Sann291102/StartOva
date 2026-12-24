@@ -1264,7 +1264,6 @@ const SESSION_META_BY_ID: Record<string, SessionProfileMeta> = {
   'api.dhan-credential': { sessionBound: false, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['PREPARING', 'PRE_OPEN', 'OPENING', 'ACTIVE_MARKET', 'POST_MARKET', 'DORMANT_MARKET_CLOSED', 'MARKET_HOLIDAY'] },
   'api.candle-ingestion': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['PREPARING', 'PRE_OPEN', 'OPENING', 'ACTIVE_MARKET', 'POST_MARKET'] },
   'api.workstation-structure-scan': { sessionBound: true, venues: ['NSE'], activePhases: ['OPENING', 'ACTIVE_MARKET'] },
-  'api.workstation-sector-map': { sessionBound: true, venues: ['NSE'], activePhases: ['OPENING', 'ACTIVE_MARKET'] },
   'sentinel.orchestrator': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['PRE_OPEN', 'OPENING', 'ACTIVE_MARKET'] },
   'sentinel.execution-evaluation': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['OPENING', 'ACTIVE_MARKET'] },
   'sentinel.intelligence-desk': { sessionBound: true, venues: INDIAN_VENUES, instruments: INDIAN_INDEX_INSTRUMENTS, activePhases: ['PRE_OPEN', 'OPENING', 'ACTIVE_MARKET'] },
