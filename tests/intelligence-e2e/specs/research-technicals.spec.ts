@@ -112,14 +112,12 @@ test('technicals are computed on the server, labelled, and shown on Research and
   await passDisciplineGate(page);
   const report = page.getByTestId('technicals-report');
   await expect(report).toBeVisible({ timeout: 90_000 });
-  await expect(report.locator('[data-evidence="verified"]').first()).toBeVisible();
-  await expect(report.locator('[data-evidence="calculated"]').first()).toBeVisible();
   await expect(report.getByTestId('evidence-rsi-14')).toContainText('RSI (14)');
   await expect(report.getByTestId('support-resistance')).toContainText('Support and resistance');
   await expect(report).not.toContainText(DIRECTION);
   await expect(report).toContainText('Binance');
 
-  // A value's method is one click away.
-  await report.getByTestId('evidence-sma-20').locator('summary').click();
-  await expect(report.getByTestId('evidence-sma-20')).toContainText('How: Mean of the last 20 daily closes.');
+  // How a value is worked out is on the value itself, and Research explains all of them.
+  await expect(report.getByTestId('evidence-sma-20')).toHaveAttribute('title', /How: Mean of the last 20 daily closes\./);
+  await expect(report.getByRole('link', { name: 'How each is worked out' })).toHaveAttribute('href', /section=price/);
 });

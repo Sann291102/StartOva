@@ -317,7 +317,7 @@ function workspaceSnapshot(): WorkspaceSnapshot {
     selectedSymbol: tab?.selectedSymbol ?? null,
     chartTimeframe: tab?.chartTimeframe ?? null,
     theme: s.theme,
-    visiblePanels: (tab?.panels ?? []).filter((p) => p.visible).map((p) => p.kind),
+    visiblePanels: s.tradeLayout.panels.filter((p) => p.open).map((p) => p.kind),
     drawingTags: Array.from(new Set((s.chartDrawings?.drawings ?? []).map((d) => d.tag))),
     drawingSources: Array.from(
       new Set((s.chartDrawings?.drawings ?? []).flatMap((d) => (d.source ? [d.source] : []))),

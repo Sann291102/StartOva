@@ -7,7 +7,8 @@
  *
  * Run: node test-feed.mjs [port] [many], and point DHAN_LIVE_URL and FEED_PROXY_TARGET
  * of an isolated stack at it. With `many` there are 205 more TEST stocks, some ETFs
- * and commodities, to look at full pages and to measure them. It listens on this machine only and must never
+ * and commodities, to look at full pages and to measure them. The four indices have an
+ * option chain, worked out with the usual formula from the fixed price. It listens on this machine only and must never
  * stand behind a stack that a customer uses.
  */
 import { createServer } from 'node:http';
@@ -52,11 +53,63 @@ const snapshot = () => ({
   commodities: many ? [quote('GOLD', 96_550, 96_250), quote('SILVER', 91_205, 91_590), quote('CRUDEOIL', 6_124, 6_056), quote('NATURALGAS', 248.3, 253.1), quote('COPPER', 850)] : [], display,
 });
 
-/** Sixty completed days that swing one percent around the fixed price. */
-const candles = (symbol) => {
-  const { indices, sectors, stocks } = snapshot();
-  const base = [...indices, ...sectors, ...stocks].find((q) => q.symbol === symbol.toUpperCase())?.previousClose;
+/** Lots of the test indices, in the numbers of the exchange. */
+const LOTS = { NIFTY: 65, BANKNIFTY: 30, FINNIFTY: 60, SENSEX: 20 };
+const STEPS = { NIFTY: 50, BANKNIFTY: 100, FINNIFTY: 50, SENSEX: 100 };
+/** The next Thursdays: test expiries that are never in the past. */
+const expiries = () => {
+  const now = Date.parse(`${today()}T00:00:00Z`);
+  const first = now + ((4 - new Date(now).getUTCDay() + 7) % 7 || 7) * 86_400_000;
+  return [0, 1, 2, 4].map((w) => new Date(first + w * 7 * 86_400_000).toISOString().slice(0, 10));
+};
+const normal = (x) => {
+  const t = 1 / (1 + 0.2316419 * Math.abs(x));
+  const p = 0.3989423 * Math.exp((-x * x) / 2) * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return x > 0 ? 1 - p : p;
+};
+/** One side of one strike by the usual formula: made up, but every strike fits the others. */
+const optionLeg = (spot, strike, years, type) => {
+  const iv = 0.13;
+  const root = iv * Math.sqrt(years);
+  const d1 = (Math.log(spot / strike) + ((iv * iv) / 2) * years) / root;
+  const call = spot * normal(d1) - strike * normal(d1 - root);
+  const ltp = Math.max(0.05, Math.round((type === 'CE' ? call : call - spot + strike) * 20) / 20);
+  const density = 0.3989423 * Math.exp((-d1 * d1) / 2);
+  const oi = Math.round(6e4 * Math.exp(-(((strike - spot) / (spot * 0.02)) ** 2)) + 5000 + Math.abs(wave(strike + (type === 'CE' ? 1 : 2))) * 2e4);
+  return {
+    ltp, previousClose: Math.round(ltp * (1 - wave(strike) * 0.08) * 20) / 20, oi, previousOi: Math.round(oi * 0.92), volume: oi * 3, previousVolume: oi * 2, iv: iv * 100, bid: ltp, ask: ltp,
+    delta: type === 'CE' ? normal(d1) : normal(d1) - 1, gamma: density / (spot * root), theta: (-spot * density * iv) / (2 * Math.sqrt(years)) / 365, vega: (spot * density * Math.sqrt(years)) / 100,
+  };
+};
+const chain = (symbol, asked) => {
+  const spot = snapshot().indices.find((q) => q.symbol === symbol)?.ltp;
+  if (!spot || !LOTS[symbol]) return null;
+  const list = expiries();
+  const expiry = list.includes(asked) ? asked : list[0];
+  const years = (Date.parse(`${expiry}T15:30:00+05:30`) - Date.now()) / (365 * 86_400_000);
+  const step = STEPS[symbol];
+  const at = Math.round(spot / step) * step;
+  const strikes = Array.from({ length: 41 }, (_, i) => at + (i - 20) * step);
+  return { spot, resolvedExpiry: expiry, requestedExpiry: asked, autoRolled: expiry !== asked, strikes: strikes.map((strike) => ({ strike, ce: optionLeg(spot, strike, years, 'CE'), pe: optionLeg(spot, strike, years, 'PE') })) };
+};
+
+/** Sixty completed days that swing one percent around the fixed price; with `many` a year, and shorter candles too. */
+const candles = (symbol, interval = '1d', price = null) => {
+  const { indices, sectors, stocks, etfs, commodities } = snapshot();
+  const base = price ?? [...indices, ...sectors, ...stocks, ...(many ? [...etfs, ...commodities] : [])].find((q) => q.symbol === symbol.toUpperCase())?.previousClose;
   if (!base) return [];
+  if (many) {
+    const [n, ms] = { '1m': [375, 60_000], '5m': [225, 300_000], '15m': [200, 900_000], '1h': [180, 3_600_000] }[interval] ?? [260, 86_400_000];
+    const end = interval === '1d' ? Date.parse(`${today()}T00:00:00+05:30`) : Math.floor(Date.now() / ms) * ms;
+    const wide = interval === '1d' ? 1 : 0.25;
+    const swing = (i) => Math.sin(i / 23) * 4 + Math.sin(i / 7) * 1.5 + wave(i) * 0.8;
+    const level = (i) => base * (1 + (wide * (swing(i) - swing(n))) / 100);
+    return Array.from({ length: n }, (_, i) => {
+      const [open, close] = [level(i), level(i + 1)];
+      const wick = base * wide * 0.004 * (1 + Math.abs(wave(i + 3)));
+      return { timestamp: end - (n - i) * ms, open, close, high: Math.max(open, close) + wick, low: Math.min(open, close) - wick, volume: indices.some((q) => q.symbol === symbol) ? 0 : Math.round(4e4 + Math.abs(wave(i + 7)) * 9e4) };
+    });
+  }
   const midnight = Date.parse(`${today()}T00:00:00+05:30`);
   return Array.from({ length: 60 }, (_, i) => {
     const open = base * (1 + Math.sin(i / 5) / 100);
@@ -77,15 +130,26 @@ createServer((req, res) => {
   if (url.pathname === '/companyinfo') return json({ info: company((url.searchParams.get('symbol') ?? '').toUpperCase()) });
   if (url.pathname === '/instrument') {
     const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase();
+    if (LOTS[symbol]) return json({ instrument: { symbol, displayName: `Test data ${symbol}`, tradingSymbol: symbol, exchange: symbol === 'SENSEX' ? 'BSE' : 'NSE', exchangeSegment: 'IDX_I', securityId: symbol, instrumentType: 'INDEX', isin: null, lotSize: 1, derivativeLotSize: LOTS[symbol], tickSize: 0.05, expiryDate: null } });
     const known = snapshot().stocks.some((q) => q.symbol === symbol);
     return json({
       instrument: known
-        ? { symbol, displayName: `Test data ${symbol}`, tradingSymbol: symbol, exchange: 'NSE', exchangeSegment: 'NSE_EQ', securityId: symbol, instrumentType: 'EQUITY', isin: null, lotSize: 1, tickSize: 0.05, expiryDate: null }
+        ? { symbol, displayName: `Test data ${symbol}`, tradingSymbol: symbol, exchange: 'NSE', exchangeSegment: 'NSE_EQ', securityId: symbol, instrumentType: 'EQUITY', isin: null, lotSize: 1, derivativeLotSize: null, tickSize: 0.05, expiryDate: null }
         : null,
     });
   }
   // The chart draws nothing from any other source, which is right; only here is the name borrowed.
-  if (url.pathname === '/candles') return json({ candles: candles(url.searchParams.get('symbol') ?? ''), source: 'dhan' });
+  const ask = Object.fromEntries(url.searchParams);
+  if (url.pathname === '/candles') return json({ candles: candles(ask.symbol ?? '', ask.interval), source: 'dhan' });
+  if (url.pathname === '/optionchain/expirylist') return json({ expiries: LOTS[ask.symbol] ? expiries() : [] });
+  if (url.pathname === '/optionchain') return json(chain(ask.symbol, ask.expiry) ?? { spot: null, strikes: [], resolvedExpiry: null });
+  if (url.pathname === '/candles/option' || url.pathname === '/instrument/option') {
+    const row = expiries().includes(ask.expiry) ? chain(ask.symbol, ask.expiry)?.strikes.find((x) => x.strike === Number(ask.strike)) : undefined;
+    const leg = ask.type === 'CE' ? row?.ce : row?.pe;
+    if (url.pathname === '/candles/option') return json({ candles: leg ? candles(ask.symbol, ask.interval, leg.previousClose) : [], source: leg ? 'dhan' : 'none' });
+    const id = [ask.symbol, ask.expiry, ask.strike, ask.type].join('-');
+    return json({ instrument: leg ? { securityId: `T${id}`, exchangeSegment: 'NSE_FNO', dhanInstrument: 'OPTIDX', lotSize: LOTS[ask.symbol], tickSize: 5, tradingSymbol: id, displayName: `${ask.symbol} ${ask.expiry} ${ask.strike} ${ask.type === 'CE' ? 'CALL' : 'PUT'}`, underlying: ask.symbol, expiry: ask.expiry, strike: Number(ask.strike), optionType: ask.type } : null });
+  }
   if (url.pathname === '/stream') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache, no-transform' });
     const send = () => res.write(`data: ${JSON.stringify(snapshot())}\n\n`);

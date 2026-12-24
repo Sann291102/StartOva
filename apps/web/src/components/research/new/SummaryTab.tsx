@@ -33,7 +33,7 @@ export function SummaryTab({ snapshot, quote }: { snapshot: ResearchSnapshot; qu
   const stats = overview?.statistics;
   const options = useOptionsPositioning(symbol);
   const positions = options.data?.available ? options.data.data.latest : null;
-  const lot = useInstrumentMeta(symbol)?.lotSize;
+  const lot = useInstrumentMeta(symbol).meta?.lotSize;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const until = addDays(today, 45);
   const events = useQuery({ queryKey: ['nse', 'events', today, until], queryFn: () => api(`/nse/events?from=${today}&to=${until}`) as Promise<{ events: Array<{ symbol: string | null; purpose: string | null; date: string | null }> | null }>, staleTime: 5 * 60_000, retry: false });

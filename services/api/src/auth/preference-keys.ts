@@ -33,6 +33,8 @@ export const ALLOWED_PREFERENCE_KEYS = [
   'privacy',
   /** Research watchlist and saved research notes/history. */
   'research',
+  /** The Trade page: open panels, their places and the time of a candle. */
+  'layout',
 ] as const;
 
 export type PreferenceKey = (typeof ALLOWED_PREFERENCE_KEYS)[number];

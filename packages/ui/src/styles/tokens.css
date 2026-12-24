@@ -27,6 +27,10 @@
   /* Filled buttons and marks. The text accent above is for links and choices. */
   --fill: #7c3aed;
   --on-fill: #ffffff;
+  /* The filled buy and sell buttons, the same in every theme: white text has to be readable on them. */
+  --buy: #0a7a52;
+  --sell: #bf2f36;
+  --on-side: #ffffff;
   /* Direction as TEXT. --green / --red are for bars, candles and lines. */
   --up-text: #067a67;
   --down-text: #c23a22;

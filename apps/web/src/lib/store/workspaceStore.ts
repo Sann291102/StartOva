@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist, type StorageValue } from 'zustand/middleware';
 import type { Candle } from '@startova/types';
 import type { NarrationMode } from '../assistant/narration';
+import { FIRST_LAYOUT, LAYOUTS, TRADE_PANELS, layoutOf, openPanel, readLayout, type TradeLayout, type TradePanel } from '../trade/layout';
 import {
   clearDrawingsByTag,
   replaceDrawingsBySource,
@@ -338,7 +339,7 @@ function newTab(name: string, layoutId = 'swing', id?: string): WorkspaceTab {
     rightWidth: DEFAULT_RIGHT_WIDTH,
     mainHeightPct: DEFAULT_MAIN_HEIGHT_PCT,
     selectedSymbol: 'NIFTY',
-    chartTimeframe: '15m',
+    chartTimeframe: '1D',
     watchlistTab: 'My Watchlist',
     activeLayoutId: preset.id,
     layoutDirty: false,
@@ -581,6 +582,15 @@ interface WorkspaceStore {
   replaceChartDrawingsBySource: (seriesKey: string, source: string, next: ChartDrawing[]) => void;
   clearChartDrawings: (tag: DrawingTag) => void;
 
+  /**
+   * The open layout of the Trade page: the one thing that decides which panels it
+   * shows. Tara's `restorePanel`, `closePanel` and `applyLayout` change it too.
+   */
+  tradeLayout: TradeLayout;
+  setTradeLayout: (next: TradeLayout) => void;
+  /** Nothing of the person before: layout, times and symbols start again. */
+  freshWorkspace: () => void;
+
   // layouts (built-ins regenerated at load; custom ones would append here in a
   // later milestone — the array shape already supports it)
   layouts: LayoutPreset[];
@@ -623,6 +633,14 @@ interface WorkspaceStore {
   notificationsMuted: boolean;
   toggleNotificationsMuted: () => void;
 }
+
+/**
+ * The time of a candle, for a component. It reads the state it is given and not
+ * `activeTab()`, which reads the newest one: while a page is being taken over from
+ * the server the two differ, and the buttons would keep the server's.
+ */
+export const openTime = (s: Pick<WorkspaceStore, 'workspaceTabs' | 'activeTabId'>): ChartTimeframe =>
+  (s.workspaceTabs.find((t) => t.id === s.activeTabId) ?? s.workspaceTabs[0]!).chartTimeframe;
 
 const STORAGE_KEY = 'startova-workspace-v1';
 
@@ -707,6 +725,10 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
             : {},
         ),
 
+      tradeLayout: layoutOf(FIRST_LAYOUT),
+      setTradeLayout: (next) => set({ tradeLayout: next }),
+      freshWorkspace: () => set({ tradeLayout: layoutOf(FIRST_LAYOUT), workspaceTabs: [newTab('Workspace 1', 'swing', 'tab-1')], activeTabId: 'tab-1', chartDrawings: null }),
+
       layouts: buildPresets(),
 
       // Fixed id ('tab-1') so server render and the client's first (pre-rehydrate)
@@ -743,7 +765,9 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         set((s) => {
           const preset = s.layouts.find((l) => l.id === layoutId);
           if (!preset) return s;
+          const time = LAYOUTS.find((l) => l.id === layoutId)?.time;
           return {
+            tradeLayout: layoutOf(layoutId),
             workspaceTabs: s.workspaceTabs.map((t) =>
               t.id === s.activeTabId
                 ? {
@@ -754,6 +778,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
                     mainHeightPct: DEFAULT_MAIN_HEIGHT_PCT,
                     activeLayoutId: preset.id,
                     layoutDirty: false,
+                    ...(time ? { chartTimeframe: time } : {}),
                   }
                 : t,
             ),
@@ -801,6 +826,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
       closePanel: (id) =>
         set((s) => ({
+          tradeLayout: id in TRADE_PANELS ? openPanel(s.tradeLayout, id as TradePanel, false) : s.tradeLayout,
           workspaceTabs: s.workspaceTabs.map((t) =>
             t.id === s.activeTabId
               ? { ...t, panels: t.panels.map((p) => (p.id === id ? { ...p, visible: false } : p)), layoutDirty: true }
@@ -810,6 +836,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
       restorePanel: (id) =>
         set((s) => ({
+          tradeLayout: id in TRADE_PANELS ? openPanel(s.tradeLayout, id as TradePanel, true) : s.tradeLayout,
           workspaceTabs: s.workspaceTabs.map((t) =>
             t.id === s.activeTabId
               ? { ...t, panels: t.panels.map((p) => (p.id === id ? { ...p, visible: true } : p)), layoutDirty: true }
@@ -908,6 +935,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         marketCurrency: s.marketCurrency,
         workspaceTabs: s.workspaceTabs,
         activeTabId: s.activeTabId,
+        tradeLayout: s.tradeLayout,
         notifications: s.notifications,
         notificationsMuted: s.notificationsMuted,
       }),
@@ -923,6 +951,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
         merged.workspaceTabs = merged.workspaceTabs.map((t) =>
           isChartTimeframe(t.chartTimeframe) ? t : { ...t, chartTimeframe: '15m' as const },
         );
+        // Kept before the layouts of today, or by hand: start from the first one.
+        merged.tradeLayout = readLayout(p.tradeLayout) ?? layoutOf(FIRST_LAYOUT);
         // activeTabId may point at a tab that no longer exists across schema
         // changes; fall back to the first tab rather than rendering nothing.
         if (!merged.workspaceTabs.some((t) => t.id === merged.activeTabId)) {

@@ -1,0 +1,232 @@
+import { expect, test, type Page } from '@playwright/test';
+import { API, accessToken, newPerson, registerAndVerify } from './helpers';
+
+/**
+ * The page Trade against a RUNNING isolated stack whose prices are TEST DATA from
+ * `test-feed.mjs` (TESTONE stays at 100, NIFTY at 10,100 with a made-up option
+ * chain, always open). The order engine, the limits and the account are the real
+ * ones; nothing in the app is stubbed.
+ */
+const FEED = process.env.E2E_BRIDGE_URL;
+test.skip(process.env.E2E_FEED_STATE !== 'up' || !FEED, 'needs the TEST DATA feed');
+
+/** A signed-in person whose rules are set, so that no window opens in between. */
+async function trader(page: Page, tag: string, maxTrades = 20) {
+  const person = newPerson(tag);
+  await registerAndVerify(page, person);
+  const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+  expect((await page.request.put(`${API}/discipline/rules`, { headers, data: { maxMinutes: 390, maxTrades, maxLoss: 500_000 } })).status()).toBe(200);
+  const read = async (path: string) => (await page.request.get(`${API}/sim/${path}`, { headers })).json();
+  return { person, headers, read };
+}
+const ticket = (page: Page) => page.getByRole('region', { name: 'Paper order' });
+const blotter = (page: Page) => page.getByTestId('trade-blotter');
+
+test('a market order fills once, however often it is pressed, and can be closed', async ({ page }) => {
+  const { read } = await trader(page, 'tradefill');
+  await page.goto('/trade?symbol=TESTONE');
+  const form = ticket(page);
+  await form.getByLabel('Quantity').fill('10');
+  await expect(form.getByText('₹1,000', { exact: true })).toBeVisible();
+  await expect(form.getByText('About ₹200')).toBeVisible();
+  const sent: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/sim/orders')) sent.push(r.url()); });
+  await form.getByRole('button', { name: 'Buy 10 on paper' }).dblclick();
+  await expect(form.getByText('Bought 10 TESTONE at 100.00 on paper.')).toBeVisible({ timeout: 20_000 });
+  expect(sent).toHaveLength(1);
+  expect(await read('orders')).toHaveLength(1);
+
+  await form.getByRole('button', { name: 'See position' }).click();
+  const row = blotter(page).getByRole('row', { name: /TESTONE/ });
+  await expect(row).toContainText('10');
+  await expect(row).toContainText('You');
+
+  // Selling what is held needs no money.
+  await form.getByRole('button', { name: 'New order' }).click();
+  await form.getByRole('button', { name: 'Sell', exact: true }).click();
+  await expect(form.getByText('None, it closes your position')).toBeVisible();
+
+  await row.getByRole('button', { name: /^Exit/ }).click();
+  const ask = page.getByRole('dialog', { name: /^Exit .*TESTONE/ });
+  await expect(ask).toContainText('All 10 are sold on paper');
+  await ask.getByRole('button', { name: 'Exit position' }).click();
+  await expect(ask).toBeHidden({ timeout: 20_000 });
+  await expect(blotter(page).getByText('No open positions.')).toBeVisible({ timeout: 20_000 });
+  expect(((await read('positions')) as Array<{ quantity: number }>).filter((p) => p.quantity !== 0)).toEqual([]);
+});
+
+test('a limit order waits, changes and is taken back; too large a one says what is missing', async ({ page }) => {
+  const { read } = await trader(page, 'tradelimit');
+  await page.goto('/trade?symbol=TESTONE');
+  const form = ticket(page);
+  await form.getByRole('button', { name: 'Limit', exact: true }).click();
+  await expect(form.getByLabel('Limit price')).toHaveValue('100.00');
+  await form.getByLabel('Limit price').fill('50');
+  await form.getByLabel('Quantity').fill('5');
+  await form.getByRole('button', { name: 'Buy 5 on paper' }).click();
+  await expect(form.getByText(/Limit order to buy 5 at 50\.00 is open/)).toBeVisible({ timeout: 20_000 });
+
+  await form.getByRole('button', { name: 'Change' }).click();
+  await form.getByLabel('Limit price').fill('45');
+  await form.getByRole('button', { name: 'Save the change' }).click();
+  await expect(form.getByText(/buy 5 at 45\.00 is open/)).toBeVisible({ timeout: 20_000 });
+  await form.getByRole('button', { name: 'Cancel order' }).click();
+  await expect(form.getByRole('button', { name: 'Buy 5 on paper' })).toBeVisible({ timeout: 20_000 });
+  expect(((await read('orders')) as Array<{ status: string }>).map((o) => o.status)).toEqual(['CANCELLED']);
+
+  await form.getByRole('button', { name: 'Market', exact: true }).click();
+  await form.getByLabel('Quantity').fill('90000');
+  await form.getByRole('button', { name: 'Buy 90000 on paper' }).click();
+  await expect(form.getByText(/^Not placed\. This order needs about ₹18,00,000 and ₹[\d,]+ is available\.$/)).toBeVisible({ timeout: 20_000 });
+});
+
+test('asks before sending when the person wants it, and at their own limit', async ({ page }) => {
+  const { headers, read } = await trader(page, 'tradeask', 1);
+  expect((await page.request.post(`${API}/auth/preferences/trading`, { headers, data: { value: { defaultProductType: 'CNC', defaultQuantityUnit: 'lots', defaultLots: 2, confirmBeforeOrder: true } } })).status()).toBeLessThan(300);
+  await page.goto('/trade?symbol=TESTONE');
+  const form = ticket(page);
+  await expect(form.getByLabel('Product')).toHaveValue('CNC');
+  await form.getByRole('button', { name: 'Buy 2 on paper' }).click();
+  await expect(form.getByText('2 TESTONE')).toBeVisible();
+  await form.getByRole('button', { name: 'Go back' }).click();
+  expect(await read('orders')).toEqual([]);
+  await form.getByRole('button', { name: 'Buy 2 on paper' }).click();
+  await form.getByRole('button', { name: 'Place paper order' }).click();
+  await expect(form.getByText(/^Bought 2 TESTONE/)).toBeVisible({ timeout: 20_000 });
+
+  const day = (await (await page.request.get(`${API}/discipline/today`, { headers })).json()) as { session: unknown };
+  test.skip(!day.session, 'limits count only on a trading day');
+  await form.getByRole('button', { name: 'New order' }).click();
+  await expect(form.getByText('0 of 1')).toBeVisible();
+  await expect(form.getByText(/You set 1 orders for today/)).toBeVisible();
+  await form.getByRole('button', { name: 'Buy 2 on paper' }).click();
+  await form.getByRole('button', { name: 'Place paper order' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('trade count you set');
+  expect(await read('orders')).toHaveLength(1);
+});
+
+test('without a lot size nothing can be ordered, and the ticket says why', async ({ page }) => {
+  await trader(page, 'tradelot');
+  await page.goto('/trade?symbol=RELIANCE');
+  const form = ticket(page);
+  await expect(form.getByText(/StartOva cannot read the lot size/)).toBeVisible({ timeout: 30_000 });
+  await expect(form.getByRole('button', { name: /on paper$/ })).toHaveCount(0);
+  await form.getByRole('button', { name: 'Try again' }).click();
+  await expect(form.getByText(/StartOva cannot read the lot size/)).toBeVisible({ timeout: 12_000 });
+});
+
+test('option chain: choose a contract, its figures, a strategy, and an order in its own price', async ({ page }) => {
+  await trader(page, 'tradechain');
+  await page.goto('/trade?view=optionChain');
+  const expiry = page.getByRole('group', { name: 'Expiry' });
+  await expect(expiry.getByRole('button')).toHaveCount(4, { timeout: 30_000 });
+  await expect(page.getByText(/^Put\/call ratio [\d.]+, max pain [\d,]+, lot 65$/)).toBeVisible({ timeout: 30_000 });
+  await page.getByRole('group', { name: 'Columns' }).getByRole('button', { name: 'Greeks' }).click();
+  await expect(page.getByRole('columnheader', { name: 'Call Delta' })).toBeVisible();
+
+  const act = page.getByRole('group', { name: 'With the chosen contract' });
+  await expect(act.getByRole('button', { name: 'Buy' })).toBeDisabled();
+  await page.getByRole('button', { name: / 10,100 Call, / }).press('Enter');
+  await act.getByRole('button', { name: 'Analyse' }).click();
+  const side = page.getByRole('dialog', { name: /10,100 Call/ });
+  await expect(side.getByText('Implied volatility', { exact: true })).toBeVisible();
+  await expect(side).not.toContainText(/\b(buy|sell|target|stop-loss)\b/i);
+  await side.getByRole('button', { name: 'Close' }).click();
+
+  await act.getByRole('button', { name: 'Strategy' }).click();
+  await page.getByRole('button', { name: / 10,200 Call, / }).click();
+  await act.getByRole('button', { name: 'Strategy' }).click();
+  const basket = page.getByTestId('strategy-basket');
+  await basket.getByRole('group', { name: 'Side of 10200 CE' }).getByRole('button', { name: 'Short' }).click();
+  await basket.getByRole('button', { name: 'Show the result at expiry' }).click();
+  await expect(basket.getByRole('img', { name: /^Result of .* Best case \+₹[\d,]+, worst case −₹[\d,]+\.$/ })).toBeVisible();
+  await page.reload();
+  await expect(basket.getByText('10,200 Call')).toBeVisible({ timeout: 30_000 });
+
+  await page.getByRole('button', { name: / 10,100 Call, / }).click();
+  await act.getByRole('button', { name: 'Buy' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('10,100 Call');
+  await expect(page.getByTestId('contract-facts').getByText('Time value')).toBeVisible();
+  const form = ticket(page);
+  await form.getByRole('button', { name: 'Buy 65 on paper' }).click();
+  // Filled at the price of the option and not of the index.
+  await expect(form.getByText(/^Bought 65 NIFTY .* 10,100 Call at \d{1,3}\.\d\d on paper\.$/)).toBeVisible({ timeout: 20_000 });
+  await expect(blotter(page).getByRole('link', { name: /10100/ })).toHaveAttribute('href', /strike=10100&type=CE&expiry=/);
+});
+
+test('layouts: closed, moved by keyboard, back after a reload and on another computer', async ({ page, browser }) => {
+  const { person } = await trader(page, 'tradelayout');
+  await page.goto('/trade');
+  const news = page.locator('[data-panel="news"]');
+  await expect(news).toBeVisible({ timeout: 30_000 });
+  await news.getByRole('button', { name: 'News: move or close' }).press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(news.getByRole('button', { name: 'News: move or close' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: 'Move below the chart' }).click();
+  await expect(page.locator('[data-place="below"] [data-panel="news"]')).toBeVisible();
+
+  await page.getByRole('button', { name: /^Closed panels, / }).click();
+  const saved = page.waitForResponse((r) => r.url().endsWith('/auth/preferences/layout') && r.ok());
+  await page.getByRole('button', { name: 'Open Watchlist' }).click();
+  await page.getByRole('button', { name: 'Close Intelligence' }).click();
+  await saved;
+  await page.getByRole('button', { name: 'Back to the chart' }).click();
+  await expect(page.locator('[data-panel="watchlist"]')).toBeVisible();
+  await expect(page.locator('[data-panel="sentinel"]')).toHaveCount(0);
+  await page.waitForTimeout(1500);
+
+  const elsewhere = await browser.newContext();
+  const other = await elsewhere.newPage();
+  await other.goto('/login?next=%2Ftrade');
+  await other.getByLabel('Email address').fill(person.email);
+  await other.getByLabel('Password', { exact: true }).fill(person.password);
+  await other.getByLabel('Password', { exact: true }).press('Enter');
+  await expect(other.locator('[data-place="below"] [data-panel="news"]')).toBeVisible({ timeout: 30_000 });
+  await expect(other.locator('[data-panel="watchlist"]')).toBeVisible();
+  await elsewhere.close();
+
+  await page.goto('/trade?layouts=1');
+  await page.getByRole('button', { name: /^Swing/ }).click();
+  await expect(page.getByRole('button', { name: 'Reset this layout' })).toBeDisabled();
+});
+
+test('indicators and the time of a candle are still there after a reload, and Tara sees the same chart', async ({ page }) => {
+  await trader(page, 'tradechart');
+  await page.goto('/trade?symbol=TESTTWO');
+  await expect(page.locator('[data-chart-engine="vela"] canvas').first()).toBeVisible({ timeout: 30_000 });
+  const quick = page.getByRole('group', { name: 'Indicators' });
+  await quick.getByRole('button', { name: 'RSI' }).click();
+  await expect(quick.getByRole('button', { name: 'RSI' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /^Indicators, \d+$/ }).click();
+  const window = page.getByRole('dialog', { name: /^Indicators/ });
+  await window.getByRole('searchbox').fill('ichimoku');
+  await window.getByRole('checkbox', { name: 'Ichimoku Cloud' }).check();
+  await window.getByRole('button', { name: 'Ichimoku Cloud as a favourite' }).click();
+  await window.getByRole('button', { name: 'Close' }).click();
+  await page.getByRole('group', { name: 'Time of one candle' }).getByRole('button', { name: '15m' }).click();
+  await page.waitForTimeout(1500);
+  await page.reload();
+  await expect(quick.getByRole('button', { name: 'RSI' })).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+  await expect(page.getByRole('group', { name: 'Time of one candle' }).getByRole('button', { name: '15m' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: /^Indicators, \d+$/ }).click();
+  await window.getByRole('button', { name: 'My favourites' }).click();
+  await expect(window.getByRole('checkbox')).toHaveCount(1);
+  await expect(window.getByRole('checkbox', { name: 'Ichimoku Cloud' })).toBeChecked();
+});
+
+test('a phone: the page fits, and an order has its own page with Back', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await trader(page, 'tradephone');
+  await page.goto('/trade?symbol=TESTONE');
+  await page.getByTestId('phone-order-bar').getByRole('button', { name: 'Sell on paper' }).click();
+  const form = ticket(page);
+  await expect(page.getByRole('heading', { level: 1, name: 'Paper order' })).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Sell', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await form.getByRole('button', { name: 'Sell 1 on paper' }).click();
+  await expect(form.getByText('Sold 1 TESTONE at 100.00 on paper.')).toBeVisible({ timeout: 20_000 });
+  await form.getByRole('button', { name: 'See position' }).click();
+  await expect(blotter(page).getByText('Short 1, by you')).toBeVisible({ timeout: 20_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
