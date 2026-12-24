@@ -41,8 +41,8 @@ export function ChartSearch({ chart, all, on, toggle }: { chart: Vela | null; al
   };
   const list = open && words.trim() !== '';
   return (
-    <div ref={box} className="relative w-[230px]" data-testid="chart-search">
-      <TextInput type="search" role="combobox" aria-label="Search indicators and drawing tools" aria-expanded={list} aria-controls={id} aria-autocomplete="list" aria-activedescendant={list && hits[at] ? `${id}-${at}` : undefined} placeholder="Search indicators, tools" autoComplete="off" disabled={!chart} value={words}
+    <div ref={box} className="relative min-w-0 max-w-[230px] flex-[1_1_92px]" data-testid="chart-search">
+      <TextInput type="search" role="combobox" aria-label="Search indicators and drawing tools" aria-expanded={list} aria-controls={id} aria-autocomplete="list" aria-activedescendant={list && hits[at] ? `${id}-${at}` : undefined} placeholder="Search" title="Search indicators and drawing tools" autoComplete="off" disabled={!chart} value={words}
         onChange={(e) => { setWords(e.target.value); setAt(0); setOpen(true); }} onFocus={() => setOpen(true)}
         onKeyDown={(e) => {
           if (e.key === 'Escape' && list) { e.stopPropagation(); setOpen(false); }

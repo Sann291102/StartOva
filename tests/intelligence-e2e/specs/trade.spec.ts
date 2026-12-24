@@ -273,6 +273,8 @@ test('the search above the chart finds indicators and drawing tools, and Tara us
   /** The tools drawn on the chart, as this browser keeps them. */
   const drawn = () => page.evaluate(() => Object.values({ ...localStorage }).join(' ').match(/fixedrangevp|anchoredvwap/g)?.length ?? 0);
 
+  // In the one row above the chart: a second one would take its height from the chart.
+  expect(Math.abs((await search.boundingBox())!.y - (await quick.boundingBox())!.y)).toBeLessThan(6);
   await search.fill('bb');
   await expect(page.getByRole('option').first()).toContainText('Bollinger');
   await search.press('Enter');
