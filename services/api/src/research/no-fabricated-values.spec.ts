@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 
 /**
  * THE REGRESSION GATE.
@@ -104,7 +104,7 @@ function code(file: string): string {
     .join('\n');
 }
 
-const files = SCANNED_DIRS.flatMap((d) => walk(join(ROOT, d))).filter((f) => !isAllowlisted(f));
+const files = SCANNED_DIRS.flatMap((d) => walk(join(ROOT, d))).filter((f) => !isAllowlisted(f)).map((f) => f.split(sep).join('/'));
 
 describe('the fabricated research values cannot reappear', () => {
   it('scans a non-empty set of files (the guard must not pass vacuously)', () => {

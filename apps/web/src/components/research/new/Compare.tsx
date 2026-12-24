@@ -60,7 +60,7 @@ export function Compare() {
   const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const all = lines.flat();
   const [low, high] = [Math.min(0, ...all), Math.max(0, ...all)];
-  const y = (v: number) => 12 + ((high - v) / (high - low || 1)) * 276;
+  const y = (v: number) => 12 + ((high - v) / Math.max(high - low, 1e-9)) * 276;
   const x = (i: number) => (i / Math.max(1, days.length - 1)) * 1000;
   const hits = match(words, names, 8).filter((h) => !symbols.includes(h.symbol));
   const add = (s: string) => { put([...symbols, s]); setWords(''); setAdding(false); };

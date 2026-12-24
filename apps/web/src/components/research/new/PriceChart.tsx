@@ -29,7 +29,7 @@ export function PriceChart({ symbol }: { symbol: string }) {
     const last = candles?.[candles.length - 1];
     return days === 1 && last ? candles.filter((c) => dayOf(c.timestamp) === dayOf(last.timestamp)) : candles;
   }, [candles, days]);
-  useActiveChart({ seriesKey: `research:${symbol}|${span}`, symbol, venue: instrumentBySymbol(symbol)?.venue ?? null, timeframe: span, surface: 'native', dataMode: 'historical', barCount: shown?.length ?? 0, drawable: false });
+  useActiveChart({ seriesKey: `research:${symbol}|${span}`, symbol, venue: instrumentBySymbol(symbol)?.venue ?? null, timeframe: span, surface: 'native', dataMode: 'historical', barCount: shown ? shown.length : 0, drawable: false });
   const height = phone ? 220 : 340;
   return (
     <Section title="Price" divider={false} actions={

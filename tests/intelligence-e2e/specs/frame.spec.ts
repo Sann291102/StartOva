@@ -181,7 +181,8 @@ test('a session that ends while somebody works: one message, and back to the sam
   await signInAgain(page, next);
   await expect(page.getByRole('button', { name: /^Your account, E2E next/ })).toBeVisible();
   const first = page.getByRole('dialog', { name: 'Your trading rules' });
-  if (await first.isVisible({ timeout: 4000 }).catch(() => false)) await first.getByRole('button', { name: 'Look around without trading' }).click();
+  // On a trading day the window opens by itself, a moment after the page.
+  if (await first.waitFor({ timeout: 4000 }).then(() => true, () => false)) await first.getByRole('button', { name: 'Look around without trading' }).click();
   await expect(page.getByRole('button', { name: 'Set my rules' }).last()).toBeVisible();
   await expect(page.getByText('4 hours, 10 trades, ₹10,000 loss')).toHaveCount(0);
 });

@@ -107,7 +107,7 @@ function Ratio({ history }: { history: readonly PositioningSession[] }) {
   const enough = values.length > 1;
   const [low, high] = [Math.min(...values), Math.max(...values)];
   const x = (i: number) => (i / Math.max(1, history.length - 1)) * width;
-  const y = (v: number) => 84 - ((v - low) / (high - low || 1)) * 74;
+  const y = (v: number) => 84 - ((v - low) / Math.max(high - low, 1e-9)) * 74;
   let path = '';
   const rolls: number[] = [];
   history.forEach((h, i) => {

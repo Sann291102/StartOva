@@ -185,6 +185,8 @@ test('two people in two tabs: the 30-day token is out of reach, and one can log 
   await expect(second).toHaveURL(/\/dashboard/);
   expect(await held()).toHaveLength(2);
   await second.goto('/profile');
+  // On a trading day the rules window opens a moment after the page.
+  await passDisciplineGate(second);
   await second.getByRole('button', { name: 'Log out' }).click();
   await expect(second.getByRole('heading', { name: 'You are logged out' })).toBeVisible();
   expect(await held()).toHaveLength(1);

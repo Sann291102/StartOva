@@ -54,8 +54,9 @@ export function ResearchSearch() {
   const own = match(words, names);
   const hits = [...own, ...(words.trim() ? (more.data?.results ?? []) : []).filter((r) => /^(NSE|BSE)$/i.test(r.exchange) && !own.some((o) => o.symbol === r.symbol)).map((r) => ({ symbol: r.symbol, name: r.name }))].slice(0, 15);
   const opened = Array.from(new Set(kept.data?.history.map((h) => h.symbol))).slice(0, 6);
-  const notes = kept.data?.saved.filter((s) => s.kind !== 'ai-summary').length ?? 0;
-  const summaries = (kept.data?.saved.length ?? 0) - notes;
+  const saved = kept.data ? kept.data.saved : [];
+  const notes = saved.filter((s) => s.kind !== 'ai-summary').length;
+  const summaries = saved.length - notes;
   const table = (caption: string, rows: Hit[], withName: boolean) => (
     <DataTable caption={caption} rows={rows} rowKey={(h) => h.symbol} columns={[
       { key: 'symbol', label: withName ? 'Symbol' : 'Stock', cell: (h) => <UiLink href={researchPath(h.symbol)} className="font-semibold text-accent hover:underline">{h.symbol}</UiLink> },
