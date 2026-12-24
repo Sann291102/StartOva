@@ -110,7 +110,7 @@ describe('the routes', () => {
     const redirect = vi.fn();
     const google = { frontendUrl: 'https://app.example.com', stateMatches: () => true, exchange: async () => ({}) };
     const c = routes({ loginWithGoogle: async () => signedIn(1) });
-    Object.assign(c, { google });
+    Object.assign(c, { google, links: { readGoogleTicket: async () => null } });
     await c.googleCallback({ headers: { 'x-forwarded-host': 'x' } }, { setHeader: (_: string, l: string) => lines.push(l), append: (_: string, l: string) => lines.push(l), redirect }, 'code', 'state');
     expect(redirect).toHaveBeenCalledWith(`https://app.example.com/auth/callback#session=${id(1)}`);
     expect(lines.at(-1)).toContain(token(1));

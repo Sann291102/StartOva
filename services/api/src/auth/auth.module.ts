@@ -6,6 +6,7 @@ import { OtpService } from './otp.service';
 import { GoogleOauthService } from './google-oauth.service';
 import { AiModule } from '../ai/ai.module';
 import { BillingModule } from '../billing/billing.module';
+import { SignInLinksService } from './sign-in-links.service';
 import { EmailVerificationService } from './email-verification.service';
 
 /**
@@ -18,7 +19,7 @@ import { EmailVerificationService } from './email-verification.service';
 @Module({
   imports: [AiModule, BillingModule],
   controllers: [AuthController],
-  providers: [AuthService, AuthGuard, OtpService, GoogleOauthService, EmailVerificationService],
+  providers: [AuthService, AuthGuard, OtpService, GoogleOauthService, EmailVerificationService, SignInLinksService],
   exports: [AuthGuard, AuthService],
 })
 export class AuthModule {}

@@ -102,6 +102,12 @@ describe('authorizeAccount — USER_PAPER (real StartOva accounts)', () => {
     expect(r.reason).toMatch(/has not enabled agent paper trading/);
   });
 
+  it('REFUSES the account of a suspended person, consent or not', () => {
+    const r = auth({ declaredScope: 'USER_PAPER', account: { ...USER_ACCOUNT, suspendedAt: new Date() } });
+    expect(r.authorized).toBe(false);
+    expect(r.reason).toMatch(/is suspended/);
+  });
+
   it('REFUSES once consent is revoked', () => {
     // Revocation sets the timestamp back to null. Because the flag is re-read
     // every pass rather than cached on the profile, an armed profile stops on

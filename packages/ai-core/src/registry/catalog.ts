@@ -842,6 +842,7 @@ const RAW_COMPONENTS: ComponentSpec[] = [
     ['api.square-off', 'Intraday square-off sweep', 'Closes intraday (MIS) PAPER positions before the venue close and cash-settles expired options', 'services/api/src/sim/square-off.service.ts', 30_000, 'square-off-sweep'],
     ['api.settlement', 'Settlement sweep', 'Settles PAPER positions on settlement dates', 'services/api/src/sim/settlement.service.ts', 5 * 60_000, 'settlement-sweep'],
     ['api.feed-health', 'Feed health watch', 'Watches the live feed for staleness and raises alerts', 'services/api/src/sim/feed-health.service.ts', 30_000, 'feed-health-watch'],
+    ['api.price-alerts', 'Price alerts', 'Sends a person the message for a price they asked about, once', 'services/api/src/alerts/alerts.service.ts', 5_000, 'price-alerts'],
     ['api.eod-summary', 'End-of-day summary', 'Sends the end-of-day summary email', 'services/api/src/sim/eod-summary.service.ts', 10 * 60_000, 'eod-summary-email'],
     ['api.performance-snapshots', 'Performance snapshots', 'Captures daily account performance snapshots', 'services/api/src/sim/performance.service.ts', 10 * 60_000, 'performance-snapshot-sweep'],
     ['api.backtest-runner', 'Backtest runner', 'Runs queued backtests', 'services/api/src/backtest/backtest-runner.service.ts', 3_000, 'backtest-run-queue'],

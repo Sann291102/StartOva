@@ -37,6 +37,7 @@ import { TelemetryModule } from './telemetry/telemetry.module';
 import { AdminModule } from './admin/admin.module';
 import { NotebookModule } from './notebook/notebook.module';
 import { SessionOrchestratorModule } from './session-orchestrator/session-orchestrator.module';
+import { AlertsModule } from './alerts/alerts.module';
 import { BacktestModule } from './backtest/backtest.module';
 import { LabModule } from './lab/lab.module';
 import { AutonomousModule } from './autonomous/autonomous.module';
@@ -148,6 +149,7 @@ import { HealthController } from './health.controller';
     AutonomousModule,
     // Historical simulation. Separate from PaperExecutionModule on purpose:
     // a backtest replays stored bars and can never place an order.
+    AlertsModule,
     BacktestModule,
     // Agent Trading Laboratory. Phase 0 observes and records; it imports no
     // OMS service, so it cannot place an order.

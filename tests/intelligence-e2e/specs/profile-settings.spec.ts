@@ -70,13 +70,12 @@ test('Profile holds identity and plans; Settings holds security and preferences'
   await expect(settingsNav.getByRole('link', { name: /^Billing/ })).toHaveCount(0);
 
   // Preferences now holds the learning level.
-  await expect(page.getByRole('heading', { name: 'Learning level' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Learning', exact: true })).toBeVisible();
   // The account's saved level is filled in from the session; choose only after it has been.
-  await expect(page.getByLabel('Experience level')).toHaveValue('beginner');
-  await page.getByLabel('Experience level').selectOption('intermediate');
-  await expect(page.getByLabel('Experience level')).toHaveValue('intermediate');
-  await page.getByRole('button', { name: 'Save learning level' }).click();
-  await expect(page.getByText('Saved to your account.')).toBeVisible();
+  await expect(page.getByLabel('My learning level')).toHaveValue('beginner');
+  await expect(page.getByLabel('My learning level')).toBeEnabled();
+  await page.getByLabel('My learning level').selectOption('intermediate');
+  await expect(page.getByRole('region', { name: 'Learning' }).getByText('Saved to your account')).toBeVisible();
   const after = (await (await page.request.get(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })).json()) as { experienceLevel: string };
   expect(after.experienceLevel).toBe('intermediate');
 
@@ -85,7 +84,7 @@ test('Profile holds identity and plans; Settings holds security and preferences'
   await expect(page.getByRole('heading', { name: 'Security', exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(page.getByRole('heading', { name: /Change password/ })).toBeVisible();
   await expect(page.getByText('Profile photo')).toHaveCount(0);
-  await expect(page.getByLabel('Experience level')).toHaveCount(0);
+  await expect(page.getByLabel('My learning level')).toHaveCount(0);
 
   // Old links land on the matching Profile section.
   await page.goto('/settings/subscription');

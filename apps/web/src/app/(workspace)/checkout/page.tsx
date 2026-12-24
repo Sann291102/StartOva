@@ -1,15 +1,8 @@
 import { Suspense } from 'react';
-import { CheckoutClient } from './CheckoutClient';
+import { Checkout } from '@/components/billing/new/Checkout';
 
-export const metadata = {
-  title: 'Checkout · StartOva',
-  description: 'Buy Learning Pro or a StartOva Intelligence pass.',
-};
+export const metadata = { title: 'Checkout — StartOva' };
 
 export default function CheckoutPage() {
-  return (
-    <Suspense fallback={null}>
-      <CheckoutClient />
-    </Suspense>
-  );
+  return <Suspense><Checkout /></Suspense>;
 }

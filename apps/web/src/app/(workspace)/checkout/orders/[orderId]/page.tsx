@@ -1,14 +1,9 @@
 import { Suspense } from 'react';
-import { OrderStatusClient } from './OrderStatusClient';
+import { OrderResult } from '@/components/billing/new/OrderResult';
 
-export const metadata = { title: 'Order · StartOva' };
+export const metadata = { title: 'Order status — StartOva' };
 
-export default async function OrderPage({ params: paramsPromise }: { params: Promise<{ orderId: string }> }) {
-  // Next 15+ passes route params as a Promise.
-  const params = await paramsPromise;
-  return (
-    <Suspense fallback={null}>
-      <OrderStatusClient orderId={params.orderId} />
-    </Suspense>
-  );
+export default async function OrderPage({ params }: { params: Promise<{ orderId: string }> }) {
+  const { orderId } = await params;
+  return <Suspense><OrderResult orderId={orderId} /></Suspense>;
 }

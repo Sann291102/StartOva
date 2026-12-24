@@ -3,16 +3,17 @@
 import { useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
-import { Button, ConfirmAction, KeyValue, PageHeader, Section, SegmentedControl, Skeleton, Tabs, UiLink, Unavailable, buttonClasses } from '@startova/ui';
+import { Button, KeyValue, PageHeader, Section, SegmentedControl, Skeleton, Tabs, UiLink, Unavailable, buttonClasses } from '@startova/ui';
 import { Ask, type Asked } from '@/components/account/Ask';
 import type { ManageTab } from '@/components/account/ManagePosition';
-import { useAccount, useAction } from '@/components/account/parts';
+import { ResetWindow } from '@/components/account/ResetBalance';
+import { useAccount } from '@/components/account/parts';
 import { reportCsv } from '@/lib/account/overview';
 import { dayKey, isWaiting } from '@/lib/account/words';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePhone } from '@/lib/hooks/usePhone';
 import { inr } from '@/lib/format';
-import { fetchHoldings, fetchPerformanceOverview, fetchPortfolio, fetchPositions, fetchTradeHistoryCsv, resetWallet, type HoldingDto, type PortfolioSummary, type PositionDto } from '@/lib/oms';
+import { fetchHoldings, fetchPerformanceOverview, fetchPortfolio, fetchPositions, fetchTradeHistoryCsv, type HoldingDto, type PortfolioSummary, type PositionDto } from '@/lib/oms';
 import { useHoldings, usePortfolioSummary } from '@/lib/query/usePortfolio';
 import { downloadFile } from '@/lib/settings/export';
 import { useSessionStore } from '@/lib/store/sessionStore';
@@ -32,7 +33,6 @@ const VIEWS = [
   { value: 'orders', label: 'Orders' }, { value: 'history', label: 'Trade history' }, { value: 'performance', label: 'Performance' },
 ] as const;
 type View = (typeof VIEWS)[number]['value'];
-const START = 1_000_000;
 
 export interface Book {
   account: ReturnType<typeof useAccount>;
@@ -91,28 +91,8 @@ export function Portfolio() {
       {body}
       <Ask asked={asked} onClose={() => setAsked(null)} />
       {managed && <ManagePosition position={account.open?.find((p) => p.id === managed.id) ?? null} tab={managed.tab} orders={account.orders.data} trades={account.trades.data} onClose={() => setManaged(null)} />}
-      <Reset open={resetting} positions={account.open?.length ?? 0} holdings={holdings.data?.length ?? 0} orders={account.orders.data?.filter(isWaiting).length ?? 0} onClose={() => setResetting(false)} />
+      <ResetWindow open={resetting} positions={account.open?.length ?? 0} holdings={holdings.data?.length ?? 0} orders={account.orders.data?.filter(isWaiting).length ?? 0} onClose={() => setResetting(false)} />
     </div>
-  );
-}
-
-function Reset({ open, positions, holdings, orders, onClose }: { open: boolean; positions: number; holdings: number; orders: number; onClose: () => void }) {
-  const { busy, error, run, clear } = useAction();
-  const close = () => { clear(); onClose(); };
-  const count = (n: number, one: string, many: string, does: [string, string]) => (n > 0 ? [`${n} ${n === 1 ? one : many} ${does[n === 1 ? 0 : 1]}`] : []);
-  const what = [...count(positions, 'position', 'positions', ['closes', 'close']), ...count(holdings, 'holding', 'holdings', ['is cleared', 'are cleared']), ...count(orders, 'waiting order', 'waiting orders', ['is cancelled', 'are cancelled'])];
-  return (
-    <ConfirmAction
-      open={open}
-      title="Reset the paper balance?"
-      effect={`${what.length > 0 ? `${what.join(', ')}, and the` : 'The'} balance returns to ${inr(START)}. Your history is kept. This cannot be undone.`}
-      action={`Reset to ${inr(START)}`}
-      stay="Keep my balance"
-      busy={busy}
-      error={error}
-      onClose={close}
-      onConfirm={() => void run(resetWallet).then((ok) => { if (ok) close(); })}
-    />
   );
 }
 

@@ -88,7 +88,7 @@ export class AdminGuard implements CanActivate {
       throw new UnauthorizedException('Missing bearer token');
     }
 
-    let claims: { sub?: string };
+    let claims: { sub?: string; sv?: number };
     try {
       claims = this.jwt.verify(token);
     } catch {
@@ -97,8 +97,14 @@ export class AdminGuard implements CanActivate {
     }
 
     const user = claims.sub
-      ? await this.prisma.user.findUnique({ where: { id: claims.sub }, select: { id: true, email: true, isAdmin: true } })
+      ? await this.prisma.user.findUnique({ where: { id: claims.sub }, select: { id: true, email: true, isAdmin: true, suspendedAt: true, sessionVersion: true } })
       : null;
+
+    // The same rule as for every other page: a suspension or a changed password ends the token.
+    if (user && (user.suspendedAt || (claims.sv ?? 0) !== (user.sessionVersion ?? 0))) {
+      deny('admin.portal.bad_session', { userId: user.id });
+      throw new UnauthorizedException('Invalid token');
+    }
 
     if (!user?.isAdmin) {
       deny('admin.portal.not_admin', { userId: claims.sub ?? null });

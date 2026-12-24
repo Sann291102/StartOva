@@ -68,6 +68,7 @@ export class ExecutionAccountService {
         passwordHash: true,
         googleId: true,
         agentPaperTradingEnabledAt: true,
+        suspendedAt: true,
       },
     });
 
@@ -89,6 +90,7 @@ export class ExecutionAccountService {
             hasPasswordCredential: account.passwordHash != null,
             hasGoogleIdentity: account.googleId != null,
             agentPaperTradingEnabledAt: account.agentPaperTradingEnabledAt,
+            suspendedAt: account.suspendedAt,
           }
         : null,
       walletExists: wallet != null,

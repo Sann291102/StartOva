@@ -93,6 +93,12 @@ export type ThemePreference = 'light' | 'dark' | 'system' | 'high-contrast';
 export const DEFAULT_CANDLE_UP = '#26a69a';
 export const DEFAULT_CANDLE_DOWN = '#ef5350';
 
+/** Colour pairs a person can choose by name. */
+export const CANDLE_PAIRS = [
+  { value: 'default', label: 'Green and red', up: DEFAULT_CANDLE_UP, down: DEFAULT_CANDLE_DOWN },
+  { value: 'blue', label: 'Blue and orange, easier for colour blindness', up: '#2f80ed', down: '#f2994a' },
+] as const;
+
 export interface AppearancePreferences {
   theme: ThemePreference;
   /** Bullish candle body/wick colour. Applied to `--candle-up` on the document

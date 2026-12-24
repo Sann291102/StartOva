@@ -1,7 +1,5 @@
-import { SettingsOverview } from './SettingsOverview';
+import { SettingsOverview } from '@/components/settings/new/Overview';
 
-export const metadata = { title: 'Settings — StartOva' };
-
-export default function SettingsPage() {
+export default function Page() {
   return <SettingsOverview />;
 }

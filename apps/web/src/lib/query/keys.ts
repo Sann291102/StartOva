@@ -28,6 +28,9 @@ export const qk = {
     list: (limit: number) => ['news', limit] as const,
   },
 
+  /** Price alerts the person set. */
+  alerts: () => ['alerts'] as const,
+
   notifications: {
     all: ['notifications'] as const,
     list: (limit: number) => ['notifications', limit] as const,

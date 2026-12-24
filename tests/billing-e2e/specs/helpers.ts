@@ -25,14 +25,12 @@ export async function billingMode(request: APIRequestContext): Promise<{ enabled
  * user would so it does not cover the page under test.
  */
 export async function passDisciplineGate(page: Page) {
-  const dialog = page.getByText('Your trading rules');
-  if (await dialog.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await page.getByRole('button', { name: '1 hour', exact: true }).click();
-    await page.getByRole('button', { name: '3', exact: true }).first().click();
-    await page.getByRole('button', { name: /1,000/ }).first().click();
-    await page.getByRole('button', { name: 'Save my rules' }).click();
-    await expect(dialog).toBeHidden();
-  }
+  // It can open seconds after the page, so it is answered whenever it stands in front of a step.
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Your trading rules' });
+  await page.addLocatorHandler(dialog, async () => {
+    await dialog.getByRole('button', { name: 'Save my rules' }).click();
+    await dialog.waitFor({ state: 'hidden' });
+  });
 }
 
 export async function register(page: Page, person: ReturnType<typeof newPerson>) {
@@ -46,7 +44,7 @@ export async function register(page: Page, person: ReturnType<typeof newPerson>)
   await form.getByRole('checkbox').check();
   await form.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(/\/verify-email\?sent=1/);
-  await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /verification link/i })).toBeVisible();
 }
 
 /**
@@ -55,7 +53,7 @@ export async function register(page: Page, person: ReturnType<typeof newPerson>)
  * that is the same token a real email would carry.
  */
 export async function verifyFromDevLink(page: Page) {
-  const link = page.getByRole('link', { name: /verification link/i });
+  const link = page.getByRole('link', { name: /verification link|open the link/i });
   await expect(link).toBeVisible();
   await link.click();
   await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible();
@@ -64,10 +62,10 @@ export async function verifyFromDevLink(page: Page) {
 export async function addBillingAddress(page: Page) {
   await page.goto('/profile#billing');
   await passDisciplineGate(page);
-  const group = page.locator('section, div').filter({ has: page.getByRole('heading', { name: /Billing address/ }) }).last();
-  await group.getByRole('button', { name: /^(Add|Edit)$/ }).click();
+  await page.getByRole('button', { name: /^(Add|Edit) billing address$/ }).click();
   const form = page.getByRole('form', { name: 'Billing address' });
-  await form.getByLabel(/Contact name/).fill('E2E Buyer');
+  await form.getByLabel('Country').selectOption('US');
+  await form.getByLabel('Name').fill('E2E Buyer');
   await form.getByLabel(/Address line 1/).fill('510 Townsend St');
   await form.getByLabel(/^City/).fill('San Francisco');
   await form.getByLabel(/^State/).fill('CA');

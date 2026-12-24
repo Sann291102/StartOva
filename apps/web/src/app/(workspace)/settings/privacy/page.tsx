@@ -1,7 +1,7 @@
-import { PrivacySection } from './PrivacySection';
+import { Privacy } from '@/components/settings/new/Trust';
 
-export const metadata = { title: 'Privacy & Security — StartOva Settings' };
+export const metadata = { title: 'Privacy — StartOva Settings' };
 
-export default function PrivacySettingsPage() {
-  return <PrivacySection />;
+export default function Page() {
+  return <Privacy />;
 }

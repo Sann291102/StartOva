@@ -10,6 +10,7 @@ import { SearchIcon } from '@/components/shell/icons';
 import { useAccount } from '@/components/account/parts';
 import { linesOf } from '@/lib/account/position';
 import type { ChartPriceLine } from '@/lib/charts/types';
+import { setAlertHref } from '@/lib/alerts';
 import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePhone } from '@/lib/hooks/usePhone';
@@ -208,7 +209,7 @@ function Head({ instrument, contractName, contractPrice, contractChange, back, p
       <dl className="flex flex-wrap gap-x-3.5 gap-y-1 text-[14px] max-[760px]:hidden">
         {figures.map(([label, n]) => <div key={label} className="flex items-baseline gap-2.5"><dt className="text-[12px] text-muted">{label}</dt><dd className="tabular-nums">{n != null ? fmt(n) : '–'}</dd></div>)}
       </dl>
-      <span className="ml-auto max-[760px]:hidden"><AddToWatchlist symbol={symbol} name={name} /></span>
+      <span className="ml-auto flex items-center gap-3 max-[760px]:hidden"><AddToWatchlist symbol={symbol} name={name} /><UiLink href={setAlertHref(symbol)} className={buttonClasses({ variant: 'outline' })}>Set alert</UiLink></span>
     </header>
   );
 }

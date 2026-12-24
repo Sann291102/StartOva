@@ -1,4 +1,4 @@
-import { Logger, BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res, ServiceUnavailableException, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Logger, BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, Res, ServiceUnavailableException, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
 import { Equals, IsBoolean, IsEmail, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
@@ -12,6 +12,7 @@ import {
   GoogleOauthService,
 } from './google-oauth.service';
 import { clearSecureCookie, readCookie, serializeSecureCookie } from '../common/secure-cookie';
+import { GOOGLE_LINK_COOKIE, SignInLinksService } from './sign-in-links.service';
 import { SESSIONS_PER_BROWSER, pageSession, sessionCookie, sessionCookies } from './session-cookie';
 
 class AuthDto {
@@ -215,6 +216,28 @@ class PhoneVerifyDto {
   code!: string;
 }
 
+class LinkDto {
+  @ApiProperty({ required: false, format: 'password', description: 'Needed when the account has a password.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  password?: string;
+}
+
+class LinkPhoneCodeDto extends LinkDto {
+  @ApiProperty({ description: 'E.164 format.', example: '+919876543210' })
+  @IsString()
+  @Matches(E164, { message: 'phone must be in E.164 format, e.g. +919876543210' })
+  phone!: string;
+}
+
+class LinkPhoneDto extends LinkPhoneCodeDto {
+  @ApiProperty({ description: 'The 6-digit code sent by SMS.', example: '123456' })
+  @IsString()
+  @Matches(/^\d{6}$/, { message: 'code must be 6 digits' })
+  code!: string;
+}
+
 function meta(req: any) {
   return { ip: req.ip, userAgent: req.headers['user-agent'] };
 }
@@ -227,6 +250,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly google: GoogleOauthService,
+    private readonly links: SignInLinksService,
   ) {}
 
   /** Hands a sign-in over: to a page as a cookie, to any other client in the answer. */
@@ -269,11 +293,13 @@ export class AuthController {
   @Get('google')
   startGoogle(@Res() res: any) {
     const { url, rawState } = this.google.start();
+    // A link that was begun and left must not catch this sign-in.
+    res.append('Set-Cookie', clearSecureCookie(GOOGLE_LINK_COOKIE, '/'));
     // The raw state rides in an HttpOnly cookie; only its hash goes to Google.
     // Path is `/` because the browser reaches this route as `/api/auth/google`
     // behind the proxy, and a cookie limited to `/auth` never comes back to
     // `/api/auth/google/callback`. It is opaque, single use and lives ten minutes.
-    res.setHeader(
+    res.append(
       'Set-Cookie',
       serializeSecureCookie({
         name: GOOGLE_STATE_COOKIE,
@@ -302,12 +328,13 @@ export class AuthController {
     const frontend = this.google.frontendUrl;
     // Always clear the binding cookie, on every exit path — a state that
     // survives its flow is a credential with no expiry.
-    res.setHeader('Set-Cookie', clearSecureCookie(GOOGLE_STATE_COOKIE, '/'));
+    res.setHeader('Set-Cookie', [clearSecureCookie(GOOGLE_STATE_COOKIE, '/'), clearSecureCookie(GOOGLE_LINK_COOKIE, '/')]);
+    const ticket = readCookie(req.headers?.cookie, GOOGLE_LINK_COOKIE);
 
     // The page says the same for every reason; the reason itself is for the log.
     const fail = (reason: string) => {
       this.log.warn(`Google sign-in did not finish: ${reason}`);
-      return res.redirect(`${frontend}/auth/callback#failed=1`);
+      return res.redirect(ticket ? `${frontend}/settings/integrations?link=failed` : `${frontend}/auth/callback#failed=1`);
     };
 
     // The user pressed Cancel on the consent screen, or Google refused.
@@ -321,6 +348,13 @@ export class AuthController {
 
     try {
       const profile = await this.google.exchange(code);
+      // Somebody signed in asked to add Google. This never signs anybody in: a ticket
+      // that does not hold is refused, not passed over.
+      const linkFor = await this.links.readGoogleTicket(ticket, state!);
+      if (linkFor) {
+        await this.links.addGoogle(linkFor, profile, meta(req));
+        return res.redirect(`${frontend}/settings/integrations?link=google`);
+      }
       const tokens = await this.auth.loginWithGoogle(profile, meta(req));
       const { sessionId } = await this.hand(req, res, tokens, true);
       return res.redirect(`${frontend}/auth/callback#session=${sessionId}`);
@@ -488,7 +522,7 @@ export class AuthController {
   @Throttle(AUTH_LIMIT)
   @Post('password/change')
   changePassword(@Req() req: any, @Body() dto: ChangePasswordDto) {
-    return this.auth.changePassword(req.user.sub, dto.currentPassword, dto.newPassword, meta(req));
+    return this.auth.changePassword(req.user.sub, dto.currentPassword, dto.newPassword, meta(req), pageSession(req)?.id ?? undefined);
   }
 
   /**
@@ -518,5 +552,72 @@ export class AuthController {
   @Post('sessions/revoke-others')
   revokeOtherSessions(@Req() req: any, @Body() dto: RevokeOtherSessionsDto) {
     return this.auth.revokeOtherSessions(req.user.sub, dto?.refreshToken, meta(req), this.numberOf(req));
+  }
+
+  // ------------------------------------------------------ Google and phone
+
+  /** Which ways to sign in this account has. The number is shown in part. */
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Get('links')
+  signInLinks(@Req() req: any) {
+    return this.links.list(req.user.sub);
+  }
+
+  /** Begin adding Google. Answers the address of Google's page; the way back is `google/callback`. */
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Throttle(AUTH_LIMIT)
+  @HttpCode(200)
+  @Post('links/google')
+  async linkGoogle(@Req() req: any, @Res({ passthrough: true }) res: any, @Body() dto: LinkDto) {
+    const user = await this.links.proveToAdd(req.user.sub, dto.password);
+    const { url, rawState } = this.google.start();
+    const cookie = (name: string, value: string) => res.append('Set-Cookie', serializeSecureCookie({ name, value, maxAgeSeconds: GOOGLE_STATE_TTL_SECONDS, path: '/' }));
+    cookie(GOOGLE_STATE_COOKIE, rawState);
+    cookie(GOOGLE_LINK_COOKIE, this.links.googleTicket(user, new URL(url).searchParams.get('state')!));
+    return { url };
+  }
+
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Throttle(AUTH_LIMIT)
+  @Delete('links/google')
+  async unlinkGoogle(@Req() req: any, @Body() dto: LinkDto) {
+    await this.links.prove(req.user.sub, dto.password);
+    await this.links.remove(req.user.sub, 'google', meta(req));
+    return this.links.list(req.user.sub);
+  }
+
+  /** Send a code to the number that is to be added. */
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Throttle(OTP_LIMIT)
+  @HttpCode(200)
+  @Post('links/phone/request')
+  async linkPhoneCode(@Req() req: any, @Body() dto: LinkPhoneCodeDto) {
+    await this.links.proveToAdd(req.user.sub, dto.password);
+    return this.auth.requestPhoneCode(dto.phone, meta(req));
+  }
+
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Throttle(AUTH_LIMIT)
+  @HttpCode(200)
+  @Post('links/phone')
+  async linkPhone(@Req() req: any, @Body() dto: LinkPhoneDto) {
+    await this.links.proveToAdd(req.user.sub, dto.password);
+    await this.links.addPhone(req.user.sub, dto.phone, dto.code, meta(req));
+    return this.links.list(req.user.sub);
+  }
+
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Throttle(AUTH_LIMIT)
+  @Delete('links/phone')
+  async unlinkPhone(@Req() req: any, @Body() dto: LinkDto) {
+    await this.links.prove(req.user.sub, dto.password);
+    await this.links.remove(req.user.sub, 'phone', meta(req));
+    return this.links.list(req.user.sub);
   }
 }

@@ -1,6 +1,7 @@
 import { COMPONENTS, ROSTER_DISPLAY } from '@startova/ai-core';
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { agentName } from '../common/agent-names';
+import { AccountStateService } from '../common/account-state.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 /**
@@ -35,7 +36,10 @@ import { PrismaService } from '../prisma/prisma.service';
  */
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly accounts: AccountStateService,
+  ) {}
 
   /** Clamp caller-supplied paging. Defends the DB from a hand-edited URL. */
   private take(limit?: number, fallback = 100, max = 500): number {
@@ -571,7 +575,7 @@ export class AdminService {
       // and a spread would ship it to a browser.
       select: {
         id: true, email: true, country: true, experienceLevel: true,
-        isAdmin: true, createdAt: true,
+        isAdmin: true, createdAt: true, suspendedAt: true, suspendedReason: true,
         _count: { select: { orders: true, trades: true, notifications: true } },
         subscriptions: {
           select: { status: true, planId: true, plan: { select: { code: true, name: true } } },
@@ -619,6 +623,30 @@ export class AdminService {
       });
       return user;
     });
+  }
+
+  /**
+   * Suspend an account (`reason`) or open it again (`null`). Suspending ends every
+   * sign-in and raises the session version, so access tokens stop too. An admin
+   * has to lose that right first: one operator must not lock another out by a slip.
+   */
+  async setSuspended(email: string, reason: string | null, actorId: string) {
+    const user = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.user.findUnique({ where: { email: email.trim().toLowerCase() }, select: { id: true, isAdmin: true } });
+      if (!row) throw new NotFoundException('No account has this address.');
+      if (reason !== null && row.isAdmin) throw new BadRequestException('This account is an admin. Take that right away first.');
+      // The same lock a renewal takes, so none slips through while this runs.
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${row.id} FOR NO KEY UPDATE`;
+      if (reason !== null) await tx.refreshToken.updateMany({ where: { userId: row.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      await tx.auditEvent.create({ data: { userId: row.id, eventType: reason !== null ? 'account.suspended' : 'account.restored', metadata: { actorId, ...(reason !== null ? { reason } : {}) } } });
+      return tx.user.update({
+        where: { id: row.id },
+        data: reason !== null ? { suspendedAt: new Date(), suspendedReason: reason, sessionVersion: { increment: 1 } } : { suspendedAt: null, suspendedReason: null },
+        select: { id: true, email: true, suspendedAt: true },
+      });
+    });
+    this.accounts.forget(user.id);
+    return user;
   }
 
   /**

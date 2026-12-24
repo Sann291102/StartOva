@@ -111,7 +111,7 @@ jobs:
         run: >-
           npx playwright test frame.spec public-pages.spec design-foundation core-path account-overview coupons-retired
           home-data-truth home-workspace markets-research.spec intelligence-pricing intelligence-sidebar
-          trade.spec portfolio.spec intelligence-stage learning-v2 learning-library profile-settings sentinel-retired terms-consent
+          trade.spec portfolio.spec alerts.spec settings.spec billing-pages intelligence-stage learning-v2 learning-library profile-settings sentinel-retired terms-consent
           admin-intelligence-ops admin-learning-quality admin-paper-book
       - name: Server logs
         if: failure()
