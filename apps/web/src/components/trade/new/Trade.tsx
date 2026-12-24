@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import { usePathname, useRouter } from 'next/navigation';
-import { Button, Change, FreshnessStamp, LineIcon, SegmentedControl, Tag, UiLink, buttonClasses, cn } from '@startova/ui';
+import { Button, Change, FreshnessStamp, LineIcon, SegmentedControl, Skeleton, Tag, UiLink, buttonClasses, cn } from '@startova/ui';
 import { RulesLine } from '@/components/discipline/RulesLine';
 import { AddToWatchlist } from '@/components/markets/AddToWatchlist';
 import { SearchIcon } from '@/components/shell/icons';
 import { useAccount } from '@/components/account/parts';
-import { linesOf, ownExits } from '@/lib/account/position';
+import { linesOf } from '@/lib/account/position';
 import type { ChartPriceLine } from '@/lib/charts/types';
 import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
@@ -17,15 +18,18 @@ import { useSessionStore } from '@/lib/store/sessionStore';
 import { openTime, useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { TRADE_VIEWS, contractTitle, readTrade, type TradeView } from '@/lib/trade/address';
 import { LAYOUTS, panelsAt, type Place, type TradePanel } from '@/lib/trade/layout';
-import { Blotter, type List } from './Blotter';
+import type { List } from './Blotter';
 import { Chain } from './Chain';
 import { ChartPart } from './ChartPart';
 import { Layouts, PanelBox, PlaceBox, useDragging } from './Places';
 import { SidePart } from './SideParts';
 import { Ticket } from './Ticket';
-import { LineKey, YourPosition } from './YourPosition';
 import { ContractFacts, Details, StrategyView, Technicals } from './Views';
 import { useChain, useInstrument, type Instrument } from './useTrade';
+
+// Every page fetches the page behind each link of the rail beforehand; these two come with the open page.
+const Blotter = dynamic(() => import('./Blotter').then((m) => m.Blotter), { loading: () => <Skeleton className="h-[180px] w-full" /> });
+const YourPosition = dynamic(() => import('./YourPosition').then((m) => m.YourPosition));
 
 /**
  * The page `/trade` (boards "Trade-Chart", "Trade-Technicals", "Trade-Option-Chain",
@@ -60,7 +64,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   const drawnKey = JSON.stringify(drawn);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const lines: ChartPriceLine[] = useMemo(() => drawn, [drawnKey]);
-  const held = account.open?.filter((p) => p.symbol === traded) ?? [];
+  const held = account.open?.some((p) => p.symbol === traded) ?? false;
   useEffect(() => select(symbol), [symbol, select]);
 
   /** The form or the lists, shown although the chosen layout has them closed: somebody pressed for them. */
@@ -131,9 +135,8 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
     const isOpen = (kind: TradePanel) => layout.panels.some((p) => p.kind === kind && p.open);
     const right = place('right', view === 'optionChain' ? ['optionChain'] : []);
     if (!isOpen('orderTicket') && (extra.orderTicket || side)) right.unshift(<div key="ticket">{ticket}</div>);
-    if (held.length > 0 && right.length > 0) {
-      const own = held.map((p) => ownExits(p, account.orders.data));
-      right.unshift(<YourPosition key="position" account={account} symbol={traded} />, <LineKey key="lines" stop={own.some((o) => o.stop)} exit={own.some((o) => o.exit)} />);
+    if (held && right.length > 0) {
+      right.unshift(<YourPosition key="position" account={account} symbol={traded} />);
     }
     const middle = place('middle', view === 'optionChain' ? ['optionChain'] : []);
     const below = place('below', view === 'optionChain' ? ['optionChain'] : []);

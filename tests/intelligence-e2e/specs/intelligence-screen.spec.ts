@@ -168,6 +168,8 @@ test.describe('StartOva Intelligence screen', () => {
       if (res.status() === 429) throttled = true;
     }
     expect(throttled).toBe(true);
+    // The limit counts by address, so the next test would meet it: go on when the route answers again.
+    await expect(async () => expect((await request.get(`${API}/workstation/core`, { headers: authA })).status()).toBe(200)).toPass({ timeout: 75_000, intervals: [3_000] });
 
     await ctxA.close();
     await ctxB.close();

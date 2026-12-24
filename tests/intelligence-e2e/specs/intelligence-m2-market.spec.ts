@@ -149,6 +149,8 @@ test.describe('StartOva Intelligence, milestone 2', () => {
       }
     }
     expect(limited, 'the route must answer 429 when a caller exceeds the limit').toBe(true);
+    // The limit counts by address, so the next test would meet it: go on when the route answers again.
+    await expect(async () => expect((await request.get(`${API}/workstation/market`, { headers: { Authorization: `Bearer ${tokenA}` } })).status()).toBe(200)).toPass({ timeout: 75_000, intervals: [3_000] });
 
     await ctxA.close();
     await ctxB.close();

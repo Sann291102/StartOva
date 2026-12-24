@@ -7,6 +7,7 @@ import { ManagePosition } from '@/components/account/ManagePosition';
 import { OwnExits } from '@/components/account/OwnExits';
 import type { useAccount } from '@/components/account/parts';
 import { Result } from '@/components/account/tables';
+import { ownExits } from '@/lib/account/position';
 import { PRODUCT, sideOf } from '@/lib/account/words';
 import { fmt } from '@/lib/format';
 
@@ -16,6 +17,7 @@ export function YourPosition({ account, symbol }: { account: ReturnType<typeof u
   const [adding, setAdding] = useState<string | null>(null);
   const { open, orders, trades } = account;
   const held = open?.filter((p) => p.symbol === symbol) ?? [];
+  const own = held.map((p) => ownExits(p, orders.data));
   return (
     <>
       {held.map((p) => (
@@ -30,6 +32,7 @@ export function YourPosition({ account, symbol }: { account: ReturnType<typeof u
           </div>
         </section>
       ))}
+      {held.length > 0 && <LineKey stop={own.some((o) => o.stop)} exit={own.some((o) => o.exit)} />}
       <Ask asked={asked} onClose={() => setAsked(null)} />
       <ManagePosition position={held.find((p) => p.id === adding) ?? null} tab="add" orders={orders.data} trades={trades.data} onClose={() => setAdding(null)} />
     </>
@@ -37,7 +40,7 @@ export function YourPosition({ account, symbol }: { account: ReturnType<typeof u
 }
 
 /** What the lines on the chart are, in words. */
-export function LineKey({ stop, exit }: { stop: boolean; exit: boolean }) {
+function LineKey({ stop, exit }: { stop: boolean; exit: boolean }) {
   const line = (style: string, words: string) => <li className="flex items-center gap-2.5"><span aria-hidden="true" className={`w-6 border-t-2 ${style}`} />{words}</li>;
   return (
     <section aria-label="What the lines are" className="text-[13px]">
