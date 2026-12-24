@@ -45,7 +45,7 @@ test.describe('Intelligence Operations (admin only)', () => {
     // Reachable from the sidebar, not only by URL.
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.url().endsWith('/api/proxy/intelligence-ops') && r.request().method() === 'GET'),
-      page.getByRole('link', { name: 'Intelligence Ops', exact: true }).first().click(),
+      page.getByRole('link', { name: 'Intelligence operations', exact: true }).first().click(),
     ]);
     await page.waitForURL(/\/intelligence-ops$/);
     expect(res.status()).toBe(200);
@@ -58,20 +58,20 @@ test.describe('Intelligence Operations (admin only)', () => {
     // Switches are the API's own; this stack runs retired (SENTINEL_CUSTOMER_SURFACE unset).
     expect(ops.switches.customerSentinel).toBe('retired');
     const switches = page.getByTestId('intelligence-ops-switches');
-    await expect(switches.getByText('retired', { exact: true })).toBeVisible();
-    await expect(switches.getByText(ops.switches.structureScan ? 'on' : 'off', { exact: true }).first()).toBeVisible();
+    await expect(switches.getByText('Retired', { exact: true })).toBeVisible();
+    await expect(switches.getByText(ops.switches.structureScan ? 'On' : 'Off', { exact: true }).first()).toBeVisible();
 
     // Numbers on the page are the API's numbers.
     const metrics = page.getByTestId('intelligence-ops-metrics');
-    await expect(metrics).toContainText(ops.scan.symbols.toLocaleString());
-    await expect(metrics).toContainText(ops.runs.last24h.total.toLocaleString());
+    await expect(metrics).toContainText(ops.scan.symbols.toLocaleString('en-IN'));
+    await expect(metrics).toContainText(ops.runs.last24h.total.toLocaleString('en-IN'));
     await expect(page.getByTestId('intelligence-ops-run')).toHaveCount(ops.runs.recent.length);
     expect(ops.runs.recent.length).toBeLessThanOrEqual(20);
 
     const retirement = page.getByTestId('intelligence-ops-retirement');
-    await expect(retirement).toContainText(ops.sentinelRetirement.legacyRows.watchSessions.toLocaleString());
+    await expect(retirement).toContainText(ops.sentinelRetirement.legacyRows.watchSessions.toLocaleString('en-IN'));
     const carry = page.getByTestId('intelligence-ops-carry-over');
-    await expect(carry).toContainText(`for ${ops.sentinelRetirement.carryOver.customersToPin} of ${ops.sentinelRetirement.carryOver.customers} customers`);
+    await expect(carry).toContainText(ops.sentinelRetirement.carryOver.toPin > 0 ? `${ops.sentinelRetirement.carryOver.toPin} watches of ${ops.sentinelRetirement.carryOver.customersToPin} customers` : 'Nothing is left to carry over');
 
     // Counts only: no customer ids, emails or symbols leave the API.
     const raw = JSON.stringify(ops);

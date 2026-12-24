@@ -7,6 +7,7 @@ import { AdminAccessGuard } from '../admin/admin-access.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { ADMIN_REASON_MAX, ADMIN_REASON_MIN } from './intelligence-access';
 import { IntelligenceAccessService } from './intelligence-access.service';
+import { Right } from '../admin/operator/operator-rights';
 
 /** A person clicking in the console, never a loop. */
 const ADMIN_WRITE_LIMIT = { route: { ttl: 60_000, limit: 20 } };
@@ -48,6 +49,7 @@ type AdminRequest = { user?: { sub?: string; email?: string } };
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
 @UseGuards(AdminAccessGuard)
+@Right('access')
 @Controller('admin/intelligence-access')
 export class AdminIntelligenceAccessController {
   constructor(private readonly access: IntelligenceAccessService) {}

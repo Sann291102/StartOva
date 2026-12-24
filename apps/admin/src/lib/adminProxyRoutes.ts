@@ -62,6 +62,24 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'GET', segments: ['orders', 'stats'] },
   { method: 'GET', segments: ['trades'] },
   { method: 'GET', segments: ['users'] },
+  { method: 'POST', segments: ['users', 'suspend'] },
+  { method: 'POST', segments: ['users', 'restore'] },
+  // Who I am here, what needs somebody, people, the record and the operators (M8).
+  { method: 'GET', segments: ['me'] },
+  { method: 'GET', segments: ['attention'] },
+  { method: 'GET', segments: ['customers'] },
+  { method: 'GET', segments: ['customers', '*'] },
+  { method: 'POST', segments: ['customers', '*', 'verification'] },
+  { method: 'POST', segments: ['customers', '*', 'password-reset'] },
+  { method: 'POST', segments: ['customers', '*', 'sign-out'] },
+  { method: 'GET', segments: ['audit-log'] },
+  { method: 'GET', segments: ['audit-log', 'totals'] },
+  { method: 'GET', segments: ['announcements'] },
+  { method: 'GET', segments: ['operators'] },
+  { method: 'POST', segments: ['operators', '*', 'role'] },
+  { method: 'POST', segments: ['operators', '*', 'enabled'] },
+  { method: 'POST', segments: ['learning-quality', '*', 'seen'] },
+  { method: 'GET', segments: ['market-data', 'audience'] },
   { method: 'GET', segments: ['audit'] },
   // The one privileged write on this surface — grant/revoke admin. Attributed
   // to the operator by AdminAccessGuard's req.user.sub.
@@ -267,7 +285,8 @@ export function isAllowedAdminRoute(method: string, path: string[]): boolean {
   if (path.some((seg) => seg === '' || seg === '.' || seg === '..')) return false;
   // A decoded %2F or %5C inside one segment would let a '*' match smuggle a
   // second path (`x/../users`) that the upstream URL then normalises.
-  if (path.some((seg) => seg.includes('/') || seg.includes('\\'))) return false;
+  // The same for what is encoded twice: no name of ours holds one of these.
+  if (path.some((seg) => /[/\\%?#]/.test(seg))) return false;
 
   return ADMIN_PROXY_ROUTES.some((rule) => {
     if (rule.method !== upper) return false;

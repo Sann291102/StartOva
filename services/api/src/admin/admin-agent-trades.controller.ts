@@ -3,6 +3,7 @@ import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { SECURITY } from '../swagger/swagger.setup';
 import { AdminAccessGuard } from './admin-access.guard';
 import { AgentTradesService } from './agent-trades.service';
+import { Right } from './operator/operator-rights';
 
 /**
  * What the paper agents hold and did, for the owner and admins only. Both
@@ -10,6 +11,7 @@ import { AgentTradesService } from './agent-trades.service';
  */
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
+@Right('agents')
 @Controller('admin/execution')
 @UseGuards(AdminAccessGuard)
 export class AdminAgentTradesController {

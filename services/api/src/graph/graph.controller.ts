@@ -13,6 +13,7 @@ import {
   RELATION_TYPES,
   RelationType,
 } from './graph.types';
+import { Right } from '../admin/operator/operator-rights';
 
 interface StreamRequest {
   on(event: 'close', listener: () => void): void;
@@ -42,6 +43,7 @@ interface StreamResponse {
 @ApiTags('Admin System Graph')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
 @UseGuards(AdminAccessGuard)
+@Right('agents')
 @Controller('admin/graph')
 export class GraphController {
   constructor(

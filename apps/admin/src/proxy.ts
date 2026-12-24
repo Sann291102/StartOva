@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { ADMIN_SESSION_COOKIE_NAME, isValidSessionValue } from '@/lib/operatorSession';
+import { ADMIN_SESSION_COOKIE_NAME, isValidSessionValue, lockedOperator } from '@/lib/operatorSession';
 
 /**
  * Gate every page except /login and the auth API itself.
@@ -16,7 +16,9 @@ export async function proxy(request: NextRequest) {
   const session = request.cookies.get(ADMIN_SESSION_COOKIE_NAME)?.value;
   if (await isValidSessionValue(session)) return NextResponse.next();
 
-  const loginUrl = new URL('/login', request.url);
+  // A page that polls needs an answer it can read, not the sign-in page.
+  if (request.nextUrl.pathname.startsWith('/api/')) return NextResponse.json({ message: 'Not authenticated' }, { status: 401 });
+  const loginUrl = new URL((await lockedOperator(session)) ? '/locked' : '/login', request.url);
   loginUrl.searchParams.set('from', request.nextUrl.pathname);
   return NextResponse.redirect(loginUrl);
 }
@@ -29,6 +31,6 @@ export const config = {
      *  - /api/auth (login/logout itself — must be reachable unauthenticated)
      *  - Next internals and static assets
      */
-    '/((?!login|api/auth|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png).*)',
+    '/((?!login$|locked$|api/auth/|_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png).*)',
   ],
 };

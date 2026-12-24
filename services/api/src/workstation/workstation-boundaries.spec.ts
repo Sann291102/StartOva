@@ -51,7 +51,7 @@ describe('workstation boundaries', () => {
     const controller = sources.find((s) => s.file === 'workstation.controller.ts')!.text;
     expect(controller).toMatch(/@UseGuards\(AuthGuard, IntelligenceAccessGuard\)\s*@Controller\('workstation'\)\s*export class WorkstationController/);
     const admin = sources.find((s) => s.file === 'admin-intelligence-access.controller.ts')!.text;
-    expect(admin).toMatch(/@UseGuards\(AdminAccessGuard\)\s*@Controller\('admin\/intelligence-access'\)/);
+    expect(admin).toMatch(/@UseGuards\(AdminAccessGuard\)\s*@Right\('access'\)\s*@Controller\('admin\/intelligence-access'\)/);
     const writes = [...admin.matchAll(/@(Post|Put|Patch|Delete)\('([^']*)'\)/g)].map((m) => `${m[1]} ${m[2]}`);
     expect(writes).toEqual(['Post grant', 'Post revoke']);
     // No other file in this folder declares a write route.

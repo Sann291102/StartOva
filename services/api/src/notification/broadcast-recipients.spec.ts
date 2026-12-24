@@ -20,7 +20,7 @@ const USERS = [
 function service(withEmail = true) {
   const create = vi.fn(async ({ data }: { data: { userId: string } }) => ({ id: data.userId, ...data, read: false, createdAt: new Date() }));
   const dispatch = vi.fn();
-  const prisma = { user: { findMany: async () => USERS }, notification: { create } };
+  const prisma = { user: { findMany: async () => USERS, count: async () => USERS.length }, notification: { create, findMany: async () => create.mock.calls.map(([a]) => ({ userId: a.data.userId })) } };
   const svc = new NotificationService(prisma as never, undefined, (withEmail ? { dispatch } : undefined) as never);
   return { svc, create, dispatch };
 }
@@ -28,7 +28,7 @@ function service(withEmail = true) {
 describe('broadcast recipients', () => {
   it('counts without writing or emailing anything', async () => {
     const { svc, create, dispatch } = service();
-    expect(await svc.broadcastRecipients()).toEqual({ accounts: 2, emails: 1 });
+    expect(await svc.broadcastRecipients()).toEqual({ accounts: 2, emails: 1, everyone: USERS.length });
     expect(create).not.toHaveBeenCalled();
     expect(dispatch).not.toHaveBeenCalled();
   });
@@ -42,7 +42,16 @@ describe('broadcast recipients', () => {
     expect(dispatch).toHaveBeenCalledTimes(before.emails);
   });
 
+  it('sent again under the same number, it reaches nobody twice', async () => {
+    const { svc, create, dispatch } = service();
+    const send = () => svc.broadcastAnnouncement({ title: 'T', body: 'B', sendEmail: true, dedupeKey: 'announcement:one' });
+    await send();
+    expect(await send()).toEqual({ notified: 2, emailed: 0 });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
   it('promises no email when the server cannot send any', async () => {
-    expect(await service(false).svc.broadcastRecipients()).toEqual({ accounts: 2, emails: 0 });
+    expect(await service(false).svc.broadcastRecipients()).toMatchObject({ accounts: 2, emails: 0 });
   });
 });

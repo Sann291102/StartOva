@@ -29,7 +29,7 @@ test('a broadcast is previewed, can be cancelled, and is sent only when confirme
   await page.locator('input[type="password"]').fill(OP_PASSWORD);
   await page.locator('button[type="submit"]').click();
   await page.waitForURL((u) => !u.pathname.startsWith('/login'));
-  await page.goto(`${ADMIN}/billing`);
+  await page.goto(`${ADMIN}/messages`);
 
   const sends: string[] = [];
   page.on('request', (r) => {
@@ -39,22 +39,31 @@ test('a broadcast is previewed, can be cancelled, and is sent only when confirme
   const received = async () => (await (await request.get(`${API}/notifications?limit=100`, { headers })).text()).includes(title);
 
   await page.getByLabel('Title').fill(title);
-  await page.getByLabel('Message').fill('Written by an automated check on a throwaway stack.');
+  await page.getByLabel('Message', { exact: true }).fill('Written by an automated check on a throwaway stack.');
   await page.getByRole('button', { name: 'Preview' }).click();
   const confirm = page.getByRole('group', { name: 'Confirm announcement' });
   await expect(confirm).toContainText(title);
-  await expect(confirm).toContainText(/\d+ accounts? will get this notification\. No email will be sent\./);
+  await expect(confirm).toContainText(/Goes to[\d,]+ of [\d,]+ customers?/);
+  const send = confirm.getByRole('button', { name: /^Send to [\d,]+ customers?$/ });
+  await send.click();
+  const ask = page.getByRole('dialog', { name: /^Send to/ });
+  await expect(ask).toContainText(/\d+ accounts? will get this notification\. No email will be sent\./);
 
-  await confirm.getByRole('button', { name: 'Go back' }).click();
-  await expect(confirm).toHaveCount(0);
+  await ask.getByRole('button', { name: 'Go back' }).click();
   await expect(page.getByLabel('Title')).toHaveValue(title);
   expect(sends).toEqual([]);
   expect(await received()).toBe(false);
 
-  await page.getByRole('button', { name: 'Preview' }).click();
-  const promised = Number((await confirm.innerText()).match(/(\d+) accounts?/)![1]);
-  await confirm.getByRole('button', { name: 'Send announcement' }).click();
+  // It asks for a reason and for the number itself, so nobody sends by a slip.
+  await send.click();
+  const promised = Number((await ask.innerText()).match(/(\d+) accounts?/)![1]);
+  const go = ask.getByRole('button', { name: /^Send to/ });
+  await ask.getByLabel('Reason').fill('Journey of the console');
+  await expect(go).toBeDisabled();
+  await ask.getByLabel(/^Type/).fill(String(promised));
+  await go.click();
   await expect(page.getByText(`Sent to ${promised} account${promised === 1 ? '' : 's'}.`)).toBeVisible({ timeout: 60_000 });
   expect(sends).toHaveLength(1);
   expect(await received()).toBe(true);
+  await expect(page.getByRole('table', { name: 'Sent before' }).getByRole('row').filter({ hasText: title })).toContainText(OP_EMAIL);
 });

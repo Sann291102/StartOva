@@ -20,6 +20,7 @@ import { LearningV2Service } from './v2/learning-v2.service';
  */
 @Module({
   controllers: [LearningController, LearningV2Controller, LearningQualityController],
+  exports: [LearningQualityService],
   providers: [LearningApiService, LearningProgressService, LearningV2Service, LearningQualityService, AdminGuard, OperatorService, AdminAccessGuard],
 })
 export class LearningModule {}

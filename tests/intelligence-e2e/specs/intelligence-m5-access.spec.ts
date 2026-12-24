@@ -122,7 +122,7 @@ test.describe('StartOva Intelligence access (M5 phase 3)', () => {
     const ctxOp = await browser.newContext();
     const op = await ctxOp.newPage();
     await operatorLogin(op);
-    await op.getByRole('link', { name: 'Intelligence Access', exact: true }).first().click();
+    await op.getByRole('link', { name: 'Access', exact: true }).first().click();
     await op.waitForURL(/\/intelligence-access$/);
     await op.getByTestId('intel-access-email').fill(fresh.email);
     await op.getByRole('button', { name: 'Look up' }).click();

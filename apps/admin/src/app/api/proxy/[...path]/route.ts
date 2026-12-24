@@ -33,6 +33,13 @@ import { isAllowedAdminRoute } from '@/lib/adminProxyRoutes';
 const API_URL = process.env.ADMIN_API_URL ?? 'http://localhost:4000';
 const ADMIN_TOKEN = process.env.ADMIN_API_TOKEN ?? '';
 
+/** For the audit log: which browser stood behind this, not which server passed it on. The last address is the one our own entrance saw. */
+function browserOf(request: NextRequest): Record<string, string> {
+  const ip = request.headers.get('x-forwarded-for')?.split(',').pop()?.trim().replace(/^::ffff:/, '');
+  const agent = request.headers.get('user-agent')?.replace(/[^\x20-\x7e]/g, '').slice(0, 300);
+  return { ...(ip ? { 'x-operator-ip': ip } : {}), ...(agent ? { 'x-operator-agent': agent } : {}) };
+}
+
 async function proxy(request: NextRequest, path: string[]): Promise<NextResponse> {
   // One read does both jobs: a null assertion means the sealed session is
   // absent, tampered or expired — i.e. not authenticated — and a non-null one
@@ -69,6 +76,7 @@ async function proxy(request: NextRequest, path: string[]): Promise<NextResponse
       'content-type': 'application/json',
       'x-admin-token': ADMIN_TOKEN,
       'x-operator-assertion': assertion,
+      ...browserOf(request),
     },
     body,
     cache: 'no-store',

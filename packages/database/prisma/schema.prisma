@@ -308,6 +308,8 @@ model AuditEvent {
 
   @@index([userId, createdAt])
   @@index([eventType, createdAt])
+  // The audit log of the console: everything, newest first.
+  @@index([createdAt])
 }
 
 model Instrument {
@@ -2191,6 +2193,9 @@ model OperatorAccount {
   email          String    @unique
   // Display name for the audit trail and the console header. Not a credential.
   name           String?
+  // What this person may do: owner, support, billing or agents. The rights of a role
+  // are in services/api/src/admin/operator/operator-rights.ts; an unknown word has none.
+  role           String    @default("owner")
   // bcrypt, cost 10 — same as `User.passwordHash`. Non-nullable here, unlike on
   // `User`: there is no OAuth path into this table and there never should be.
   passwordHash   String
@@ -6186,6 +6191,19 @@ model LearningAnswer {
 }
 
 /// A lesson the learner marked as read.
+/// An operator has looked at a quiz template. `flags` is what was wrong with it then:
+/// with other flags it counts as not looked at again.
+model QuestionReview {
+  id            String   @id @default(uuid())
+  templateId    String
+  flags         String
+  operatorId    String
+  operatorEmail String?
+  createdAt     DateTime @default(now())
+
+  @@index([templateId, createdAt])
+}
+
 model LearningLessonCompletion {
   id          String   @id @default(uuid())
   userId      String

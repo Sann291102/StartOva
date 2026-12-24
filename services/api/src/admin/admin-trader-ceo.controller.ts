@@ -3,6 +3,7 @@ import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AdminAccessGuard } from './admin-access.guard';
 import { TraderCeoQueryService } from '../trader-ceo/trader-ceo-query.service';
 import { SECURITY } from '../swagger/swagger.setup';
+import { Right } from './operator/operator-rights';
 
 /**
  * The Trader CEO dashboard's reads: its mode and what that mode does, its
@@ -11,11 +12,13 @@ import { SECURITY } from '../swagger/swagger.setup';
  */
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
+@Right('agents')
 @Controller('admin/trader-ceo')
 @UseGuards(AdminAccessGuard)
 export class AdminTraderCeoController {
   constructor(private readonly ceo: TraderCeoQueryService) {}
 
+  @Right('look')
   @Get('status')
   status() {
     return this.ceo.status();

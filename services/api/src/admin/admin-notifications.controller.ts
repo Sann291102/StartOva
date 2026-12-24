@@ -1,9 +1,10 @@
 import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { NotificationService } from '../notification/notification.service';
 import { SECURITY } from '../swagger/swagger.setup';
 import { AdminAccessGuard } from './admin-access.guard';
+import { NoReason, Right } from './operator/operator-rights';
 
 class BroadcastAnnouncementDto {
   @ApiProperty({ maxLength: 160 })
@@ -22,11 +23,16 @@ class BroadcastAnnouncementDto {
   @IsOptional()
   @IsBoolean()
   sendEmail?: boolean;
+
+  @ApiProperty({ format: 'uuid', description: 'One number per announcement. The same number again reaches only who did not get it.' })
+  @IsUUID()
+  sendId!: string;
 }
 
 @ApiTags('Admin')
 @ApiBearerAuth(SECURITY.bearer)
 @UseGuards(AdminAccessGuard)
+@Right('messages')
 @Controller('admin/notifications')
 export class AdminNotificationsController {
   constructor(private readonly notifications: NotificationService) {}
@@ -44,9 +50,12 @@ export class AdminNotificationsController {
       body: dto.body,
       sendEmail: Boolean(dto.sendEmail),
       actorId: req.user?.sub,
+      dedupeKey: `announcement:${dto.sendId}`,
     });
   }
 
+  @Right('accounts')
+  @NoReason()
   @Post('cleanup')
   cleanup() {
     return this.notifications.cleanupOldRecords();

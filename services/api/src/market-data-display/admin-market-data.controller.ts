@@ -3,6 +3,7 @@ import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AdminAccessGuard } from '../admin/admin-access.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { DisplayAudienceService } from './display-audience.service';
+import { Right } from '../admin/operator/operator-rights';
 
 /**
  * Operators only (AdminAccessGuard: an operator session, or an admin JWT plus
@@ -11,6 +12,7 @@ import { DisplayAudienceService } from './display-audience.service';
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
 @UseGuards(AdminAccessGuard)
+@Right('look')
 @Controller('admin/market-data')
 export class AdminMarketDataController {
   constructor(private readonly audience: DisplayAudienceService) {}

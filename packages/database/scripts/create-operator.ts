@@ -4,7 +4,11 @@
  *   npm run operator:create  -w @startova/database -- ops@example.com "correct horse battery staple"
  *   npm run operator:create  -w @startova/database -- ops@example.com --disable
  *   npm run operator:create  -w @startova/database -- ops@example.com --enable
+ *   npm run operator:create  -w @startova/database -- ops@example.com --role=support
  *   npm run operator:create  -w @startova/database -- --list
+ *
+ * Roles: owner, support, billing, agents. A new operator without `--role` is an owner,
+ * as before there were roles.
  *
  * WHY THIS IS A SEPARATE SCRIPT FROM `grant-admin`
  *
@@ -31,13 +35,14 @@ const prisma = new PrismaClient();
 /** The same floor `class-validator` enforces on the login DTO. A control-plane
  *  credential should not be shorter than a product one. */
 const MIN_PASSWORD_LENGTH = 12;
+const ROLES = ['owner', 'support', 'billing', 'agents'];
 
 async function main() {
   const args = process.argv.slice(2);
 
   if (args.includes('--list')) {
     const operators = await prisma.operatorAccount.findMany({
-      select: { email: true, name: true, disabledAt: true, lastSeenAt: true, createdAt: true },
+      select: { email: true, name: true, role: true, disabledAt: true, lastSeenAt: true, createdAt: true },
       orderBy: { createdAt: 'asc' },
     });
     if (!operators.length) {
@@ -48,7 +53,7 @@ async function main() {
     for (const op of operators) {
       const state = op.disabledAt ? 'DISABLED' : 'active';
       const seen = op.lastSeenAt ? op.lastSeenAt.toISOString() : 'never';
-      console.log(`  · ${op.email}  [${state}]  last seen ${seen}`);
+      console.log(`  · ${op.email}  [${state}, ${op.role}]  last seen ${seen}`);
     }
     return;
   }
@@ -72,6 +77,19 @@ async function main() {
       data: { disabledAt: null, failedAttempts: 0, lockedUntil: null },
     });
     console.log(updated.count ? `Re-enabled ${email}.` : `No operator ${email}.`);
+    return;
+  }
+
+  const role = args.find((a) => a.startsWith('--role='))?.slice('--role='.length);
+  if (role !== undefined && !ROLES.includes(role)) {
+    console.error(`Unknown role. Choose one of: ${ROLES.join(', ')}.`);
+    process.exitCode = 1;
+    return;
+  }
+  const hasPassword = Boolean(process.env.OPERATOR_PASSWORD) || args.filter((a) => !a.startsWith('--')).length > 1;
+  if (role !== undefined && !hasPassword) {
+    const updated = await prisma.operatorAccount.updateMany({ where: { email }, data: { role } });
+    console.log(updated.count ? `${email} is ${role} from their next request on.` : `No operator ${email}.`);
     return;
   }
 
@@ -105,8 +123,8 @@ async function main() {
     where: { email },
     // A re-run resets the password and clears any lockout — this doubles as the
     // out-of-band password reset the product path deliberately does not offer.
-    update: { passwordHash, failedAttempts: 0, lockedUntil: null, disabledAt: null },
-    create: { email, passwordHash },
+    update: { passwordHash, failedAttempts: 0, lockedUntil: null, disabledAt: null, ...(role ? { role } : {}) },
+    create: { email, passwordHash, ...(role ? { role } : {}) },
   });
 
   console.log(`${existing ? 'Updated' : 'Created'} operator ${email}.`);

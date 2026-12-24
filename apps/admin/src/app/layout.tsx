@@ -2,8 +2,8 @@ import '@startova/ui/styles.css';
 import './globals.css';
 
 export const metadata = {
-  title: 'StartOva Admin — Operator Console',
-  description: 'Internal ops/support/compliance console for the SentinelIntelligence engine and platform services.',
+  title: { default: 'StartOva console', template: '%s, StartOva console' },
+  description: 'For the operators of StartOva.',
   // Never indexed — an internal operator console has no reason to appear in
   // search results, and accidentally leaking its existence is a cost with no
   // corresponding benefit.

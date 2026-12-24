@@ -6,6 +6,7 @@ import { AdminAccessGuard } from '../admin/admin-access.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { KnowledgeWorkspaceGuard } from './knowledge.guard';
 import { ActivityEvent, KnowledgeService } from './knowledge.service';
+import { Right } from '../admin/operator/operator-rights';
 
 /**
  * Read-only REST + SSE surface over the knowledge vault (engineering docs —
@@ -35,6 +36,7 @@ import { ActivityEvent, KnowledgeService } from './knowledge.service';
 /** Both, for the same reason as `AdminController` — see the note there. */
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
 @UseGuards(KnowledgeWorkspaceGuard, AdminAccessGuard)
+@Right('agents')
 @Controller('admin/knowledge')
 export class KnowledgeController {
   constructor(private readonly knowledge: KnowledgeService) {}

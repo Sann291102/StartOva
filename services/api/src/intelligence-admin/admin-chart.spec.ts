@@ -124,7 +124,7 @@ describe('admin chart boundaries', () => {
 
   it('is admin-only and read-only', () => {
     const controller = sources.find((s) => s.file === 'admin-chart.controller.ts')!.text;
-    expect(controller).toMatch(/@UseGuards\(AdminAccessGuard\)\s*@Controller\('admin\/intelligence-chart'\)/);
+    expect(controller).toMatch(/@UseGuards\(AdminAccessGuard\)\s*@Right\('agents'\)\s*@Controller\('admin\/intelligence-chart'\)/);
     for (const s of sources) expect(s.text, s.file).not.toMatch(/@(Post|Put|Patch|Delete)\(/);
     // Reads only: no Prisma write anywhere in the folder.
     for (const s of sources) expect(s.text, s.file).not.toMatch(/\.(create|createMany|update|updateMany|upsert|delete|deleteMany|\$executeRaw\w*)\(/);

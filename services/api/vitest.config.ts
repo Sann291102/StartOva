@@ -410,6 +410,9 @@ export default defineConfig({
       // Operator identity: assertion signed with its OWN key (not JWT_SECRET),
       // revocation as a per-request store read, and login lockout.
       'src/admin/operator/operator.service.spec.ts',
+      'src/admin/operator/operator-rights.spec.ts',
+      'src/admin/admin-refund.spec.ts',
+      'src/admin/console/console.db.spec.ts',
       // Rate limiting: the global bucket really is global, and probes are exempt.
       'src/common/throttling.spec.ts',
       // Background timers run on exactly one instance (the horizontal-scaling gate).
