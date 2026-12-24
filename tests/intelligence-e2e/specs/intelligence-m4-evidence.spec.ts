@@ -9,9 +9,8 @@ import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, reg
  * appear depends on the market, and the journey says which ones it saw.
  *
  * Proves: the guards (401, 403, 400, another user's pins, 409, 429), that no
- * evidence JSON or panel text carries a price or a banned word, that history
- * is capped and newest first, and that Pin and Open the 5m chart are the panel's
- * only actions. Screenshots: one per record state seen.
+ * evidence JSON and none of the engine's words on screen carry a price or a banned
+ * word, and that history is capped and newest first. Screenshots: one per record state seen.
  */
 
 const FEED = process.env.E2E_FEED_URL || 'http://127.0.0.1:4600';
@@ -110,54 +109,22 @@ test.describe('StartOva Intelligence, milestone 4', () => {
     const unpinned = await request.delete(`${API}/workstation/pins/${encodeURIComponent(pinSym)}`, auth(tokenA));
     expect((await unpinned.json()).pins).toEqual([]);
 
-    // ---- the panel, one screenshot per state seen (selected through the user's own pins)
-    await page.goto('/intelligence');
-    await passDisciplineGate(page);
-    const panel = page.getByTestId('intel-evidence');
-    await expect(panel).toBeVisible();
-    await expect(page.getByTestId('intel-evidence-title')).toContainText('Evidence record');
-
+    // ---- the record on screen, one for each state seen
     for (const [state, symbol] of seen) {
-      const res = await request.put(`${API}/workstation/pins/${encodeURIComponent(symbol)}`, auth(tokenA));
-      expect(res.status()).toBe(200);
-    }
-    await page.reload();
-    await passDisciplineGate(page);
-    for (const [state, symbol] of seen) {
-      await page.getByTestId('intel-evidence-pins').getByRole('button', { name: symbol, exact: true }).click();
-      await expect(page.getByTestId('intel-evidence-title')).toContainText(symbol);
-      const body = page.getByTestId('intel-evidence-body');
-      // Show the side that carries this state.
+      expect((await request.put(`${API}/workstation/pins/${encodeURIComponent(symbol)}`, auth(tokenA))).status()).toBe(200);
       const ev = (await evidence(request, tokenA, symbol)).body;
       const side = ev.sides.bull.status !== 'none' && ev.sides.bull.state === state ? 'bull' : 'bear';
-      await page.getByTestId(`intel-evidence-side-${side}`).click();
-      await expect(body).toHaveAttribute('data-state', state);
-      await expect(page.getByTestId('intel-evidence-steps').locator('[aria-current="step"]')).toHaveCount(1);
-      await expect(page.getByTestId('intel-evidence-checks').getByTestId('intel-evidence-check')).toHaveCount(ev.sides[side].checks.length);
-
-      // The only actions: Pin to my watch and Open the 5m chart (milestone 5: scrolls to the chart on this screen).
-      const actions = page.getByTestId('intel-evidence-actions');
-      await expect(actions.locator('button, a')).toHaveCount(2);
-      await expect(actions.getByRole('button', { name: /Pin/ })).toBeVisible();
-      await expect(actions.getByRole('link', { name: 'Open the 5m chart' })).toHaveAttribute('href', '#intel-chart');
-      // Elsewhere in the panel only navigation: the two side tabs and the user's own pins.
-      const otherButtons = await panel.locator('button').evaluateAll((els) =>
-        els
-          .filter((e) => !e.closest('[data-testid="intel-evidence-actions"]') && !e.closest('[data-testid="intel-evidence-pins"]'))
-          .map((e) => e.getAttribute('data-testid')),
-      );
-      expect(otherButtons.sort()).toEqual(['intel-evidence-side-bear', 'intel-evidence-side-bull']);
-
-      // Panel text, apart from the disclaimer that names what the panel never does, passes the wording rules.
-      const text = await panel.evaluate((el) => {
-        const clone = el.cloneNode(true) as HTMLElement;
-        clone.querySelector('[data-testid="intel-evidence-disclaimer"]')?.remove();
-        return clone.innerText;
-      });
-      expect(bannedWording(text), text).toEqual([]);
-      await expect(page.getByTestId('intel-evidence-disclaimer')).toContainText('This record describes price structure.');
-
-      await panel.screenshot({ path: `test-results/m4-${state.replace(/_/g, '-')}.png` });
+      await page.goto(`/intelligence?symbol=${encodeURIComponent(symbol)}`);
+      await passDisciplineGate(page);
+      const checks = page.getByTestId('intel-checks');
+      await expect(checks).toBeVisible({ timeout: 60_000 });
+      if ((await page.getByTestId('intel-focus').getAttribute('data-side')) !== side) await page.getByRole('group', { name: 'Side' }).getByRole('button', { name: side === 'bull' ? 'Rising side' : 'Falling side' }).click();
+      await expect(checks).toHaveAttribute('data-state', state);
+      await expect(checks.getByTestId('intel-check')).toHaveCount(10);
+      await expect(page.getByTestId('intel-pins').getByRole('button', { name: symbol, exact: true })).toBeVisible();
+      // What the engine wrote reaches the customer without a price or a call.
+      for (const part of [checks, page.getByTestId('intel-record-summary')]) expect(bannedWording(await part.innerText())).toEqual([]);
+      await page.screenshot({ path: `test-results/m4-${state.replace(/_/g, '-')}.png` });
     }
 
     // ---- pin limit (409) and the write throttle (429)

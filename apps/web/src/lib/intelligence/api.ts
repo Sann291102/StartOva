@@ -32,6 +32,8 @@ export interface WorkstationAgent {
   lastSeen: string | null;
   detail: string | null;
   transitions24h: number;
+  runs24h: number;
+  errors24h: number;
 }
 
 /** Mirrors `WorkstationRun`. */

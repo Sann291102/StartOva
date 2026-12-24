@@ -69,6 +69,10 @@ export interface StageStock {
   state: string | null;
   /** Evidence checks held, when known. */
   checks: { held: number; of: number } | null;
+  /** The ten marks of those checks, see checks.ts. */
+  marks?: string | null;
+  /** Volume so far against the usual volume to the same time; null when it is not known. */
+  volumeRatio?: number | null;
 }
 
 export type StageSide = 'bull' | 'bear';

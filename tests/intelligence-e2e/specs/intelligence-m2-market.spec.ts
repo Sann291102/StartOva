@@ -34,7 +34,7 @@ async function market(request: APIRequestContext, token: string) {
 }
 
 test.describe('StartOva Intelligence, milestone 2', () => {
-  test('guards, figures that trace to their prices, and the boards on screen', async ({ browser, request }) => {
+  test('guards, figures that trace to their prices, and the counts on screen', async ({ browser, request }) => {
     test.setTimeout(240_000);
 
     // ---- two real accounts: B without the capability, A with it.
@@ -126,40 +126,10 @@ test.describe('StartOva Intelligence, milestone 2', () => {
     // with the snapshot the API serves now, not the one checked above a minute ago.
     // (Run outside market hours for a fully stable comparison.)
     const ms = await market(request, tokenA);
-    // The boards' place on screen is the stage (intelligence-stage-screen.spec.ts); its counts are this snapshot's.
-    await expect(page.getByTestId('intel-board-bull')).toHaveCount(0);
-    await expect(page.getByTestId('intel-stage')).toBeVisible();
-
-    // Market intelligence shows the same snapshot's figures.
-    const panel = page.getByTestId('intel-market-intel');
-    await expect(page.getByTestId('intel-breadth-adv')).toContainText(`${ms.breadth.advancing} advancing`);
-    await expect(page.getByTestId('intel-breadth-dec')).toContainText(`${ms.breadth.declining} declining`);
-    await expect(page.getByTestId('intel-breadth-label')).toHaveText(ms.breadth.label);
-    // Today's picks (top 5 of each board) are marked on the distribution.
-    const pickBands = await page.getByTestId('intel-breadth-pick').count();
-    if (ms.boards.bull.rows.length + ms.boards.bear.rows.length > 0) expect(pickBands).toBeGreaterThan(0);
-    await expect(panel.getByTestId('intel-sector-tile')).toHaveCount(ms.sectors.length);
-    await expect(page.getByTestId('intel-index-strength').locator('li')).toHaveCount(ms.indices.length);
-    // The core's stage counts come from the Intelligence pass record (intelligence-core.spec.ts).
-    // The structure funnel counts the board rows the scan read, or says plainly that none was read.
-    const rowsAll = [...ms.boards.bull.rows, ...ms.boards.bear.rows];
-    const read = rowsAll.filter((r) => r.structure?.status === 'ok');
-    if (read.length > 0) {
-      await expect(page.getByTestId('intel-structure-funnel-read')).toContainText(`${read.length}`);
-      await expect(page.getByTestId('intel-structure-funnel-read')).toContainText(`rows scanned (of ${rowsAll.length})`);
-      const key = (k: string) => read.filter((r) => r.structure?.status === 'ok' && r.structure.state.key === k).length;
-      await expect(page.getByTestId('intel-structure-funnel-retesting')).toContainText(String(key('retest-in-progress')));
-      await expect(page.getByTestId('intel-structure-funnel-broken')).toContainText(String(key('zone-broken')));
-      await expect(page.getByTestId('intel-structure-funnel-active')).toContainText(
-        String(key('fresh-untested') + key('retest-in-progress') + key('retested')),
-      );
-    } else {
-      await expect(page.getByTestId('intel-structure-funnel-empty')).toBeVisible();
-    }
-    await expect(page.getByTestId('intel-brief-breadth')).toContainText(`${ms.breadth.advancing} of ${ms.universe.ranked} F&O up`);
-    await panel.scrollIntoViewIfNeeded();
-    await panel.screenshot({ path: 'test-results/m2-02-market-intel.png' });
-    await page.getByTestId('intel-core').screenshot({ path: 'test-results/m2-03-core.png' });
+    await page.goto('/intelligence?view=agents');
+    const counts = page.getByTestId('intel-counts');
+    await expect(counts).toContainText(`${ms.breadth.advancing} of ${ms.universe.ranked}`);
+    await expect(counts).toContainText(`${ms.breadth.aboveOpen} of ${ms.universe.ranked}`);
 
     // Nothing on the page reads as a call or as sample data.
     const body = (await page.locator('body').innerText()).toLowerCase();

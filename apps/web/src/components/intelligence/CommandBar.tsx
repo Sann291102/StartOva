@@ -1,20 +1,18 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import type { LiveQuote } from '@/lib/marketData';
 import { quoteFreshness, sessionPhase } from '@/lib/intelligence/model';
-import { LiveStatus } from './LiveStatus';
-import { STAGE, Tag } from './stage/light';
-import { fmtAge, fmtDateIst, fmtTimeIst } from './ui';
+import { Badge, INTEL, fmtAge, fmtDateIst, fmtTimeIst } from './ui';
 
 /**
- * Title · clock · session phase · feed health · paper mode: the stage's top row.
+ * Clock · session phase · feed health · paper mode.
  *
  * Feed health reads the NIFTY quote's own provenance and timestamp. If the
  * quote route fails, the bar says the feed is unavailable; it never shows a
  * lag it did not measure.
  */
-export function CommandBar({ reference, quotesFailed, children }: { reference: LiveQuote | undefined; quotesFailed: boolean; children?: ReactNode }) {
+export function CommandBar({ reference, quotesFailed }: { reference: LiveQuote | undefined; quotesFailed: boolean }) {
   const [now, setNow] = useState<Date | null>(null);
 
   useEffect(() => {
@@ -29,39 +27,55 @@ export function CommandBar({ reference, quotesFailed, children }: { reference: L
   const phase = now ? sessionPhase(now) : null;
   const feedClosed = reference?.marketStatus === 'closed';
   const freshness = now ? quoteFreshness(reference, now.getTime()) : 'missing';
-  const age = fmtAge(reference?.updatedAt, now?.getTime());
 
   return (
-    <header data-testid="intel-command-bar" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 pt-2">
-      <h1 className="text-[17px] font-semibold tracking-tight">StartOva Intelligence</h1>
-      {children}
-      <div className="ml-auto flex flex-wrap items-center gap-1.5">
-        <span className={`text-[12px] tabular-nums ${STAGE.muted}`} data-testid="intel-clock">
-          {now ? `${fmtTimeIst(now)} IST · ${fmtDateIst(now)}` : '—'}
-        </span>
-        {phase && (
-          <Tag testId="intel-session-phase">
-            {feedClosed && phase.id !== 'weekend' ? 'Market closed' : phase.label}
-            {phase.window && !feedClosed ? ` ${phase.window}` : ''}
-          </Tag>
+    <header
+      data-testid="intel-command-bar"
+      className={`${INTEL.panel} flex flex-wrap items-center gap-3 px-4 py-3`}
+    >
+      <div className="mr-2 flex items-center gap-3">
+        <div className="grid h-9 w-9 place-items-center rounded-xl border border-[#9A86FF]/40 bg-[#9A86FF]/10 text-[#C9BEFF]" aria-hidden>
+          <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.7}>
+            <path d="M12 2 4 6v6c0 5 3.4 8.7 8 10 4.6-1.3 8-5 8-10V6l-8-4Z" />
+            <circle cx="12" cy="11" r="3" />
+          </svg>
+        </div>
+        <div>
+          <h1 className={`text-[15px] ${INTEL.heading}`}>StartOva Intelligence</h1>
+          <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Indian market intelligence workstation</p>
+        </div>
+      </div>
+
+      <div className={`rounded-lg border border-white/10 px-2.5 py-1 text-[12px] ${INTEL.mono}`} data-testid="intel-clock">
+        {now ? `${fmtTimeIst(now)} IST · ${fmtDateIst(now)}` : '—'}
+      </div>
+
+      {phase && (
+        <Badge tone={phase.id === 'closed' || phase.id === 'weekend' || feedClosed ? 'muted' : 'amber'} testId="intel-session-phase">
+          {feedClosed && phase.id !== 'weekend' ? 'Market closed' : phase.label}
+          {phase.window && !feedClosed ? ` ${phase.window}` : ''}
+        </Badge>
+      )}
+
+      <span data-testid="intel-feed-health">
+        {quotesFailed ? (
+          <Badge tone="bear">Feed unavailable</Badge>
+        ) : freshness === 'live' ? (
+          <Badge tone="cyan">Dhan feed · {fmtAge(reference?.updatedAt, now?.getTime())} old</Badge>
+        ) : freshness === 'stale' ? (
+          <Badge tone="amber">Feed stale · last tick {fmtAge(reference?.updatedAt, now?.getTime())} ago</Badge>
+        ) : freshness === 'simulated' ? (
+          <Badge tone="amber">Simulated prices · not live</Badge>
+        ) : freshness === 'closed' ? (
+          <Badge tone="muted">Feed idle · market closed</Badge>
+        ) : (
+          <Badge tone="muted">Waiting for feed</Badge>
         )}
-        <span data-testid="intel-feed-health">
-          {quotesFailed ? (
-            <Tag tone="bad">Feed unavailable</Tag>
-          ) : freshness === 'live' ? (
-            <Tag tone="good">Dhan feed · {age} old</Tag>
-          ) : freshness === 'stale' ? (
-            <Tag tone="warn">Feed stale · last tick {age} ago</Tag>
-          ) : freshness === 'simulated' ? (
-            <Tag tone="warn">Simulated prices · not live</Tag>
-          ) : freshness === 'closed' ? (
-            <Tag>Feed idle</Tag>
-          ) : (
-            <Tag>Waiting for feed</Tag>
-          )}
-        </span>
-        <LiveStatus />
-        <Tag testId="intel-paper-mode">Paper only · no live broker orders</Tag>
+      </span>
+
+      <div className="ml-auto flex items-center gap-2">
+        <Badge tone="violet">Preview</Badge>
+        <Badge tone="cyan" testId="intel-paper-mode">Paper trading only · no live broker orders</Badge>
       </div>
     </header>
   );

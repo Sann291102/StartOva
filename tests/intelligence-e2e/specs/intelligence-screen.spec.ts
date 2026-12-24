@@ -33,7 +33,7 @@ async function ingest(request: APIRequestContext, batch: Record<string, unknown>
 test.describe('StartOva Intelligence screen', () => {
   test.skip(SERVICE_TOKEN.length < 24, 'E2E_SERVICE_TOKEN (the stack’s SENTINEL_SERVICE_TOKEN) is not set: blocked by environment');
 
-  test('guards, privacy of the projection, and the milestone-1 screen', async ({ browser, request }) => {
+  test('guards, privacy of the projection, and the agents on screen', async ({ browser, request }) => {
     // ---- two real accounts: B without the capability, A with it.
     const ctxB = await browser.newContext();
     const pageB = await ctxB.newPage();
@@ -139,68 +139,27 @@ test.describe('StartOva Intelligence screen', () => {
     await passDisciplineGate(page);
     await expect(page.getByTestId('intel-screen')).toBeVisible();
     await expect(page.getByRole('heading', { name: 'StartOva Intelligence' })).toBeVisible();
-    await expect(page.getByTestId('intel-paper-mode')).toContainText('no live broker orders');
+    await expect(page.getByTestId('intel-screen')).toContainText('no live broker orders');
 
-    // Rail: eleven tiles, all selectable (BANKEX and MIDCAP SELECT are carried by the feed now).
-    const rail = page.getByTestId('intel-market-rail');
-    await expect(rail.locator('[data-testid^="intel-tile-"]')).toHaveCount(11);
-    await expect(rail.locator('[aria-disabled="true"]')).toHaveCount(0);
+    // The agents: the whole roster, the labelled test run, and never B's.
+    await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Agents' }).click();
+    await expect(page).toHaveURL(/view=agents/);
+    const roster = page.getByTestId('intel-roster');
+    const count = (await (await request.get(`${API}/workstation/agents`, { headers: authA })).json()).length;
+    await expect(roster.getByRole('button', { name: `All, ${count}` })).toBeVisible();
+    const runs = page.getByTestId('intel-runs');
+    await expect(runs.getByTestId('intel-run').filter({ hasText: 'NIFTY' }).first()).toBeVisible();
+    await expect(runs.getByTestId('intel-run').filter({ hasText: 'FINNIFTY' })).toHaveCount(0);
 
-    // Selecting a market moves the brief.
-    await page.getByTestId('intel-tile-BANKNIFTY').click();
-    await expect(page.getByTestId('intel-market-brief')).toContainText('BANKNIFTY');
-
-    // Core: real roster count and real run counts.
-    await expect(page.getByTestId('intel-core-built')).not.toContainText('—');
-    await expect(page.getByTestId('intel-core-runs')).not.toContainText('—');
-
-    // Activity: the labelled test run and A's own run; never B's.
-    const stream = page.getByTestId('intel-activity');
-    await expect(stream.getByText('NIFTY', { exact: true }).first()).toBeVisible();
-    await expect(stream.getByText('Yours').first()).toBeVisible();
-    await expect(stream.locator('li').getByText('FINNIFTY', { exact: true })).toHaveCount(0);
-
-    // Agent network: roster cards and the drawer. Every role the design proposed is
-    // now a pipeline agent, so no proposed card is left.
-    const network = page.getByTestId('intel-agent-network');
-    await expect(network.locator('[data-testid^="intel-proposed-card-"]')).toHaveCount(0);
-    await expect(network.getByTestId('intel-agent-card-zone-detector')).toBeVisible();
-    await expect(network.getByTestId('intel-agent-card-orchestrator')).toBeVisible();
-    await expect(network.getByTestId('intel-agent-card-emotion')).toContainText(`E2E market-wide detail ${tag}`);
+    // One agent: what it reads and writes, and its own reports; B's line is nowhere.
+    await roster.locator('[data-agent="emotion"]').first().click();
+    const panel = page.getByTestId('intel-agent-panel');
+    await expect(panel).toContainText('Reads');
+    await expect(panel).toContainText(`E2E market-wide detail ${tag}`);
     await expect(page.getByText(`E2E OTHER USER detail ${tag}`)).toHaveCount(0);
-    // A built agent's drawer: catalog inputs and outputs, and its run history.
-    await network.getByTestId('intel-agent-card-orchestrator').click();
-    await expect(page.getByTestId('intel-agent-drawer')).toContainText('Inputs');
-    await expect(page.getByTestId('intel-agent-runs')).toBeVisible();
     await page.keyboard.press('Escape');
-    await expect(page.getByTestId('intel-agent-drawer')).toHaveCount(0);
-
-    // Activity filters on screen: BANKNIFTY shows A's own run only.
-    await stream.getByTestId('intel-activity-market').selectOption('BANKNIFTY');
-    await expect(stream.getByText('Yours').first()).toBeVisible();
-    await expect(stream.locator('li').getByText('NIFTY', { exact: true })).toHaveCount(0);
-    await stream.getByTestId('intel-activity-market').selectOption('');
-
-    // Panels without a backend say so; nothing is filled with sample data.
-    // The market stage took the place of the two boards (intelligence-stage-screen.spec.ts).
-    await expect(page.getByTestId('intel-stage')).toBeVisible();
-    await expect(page.getByTestId('intel-board-bull')).toHaveCount(0);
-    // Milestone 4 replaced the decision placeholder with the evidence record (intelligence-m4-evidence.spec.ts).
-    await expect(page.getByTestId('intel-evidence')).toBeVisible();
-    // Agent votes replaced the agent-evidence placeholder (intelligence-core.spec.ts).
-    await expect(page.getByTestId('intel-agent-evidence').getByTestId('not-built-yet')).toHaveCount(0);
-    // No placeholder may claim a milestone that has shipped (M3 structure, M4 records).
-    await expect(page.getByTestId('intel-screen').getByText(/^(Milestone 3|Milestones 3–4|After milestone 4)$/)).toHaveCount(0);
+    await expect(panel).toHaveCount(0);
     await expect(page.getByText(/sample data/i)).toHaveCount(0);
-
-    // Section screenshots for the PR and the progress log (the workspace pane scrolls,
-    // so a full-page shot of the window would miss most of the screen).
-    await page.getByTestId('intel-command-bar').screenshot({ path: 'test-results/m1-01-command-bar.png' });
-    await page.getByTestId('intel-market-rail').screenshot({ path: 'test-results/m1-02-market-rail.png' });
-    await page.getByTestId('intel-market-brief').screenshot({ path: 'test-results/m1-03-market-brief.png' });
-    await page.getByTestId('intel-core').screenshot({ path: 'test-results/m1-04-core.png' });
-    await page.getByTestId('intel-activity').screenshot({ path: 'test-results/m1-05-activity.png' });
-    await page.getByTestId('intel-agent-network').screenshot({ path: 'test-results/m1-06-agent-network.png' });
 
     // ---- 429 last, so the throttle cannot interfere with the screen above.
     let throttled = false;

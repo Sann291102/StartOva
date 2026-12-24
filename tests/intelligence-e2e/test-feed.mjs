@@ -5,7 +5,7 @@
  * bridge. The prices never move, so a journey can say to the paisa what a paper
  * account must hold.
  *
- * Run: node test-feed.mjs [port] [many], and point DHAN_LIVE_URL and FEED_PROXY_TARGET
+ * Run: node test-feed.mjs [port] [many] [closed], and point DHAN_LIVE_URL and FEED_PROXY_TARGET
  * of an isolated stack at it. With `many` there are 205 more TEST stocks, some ETFs
  * and commodities, to look at full pages and to measure them. The four indices have an
  * option chain, worked out with the usual formula from the fixed price. It listens on this machine only and must never
@@ -20,9 +20,11 @@ const quote = (symbol, ltp, before = ltp) => ({
   change: ltp - before, changePct: ((ltp - before) / before) * 100,
   open: before, high: Math.max(ltp, before), low: Math.min(ltp, before), close: before, previousClose: before,
   bid: ltp, ask: ltp, volume: 1000, priceSource: 'live',
-  marketStatus: 'open', session: today(), updatedAt: new Date().toISOString(),
+  marketStatus: openNow ? 'open' : 'closed', session: today(), updatedAt: new Date().toISOString(),
 });
 const many = process.argv[3] === 'many';
+/** With `closed` the exchange is shut, to look at a finished day. */
+const openNow = process.argv[4] !== 'closed';
 /** Between -1 and 1, always the same for the same number. */
 const wave = (i) => Math.sin(i * 12.9898) * Math.cos(i * 4.1414);
 const crowd = (prefix, n) => Array.from({ length: many ? n : 0 }, (_, i) => {
@@ -46,7 +48,7 @@ const company = (symbol) => ({
 });
 const display = { mode: 'live', delayMinutes: 0, source: 'TEST DATA' };
 const snapshot = () => ({
-  marketOpen: true,
+  marketOpen: openNow,
   indices: [quote('NIFTY', 10_100, 10_000), quote('BANKNIFTY', 19_800, 20_000), quote('SENSEX', 30_000), quote('FINNIFTY', 9_090, 9_000), quote('INDIAVIX', 10)],
   sectors: [quote('NIFTYIT', 5_100, 5_000), quote('NIFTYPHARMA', 4_950, 5_000)],
   stocks: [quote('TESTONE', 100), quote('TESTTWO', 252.5, 250), quote('TESTTHREE', 49.5, 50), ...crowd('TEST', 205)], etfs: crowd('TESTETF', 40),
@@ -93,11 +95,41 @@ const chain = (symbol, asked) => {
   return { spot, resolvedExpiry: expiry, requestedExpiry: asked, autoRolled: expiry !== asked, strikes: strikes.map((strike) => ({ strike, ce: optionLeg(spot, strike, years, 'CE'), pe: optionLeg(spot, strike, years, 'PE') })) };
 };
 
+/**
+ * Finished 5-minute candles inside the hours of the exchange, for the last five weekdays and
+ * today: every day ends where the next begins, and today runs from the open to the fixed price
+ * of the stock, through a dip or a rise that differs from stock to stock.
+ */
+const sessions = (symbol) => {
+  const all = snapshot();
+  const list = [...all.indices, ...all.sectors, ...all.stocks, ...all.etfs];
+  const i = list.findIndex((q) => q.symbol === symbol);
+  if (i < 0) return [];
+  const { previousClose: before, open, ltp } = list[i];
+  const index = i < all.indices.length + all.sectors.length;
+  const opens = (days) => Date.parse(`${today()}T09:15:00+05:30`) - days * 86_400_000;
+  const back = Array.from({ length: 9 }, (_, d) => d + 1).filter((d) => ![0, 6].includes(new Date(opens(d)).getUTCDay())).slice(0, 5).reverse();
+  const market = (x) => -0.006 * Math.sin(Math.PI * Math.min(1, x * 1.15)) + 0.002 * Math.sin(x * 9);
+  const day = (days, from, to) => {
+    const level = (k) => from + (to - from) * (k / 75) + before * ((days ? 0.4 : 1) * (market(k / 75) - market(1) * (k / 75)) * (0.6 + Math.abs(wave(i + 2))) + 0.0035 * Math.sin(k / 6 + i) * Math.sin((Math.PI * k) / 75) + (k % 75 ? 0.0012 * wave(k + i * 7 + days) : 0));
+    return Array.from({ length: 75 }, (_, k) => {
+      const [o, c] = [level(k), level(k + 1)];
+      const wick = before * 0.0008 * (1 + Math.abs(wave(k + i)));
+      return { timestamp: opens(days) + k * 300_000, open: o, close: c, high: Math.max(o, c) + wick, low: Math.min(o, c) - wick, volume: index ? 0 : Math.round((2e4 + Math.abs(wave(k + i + days)) * 5e4) * (1 + 1.5 * Math.cos((Math.PI * k) / 75) ** 2) * (days ? 1 : 0.6 + Math.abs(wave(i + 4)) * 1.4)) };
+    });
+  };
+  const ends = back.map((_, n) => before * (1 + 0.012 * wave(i + n * 3)));
+  ends[back.length - 1] = before;
+  const past = back.flatMap((d, n) => day(d, n ? ends[n - 1] : before * 0.99, ends[n]));
+  return [...past, ...day(0, open, ltp)].filter((c) => c.timestamp + 300_000 <= Date.now());
+};
+
 /** Sixty completed days that swing one percent around the fixed price; with `many` a year, and shorter candles too. */
 const candles = (symbol, interval = '1d', price = null) => {
   const { indices, sectors, stocks, etfs, commodities } = snapshot();
   const base = price ?? [...indices, ...sectors, ...stocks, ...(many ? [...etfs, ...commodities] : [])].find((q) => q.symbol === symbol.toUpperCase())?.previousClose;
   if (!base) return [];
+  if (many && interval === '5m' && price === null) return sessions(symbol.toUpperCase());
   if (many) {
     const [n, ms] = { '1m': [375, 60_000], '5m': [225, 300_000], '15m': [200, 900_000], '1h': [180, 3_600_000] }[interval] ?? [260, 86_400_000];
     const end = interval === '1d' ? Date.parse(`${today()}T00:00:00+05:30`) : Math.floor(Date.now() / ms) * ms;
@@ -124,8 +156,8 @@ createServer((req, res) => {
     res.writeHead(status, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(body));
   };
-  if (url.pathname === '/status') return json({ marketOpen: true, feedStatus: 'connected', display });
-  if (url.pathname === '/health') return json({ status: 'ok', reason: null, marketOpen: true, feedStatus: 'connected', feedReason: null, lastTickAgeMs: 0, credential: { healthy: true, lastFault: null }, display });
+  if (url.pathname === '/status') return json({ marketOpen: openNow, feedStatus: 'connected', display });
+  if (url.pathname === '/health') return json({ status: 'ok', reason: null, marketOpen: openNow, feedStatus: 'connected', feedReason: null, lastTickAgeMs: 0, credential: { healthy: true, lastFault: null }, display });
   if (url.pathname === '/quotes') return json(snapshot());
   if (url.pathname === '/companyinfo') return json({ info: company((url.searchParams.get('symbol') ?? '').toUpperCase()) });
   if (url.pathname === '/instrument') {

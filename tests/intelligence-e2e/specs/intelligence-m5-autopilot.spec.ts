@@ -87,7 +87,7 @@ test.describe('Paper autopilot (M5 phase 4)', () => {
     expect((await request.post(`${API}/paper-autopilot/consent`, { ...auth(tokenA), data: { termsVersion: 'autopilot-terms-v0' } })).status()).toBe(400);
 
     // The screen: agree to the terms, then save limits, then start, through the real UI.
-    await page.goto('/intelligence');
+    await page.goto('/intelligence?view=agents');
     await passDisciplineGate(page);
     const panel = page.getByTestId('intel-autopilot');
     await expect(panel).toBeVisible();
@@ -101,7 +101,7 @@ test.describe('Paper autopilot (M5 phase 4)', () => {
     expect((await request.put(`${API}/paper-autopilot/limits`, { ...auth(tokenA), data: { ...LIMITS, capitalAllocationPct: 50 } })).status()).toBe(400);
     expect((await request.put(`${API}/paper-autopilot/limits`, { ...auth(tokenA), data: { ...LIMITS, riskPerTradePct: 0.3 } })).status()).toBe(400);
 
-    await expect(panel.getByRole('button', { name: 'Start autopilot' })).toBeDisabled();
+    await expect(panel.getByRole('button', { name: 'Start, save your limits first' })).toBeDisabled();
     await panel.getByLabel('Open paper trades at once').fill('2');
     await panel.getByRole('button', { name: 'Save limits' }).click();
     await expect.poll(async () => (await status(request, tokenA)).mandate?.maxOpenPositions).toBe(2);

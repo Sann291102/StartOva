@@ -9,6 +9,8 @@ export interface StageSetup {
   held: number;
   assessed: number;
   total: number;
+  /** One mark per check, in the order of CHECK_ORDER. Absent on older API builds. */
+  marks?: string;
   stale: boolean;
 }
 
@@ -22,6 +24,8 @@ export interface StageResponseStock {
   ltp: number;
   changePct: number;
   sector: string | null;
+  /** Volume so far against the average of the last sessions to the same time. Absent on older API builds. */
+  volumeRatio?: number | null;
   history:
     | { status: 'ok'; lastClosedAt: string; behind: boolean; path: (number | null)[]; profile: { rising: number[]; falling: number[] } | null }
     | { status: 'unavailable'; reason: HistoryReason };
@@ -101,6 +105,8 @@ export function mergeStage(res: StageResponse | undefined, candles: StageCandles
       bars: c ? bars(c.session, c.bars) : null,
       state: setup ? (setup.stale ? `${setup.state} (older scan)` : setup.state) : null,
       checks: setup && setup.assessed > 0 ? { held: setup.held, of: setup.assessed } : null,
+      marks: setup?.marks ?? null,
+      volumeRatio: s.volumeRatio ?? null,
     };
   });
 }

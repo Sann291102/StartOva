@@ -57,19 +57,3 @@ export function setupCounts(stocks: readonly StageStock[]): { setup: string; cou
   }
   return Array.from(by, ([setup, count]) => ({ setup, count })).sort((a, b) => b.count - a.count || (a.setup < b.setup ? -1 : 1));
 }
-
-export type ListSort = 'move' | 'symbol' | 'sector' | 'setup' | 'checks' | 'price';
-
-/** List order. Unknown values go last whichever way the column is sorted; ties break by symbol. */
-export function sortStocks(stocks: readonly StageStock[], key: ListSort, descending: boolean): StageStock[] {
-  const value = (s: StageStock): string | number | null =>
-    key === 'move' ? s.pct : key === 'price' ? s.ltp : key === 'symbol' ? s.symbol : key === 'sector' ? s.sector : key === 'setup' ? setupOf(s) : s.checks ? s.checks.held / s.checks.of : null;
-  return [...stocks].sort((a, b) => {
-    const x = value(a);
-    const y = value(b);
-    const tie = a.symbol < b.symbol ? -1 : 1;
-    if (x === null || y === null) return x === y ? tie : x === null ? 1 : -1;
-    if (x === y) return tie;
-    return (x < y ? -1 : 1) * (descending ? -1 : 1);
-  });
-}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_FILTER, matchStocks, sectorMoves, setupCounts, sortStocks } from './filter';
+import { NO_FILTER, matchStocks, sectorMoves, setupCounts } from './filter';
 import type { StageStock } from './model';
 
 const s = (symbol: string, pct: number, over: Partial<StageStock> = {}) => ({ symbol, name: `${symbol} Limited`, pct, ltp: 100, sector: null, state: null, checks: null, ...over }) as StageStock;
@@ -25,12 +25,5 @@ describe('stage filters', () => {
   it('ranks sectors by the median move of their own stocks', () => {
     expect(sectorMoves(all)).toEqual([{ sector: 'Healthcare', count: 1, median: 3 }, { sector: 'Energy', count: 3, median: 1 }]);
     expect(setupCounts(all)).toEqual([{ setup: 'Watching', count: 2 }]);
-  });
-
-  it('sorts with unknown values last in both directions', () => {
-    const order = (k: 'move' | 'checks', d: boolean) => sortStocks(all, k, d).map((x) => x.symbol);
-    expect(order('move', true)).toEqual(['DDD', 'AAA', 'EEE', 'CCC', 'AAB']);
-    expect(order('checks', true)).toEqual(['AAB', 'AAA', 'CCC', 'DDD', 'EEE']);
-    expect(order('checks', false)).toEqual(['AAA', 'AAB', 'CCC', 'DDD', 'EEE']);
   });
 });

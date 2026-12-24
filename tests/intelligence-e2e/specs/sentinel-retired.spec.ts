@@ -108,7 +108,7 @@ test('a customer without the plan is sent from /sentinel to the Intelligence pla
   }
 });
 
-test('carried-over watches show as pins on the evidence panel', async ({ page }) => {
+test('carried-over watches show on my watch', async ({ page }) => {
   test.skip(!CARRY_EMAIL || !CARRY_PASSWORD || CARRY_PINS.length === 0, 'needs E2E_CARRY_EMAIL, E2E_CARRY_PASSWORD and E2E_CARRY_PINS');
   test.setTimeout(180_000);
   const login = await page.request.post(`${API}/auth/login`, { data: { email: CARRY_EMAIL, password: CARRY_PASSWORD } });
@@ -125,9 +125,9 @@ test('carried-over watches show as pins on the evidence panel', async ({ page })
   await form.getByLabel('Password', { exact: true }).fill(CARRY_PASSWORD);
   await form.getByRole('button', { name: /^Sign in$/ }).click();
   await page.waitForURL((u) => !u.hash.includes('auth'), { timeout: 30_000 });
-  await page.goto('/intelligence');
+  await page.goto('/intelligence?view=agents');
   await passDisciplineGate(page);
-  const watch = page.getByTestId('intel-evidence-pins');
+  const watch = page.getByTestId('intel-watch');
   await expect(watch).toBeVisible({ timeout: 60_000 });
   for (const s of CARRY_PINS) await expect(watch.getByRole('button', { name: s, exact: true })).toBeVisible();
 });

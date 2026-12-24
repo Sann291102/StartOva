@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { clampOffset, railY, stageLayout, ticks, yScale } from './layout';
 import { barsOf, pathOf, profileOf, rank, sessionBars, slotLabel, slotOf, type StageBar, type StageStock } from './model';
 
 const at = (hhmm: string, day = '2026-12-22') => Date.parse(`${day}T${hhmm}:00+05:30`);
@@ -7,14 +6,6 @@ const bar = (t: number, o: number, c: number, v = 100): StageBar => ({ t, o, c, 
 const stock = (symbol: string, pct: number) => ({ symbol, pct }) as StageStock;
 
 describe('stage model', () => {
-  it('gives a side left alone by a filter the whole height', () => {
-    const l = stageLayout(1500, 700, 47, 163, 'bear');
-    expect(l.midY).toBeNull();
-    expect(l.slots.bull).toEqual([]);
-    expect(Math.max(...l.slots.bear.map((b) => b.y + b.h))).toBeCloseTo(690);
-    expect(l.slots.bear.length).toBeGreaterThan(stageLayout(1500, 700, 47, 163).slots.bear.length);
-  });
-
   it('maps candle times to session slots in IST', () => {
     expect(slotOf(at('09:15'))).toBe(0);
     expect(slotOf(at('15:25'))).toBe(74);
@@ -59,56 +50,5 @@ describe('stage model', () => {
     expect(r.bull.map((s) => s.symbol)).toEqual(['F', 'A', 'B']);
     expect(r.bear.map((s) => s.symbol)).toEqual(['C', 'E']);
     expect(r.flat.map((s) => s.symbol)).toEqual(['D']);
-  });
-});
-
-describe('stage layout', () => {
-  it.each([
-    [1920, 1000],
-    [1366, 640],
-    [1100, 560],
-  ])('keeps every panel on screen, on its own side and apart at %ix%i', (w, h) => {
-    const l = stageLayout(w, h, 47, 163);
-    const all = [...l.slots.bull, ...l.slots.bear];
-    for (const b of all) {
-      expect(b.w).toBeGreaterThan(50);
-      expect(b.h).toBeGreaterThan(20);
-      expect(b.x).toBeGreaterThanOrEqual(l.panelsX - 1);
-      expect(b.x + b.w).toBeLessThanOrEqual(w);
-      expect(b.y + b.h).toBeLessThanOrEqual(h);
-    }
-    for (const b of l.slots.bull) expect(b.y + b.h).toBeLessThan(l.midY!);
-    for (const b of l.slots.bear) expect(b.y).toBeGreaterThan(l.midY!);
-    all.forEach((a, i) =>
-      all.slice(i + 1).forEach((b) => {
-        const apart = a.x + a.w <= b.x + 0.01 || b.x + b.w <= a.x + 0.01 || a.y + a.h <= b.y + 0.01 || b.y + b.h <= a.y + 0.01;
-        expect(apart).toBe(true);
-      }),
-    );
-  });
-
-  it('moves the split with the market but never squeezes a side out', () => {
-    const even = stageLayout(1920, 1000, 100, 100).fan;
-    const down = stageLayout(1920, 1000, 0, 200).fan;
-    expect(even.zeroY).toBeCloseTo((even.top + even.bottom) / 2);
-    expect(down.zeroY).toBeCloseTo(down.top + (down.bottom - down.top) * 0.25);
-  });
-
-  it('scales percent monotonically and inside the fan', () => {
-    const l = stageLayout(1920, 1000, 100, 110);
-    const y = yScale(l, 6, 4);
-    const ys = [6, 3, 1, 0, -1, -2, -4].map(y);
-    expect([...ys].sort((a, b) => a - b)).toEqual(ys);
-    expect(y(6)).toBeCloseTo(l.fan.top);
-    expect(y(0)).toBeCloseTo(l.fan.zeroY);
-    expect(y(-4)).toBeCloseTo(l.fan.bottom);
-  });
-
-  it('gives round axis values, spaced ranks and bounded windows', () => {
-    expect(ticks(4.3)).toEqual([1, 2, 3, 4]);
-    expect(ticks(0.9)).toEqual([0.25, 0.5, 0.75]);
-    expect(railY(0, 100, 0, 2)).toBe(25);
-    expect(clampOffset(500, 163, 19)).toBe(144);
-    expect(clampOffset(3, 5, 19)).toBe(0);
   });
 });

@@ -295,7 +295,7 @@
 }
 
 /* The stage: its own quiet ground for one large market picture. Light in the
- * light and dark themes, dark in high contrast. */
+ * light and dark themes, dark in high contrast or when the person asks for it. */
 .stage {
   color-scheme: light;
   --bg: #fbfcfc;
@@ -305,7 +305,9 @@
   --border: #d3dbd7;
   --border2: #b9c4bf;
   --green: #067a52;
+  --green-bg: #e0f3ea;
   --red: #c3203f;
+  --red-bg: #fbe4e8;
   --up-text: #067a52;
   --down-text: #c3203f;
   --hover: #f0f4f2;
@@ -314,7 +316,8 @@
   background: var(--bg);
   color: var(--text);
 }
-[data-theme='high-contrast'] .stage {
+[data-theme='high-contrast'] .stage,
+.stage[data-stage='dark'] {
   color-scheme: dark;
   --bg: #0b100e;
   --card: #0b100e;
@@ -323,12 +326,111 @@
   --border: #2b3632;
   --border2: #4a5a54;
   --green: #35c98d;
+  --green-bg: #0f291f;
   --red: #ff6b84;
+  --red-bg: #2f1720;
   --up-text: #35c98d;
   --down-text: #ff6b84;
   --hover: #17201c;
   --accent: #a78bfa;
   --accent-bg: #2a2350;
+  --amber: #f0a53c;
+  --amber-bg: #3a2d14;
+}
+/* On the stage a chosen button is the strongest thing beside the picture. */
+.stage button[aria-pressed='true'],
+.stage button[aria-expanded='true'],
+.stage [aria-current='step'],
+.stage [data-view-tabs] [aria-current='page'] {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+/* The two sliders that lie on the picture. Its parts scale with it: --u is one unit of the drawing. */
+.stage-time,
+.stage-walk {
+  position: absolute;
+  margin: 0;
+  -webkit-appearance: none;
+  appearance: none;
+  background: none;
+  cursor: ew-resize;
+}
+.stage-walk {
+  writing-mode: vertical-lr;
+  cursor: ns-resize;
+  pointer-events: none;
+}
+.stage-time:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.stage-walk:focus-visible {
+  outline: none;
+}
+.stage-time::-webkit-slider-runnable-track {
+  background: none;
+  height: 100%;
+}
+.stage-walk::-webkit-slider-runnable-track {
+  background: none;
+  width: 100%;
+}
+.stage-time::-moz-range-track,
+.stage-walk::-moz-range-track {
+  background: none;
+}
+.stage-time::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: calc(var(--u) * 14);
+  height: 100%;
+  border: calc(var(--u) * 3) solid var(--bg);
+  border-radius: 5px;
+  background: var(--text);
+  box-shadow: 0 0 0 1.5px var(--text);
+}
+.stage-time::-moz-range-thumb {
+  box-sizing: border-box;
+  width: calc(var(--u) * 14);
+  height: 100%;
+  border: calc(var(--u) * 3) solid var(--bg);
+  border-radius: 5px;
+  background: var(--text);
+  box-shadow: 0 0 0 1.5px var(--text);
+}
+.stage-walk::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: calc(var(--u) * 58);
+  height: calc(var(--u) * 5);
+  border-radius: 2px;
+  background: var(--text);
+  box-shadow: 0 0 0 2px var(--bg);
+  opacity: 0;
+}
+.stage-walk::-moz-range-thumb {
+  width: calc(var(--u) * 58);
+  height: calc(var(--u) * 5);
+  border: 0;
+  border-radius: 2px;
+  background: var(--text);
+  opacity: 0;
+}
+.stage-walk:focus-visible::-webkit-slider-thumb {
+  opacity: 1;
+}
+.stage-walk:focus-visible::-moz-range-thumb {
+  opacity: 1;
+}
+.stage-panel {
+  cursor: pointer;
+  outline: none;
+}
+.stage-panel:hover .edge {
+  stroke: var(--text);
+}
+.stage-panel:focus-visible .edge {
+  stroke: var(--accent);
+  stroke-width: 3;
 }
 
 /* The lines of the opening picture draw themselves once, from left to right. */

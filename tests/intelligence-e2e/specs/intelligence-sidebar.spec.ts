@@ -14,8 +14,7 @@ import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, reg
  *   - a signed-in customer without access sees the item, and the page shows
  *     the locked view while every /workstation data route answers 403;
  *   - signed out, the page bounces to sign-in and the API answers 401;
- *   - the market brief reads index structure (or says why not) and can put the
- *     index on the chart workspace; no price-shaped text in the structure read.
+ *   - an index has a structure read and a record, without a price-shaped text.
  *
  * Set E2E_EXPECT_STRUCTURE=1 when the stack's structure scan has run (it then
  * requires a NIFTY read rather than accepting a reason). Say in the report
@@ -85,7 +84,7 @@ test.describe('Intelligence in the sidebar', () => {
     await passDisciplineGate(page);
     await expect(page.getByTestId('intel-screen')).toBeVisible();
     await expect(item).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('header h1, h1').filter({ hasText: /^Intelligence$/ }).first()).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'StartOva Intelligence' })).toBeVisible();
     await page.screenshot({ path: 'test-results/sidebar-01-desktop.png' });
 
     // The API agrees with the page: this account may read the data routes.
@@ -142,7 +141,7 @@ test.describe('Intelligence in the sidebar', () => {
     await ctx.close();
   });
 
-  test('the market brief reads index structure and charts the index', async ({ browser }) => {
+  test('an index has its structure read and a record of its own', async ({ browser }) => {
     const ctx = await browser.newContext({ viewport: { width: 1600, height: 1000 } });
     const page = await ctx.newPage();
     await new Promise((r) => setTimeout(r, 15_000));
@@ -163,33 +162,14 @@ test.describe('Intelligence in the sidebar', () => {
       if (EXPECT_STRUCTURE) expect(idx.find((s) => s.symbol === 'NIFTY')?.bull.status).toBe('ok');
     }
 
-    await page.goto('/intelligence');
+    // An index has a record of its own, although it is not a stock of the stage.
+    await page.goto('/intelligence?symbol=NIFTY');
     await passDisciplineGate(page);
-    await expect(page.getByTestId('intel-screen')).toBeVisible();
-    const brief = page.getByTestId('intel-market-brief');
-    const structure = brief.getByTestId('intel-brief-structure');
-    await expect(structure).toBeVisible();
-    // The old placeholder is gone; the read or its reason is shown.
-    await expect(brief).not.toContainText('Not scheduled yet');
-
-    if (EXPECT_STRUCTURE) {
-      await expect(structure).toHaveAttribute('data-status', 'read');
-      await expect(structure.getByTestId('intel-brief-structure-bull')).toHaveAttribute('data-status', 'ok');
-      await brief.getByTestId('intel-brief-chart').click();
-      await expect(page.getByTestId('intel-chart-workspace')).toContainText('Chart workspace · NIFTY');
-      await page.getByTestId('intel-chart-workspace').screenshot({ path: 'test-results/sidebar-05-index-chart.png' });
-
-      await page.getByTestId('intel-tile-SENSEX').click();
-      await expect(brief).toContainText('SENSEX');
-      await expect(structure).toHaveAttribute('data-status', 'read');
-    }
-
-    // MCX: said plainly, not drawn.
-    await page.getByTestId('intel-tile-GOLD').click();
-    await expect(brief.getByTestId('intel-brief-structure')).toHaveAttribute('data-status', 'not_scanned_market');
-
-    await page.getByTestId('intel-tile-NIFTY').click();
-    await brief.screenshot({ path: 'test-results/sidebar-04-brief.png' });
+    await expect(page.getByTestId('intel-focus')).toContainText('NIFTY is not among the stocks of the stage', { timeout: 60_000 });
+    const checks = page.getByTestId('intel-checks');
+    await expect(checks).toBeVisible();
+    if (EXPECT_STRUCTURE) await expect(checks).not.toHaveAttribute('data-status', 'none');
+    expect(PRICE_SHAPED.test(await checks.innerText())).toBe(false);
     await ctx.close();
   });
 });
