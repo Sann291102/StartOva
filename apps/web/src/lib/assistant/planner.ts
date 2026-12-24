@@ -218,6 +218,8 @@ export function planUtterance(text: string, today = new Date()): MultiStepPlan {
       if (p.refusalReason === 'out-of-domain') return fromSingle(whole);
       return fromSingle(p);
     }
+    // A part that is settled without doing anything, such as too many gaps, is told and not dropped.
+    if (p.intent === 'command' && p.final && !p.actions.length) return fromSingle(p);
     if (p.actions.length) resolved.push(p);
   }
 

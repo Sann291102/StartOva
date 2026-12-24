@@ -3,6 +3,7 @@ import type { AssistantAction } from './types';
 import type { ChartTimeframe } from '../store/workspaceStore';
 import { isStudyId } from '../charts/studies/catalogue';
 import { averageLength } from '../charts/vela/chartControl';
+import { FVG_MOST } from '../charts/fvg';
 
 /**
  * Layer 1 of the AI operating system, client half — the LLM fallback
@@ -149,10 +150,15 @@ export function validateAction(raw: unknown): AssistantAction | null {
         : null;
     case 'chartFocus':
       return { type: 'chartFocus' };
-    case 'chartDetect':
-      return str(a.detector) && DETECTORS_SET.has(a.detector)
-        ? { type: 'chartDetect', detector: a.detector as 'fvg' }
-        : null;
+    case 'chartDetect': {
+      if (!str(a.detector) || !DETECTORS_SET.has(a.detector)) return null;
+      if (a.request === undefined) return { type: 'chartDetect', detector: a.detector as 'fvg' };
+      // The limit holds here too, whoever wrote the request.
+      const r = (a.request ?? {}) as Record<string, unknown>;
+      const { count, pick, exact } = r;
+      if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > FVG_MOST || (pick !== 'major' && pick !== 'latest') || typeof exact !== 'boolean') return null;
+      return { type: 'chartDetect', detector: a.detector as 'fvg', request: { count, pick, exact } };
+    }
     case 'chartIndicator':
       return str(a.indicator) && INDICATORS_SET.has(a.indicator)
         ? { type: 'chartIndicator', indicator: a.indicator as 'support-resistance' }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '@startova/types';
-import { detectFVG, isMitigated, nearestGaps, openGaps, toZoneDrawings } from './fvg';
+import { DETECTORS } from './detectors';
+import { chooseGaps, detectFVG, isMitigated, nearestGaps, openGaps, toZoneDrawings } from './fvg';
 
 /**
  * A fair value gap is arithmetic, so it is asserted as arithmetic.
@@ -167,5 +168,65 @@ describe('toZoneDrawings', () => {
     const a = toZoneDrawings(detectFVG(BULLISH)).map((z) => z.id);
     const b = toZoneDrawings(detectFVG([...BULLISH, candle(3, 120, 118)])).map((z) => z.id);
     expect(b).toEqual(expect.arrayContaining(a));
+  });
+});
+
+describe('chooseGaps', () => {
+  const all = { from: -Infinity, to: Infinity };
+  const gap = (n: number, height: number, mitigated = false) => ({ direction: 'bullish' as const, bottom: 100, top: 100 + height, startTime: T0 + n * 900, formedAt: T0 + (n + 2) * 900, mitigatedAt: mitigated ? T0 + (n + 3) * 900 : null, filledAt: null });
+  /** Bars ten high, so a gap under 2.5 is a small one. */
+  const bars = Array.from({ length: 60 }, (_, i) => candle(i, 110, 100));
+  const at = (chosen: { gaps: Array<{ startTime: number }> }) => chosen.gaps.map((g) => (g.startTime - T0) / 900);
+  const some = [gap(0, 9), gap(10, 3), gap(20, 30, true), gap(30, 1), gap(40, 5), gap(50, 4)];
+
+  it('takes the open ones first, then the highest, and leaves small ones out', () => {
+    expect(at(chooseGaps(some, bars, all, { count: 4, pick: 'major', exact: false }))).toEqual([0, 40, 50, 10]);
+    expect(at(chooseGaps(some, bars, all, { count: 10, pick: 'major', exact: false }))).toEqual([0, 40, 50, 10, 20]);
+  });
+
+  it('counts small ones when a number is named', () => {
+    expect(at(chooseGaps(some, bars, all, { count: 6, pick: 'major', exact: true }))).toEqual([0, 40, 50, 10, 30, 20]);
+  });
+
+  it('the latest are the newest, whatever their size', () => {
+    expect(at(chooseGaps(some, bars, all, { count: 1, pick: 'latest', exact: true }))).toEqual([50]);
+    expect(at(chooseGaps(some.slice(0, 4), bars, all, { count: 2, pick: 'latest', exact: true }))).toEqual([30, 20]);
+  });
+
+  it('takes only gaps whose three bars are all on screen', () => {
+    const view = { from: T0 + 11 * 900, to: T0 + 41.5 * 900 };
+    expect(chooseGaps(some, bars, view, { count: 20, pick: 'latest', exact: true })).toMatchObject({ inView: 2 });
+    expect(at(chooseGaps(some, bars, view, { count: 20, pick: 'latest', exact: true }))).toEqual([30, 20]);
+    expect(chooseGaps(some, bars, { from: T0 + 53 * 900, to: T0 + 60 * 900 }, { count: 4, pick: 'major', exact: false })).toEqual({ gaps: [], inView: 0 });
+  });
+
+  it('never gives more than twenty', () => {
+    const many = Array.from({ length: 50 }, (_, i) => gap(i, 5));
+    expect(chooseGaps(many, bars, all, { count: 99, pick: 'major', exact: true }).gaps).toHaveLength(20);
+  });
+});
+
+describe('what Tara draws and says', () => {
+  /** Every third bar jumps: a gap each time, all open. */
+  const rising = Array.from({ length: 40 }, (_, i) => candle(i, 104 + i * 10, 100 + i * 10));
+  const run = DETECTORS.fvg.run;
+  const zones = (r: ReturnType<typeof run>) => r.drawings.filter((d) => d.kind === 'zone').length;
+
+  it('without a number: four, and says how many there are', () => {
+    const r = run(rising);
+    expect(zones(r)).toBe(4);
+    expect(r.summary).toMatch(/^The 4 major ones of 38 fair value gaps on screen: .* Say “more FVGs” to see more\.$/);
+  });
+
+  it('fewer than asked for: draws those and says so', () => {
+    const r = run(rising.slice(0, 5), undefined, { count: 7, pick: 'major', exact: true });
+    expect(zones(r)).toBe(3);
+    expect(r.summary).toMatch(/^You asked for 7\. The part of the chart you see has 3: /);
+  });
+
+  it('none on screen: draws nothing and says so', () => {
+    const r = run(rising, { from: T0 - 9000, to: T0 - 900 });
+    expect(r.drawings).toEqual([]);
+    expect(r.summary).toBe('There is no fair value gap on the part of the chart you see, so I drew nothing. There are some on other parts: move the chart and ask me again.');
   });
 });
