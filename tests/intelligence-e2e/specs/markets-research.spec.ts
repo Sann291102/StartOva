@@ -66,10 +66,11 @@ test('Markets: every view has an address, Back works, and nothing is drawn as ze
   await expect(table(page, 'Indices').getByRole('row').filter({ hasText: /^NIFTY 50/ }).first()).toContainText('10,100.00', { timeout: 30_000 });
   await page.getByRole('button', { name: 'Stocks', exact: true }).click();
   await expect(page).toHaveURL(/cat=stocks/);
-  await page.getByRole('searchbox', { name: 'Filter this list' }).fill('testt');
+  await page.getByRole('searchbox', { name: 'Filter this list' }).pressSequentially('testt', { delay: 15 });
   await expect(table(page, 'Stocks').getByRole('button', { name: 'TESTTHREE', exact: true })).toBeVisible();
   await table(page, 'Stocks').getByRole('button', { name: /^% change/ }).click();
-  await expect(page).toHaveURL(/q=testt.*sort=changePct/);
+  await expect(page).toHaveURL(/[?&]q=testt/);
+  await expect(page).toHaveURL(/[?&]sort=changePct/);
   await expect(table(page, 'Stocks').getByRole('columnheader', { name: /% change/ })).toHaveAttribute('aria-sort', 'descending');
   await page.reload();
   await expect(page.getByRole('searchbox', { name: 'Filter this list' })).toHaveValue('testt');

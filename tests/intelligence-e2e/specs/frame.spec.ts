@@ -73,7 +73,8 @@ test('a phone: five places, the rest under More, and nothing over the buttons', 
   await registerAndVerify(page, newPerson('phone'));
   await page.goto('/discipline');
   const rules = page.getByRole('dialog', { name: 'Your trading rules' });
-  if (!(await rules.isVisible({ timeout: 4000 }).catch(() => false))) await page.getByRole('button', { name: /^(Set|Change) my rules$/ }).click();
+  // On a trading day the window opens by itself, a moment after the page.
+  if (!(await rules.waitFor({ timeout: 4000 }).then(() => true, () => false))) await page.getByRole('button', { name: /^(Set|Change) my rules$/ }).click();
   const save = rules.getByRole('button', { name: 'Save my rules' });
   const box = (await save.boundingBox())!;
   // The right end of the button is the button (F-20: Tara lay over it).
