@@ -141,7 +141,7 @@ export function describeAction(a: AssistantAction): string {
     case 'chartFocus':
       return 'Make sure a chart is on screen';
     case 'chartIndicator':
-      return INDICATORS[a.indicator].label;
+      return a.role ? `Mark ${a.role}` : INDICATORS[a.indicator].label;
     case 'chartStudy':
       return STUDY_WORDS[a.study].label;
     case 'taraDrawings':

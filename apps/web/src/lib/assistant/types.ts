@@ -121,7 +121,7 @@ export type AssistantAction =
    * indicator that does not exist. That is deliberate: it is the same
    * absence-is-the-enforcement posture as `safety.ts`'s missing order tier.
    */
-  | { type: 'chartIndicator'; indicator: IndicatorId }
+  | { type: 'chartIndicator'; indicator: IndicatorId; /** Only this side; the other one stays as it is. */ role?: 'support' | 'resistance' }
   /**
    * Look for one thing on the chart in front of the person and draw it, or say why there
    * is nothing to draw. Like `chartIndicator`, it names what to look for and nothing else:

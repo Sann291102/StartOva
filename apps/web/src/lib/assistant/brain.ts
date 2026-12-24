@@ -162,7 +162,7 @@ export function validateAction(raw: unknown): AssistantAction | null {
     }
     case 'chartIndicator':
       return str(a.indicator) && INDICATORS_SET.has(a.indicator)
-        ? { type: 'chartIndicator', indicator: a.indicator as 'support-resistance' }
+        ? { type: 'chartIndicator', indicator: a.indicator as 'support-resistance', ...(a.role === 'support' || a.role === 'resistance' ? { role: a.role } : {}) }
         : null;
     case 'chartStudy':
       return isStudyId(a.study) ? { type: 'chartStudy', study: a.study } : null;

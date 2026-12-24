@@ -502,8 +502,11 @@ const LEVEL_VERB_RE =
  * pure and cannot see which route the user is on, and an indicator needs a
  * chart to be drawn on.
  */
+/** "Where is support?" The other support, of people, is not on a chart. */
+const WHERE_LEVEL_RE = /^(?!.*\b(?:contact|customer|help|email|page|team)\b).*\bwhere(?:[’']?s|\s+is|\s+are)?\b.*\b(?:supports?|resistances?)\b/i;
+
 function matchIndicator(text: string): AssistantPlan | null {
-  if (!LEVELS_SUBJECT_RE.test(text) && !LEVEL_VERB_RE.test(text)) return null;
+  if (!LEVELS_SUBJECT_RE.test(text) && !LEVEL_VERB_RE.test(text) && !WHERE_LEVEL_RE.test(text)) return null;
   if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
 
   if (ERASE_VERB.test(text)) {
@@ -517,11 +520,15 @@ function matchIndicator(text: string): AssistantPlan | null {
     );
   }
 
+  // One side named is one side wanted.
+  const [low, high] = [/\bsupports?\b/i.test(text), /\bresistances?\b/i.test(text)];
+  const role = low === high ? null : low ? 'support' : 'resistance';
+
   return commandPlan(
-    'Marking support and resistance…',
+    `Marking ${role ?? 'support and resistance'}…`,
     [
       { type: 'chartFocus' },
-      { type: 'chartIndicator', indicator: 'support-resistance' },
+      { type: 'chartIndicator', indicator: 'support-resistance', ...(role ? { role } : {}) },
     ],
     ['Classified → indicator', 'Indicator → support and resistance'],
   );

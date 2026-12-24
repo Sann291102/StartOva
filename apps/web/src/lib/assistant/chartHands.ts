@@ -2,6 +2,7 @@ import { runStudy, type IndicatorLines } from '../charts/studies/run';
 import { STUDY_FACTS, STUDY_NEEDS, type StudyId } from '../charts/studies/catalogue';
 import { loadFacts } from '../charts/studies/facts';
 import { DETECTORS } from '../charts/detectors';
+import { ZONES_SOURCE, highLowZones, zoneDrawings, zoneInWords } from '../charts/supportZones';
 import type { VisibleRange } from '../charts/fvg';
 import { candleTime, type ChartDrawing } from '../charts/drawings';
 import { motionWanted } from '../charts/motion/usePlay';
@@ -344,6 +345,33 @@ export async function detectOn({ detector, request }: Extract<AssistantAction, {
   // Also when there is nothing: older zones must not stay under an answer that says no.
   store().replaceChartDrawings(seriesKey, spec.tag, drawings);
   answer(summary, steps, { draws: drawings.length > 0, disclaimer: true });
+}
+
+/** Support and resistance: the zones at the lowest and the highest prices on screen. */
+export async function zonesOn({ indicator, role }: Extract<AssistantAction, { type: 'chartIndicator' }>, answer: Answer): Promise<void> {
+  const open = barsToDrawOn(answer);
+  if (!open) return foundNothing(indicator);
+  const { seriesKey } = open;
+  const view = await settledView(seriesKey);
+  const series = store().chartSeries;
+  if (series?.seriesKey !== seriesKey) return gone(indicator, answer);
+  const before = drawingsOn(seriesKey);
+  const zones = view && highLowZones(series.candles, view);
+  if (!zones) {
+    foundNothing(indicator);
+    if (hasDrawn(seriesKey, ZONES_SOURCE)) rememberStep({ seriesKey, before });
+    store().replaceChartDrawingsBySource(seriesKey, ZONES_SOURCE, []);
+    answer(view ? 'There are too few candles on your screen, or price did not move. Zoom out a little and ask me again.' : 'I cannot see which part of the chart is on screen. Ask me again in a moment.', ['No zones drawn']);
+    return;
+  }
+  const wanted = role ? [zones[role]] : [zones.support, zones.resistance];
+  // Asked for one side, the other one stays as it was drawn.
+  const kept = role ? before.filter((d) => d.source === ZONES_SOURCE && !d.id.startsWith(`${ZONES_SOURCE}:${role}`)) : [];
+  foundSomething(indicator);
+  rememberStep({ seriesKey, before });
+  store().replaceChartDrawingsBySource(seriesKey, ZONES_SOURCE, [...kept, ...wanted.flatMap((z) => zoneDrawings(z, series.candles))]);
+  const bars = series.candles.filter((c) => candleTime(c) >= view.from && candleTime(c) <= view.to).length;
+  answer(wanted.map(zoneInWords).join(' '), [`Read the ${bars} bars on screen`, 'A zone is as high as one usual bar'], { draws: true, disclaimer: true });
 }
 
 export function ownDrawings(op: 'clear' | 'undo' | 'keep', answer: Answer): void {

@@ -137,3 +137,14 @@ describe('indicator commands', () => {
     expect(plan.steps.map((step) => step.describe).join(' ')).toMatch(/support and resistance/i);
   });
 });
+
+describe('one side of support and resistance', () => {
+  it.each([
+    ['where is resistance at', 'resistance'], ['where is the support?', 'support'], ['draw support', 'support'], ['mark the resistance', 'resistance'],
+    ['draw support and resistance', undefined], ['where are support and resistance', undefined], ['mark the key levels', undefined],
+  ])('%s', (text, role) => expect(actions(text).at(-1)).toEqual({ type: 'chartIndicator', indicator: 'support-resistance', ...(role ? { role } : {}) }));
+
+  it('people who help are another support', () => {
+    for (const text of ['where is customer support', 'where can I contact support']) expect(typesOf(text), text).not.toContain('chartIndicator');
+  });
+});

@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useWorkspaceStore, type ChartTimeframe } from '../store/workspaceStore';
-import { INDICATORS, isRefusal } from '@startova/indicators';
-import { summarizeIndicator, toIndicatorDrawings } from '../charts/indicatorDrawings';
 import { getVelaController } from '../charts/vela/chartControl';
 import { resolveExpiry } from '../options/expiry';
 import { fetchQuotes, type LiveQuote } from '../marketData';
@@ -27,7 +25,7 @@ import type { QuoteAsk } from './quotes';
 import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
 import { fetchMarketAnalysis, formatObservation, observationSteps } from './analysis';
 import { rememberStep } from '../charts/taraSteps';
-import { barsToDrawOn, detectOn, drawingsOn, findInChart, handTool, foundNothing, foundSomething, hasDrawn, indicatorOn, lookFor, nothingFor, ownDrawings, type Answer } from './chartHands';
+import { detectOn, findInChart, handTool, indicatorOn, lookFor, nothingFor, ownDrawings, zonesOn, type Answer } from './chartHands';
 import { fetchBreadth, fetchFiiDii, fetchParticipantOi } from '../sentinel/nse';
 import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
@@ -409,7 +407,6 @@ export function useAssistant() {
   const toggleSidebar = useWorkspaceStore((s) => s.toggleSidebar);
   const addWorkspaceTab = useWorkspaceStore((s) => s.addWorkspaceTab);
   const setChartTimeframe = useWorkspaceStore((s) => s.setChartTimeframe);
-  const replaceChartDrawingsBySource = useWorkspaceStore((s) => s.replaceChartDrawingsBySource);
   const clearChartDrawings = useWorkspaceStore((s) => s.clearChartDrawings);
 
   const [turns, setTurns] = useState<AssistantTurn[]>([GREETING]);
@@ -614,66 +611,9 @@ export function useAssistant() {
           // which part of them is on screen.
           workRef.current.push(detectOn(action, answer));
           break;
-        case 'chartIndicator': {
-          /**
-           * Runs HERE and not in the resolver: this is the first
-           * point that has the bars. The settings are measured on exactly the
-           * candles on screen, so what the user is told about the tolerance is
-           * true of the chart they are looking at and not of a second window
-           * fetched separately.
-           */
-          const series = barsToDrawOn(answer);
-          if (!series) break;
-
-          const outcome = INDICATORS[action.indicator].run(series.candles);
-          if (!isRefusal(outcome) || hasDrawn(series.seriesKey, action.indicator)) rememberStep({ seriesKey: series.seriesKey, before: drawingsOn(series.seriesKey) });
-          if (isRefusal(outcome)) {
-            // A refusal IS the answer, not an error. "These bars cannot
-            // support a level" is more useful than levels fitted to bars that
-            // cannot support them.
-            //
-            // Any previous run of this indicator is cleared rather than left
-            // alone. Saying "no level here" over the top of levels still
-            // drawn from an older window is a contradiction the user has to
-            // resolve, and they would be right to trust the picture.
-            replaceChartDrawingsBySource(series.seriesKey, action.indicator, []);
-            foundNothing(action.indicator);
-            setTurns((prev) => [
-              ...prev,
-              {
-                id: turnId(),
-                role: 'assistant',
-                intent: 'command',
-                disclaimer: true,
-                text: outcome.reason,
-                steps: outcome.steps,
-              },
-            ]);
-            break;
-          }
-
-          foundSomething(action.indicator);
-          replaceChartDrawingsBySource(
-            series.seriesKey,
-            outcome.source,
-            toIndicatorDrawings(outcome, series.candles),
-          );
-          setTurns((prev) => [
-            ...prev,
-            {
-              id: turnId(),
-              role: 'assistant',
-              intent: 'command',
-              // A statement about the market, so it carries the disclaimer —
-              // the same rule detection follows.
-              disclaimer: true,
-              draws: true,
-              text: summarizeIndicator(outcome, series.candles),
-              steps: outcome.steps,
-            },
-          ]);
+        case 'chartIndicator':
+          workRef.current.push(zonesOn(action, answer));
           break;
-        }
         case 'chartStudy':
           workRef.current.push(lookFor(action.study, answer));
           break;
@@ -812,7 +752,6 @@ export function useAssistant() {
     [
       router,
       setChartTimeframe,
-      replaceChartDrawingsBySource,
       clearChartDrawings,
       setSelectedSymbol,
       setCommandPaletteOpen,
