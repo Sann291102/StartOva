@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { AdminAccessGuard } from '../admin/admin-access.guard';
+import { AdminGuard } from '../admin/admin.guard';
+import { OperatorService } from '../admin/operator/operator.service';
 import { SentinelIntelligenceController } from './sentinel-intelligence.controller';
 import { SentinelIntelligenceApiService } from './sentinel-intelligence.service';
 
@@ -16,6 +19,7 @@ import { SentinelIntelligenceApiService } from './sentinel-intelligence.service'
  */
 @Module({
   controllers: [SentinelIntelligenceController],
-  providers: [SentinelIntelligenceApiService],
+  // The admin guards are provided here, as WorkstationModule does: the three writes are an operator's.
+  providers: [SentinelIntelligenceApiService, AdminGuard, OperatorService, AdminAccessGuard],
 })
 export class SentinelIntelligenceModule {}

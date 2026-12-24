@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { ApiProperty, ApiSecurity, ApiTags } from '@nestjs/swagger';
-import { IsEmail, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { AdminTokenGuard } from '../../auth/admin-token.guard';
 import { SECURITY } from '../../swagger/swagger.setup';
 import { OperatorService } from './operator.service';
@@ -25,6 +25,12 @@ class OperatorLoginDto {
   @IsString()
   @MinLength(12)
   password!: string;
+}
+
+class OperatorVerifyDto {
+  @ApiProperty({ required: false })
+  @IsOptional() @IsString() @MaxLength(4096)
+  assertion?: string;
 }
 
 /**
@@ -85,7 +91,7 @@ export class OperatorController {
    */
   @Post('verify')
   @HttpCode(200)
-  async verify(@Body() body: { assertion?: string }) {
+  async verify(@Body() body: OperatorVerifyDto) {
     const assertion = typeof body?.assertion === 'string' ? body.assertion : '';
     const verdict = await this.operators.verifyAssertion(assertion);
     if (!verdict.ok) throw new UnauthorizedException('Invalid operator assertion');

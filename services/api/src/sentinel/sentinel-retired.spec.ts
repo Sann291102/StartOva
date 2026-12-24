@@ -4,6 +4,7 @@ import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { afterEach, describe, expect, it } from 'vitest';
 import { AuthGuard } from '../auth/auth.guard';
 import { CapabilityGuard } from '../entitlements/capability.guard';
+import { SentinelIntelligenceController } from '../sentinel-intelligence/sentinel-intelligence.controller';
 import { SentinelController } from './sentinel.controller';
 import { SentinelPyProxyController } from './sentinel-py.proxy.controller';
 import { SentinelPyController } from './sentinel-py.controller';
@@ -47,8 +48,8 @@ describe('SentinelRetiredGuard', () => {
     expect(new SentinelRetiredGuard().canActivate()).toBe(true);
   });
 
-  it('runs after sign-in and before the entitlement check on both customer controllers', () => {
-    for (const ctrl of [SentinelController, SentinelPyProxyController]) {
+  it('runs after sign-in and before the entitlement check on every customer controller', () => {
+    for (const ctrl of [SentinelController, SentinelPyProxyController, SentinelIntelligenceController]) {
       expect(Reflect.getMetadata(GUARDS_METADATA, ctrl)).toEqual([AuthGuard, SentinelRetiredGuard, CapabilityGuard]);
     }
   });

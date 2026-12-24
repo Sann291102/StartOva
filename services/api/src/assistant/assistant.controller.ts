@@ -1,6 +1,7 @@
 import { Body, Controller, Post, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import { EXPENSIVE_LIMIT } from '../common/throttling';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
@@ -9,12 +10,12 @@ import { AssistantApiService } from './assistant.service';
 type AuthedRequest = { user: { sub: string } };
 
 /**
- * DOCUMENTATION MODEL ONLY — same convention as `sentinel.controller.ts`: the
- * handler keeps its inline `@Body()` type so the global ValidationPipe skips
- * it, and this class exists to give the generated reference a real schema.
+ * The bodies of these routes, checked by the global ValidationPipe: 400 for a wrong type, a missing field or too much
+ * text, and fields that are not named here are dropped.
  */
 class InterpretBody {
   @ApiProperty({ example: 'take me to my journal', description: 'What the user said or typed.' })
+  @IsString() @MaxLength(20000)
   utterance!: string;
 
   @ApiProperty({
@@ -23,6 +24,7 @@ class InterpretBody {
     description:
       'Read-only workspace context (active route, selected symbol, visible panels). Never contains credentials or positions.',
   })
+  @IsOptional() @IsObject()
   context?: Record<string, unknown>;
 }
 
@@ -55,7 +57,7 @@ export class AssistantController {
   @Post('interpret')
   async interpret(
     @Req() req: AuthedRequest,
-    @Body() body: { utterance?: string; context?: Record<string, unknown> },
+    @Body() body: InterpretBody,
   ) {
     const utterance = typeof body?.utterance === 'string' ? body.utterance.trim() : '';
     if (!utterance) {

@@ -28,6 +28,10 @@ export default defineConfig({
     // default) every DB spec skips and files stay parallel.
     fileParallelism: !process.env.TEST_DATABASE_URL,
     include: [
+      // Every body a route reads is checked, read from the code itself.
+      'src/common/checked-bodies.spec.ts',
+      // And who stands at the door of every route.
+      'src/common/route-guards.spec.ts',
       // Markets: watchlists, scans and what their routes accept. The .db one needs TEST_DATABASE_URL.
       'src/markets/scan.spec.ts',
       'src/markets/watchlists.db.spec.ts',

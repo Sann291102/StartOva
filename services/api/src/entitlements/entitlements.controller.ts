@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiProperty, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { IsBoolean, IsISO8601, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { AdminTokenGuard } from '../auth/admin-token.guard';
 import { EXPENSIVE_LIMIT } from '../common/throttling';
@@ -8,27 +9,20 @@ import { SECURITY } from '../swagger/swagger.setup';
 import { EntitlementsService } from './entitlements.service';
 
 /**
- * DOCUMENTATION MODELS ONLY — deliberately not the handler parameter types.
- *
- * The operator handlers below type their `@Body()` as an inline object, which
- * makes the emitted design type `Object`, which `ValidationPipe` skips. Swapping
- * those signatures to these classes would change runtime behaviour in two ways
- * at once: bodies that are accepted today would start returning 400, and — since
- * `whitelist: true` is set globally — any property without a `class-validator`
- * decorator would be silently stripped before the handler saw it.
- *
- * So these carry `@ApiProperty` and nothing else, and are attached with
- * `@ApiBody({ type })`. The reference gets a named, complete model; the wire
- * behaviour is byte-for-byte what it was.
+ * The bodies of these routes, checked by the global ValidationPipe: 400 for a wrong type, a missing field or too much
+ * text, and fields that are not named here are dropped.
  */
 class ActivateSubscriptionBody {
   @ApiProperty({ description: 'User receiving the plan.' })
+  @IsString() @MinLength(1) @MaxLength(64)
   userId!: string;
 
   @ApiProperty({ description: 'Plan code as listed by GET /entitlements/plans.', example: 'pro' })
+  @IsString() @MinLength(1) @MaxLength(64)
   planCode!: string;
 
   @ApiProperty({ required: false, description: 'Mark the subscription as a trial.' })
+  @IsOptional() @IsBoolean()
   trial?: boolean;
 
   @ApiProperty({
@@ -37,6 +31,7 @@ class ActivateSubscriptionBody {
     description: 'ISO 8601. Null or omitted means it does not expire on its own.',
     example: '2026-12-31T00:00:00.000Z',
   })
+  @IsOptional() @IsISO8601()
   expiresAt?: string | null;
 }
 
@@ -45,6 +40,7 @@ class RedeemCodeBody {
     description: 'The access code. Case-insensitive; a leading # is ignored. No codes are live since 2026-12-22, so every code currently answers 400.',
     example: 'EXAMPLE-CODE',
   })
+  @IsString() @MaxLength(100)
   code!: string;
 }
 
@@ -54,23 +50,29 @@ class CancelSubscriptionBody {
     default: true,
     description: 'Cancel at period end (default) rather than immediately.',
   })
+  @IsOptional() @IsBoolean()
   atPeriodEnd?: boolean;
 }
 
 class CreateOverrideBody {
   @ApiProperty()
+  @IsString() @MinLength(1) @MaxLength(64)
   userId!: string;
 
   @ApiProperty({ description: 'Capability key, e.g. `sentinel`.', example: 'sentinel' })
+  @IsString() @MinLength(1) @MaxLength(100)
   capability!: string;
 
   @ApiProperty({ description: 'True grants the capability, false denies it regardless of plan.' })
+  @IsBoolean()
   granted!: boolean;
 
   @ApiProperty({ description: 'Why this override exists. Recorded with the grant.' })
+  @IsString() @MinLength(1) @MaxLength(500)
   reason!: string;
 
   @ApiProperty({ required: false, default: 'admin-api', description: 'Attribution for the audit trail.' })
+  @IsOptional() @IsString() @MaxLength(100)
   grantedBy?: string;
 
   @ApiProperty({
@@ -78,6 +80,7 @@ class CreateOverrideBody {
     nullable: true,
     description: 'ISO 8601. Null or omitted means the override does not expire.',
   })
+  @IsOptional() @IsISO8601()
   expiresAt?: string | null;
 }
 
@@ -142,7 +145,7 @@ export class EntitlementsController {
   @UseGuards(AuthGuard)
   @Throttle(EXPENSIVE_LIMIT)
   @Post('redeem')
-  async redeem(@Req() req: { user: { sub: string } }, @Body() body: { code?: string }) {
+  async redeem(@Req() req: { user: { sub: string } }, @Body() body: RedeemCodeBody) {
     return this.entitlements.redeem(req.user.sub, body?.code ?? '');
   }
 
@@ -156,13 +159,7 @@ export class EntitlementsController {
   @UseGuards(AdminTokenGuard)
   @Post('admin/subscriptions')
   async activate(
-    @Body()
-    body: {
-      userId: string;
-      planCode: string;
-      trial?: boolean;
-      expiresAt?: string | null;
-    },
+    @Body() body: ActivateSubscriptionBody,
   ) {
     return this.entitlements.activate(body.userId, body.planCode, {
       trial: body.trial,
@@ -175,7 +172,7 @@ export class EntitlementsController {
   @ApiBody({ type: CancelSubscriptionBody, required: false })
   @UseGuards(AdminTokenGuard)
   @Post('admin/subscriptions/:id/cancel')
-  async cancel(@Param('id') id: string, @Body() body: { atPeriodEnd?: boolean }) {
+  async cancel(@Param('id') id: string, @Body() body: CancelSubscriptionBody) {
     return this.entitlements.cancel(id, body?.atPeriodEnd ?? true);
   }
 
@@ -185,15 +182,7 @@ export class EntitlementsController {
   @UseGuards(AdminTokenGuard)
   @Post('admin/overrides')
   async override(
-    @Body()
-    body: {
-      userId: string;
-      capability: string;
-      granted: boolean;
-      reason: string;
-      grantedBy?: string;
-      expiresAt?: string | null;
-    },
+    @Body() body: CreateOverrideBody,
   ) {
     return this.entitlements.createOverride({
       userId: body.userId,

@@ -132,6 +132,12 @@ export class ModifyOrderDto {
   triggerPrice?: number;
 }
 
+class ResetWalletDto {
+  @ApiProperty({ description: 'Must be true: the reset closes everything that is open.' })
+  @IsOptional() @IsBoolean()
+  confirm?: boolean;
+}
+
 /**
  * Paper Trading OMS — Phase 1 (backend foundation). Extends the original
  * market-order-only `sim` routes (see archive/README.md) into a full order
@@ -196,7 +202,7 @@ export class SimController {
    * `{ "confirm": true }` — an accidental bare POST does nothing.
    */
   @Post('wallet/reset')
-  resetWallet(@Req() req: any, @Body() body: { confirm?: boolean }) {
+  resetWallet(@Req() req: any, @Body() body: ResetWalletDto) {
     if (body?.confirm !== true) {
       throw new BadRequestException('Send { "confirm": true } to reset your balance to ₹10,00,000.');
     }

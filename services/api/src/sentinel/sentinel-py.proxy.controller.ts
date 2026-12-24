@@ -1,12 +1,20 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
+import { IsString, MaxLength } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
+import { PlainObjectPipe } from '../common/plain-object.pipe';
 import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { SentinelPyService } from './sentinel-py.service';
 import { SentinelRetiredGuard } from './sentinel-retired';
 
 type AuthedRequest = { user: { sub: string } };
+
+class ParseStrategyBody {
+  @ApiProperty({ description: 'The strategy in the words of the person.' })
+  @IsString() @MaxLength(20000)
+  text!: string;
+}
 
 /**
  * User-facing routes for the Python Sentinel (services/sentinel-py):
@@ -35,8 +43,8 @@ export class SentinelPyProxyController {
    * accepts or edits it before `POST /strategies` persists anything.
    */
   @Post('strategies/parse')
-  parse(@Body() body: { text?: string }) {
-    return this.sentinelPy.parseStrategy(String(body?.text ?? ''));
+  parse(@Body() body: ParseStrategyBody) {
+    return this.sentinelPy.parseStrategy(body.text);
   }
 
   @Get('strategies/templates')
@@ -54,7 +62,7 @@ export class SentinelPyProxyController {
   }
 
   @Post('strategies')
-  createStrategy(@Req() req: AuthedRequest, @Body() body: unknown) {
+  createStrategy(@Req() req: AuthedRequest, @Body(new PlainObjectPipe()) body: unknown) {
     return this.sentinelPy.createStrategy(req.user.sub, body);
   }
 
@@ -69,7 +77,7 @@ export class SentinelPyProxyController {
   }
 
   @Patch('strategies/:id')
-  updateStrategy(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+  updateStrategy(@Req() req: AuthedRequest, @Param('id') id: string, @Body(new PlainObjectPipe()) body: unknown) {
     return this.sentinelPy.updateStrategy(req.user.sub, id, body);
   }
 
@@ -96,7 +104,7 @@ export class SentinelPyProxyController {
   /** Apply a strategy to an instrument: symbol plus, for an option, the
    * strike/type/expiry the user picked. */
   @Post('watch')
-  createWatch(@Req() req: AuthedRequest, @Body() body: unknown) {
+  createWatch(@Req() req: AuthedRequest, @Body(new PlainObjectPipe()) body: unknown) {
     return this.sentinelPy.createWatch(req.user.sub, body);
   }
 
@@ -113,7 +121,7 @@ export class SentinelPyProxyController {
   /** "I have taken this position" — the user's own entry, invalidation level
    * and direction. Sentinel proposes none of them. */
   @Post('watch/:id/position')
-  openPosition(@Req() req: AuthedRequest, @Param('id') id: string, @Body() body: unknown) {
+  openPosition(@Req() req: AuthedRequest, @Param('id') id: string, @Body(new PlainObjectPipe()) body: unknown) {
     return this.sentinelPy.openPosition(req.user.sub, id, body);
   }
 
