@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, KeyValue, Section, SegmentedControl, Skeleton, UiLink, Unavailable } from '@startova/ui';
 import { Money, RowAction, chartHref } from '@/components/account/parts';
-import { PositionsTable } from '@/components/account/tables';
+import { PositionsTable, Result } from '@/components/account/tables';
 import { bestAndWorst, sharesOf } from '@/lib/account/overview';
 import { fmt, inr } from '@/lib/format';
 import { fetchPortfolioValueSeries, type PortfolioValueRange } from '@/lib/oms';
@@ -56,7 +56,7 @@ export function Overview({ book, phone }: { book: Book; phone: boolean }) {
               <li key={p.id} className="border-b border-border">
                 <button type="button" aria-label={`Manage ${p.displayName}`} onClick={() => book.manage(p)} className="flex min-h-[56px] w-full items-center justify-between gap-3 text-left text-[13px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
                   <span className="min-w-0"><b className="block truncate text-[14px] font-semibold">{p.displayName}</b><span className="text-[12px] text-muted">{p.quantity > 0 ? 'Long' : 'Short'} {Math.abs(p.quantity)}, by {p.agent ? 'an agent' : 'you'}</span></span>
-                  <span className="shrink-0 text-right"><Money value={p.unrealizedPnl} /><span className="block text-[12px] text-muted">{fmt(p.currentPrice)}{p.priceStatus === 'stale' && ', old'}</span></span>
+                  <span className="shrink-0 text-right"><Result p={p} /><span className="block text-[12px] text-muted">{p.priceStatus === 'stale' ? 'No live price' : fmt(p.currentPrice)}</span></span>
                 </button>
               </li>
             ))}

@@ -28,7 +28,7 @@ function Window({ order: o, onClose }: { order: OrderDto; onClose: () => void })
   const bad = (on: boolean, text: string) => on && !(Number(text) > 0);
   const ready = !wrong && !bad(hasPrice, price) && !bad(hasTrigger, trigger);
 
-  const save = () => run(() => modifyOrder(o.id, { quantity: Number(quantity), ...(hasPrice ? { price: Number(price) } : {}), ...(hasTrigger ? { triggerPrice: Number(trigger) } : {}) })).then((ok) => { if (ok) onClose(); });
+  const save = () => run(() => modifyOrder(o.id, { ...(Number(quantity) !== o.quantity ? { quantity: Number(quantity) } : {}), ...(hasPrice ? { price: Number(price) } : {}), ...(hasTrigger ? { triggerPrice: Number(trigger) } : {}) })).then((ok) => { if (ok) onClose(); });
   const number = (label: string, value: string, set: (v: string) => void, on: boolean) => on && (
     <Field label={label} error={bad(on, value) ? 'Type a price.' : undefined}>{(c) => <TextInput {...c} inputMode="decimal" autoComplete="off" maxLength={14} value={value} onChange={(e) => set(e.target.value)} className="tabular-nums" />}</Field>
   );

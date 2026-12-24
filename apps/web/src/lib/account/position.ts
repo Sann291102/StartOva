@@ -40,6 +40,8 @@ export function readLevel(kind: ExitKind, typed: string, p: PositionDto): { leve
   if (text === '') return { level: null, wrong: null };
   const level = Number(text);
   if (!/^\d+(\.\d{1,2})?$/.test(text) || !(level > 0)) return { level: null, wrong: 'Type a price, or leave it empty.' };
+  // Without a live price nothing says on which side of it the level lies.
+  if (p.priceStatus === 'stale') return { level: null, wrong: 'There is no live price now, so this cannot be checked. Try again in a moment.' };
   const below = (kind === 'stop') === p.quantity > 0;
   if (below ? level >= p.currentPrice : level <= p.currentPrice) return { level: null, wrong: `It must be ${below ? 'below' : 'above'} the price, ${fmt(p.currentPrice)}. Otherwise it closes at once.` };
   return { level, wrong: null };
@@ -68,7 +70,7 @@ export function linesOf(open: readonly PositionDto[], orders: readonly OrderDto[
   const lines: ChartPriceLine[] = [];
   for (const p of open.filter((x) => x.symbol === symbol)) {
     const held = Math.abs(p.quantity);
-    lines.push({ price: p.avgPrice, title: `${p.agent ? 'Entry' : 'Your entry'}, ${held} ${sideOf(p.quantity).toLowerCase()}, ${signed(p.unrealizedPnl)}`, colorToken: '--accent' });
+    lines.push({ price: p.avgPrice, title: `${p.agent ? 'Entry' : 'Your entry'}, ${held} ${sideOf(p.quantity).toLowerCase()}, ${p.priceStatus === 'stale' ? 'no live price' : signed(p.unrealizedPnl)}`, colorToken: '--accent' });
     const own = ownExits(p, orders);
     for (const kind of ['stop', 'exit'] as const) {
       const order = own[kind];

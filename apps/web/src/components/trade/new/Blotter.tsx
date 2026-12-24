@@ -6,7 +6,7 @@ import { Ask, type Asked } from '@/components/account/Ask';
 import { ManagePosition, type ManageTab } from '@/components/account/ManagePosition';
 import { OrderWindow, changeable } from '@/components/account/OrderWindow';
 import { Money, RowAction, chartHref, useAccount } from '@/components/account/parts';
-import { NO_POSITIONS, OrderLines, OrdersTable, PositionLines, PositionsTable, Price, TradeLines, TradesTable } from '@/components/account/tables';
+import { NO_POSITIONS, OrderLines, OrdersTable, PositionLines, PositionsTable, Price, Result, TradeLines, TradesTable } from '@/components/account/tables';
 import { storyOf } from '@/lib/account/position';
 import { dayKey, isWaiting, nameOf, sideOf } from '@/lib/account/words';
 import { fmt, inr } from '@/lib/format';
@@ -153,7 +153,7 @@ function Chosen({ position: p, orders, trades, onExit, onManage }: { position: P
         <KeyValue items={[
           { label: 'Average', value: fmt(p.avgPrice) },
           { label: 'Now', value: <Price p={p} /> },
-          { label: 'Result', value: <><Money value={p.unrealizedPnl} />{paid > 0 && `, ${p.unrealizedPnl > 0 ? '+' : p.unrealizedPnl < 0 ? '−' : ''}${Math.abs((p.unrealizedPnl / paid) * 100).toFixed(2)}%`}</> },
+          { label: 'Result', value: p.priceStatus === 'stale' ? <Result p={p} /> : <><Money value={p.unrealizedPnl} />{paid > 0 && `, ${p.unrealizedPnl > 0 ? '+' : p.unrealizedPnl < 0 ? '−' : ''}${Math.abs((p.unrealizedPnl / paid) * 100).toFixed(2)}%`}</> },
           { label: 'Margin used', value: inr(p.marginUsed) },
           { label: 'Charges so far', value: charges === null ? 'Not in the list' : inr(charges, 2) },
         ]} />

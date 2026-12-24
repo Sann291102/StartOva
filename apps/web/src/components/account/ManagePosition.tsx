@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Dialog, Field, KeyValue, SegmentedControl, SelectInput, Skeleton, Tag, TextInput } from '@startova/ui';
+import { Button, Dialog, Field, KeyValue, SegmentedControl, SelectInput, Skeleton, TextInput } from '@startova/ui';
 import { FrictionPrompt } from '@/components/discipline/FrictionPrompt';
 import { marginAfter, partOf, signed, storyOf, wrongCount } from '@/lib/account/position';
 import { Refused, said } from '@/lib/account/said';
@@ -12,7 +12,8 @@ import { fmt, inr } from '@/lib/format';
 import { convertPosition, exitPosition, placeOrder, previewConvertPosition, type OrderDto, type PositionDto, type ProductType, type TradeDto } from '@/lib/oms';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
 import { OwnExits } from './OwnExits';
-import { Money, useAction } from './parts';
+import { useAction } from './parts';
+import { Price, Result } from './tables';
 
 export type ManageTab = 'part' | 'all' | 'add' | 'reverse' | 'product' | 'exits';
 const TABS: ReadonlyArray<{ value: ManageTab; label: string }> = [
@@ -81,18 +82,19 @@ function Manage({ position: p, first, orders, trades, onClose }: { position: Pos
     if (tab === 'add' || tab === 'reverse') {
       // The window with the person's rules opens on the page; this one makes room for it.
       if (useDisciplineStore.getState().askForRules()) return onClose();
-      return trade({ symbol: p.symbol, side: tab === 'add' ? more : close, type: 'MARKET', quantity: tab === 'add' ? n : held * 2, productType: p.productType });
+      return trade({ symbol: p.symbol, side: tab === 'add' ? more : close, type: 'MARKET', quantity: tab === 'add' ? n : held * 2, productType: p.productType, ...(tab === 'reverse' ? { expectedPosition: p.quantity } : {}) });
     }
     const ok = await run(async () => {
       if (tab === 'product') await convertPosition(p.instrumentId, p.productType, to);
-      else if (tab === 'part' && type === 'LIMIT') accepted(await placeOrder({ symbol: p.symbol, side: close, type: 'LIMIT', quantity: n, price, productType: p.productType }));
+      else if (tab === 'part' && type === 'LIMIT') accepted(await placeOrder({ symbol: p.symbol, side: close, type: 'LIMIT', quantity: n, price, productType: p.productType, reduceOnly: true }));
       else accepted(await exitPosition(p.instrumentId, p.productType, tab === 'part' ? n : undefined));
     });
     if (ok) onClose();
   }
 
   const verb = long ? 'Sell' : 'Buy back';
-  const now = `${p.priceStatus === 'stale' ? 'the last known price' : 'the market price, now'} ${fmt(p.currentPrice)}`;
+  const stale = p.priceStatus === 'stale';
+  const now = `the market price${stale ? ' (there is no live price now, so it may be refused)' : `, now ${fmt(p.currentPrice)}`}`;
   const button = { part: `${verb} ${n || ''} on paper`.replace('  ', ' '), all: `${verb} all ${held} on paper`, add: `${long ? 'Buy' : 'Sell'} ${n || ''} more on paper`.replace('  ', ' '), reverse: `Turn to ${long ? 'short' : 'long'} ${held}`, product: `Change to ${PRODUCT[to].toLowerCase()}`, exits: '' }[tab];
   const countField = (label: string) => (
     <Field label={label} error={wrong ?? undefined} hint={p.lotSize > 1 ? `1 lot is ${p.lotSize}.` : undefined}>
@@ -103,12 +105,12 @@ function Manage({ position: p, first, orders, trades, onClose }: { position: Pos
     part: (
       <div className="grid gap-3.5 min-[620px]:grid-cols-2">
         {countField('Quantity to close')}
-        <Field label="Order type">{(c) => <SelectInput {...c} value={type} onChange={(e) => { setType(e.target.value as 'MARKET' | 'LIMIT'); if (!limit) setLimit(p.currentPrice.toFixed(2)); }}><option value="MARKET">Market</option><option value="LIMIT">Limit</option></SelectInput>}</Field>
+        <Field label="Order type">{(c) => <SelectInput {...c} value={type} onChange={(e) => setType(e.target.value as 'MARKET' | 'LIMIT')}><option value="MARKET">Market</option><option value="LIMIT">Limit</option></SelectInput>}</Field>
         {type === 'LIMIT' && <Field label="Your price" error={wrongPrice ?? undefined} hint="Waits until the market reaches it, or until the next close of the market.">{(c) => <TextInput {...c} inputMode="decimal" autoComplete="off" maxLength={14} value={limit} onChange={(e) => setLimit(e.target.value)} className="tabular-nums" />}</Field>}
       </div>
     ),
     all: <p>All {held} are {long ? 'sold' : 'bought back'} on paper at {now}. Orders that wait to close it end with it.</p>,
-    add: <>{countField('Quantity to add')}<p>{long ? 'Bought' : 'Sold'} on paper at {now}{n > 0 && <>, about {inr(n * p.currentPrice)}</>}. This is a new trade and counts for your limits.</p></>,
+    add: <>{countField('Quantity to add')}<p>{long ? 'Bought' : 'Sold'} on paper at {now}{n > 0 && !stale && <>, about {inr(n * p.currentPrice)}</>}. This is a new trade and counts for your limits.</p></>,
     reverse: <p>One order {long ? 'sells' : 'buys'} {held * 2}: it closes your {held} {sideOf(p.quantity).toLowerCase()} and opens {held} {long ? 'short' : 'long'}, at {now}. This is a new trade and counts for your limits. Your own exits end with the old position.</p>,
     product: (
       <>
@@ -123,8 +125,8 @@ function Manage({ position: p, first, orders, trades, onClose }: { position: Pos
       <div className="grid gap-x-8 min-[620px]:grid-cols-2">
         <KeyValue items={[
           { label: 'Average', value: fmt(p.avgPrice) },
-          { label: 'Now', value: <>{p.priceStatus === 'stale' && <Tag tone="amber" className="mr-1.5">Old</Tag>}{fmt(p.currentPrice)}</> },
-          { label: 'Result', value: <Money value={p.unrealizedPnl} /> },
+          { label: 'Now', value: <Price p={p} /> },
+          { label: 'Result', value: <Result p={p} /> },
           ...(p.agent ? [{ label: 'Agent', value: openerOf(p).note }] : []),
           { label: 'Opened', value: opened ? `${moment(opened.at)}, by ${opened.who === 'You' ? 'you' : 'an agent'}` : 'Older than the list' },
         ]} />

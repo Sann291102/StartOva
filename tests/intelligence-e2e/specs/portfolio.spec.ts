@@ -43,7 +43,7 @@ function writes(page: Page): string[] {
 const waiting = (orders: Order[]) => orders.filter((o) => ['OPEN', 'TRIGGER_PENDING'].includes(o.status)).map((o) => [o.type, o.side, o.quantity, Number(o.price ?? o.triggerPrice), Number(o.marginBlocked)]).sort();
 
 test('my own stop and exit: typed by me, waiting on the server, and gone with the position', async ({ page }) => {
-  const { place, read, held } = await trader(page, 'ownexits');
+  const { headers, place, read, held } = await trader(page, 'ownexits');
   await place({ quantity: 10 });
   await page.goto('/trade?symbol=TESTONE');
   const box = page.getByTestId('your-position');
@@ -65,6 +65,9 @@ test('my own stop and exit: typed by me, waiting on the server, and gone with th
   await expect(box.getByText('Saved.')).toBeVisible(SLOW);
   expect(sent).toEqual(['POST orders', 'POST orders']);
   expect(waiting(await read<Order[]>('orders'))).toEqual([['LIMIT', 'SELL', 10, 120, 0], ['SL_M', 'SELL', 10, 90, 0]]);
+  // Setting them is no new trade and costs none of the day.
+  const day = (await (await page.request.get(`${API}/discipline/today`, { headers })).json()) as { session: { budget: { tradesTaken: number } } | null };
+  if (day.session) expect(day.session.budget.tradesTaken).toBe(1);
   await expect(page.getByRole('region', { name: 'What the lines are' })).toContainText('Where you said you would stop');
 
   await exit.fill('130');

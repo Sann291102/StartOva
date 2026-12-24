@@ -45,10 +45,10 @@ export function Holdings({ book }: { book: Book }) {
         { key: 'name', label: 'Stock', sortBy: (h) => h.displayName, align: 'left', cell: (h) => <UiLink href={chartHref(h.symbol)} className="font-semibold hover:underline">{h.displayName}</UiLink> },
         { key: 'quantity', label: 'Quantity', sortBy: (h) => h.quantity, cell: (h) => h.quantity },
         { key: 'average', label: 'Average', sortBy: (h) => h.avgCost, hideOnPhone: true, cell: (h) => fmt(h.avgCost) },
-        { key: 'now', label: 'Now', sortBy: (h) => h.ltp, cell: (h) => <>{h.priceStatus === 'stale' && <Tag tone="amber" className="mr-1.5" title="There is no live price, so the average stands here">Old</Tag>}{fmt(h.ltp)}</> },
+        { key: 'now', label: 'Now', sortBy: (h) => h.ltp, cell: (h) => (h.priceStatus === 'stale' ? <Tag tone="amber" title="Its value counts at your average">No live price</Tag> : fmt(h.ltp)) },
         { key: 'value', label: 'Value', sortBy: (h) => h.currentValue, hideOnPhone: true, cell: (h) => inr(h.currentValue) },
         { key: 'day', label: 'Day', sortBy: (h) => h.dayChangePct, hideOnPhone: true, cell: (h) => <Change value={h.priceStatus === 'live' ? h.dayChangePct : null} /> },
-        { key: 'overall', label: 'Overall', sortBy: (h) => h.overallPnl, cell: (h) => <Money value={h.overallPnl} /> },
+        { key: 'overall', label: 'Overall', sortBy: (h) => h.overallPnl, cell: (h) => (h.priceStatus === 'stale' ? <span className="text-muted">Not known</span> : <Money value={h.overallPnl} />) },
         { key: 'action', label: <span className="sr-only">Action</span>, cell: (h) => <RowAction name={`Manage ${h.displayName}`} onClick={() => setManaged(h.id)}>Manage</RowAction> },
       ]} />
       <h2 className="pb-1 pt-4 text-[14px] font-semibold">Totals</h2>
@@ -73,7 +73,7 @@ function SellHolding({ holding: h, onClose }: { holding: HoldingDto | null; onCl
         <Button variant="outline" disabled={busy} onClick={onClose}>Close</Button>
       </>
     }>
-      <KeyValue items={[{ label: 'You hold', value: h.quantity }, { label: 'Average', value: fmt(h.avgCost) }, { label: 'Now', value: fmt(h.ltp) }, { label: 'Overall', value: <Money value={h.overallPnl} /> }]} />
+      <KeyValue items={[{ label: 'You hold', value: h.quantity }, { label: 'Average', value: fmt(h.avgCost) }, { label: 'Now', value: h.priceStatus === 'stale' ? 'No live price' : fmt(h.ltp) }, { label: 'Overall', value: h.priceStatus === 'stale' ? 'Not known' : <Money value={h.overallPnl} /> }]} />
       <Field label="Quantity to sell" error={wrong ?? undefined} hint="Sold at the market price.">{(c) => <TextInput {...c} inputMode="numeric" autoComplete="off" maxLength={9} value={count} onChange={(e) => setTyped(e.target.value)} className="tabular-nums" />}</Field>
       {error && <p role="alert" className="text-[13px] text-down-text">{error}</p>}
     </Dialog>

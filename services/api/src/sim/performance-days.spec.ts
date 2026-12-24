@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildDays, largestFallPct, tradeFigures, type DayTrade } from './performance-days';
+import { buildDays, knownCloses, largestFallPct, tradeFigures, type DayTrade } from './performance-days';
 
 const t = (at: string, realizedPnl: number | null, charges = 1, symbol = 'A'): DayTrade => ({ executedAt: new Date(`${at}+05:30`), realizedPnl, charges, symbol });
 
@@ -41,5 +41,14 @@ describe('the figures of all trades', () => {
     expect(largestFallPct(1000, [1100, 990, 1200, 1140])).toBe(-10);
     expect(largestFallPct(1000, [900])).toBe(-10);
     expect(largestFallPct(1000, [])).toBe(0);
+  });
+});
+
+describe('the closes a fall is measured on', () => {
+  it('leaves out a day that was worked out while positions were carried, and only that one', () => {
+    const day = (closingValue: number, unrealizedPnl: number, source: 'snapshot' | 'derived') => ({ closingValue, unrealizedPnl, source });
+    // 50,000 of open profit is missing from the day whose close was missed.
+    expect(knownCloses([day(1_050_000, 50_000, 'snapshot'), day(1_000_000, 0, 'derived'), day(1_050_000, 50_000, 'snapshot')])).toEqual([1_050_000, 1_050_000]);
+    expect(knownCloses([day(1_000_000, 0, 'derived'), day(990_000, 0, 'snapshot'), day(980_000, 0, 'derived')])).toEqual([1_000_000, 990_000, 980_000]);
   });
 });

@@ -60,7 +60,7 @@ function wordsOf(asked: Asked): { title: string; effect: string; action: string;
   switch (asked.what) {
     case 'exit': {
       const { displayName, quantity, priceStatus, currentPrice } = asked.row;
-      return { title: `Exit ${displayName}?`, effect: `All ${Math.abs(quantity)} are ${quantity > 0 ? 'sold' : 'bought back'} on paper at the market price, ${priceStatus === 'stale' ? 'last known' : 'now'} ${fmt(currentPrice)}.`, action: 'Exit position', stay: 'Keep it' };
+      return { title: `Exit ${displayName}?`, effect: `All ${Math.abs(quantity)} are ${quantity > 0 ? 'sold' : 'bought back'} on paper at the market price${priceStatus === 'stale' ? '. There is no live price now, so it may be refused' : `, now ${fmt(currentPrice)}`}.`, action: 'Exit position', stay: 'Keep it' };
     }
     case 'exits': {
       const n = many(asked.rows.length, 'position');

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Button, Change, DataTable, Dialog, KeyValue, Section, SegmentedControl, Skeleton, Unavailable } from '@startova/ui';
+import { Button, Change, DataTable, Dialog, KeyValue, Section, SegmentedControl, Skeleton, Tag, Unavailable } from '@startova/ui';
 import { Money } from '@/components/account/parts';
 import { against } from '@/lib/account/overview';
 import { signed } from '@/lib/account/position';
@@ -111,13 +111,13 @@ function Diary() {
           <DataTable caption="The account day by day" rows={q.data.rows} rowKey={(d) => d.dateKey} empty={<span className="text-[13px] text-muted">The first day appears after your first trade.</span>} columns={[
             { key: 'day', label: 'Day', cell: (d) => shortDay(d.dateKey, true) },
             { key: 'opening', label: 'Opened at', hideOnPhone: true, cell: (d) => inr(d.openingValue) },
-            { key: 'closing', label: 'Closed at', cell: (d) => inr(d.closingValue) },
+            { key: 'closing', label: 'Closed at', cell: (d) => <>{d.source === 'derived' && <Tag className="mr-1.5" title="The close of this day was not recorded. It is worked out from closed trades; open positions are not in it.">Estimated</Tag>}{inr(d.closingValue)}</> },
             { key: 'return', label: 'Change', cell: (d) => <Change value={d.dailyReturnPct} /> },
             { key: 'realized', label: 'Closed trades', hideOnPhone: true, cell: (d) => <Money value={d.realizedPnl} /> },
             { key: 'trades', label: 'Won, lost', hideOnPhone: true, cell: (d) => (d.tradesCount > 0 ? `${d.winCount}, ${d.lossCount}` : <span className="text-muted">–</span>) },
             { key: 'charges', label: 'Charges', hideOnPhone: true, cell: (d) => inr(d.charges) },
-            { key: 'best', label: 'Best', hideOnPhone: true, cell: (d) => mover(d.bestPerformer) },
-            { key: 'worst', label: 'Worst', hideOnPhone: true, cell: (d) => mover(d.worstPerformer) },
+            { key: 'best', label: 'Best', hideOnPhone: true, cell: (d) => mover(d.bestPerformer && d.bestPerformer.pnl > 0 ? d.bestPerformer : null) },
+            { key: 'worst', label: 'Worst', hideOnPhone: true, cell: (d) => mover(d.worstPerformer && d.worstPerformer.pnl < 0 ? d.worstPerformer : null) },
           ]} />
           <Pages page={page} size={SIZE} total={q.data.total} onPage={setPage} />
         </>

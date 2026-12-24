@@ -10,7 +10,9 @@ import { Money, WhoTag, chartHref } from './parts';
 /** The lists of the paper account. Trade and Portfolio draw the same rows with their own last column. */
 
 const Side = ({ quantity }: { quantity: number }) => <span className={quantity > 0 ? 'text-up-text' : 'text-down-text'}>{sideOf(quantity)}</span>;
-export const Price = ({ p }: { p: PositionDto }) => <>{p.priceStatus === 'stale' && <Tag tone="amber" className="mr-1.5" title="The last price that is known, not a live one">Old</Tag>}{fmt(p.currentPrice)}</>;
+/** Without a live price the server sends the average in its place. That is no price, so it is not shown as one. */
+export const Price = ({ p }: { p: PositionDto }) => (p.priceStatus === 'stale' ? <Tag tone="amber">No live price</Tag> : <>{fmt(p.currentPrice)}</>);
+export const Result = ({ p }: { p: PositionDto }) => (p.priceStatus === 'stale' ? <span className="text-muted">Not known</span> : <Money value={p.unrealizedPnl} />);
 const quiet = (text: string) => <span className="text-[13px] text-muted">{text}</span>;
 export const NO_POSITIONS = 'No open positions. A filled order appears here at once.';
 
@@ -27,7 +29,7 @@ export function PositionsTable({ rows, action, selected, onSelect, maxHeight, em
     { key: 'quantity', label: 'Quantity', cell: (p) => Math.abs(p.quantity) },
     { key: 'average', label: 'Average', cell: (p) => fmt(p.avgPrice) },
     { key: 'now', label: 'Now', cell: (p) => <Price p={p} /> },
-    { key: 'result', label: 'Result', cell: (p) => <Money value={p.unrealizedPnl} /> },
+    { key: 'result', label: 'Result', cell: (p) => <Result p={p} /> },
     ...(onSelect ? [] : [{ key: 'product', label: 'Product', align: 'left' as const, cell: (p: PositionDto) => PRODUCT[p.productType] }]),
     { key: 'by', label: 'Placed by', align: 'left', cell: (p) => <WhoTag by={openerOf(p)} /> },
     { key: 'action', label: <span className="sr-only">Action</span>, cell: action },
@@ -44,7 +46,7 @@ export function PositionLines({ rows, onExit, onModify, empty = NO_POSITIONS }: 
         <li key={p.id} className="border-b border-border py-2.5 text-[13px]">
           <div className="flex items-start justify-between gap-3 border-b border-border pb-2.5">
             <span className="min-w-0"><b className="block truncate text-[14px] font-semibold">{p.displayName}</b><span className="text-[12px] text-muted">{sideOf(p.quantity)} {Math.abs(p.quantity)}, by {p.agent ? 'an agent' : 'you'}, {PRODUCT[p.productType].toLowerCase()}</span></span>
-            <span className="shrink-0 text-right"><b className="font-semibold"><Money value={p.unrealizedPnl} /></b><span className="block text-[12px] text-muted">{fmt(p.avgPrice)} to {fmt(p.currentPrice)}{p.priceStatus === 'stale' && ', old'}</span></span>
+            <span className="shrink-0 text-right"><b className="font-semibold"><Result p={p} /></b><span className="block text-[12px] text-muted">{fmt(p.avgPrice)}{p.priceStatus === 'stale' ? ', no live price' : ` to ${fmt(p.currentPrice)}`}</span></span>
           </div>
           <div className="flex gap-2 pt-2.5">
             <Button variant="danger" aria-label={`Exit ${p.displayName}`} onClick={() => onExit(p)}>Exit</Button>

@@ -66,9 +66,12 @@ export interface PlaceOrderInput {
    * person's order (`PlaceOrderDto` does not carry it); `exitPosition` sets it.
    */
   reduceOnly?: boolean;
+  /** The position the person saw, long above zero. Refused (409) when it is another one by now. MARKET only. */
+  expectedPosition?: number;
 }
 
 /** The 409 a reduce-only order raises when the position is no longer there to reduce. */
+export const POSITION_MOVED = 'The position changed while you were deciding. Look at it again.';
 export const REDUCE_ONLY_REFUSED = 'reduce-only: the position is already closed or smaller than this exit';
 
 export interface ModifyOrderInput {
@@ -304,9 +307,6 @@ export class OrderService {
     if ((input.type === 'SL' || input.type === 'SL_M') && (input.triggerPrice == null || input.triggerPrice <= 0)) {
       throw new BadRequestException(`${input.type} orders require a positive triggerPrice`);
     }
-    if (input.reduceOnly && input.type !== 'MARKET') {
-      throw new BadRequestException('reduceOnly is supported for MARKET orders only');
-    }
 
     const instrument = await this.marketPrice.resolveInstrument(input.symbol);
     if (input.quantity % instrument.lotSize !== 0) {
@@ -337,6 +337,9 @@ export class OrderService {
       select: { quantity: true },
     });
     const intent = computeOrderIntent(openPosition?.quantity ?? 0, input.side, input.quantity);
+    // Meant to close, but by now it would open something: said before a limit asks for a reason.
+    if (input.reduceOnly && intent !== 'reduce') throw new ConflictException(REDUCE_ONLY_REFUSED);
+    if (input.expectedPosition != null && input.expectedPosition !== (openPosition?.quantity ?? 0)) throw new ConflictException(POSITION_MOVED);
     const disciplinePlan = await this.discipline.evaluatePlacement(
       userId,
       intent,
@@ -355,6 +358,7 @@ export class OrderService {
           where: { userId_instrumentId_productType: { userId, instrumentId: instrument.id, productType } },
           select: { quantity: true },
         });
+        if (input.expectedPosition != null && input.expectedPosition !== (held?.quantity ?? 0)) throw new ConflictException(POSITION_MOVED);
         const margin =
           computeOrderIntent(held?.quantity ?? 0, input.side, input.quantity) === 'reduce'
             ? 0
@@ -408,6 +412,7 @@ export class OrderService {
         : computeMargin(instrument, input.side, productType, referencePrice, input.quantity, restingSpot);
 
     const placed = await onPaperAccount(this.prisma, userId, async (tx, free) => {
+      if (input.reduceOnly) await this.assertReduces(tx, userId, instrument.id, productType, input.side, input.quantity);
       if (margin > free) return null;
       const order = await tx.order.create({
         data: {
@@ -435,8 +440,9 @@ export class OrderService {
       // A resting order counts against the trade limit at placement, not at
       // fill — the decision the limit governs is the one being made now. The
       // matching engine deliberately does not re-check discipline when this
-      // order later fills.
-      await this.discipline.recordPlacement(tx, disciplinePlan);
+      // order later fills. An own stop or exit is no new trade: setting one must
+      // never cost the person a trade of their day.
+      if (intent === 'open') await this.discipline.recordPlacement(tx, disciplinePlan);
       return order;
     });
     return placed ?? this.rejectNewOrder(userId, instrument, input, productType, validity, 'Insufficient margin');
@@ -779,7 +785,6 @@ export class OrderService {
       throw new BadRequestException(`Quantity must be a multiple of lot size ${order.instrument.lotSize}`);
     }
 
-    const newQuantity = patch.quantity ?? order.quantity;
     const newPrice = patch.price ?? (order.price ? Number(order.price) : undefined);
     const newTrigger = patch.triggerPrice ?? (order.triggerPrice ? Number(order.triggerPrice) : undefined);
     const referencePrice = order.type === 'LIMIT' ? newPrice! : (newTrigger ?? Number(order.price ?? 0));
@@ -788,6 +793,16 @@ export class OrderService {
       where: { userId_instrumentId_productType: { userId, instrumentId: order.instrumentId, productType: order.productType } },
       select: { quantity: true },
     });
+    let newQuantity = patch.quantity ?? order.quantity;
+    if (Number(order.marginBlocked) === 0) {
+      // It only closes. Made larger than the position it would open the other side,
+      // past the limits every new trade is asked about.
+      const closable = Math.max(0, order.side === 'SELL' ? (held?.quantity ?? 0) : -(held?.quantity ?? 0));
+      if (closable === 0 || (patch.quantity ?? 0) > closable) {
+        throw new BadRequestException(`This order closes a position of ${closable} and cannot be larger. Place a new order instead.`);
+      }
+      newQuantity = Math.min(newQuantity, closable);
+    }
     const newMargin =
       computeOrderIntent(held?.quantity ?? 0, order.side, newQuantity) === 'reduce'
         ? 0

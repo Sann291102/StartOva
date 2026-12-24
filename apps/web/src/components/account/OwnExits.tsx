@@ -16,7 +16,7 @@ async function send(p: PositionDto, c: ExitChange): Promise<void> {
   if (c.do === 'cancel') return void (await cancelOrder(c.id));
   const price = c.kind === 'stop' ? { triggerPrice: c.level } : { price: c.level };
   if (c.do === 'change') return void (await modifyOrder(c.id, { quantity, ...price }));
-  const o = await placeOrder({ symbol: p.symbol, side: p.quantity > 0 ? 'SELL' : 'BUY', type: c.kind === 'stop' ? 'SL_M' : 'LIMIT', quantity, productType: p.productType, ...price });
+  const o = await placeOrder({ symbol: p.symbol, side: p.quantity > 0 ? 'SELL' : 'BUY', type: c.kind === 'stop' ? 'SL_M' : 'LIMIT', quantity, productType: p.productType, reduceOnly: true, ...price });
   if (o.status === 'REJECTED') throw new Refused(o.rejectReason ?? 'The order was refused.');
 }
 

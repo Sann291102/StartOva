@@ -29,6 +29,7 @@ describe('the own stop and exit of a position', () => {
     expect(readLevel('stop', '2290', short).wrong).toMatch(/above/);
     expect(readLevel('exit', '2290', short)).toEqual({ level: 2290, wrong: null });
     expect(readLevel('stop', ' ', long)).toEqual({ level: null, wrong: null });
+    expect(readLevel('stop', '90', position({ priceStatus: 'stale' }))).toMatchObject({ level: null, wrong: expect.stringMatching(/no live price/) });
     for (const text of ['-5', '0', 'abc', '1e3', '22.333']) expect(readLevel('stop', text, long).wrong).toBe('Type a price, or leave it empty.');
   });
   it('say what they would bring, and never a level of their own', () => {

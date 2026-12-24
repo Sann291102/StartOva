@@ -345,6 +345,31 @@ describe.skipIf(!DATABASE_URL)('a paper account under simultaneous actions (real
       await expectAddsUp();
     });
 
+    it('cannot be changed into an order that opens the other side', async () => {
+      await buy(100, { productType: 'MIS' });
+      const order = await stop(100);
+      await expect(orders.modifyOrder(userId, order.id, { quantity: 150 })).rejects.toThrow(/cannot be larger/);
+      await orders.exitPosition(userId, instrument.id, 'MIS', 60);
+      // Only its price is changed: it goes on with what is left.
+      await orders.modifyOrder(userId, order.id, { triggerPrice: 96 });
+      expect(await resting(order.id)).toMatchObject({ quantity: 40, status: 'TRIGGER_PENDING' });
+      expect(Number((await resting(order.id)).marginBlocked)).toBe(0);
+      await expectAddsUp();
+    });
+
+    it('an own exit made from an old list is refused and opens nothing, and so is an old reversal', async () => {
+      const own = { reduceOnly: true, symbol: SYMBOL, side: 'SELL' as const, productType: 'MIS' as const };
+      await expect(orders.placeOrder(userId, { ...own, type: 'LIMIT', price: 200, quantity: 10 })).rejects.toThrow(/^reduce-only/);
+      await buy(50, { productType: 'MIS' });
+      await expect(orders.placeOrder(userId, { ...own, type: 'SL_M', triggerPrice: 90, quantity: 100 })).rejects.toThrow(/^reduce-only/);
+      expect(await orders.placeOrder(userId, { ...own, type: 'SL_M', triggerPrice: 90, quantity: 50 })).toMatchObject({ status: 'TRIGGER_PENDING' });
+      const turn = { symbol: SYMBOL, side: 'SELL' as const, type: 'MARKET' as const, productType: 'MIS' as const };
+      await expect(orders.placeOrder(userId, { ...turn, quantity: 200, expectedPosition: 100 })).rejects.toThrow(/position changed/);
+      await orders.placeOrder(userId, { ...turn, quantity: 100, expectedPosition: 50 });
+      expect(await held('MIS')).toBe(-50);
+      await expectAddsUp();
+    });
+
     it('closes a part on request, never more than is held, and the stop covers the rest', async () => {
       await buy(100, { productType: 'MIS' });
       const order = await stop(100);

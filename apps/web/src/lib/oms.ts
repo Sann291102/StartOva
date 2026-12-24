@@ -71,6 +71,10 @@ export interface PlaceOrderRequest {
   validity?: OrderValidity;
   price?: number;
   triggerPrice?: number;
+  /** Refused when the order would do more than make the position smaller. */
+  reduceOnly?: boolean;
+  /** The quantity held as it was shown; refused when it is another one by now. */
+  expectedPosition?: number;
 }
 
 export interface OrderDto extends OrderAttribution {

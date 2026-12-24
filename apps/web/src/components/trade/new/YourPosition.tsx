@@ -5,7 +5,8 @@ import { Button, Tag } from '@startova/ui';
 import { Ask, type Asked } from '@/components/account/Ask';
 import { ManagePosition } from '@/components/account/ManagePosition';
 import { OwnExits } from '@/components/account/OwnExits';
-import { Money, type useAccount } from '@/components/account/parts';
+import type { useAccount } from '@/components/account/parts';
+import { Result } from '@/components/account/tables';
 import { PRODUCT, sideOf } from '@/lib/account/words';
 import { fmt } from '@/lib/format';
 
@@ -20,7 +21,7 @@ export function YourPosition({ account, symbol }: { account: ReturnType<typeof u
       {held.map((p) => (
         <section key={p.id} aria-label="Your position" data-testid="your-position" className="flex flex-col gap-2.5 rounded-card border border-border bg-card p-3.5">
           <div className="flex items-center gap-2"><h2 className="text-[14px] font-semibold">{p.agent ? 'Position of an agent' : 'Your position'}</h2><Tag tone="amber" className="ml-auto">Paper</Tag></div>
-          <p><b className="block text-[22px] leading-7"><Money value={p.unrealizedPnl} /></b><span className="text-[12px] text-muted">{Math.abs(p.quantity)} {sideOf(p.quantity).toLowerCase()}, {p.quantity > 0 ? 'bought' : 'sold'} at {fmt(p.avgPrice)}, {PRODUCT[p.productType].toLowerCase()}{p.priceStatus === 'stale' && '. The price is an old one'}</span></p>
+          <p><b className="block text-[22px] leading-7"><Result p={p} /></b><span className="text-[12px] text-muted">{Math.abs(p.quantity)} {sideOf(p.quantity).toLowerCase()}, {p.quantity > 0 ? 'bought' : 'sold'} at {fmt(p.avgPrice)}, {PRODUCT[p.productType].toLowerCase()}{p.priceStatus === 'stale' && '. There is no live price now'}</span></p>
           {/* An agent closes its own positions; a second stop beside its own would only confuse both. */}
           {!p.agent && <OwnExits position={p} orders={orders.data} />}
           <div className="grid grid-cols-2 gap-2">
@@ -46,6 +47,7 @@ export function LineKey({ stop, exit }: { stop: boolean; exit: boolean }) {
         {stop && line('border-dashed border-down-text', 'Where you said you would stop')}
         {exit && line('border-dashed border-up-text', 'Where you said you would close')}
       </ul>
+      {(stop || exit) && <p className="pt-1.5 text-[12px] text-muted">A price outside the chart has no line.</p>}
     </section>
   );
 }

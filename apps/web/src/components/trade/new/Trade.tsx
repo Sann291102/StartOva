@@ -133,8 +133,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
     if (!isOpen('orderTicket') && (extra.orderTicket || side)) right.unshift(<div key="ticket">{ticket}</div>);
     if (held.length > 0 && right.length > 0) {
       const own = held.map((p) => ownExits(p, account.orders.data));
-      right.unshift(<YourPosition key="position" account={account} symbol={traded} />);
-      right.push(<LineKey key="lines" stop={own.some((o) => o.stop)} exit={own.some((o) => o.exit)} />);
+      right.unshift(<YourPosition key="position" account={account} symbol={traded} />, <LineKey key="lines" stop={own.some((o) => o.stop)} exit={own.some((o) => o.exit)} />);
     }
     const middle = place('middle', view === 'optionChain' ? ['optionChain'] : []);
     const below = place('below', view === 'optionChain' ? ['optionChain'] : []);

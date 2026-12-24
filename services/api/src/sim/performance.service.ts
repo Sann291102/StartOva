@@ -3,7 +3,7 @@ import { LeaderElectionService } from '../common/leader-election';
 import { nonOverlapping } from '../common/non-overlapping';
 import { PrismaService } from '../prisma/prisma.service';
 import { PortfolioService, type PortfolioSummary } from './portfolio.service';
-import { buildDays, largestFallPct, moversOf, pctReturn, round2, tradeFigures, type DayTrade, type TradeFigures } from './performance-days';
+import { buildDays, knownCloses, largestFallPct, moversOf, pctReturn, round2, tradeFigures, type DayTrade, type TradeFigures } from './performance-days';
 import { isTradingDay, istDateKey, istMidnightUtc } from '../discipline/market-calendar';
 
 const SWEEP_MS = 10 * 60_000; // EOD capture, not price-driven — coarse cadence is enough
@@ -334,6 +334,7 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
         tradesCount: today.length,
         winCount: today.filter((t) => (t.realizedPnl ?? 0) > 0).length,
         lossCount: today.filter((t) => (t.realizedPnl ?? 0) < 0).length,
+        source: 'snapshot',
       };
     }
     return { startingBalance, trades, days };
@@ -367,7 +368,7 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
       availableMargin: summary.availableMargin,
       ...tradeFigures(past.trades.flatMap((t) => (t.realizedPnl === null ? [] : [t.realizedPnl]))),
       // The live value is the last point: a fall that is going on counts too.
-      largestFallPct: largestFallPct(past.startingBalance, [...past.days.map((d) => d.closingValue), summary.netWorth]),
+      largestFallPct: largestFallPct(past.startingBalance, [...knownCloses(past.days), summary.netWorth]),
     };
   }
 

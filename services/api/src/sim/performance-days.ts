@@ -152,3 +152,16 @@ export function largestFallPct(startingBalance: number, closes: readonly number[
   }
   return round2(worst);
 }
+
+/**
+ * The closes that say what the account was worth. A day whose close was missed is
+ * worked out from closed trades alone; while positions were carried that is not the
+ * account's value, and a fall seen in it never happened.
+ */
+export function knownCloses(days: readonly Pick<DayEntry, 'closingValue' | 'unrealizedPnl' | 'source'>[]): number[] {
+  let carried = false;
+  return days.flatMap((d) => {
+    if (d.source === 'snapshot') carried = d.unrealizedPnl !== 0;
+    return d.source === 'derived' && carried ? [] : [d.closingValue];
+  });
+}
