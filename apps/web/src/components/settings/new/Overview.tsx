@@ -1,3 +1,5 @@
+'use client';
+
 import { UiLink, buttonClasses } from '@startova/ui';
 import { Line, SETTINGS, SettingsPage } from './parts';
 

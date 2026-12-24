@@ -55,7 +55,7 @@ export async function register(page: Page, person: ReturnType<typeof newPerson>)
  * that is the same token a real email would carry.
  */
 export async function verifyFromDevLink(page: Page) {
-  const link = page.getByRole('link', { name: /verification link/i });
+  const link = page.getByRole('link', { name: /verification link|open the link/i });
   await expect(link).toBeVisible();
   await link.click();
   await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible();
@@ -65,9 +65,10 @@ export async function addBillingAddress(page: Page) {
   await page.goto('/profile#billing');
   await passDisciplineGate(page);
   const group = page.locator('section, div').filter({ has: page.getByRole('heading', { name: /Billing address/ }) }).last();
-  await group.getByRole('button', { name: /^(Add|Edit)$/ }).click();
+  await group.getByRole('button', { name: /^(Add|Edit) billing address$/ }).click();
   const form = page.getByRole('form', { name: 'Billing address' });
-  await form.getByLabel(/Contact name/).fill('E2E Buyer');
+  await form.getByLabel('Country').selectOption('US');
+  await form.getByLabel('Name').fill('E2E Buyer');
   await form.getByLabel(/Address line 1/).fill('510 Townsend St');
   await form.getByLabel(/^City/).fill('San Francisco');
   await form.getByLabel(/^State/).fill('CA');

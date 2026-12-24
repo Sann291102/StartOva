@@ -14,9 +14,9 @@ test.describe('email authentication', () => {
 
     await page.goto('/profile#billing');
     await passDisciplineGate(page);
-    await expect(page.getByText('Verify your email to use billing')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Verify your email first' })).toBeVisible();
 
-    await page.getByRole('button', { name: 'Send a new link' }).click().catch(() => undefined);
+    await page.getByRole('button', { name: 'Send the link again' }).click().catch(() => undefined);
     // Cooldown or fresh link: either way the original link from signup still works
     // only if it was not replaced. Use whichever the page now shows.
     await page.goto('/verify-email?sent=1');
@@ -76,9 +76,10 @@ test.describe('billing profile', () => {
     await page.goto('/profile#billing');
     await passDisciplineGate(page);
     const group = page.locator('section, div').filter({ has: page.getByRole('heading', { name: /Billing address/ }) }).last();
-    await group.getByRole('button', { name: 'Add' }).click();
+    await group.getByRole('button', { name: 'Add billing address' }).click();
     const form = page.getByRole('form', { name: 'Billing address' });
-    await form.getByLabel(/Contact name/).fill('E2E Buyer');
+    await form.getByLabel('Country').selectOption('US');
+    await form.getByLabel('Name').fill('E2E Buyer');
     await form.getByLabel(/Address line 1/).fill('510 Townsend St');
     await form.getByLabel(/^City/).fill('San Francisco');
     await form.getByLabel(/^State/).fill('CA');
@@ -103,7 +104,7 @@ test.describe('Stripe test mode', () => {
     await verifyFromDevLink(page);
     await addBillingAddress(page);
 
-    await page.getByRole('button', { name: 'Add card' }).click();
+    await page.getByRole('button', { name: 'Add a card' }).click();
     await fillPaymentElement(page, { number: '4242 4242 4242 4242' });
     await page.getByRole('button', { name: 'Save card' }).click();
     await expect(page.getByText('Visa ending 4242')).toBeVisible({ timeout: 60_000 });
@@ -121,16 +122,16 @@ test.describe('Stripe test mode', () => {
     await addBillingAddress(page);
 
     await page.goto('/checkout?item=sentinel_trial_7d');
-    await expect(page.getByRole('table', { name: 'Order summary' })).toBeVisible();
-    await expect(page.getByText('Total due today')).toBeVisible();
+    await expect(page.getByRole('region', { name: '3. Summary' })).toBeVisible();
+    await expect(page.getByText('Total today')).toBeVisible();
     const save = page.getByRole('checkbox', { name: /Save this card/ });
     await expect(save).not.toBeChecked();
-    await page.getByRole('button', { name: 'Continue to card details' }).click();
+    await page.getByRole('button', { name: 'Go on to the card' }).click();
     await fillPaymentElement(page, { number: '4242 4242 4242 4242' });
     await page.getByRole('button', { name: /^Pay \$/ }).click();
     await expect(page).toHaveURL(/\/checkout\/orders\//, { timeout: 60_000 });
     // Paid only once the signed webhook arrives (stripe listen → /api/stripe/webhook).
-    await expect(page.getByText('Payment successful')).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByRole('heading', { name: "You're all set" })).toBeVisible({ timeout: 90_000 });
   });
 
   test('a declined card shows Stripe’s message and nothing is charged', async ({ page }) => {
@@ -139,7 +140,7 @@ test.describe('Stripe test mode', () => {
     await verifyFromDevLink(page);
     await addBillingAddress(page);
     await page.goto('/checkout?item=sentinel_trial_7d');
-    await page.getByRole('button', { name: 'Continue to card details' }).click();
+    await page.getByRole('button', { name: 'Go on to the card' }).click();
     await fillPaymentElement(page, { number: '4000 0000 0000 0002' });
     await page.getByRole('button', { name: /^Pay \$/ }).click();
     await expect(page.getByRole('alert').filter({ hasText: /declined/i })).toBeVisible({ timeout: 60_000 });
