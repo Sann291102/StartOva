@@ -76,9 +76,9 @@ describe('StartOva Intelligence in the sidebar', () => {
 });
 
 describe('the sidebar itself', () => {
-  it('still renders both groups, Profile last', () => {
+  it('still renders both groups, Settings and Profile last', () => {
     expect(NAV_ITEMS.filter((i) => i.group === 'primary').length).toBeGreaterThan(0);
-    expect(NAV_ITEMS.filter((i) => i.group === 'secondary').map((i) => i.href)).toEqual(['/profile']);
+    expect(NAV_ITEMS.filter((i) => i.group === 'secondary').map((i) => i.href)).toEqual(['/settings', '/profile']);
   });
 
   it('lists every page exactly once', () => {

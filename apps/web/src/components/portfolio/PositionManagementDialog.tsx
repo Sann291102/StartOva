@@ -1,5 +1,6 @@
 'use client';
 
+import { useDisciplineStore } from '@/lib/store/disciplineStore';
 import { useEffect, useState } from 'react';
 import { Badge, buttonClasses, cn } from '@startova/ui';
 import { fmt, inr, sign } from '@/lib/format';
@@ -174,6 +175,7 @@ function ConvertPanel({ position, onClose, onChanged }: { position: PositionDto;
   );
 }
 
+/** Adding is a new trade, so it needs the person's rules like any other. Closing never does. */
 function AddQuantityPanel({ position, onClose, onChanged }: { position: PositionDto; onClose: () => void; onChanged: () => void }) {
   const [quantity, setQuantity] = useState(Math.abs(position.quantity));
   const [error, setError] = useState<string | null>(null);
@@ -181,6 +183,7 @@ function AddQuantityPanel({ position, onClose, onChanged }: { position: Position
   const side = position.quantity >= 0 ? 'BUY' : 'SELL';
 
   async function confirm() {
+    if (useDisciplineStore.getState().askForRules()) return onClose();
     setSubmitting(true);
     setError(null);
     try {

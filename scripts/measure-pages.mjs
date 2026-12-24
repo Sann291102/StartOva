@@ -68,8 +68,8 @@ async function signUp() {
   await page.getByRole('link', { name: /verification link/i }).click();
   await page.getByRole('heading', { name: 'Email verified' }).waitFor();
   const token = await page.evaluate(() => sessionStorage.getItem('startova_token') ?? localStorage.getItem('startova_token'));
-  const limits = await fetch(`${API}/discipline/today`, {
-    method: 'POST',
+  const limits = await fetch(`${API}/discipline/rules`, {
+    method: 'PUT',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
     body: JSON.stringify({ maxMinutes: 120, maxTrades: 5, maxLoss: 5000 }),
   });

@@ -12,6 +12,7 @@ import { readLocalPersonaName } from '@/lib/assistant/persona';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { PublicNote } from './PublicFrame';
+import { useEarlyTyping } from './useEarlyTyping';
 
 type Way = 'email' | 'google' | 'phone';
 type Methods = { password: boolean; google: boolean; phone: boolean };
@@ -39,6 +40,7 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
   const [sent, setSent] = useState(false);
   const [devCode, setDevCode] = useState<string | null>(null);
   const signup = mode === 'signup';
+  const { form, ready } = useEarlyTyping<keyof typeof person>((typed) => setPerson((p) => ({ ...p, ...typed })));
 
   useEffect(() => {
     let gone = false;
@@ -47,7 +49,7 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
     return () => { gone = true; };
   }, []);
 
-  const type = (key: keyof typeof person) => ({ value: person[key], onChange: (e: { target: { value: string } }) => setPerson((p) => ({ ...p, [key]: e.target.value })) });
+  const type = (key: keyof typeof person) => ({ 'data-field': key, value: person[key], onChange: (e: { target: { value: string } }) => setPerson((p) => ({ ...p, [key]: e.target.value })) });
   const choose = (next: Way) => { setWay(next); setError(''); };
   const flip = () => { setError(''); onModeChange(signup ? 'login' : 'signup'); };
 
@@ -114,7 +116,7 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
       {error && <PublicNote>{error}</PublicNote>}
 
       {way === 'email' && (
-        <form onSubmit={submitEmail} noValidate={signup} className="flex flex-col gap-3.5">
+        <form ref={form} onSubmit={submitEmail} noValidate={signup} className="flex flex-col gap-3.5">
           {signup && (
             <div className="grid grid-cols-2 gap-3">
               <Field label="First name">{(c) => <TextInput {...c} {...type('firstName')} required maxLength={60} autoComplete="given-name" className={input} />}</Field>
@@ -132,7 +134,7 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
               </label>
             </>
           )}
-          <Button type="submit" disabled={busy} className={wide}>{signup ? (busy ? 'Creating account…' : 'Create account') : busy ? 'Signing in…' : 'Sign in'}</Button>
+          <Button type="submit" disabled={busy || !ready} className={wide}>{signup ? (busy ? 'Creating account…' : 'Create account') : busy ? 'Signing in…' : 'Sign in'}</Button>
           <div className="flex flex-wrap justify-between gap-3">
             <button type="button" onClick={flip} className={quiet}>{signup ? 'Already have an account?' : 'Need an account?'}</button>
             {!signup && <Link href="/reset" className={cn(quiet, 'inline-flex items-center')}>Forgot password?</Link>}

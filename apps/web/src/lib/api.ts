@@ -190,10 +190,20 @@ async function askForNewTokens(): Promise<Renewal> {
   return 'renewed';
 }
 
+let sessionEnded: () => void = () => undefined;
+/** Called once the server has refused to renew the session of this tab, whichever request found out. */
+export function onSessionEnded(tell: () => void) {
+  sessionEnded = tell;
+}
+
 export function renewSession(): Promise<Renewal> {
   if (!refreshInFlight) {
     refreshInFlight = performRefresh()
       .catch((): Renewal => 'unavailable')
+      .then((outcome) => {
+        if (outcome === 'refused') sessionEnded();
+        return outcome;
+      })
       .finally(() => {
         refreshInFlight = null;
       });
@@ -380,6 +390,20 @@ function apiError(res: Response, path: string, data: unknown): ApiError {
   if (typeof body.needsOperator === 'boolean') err.needsOperator = body.needsOperator;
   if (body.fields && typeof body.fields === 'object') err.fields = body.fields as Record<string, string>;
   return err;
+}
+
+/**
+ * A request whose raw answer is needed (a file, a body beside the status). Like
+ * `api()` it renews the session once; a 401 means that nothing was done, so
+ * asking again is safe, also for an order.
+ */
+export async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
+  const ask = () => {
+    const token = getToken();
+    return fetch(`${API_URL}${path}`, { ...options, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
+  };
+  const res = await ask();
+  return res.status === 401 && (await renewSession()) === 'renewed' ? ask() : res;
 }
 
 /** End this sign-in on the server. If that cannot be done now, `finishLogOuts` does it later. */

@@ -510,8 +510,9 @@ interface WorkspaceStore {
   setNotificationCenterOpen: (v: boolean) => void;
   aiDockOpen: boolean;
   setAiDockOpen: (v: boolean) => void;
-  mobileNavOpen: boolean;
-  setMobileNavOpen: (v: boolean) => void;
+  /** A question for Tara from elsewhere (search). Opens her panel, which sends it and clears it. */
+  assistantQuestion: string | null;
+  askAssistant: (question: string | null) => void;
 
   /** Close every overlay — the shared Escape-key target (WORKSPACE-SHELL.md §4). */
   closeAllOverlays: () => void;
@@ -647,7 +648,7 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
 
       assistantSpeech: false,
       setAssistantSpeech: (on) => set({ assistantSpeech: on }),
-      sidebarCollapsed: false,
+      sidebarCollapsed: true,
       toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
 
       commandPaletteOpen: false,
@@ -658,8 +659,8 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
       setNotificationCenterOpen: (v) => set({ notificationCenterOpen: v }),
       aiDockOpen: false,
       setAiDockOpen: (v) => set({ aiDockOpen: v }),
-      mobileNavOpen: false,
-      setMobileNavOpen: (v) => set({ mobileNavOpen: v }),
+      assistantQuestion: null,
+      askAssistant: (question) => set(question ? { assistantQuestion: question, aiDockOpen: true } : { assistantQuestion: null }),
 
       closeAllOverlays: () =>
         set({
@@ -667,7 +668,6 @@ export const useWorkspaceStore = create<WorkspaceStore>()(
           shortcutsHelpOpen: false,
           notificationCenterOpen: false,
           aiDockOpen: false,
-          mobileNavOpen: false,
         }),
 
       chartSeries: null,

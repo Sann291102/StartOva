@@ -1,4 +1,4 @@
-import { api, API_URL, ApiError, getToken } from './api';
+import { api, apiFetch, ApiError } from './api';
 import type { OrderDto, PlaceOrderRequest } from './oms';
 
 /**
@@ -53,19 +53,32 @@ export interface DisciplineTodayDto {
   session: DisciplineSessionDto | null;
 }
 
-export interface StartSessionRequest {
+/** The rules a person sets once. They open every trading day by themselves. */
+export interface TradingRules {
   maxMinutes: number;
   maxTrades: number;
   maxLoss: number;
-  targetProfit?: number | null;
+  targetProfit: number | null;
+}
+
+export interface TradingRulesDto {
+  rules: TradingRules | null;
+  /** A looser set that waits for its day ('YYYY-MM-DD'). */
+  next: { from: string; maxMinutes: number; maxTrades: number; maxLoss: number } | null;
+  /** For a person without rules: the limits they set last. */
+  last: TradingRules | null;
 }
 
 export function fetchToday(): Promise<DisciplineTodayDto> {
   return api('/discipline/today');
 }
 
-export function startSession(req: StartSessionRequest): Promise<DisciplineSessionDto> {
-  return api('/discipline/today', { method: 'POST', body: JSON.stringify(req) });
+export function fetchRules(): Promise<TradingRulesDto> {
+  return api('/discipline/rules');
+}
+
+export function saveRules({ targetProfit, ...rules }: TradingRules): Promise<TradingRulesDto> {
+  return api('/discipline/rules', { method: 'PUT', body: JSON.stringify({ ...rules, ...(targetProfit == null ? {} : { targetProfit }) }) });
 }
 
 export function fetchOverrideHistory(params: { limitType?: DisciplineLimit; limit?: number } = {}) {
@@ -138,15 +151,7 @@ export interface PlaceOrderWithOverride extends PlaceOrderRequest {
  * override token and the enforced timings live in there.
  */
 export async function placeOrderWithDiscipline(req: PlaceOrderWithOverride): Promise<OrderDto> {
-  const token = getToken();
-  const res = await fetch(`${API_URL}/sim/orders`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(req),
-  });
+  const res = await apiFetch('/sim/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
 
   if (res.status === 409) {
     const body = (await res.json().catch(() => null)) as ({ message?: DisciplineBreachPayload } & Partial<DisciplineBreachPayload>) | null;

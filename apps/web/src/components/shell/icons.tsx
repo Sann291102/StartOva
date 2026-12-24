@@ -21,31 +21,27 @@ const base = {
 
 export const HomeIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <path d="M4 11.5 12 4l8 7.5" />
-    <path d="M6 10v9h12v-9" />
+    <path d="M3 11l9-7 9 7v9h-6v-6H9v6H3z" />
   </svg>
 );
 export const MarketsIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <circle cx="12" cy="12" r="8" />
-    <path d="M4 12h16M12 4c2.5 2.2 2.5 13.8 0 16M12 4c-2.5 2.2-2.5 13.8 0 16" strokeWidth={1.2} />
+    <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />
   </svg>
 );
 export const TradeIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <path d="M4 18V9M10 18V5M16 18v-7M4 18h16" />
+    <path d="M7 4v3M7 15v5M5 7h4v8H5zM16 3v5M16 17v4M14 8h4v9h-4z" />
   </svg>
 );
 export const PortfolioIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <path d="M4 9h16v9H4z" />
-    <path d="M9 9V6.5A1.5 1.5 0 0 1 10.5 5h3A1.5 1.5 0 0 1 15 6.5V9" />
+    <path d="M3 8h18v12H3zM8 8V5h8v3M3 13h18" />
   </svg>
 );
 export const LearningIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <path d="M3 7l9-4 9 4-9 4-9-4z" />
-    <path d="M7 9v5c0 1.1 2.2 2 5 2s5-.9 5-2V9" />
+    <path d="M3 7l9-4 9 4-9 4zM7 9.5v5c0 1.5 10 1.5 10 0v-5M21 7v6" />
   </svg>
 );
 export const KnowledgeIcon = (p: IconProps) => (
@@ -62,27 +58,19 @@ export const SentinelIcon = (p: IconProps) => (
     <path d="M9 12l2 2 4-4" strokeWidth={1.6} />
   </svg>
 );
-/** StartOva Intelligence: a radar sweep over linked agent nodes (agents watching the market). */
 export const IntelligenceIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <circle cx="12" cy="12" r="8.5" strokeWidth={1.4} />
-    <path d="M12 12 18 6" strokeWidth={1.5} />
-    <circle cx="12" cy="12" r="1.6" />
-    <circle cx="8" cy="9" r="1.1" strokeWidth={1.3} />
-    <circle cx="15.5" cy="15.5" r="1.1" strokeWidth={1.3} />
-    <path d="M9 9.7 10.7 11M13.2 13.2l1.4 1.4" strokeWidth={1.2} />
+    <path d="M12 3l2.2 6.3L21 12l-6.8 2.7L12 21l-2.2-6.3L3 12l6.8-2.7z" />
   </svg>
 );
 export const SettingsIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <circle cx="12" cy="12" r="3" />
-    <path d="M12 3v2m0 14v2M5 5l1.5 1.5M17.5 17.5 19 19M3 12h2m14 0h2M5 19l1.5-1.5M17.5 6.5 19 5" strokeWidth={1.3} />
+    <path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 5v4M8 15v4" />
   </svg>
 );
 export const ProfileIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <circle cx="12" cy="8" r="4" />
-    <path d="M4 20c0-4 3.6-6 8-6s8 2 8 6" />
+    <path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-5 16-5 16 0" />
   </svg>
 );
 export const BellIcon = (p: IconProps) => (
@@ -93,8 +81,7 @@ export const BellIcon = (p: IconProps) => (
 );
 export const SearchIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <circle cx="10.5" cy="10.5" r="6" />
-    <path d="M15 15l5 5" />
+    <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5" />
   </svg>
 );
 export const SparkleIcon = (p: IconProps) => (
@@ -135,8 +122,7 @@ export const ChevronIcon = (p: IconProps) => (
 );
 export const ResearchIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <path d="M6 3h9l3 3v15H6z" />
-    <path d="M15 3v3h3M9 12h6M9 15.5h6M9 8.5h3" strokeWidth={1.3} />
+    <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11h6" />
   </svg>
 );
 
@@ -254,9 +240,7 @@ export const ForexIcon = (p: IconProps) => (
 /** Market News — a newspaper. */
 export const NewsIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <path d="M4 5h13v14H5.5A1.5 1.5 0 0 1 4 17.5V5z" />
-    <path d="M17 8h3v9.5a1.5 1.5 0 0 1-3 0V8z" />
-    <path d="M7 8.5h7M7 11.5h7M7 14.5h4" />
+    <path d="M4 5h13v14H5a1 1 0 0 1-1-1zM17 9h3v9a1 1 0 0 1-3 0M7 9h7M7 13h7" />
   </svg>
 );
 
@@ -290,9 +274,7 @@ export const PositionsIcon = (p: IconProps) => (
 /** Backtesting — a clock turned back over a chart line. */
 export const BacktestingIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1" />
-    <path d="M3.5 4.5v4h4" />
-    <path d="M12 8v4.5l3 1.8" />
+    <path d="M4 12a8 8 0 1 0 3-6.2M4 4v4h4M12 8v4l3 2" />
   </svg>
 );
 
@@ -309,32 +291,28 @@ export const ReportsIcon = (p: IconProps) => (
  *  same control. */
 export const AlertsIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <path d="M7 10a5 5 0 0 1 10 0c0 3.2.8 4.6 1.5 5.5h-13C6.2 14.6 7 13.2 7 10z" strokeLinejoin="round" />
-    <path d="M10.2 18.5a2 2 0 0 0 3.6 0" />
+    <path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4" />
   </svg>
 );
 
 /** Calendar. */
 export const CalendarIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <rect x="3.5" y="5" width="17" height="15" rx="1.5" />
-    <path d="M3.5 9.5h17M8 3.5v3M16 3.5v3" />
+    <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4" />
   </svg>
 );
 
 /** Community — two people. */
 export const CommunityIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <circle cx="9" cy="8.5" r="3" />
-    <path d="M3.5 19.5c0-3 2.5-5 5.5-5s5.5 2 5.5 5" />
-    <path d="M16 6.2a3 3 0 0 1 0 5.6M17 14.8c2 .6 3.5 2.4 3.5 4.7" />
+    <path d="M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-4 12-4 12 0M16 5a3 3 0 0 1 0 6M17 15c3 .5 4 2 4 5" />
   </svg>
 );
 
 /** Shield — privacy & security. */
 export const ShieldIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <path d="M12 3.5 19 6v5.5c0 4.3-3 7.4-7 9-4-1.6-7-4.7-7-9V6l7-2.5z" strokeLinejoin="round" />
+    <path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z" />
   </svg>
 );
 
@@ -435,7 +413,22 @@ export const DeviceIcon = (p: IconProps) => (
 /** Book — documentation / how to use. */
 export const BookIcon = (p: IconProps) => (
   <svg {...base} {...p}>
-    <path d="M4.5 5.5A2 2 0 0 1 6.5 3.5H19v14H6.5a2 2 0 0 0-2 2v-14z" strokeLinejoin="round" />
-    <path d="M4.5 19.5A2 2 0 0 1 6.5 17.5H19v3H6.5a2 2 0 0 0-2 -1z" strokeLinejoin="round" />
+    <path d="M5 4h14v16H5zM9 4v16" />
+  </svg>
+);
+/** Opens and closes the menu at the left. */
+export const RailArrowIcon = (p: IconProps) => (
+  <svg {...base} strokeWidth={2} {...p}>
+    <path d="M5 5l7 7-7 7M12 5l7 7-7 7" />
+  </svg>
+);
+export const ThemeIcon = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <path d="M12 3a9 9 0 1 0 0 18zM12 3a9 9 0 0 1 0 18" />
+  </svg>
+);
+export const SignOutIcon = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <path d="M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3" />
   </svg>
 );

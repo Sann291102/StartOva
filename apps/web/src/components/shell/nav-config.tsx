@@ -26,6 +26,8 @@ export interface NavItem {
   /** Built but not finished. Stays navigable — the route works and shows real
    *  data — while the badge sets the expectation that it is not complete. */
   comingSoon?: boolean;
+  /** The parts of the place that have an address of their own. Shown beside the closed menu. */
+  parts?: ReadonlyArray<{ href: string; label: string }>;
   /** Grouping for the sidebar (primary rail vs. secondary/footer). */
   group: 'primary' | 'secondary';
 }
@@ -57,21 +59,42 @@ export const NAV_ITEMS: NavItem[] = [
   // redirect, the error page's escape hatch, the assistant's route list and a
   // test that asserts the exact string; renaming the label broke nothing.
   { href: '/dashboard', label: 'Home', icon: HomeIcon, group: 'primary' },
-  { href: '/markets', label: 'Markets', icon: MarketsIcon, group: 'primary' },
+  {
+    href: '/markets', label: 'Markets', icon: MarketsIcon, group: 'primary',
+    parts: [
+      { href: '/markets', label: 'List' },
+      { href: '/markets?cat=crypto', label: 'Crypto' },
+      { href: '/markets?cat=forex', label: 'Currencies' },
+    ],
+  },
   { href: '/portfolio', label: 'Portfolio', icon: PortfolioIcon, group: 'primary' },
-  { href: '/trade', label: 'Trade', icon: TradeIcon, group: 'primary' },
+  {
+    href: '/trade', label: 'Trade', icon: TradeIcon, group: 'primary',
+    parts: [
+      { href: '/trade', label: 'Chart' },
+      { href: '/discipline', label: "Today's limits" },
+    ],
+  },
   // StartOva Intelligence, the primary customer-facing intelligence product
   // (owner direction 2026-12-21). Sits with the core areas, ahead of AI
   // Sentinel. `premium` like Sentinel: always visible, gated at use. The page
   // asks `GET /workstation/access` which view to draw, and every
   // `/workstation/*` route enforces the same rule server-side
   // (IntelligenceAccessGuard), so this row grants nothing by itself.
-  { href: '/intelligence', label: 'Intelligence', icon: IntelligenceIcon, premium: true, group: 'primary' },
+  { href: '/intelligence', label: 'Intelligence', icon: IntelligenceIcon, premium: true, group: 'primary', parts: [{ href: '/intelligence', label: 'Stage' }, { href: '/intelligence/plans', label: 'Plans' }] },
   // "AI Sentinel" left the sidebar in PR D (owner decision 2026-12-21): the
   // customer Sentinel workspace is retired and its reading lives in
   // Intelligence. `/sentinel` still resolves (subscribers are sent on to
   // /intelligence; others see the plans, which unlock Intelligence).
-  { href: '/learning', label: 'Learning', icon: LearningIcon, group: 'primary' },
+  {
+    href: '/learning', label: 'Learning', icon: LearningIcon, group: 'primary',
+    parts: [
+      { href: '/learning', label: 'Continue' },
+      { href: '/learning/library', label: 'Library' },
+      { href: '/learning/strategies', label: 'Strategies' },
+      { href: '/learning/progress', label: 'Progress' },
+    ],
+  },
   // Badged SOON and honest about it: the engine in services/api/src/backtest
   // has no screen, so `/backtesting` is a page that says so and points at what
   // does exist.
@@ -81,7 +104,7 @@ export const NAV_ITEMS: NavItem[] = [
   // `lib/analytics.ts` are a telemetry service and a click logger, neither of
   // them a user-facing surface, and both keep their names.
   { href: '/research', label: 'Research', icon: ResearchIcon, group: 'primary' },
-  { href: '/news', label: 'News Feed', icon: NewsIcon, group: 'primary' },
+  { href: '/news', label: 'News', icon: NewsIcon, group: 'primary' },
   // Alerts is the real notification feed (`GET /notifications`) under the name
   // traders use for it. `/alerts` redirects here so both names work.
   { href: '/notifications', label: 'Alerts', icon: AlertsIcon, group: 'primary' },
@@ -92,7 +115,6 @@ export const NAV_ITEMS: NavItem[] = [
   // New product area. No community backend exists, so the page is an honest
   // empty state describing what it will be — no seeded posts, no fake members.
   { href: '/community', label: 'Community', icon: CommunityIcon, comingSoon: true, group: 'primary' },
-  { href: '/settings', label: 'Settings', icon: SettingsIcon, group: 'primary' },
 
   // ── SECONDARY ────────────────────────────────────────────────────────────
   //
@@ -107,10 +129,32 @@ export const NAV_ITEMS: NavItem[] = [
   // /markets, reached with the ₹/$ currency switch, and /crypto and /forex
   // redirect there so every existing link and bookmark still resolves.
   //
-  // Profile is reachable from Settings -> Account as well; kept here because
-  // it is where the sign-out button lives.
+  {
+    href: '/settings', label: 'Settings', icon: SettingsIcon, group: 'secondary',
+    parts: [
+      { href: '/settings/account', label: 'Security' },
+      { href: '/settings/appearance', label: 'Appearance' },
+      { href: '/settings/preferences', label: 'Preferences' },
+      { href: '/settings/trading', label: 'Trading' },
+      { href: '/settings/notifications', label: 'Notifications' },
+      { href: '/settings/privacy', label: 'Privacy' },
+      { href: '/settings/integrations', label: 'Integrations' },
+      { href: '/settings/how-to-use', label: 'How to use' },
+      { href: '/settings/help', label: 'Help' },
+      { href: '/settings/legal', label: 'Legal' },
+      { href: '/settings/about', label: 'About' },
+    ],
+  },
   { href: '/profile', label: 'Profile', icon: ProfileIcon, group: 'secondary' },
 ];
+
+/** The menu entry a page belongs to. The longest match wins, so only one entry is lit. */
+export function activeNavHref(pathname: string): string | undefined {
+  if (pathname === '/discipline') return '/trade';
+  return NAV_ITEMS.map((i) => i.href)
+    .filter((href) => pathname === href || pathname.startsWith(`${href}/`))
+    .sort((a, b) => b.length - a.length)[0];
+}
 
 /**
  * User-facing renames that must not break an existing URL.

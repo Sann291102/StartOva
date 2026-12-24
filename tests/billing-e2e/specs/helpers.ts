@@ -20,17 +20,17 @@ export async function billingMode(request: APIRequestContext): Promise<{ enabled
 }
 
 /**
- * The workspace opens a "Set your limits for today" discipline modal on first
+ * The workspace opens a "Your trading rules" discipline modal on first
  * entry. It is an existing feature, not part of billing; fill it the way a
  * user would so it does not cover the page under test.
  */
 export async function passDisciplineGate(page: Page) {
-  const dialog = page.getByText('Set your limits for today');
+  const dialog = page.getByText('Your trading rules');
   if (await dialog.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await page.getByRole('button', { name: '30m', exact: true }).click();
+    await page.getByRole('button', { name: '1 hour', exact: true }).click();
     await page.getByRole('button', { name: '3', exact: true }).first().click();
     await page.getByRole('button', { name: /1,000/ }).first().click();
-    await page.getByRole('button', { name: 'Start the session' }).click();
+    await page.getByRole('button', { name: 'Save my rules' }).click();
     await expect(dialog).toBeHidden();
   }
 }

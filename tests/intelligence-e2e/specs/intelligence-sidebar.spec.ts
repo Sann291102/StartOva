@@ -35,7 +35,7 @@ async function anonStatus(request: APIRequestContext, url: string): Promise<numb
 }
 
 function sidebar(page: Page) {
-  return page.locator('aside[aria-label="Primary navigation"]');
+  return page.getByRole('navigation', { name: 'Main', exact: true });
 }
 
 async function subscriber(page: Page, tag: string) {
@@ -70,7 +70,9 @@ test.describe('Intelligence in the sidebar', () => {
     const nav = sidebar(page);
     const item = nav.getByRole('link', { name: /^Intelligence/ });
     await expect(item).toBeVisible();
-    await expect(item).toContainText('PRO');
+    // The rail starts closed; open, the names and marks are beside the icons.
+    await nav.getByRole('button', { name: 'Open menu' }).click();
+    await expect(item).toContainText('Pro');
 
     // Order in the rail: the core areas first, then Intelligence. AI Sentinel left the rail in PR D.
     const labels = (await nav.locator('ul').first().getByRole('link').allInnerTexts()).map((t) => t.split('\n')[0].trim());
@@ -90,30 +92,22 @@ test.describe('Intelligence in the sidebar', () => {
     const market = await page.request.get(`${API}/workstation/market`, { headers: { Authorization: `Bearer ${token}` } });
     expect(market.status()).toBe(200);
 
-    // Collapsed rail: the icon stays, with the label as its tooltip. Keyboard, not a click:
-    // in `next dev` the framework's dev-tools badge (wider when it lists issues) sits over this corner.
-    const collapse = nav.getByRole('button', { name: 'Close sidebar' }).last();
-    await collapse.focus();
-    await collapse.press('Enter');
-    await expect(nav.locator('a[href="/intelligence"]')).toHaveAttribute('title', 'Intelligence');
-    await expect(nav.locator('a[href="/intelligence"]')).toHaveAttribute('aria-current', 'page');
-    // Keyboard, not a click: in `next dev` the framework's dev-tools badge sits over this corner.
-    const expand = nav.getByRole('button', { name: 'Open sidebar' }).last();
-    await expand.focus();
-    await expand.press('Enter');
-    await expect(nav.getByRole('button', { name: 'Close sidebar' }).last()).toBeVisible();
+    // Closed: the icon stays, with its name for a screen reader.
+    await nav.getByRole('button', { name: 'Close menu' }).press('Enter');
+    await expect(item.first()).toHaveAttribute('aria-current', 'page');
+    await nav.getByRole('button', { name: 'Open menu' }).press('Enter');
+    await expect(nav.getByRole('button', { name: 'Close menu' })).toBeVisible();
 
-    // Phone: through the navigation drawer.
+    // Phone: under "More".
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/dashboard');
     await passDisciplineGate(page);
-    await page.getByRole('button', { name: 'Open navigation' }).click();
-    const phoneItem = sidebar(page).getByRole('link', { name: /^Intelligence/ });
+    await page.getByRole('navigation', { name: 'Quick' }).getByRole('link', { name: 'More' }).click();
+    const phoneItem = page.locator('main').getByRole('link', { name: 'Intelligence', exact: true });
     await expect(phoneItem).toBeVisible();
     await phoneItem.click();
     await expect(page).toHaveURL(/\/intelligence$/);
     await expect(page.getByTestId('intel-screen')).toBeVisible();
-    await expect(phoneItem).not.toBeInViewport(); // the drawer closed after navigating
     await page.screenshot({ path: 'test-results/sidebar-02-phone.png', fullPage: false });
     await ctx.close();
   });

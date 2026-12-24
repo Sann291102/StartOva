@@ -1,15 +1,12 @@
-import type { ComponentType, SVGProps } from 'react';
 import type { ThemeName } from '../store/workspaceStore';
 
 export interface SearchResult {
   id: string;
   title: string;
   subtitle?: string;
-  icon?: ComponentType<SVGProps<SVGSVGElement>>;
-  /** Rendered but not activatable — used by stub providers (§6 of the M3 brief:
-   *  "prepare modular providers, backend search can come later"). */
-  disabled?: boolean;
-  action?: () => void;
+  /** Where it leads, for "open in a new tab". A command has none. */
+  href?: string;
+  action: () => void;
 }
 
 /** Everything a provider needs to actually DO something (navigate, mutate
@@ -23,6 +20,7 @@ export interface SearchContext {
   openShortcutsHelp: () => void;
   resetLayout: () => void;
   newWorkspaceTab: () => void;
+  askAssistant: (question: string) => void;
 }
 
 export interface SearchProvider {

@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import { RulesLine } from '@/components/discipline/RulesLine';
 import { useSearchParams } from 'next/navigation';
 import { Panel } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
@@ -154,6 +155,7 @@ export function TradingWorkspace({ strategies = [] }: { strategies?: Strategy[] 
 
   return (
     <div className="mx-auto max-w-[1440px] space-y-4 p-4">
+      <RulesLine />
       {/* Two-column instrument layout (reference-matched): chart + market
           detail on the left, order ticket + order book on the right. Single
           column below the `lg` breakpoint — same responsive approach already

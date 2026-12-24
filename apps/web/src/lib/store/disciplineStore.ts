@@ -1,11 +1,12 @@
 import { create } from 'zustand';
+import { ApiError } from '../api';
 import {
   DisciplineBreachError,
-  DisciplineSessionDto,
   DisciplineTodayDto,
-  StartSessionRequest,
+  TradingRules,
+  TradingRulesDto,
   fetchToday,
-  startSession,
+  saveRules,
 } from '../discipline';
 
 /**
@@ -59,11 +60,23 @@ interface DisciplineState {
 
   init: () => void;
   teardown: () => void;
+  /** Drop everything of the person who was signed in. */
+  reset: () => void;
   /** Ask the server, resetting the retry backoff chain. */
   refresh: () => Promise<void>;
   /** One attempt plus its backoff chain. Internal — callers want `refresh`. */
   attempt: () => Promise<void>;
-  submit: (input: StartSessionRequest) => Promise<DisciplineSessionDto | null>;
+  /** The window is open because the person asked for it. */
+  changing: boolean;
+  /** The person closed the first window: they look around, and orders ask again. */
+  lookingAround: boolean;
+  /** What the last save answered, so a page can say when a looser rule starts. */
+  saved: TradingRulesDto | null;
+  openRules: () => void;
+  closeRules: () => void;
+  saveRules: (rules: TradingRules) => Promise<void>;
+  /** Before an order: opens the window and answers true when there are no rules yet. */
+  askForRules: () => boolean;
 
   openBreach: (breach: DisciplineBreachError) => void;
   setBreachDraft: (draft: string) => void;
@@ -132,6 +145,9 @@ export const useDisciplineStore = create<DisciplineState>()((set, get) => ({
   breach: null,
   breachOpenedAt: null,
   breachDraft: '',
+  changing: false,
+  lookingAround: false,
+  saved: null,
 
   init: () => {
     if (started) return;
@@ -157,6 +173,11 @@ export const useDisciplineStore = create<DisciplineState>()((set, get) => ({
     boundaryTimer = null;
     clearRetryChain();
     started = false;
+  },
+
+  reset: () => {
+    get().teardown();
+    set({ status: 'idle', today: null, error: null, submitting: false, submitError: null, breach: null, breachOpenedAt: null, breachDraft: '', changing: false, lookingAround: false, saved: null });
   },
 
   /**
@@ -205,32 +226,24 @@ export const useDisciplineStore = create<DisciplineState>()((set, get) => ({
     }
   },
 
-  submit: async (input) => {
+  // Asked for by a person without rules: the first window, not a change.
+  openRules: () => set((s) => (s.today?.needsPanel ? { lookingAround: false, submitError: null } : { changing: true, submitError: null })),
+  closeRules: () => set((s) => (s.changing ? { changing: false } : { lookingAround: true })),
+
+  askForRules: () => {
+    if (!get().today?.needsPanel) return false;
+    set({ lookingAround: false, submitError: null });
+    return true;
+  },
+
+  saveRules: async (rules) => {
     set({ submitting: true, submitError: null });
     try {
-      const session = await startSession(input);
-      // A successful write proves the API is reachable; any chain still running
-      // from an earlier blip is stale.
-      clearRetryChain();
-      set({
-        submitting: false,
-        status: 'ready',
-        error: null,
-        today: {
-          needsPanel: false,
-          reason: 'session_exists',
-          tradingDate: session.tradingDate,
-          session,
-        },
-      });
-      return session;
+      const saved = await saveRules(rules);
+      await get().refresh();
+      set({ submitting: false, changing: false, saved });
     } catch (err) {
-      set({
-        submitting: false,
-        submitError:
-          err instanceof Error ? err.message : 'Could not save your limits. Check your connection and try again.',
-      });
-      return null;
+      set({ submitting: false, submitError: err instanceof ApiError && err.status < 500 ? err.message : 'Your rules were not saved. Check the connection and try again.' });
     }
   },
 
@@ -264,10 +277,10 @@ export const useDisciplineStore = create<DisciplineState>()((set, get) => ({
    * never; the budget card shows its error copy meanwhile.
    */
   gate: () => {
-    const { status, today } = get();
+    const { status, today, lookingAround } = get();
     if (status === 'idle' || status === 'loading') return 'checking';
     if (status === 'error') return 'clear';
-    return today?.needsPanel ? 'blocked' : 'clear';
+    return today?.needsPanel && !lookingAround ? 'blocked' : 'clear';
   },
 }));
 

@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
 import { DisciplineLimitType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { isTradingDay, istDateKey } from './market-calendar';
+import { isTradingDay, istDateKey, istMidnightUtc, nextTradingDay } from './market-calendar';
+import { StoredRules, TradingRules, changeRules, rulesOn } from './discipline-rules';
 import {
   Breach,
   DisciplineLimit,
@@ -55,6 +56,15 @@ export interface DisciplineTodayDto {
   reason: 'session_exists' | 'not_a_trading_day' | 'before_market_open' | 'needs_panel';
   tradingDate: string;
   session: DisciplineSessionDto | null;
+}
+
+/** What `GET /discipline/rules` answers. */
+export interface DisciplineRulesDto {
+  rules: TradingRules | null;
+  /** A looser set that waits for its day. */
+  next: StoredRules['next'];
+  /** For a person without rules: the limits they set last, to start from. */
+  last: TradingRules | null;
 }
 
 /**
@@ -128,7 +138,7 @@ export class DisciplineService {
 
   async today(userId: string, at: Date = new Date()): Promise<DisciplineTodayDto> {
     const tradingDate = istDateKey(at);
-    const session = await this.findSession(userId, tradingDate);
+    const session = await this.openDay(userId, at);
 
     if (session) {
       return { needsPanel: false, reason: 'session_exists', tradingDate, session: this.toDto(session, at) };
@@ -140,6 +150,13 @@ export class DisciplineService {
       return { needsPanel: false, reason: 'before_market_open', tradingDate, session: null };
     }
     return { needsPanel: true, reason: 'needs_panel', tradingDate, session: null };
+  }
+
+  async rules(userId: string, at: Date = new Date()): Promise<DisciplineRulesDto> {
+    const stored = await this.storedRules(this.prisma, userId, at);
+    if (stored) return { rules: stored.now, next: stored.next, last: null };
+    const last = await this.prisma.disciplineSession.findFirst({ where: { userId }, orderBy: { startedAt: 'desc' } });
+    return { rules: null, next: null, last: last && limitsOf(last) };
   }
 
   /**
@@ -185,33 +202,36 @@ export class DisciplineService {
     const rejection = validateLimits(input);
     if (rejection) throw new BadRequestException({ error: 'invalid_limits', reason: rejection });
 
-    const tradingDate = istDateKey(at);
-    const existing = await this.findSession(userId, tradingDate);
-    if (existing) return this.toDto(existing, at);
+    // Saved rules go before what an older page sends: this route must not be a way around them.
+    const stored = await this.storedRules(this.prisma, userId, at);
+    return this.toDto(await this.createSession(this.prisma, userId, stored?.now ?? { ...input, targetProfit: input.targetProfit ?? null }, at), at);
+  }
 
-    try {
-      const created = await this.prisma.disciplineSession.create({
-        data: {
-          userId,
-          tradingDate,
-          maxMinutes: input.maxMinutes,
-          maxTrades: input.maxTrades,
-          maxLoss: new Prisma.Decimal(input.maxLoss),
-          targetProfit: input.targetProfit != null ? new Prisma.Decimal(input.targetProfit) : null,
-          startedAt: at,
-        },
-        include: { overrides: { orderBy: { createdAt: 'desc' } } },
-      });
-      return this.toDto(created, at);
-    } catch (err) {
-      // Lost the race against a concurrent submit — the other one won, and its
-      // row is the session. Not an error from the trader's point of view.
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        const session = await this.findSession(userId, tradingDate);
-        if (session) return this.toDto(session, at);
-      }
-      throw err;
-    }
+  /**
+   * Set or change the rules that hold every trading day. When a change starts is
+   * decided in `discipline-rules.ts`. One change of a person at a time, so two
+   * together cannot loosen a day that is under way.
+   */
+  async saveRules(userId: string, wanted: TradingRules, at: Date = new Date()): Promise<DisciplineRulesDto> {
+    const rejection = validateLimits(wanted);
+    if (rejection) throw new BadRequestException({ error: 'invalid_limits', reason: rejection });
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+      const session = await this.openDay(userId, at, tx);
+      const { now, next } = session ? changeRules(limitsOf(session), wanted, istDateKey(nextTradingDay(at))) : { now: wanted, next: null };
+      const data = {
+        ...now,
+        nextFrom: next?.from ?? null,
+        nextMaxMinutes: next?.maxMinutes ?? null,
+        nextMaxTrades: next?.maxTrades ?? null,
+        nextMaxLoss: next?.maxLoss ?? null,
+      };
+      await tx.disciplineRules.upsert({ where: { userId }, create: { userId, ...data }, update: data });
+      if (session) await tx.disciplineSession.update({ where: { id: session.id }, data: now });
+      else await this.openDay(userId, at, tx);
+      return { rules: now, next, last: null };
+    });
   }
 
   // ------------------------------------------------------------ enforcement
@@ -228,10 +248,9 @@ export class DisciplineService {
    *     frictioned; the loss limit is breached exactly when the trader holds a
    *     loser, and making them write a paragraph to get out of it would be the
    *     opposite of the point.
-   *   - No session row means no limits were declared, so there is nothing to
-   *     breach. The panel is what creates the row; an order placed on a
-   *     non-trading day, or by an API client that never saw the panel, is not
-   *     retroactively in violation of limits the trader never set.
+   *   - No session means no limits were declared, so there is nothing to
+   *     breach. A person with rules has a session on every trading day, also
+   *     when this order is the first thing of the day.
    */
   async evaluatePlacement(
     userId: string,
@@ -239,8 +258,8 @@ export class DisciplineService {
     override: { token?: string | null; reason?: string | null },
     at: Date = new Date(),
   ): Promise<DisciplinePlan> {
-    const tradingDate = istDateKey(at);
-    const session = await this.findSession(userId, tradingDate);
+    // Closing a position does not start the person's day: it may be an agent's work.
+    const session = intent === 'reduce' ? await this.findSession(userId, istDateKey(at)) : await this.openDay(userId, at);
 
     if (!session) return { userId, sessionId: null, override: null };
     if (intent === 'reduce') return { userId, sessionId: session.id, override: null };
@@ -419,8 +438,43 @@ export class DisciplineService {
     });
   }
 
-  private findSession(userId: string, tradingDate: string) {
-    return this.prisma.disciplineSession.findUnique({
+  /**
+   * The session of the day. Opens it from the person's rules when it is a trading
+   * day after the market opened and there is none yet.
+   */
+  private async openDay(userId: string, at: Date, db: Tx | PrismaService = this.prisma) {
+    const session = await this.findSession(userId, istDateKey(at), db);
+    if (session || !isTradingDay(at) || istMinutesOfDay(at) < MARKET_OPEN_MINUTE) return session;
+    const stored = await this.storedRules(db, userId, at);
+    return stored && this.createSession(db, userId, stored.now, at);
+  }
+
+  /** Creates the session of the day, or finds the one that a request beside this one created. */
+  private async createSession(db: Tx | PrismaService, userId: string, limits: TradingRules, at: Date): Promise<SessionRowWithOverrides> {
+    if ('$transaction' in db) return db.$transaction((tx) => this.createSession(tx, userId, limits, at));
+    const tradingDate = istDateKey(at);
+    // The lock that every fill takes: a loss booked at this moment is either in the
+    // sum below, or finds the session and is added to it.
+    await db.$queryRaw`SELECT 1 FROM "PaperWallet" WHERE "userId" = ${userId} FOR UPDATE`;
+    // A resting order may have closed a position before the day was opened here.
+    const { _sum } = await db.trade.aggregate({ where: { userId, executedAt: { gte: istMidnightUtc(tradingDate) } }, _sum: { realizedPnl: true } });
+    await db.disciplineSession.createMany({
+      data: [{ ...limitsOf(limits), userId, tradingDate, startedAt: at, realizedPnl: _sum.realizedPnl ?? 0 }],
+      skipDuplicates: true,
+    });
+    return (await this.findSession(userId, tradingDate, db))!;
+  }
+
+  private async storedRules(db: Tx, userId: string, at: Date): Promise<StoredRules | null> {
+    const row = await db.disciplineRules.findUnique({ where: { userId } });
+    if (!row) return null;
+    const { nextFrom: from, nextMaxMinutes, nextMaxTrades, nextMaxLoss } = row;
+    const next = from ? { from, maxMinutes: nextMaxMinutes!, maxTrades: nextMaxTrades!, maxLoss: Number(nextMaxLoss) } : null;
+    return rulesOn({ now: limitsOf(row), next }, istDateKey(at));
+  }
+
+  private findSession(userId: string, tradingDate: string, db: Tx = this.prisma) {
+    return db.disciplineSession.findUnique({
       where: { userId_tradingDate: { userId, tradingDate } },
       include: { overrides: { orderBy: { createdAt: 'desc' } } },
     });
@@ -460,6 +514,11 @@ export class DisciplineService {
 
 type SessionRow = Prisma.DisciplineSessionGetPayload<Record<string, never>>;
 type SessionRowWithOverrides = Prisma.DisciplineSessionGetPayload<{ include: { overrides: true } }>;
+
+/** The four numbers of a row or an input, as plain numbers. */
+function limitsOf(row: { maxMinutes: number; maxTrades: number; maxLoss: Prisma.Decimal | number; targetProfit: Prisma.Decimal | number | null }): TradingRules {
+  return { maxMinutes: row.maxMinutes, maxTrades: row.maxTrades, maxLoss: Number(row.maxLoss), targetProfit: row.targetProfit == null ? null : Number(row.targetProfit) };
+}
 
 function formatInr(amount: number): string {
   return '₹' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(amount);

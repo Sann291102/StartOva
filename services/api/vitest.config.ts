@@ -116,6 +116,7 @@ export default defineConfig({
       // and that Sentinel's premium verdict cannot cross this route.
       'src/market-analysis/market-analysis.spec.ts',
       'src/discipline/discipline-limits.spec.ts',
+      'src/discipline/discipline-rules.db.spec.ts',
       'src/discipline/market-calendar.spec.ts',
       // Venue sessions — WHEN each venue trades, as opposed to which days the
       // calendar above allows. Every case is a silent failure: MCX stamped

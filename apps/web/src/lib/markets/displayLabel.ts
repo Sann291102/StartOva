@@ -15,7 +15,7 @@ export interface DisplayStampLike {
 }
 
 export interface DisplayLabels {
-  /** Short upper-case badge for the ticker, or null (nothing to flag). */
+  /** Short words for the price line, or null (nothing to flag). */
   badge: string | null;
   /** Short source note, e.g. "via Dhan", or null when unknown. */
   source: string | null;
@@ -53,7 +53,7 @@ export function displayLabels(stamp: DisplayStampLike | null | undefined): Displ
   const late = minutes ? `${minutes} minutes` : 'a few minutes';
   if (stamp.warmingUp === true) {
     return {
-      badge: 'DELAYED PRICES STARTING',
+      badge: 'Delayed prices starting',
       source,
       title: `Prices are shown ${late} late and appear once that time has passed.${sourceSentence}`,
       sentence: `Prices are shown ${late} late and appear once that time has passed.${sourceSentence}`,
@@ -62,7 +62,7 @@ export function displayLabels(stamp: DisplayStampLike | null | undefined): Displ
     };
   }
   return {
-    badge: minutes ? `${minutes} MIN DELAYED` : 'DELAYED',
+    badge: minutes ? `Delayed ${minutes} min` : 'Delayed',
     source,
     title: `Prices are delayed by ${late}. Option chains are not shown while prices are delayed.${sourceSentence}`,
     sentence: `Prices are delayed by ${late}.${sourceSentence}`,

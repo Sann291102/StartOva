@@ -54,6 +54,8 @@ export interface AssistantTurn {
   rawSteps?: string[];
   intent?: AssistantIntent;
   refusalReason?: RefusalReason;
+  /** Not an answer: the day's questions are used, or the server could not be reached. */
+  fault?: 'quota' | 'unreachable';
   disclaimer?: boolean;
   /**
    * Set on the turn that is waiting for a yes/no. The dock renders the plan and
@@ -380,7 +382,7 @@ const GREETING: AssistantTurn = {
   id: 'greeting',
   role: 'assistant',
   text:
-    `Hi, I'm ${ASSISTANT_NAME} — StartOva's AI. Ask me a price — “what is NIFTY 50 trading at” — or tell me where to go: “open NIFTY 24300 call of 21st July”. Tap the mic to speak to me, and the speaker if you'd like me to talk back. Say “what can you do” for the full list.`,
+    `Hi, I am ${ASSISTANT_NAME}. Ask me a price, or tell me what to open.`,
 };
 
 export function useAssistant() {
@@ -1316,6 +1318,7 @@ export function useAssistant() {
                       ...t,
                       intent: 'analysis',
                       text: quotaExhaustedMessage(result.quota),
+                      fault: 'quota',
                       steps: mode === 'silent' ? [] : ['Tara chat → daily AI allowance used (429)'],
                       rawSteps: ['Tara chat → daily AI allowance used (429)'],
                       streaming: false,
@@ -1352,7 +1355,10 @@ export function useAssistant() {
                     intent: plan.intent,
                     refusalReason: plan.refusalReason,
                     disclaimer: plan.disclaimer,
-                    text: fallbackText,
+                    // A refusal needs no server: it stands as it is.
+                    ...(plan.intent === 'refusal'
+                      ? { text: fallbackText }
+                      : { text: 'I could not reach the server, so I have no answer. Your page still works.', fault: 'unreachable' as const }),
                     steps: mode === 'silent' ? [] : fallbackSteps,
                     rawSteps: fallbackSteps,
                     streaming: false,
@@ -1402,10 +1408,8 @@ export function useAssistant() {
                     id: turnId(),
                     role: 'assistant',
                     intent: 'command',
-                    text:
-                      "I couldn't reach my language understanding just now, so I only have my " +
-                      'built-in commands for this one. Those still work — name a screen, an ' +
-                      'instrument or a contract and I\'ll take you there.',
+                    fault: 'unreachable',
+                    text: 'I could not reach the server, so I have no answer. I can still open screens, stocks and contracts when you name them.',
                     steps: mode === 'silent' ? [] : ['Fast path → no match', 'Conversation brain → unreachable'],
                     rawSteps: ['Fast path → no match', 'Conversation brain → unreachable'],
                   },

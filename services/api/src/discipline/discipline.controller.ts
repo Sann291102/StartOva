@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Put, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsInt, IsNumber, IsOptional, Max, Min } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
@@ -64,13 +64,30 @@ class OverrideHistoryQuery {
 export class DisciplineController {
   constructor(private readonly discipline: DisciplineService) {}
 
+  /** The rules that hold every trading day, and a looser set that waits for its day. */
+  @Get('rules')
+  rules(@Req() req: AuthedRequest) {
+    return this.discipline.rules(req.user.sub);
+  }
+
+  /** Set or change them. A stricter rule starts at once, a looser one on the next trading day. */
+  @Put('rules')
+  saveRules(@Req() req: AuthedRequest, @Body() dto: StartSessionDto) {
+    return this.discipline.saveRules(req.user.sub, {
+      maxMinutes: dto.maxMinutes,
+      maxTrades: dto.maxTrades,
+      maxLoss: dto.maxLoss,
+      targetProfit: dto.targetProfit ?? null,
+    });
+  }
+
   /** Drives the blocking panel: whether to show it, and today's session if set. */
   @Get('today')
   today(@Req() req: AuthedRequest) {
     return this.discipline.today(req.user.sub);
   }
 
-  /** The panel's submit. Idempotent — a double tap returns the same session. */
+  /** Limits for this day only, for a client from before the rules. Idempotent. */
   @Post('today')
   start(@Req() req: AuthedRequest, @Body() dto: StartSessionDto) {
     return this.discipline.startSession(req.user.sub, {

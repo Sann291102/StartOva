@@ -1,22 +1,5 @@
 import { ASSISTANT_NAME } from '../assistant/identity';
-import type { ComponentType, SVGProps } from 'react';
 import { NAV_ITEMS } from '@/components/shell/nav-config';
-import {
-  MarketsIcon,
-  SettingsIcon,
-  LearningIcon,
-  PortfolioIcon,
-  ResearchIcon,
-  SentinelIcon,
-  SparkleIcon,
-  SunIcon,
-  MoonIcon,
-  ContrastIcon,
-  MenuIcon,
-  BellIcon,
-  LayoutIcon,
-  PlusIcon,
-} from '@/components/shell/icons';
 import { DEFAULT_WATCHLIST, HEADLINE_INDICES, NOTABLE_STOCKS, TICKER_EXTRA_INDICES } from '@/lib/reference/instruments';
 import { FO_STOCK_UNIVERSE } from '@/lib/reference/foUniverse';
 import { ALL_NSE_INDICES } from '@/lib/reference/nseIndices';
@@ -30,22 +13,20 @@ function matches(query: string, ...haystack: string[]): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// Navigation — every workspace page (nav-config is the single source, so
-// adding a page to the sidebar automatically makes it searchable).
+// Pages: the menu and the parts of its places. A page added to nav-config is
+// found here by itself.
 // ---------------------------------------------------------------------------
+const PAGES = NAV_ITEMS.flatMap((item) => [
+  { title: item.label, href: item.href },
+  ...(item.parts ?? []).filter((p) => p.href !== item.href).map((p) => ({ title: `${item.label}, ${p.label}`, href: p.href })),
+]);
 const navigationProvider: SearchProvider = {
   id: 'navigation',
   label: 'Go to',
   search: (query, ctx) =>
-    NAV_ITEMS.filter((item) => matches(query, item.label))
-      .slice(0, 8)
-      .map((item) => ({
-        id: `nav-${item.href}`,
-        title: item.label,
-        subtitle: item.href,
-        icon: item.icon,
-        action: () => ctx.navigate(item.href),
-      })),
+    PAGES.filter((page) => (query ? matches(query, page.title) : !page.title.includes(',')))
+      .slice(0, query ? 6 : 14)
+      .map(({ title, href }) => ({ id: `nav-${title}`, title, subtitle: 'Page', href, action: () => ctx.navigate(href) })),
 };
 
 // ---------------------------------------------------------------------------
@@ -66,19 +47,23 @@ const ALL_SYMBOLS = (() => {
 
 const stockProvider: SearchProvider = {
   id: 'stocks',
-  label: 'Stocks & indices',
+  label: 'Stocks and indices',
   search: (query, ctx) => {
     if (!query) return [];
+    // What begins with the words comes before what only has them inside.
+    const q = query.toLowerCase();
     return ALL_SYMBOLS.filter((s) => matches(query, s.symbol, s.name))
+      .sort((a, b) => Number(b.symbol.toLowerCase().startsWith(q)) - Number(a.symbol.toLowerCase().startsWith(q)))
       .slice(0, 6)
+      .map((s) => ({ ...s, href: `/trade?symbol=${encodeURIComponent(s.symbol)}` }))
       .map((s) => ({
         id: `sym-${s.symbol}`,
         title: s.symbol,
-        subtitle: s.name,
-        icon: MarketsIcon,
+        subtitle: s.name === s.symbol ? 'Open chart' : `${s.name}, open chart`,
+        href: s.href,
         action: () => {
           ctx.setSelectedSymbol(s.symbol);
-          ctx.navigate('/trade');
+          ctx.navigate(s.href);
         },
       }));
   },
@@ -89,95 +74,57 @@ const stockProvider: SearchProvider = {
 // ---------------------------------------------------------------------------
 const learningProvider: SearchProvider = {
   id: 'learning',
-  label: 'Learning',
+  label: 'Lessons',
   search: (query, ctx) => {
+    if (!query) return [];
     const cats = LEARNING_TOPICS.filter((c) => matches(query, c.name));
-    const paths = query ? LEARNING_PATH_NAMES.filter((name) => matches(query, name)).map((name) => ({ name })) : [];
+    const paths = LEARNING_PATH_NAMES.filter((name) => matches(query, name)).map((name) => ({ name }));
     const results: SearchResult[] = [
       ...paths.map((p) => ({
         id: `learn-path-${p.name}`,
         title: p.name,
         subtitle: 'Learning path',
-        icon: LearningIcon,
+        href: '/learning',
         action: () => ctx.navigate('/learning'),
       })),
       ...cats.map((c) => ({
         id: `learn-cat-${c.name}`,
         title: c.name,
         subtitle: c.tier,
-        icon: LearningIcon,
+        href: '/learning',
         action: () => ctx.navigate('/learning'),
       })),
     ];
-    return results.slice(0, 6);
+    return results.slice(0, 4);
   },
 };
 
 // ---------------------------------------------------------------------------
-// Commands — workspace actions (theme, sidebar, notifications, layout, tabs).
+// Commands
 // ---------------------------------------------------------------------------
 const commandsProvider: SearchProvider = {
   id: 'commands',
-  label: 'Commands',
+  label: 'Do',
   search: (query, ctx) => {
+    const command = (id: string, title: string, action: () => void, subtitle = 'Command'): SearchResult => ({ id: `cmd-${id}`, title, subtitle, action });
     const all: SearchResult[] = [
-      { id: 'cmd-theme-dark', title: 'Theme: Dark', icon: MoonIcon, action: () => ctx.setTheme('dark') },
-      { id: 'cmd-theme-light', title: 'Theme: Light', icon: SunIcon, action: () => ctx.setTheme('light') },
-      { id: 'cmd-theme-hc', title: 'Theme: High Contrast', icon: ContrastIcon, action: () => ctx.setTheme('high-contrast') },
-      { id: 'cmd-sidebar', title: 'Toggle sidebar', subtitle: 'Ctrl/⌘ + B', icon: MenuIcon, action: ctx.toggleSidebar },
-      { id: 'cmd-notifications', title: 'Open notifications', icon: BellIcon, action: ctx.openNotifications },
-      { id: 'cmd-shortcuts', title: 'Keyboard shortcuts', subtitle: 'Ctrl/⌘ + /', icon: SettingsIcon, action: ctx.openShortcutsHelp },
-      { id: 'cmd-reset-layout', title: 'Reset workspace layout', icon: LayoutIcon, action: ctx.resetLayout },
-      { id: 'cmd-new-tab', title: 'New workspace tab', icon: PlusIcon, action: ctx.newWorkspaceTab },
-      { id: 'cmd-upgrade', title: 'StartOva Intelligence plans', subtitle: 'Plans and pricing', icon: SentinelIcon, action: () => ctx.navigate('/intelligence/plans') },
+      command('theme-dark', 'Change theme: dark', () => ctx.setTheme('dark')),
+      command('theme-light', 'Change theme: light', () => ctx.setTheme('light')),
+      command('theme-hc', 'Change theme: high contrast', () => ctx.setTheme('high-contrast')),
+      command('theme-system', 'Change theme: as the device', () => ctx.setTheme('system')),
+      command('sidebar', 'Open or close the menu', ctx.toggleSidebar, '['),
+      command('notifications', 'Show alerts and notifications', ctx.openNotifications),
+      command('shortcuts', 'Keyboard shortcuts', ctx.openShortcutsHelp, '?'),
+      command('reset-layout', 'Reset workspace layout', ctx.resetLayout),
+      command('new-tab', 'New workspace tab', ctx.newWorkspaceTab),
+      { id: 'cmd-upgrade', title: 'StartOva Intelligence plans', subtitle: 'Plans and prices', href: '/intelligence/plans', action: () => ctx.navigate('/intelligence/plans') },
     ];
-    return all.filter((c) => matches(query, c.title, c.subtitle ?? ''));
+    if (!query) return [];
+    return [...all.filter((c) => matches(query, c.title)), command('ask', `Ask ${ASSISTANT_NAME} about "${query}"`, () => ctx.askAssistant(query))];
   },
 };
 
-// ---------------------------------------------------------------------------
-// Stub providers (§6: "prepare modular providers, backend search can come
-// later"). Each surfaces one disabled "coming soon" row, and only when the
-// query plausibly targets that domain — real backend search replaces the
-// `search()` body without touching the provider's shape or the palette UI.
-// ---------------------------------------------------------------------------
-function stubProvider(
-  id: string,
-  label: string,
-  icon: ComponentType<SVGProps<SVGSVGElement>>,
-  keywords: string[],
-): SearchProvider {
-  return {
-    id,
-    label,
-    search: (query) => {
-      if (!query || !matches(query, ...keywords)) return [];
-      return [
-        {
-          id: `${id}-stub`,
-          title: `Search ${label.toLowerCase()} — coming soon`,
-          subtitle: 'Backend search lands in a later milestone',
-          icon,
-          disabled: true,
-        },
-      ];
-    },
-  };
-}
-
-export const SEARCH_PROVIDERS: SearchProvider[] = [
-  navigationProvider,
-  stockProvider,
-  learningProvider,
-  commandsProvider,
-  stubProvider('portfolio', 'Portfolio', PortfolioIcon, ['portfolio', 'holdings', 'position']),
-  stubProvider('research', 'Research', ResearchIcon, ['research', 'fundamentals', 'company']),
-  stubProvider('sentinel', 'Intelligence', SentinelIcon, ['sentinel', 'observation', 'risk']),
-  // 'knowledge' removed 2026-08-03 — the route moved to /admin/knowledge and
-  // the public command palette must not advertise a surface its user cannot
-  // reach. Searching "knowledge" now falls through to the other providers.
-  stubProvider('startova-ai', ASSISTANT_NAME, SparkleIcon, ['ai', 'assistant', 'chat', 'ask']),
-];
+export const SEARCH_PROVIDERS: SearchProvider[] = [stockProvider, navigationProvider, learningProvider, commandsProvider];
 
 export function runSearch(query: string, ctx: SearchContext): Array<{ provider: SearchProvider; results: SearchResult[] }> {
   return SEARCH_PROVIDERS.map((provider) => ({ provider, results: provider.search(query.trim(), ctx) })).filter(

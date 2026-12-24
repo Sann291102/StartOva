@@ -58,10 +58,10 @@ export function SessionBudgetCard({ className }: { className?: string }) {
       <Card title="Today's limits" className={className}>
         <p className="text-xs text-muted">
           {today?.reason === 'not_a_trading_day'
-            ? 'No session today — the market is closed.'
+            ? 'No trading today: the market is closed. Your rules start again on the next trading day.'
             : today?.reason === 'before_market_open'
-              ? "You'll be asked to set your limits when the session opens."
-              : 'No limits set for today yet.'}
+              ? 'Your rules start when the market opens at 09:15.'
+              : 'No rules set yet.'}
         </p>
       </Card>
     );
