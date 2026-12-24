@@ -1,6 +1,6 @@
 import type { Candle } from '@startova/types';
 import type { IndicatorRun, LevelMeasurement } from '@startova/indicators';
-import { candleTime, type ChartDrawing, type LevelDrawing } from './drawings';
+import { candleTime, type ChartDrawing, type DotsDrawing, type LevelDrawing } from './drawings';
 
 /**
  * The one place an indicator's measurements become things on a chart.
@@ -41,9 +41,11 @@ function toLevelDrawing(
   candles: readonly Candle[],
 ): LevelDrawing {
   const firstTouch = measurement.touches[0];
-  if (firstTouch === undefined || firstTouch < 0 || firstTouch >= candles.length) {
+  // Every touch gets a dot, so every one of them has to be a bar of this series.
+  const stray = measurement.touches.find((i) => i < 0 || i >= candles.length);
+  if (firstTouch === undefined || stray !== undefined) {
     throw new Error(
-      `indicatorDrawings: ${run.id} cited bar ${firstTouch} of ${candles.length} — the run and the candles do not match`,
+      `indicatorDrawings: ${run.id} cited bar ${stray} of ${candles.length} — the run and the candles do not match`,
     );
   }
 
@@ -67,8 +69,40 @@ function toLevelDrawing(
   };
 }
 
+/** The bars that prove a level, each at the end of the bar that came to it. Drawn before the line. */
+function toTouchDots(measurement: LevelMeasurement, line: LevelDrawing, candles: readonly Candle[]): DotsDrawing {
+  const { id, tag, source, direction } = line;
+  return {
+    kind: 'dots',
+    id: `${id}:touches`,
+    tag,
+    source,
+    direction,
+    points: measurement.touches.map((i) => {
+      const bar = candles[i]!;
+      const price = Math.abs(bar.high - measurement.price) <= Math.abs(bar.low - measurement.price) ? bar.high : bar.low;
+      return { time: candleTime(bar), price };
+    }),
+  };
+}
+
 export function toIndicatorDrawings(run: IndicatorRun, candles: readonly Candle[]): ChartDrawing[] {
-  return run.measurements.map((m) => toLevelDrawing(m, run, candles));
+  return run.measurements.flatMap((m) => {
+    const line = toLevelDrawing(m, run, candles);
+    return [toTouchDots(m, line, candles), line];
+  });
+}
+
+/** "Support near 24,700: price turned there 3 times." for the nearest level on each side. */
+function nearestInWords(run: IndicatorRun, candles: readonly Candle[]): string {
+  const now = candles.at(-1)?.close;
+  if (now === undefined) return '';
+  return (['support', 'resistance'] as const)
+    .map((role) => {
+      const level = run.measurements.filter((m) => m.role === role).sort((a, b) => Math.abs(a.price - now) - Math.abs(b.price - now))[0];
+      return level ? `${role === 'support' ? 'Support' : 'Resistance'} near ${formatPrice(level.price)}: price turned there ${level.touches.length} times. ` : '';
+    })
+    .join('');
 }
 
 /**
@@ -81,7 +115,7 @@ export function toIndicatorDrawings(run: IndicatorRun, candles: readonly Candle[
  * these bars rather than the textbook one" are different claims, and the user
  * asked for the second.
  */
-export function summarizeIndicator(run: IndicatorRun): string {
+export function summarizeIndicator(run: IndicatorRun, candles: readonly Candle[] = []): string {
   const count = run.measurements.length;
   if (count === 0) return 'Nothing to draw on the bars currently loaded.';
 
@@ -116,5 +150,5 @@ export function summarizeIndicator(run: IndicatorRun): string {
           ? ' Grouped at a tolerance measured on these bars, not the standard one.'
           : ' Grouped at the standard tolerance, which measured no worse here than any alternative.';
 
-  return `${count} level${count === 1 ? '' : 's'} — ${parts.join(', ')}.${provenance}`;
+  return `${nearestInWords(run, candles)}${count} level${count === 1 ? '' : 's'} — ${parts.join(', ')}.${provenance}`;
 }

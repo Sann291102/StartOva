@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { NativeRenderer, Vela, type MarketDataFeed, type MarketConfig, type OHLCV, type SymbolInfo } from '@luxalgo/vela';
+import { Vela, type MarketDataFeed, type MarketConfig, type OHLCV, type SymbolInfo } from '@luxalgo/vela';
 import type { Candle } from '@startova/types';
 import { cn } from '@startova/ui';
 import type { ChartDrawing } from '@/lib/charts/drawings';
@@ -29,9 +29,15 @@ import {
   savePersistedDrawings,
 } from '@/lib/charts/vela/symbolSafety';
 import {
+  AVERAGE_TYPES,
+  averageLength,
   registerVelaController,
   unregisterVelaController,
 } from '@/lib/charts/vela/chartControl';
+import type { Inputs } from '@/lib/charts/vela/indicatorEntry';
+import { ReadingRenderer } from '@/lib/charts/vela/readingRenderer';
+import { ensureTaraStarLayer, exactView } from '@/lib/charts/vela/starLayer';
+import { usePlay } from '@/lib/charts/motion/usePlay';
 import { VelaErrorBoundary } from './VelaErrorBoundary';
 import { IndicatorPickerBar } from './IndicatorPickerBar';
 import type { ChartMarker, ChartPriceLine } from '@/lib/charts/types';
@@ -177,7 +183,7 @@ function VelaChartInner({
 }: VelaChartViewProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const chartRef = useRef<Vela | null>(null);
-  const rendererRef = useRef<NativeRenderer | null>(null);
+  const rendererRef = useRef<ReadingRenderer | null>(null);
   const feedRef = useRef<InlineSeriesFeed | null>(null);
   const [readyChart, setReadyChart] = useState<Vela | null>(null);
   // Auto-collapse the 79-tool drawing toolbar on narrow mobile viewports or
@@ -189,6 +195,8 @@ function VelaChartInner({
 
   const toolsVisible = toolsOpen ?? toolsOwn;
 
+  /** The view of the person before Tara moved closer, until they touch the chart. */
+  const ownViewRef = useRef<{ from: number; to: number } | null>(null);
   const lastSigRef = useRef<string>('');
   const lastLoadedPersistKeyRef = useRef<string>('');
   const lastDirectionRef = useRef<'up' | 'down'>('up');
@@ -215,6 +223,7 @@ function VelaChartInner({
 
     ensureStartOvaDrawingsLayer();
     ensureStartOvaLevelsLayer();
+    ensureTaraStarLayer();
 
     const initialBars = candlesToVelaOhlcv(candles);
     barsRef.current = initialBars;
@@ -224,7 +233,7 @@ function VelaChartInner({
     const resolvedTheme = readStartOvaTheme();
     const appearance = useSettingsStore.getState().prefs.appearance;
     const feed = new InlineSeriesFeed(initialBars, symbol, showVolume || hasVolume);
-    const renderer = new NativeRenderer();
+    const renderer = new ReadingRenderer();
     feedRef.current = feed;
     rendererRef.current = renderer;
 
@@ -245,6 +254,9 @@ function VelaChartInner({
       },
       { renderer, dataFeed: feed },
     );
+
+    renderer.paneOrder = () => chart.panes.list().sort((a, b) => a.order - b.order).map((p) => p.id);
+    chart.renderer.set('priceAxisTicks', renderer.noteScale);
 
     chartRef.current = chart;
     lastSigRef.current = historySignature(initialBars, fitKey, intervalMinutes);
@@ -333,6 +345,24 @@ function VelaChartInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showDrawingToolbar]);
 
+  // What Tara drew. New shapes are drawn by her star, once (`lib/charts/motion`).
+  const visit = usePlay(rendererRef, containerRef, drawings, fitKey, !!readyChart);
+
+  // After "move closer" the first touch gives the person's own view back.
+  useEffect(() => {
+    const box = containerRef.current;
+    if (!box || !readyChart) return;
+    const back = () => {
+      const own = ownViewRef.current;
+      ownViewRef.current = null;
+      if (own) try { readyChart.setVisibleRange(own); } catch { /* the chart is being taken down */ }
+    };
+    const on = { capture: true, passive: true } as const;
+    box.addEventListener('pointerdown', back, on);
+    box.addEventListener('wheel', back, on);
+    return () => { ownViewRef.current = null; box.removeEventListener('pointerdown', back, on); box.removeEventListener('wheel', back, on); };
+  }, [readyChart, fitKey]);
+
   // Expose safe native-indicator control ONLY for primary charts that opt in,
   // keyed by `fitKey` so sibling charts can never hijack Tara's active chart.
   useEffect(() => {
@@ -345,20 +375,79 @@ function VelaChartInner({
         return [];
       }
     };
+    const averages = () =>
+      readyChart.indicators()
+        .filter((h) => h.nativeType && AVERAGE_TYPES.includes(h.nativeType))
+        .map((h) => ({ id: h.id, type: h.nativeType!, length: averageLength(h.inputValues().length) }));
     const controller = {
       seriesKey: key,
-      addIndicator(type: string) {
+      averages() {
+        try { return averages(); } catch { return []; }
+      },
+      read: (id: string) => rendererRef.current?.read(id) ?? null,
+      follow(id: string, line?: string) {
+        const renderer = rendererRef.current;
+        // The first line is the one the indicator is named after; the others stand around it.
+        const lines = renderer?.read(id)?.lines;
+        const points = (lines?.find((l) => l.name === line) ?? lines?.[0])?.points.flatMap((p) => (p.value === null ? [] : [{ time: p.time / 1000, value: p.value }]));
+        if (!renderer || !points?.length) return false;
+        return visit([{ kind: 'trace', id: `trace:${id}`, points, toY: (value) => renderer.yOf(id, value) }]);
+      },
+      closer(range: { from: number; to: number }, smooth: boolean) {
+        const box = containerRef.current, now = box && exactView(box);
+        const target = { from: range.from * 1000, to: range.to * 1000 };
+        if (!now || !box || now.to - now.from < (target.to - target.from) * 1.6) return Promise.resolve(false);
+        ownViewRef.current ??= now;
+        return new Promise<boolean>((done) => {
+          const began = performance.now();
+          const step = () => {
+            // Touched on the way: their view is back already.
+            if (!ownViewRef.current) return done(true);
+            const p = smooth ? Math.min(1, (performance.now() - began) / 650) : 1, e = p < 0.5 ? 2 * p * p : 1 - (2 - 2 * p) ** 2 / 2;
+            try { readyChart.setVisibleRange({ from: now.from + (target.from - now.from) * e, to: now.to + (target.to - now.to) * e }); } catch { return done(false); }
+            if (p < 1) requestAnimationFrame(step); else done(true);
+          };
+          step();
+        });
+      },
+      async replay(from: number, msPerBar: number) {
+        const { replay } = readyChart, box = containerRef.current;
+        await replay.start({ from: from * 1000 });
+        await new Promise<void>((done) => {
+          const off = readyChart.on('replay:end', () => { box?.removeEventListener('pointerdown', stop, true); off(); done(); });
+          const stop = () => replay.stop();
+          box?.addEventListener('pointerdown', stop, { capture: true, once: true });
+          replay.play(msPerBar);
+        });
+      },
+      removeById(id: string) {
+        try {
+          const handle = readyChart.indicators().find((h) => h.id === id);
+          handle?.remove();
+          return !!handle;
+        } catch {
+          return false;
+        }
+      },
+      addIndicator(type: string, inputs?: Inputs) {
         try {
           const presentBefore = safePresent();
-          if (presentBefore.includes(type)) {
-            return { ok: true, present: presentBefore };
+          // Asked for without settings, any one of the type will do.
+          const same = readyChart.indicators().filter((h) => h.nativeType === type).findLast((h) => {
+            const now = h.inputValues();
+            return Object.entries(inputs ?? {}).every(([k, v]) => now[k] === v);
+          });
+          if (same) {
+            return { ok: true, present: presentBefore, id: same.id, isNew: false };
           }
-          readyChart.addNativeIndicator(type);
+          const added = readyChart.addNativeIndicator(type, inputs ? { inputs } : undefined);
           const present = safePresent();
           return {
             ok: present.includes(type),
             error: present.includes(type) ? undefined : `Vela did not add "${type}"`,
             present,
+            id: added.id,
+            isNew: true,
           };
         } catch (err) {
           return {
@@ -405,7 +494,7 @@ function VelaChartInner({
     };
     registerVelaController(controller);
     return () => unregisterVelaController(key, controller);
-  }, [readyChart, registerAssistantControl, fitKey, showDrawingToolbar, persistenceScope, persistenceKey]);
+  }, [readyChart, registerAssistantControl, fitKey, showDrawingToolbar, persistenceScope, persistenceKey, visit]);
 
   // Toggle Vela's drawing toolbar live without destroying the chart.
   useEffect(() => {
@@ -535,10 +624,6 @@ function VelaChartInner({
     feed.pushBar(nextBar);
   }, [liveLast, candles]);
 
-  // Push StartOva programmatic drawings (Tara FVG, S&R, trendlines).
-  useEffect(() => {
-    rendererRef.current?.setNativeData(STARTOVA_DRAWINGS_LAYER_ID, drawings ?? []);
-  }, [drawings]);
 
   // Push horizontal price lines (strategy strikes, breakevens, optional PDH/PDL).
   useEffect(() => {

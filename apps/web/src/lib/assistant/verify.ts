@@ -1,4 +1,5 @@
 import { NAV_ALIASES } from '@/components/shell/nav-config';
+import { libraryIndicator } from '@/lib/charts/vela/chartControl';
 import type { AssistantAction } from './types';
 
 /**
@@ -66,6 +67,8 @@ export interface WorkspaceSnapshot {
   drawingsSeriesKey: string | null;
   /** The `seriesKey` of the mounted Vela controller, or null. */
   velaControllerSeriesKey: string | null;
+  /** Studies and indicators that had nothing to draw when they ran last; the answer said why. */
+  nothingFor?: readonly string[];
   /** Active native Vela indicator types reported by the mounted chart. */
   velaIndicators: readonly string[];
 }
@@ -185,6 +188,7 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
           detail: `${action.indicator} did not land on the active chart`,
         };
       }
+      if (snap.nothingFor?.includes(action.indicator)) return { ok: true, detail: 'looked, nothing to draw' };
       // Checked by SOURCE and by exact match. Several indicators share the
       // 'indicator' tag, so a tag check would report success because some
       // OTHER indicator is on the chart; a prefix match would report success
@@ -196,6 +200,20 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
             ok: false,
             detail: `${action.indicator} drew nothing`,
           };
+
+    case 'chartStudy': {
+      // Nothing to draw is a finished step: the answer beside it says why.
+      if (snap.nothingFor?.includes(action.study)) return { ok: true, detail: 'nothing drawn, see the answer' };
+      if (!snap.chartOnScreen || !snap.chartDrawable) return { ok: false, detail: 'the chart on screen cannot be drawn on' };
+      const there = snap.chartSeriesKey !== null && snap.drawingsSeriesKey === snap.chartSeriesKey && snap.drawingSources.includes(action.study);
+      return there ? { ok: true, detail: 'it is on the chart' } : { ok: false, detail: 'it did not land on the active chart' };
+    }
+
+    case 'taraDrawings':
+      if (action.op !== 'clear') return null;
+      return snap.drawingTags.some((t) => t !== 'user')
+        ? { ok: false, detail: 'some of my drawings are still on the chart' }
+        : { ok: true, detail: 'my drawings are gone' };
 
     case 'chartDetect':
       if (!snap.chartOnScreen || !snap.chartDrawable) {
@@ -232,8 +250,9 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
       if (snap.chartSeriesKey && snap.velaControllerSeriesKey !== snap.chartSeriesKey) {
         return { ok: false, detail: 'active chart controller does not match the chart on screen' };
       }
-      const present = snap.velaIndicators.includes(action.indicator);
+      const present = snap.velaIndicators.includes(libraryIndicator(action.indicator).type);
       if (action.op === 'add') {
+        if (snap.nothingFor?.includes(action.indicator)) return { ok: true, detail: 'not added, see the answer' };
         return present
           ? { ok: true, detail: `${action.indicator} is active on the chart` }
           : { ok: false, detail: `${action.indicator} is not on the chart` };

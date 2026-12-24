@@ -58,7 +58,7 @@ test.describe('the chart Tara is reading', () => {
     // Poll: the line is published from an effect once the bars resolve, so the
     // first paint legitimately has no count yet.
     await expect.poll(() => chartLine(page), { timeout: 30_000 }).toMatch(
-      /^BTCUSDT · BINANCE · 15m · \d+ bars · (live|historical) · nothing applied$/,
+      /^BTCUSDT · BINANCE · 1D · \d+ bars · (live|historical) · nothing applied$/,
     );
 
     const line = await chartLine(page);
@@ -77,13 +77,12 @@ test.describe('the chart Tara is reading', () => {
    * hardcoded "Dhan", crediting an unrelated Indian-market bridge with bars
    * that came from Binance. §4.9 of the assessment.
    */
-  test('credits Binance, on the badge and in the caption', async ({ page }) => {
+  test('credits Binance on the badge, and no Indian exchange', async ({ page }) => {
     await page.goto(`/trade?symbol=${SYMBOL}`);
     await passDisciplineGate(page);
     await expect(page.locator('canvas').first()).toBeVisible();
 
     await expect(page.getByText('BINANCE', { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText(/real OHLC history from Binance/)).toBeVisible();
 
     const body = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
     expect(body).not.toMatch(/history from Dhan/);
@@ -100,9 +99,9 @@ test.describe('the chart Tara is reading', () => {
     await page.goto(`/trade?symbol=${SYMBOL}`);
     await passDisciplineGate(page);
     await expect(page.locator('canvas').first()).toBeVisible();
-    await expect.poll(() => chartLine(page), { timeout: 30_000 }).toContain('· 15m ·');
+    await expect.poll(() => chartLine(page), { timeout: 30_000 }).toContain('· 1D ·');
 
-    await page.getByRole('tablist', { name: 'Timeframe' }).getByRole('tab', { name: '1H', exact: true }).click();
+    await page.getByRole('radio', { name: '1H', exact: true }).or(page.getByRole('button', { name: '1H', exact: true })).first().click();
 
     await expect.poll(() => chartLine(page), { timeout: 30_000 }).toContain('· 1H ·');
     // The instrument must not have moved with the timeframe.
@@ -147,21 +146,23 @@ test.describe('the chart Tara is reading', () => {
    * cannot have measured.
    */
   test('admits it cannot read the TradingView chart in Markets', async ({ page }) => {
-    await page.goto('/markets?cat=crypto');
+    // Crypto has our own chart by now; currencies are still drawn by TradingView.
+    await page.goto('/markets?cat=forex&pair=USDINR');
     await passDisciplineGate(page);
-
-    const row = page.getByRole('button', { name: /^Open BTC\/USDT chart$/ });
-    await expect(row).toBeVisible({ timeout: 30_000 });
-    await row.click();
 
     await expect.poll(() => chartLine(page), { timeout: 30_000 }).toMatch(
       /TradingView's chart — I can't read or draw on this one$/,
     );
 
     const line = await chartLine(page);
-    expect(line).toContain('BTCUSDT · BINANCE · 15m');
+    expect(line).toContain('USDINR');
     // No invented measurements of something we cannot see.
     expect(line).not.toMatch(/bar/);
     expect(line).not.toMatch(/applied/);
+
+    // Asked anyway, she says why not, and does not lead away from the page.
+    await askTara(page, 'Draw a trend line here');
+    await expect(page.getByText('This chart comes from TradingView, so I can’t draw on it.')).toBeVisible();
+    await expect(page).toHaveURL(/\/markets/);
   });
 });

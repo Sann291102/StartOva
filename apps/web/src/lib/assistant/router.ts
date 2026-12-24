@@ -43,7 +43,7 @@ import { analysisPlan, commandPlan, quotePlan, type AssistantPlan } from './type
 const CAPABILITY_RE = /\b(what can you do|what do you do|who are you|your capabilities|what are you able|help me|how can you help|commands?\b.*\b(list|available)|what should i ask)\b/i;
 
 const CAPABILITY_REPLY = [
-  `I'm ${ASSISTANT_NAME} — I run this application for you and I read the market back to you. Four things:`,
+  `I'm ${ASSISTANT_NAME} — I run this application for you and I read the market back to you. Five things:`,
   '',
   '**I quote live prices.** Ask and I fetch the real number:',
   '• "what is NIFTY 50 trading at", "RELIANCE price"',
@@ -65,7 +65,11 @@ const CAPABILITY_REPLY = [
   '• Option context — PCR, max pain, OI walls, the at-the-money CE/PE row',
   '• Every figure comes from the same engine our trading agents read, and anything that could not be measured is named as unavailable rather than filled in.',
   '',
-  '**I mark fair value gaps** on the chart you have open — "find the FVGs", "clear the gaps".',
+  '**I draw on the chart you have open,** while you watch:',
+  '• "draw support and resistance", "draw the trend line", "is this a double top?", "mark the fair value gaps"',
+  '• "add RSI", "add the 50 EMA", "where did MACD cross?", "show the value area"',
+  '• "mark yesterday\'s high and low", "mark the first 30 minutes", "explain this chart", "undo that"',
+  '• If the bars do not show what you ask for, I say so and draw nothing.',
   '',
   "Still coming: teaching concepts from a sourced knowledge base, and interpreting what a move MEANS. I describe what is there; I don't tell you what it implies.",
   '',

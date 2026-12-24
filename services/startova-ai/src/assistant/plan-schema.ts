@@ -81,7 +81,24 @@ const ASKS = new Set(['price', 'range', 'volume']);
 const TIMEFRAMES = new Set(['1m', '5m', '15m', '1H', '1D', '1W']);
 const DETECTORS = new Set(['fvg']);
 const INDICATORS = new Set(['support-resistance']);
-const DRAWING_TAGS = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'user']);
+const DRAWING_TAGS = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'study', 'user']);
+/** The same list as `STUDY_IDS` in `apps/web/src/lib/charts/studies/catalogue.ts`; a test there compares them. */
+export const STUDY_IDS = [
+  'replay', 'explain', 'breakdown', 'morning', 'trend-set', 'range-set', 'compare-moves', 'look-alike', 'my-trades',
+  'rule-break', 'since-yesterday', 'regression', 'inverse-head-shoulders', 'head-shoulders', 'triple-top',
+  'triple-bottom', 'double-top', 'double-bottom', 'pennant', 'flag', 'triangle', 'wedge', 'channel', 'cup',
+  'rectangle', 'turn-shape', 'morning-star', 'evening-star', 'shooting-star', 'hammer', 'bullish-engulfing',
+  'bearish-engulfing', 'engulfing', 'gravestone-doji', 'dragonfly-doji', 'doji', 'white-soldiers', 'black-crows',
+  'harami', 'inside-bar', 'outside-bar', 'marubozu', 'tweezer-lows', 'this-candle', 'gap-filled', 'gaps-down',
+  'swing-range', 'swing-low', 'swing-high', 'previous-day', 'day-high', 'day-low', 'lesson', 'support-check',
+  'resistance-check', 'nearest-support', 'nearest-resistance', 'average-cross', 'squeeze', 'rsi-high', 'macd-cross',
+  'trend-strength', 'falling-line', 'rising-line', 'trend-line', 'fib-extension', 'fibonacci', 'round-numbers',
+  'measure-fall', 'measure-rise', 'pitchfork', 'bos', 'choch', 'structure', 'swing-points', 'trading-range',
+  'failed-retest', 'break-retest', 'false-breakout', 'breakout-volume', 'daily-level', 'order-block', 'breaker',
+  'demand', 'supply', 'liquidity', 'sweep', 'premium-discount', 'best-average', 'divergence-low', 'divergence-high',
+  'divergence', 'volume-spike', 'vwap-high', 'vwap-low', 'profile-move', 'value-area', 'cpr', 'opening-range',
+  'opening-gap-filled', 'opening-gap', 'day-parts', 'expiry', 'open-interest', 'news', 'circuit',
+] as const;
 const LAYOUT_IDS = new Set(['scalping', 'swing', 'options', 'learning', 'research', 'minimal']);
 const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
@@ -157,6 +174,13 @@ export function validateAction(a: unknown): Record<string, unknown> | null {
     case 'chartIndicator':
       if (!isStr(act.indicator) || !INDICATORS.has(act.indicator)) return null;
       return { type: 'chartIndicator', indicator: act.indicator };
+    case 'chartStudy':
+      // What to look for, never where: the browser finds every price on the chart itself.
+      if (!(STUDY_IDS as readonly unknown[]).includes(act.study)) return null;
+      return { type: 'chartStudy', study: act.study };
+    case 'taraDrawings':
+      if (act.op !== 'clear' && act.op !== 'undo') return null;
+      return { type: 'taraDrawings', op: act.op };
     case 'chartClearDrawings':
       if (!isStr(act.tag) || !DRAWING_TAGS.has(act.tag)) return null;
       return { type: 'chartClearDrawings', tag: act.tag };
@@ -164,7 +188,8 @@ export function validateAction(a: unknown): Record<string, unknown> | null {
       const id = isStr(act.indicator) ? act.indicator.trim().toLowerCase() : '';
       const op = act.op === 'add' || act.op === 'remove' ? act.op : null;
       if (!id || !VELA_INDICATOR_ID_RE.test(id) || !op) return null;
-      return { type: 'velaIndicator', indicator: id, op };
+      const length = typeof act.length === 'number' && Number.isInteger(act.length) && act.length >= 2 && act.length <= 500 ? act.length : null;
+      return { type: 'velaIndicator', indicator: id, op, ...(length ? { length } : {}) };
     }
     case 'toggleSidebar':
       return { type: 'toggleSidebar' };

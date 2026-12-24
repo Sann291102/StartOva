@@ -2,10 +2,11 @@ import { useId } from 'react';
 
 export type TaraFace = 'smile' | 'no' | 'listen' | 'speak' | 'off';
 
-const INK = '#141a3a';
-const BODY =
+/** Her shape and colours, also for places that paint her on a canvas (viewBox 0 0 64 64). */
+export const TARA_INK = '#141a3a';
+export const TARA_BODY =
   'M32 2.5c2.6 0 4.1 2.2 5.9 5C43.2 16.2 47.8 20.8 56.5 26.1c2.8 1.8 5 3.3 5 5.9s-2.2 4.1-5 5.9C47.8 43.2 43.2 47.8 37.9 56.5c-1.8 2.8-3.3 5-5.9 5s-4.1-2.2-5.9-5C20.8 47.8 16.2 43.2 7.5 37.9 4.7 36.1 2.5 34.6 2.5 32s2.2-4.1 5-5.9C16.2 20.8 20.8 16.2 26.1 7.5c1.8-2.8 3.3-5 5.9-5z';
-const LIVE = ['#8fdcff', '#74a2fb', '#8d4bf2'];
+export const TARA_COLORS = ['#8fdcff', '#74a2fb', '#8d4bf2'];
 const GREY = ['#c3ccdd', '#a4aec4', '#8890a8'];
 
 const FACES: Record<TaraFace, { mouth?: string; brows: string[]; hands: Array<[number, number]> }> = {
@@ -26,15 +27,15 @@ export function TaraStar({ size = 24, face = 'smile', title, className }: { size
   const small = size < 24;
   const off = face === 'off';
   const { mouth, brows, hands } = FACES[face];
-  const line = { fill: 'none', stroke: INK, strokeLinecap: 'round' } as const;
+  const line = { fill: 'none', stroke: TARA_INK, strokeLinecap: 'round' } as const;
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" className={className} data-face={face} role={title ? 'img' : undefined} aria-label={title} aria-hidden={title ? undefined : true} style={{ flex: 'none', overflow: 'visible' }}>
       <defs>
         <linearGradient id={id} x1=".6" y1="0" x2=".4" y2="1">
-          {(off ? GREY : LIVE).map((c, i) => <stop key={c} offset={i / 2} stopColor={c} />)}
+          {(off ? GREY : TARA_COLORS).map((c, i) => <stop key={c} offset={i / 2} stopColor={c} />)}
         </linearGradient>
       </defs>
-      <path d={BODY} fill={`url(#${id})`} />
+      <path d={TARA_BODY} fill={`url(#${id})`} />
       {!small && <path d="M29.5 9.5C25.5 16 20 21.5 13.5 25.8" fill="none" stroke="#fff" strokeOpacity={0.5} strokeWidth={2.6} strokeLinecap="round" />}
       <g className={off ? undefined : 'tara-eyes'}>
         {(small ? [24, 40] : [25, 39]).map((x) =>
@@ -42,7 +43,7 @@ export function TaraStar({ size = 24, face = 'smile', title, className }: { size
             <path key={x} d={`M${x - 3.6} 32.5q3.6 2.6 7.2 0`} {...line} strokeWidth={2} />
           ) : (
             <g key={x}>
-              <ellipse cx={x} cy={31} rx={small ? 4.6 : 3.5} ry={small ? 7 : 5.3} fill={INK} />
+              <ellipse cx={x} cy={31} rx={small ? 4.6 : 3.5} ry={small ? 7 : 5.3} fill={TARA_INK} />
               <circle cx={x + 1.1} cy={small ? 28 : 28.7} r={small ? 1.9 : 1.4} fill="#fff" />
             </g>
           ),
@@ -56,7 +57,7 @@ export function TaraStar({ size = 24, face = 'smile', title, className }: { size
             <path d={mouth} {...line} strokeWidth={2} />
           ) : (
             <>
-              <path d="M26.5 39h11c0 4-2.3 6.6-5.5 6.6S26.5 43 26.5 39z" fill={INK} />
+              <path d="M26.5 39h11c0 4-2.3 6.6-5.5 6.6S26.5 43 26.5 39z" fill={TARA_INK} />
               <path d="M29 44.2q3-2.4 6 0q-3 2.3-6 0z" fill="#ff7fa8" />
             </>
           )}

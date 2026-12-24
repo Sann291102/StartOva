@@ -1,6 +1,8 @@
 import { api } from '../api';
 import type { AssistantAction } from './types';
 import type { ChartTimeframe } from '../store/workspaceStore';
+import { isStudyId } from '../charts/studies/catalogue';
+import { averageLength } from '../charts/vela/chartControl';
 
 /**
  * Layer 1 of the AI operating system, client half — the LLM fallback
@@ -92,7 +94,7 @@ const THEMES = new Set(['light', 'dark', 'high-contrast']);
 const ASKS = new Set(['price', 'range', 'volume']);
 const DETECTORS_SET = new Set(['fvg']);
 const INDICATORS_SET = new Set(['support-resistance']);
-const DRAWING_TAGS_SET = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'user']);
+const DRAWING_TAGS_SET = new Set(['fvg', 'swing', 'trendline', 'order-block', 'liquidity', 'indicator', 'study', 'user']);
 const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;
 const LAYOUT_IDS = new Set(['scalping', 'swing', 'options', 'learning', 'research', 'minimal']);
 const SYMBOL_RE = /^[A-Z0-9&_-]{1,24}$/;
@@ -155,19 +157,23 @@ export function validateAction(raw: unknown): AssistantAction | null {
       return str(a.indicator) && INDICATORS_SET.has(a.indicator)
         ? { type: 'chartIndicator', indicator: a.indicator as 'support-resistance' }
         : null;
+    case 'chartStudy':
+      return isStudyId(a.study) ? { type: 'chartStudy', study: a.study } : null;
+    case 'taraDrawings':
+      return a.op === 'clear' || a.op === 'undo' ? { type: 'taraDrawings', op: a.op } : null;
     case 'chartClearDrawings':
       return str(a.tag) && DRAWING_TAGS_SET.has(a.tag)
         ? {
             type: 'chartClearDrawings',
-            tag: a.tag as 'fvg' | 'swing' | 'trendline' | 'order-block' | 'liquidity' | 'indicator' | 'user',
+            tag: a.tag as 'fvg' | 'swing' | 'trendline' | 'order-block' | 'liquidity' | 'indicator' | 'study' | 'user',
           }
         : null;
     case 'velaIndicator': {
       const id = str(a.indicator) ? a.indicator.trim().toLowerCase() : '';
       const op = a.op === 'add' || a.op === 'remove' ? a.op : null;
-      return id && VELA_INDICATOR_ID_RE.test(id) && op
-        ? { type: 'velaIndicator', indicator: id, op }
-        : null;
+      if (!id || !VELA_INDICATOR_ID_RE.test(id) || !op) return null;
+      const length = averageLength(a.length);
+      return { type: 'velaIndicator', indicator: id, op, ...(length ? { length } : {}) };
     }
     case 'toggleSidebar':
       return { type: 'toggleSidebar' };

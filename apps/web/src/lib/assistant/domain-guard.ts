@@ -146,6 +146,14 @@ const ADVICE_RE = new RegExp(
   'i',
 );
 
+/** Asking for the future: a path on the chart, or a forecast of a price. */
+const FUTURE_RE =
+  /^(?!.*\b(?:lesson|course|chapter|step)\b).*\b(?:where|what|how)\b.*\b(?:goes?|going|heads?|heading|moves?|happens?)\s+next\b|\b(?:predict|forecast|project)\b.*\b(?:price|chart|market|index|stock|candles?|path|next|tomorrow|nifty|sensex)\b|\b(?:draw|show|mark|plot)\b.*\b(?:future|next)\s+(?:move|candles?|bars?|path|prices?|direction)\b|\b(?:draw|mark|plot)\s+(?:me\s+)?the\s+future\s*[.?!]?\s*$/i;
+
+/** Asking for a place to trade: where to buy, or an entry, stop or target on the chart. */
+const PLACES_RE =
+  /\bwhere\s+(?:to|do\s+i|can\s+i|would\s+you|shall\s+i)\s+(?:buy|sell|enter|exit|get\s+(?:in|out))\b|\b(?:draw|mark|plot|set|give\s+me|show\s+me)\b(?!.*\b(?:my|order entry|entry form)\b).*\b(?:entry|entries|stop[\s-]?loss|targets?|(?:buy|sell)\s+(?:zones?|points?|levels?|signals?))\b/i;
+
 // ---------------------------------------------------------------------------
 // In-domain vocabulary
 // ---------------------------------------------------------------------------
@@ -280,6 +288,14 @@ export function guardHardBoundaries(text: string): AssistantPlan | null {
       "StartOva Intelligence's conclusions — what it has published, which side it has in focus, what it advises — are the premium product, so I don't relay or explain those. Say \"open Intelligence\" and I'll take you to it. I can still read you the underlying measurements myself: ask me to analyse the symbol and you'll get the price, indicators, structure and option context off the same engine.",
       'sentinel-boundary',
     );
+  }
+
+  if (FUTURE_RE.test(lower)) {
+    return refusalPlan("I only draw what has happened. I don't draw a future path, because nobody knows it.", 'advice-boundary');
+  }
+
+  if (PLACES_RE.test(lower)) {
+    return refusalPlan("I don't give places to buy or sell. I can show what price has done: swings, levels, volume. Which one?", 'advice-boundary');
   }
 
   if (ADVICE_RE.test(lower)) {

@@ -1,5 +1,5 @@
 import type { Candle } from '@startova/types';
-import type { ChartDrawing, DrawingTag } from './drawings';
+import { candleTime, type ChartDrawing, type DrawingTag, type RingDrawing } from './drawings';
 import { detectFVG, nearestGaps, openGaps, toZoneDrawings, type FairValueGap } from './fvg';
 
 /**
@@ -50,6 +50,13 @@ function round(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2);
 }
 
+/** The three bars of one gap, circled: the gap is what the first and the third leave open between them. */
+function ringOf(gap: FairValueGap, candles: readonly Candle[]): RingDrawing | null {
+  const bars = candles.filter((c) => candleTime(c) >= gap.startTime && candleTime(c) <= gap.formedAt);
+  if (!bars.length) return null;
+  return { kind: 'ring', id: `fvg:ring:${gap.startTime}`, tag: 'fvg', direction: 'neutral', fromTime: gap.startTime, toTime: gap.formedAt, top: Math.max(...bars.map((c) => c.high)), bottom: Math.min(...bars.map((c) => c.low)) };
+}
+
 export const DETECTORS: Record<DetectorId, DetectorSpec> = {
   fvg: {
     id: 'fvg',
@@ -58,7 +65,12 @@ export const DETECTORS: Record<DetectorId, DetectorSpec> = {
     run(candles, lastPrice) {
       const all = detectFVG(candles);
       const open = openGaps(all);
-      const drawings = toZoneDrawings(all);
+      // The open ones first, the nearest to the price at the head: that is where the star
+      // goes, and whose name stays when there is no room for all. Then the newest of the rest.
+      const now = lastPrice ?? candles.at(-1)?.close ?? 0;
+      const first = nearestGaps(open, now, open.length);
+      const ring = first[0] ? ringOf(first[0], candles) : null;
+      const drawings: ChartDrawing[] = [...(ring ? [ring] : []), ...toZoneDrawings([...first, ...all.filter((g) => g.mitigatedAt !== null).reverse()])];
 
       const steps = [
         `Scanned ${candles.length} bar${candles.length === 1 ? '' : 's'}`,

@@ -55,6 +55,7 @@ export function useActiveChart(context: ChartContext | null): void {
   const dataMode = context?.dataMode ?? null;
   const barCount = context?.barCount ?? null;
   const drawable = context?.drawable ?? null;
+  const fresh = context?.fresh;
 
   useEffect(() => {
     if (
@@ -68,7 +69,7 @@ export function useActiveChart(context: ChartContext | null): void {
     ) {
       return;
     }
-    publish({ seriesKey, symbol, venue, timeframe, surface, dataMode, barCount, drawable });
+    publish({ seriesKey, symbol, venue, timeframe, surface, dataMode, barCount, drawable, fresh });
     return () => clear(seriesKey);
-  }, [seriesKey, symbol, venue, timeframe, surface, dataMode, barCount, drawable, publish, clear]);
+  }, [seriesKey, symbol, venue, timeframe, surface, dataMode, barCount, drawable, fresh, publish, clear]);
 }
