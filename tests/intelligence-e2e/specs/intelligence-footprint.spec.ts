@@ -9,7 +9,7 @@ import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, reg
  * FOOTPRINT_INTERNAL_USERS of the API must be the two addresses of
  * E2E_FOOTPRINT_USERS ("one@example.com,two@example.com"): the first gets the
  * subscription here, the second never does. E2E_FOOTPRINT_STATE names the state the
- * demo was started in, when it is not a plain open market: closed, disconnected or auth.
+ * demo was started in, when it is not a plain open market: closed, disconnected or auth; or unreachable, when it was stopped.
  */
 const [INSIDE, INSIDE_NO_PLAN] = (process.env.E2E_FOOTPRINT_USERS ?? '').split(',').map((s) => s.trim());
 const PASSWORD = 'E2e-footprint-pw9';
@@ -191,6 +191,8 @@ const SAYS: Record<string, [string, RegExp]> = {
   closed: ['Market closed', /The market is closed\. This is the session of/],
   disconnected: ['Not live', /The price feed is disconnected since \d\d:\d\d\. The chart stands still/],
   auth: ['Not live', /the token was refused/],
+  // The demo was stopped after the API had heard from it: the saved candles stay.
+  unreachable: ['Not live', /The footprint recorder does not answer\. The chart stands still/],
 };
 test(`the state "${STATE}" is said on every chart`, async ({ page, request }) => {
   test.skip(!SAYS[STATE], 'the demo runs with an open market');
