@@ -106,6 +106,15 @@ export function classify(exception: unknown): ClassifiedError {
     };
   }
 
+  // The body could not be read: too large, an unknown encoding, or cut off. That is the caller's, and it happens before
+  // Nest sees the request, so it arrives as the reader's own error and not as an HttpException.
+  const unread = exception as { status?: unknown; type?: unknown } | null;
+  if (exception instanceof Error && typeof unread?.type === 'string' && typeof unread.status === 'number' && unread.status >= 400 && unread.status < 500) {
+    return unread.status === HttpStatus.PAYLOAD_TOO_LARGE
+      ? { status: HttpStatus.PAYLOAD_TOO_LARGE, error: 'Payload Too Large', message: 'That is too much to send at once.' }
+      : { status: unread.status, error: 'Bad Request', message: 'The request could not be read.' };
+  }
+
   return {
     status: HttpStatus.INTERNAL_SERVER_ERROR,
     error: 'Internal Server Error',
@@ -189,7 +198,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
     }
 
     const classified = classify(exception);
-    this.logger.error(
+    if (classified.status >= 500) this.logger.error(
       `${classified.status} ${method} ${path} [${requestId}]${classified.detail ? ` — ${classified.detail}` : ''}`,
       stackOf(exception),
     );

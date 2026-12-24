@@ -347,7 +347,7 @@ export class CandleMarketDataProvider implements MarketDataProvider {
       };
     } catch (err) {
       this.logger.warn(`candle table read failed for ${symbol} ${interval}: ${err}`);
-      return { ok: false, reason: `candle table read failed — ${err instanceof Error ? err.message : String(err)}`, needsOperator: false };
+      return { ok: false, reason: 'the stored candles could not be read', needsOperator: false };
     }
   }
 

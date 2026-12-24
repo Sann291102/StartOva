@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
+import { API, accessToken, askSentinelFor, grantIntelligence, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
 
 /**
  * PR B: decisions and agent detail, against a RUNNING isolated stack (web
@@ -122,8 +122,8 @@ test.describe('Decisions and agent detail', () => {
   });
 
   /**
-   * A Sentinel agent's drawer shows a run that really happened: the subscriber
-   * asks Sentinel one question through the API, Sentinel's agents report to
+   * A Sentinel agent's drawer shows a run that really happened: Sentinel is
+   * asked one question for the subscriber, Sentinel's agents report to
    * the API's telemetry ingest, and the drawer reads that run back (Sentinel
    * reports the question as it understood it, so the run is matched by time).
    * A second subscriber sees the agent's health but never the first one's run.
@@ -136,14 +136,10 @@ test.describe('Decisions and agent detail', () => {
     const token = await subscriber(page, 'sentinel-run');
     const auth = { headers: { Authorization: `Bearer ${token}` } };
     const askedAt = Date.now();
-    const asked = await page.request.post(`${API}/sentinel-intelligence/reason`, {
-      ...auth,
-      data: { symbol: 'NIFTY', timeframe: '15m', query: 'How is NIFTY structured on the 15 minute chart?' },
-      timeout: 180_000,
-    });
-    test.skip(asked.status() >= 500, `Sentinel is not reachable from this stack (HTTP ${asked.status()})`);
-    expect(asked.status(), await asked.text()).toBeLessThan(300);
-    const run = (await asked.json()) as { runId: string };
+    const asked = await askSentinelFor(page.request, token);
+    test.skip(!asked || asked.status() >= 500, `Sentinel is not reachable from this stack (${asked ? `HTTP ${asked.status()}` : 'E2E_SENTINEL_URL not set'})`);
+    expect(asked!.status(), await asked!.text()).toBeLessThan(300);
+    const run = (await asked!.json()) as { runId: string };
     expect(run.runId).toBeTruthy();
 
     // Telemetry is forwarded asynchronously: wait for the run to land.

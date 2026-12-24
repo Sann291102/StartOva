@@ -30,6 +30,7 @@ export default defineConfig({
     include: [
       // Every body a route reads is checked, read from the code itself.
       'src/common/checked-bodies.spec.ts',
+      'src/common/storable-text.spec.ts',
       // And who stands at the door of every route.
       'src/common/route-guards.spec.ts',
       // Markets: watchlists, scans and what their routes accept. The .db one needs TEST_DATABASE_URL.

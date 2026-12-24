@@ -14,6 +14,7 @@ import {
 import { randomUUID } from 'node:crypto';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
+import { storable } from '../common/storable-text';
 
 /** Per-buffer cap. ~5k rows of small objects is a few MB — bounded enough to be
  *  safe, large enough to ride out a minute-long database blip. */
@@ -387,11 +388,12 @@ export class TelemetryService implements TelemetrySink, OnModuleInit, OnModuleDe
    */
   async flush(): Promise<void> {
     if (this.flushing) return;
-    const apiCalls = this.apiCalls;
-    const aiCalls = this.aiCalls;
-    const activity = this.activity;
-    const runStarts = this.runStarts;
-    const runEnds = this.runEnds;
+    // One unstorable character must not cost every other record of the batch.
+    const apiCalls = storable(this.apiCalls);
+    const aiCalls = storable(this.aiCalls);
+    const activity = storable(this.activity);
+    const runStarts = storable(this.runStarts);
+    const runEnds = storable(this.runEnds);
     const heartbeats = this.heartbeats;
     const edges = this.edges;
     if (!apiCalls.length && !aiCalls.length && !activity.length && !runStarts.length && !runEnds.length && !heartbeats.size && !edges.size) return;

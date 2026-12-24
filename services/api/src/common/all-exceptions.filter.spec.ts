@@ -247,3 +247,13 @@ describe('a structured error body survives to the browser', () => {
     expect(h.res.body).toMatchObject({ statusCode: 503, message: 'just a sentence' });
   });
 });
+
+describe('a body that could not be read', () => {
+  const reader = (status: number, type: string) => Object.assign(new Error('request entity too large'), { status, type, expose: true });
+  it('is the caller\'s, not a fault of the server', () => {
+    expect(classify(reader(413, 'entity.too.large'))).toMatchObject({ status: 413, message: 'That is too much to send at once.' });
+    expect(classify(reader(415, 'charset.unsupported')).status).toBe(415);
+    expect(classify(reader(500, 'stream.not.readable')).status).toBe(500);
+    expect(classify(Object.assign(new Error('a provider said no'), { status: 401 })).status).toBe(500);
+  });
+});
