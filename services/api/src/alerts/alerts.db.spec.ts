@@ -144,7 +144,8 @@ describe.skipIf(!URL)('price alerts (real Postgres)', () => {
     expect(all.filter((r) => r.status === 'fulfilled')).toHaveLength(limit);
     expect(await alerts.list(me)).toMatchObject({ used: limit, limit });
     // A sent one gives its place back, and takes it again when it is turned on.
-    price = 110.5;
+    // Which of them got a place is chance, so the price goes just past the lowest.
+    price = Math.min(...(await alerts.list(me)).alerts.map((a) => a.value)) + 0.5;
     await alerts.pass();
     const sent = (await alerts.list(me)).alerts.find((a) => a.state === 'SENT')!;
     await above(200);
