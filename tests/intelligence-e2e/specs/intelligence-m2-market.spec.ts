@@ -139,10 +139,14 @@ test.describe('StartOva Intelligence, milestone 2', () => {
 
     // ---- rate limit on the new route
     let limited = false;
-    for (let i = 0; i < Number(process.env.E2E_ROUTE_LIMIT ?? 400) && !limited; i++) {
-      const r = await request.get(`${API}/workstation/market`, { headers: { Authorization: `Bearer ${tokenA}` } });
-      if (r.status() === 429) limited = true;
-      else expect(r.status()).toBe(200);
+    // Several at a time: one after the other a slow machine never reaches the limit within its minute.
+    const AT_ONCE = 20;
+    for (let i = 0; i < Number(process.env.E2E_ROUTE_LIMIT ?? 400) && !limited; i += AT_ONCE) {
+      const answers = await Promise.all(Array.from({ length: AT_ONCE }, () => request.get(`${API}/workstation/market`, { headers: { Authorization: `Bearer ${tokenA}` } })));
+      for (const r of answers) {
+        if (r.status() === 429) limited = true;
+        else expect(r.status()).toBe(200);
+      }
     }
     expect(limited, 'the route must answer 429 when a caller exceeds the limit').toBe(true);
 
