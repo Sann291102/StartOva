@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { loginOperator } from '@/lib/operatorAuth';
-import { ADMIN_SESSION_COOKIE_NAME, ADMIN_SESSION_MAX_AGE_SECONDS, sealSession } from '@/lib/operatorSession';
+import { sealSession } from '@/lib/operatorSession';
+import { setSessionCookie } from '@/lib/sessionCookie';
 
 /**
  * POST /api/auth/login — operator sign-in for the standalone console.
@@ -41,12 +42,5 @@ export async function POST(request: NextRequest) {
   }
 
   const response = NextResponse.json({ ok: true, operator: outcome.operator });
-  response.cookies.set(ADMIN_SESSION_COOKIE_NAME, cookieValue, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict',
-    path: '/',
-    maxAge: ADMIN_SESSION_MAX_AGE_SECONDS,
-  });
-  return response;
+  return setSessionCookie(response, cookieValue);
 }

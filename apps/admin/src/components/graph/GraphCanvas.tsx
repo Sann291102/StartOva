@@ -25,6 +25,20 @@ import {
   tierForZoom,
 } from '@/lib/graphLayout';
 
+/** The two colours of the drawing that follow the theme, read again only when the theme changes. */
+let inkOf = { theme: '', card: '#131d2f', text: '#e6ecf5' };
+function ink() {
+  const root = document.documentElement;
+  const theme = root.getAttribute('data-theme') ?? 'dark';
+  if (inkOf.theme !== theme) {
+    const css = getComputedStyle(root);
+    const hex = (name: string, other: string) => { const v = css.getPropertyValue(name).trim(); return /^#[0-9a-f]{6}$/i.test(v) ? v : other; };
+    const light = theme === 'light';
+    inkOf = { theme, card: hex('--card', light ? '#ffffff' : '#131d2f'), text: hex('--text', light ? '#101828' : '#e6ecf5') };
+  }
+  return inkOf;
+}
+
 /**
  * The investigative graph canvas — one renderer, two projections.
  *
@@ -514,7 +528,7 @@ export function GraphCanvas({
   const hoveredNode = hovered ? nodeIndex.get(hovered) : null;
 
   return (
-    <div className={`relative h-full w-full bg-[#0b1220] ${className}`}>
+    <div className={`relative h-full w-full bg-card ${className}`}>
       <div
         ref={wrapRef}
         className="h-full w-full touch-none"
@@ -547,11 +561,11 @@ export function GraphCanvas({
       </div>
 
       {/* Semantic-zoom readout — tells the operator WHY detail is missing. */}
-      <div className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-2 rounded-md border border-white/10 bg-black/50 px-2 py-1 text-[10px] text-[#8ea0c4] backdrop-blur">
+      <div className="pointer-events-none absolute bottom-2 left-2 flex items-center gap-2 rounded-md border border-border2 bg-card px-2 py-1 text-[12px] text-muted">
         <span>zoom {cameraRef.current.zoom.toFixed(2)}×</span>
-        <span className="text-white/20">·</span>
+        <span className="text-muted">·</span>
         <span>{tier === 0 ? 'domains & hubs' : tier === 1 ? 'services, agents, concepts' : 'full detail'}</span>
-        {mode === 'layered' && <><span className="text-white/20">·</span><span>signal columns</span></>}
+        {mode === 'layered' && <><span className="text-muted">·</span><span>signal columns</span></>}
       </div>
 
       {hoveredNode && <HoverCard node={hoveredNode} />}
@@ -566,7 +580,7 @@ function CanvasButton({ title, onClick, children }: { title: string; onClick: ()
       title={title}
       aria-label={title}
       onClick={onClick}
-      className="pointer-events-auto h-7 w-7 rounded-md border border-white/10 bg-black/50 text-[13px] leading-none text-[#8ea0c4] backdrop-blur transition-colors hover:border-white/25 hover:text-white"
+      className="pointer-events-auto h-7 w-7 rounded-md border border-border2 bg-card text-[13px] leading-none text-muted hover:bg-hover hover:text-text"
     >
       {children}
     </button>
@@ -582,13 +596,13 @@ function CanvasButton({ title, onClick, children }: { title: string; onClick: ()
  */
 function HoverCard({ node }: { node: GraphNodeDto }) {
   return (
-    <div className="pointer-events-none absolute left-2 top-2 max-w-[300px] rounded-lg border border-white/10 bg-black/75 p-2.5 backdrop-blur">
+    <div className="pointer-events-none absolute left-2 top-2 max-w-[300px] rounded-lg border border-border2 bg-card p-2.5 shadow-elev2">
       <div className="flex items-center gap-1.5">
         <span className="inline-block h-2 w-2 rounded-full" style={{ background: nodeColor(node) }} />
-        <span className="truncate text-[12px] font-medium text-white">{node.label}</span>
+        <span className="truncate text-[13px] font-semibold text-text">{node.label}</span>
       </div>
-      {node.summary && <div className="mt-0.5 line-clamp-2 text-[10.5px] text-[#8ea0c4]">{node.summary}</div>}
-      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-[9.5px] text-[#64769c]">
+      {node.summary && <div className="mt-0.5 line-clamp-2 text-[12px] text-muted">{node.summary}</div>}
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-muted">
         <span>{node.kind}</span>
         <span>{node.domain}</span>
         <span>imp {node.importance.toFixed(2)}</span>
@@ -599,13 +613,13 @@ function HoverCard({ node }: { node: GraphNodeDto }) {
       {node.glyphs?.length ? (
         <div className="mt-1 flex flex-wrap gap-1">
           {node.glyphs.map((glyph, index) => (
-            <span key={`${glyph.key}-${index}`} title={glyph.title} className="rounded bg-white/[0.06] px-1 py-px text-[9px] text-[#c6d0e2]">
+            <span key={`${glyph.key}-${index}`} title={glyph.title} className="rounded bg-hover px-1 py-px text-[12px] text-text">
               {glyph.key}{glyph.value ? ` ${glyph.value}` : ''}
             </span>
           ))}
         </div>
       ) : null}
-      <div className="mt-1 text-[9.5px] text-[#64769c]">click to inspect · double-click to expand · alt-click to collapse</div>
+      <div className="mt-1 text-[12px] text-muted">click to inspect · double-click to expand · alt-click to collapse</div>
     </div>
   );
 }
@@ -639,7 +653,7 @@ function render(ctx: CanvasRenderingContext2D, state: RenderState): void {
   const now = Date.now();
 
   ctx.clearRect(0, 0, viewport.width, viewport.height);
-  ctx.fillStyle = '#0b1220';
+  ctx.fillStyle = ink().card;
   ctx.fillRect(0, 0, viewport.width, viewport.height);
 
   ctx.save();
@@ -754,7 +768,7 @@ function render(ctx: CanvasRenderingContext2D, state: RenderState): void {
     ctx.fillStyle = withAlpha(color, opacity * 0.32);
     ctx.fill();
     ctx.lineWidth = (selected.has(node.id) ? 2.4 : 1.2) / camera.zoom;
-    ctx.strokeStyle = selected.has(node.id) ? '#ffffff' : withAlpha(color, opacity);
+    ctx.strokeStyle = selected.has(node.id) ? ink().text : withAlpha(color, opacity);
     ctx.stroke();
 
     // Solid core, so a low-confidence node still reads as a node.
@@ -765,7 +779,7 @@ function render(ctx: CanvasRenderingContext2D, state: RenderState): void {
 
     // "+" on a node whose neighbours are not loaded — the expansion affordance.
     if (state.truncated.has(node.id) && camera.zoom > 0.55 && lit) {
-      ctx.fillStyle = withAlpha('#e2e8f0', 0.75);
+      ctx.fillStyle = withAlpha(ink().text, 0.75);
       ctx.font = `${9 / camera.zoom}px ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.fillText('+', position.x + position.radius * 0.95, position.y - position.radius * 0.75);
@@ -781,7 +795,7 @@ function render(ctx: CanvasRenderingContext2D, state: RenderState): void {
     if (labelled && camera.zoom > 0.28) {
       ctx.font = `${Math.min(13, 11 / camera.zoom)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
       ctx.textAlign = 'left';
-      ctx.fillStyle = withAlpha('#e2e8f0', dimming && !lit ? 0.2 : 0.92);
+      ctx.fillStyle = withAlpha(ink().text, dimming && !lit ? 0.2 : 0.92);
       const text = node.label.length > 34 ? `${node.label.slice(0, 34)}…` : node.label;
       ctx.fillText(text, position.x + position.radius + 4 / camera.zoom, position.y + 3.5 / camera.zoom);
     }
@@ -857,7 +871,7 @@ function drawColumns(ctx: CanvasRenderingContext2D, camera: Camera, viewport: { 
   ctx.textAlign = 'center';
   for (let index = 0; index < LAYER_COLUMNS.length; index += 1) {
     const x = margin + (usable * index) / (LAYER_COLUMNS.length - 1);
-    ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+    ctx.strokeStyle = withAlpha(ink().text, 0.05);
     ctx.lineWidth = 1 / camera.zoom;
     ctx.beginPath();
     ctx.moveTo(x, 0);
@@ -865,7 +879,7 @@ function drawColumns(ctx: CanvasRenderingContext2D, camera: Camera, viewport: { 
     ctx.stroke();
 
     if (camera.zoom > 0.22) {
-      ctx.fillStyle = 'rgba(142,160,196,0.42)';
+      ctx.fillStyle = withAlpha(ink().text, 0.6);
       ctx.font = `${Math.min(26, 12 / camera.zoom)}px -apple-system, BlinkMacSystemFont, sans-serif`;
       ctx.fillText(LAYER_COLUMNS[index], x, 26 / camera.zoom);
     }
@@ -891,7 +905,7 @@ function drawGlyphs(
     ctx.fillStyle = tone[glyph.tone] ?? '#8ea0c4';
     ctx.fill();
     if (glyph.value) {
-      ctx.fillStyle = '#0b1220';
+      ctx.fillStyle = ink().card;
       ctx.font = `${6 / zoom}px ui-monospace, monospace`;
       ctx.textAlign = 'center';
       ctx.fillText(glyph.value.slice(0, 4), gx, gy + 2 / zoom);

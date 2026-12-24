@@ -204,8 +204,10 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
    * announcements, and whether it can also be emailed. The count an operator
    * confirms and the send itself both read this, so they cannot disagree.
    */
+  /** Everybody but the ones who muted announcements, and the suspended: they cannot sign in to read one. */
   private async announcementRecipients() {
     const users = await this.prisma.user.findMany({
+      where: { suspendedAt: null },
       select: {
         id: true,
         email: true,
@@ -228,9 +230,9 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** How many accounts and mailboxes a broadcast would reach now. Sends nothing. */
-  async broadcastRecipients(): Promise<{ accounts: number; emails: number }> {
-    const recipients = await this.announcementRecipients();
-    return { accounts: recipients.length, emails: recipients.filter((r) => r.canEmail).length };
+  async broadcastRecipients(): Promise<{ accounts: number; emails: number; everyone: number }> {
+    const [recipients, everyone] = await Promise.all([this.announcementRecipients(), this.prisma.user.count({ where: { suspendedAt: null } })]);
+    return { everyone, accounts: recipients.length, emails: recipients.filter((r) => r.canEmail).length };
   }
 
   /**

@@ -62,6 +62,23 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'GET', segments: ['orders', 'stats'] },
   { method: 'GET', segments: ['trades'] },
   { method: 'GET', segments: ['users'] },
+  { method: 'POST', segments: ['users', 'suspend'] },
+  { method: 'POST', segments: ['users', 'restore'] },
+  // Who I am here, what needs somebody, people, the record and the operators (M8).
+  { method: 'GET', segments: ['me'] },
+  { method: 'GET', segments: ['attention'] },
+  { method: 'GET', segments: ['customers'] },
+  { method: 'GET', segments: ['customers', '*'] },
+  { method: 'POST', segments: ['customers', '*', 'verification'] },
+  { method: 'POST', segments: ['customers', '*', 'password-reset'] },
+  { method: 'POST', segments: ['customers', '*', 'sign-out'] },
+  { method: 'GET', segments: ['audit-log'] },
+  { method: 'GET', segments: ['announcements'] },
+  { method: 'GET', segments: ['operators'] },
+  { method: 'POST', segments: ['operators', '*', 'role'] },
+  { method: 'POST', segments: ['operators', '*', 'enabled'] },
+  { method: 'POST', segments: ['learning-quality', '*', 'seen'] },
+  { method: 'GET', segments: ['market-data', 'audience'] },
   { method: 'GET', segments: ['audit'] },
   // The one privileged write on this surface — grant/revoke admin. Attributed
   // to the operator by AdminAccessGuard's req.user.sub.
