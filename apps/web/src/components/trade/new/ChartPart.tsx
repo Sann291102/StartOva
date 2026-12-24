@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Vela } from '@luxalgo/vela';
 import type { CandleInterval } from '@startova/types';
 import { Button, Dialog, FreshnessStamp, SegmentedControl, Skeleton, TextInput, Unavailable, cn } from '@startova/ui';
@@ -29,13 +29,15 @@ const TIMES: Record<ChartTimeframe, { interval: CandleInterval; days: number; mi
 };
 const QUICK = [['volume', 'Volume'], ['vpvr', 'VPVR'], ['vwap', 'VWAP'], ['bollinger-bands', 'Bollinger'], ['supertrend', 'SuperTrend'], ['rsi', 'RSI'], ['macd', 'MACD'], ['average-true-range', 'ATR']] as const;
 const FIRST = ['volume'];
+/** The least height of the chart beside the menu, in pixels. */
+const LEAST = 500;
 
 /**
  * The chart of the page with its times, indicators and drawing tools (boards
  * "Trade-Chart", "Trade-Indicators" and "Trade-Contract"). It shows real candles
  * or says why there are none.
  */
-export function ChartPart({ instrument, contract, contractPrice, lines, height = 500, onOrder }: { instrument: Instrument; contract: TradeContract | null; contractPrice: number | null; lines?: ChartPriceLine[]; height?: number; onOrder: (side: 'buy' | 'sell') => void }) {
+export function ChartPart({ instrument, contract, contractPrice, lines, onOrder }: { instrument: Instrument; contract: TradeContract | null; contractPrice: number | null; lines?: ChartPriceLine[]; onOrder: (side: 'buy' | 'sell') => void }) {
   const phone = usePhone();
   const time = useWorkspaceStore(openTime);
   const setTime = useWorkspaceStore((s) => s.setChartTimeframe);
@@ -74,7 +76,22 @@ export function ChartPart({ instrument, contract, contractPrice, lines, height =
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('resize', read); window.removeEventListener('keydown', key); };
   }, [full]);
-  const tall = full ? Math.max(280, screen - (phone ? 190 : 124)) : phone ? 330 : height;
+  // On the page the chart ends where the window ends, when the page is at its top.
+  // Its place depends only on what stands above it, so measuring it settles at once.
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState(LEAST);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || full || phone) return;
+    const main = el.closest('main');
+    const read = () => setRoom(Math.max(LEAST, Math.floor(window.innerHeight - el.getBoundingClientRect().top - (main?.scrollTop ?? 0) - 16)));
+    read();
+    const watch = new ResizeObserver(read);
+    watch.observe(main?.firstElementChild ?? document.body);
+    window.addEventListener('resize', read);
+    return () => { watch.disconnect(); window.removeEventListener('resize', read); };
+  }, [full, phone]);
+  const tall = full ? Math.max(280, screen - (phone ? 190 : 124)) : phone ? 330 : room;
   const order = useCallback((side: 'buy' | 'sell') => { setFull(false); onOrder(side); }, [onOrder]);
 
   const times = <SegmentedControl label="Time of one candle" value={time} onChange={setTime} options={CHART_TIMEFRAMES.map((value) => ({ value, label: value }))} />;
@@ -107,7 +124,7 @@ export function ChartPart({ instrument, contract, contractPrice, lines, height =
           </>
         )}
       </div>
-      <div style={{ minHeight: tall }}>
+      <div ref={box} style={{ minHeight: tall }}>
         {known && candles?.length ? (
           <ChartFrame
             // Another person is another chart: what is drawn is never saved for somebody else.

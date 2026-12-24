@@ -664,7 +664,7 @@ export interface RegistryComponentRow {
   process: string;
   status: string;
   /** The word the customer screen shows for it (services/api/src/registry/agent-word.ts). */
-  word: 'working' | 'idle' | 'late' | 'failed' | 'off' | 'silent';
+  word: 'working' | 'idle' | 'late' | 'failed' | 'offline' | 'off' | 'silent';
   reason: string;
   telemetry: { system?: string; agent?: string };
   responsibilities: string[];

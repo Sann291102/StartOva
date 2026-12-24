@@ -132,6 +132,26 @@ describe('DataTable', () => {
     expect(names()).not.toContain('S0');
   });
 
+  it('a click on a row opens it, and leaves its buttons and marked text alone', async () => {
+    const onRow = vi.fn();
+    const own = vi.fn();
+    const rows = [{ name: 'A', price: 1 }, { name: 'B', price: 2 }];
+    const withButton: DataColumn<Row>[] = [{ key: 'name', label: 'Stock', cell: (r) => <button type="button" onClick={own}>{r.name}</button> }, columns[1]!];
+    const { rerender } = render(<DataTable caption="Stocks" columns={withButton} rowKey={(r) => r.name} rows={rows} onRow={onRow} />);
+    await userEvent.click(screen.getByRole('cell', { name: '2' }));
+    expect(onRow.mock.calls).toEqual([[rows[1]]]);
+    await userEvent.click(screen.getByRole('button', { name: 'A' }));
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(onRow).toHaveBeenCalledTimes(1);
+    const marked = vi.spyOn(window, 'getSelection').mockReturnValue({ toString: () => '2' } as Selection);
+    fireEvent.click(screen.getByRole('cell', { name: '2' }));
+    marked.mockRestore();
+    expect(onRow).toHaveBeenCalledTimes(1);
+    await expectAccessible();
+    rerender(<DataTable caption="Stocks" columns={withButton} rowKey={(r) => r.name} rows={rows} />);
+    expect(screen.getAllByRole('row')[1]!.className).not.toContain('cursor-pointer');
+  });
+
   it('says why it is empty', () => {
     render(<DataTable caption="Orders" columns={columns} rowKey={(r) => r.name} rows={[]} empty="No orders yet today." />);
     expect(screen.getByText('No orders yet today.')).toBeTruthy();
