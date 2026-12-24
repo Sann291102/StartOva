@@ -11,6 +11,7 @@
     "scrip:sync": "ts-node -T --project tsconfig.scripts.json scripts/sync-scrip-master.ts",
     "universe:sync": "ts-node -T --project tsconfig.scripts.json scripts/sync-universe.ts",
     "live:server": "ts-node -T --project tsconfig.scripts.json scripts/live-feed-server.ts",
+    "footprint:demo": "ts-node -T --project tsconfig.scripts.json scripts/footprint-demo.ts",
     "backfill:candles": "ts-node -T --project tsconfig.scripts.json scripts/backfill-candles.ts",
     "dhan:login": "ts-node -T --project tsconfig.scripts.json scripts/dhan-token.ts login",
     "dhan:verify": "ts-node -T --project tsconfig.scripts.json scripts/dhan-token.ts verify",

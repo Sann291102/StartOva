@@ -5976,6 +5976,28 @@ model StageSession {
   bars         Json
 }
 
+/// Footprint: what was sold and bought at each price in one minute of one stock on
+/// one exchange. Written only by the live-feed bridge's recorder, whole rows at a
+/// time; longer candles are built from these on reading. The side is an estimate.
+model FootprintMinute {
+  /// Who delivered the packets ('dhan', or 'demo' for test data): two sources never mix.
+  source    String
+  /// 'NSE' | 'BSE'
+  exchange  String
+  symbol    String
+  /// Start of the minute.
+  minute    DateTime
+  open      Decimal  @db.Decimal(14, 4)
+  high      Decimal  @db.Decimal(14, 4)
+  low       Decimal  @db.Decimal(14, 4)
+  close     Decimal  @db.Decimal(14, 4)
+  /// [{ price, sellVolume, buyVolume }], from the lowest price to the highest.
+  levels    Json
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@id([source, exchange, symbol, minute])
+}
+
 /// StartOva Intelligence (milestone 4) evidence record: one row per ENTRY.
 /// A record is every row sharing `recordKey` (symbol | side | zone), in `seq`
 /// order. Append-only: a database trigger rejects UPDATE and DELETE (see the
