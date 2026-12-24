@@ -23,6 +23,7 @@ function position(over: Partial<PositionDto> = {}): PositionDto {
     instrumentId: 'i1',
     symbol: 'NIFTY:20261208:26050:CE',
     displayName: 'NIFTY 08 DEC 26050 CALL',
+    lotSize: 65,
     productType: 'NRML',
     quantity: 650,
     avgPrice: 99.65,

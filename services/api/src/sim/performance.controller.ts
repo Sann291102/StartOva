@@ -4,7 +4,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { MonthlyReturnsRange, PerformanceService, PortfolioValueRange } from './performance.service';
 
-const VALUE_RANGES: PortfolioValueRange[] = ['1W', '1M', '3M', '1Y', 'ALL'];
+const VALUE_RANGES: PortfolioValueRange[] = ['1W', '1M', '3M', '6M', '1Y', 'ALL'];
 const RETURN_RANGES: MonthlyReturnsRange[] = ['3M', '6M', '1Y'];
 
 function parseValueRange(range: string | undefined): PortfolioValueRange {

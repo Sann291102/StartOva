@@ -51,6 +51,8 @@ export interface OrderAttributionInput {
   /** The agent named on the order itself. Only consulted when no intent link
    *  is present — see this module's header. */
   placedByAgent?: string | null;
+  /** Set on an order the square-off or the settlement of an option placed. */
+  closedBySystem?: string | null;
   /** The profile behind the entry intent, when that relation was loaded. */
   entryIntent?: { profile: { name: string; agent: string }; outcome?: { exitReason: string } | null } | null;
   /** The profile behind the intent this order closes, when loaded. */
@@ -75,11 +77,17 @@ export interface OrderAttribution {
   role: OrderRole | null;
   /** Why the agent exited. Null for an entry or a manual order. */
   exitReason: string | null;
+  /** SQUARE_OFF or EXPIRY: StartOva closed it by its rules, and nobody decided it. */
+  closedBySystem: string | null;
 }
 
-const MANUAL: OrderAttribution = { source: 'MANUAL', agent: null, agentName: null, profileName: null, role: null, exitReason: null };
+const MANUAL: OrderAttribution = { source: 'MANUAL', agent: null, agentName: null, profileName: null, role: null, exitReason: null, closedBySystem: null };
 
 export function attributeOrder(order: OrderAttributionInput): OrderAttribution {
+  return { ...deciderOf(order), closedBySystem: order.closedBySystem ?? null };
+}
+
+function deciderOf(order: OrderAttributionInput): Omit<OrderAttribution, 'closedBySystem'> {
   // An exit is checked first: an order can carry both links only if a future
   // change lets one order close one intent while opening another, and the
   // exit is the more specific statement about what this order did.
@@ -137,6 +145,7 @@ export function attributionOf(row: {
   executionIntentId: string | null;
   exitOfIntentId: string | null;
   placedByAgent?: string | null;
+  closedBySystem?: string | null;
   executionIntent?: OrderAttributionInput['entryIntent'];
   exitOfIntent?: OrderAttributionInput['exitIntent'];
 }): OrderAttribution {
@@ -144,6 +153,7 @@ export function attributionOf(row: {
     executionIntentId: row.executionIntentId,
     exitOfIntentId: row.exitOfIntentId,
     placedByAgent: row.placedByAgent ?? null,
+    closedBySystem: row.closedBySystem ?? null,
     entryIntent: row.executionIntent,
     exitIntent: row.exitOfIntent,
   });

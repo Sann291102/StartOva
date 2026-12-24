@@ -179,7 +179,7 @@ export class DisciplineService {
       },
       include: { session: { select: { tradingDate: true } } },
       orderBy: { createdAt: 'desc' },
-      take: Math.min(opts.limit ?? 100, 500),
+      take: Math.min(Math.max(1, Math.floor(opts.limit || 100)), 500),
     });
 
     return rows.map((r) => ({

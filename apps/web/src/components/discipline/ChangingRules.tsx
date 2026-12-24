@@ -26,7 +26,7 @@ export function ChangingRules() {
       <h2 className="text-[14px] font-semibold">Changing a rule</h2>
       {rules && <p>Every trading day: <b>{summary(rules)}</b>.</p>}
       {rules && next && <p role="status">From {day(next.from)}: <b>{summary({ ...rules, ...next })}</b>.</p>}
-      <table className="w-full max-w-[1080px] text-left">
+      <table className="w-full text-left align-top">
         <thead className="text-[12px] text-muted"><tr className="border-b border-border2">{['You make it', 'Example', 'It starts'].map((h) => <th key={h} scope="col" className="py-1.5 pr-3 font-medium">{h}</th>)}</tr></thead>
         <tbody>
           <tr className="border-b border-border"><th scope="row" className="py-1.5 pr-3 font-normal">Stricter</th><td className="pr-3">10 trades to 5</td><td>At once</td></tr>

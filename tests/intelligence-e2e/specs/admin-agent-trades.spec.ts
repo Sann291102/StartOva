@@ -106,12 +106,9 @@ test.describe.serial('Agent paper trades, end to end (TEST DATA prices)', () => 
     await page.getByLabel('Password', { exact: true }).fill(env('E2E_HOLDER_PASSWORD'));
     await page.locator('form').getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.waitForURL((u) => u.pathname !== '/');
-    await page.goto('/portfolio');
+    await page.goto('/portfolio?view=positions');
     await passDisciplineGate(page);
-    await page.getByRole('main').getByText('Positions', { exact: true }).first().click();
-    const badge = page.getByTestId('position-agent').first();
-    await expect(badge).toContainText(NAME);
-    await expect(badge).toContainText('Monitoring');
+    await expect(page.getByRole('table', { name: 'Open positions' }).getByText('Agent', { exact: true }).first()).toHaveAttribute('title', new RegExp(`${NAME}, monitoring`));
     await page.screenshot({ path: 'test-results/portfolio-agent-position.png' });
 
     const admin = await login(request, 'ADMIN_USER');

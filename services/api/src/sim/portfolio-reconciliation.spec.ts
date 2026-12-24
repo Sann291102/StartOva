@@ -365,16 +365,26 @@ function performanceService(rows: TradeRow[], startingBalance: number) {
     // day whose netPnl is exactly its net-worth change (a snapshot stores the
     // whole open stock of unrealized P&L, not the day's move — see
     // DailyPnlBar.netPnl).
-    portfolioSnapshot: { findUnique: vi.fn(async () => null), findFirst: vi.fn(async () => null) },
+    portfolioSnapshot: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
     trade: {
       findMany: vi.fn(async (arg: any) => sorted.filter((r) => matchesWhere(r, arg.where))),
       findFirst: vi.fn(async (arg: any) => sorted.find((r) => matchesWhere(r, arg.where)) ?? null),
     },
   };
-  // `portfolio` and `leader` are only reached by the sweep and by today()'s
-  // live read, neither of which these assertions touch; the constructor just
-  // assigns, so no timer is started.
-  return new PerformanceService(prisma as never, {} as never, {} as never);
+  // Today's bar is what the account is worth now, with nothing open. `leader` is only
+  // reached by the sweep; the constructor just assigns, so no timer is started.
+  const net = (list: TradeRow[]) => round2(list.reduce((a, r) => a + (r.realizedPnl ?? 0) - r.charges, 0));
+  const today = sorted.filter((r) => istDateKey(r.executedAt) === istDateKey());
+  const portfolio = {
+    summary: async () => ({
+      netWorth: round2(startingBalance + net(sorted)),
+      dailyPnl: net(today),
+      todaysRealizedPnl: round2(today.reduce((a, r) => a + (r.realizedPnl ?? 0), 0)),
+      unrealizedPnl: 0,
+      todaysCharges: round2(today.reduce((a, r) => a + r.charges, 0)),
+    }),
+  };
+  return new PerformanceService(prisma as never, portfolio as never, {} as never);
 }
 
 describe('PerformanceService.dailyPnl — the bars against the Diary', () => {

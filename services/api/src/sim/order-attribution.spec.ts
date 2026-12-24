@@ -12,6 +12,7 @@ describe('attributeOrder', () => {
       profileName: null,
       role: null,
       exitReason: null,
+      closedBySystem: null,
     });
   });
 
@@ -92,6 +93,11 @@ describe('an order that only NAMES its agent', () => {
       entryIntent: { profile: { name: 'NIFTY alpha', agent: 'sentinel-alpha' } },
     });
     expect(entry).toMatchObject({ source: 'AGENT', agent: 'sentinel-alpha', role: 'ENTRY' });
+  });
+
+  it('says when StartOva closed it at the end of the day, whoever had opened it', () => {
+    expect(attributeOrder({ executionIntentId: null, exitOfIntentId: null, closedBySystem: 'SQUARE_OFF' })).toMatchObject({ source: 'MANUAL', closedBySystem: 'SQUARE_OFF' });
+    expect(attributeOrder({ executionIntentId: null, exitOfIntentId: 'i1', closedBySystem: 'EXPIRY' })).toMatchObject({ source: 'AGENT', closedBySystem: 'EXPIRY' });
   });
 
   it('is still MANUAL with no link and no agent', () => {

@@ -22,16 +22,12 @@ import { usePortfolioSummary, usePositions } from '@/lib/query/usePortfolio';
 import { useSectors } from '@/lib/query/useSectors';
 import { useWatchlists } from '@/lib/query/useWatchlists';
 import { COMMODITIES } from '@/lib/reference/instruments';
+import { Money } from '@/components/account/parts';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
 import { begun, todayIst, useSignedInNow } from './useHome';
 
 export const More = ({ href, children }: { href: string; children: string }) => <UiLink href={href} className="text-[12px] text-accent hover:underline">{children}</UiLink>;
 const Wait = ({ lines = 5 }: { lines?: number }) => <div className="space-y-1.5" aria-hidden="true">{Array.from({ length: lines }, (_, i) => <Skeleton key={i} className="h-[26px] w-full" />)}</div>;
-
-/** Signed rupees with direction in colour and sign. */
-export function Money({ value, digits = 0 }: { value: number; digits?: 0 | 2 }) {
-  return <span className={cn('tabular-nums', value > 0 ? 'text-up-text' : value < 0 ? 'text-down-text' : 'text-text')}>{value > 0 ? '+' : value < 0 ? '−' : ''}{inr(value, digits)}</span>;
-}
 
 interface Mover { quote: DhanLiveQuote; list: string }
 /** What moved most today. The last column only names the list a stock is on. */

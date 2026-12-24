@@ -12,5 +12,5 @@ import { redirect } from 'next/navigation';
  * into a redirect without a feature going with it.
  */
 export default function OrdersPage() {
-  redirect('/portfolio');
+  redirect('/portfolio?view=orders');
 }

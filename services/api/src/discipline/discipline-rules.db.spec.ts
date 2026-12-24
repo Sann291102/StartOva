@@ -130,6 +130,15 @@ describe.skipIf(!DATABASE_URL)('trading rules, set once (real Postgres)', () => 
     }
   });
 
+  it('lists the limits a person went past, and never those of somebody else', async () => {
+    await service.saveRules(me, RULES, ist('23', '10:00'));
+    const session = await prisma.disciplineSession.findFirstOrThrow({ where: { userId: me } });
+    await prisma.disciplineOverride.create({ data: { sessionId: session.id, userId: me, limitType: 'MAX_TRADES', reason: 'TEST DATA my own reason', tokenNonce: randomUUID() } });
+    for (const limit of [undefined, 1, 0, -5, Number.NaN]) expect(await service.overrideHistory(me, { limit })).toMatchObject([{ limitType: 'MAX_TRADES', reason: 'TEST DATA my own reason', tradingDate: '2026-12-23' }]);
+    const other = await prisma.user.create({ data: { email: `rules-${randomUUID()}@example.com` } });
+    expect(await service.overrideHistory(other.id)).toEqual([]);
+  });
+
   it('refuses numbers outside the bounds, and changes nothing of another person', async () => {
     const other = me;
     await service.saveRules(other, RULES, ist('23', '10:00'));

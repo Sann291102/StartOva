@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { parseFilters } from './trade-history.controller';
 import { deriveEntryPrice } from './trade-history.service';
 import { applyFill } from './order.service';
 
@@ -61,5 +62,13 @@ describe('deriveEntryPrice — round trip with fractional prices', () => {
   it('recovers a fractional entry price without drifting beyond float noise', () => {
     const fill = applyFill(3, 100.05, 'SELL', 3, 100.1);
     expect(deriveEntryPrice('SELL', 100.1, 3, fill.realizedPnlDelta)).toBeCloseTo(100.05, 8);
+  });
+});
+
+describe('the days of a filter', () => {
+  it('takes a plain date as that whole day in India, and a moment as it is', () => {
+    const { from, to } = parseFilters({ from: '2026-12-24', to: '2026-12-24' });
+    expect([from?.toISOString(), to?.toISOString()]).toEqual(['2026-12-23T18:30:00.000Z', '2026-12-24T18:29:59.999Z']);
+    expect(parseFilters({ from: '2026-12-24T09:00:00.000Z', to: 'yesterday' })).toMatchObject({ from: new Date('2026-12-24T09:00:00.000Z'), to: undefined });
   });
 });

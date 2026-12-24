@@ -13,6 +13,18 @@ const DEFAULT_PAGE_SIZE = 50;
  *  caps the query, doesn't cap what a user's real trade history can hold. */
 const CSV_ROW_LIMIT = 10_000;
 
+export type ClosedBy = 'you' | 'agent' | 'system';
+export const CLOSED_BY: readonly ClosedBy[] = ['you', 'agent', 'system'];
+
+/** The whole filtered list in one line, not only the page that is shown. */
+export interface TradeHistorySummary {
+  trades: number;
+  won: number;
+  lost: number;
+  /** Sum of the rows' results, before charges: the same as the CSV adds up to. */
+  result: number;
+}
+
 export interface TradeHistoryFilters {
   from?: Date;
   to?: Date;
@@ -21,6 +33,8 @@ export interface TradeHistoryFilters {
   symbol?: string;
   /** Free-text match over symbol or display name. */
   search?: string;
+  /** Who closed it: the person, an agent, or StartOva at the end of the day. */
+  closedBy?: ClosedBy;
   page?: number;
   pageSize?: number;
 }
@@ -44,6 +58,7 @@ export interface TradeHistoryRow {
   agent: string | null;
   role: OrderRole | null;
   exitReason: string | null;
+  closedBySystem: string | null;
 }
 
 const TRADE_INCLUDE = {
@@ -54,6 +69,7 @@ const TRADE_INCLUDE = {
       executionIntentId: true,
       exitOfIntentId: true,
       placedByAgent: true,
+      closedBySystem: true,
       ...ATTRIBUTION_INCLUDE,
     },
   },
@@ -66,10 +82,11 @@ function pickAttribution(t: ClosingTrade) {
     executionIntentId: t.order.executionIntentId,
     exitOfIntentId: t.order.exitOfIntentId,
     placedByAgent: t.order.placedByAgent,
+    closedBySystem: t.order.closedBySystem,
     executionIntent: t.order.executionIntent,
     exitOfIntent: t.order.exitOfIntent,
   });
-  return { source: a.source, agent: a.agent, role: a.role, exitReason: a.exitReason };
+  return { source: a.source, agent: a.agent, role: a.role, exitReason: a.exitReason, closedBySystem: a.closedBySystem };
 }
 
 
@@ -94,6 +111,10 @@ export class TradeHistoryService {
         ...(filters.to ? { lte: filters.to } : {}),
       };
     }
+    // The same order of questions as `attributeOrder`: an agent's link or name first.
+    const byAgent: Prisma.OrderWhereInput = { OR: [{ exitOfIntentId: { not: null } }, { executionIntentId: { not: null } }, { placedByAgent: { not: null } }] };
+    if (filters.closedBy === 'agent') where.order = byAgent;
+    else if (filters.closedBy) where.order = { NOT: byAgent, closedBySystem: filters.closedBy === 'system' ? { not: null } : null };
     if (filters.symbol) {
       where.instrument = { symbol: filters.symbol.toUpperCase() };
     } else if (filters.search) {
@@ -134,12 +155,12 @@ export class TradeHistoryService {
     };
   }
 
-  async list(userId: string, filters: TradeHistoryFilters): Promise<{ rows: TradeHistoryRow[]; total: number }> {
+  async list(userId: string, filters: TradeHistoryFilters): Promise<{ rows: TradeHistoryRow[]; total: number; summary: TradeHistorySummary }> {
     const where = this.buildWhere(userId, filters);
     const page = filters.page && filters.page > 0 ? Math.floor(filters.page) : 1;
     const pageSize = filters.pageSize && filters.pageSize > 0 ? Math.min(Math.floor(filters.pageSize), MAX_PAGE_SIZE) : DEFAULT_PAGE_SIZE;
 
-    const [trades, total] = await Promise.all([
+    const [trades, sums, won, lost] = await Promise.all([
       this.prisma.trade.findMany({
         where,
         include: TRADE_INCLUDE,
@@ -147,10 +168,12 @@ export class TradeHistoryService {
         skip: (page - 1) * pageSize,
         take: pageSize,
       }),
-      this.prisma.trade.count({ where }),
+      this.prisma.trade.aggregate({ where, _count: { _all: true }, _sum: { realizedPnl: true } }),
+      this.prisma.trade.count({ where: { AND: [where, { realizedPnl: { gt: 0 } }] } }),
+      this.prisma.trade.count({ where: { AND: [where, { realizedPnl: { lt: 0 } }] } }),
     ]);
-
-    return { rows: trades.map((t) => this.toRow(t)), total };
+    const total = sums._count._all;
+    return { rows: trades.map((t) => this.toRow(t)), total, summary: { trades: total, won, lost, result: round2(Number(sums._sum.realizedPnl ?? 0)) } };
   }
 
   async exportCsv(userId: string, filters: Omit<TradeHistoryFilters, 'page' | 'pageSize'>): Promise<string> {
@@ -174,9 +197,9 @@ function csvCell(value: string | number): string {
 }
 
 function toCsv(rows: TradeHistoryRow[]): string {
-  const header = ['Date & Time', 'Symbol', 'Side', 'Product', 'Quantity', 'Entry Price', 'Exit Price', 'Net P&L', 'Charges', 'Source'];
+  const header = ['Date & Time', 'Symbol', 'Side', 'Product', 'Quantity', 'Entry Price', 'Exit Price', 'Result before charges', 'Charges', 'Closed by'];
   const lines = rows.map((r) =>
-    [r.executedAt, r.symbol, r.side, r.productType, r.quantity, r.entryPrice, r.exitPrice, r.netPnl, r.charges, r.source === 'AGENT' ? `Agent${r.exitReason ? ` (${r.exitReason})` : ''}` : 'Manual'].map(csvCell).join(','),
+    [r.executedAt, r.symbol, r.side, r.productType, r.quantity, r.entryPrice, r.exitPrice, r.netPnl, r.charges, r.source === 'AGENT' ? `Agent${r.exitReason ? ` (${r.exitReason})` : ''}` : r.closedBySystem ? (r.closedBySystem === 'EXPIRY' ? 'Expiry' : 'Square-off') : 'You'].map(csvCell).join(','),
   );
   return [header.join(','), ...lines].join('\r\n');
 }

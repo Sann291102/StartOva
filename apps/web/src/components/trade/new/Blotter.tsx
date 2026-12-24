@@ -1,152 +1,181 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
-import { Button, ConfirmAction, DataTable, Skeleton, Tag, UiLink, Unavailable, cn, type DataColumn } from '@startova/ui';
-import { Money } from '@/components/home/HomeParts';
-import { tradeHref } from '@/components/markets/StockName';
+import { Button, KeyValue, SegmentedControl, Skeleton, Tag, UiLink, Unavailable, buttonClasses, cn } from '@startova/ui';
+import { Ask, type Asked } from '@/components/account/Ask';
+import { ManagePosition, type ManageTab } from '@/components/account/ManagePosition';
+import { OrderWindow, changeable } from '@/components/account/OrderWindow';
+import { Money, RowAction, chartHref, useAccount } from '@/components/account/parts';
+import { NO_POSITIONS, OrderLines, OrdersTable, PositionLines, PositionsTable, Price, Result, TradeLines, TradesTable } from '@/components/account/tables';
+import { storyOf } from '@/lib/account/position';
+import { dayKey, isWaiting, nameOf, sideOf } from '@/lib/account/words';
 import { fmt, inr } from '@/lib/format';
-import { useLiveMarks } from '@/lib/live/useLiveMarks';
-import { AGENT_EXIT_REASON_LABELS, cancelOrder, exitAll, exitPosition, parseOptionSymbol, type OrderAttribution, type OrderDto, type OrderStatus, type PositionDto, type TradeDto } from '@/lib/oms';
-import { useInvalidateTradingData, useOrders, usePositions, useTrades } from '@/lib/query/usePortfolio';
+import type { OrderDto, PositionDto } from '@/lib/oms';
+import { usePortfolioSummary } from '@/lib/query/usePortfolio';
+import { useDisciplineStore } from '@/lib/store/disciplineStore';
 import { useSessionStore } from '@/lib/store/sessionStore';
 
 export const LISTS = ['Positions', 'Orders', 'Trades'] as const;
 export type List = (typeof LISTS)[number];
-/** Orders that can still fill. */
-const OPEN = new Set<OrderStatus>(['PENDING', 'OPEN', 'TRIGGER_PENDING', 'PARTIALLY_FILLED']);
-const STATUS: Record<OrderStatus, string> = { PENDING: 'Waiting', OPEN: 'Waiting', TRIGGER_PENDING: 'Waiting for its trigger', PARTIALLY_FILLED: 'Partly filled', FILLED: 'Filled', CANCELLED: 'Cancelled', REJECTED: 'Rejected', EXPIRED: 'Expired' };
+type Whose = 'Everyone' | 'You' | 'Agent';
+/** Orders the panel draws; Portfolio has them all. */
+const MOST = 50;
 
-const at = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata' });
-/** The chart of what was traded; an option opens as that contract. */
-export function chartHref(symbol: string): string {
-  const o = parseOptionSymbol(symbol);
-  return o ? `/trade?${new URLSearchParams({ symbol: o.underlying, strike: String(o.strike), type: o.optionType, expiry: o.expiryIso })}` : tradeHref(symbol);
-}
-
-function By({ agent, note }: { agent: string | null; note?: string | null }) {
-  return agent ? <Tag tone="accent" title={[agent, note].filter(Boolean).join(', ')}>Agent</Tag> : <Tag>You</Tag>;
-}
-const byOf = (o: OrderAttribution) => <By agent={o.source === 'AGENT' ? (o.agentName ?? o.agent ?? o.placedByAgent ?? 'Agent') : null} note={o.role === 'EXIT' ? `closed it${o.exitReason ? `: ${AGENT_EXIT_REASON_LABELS[o.exitReason] ?? o.exitReason}` : ''}` : o.role === 'ENTRY' ? 'opened it' : null} />;
-
-type Asked = { what: 'exit'; row: PositionDto } | { what: 'all'; count: number } | { what: 'cancel'; row: OrderDto };
-
-/** Positions, orders and trades of the paper account under the chart (board "Trade-Chart"). */
+/**
+ * Positions, orders and trades of the paper account under the chart (boards
+ * "Trade-Positions" and "Phone-Positions"). A position that is pressed shows what
+ * happened to it and what one can do.
+ */
 export function Blotter({ list, onList, lines }: { list: List; onList: (l: List) => void; /** Short lines for a phone. */ lines?: boolean }) {
   const signedIn = useSessionStore((s) => s.status === 'authenticated');
-  const positions = usePositions(signedIn);
-  const orders = useOrders(undefined, signedIn);
-  const trades = useTrades(signedIn);
-  const marked = useLiveMarks(positions.data ?? null, signedIn);
-  const reload = useInvalidateTradingData();
+  const { positions, orders, trades, open } = useAccount(signedIn);
+  const [whose, setWhose] = useState<Whose>('Everyone');
+  const [picked, setPicked] = useState<string | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [managed, setManaged] = useState<{ id: string; tab: ManageTab } | null>(null);
+  const [opened, setOpened] = useState<string | null>(null);
 
-  const open = marked?.filter((p) => p.positionStatus === 'OPEN') ?? null;
-  const counts: Record<List, number | undefined> = { Positions: open?.length, Orders: orders.data?.filter((o) => OPEN.has(o.status)).length, Trades: trades.data?.length };
+  const today = dayKey(new Date());
+  const wanted = (agent: boolean) => whose === 'Everyone' || (whose === 'Agent') === agent;
+  const held = open?.filter((p) => wanted(!!p.agent)) ?? [];
+  const placed = orders.data?.filter((o) => wanted(o.source === 'AGENT')) ?? [];
+  const traded = trades.data?.filter((t) => wanted(t.source === 'AGENT') && dayKey(t.executedAt) === today) ?? [];
+  const waiting = placed.filter(isWaiting);
+  const chosen = held.find((p) => p.id === picked) ?? null;
+  const count: Record<List, ReactNode> = {
+    Positions: open && <Tag className="ml-1.5">{held.length}</Tag>,
+    Orders: orders.data && (waiting.length > 0 ? <Tag tone="amber" className="ml-1.5">{waiting.length} waiting</Tag> : <Tag className="ml-1.5">{placed.length > MOST ? `${MOST}+` : placed.length}</Tag>),
+    Trades: trades.data && <Tag className="ml-1.5">{traded.length}</Tag>,
+  };
   const q = { Positions: positions, Orders: orders, Trades: trades }[list];
-
-  async function act() {
-    if (!asked || busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      if (asked.what === 'exit') {
-        const o = await exitPosition(asked.row.instrumentId, asked.row.productType);
-        if (o.status === 'REJECTED') throw new Error(o.rejectReason ?? 'The order was refused.');
-      } else if (asked.what === 'all') {
-        const left = (await exitAll()).filter((r) => r.error || r.order?.status === 'REJECTED');
-        if (left.length > 0) throw new Error(`Still open: ${left.map((r) => r.symbol).join(', ')}. ${left[0]!.error ?? left[0]!.order?.rejectReason ?? 'The order was refused.'}`);
-      }
-      else await cancelOrder(asked.row.id);
-      setAsked(null);
-    } catch (err) {
-      const said = err instanceof Error ? err.message : 'It did not work. Try again.';
-      setError(/^reduce-only/.test(said) ? 'It is closed already, or smaller than it was. The list is being read again.' : said);
-    } finally {
-      setBusy(false);
-      reload();
-    }
-  }
-
-  const action = (label: string, name: string, onClick: () => void) => <button type="button" aria-label={name} onClick={onClick} className="min-h-[24px] rounded-tag px-1 text-[12px] text-down-text hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{label}</button>;
-  const nameOf = (r: { instrument?: { displayName: string; symbol: string }; instrumentId: string }) => (r.instrument ? <UiLink href={chartHref(r.instrument.symbol)} className="font-semibold hover:underline">{r.instrument.displayName}</UiLink> : <b>{r.instrumentId}</b>);
-  const table = <R,>(caption: string, rows: readonly R[], key: (r: R) => string, columns: DataColumn<R>[], none: string) => <DataTable caption={caption} rows={rows} rowKey={key} columns={columns} maxHeight={330} empty={<span className="text-[13px] text-muted">{none}</span>} />;
+  const manage = (p: PositionDto, tab: ManageTab) => setManaged({ id: p.id, tab });
+  const exit = (p: PositionDto) => setAsked({ what: 'exit', row: p });
+  const exitAll = (
+    <Button variant="danger" onClick={() => setAsked({ what: 'exits', rows: held, everything: whose === 'Everyone', which: whose === 'Everyone' ? 'all positions' : whose === 'You' ? 'your own positions' : 'the positions of agents' })}>Exit all</Button>
+  );
+  const cancelWaiting = <Button variant="danger" onClick={() => setAsked({ what: 'cancels', rows: waiting, which: 'the waiting orders' })}>Cancel waiting</Button>;
 
   let body: ReactNode;
   if (!signedIn) body = <p className="py-3 text-[13px] text-muted">Your positions and orders appear here when you are signed in.</p>;
   else if (q.isError && !q.data) body = <Unavailable reason={`Your ${list.toLowerCase()} cannot be loaded right now.`} onRetry={() => void q.refetch()} busy={q.isFetching} className="py-3" />;
   else if (!q.data) body = <Skeleton className="mt-2 h-[96px] w-full" />;
   else if (list === 'Positions') {
-    body = lines ? (
-      <ul aria-label="Positions">
-        {open!.map((p) => (
-          <li key={p.id} className="flex min-h-[52px] items-center justify-between gap-3 border-b border-border text-[13px]">
-            <span className="min-w-0"><UiLink href={chartHref(p.symbol)} className="block truncate text-[14px] font-semibold">{p.displayName}</UiLink><span className="text-[12px] text-muted">{p.quantity > 0 ? 'Long' : 'Short'} {Math.abs(p.quantity)}, by {p.agent ? 'an agent' : 'you'}</span></span>
-            <span className="flex items-center gap-2 text-right"><span><Money value={p.unrealizedPnl} /><span className="block text-[12px]">{fmt(p.currentPrice)}{p.priceStatus === 'stale' && ', old'}</span></span>{action('Exit', `Exit ${p.displayName}`, () => { setError(null); setAsked({ what: 'exit', row: p }); })}</span>
-          </li>
-        ))}
-        {open!.length === 0 && <li className="py-3 text-[13px] text-muted">No open positions. A filled order appears here at once.</li>}
-      </ul>
-    ) : table('Open positions', open!, (p) => p.id, [
-      { key: 'name', label: 'Contract', cell: (p) => <UiLink href={chartHref(p.symbol)} className="font-semibold hover:underline">{p.displayName}</UiLink> },
-      { key: 'quantity', label: 'Quantity', cell: (p) => <span title={p.quantity > 0 ? 'Long' : 'Short'}>{p.quantity > 0 ? '' : '−'}{Math.abs(p.quantity)}</span> },
-      { key: 'average', label: 'Average', cell: (p) => fmt(p.avgPrice) },
-      { key: 'now', label: 'Now', cell: (p) => <>{fmt(p.currentPrice)}{p.priceStatus === 'stale' && <Tag tone="amber" className="ml-1.5" title="The last price that is known, not a live one">Old</Tag>}</> },
-      { key: 'result', label: 'Result', cell: (p) => <Money value={p.unrealizedPnl} /> },
-      { key: 'by', label: 'Placed by', align: 'left', cell: (p) => <By agent={p.agent?.name ?? null} note={p.agent && p.agent.quantity < Math.abs(p.quantity) ? `${p.agent.quantity} of ${Math.abs(p.quantity)}` : p.agent?.status} /> },
-      { key: 'action', label: 'Action', cell: (p) => action('Exit', `Exit ${p.displayName}`, () => { setError(null); setAsked({ what: 'exit', row: p }); }) },
-    ], 'No open positions. A filled order appears here at once.');
+    const none = whose === 'Everyone' ? NO_POSITIONS : whose === 'You' ? 'You opened none of the open positions.' : 'No agent has an open position.';
+    body = lines ? <PositionLines rows={held} onExit={exit} onModify={(p) => manage(p, 'part')} empty={none} /> : (
+      <>
+        <PositionsTable rows={held} maxHeight={330} selected={chosen?.id ?? null} onSelect={(p) => setPicked(p.id === picked ? null : p.id)} empty={none} action={(p) => <RowAction danger name={`Exit ${p.displayName}`} onClick={() => exit(p)}>Exit</RowAction>} />
+        {chosen && <Chosen position={chosen} orders={orders.data} trades={trades.data} onExit={() => exit(chosen)} onManage={(tab) => manage(chosen, tab)} />}
+      </>
+    );
   } else if (list === 'Orders') {
-    body = table('Orders', orders.data!.slice(0, 50), (o) => o.id, [
-      { key: 'name', label: 'Contract', cell: nameOf },
-      { key: 'side', label: 'Side', align: 'left', cell: (o) => (o.side === 'BUY' ? 'Buy' : 'Sell') },
-      { key: 'quantity', label: 'Filled', cell: (o) => `${o.filledQuantity} of ${o.quantity}` },
-      { key: 'price', label: 'Price', cell: (o) => (o.avgFillPrice ? fmt(Number(o.avgFillPrice)) : o.price ? fmt(Number(o.price)) : 'Market') },
-      { key: 'status', label: 'State', align: 'left', cell: (o) => <span title={o.rejectReason ?? undefined}>{STATUS[o.status]}{o.rejectReason && <span className="text-muted">, {o.rejectReason}</span>}</span> },
-      { key: 'by', label: 'Placed by', align: 'left', cell: byOf },
-      { key: 'action', label: 'Action', cell: (o) => (OPEN.has(o.status) ? action('Cancel', `Cancel the order for ${o.instrument?.displayName ?? o.instrumentId}`, () => { setError(null); setAsked({ what: 'cancel', row: o }); }) : null) },
-    ], 'No orders yet.');
-  } else {
-    body = table<TradeDto>('Trades', trades.data!.slice(0, 50), (t) => t.id, [
-      { key: 'name', label: 'Contract', cell: nameOf },
-      { key: 'side', label: 'Side', align: 'left', cell: (t) => (t.side === 'BUY' ? 'Buy' : 'Sell') },
-      { key: 'quantity', label: 'Quantity', cell: (t) => t.quantity },
-      { key: 'price', label: 'Price', cell: (t) => fmt(Number(t.fillPrice)) },
-      { key: 'time', label: 'Time', cell: (t) => at(t.executedAt) },
-      { key: 'charges', label: 'Charges', cell: (t) => inr(Number(t.charges), 2) },
-      { key: 'result', label: 'Result', cell: (t) => (t.realizedPnl === null ? <span className="text-muted">Opened</span> : <Money value={Number(t.realizedPnl)} digits={2} />) },
-      { key: 'by', label: 'Placed by', align: 'left', cell: byOf },
-    ], 'No trades today.');
-  }
+    const rows = placed.slice(0, MOST);
+    const empty = whose === 'Everyone' ? 'No orders yet.' : 'None of these.';
+    const action = (o: OrderDto) => (
+      <>
+        <RowAction name={`${changeable(o) ? 'Change' : 'Details of'} the order for ${nameOf(o)}`} onClick={() => setOpened(o.id)}>{changeable(o) ? 'Change' : 'Details'}</RowAction>
+        {isWaiting(o) && <RowAction danger name={`Cancel the order for ${nameOf(o)}`} onClick={() => setAsked({ what: 'cancel', row: o })}>Cancel</RowAction>}
+      </>
+    );
+    body = lines ? <OrderLines rows={rows} onOpen={(o) => setOpened(o.id)} empty={empty} /> : <OrdersTable rows={rows} maxHeight={330} action={action} empty={empty} />;
+  } else body = lines ? <TradeLines rows={traded} /> : <TradesTable rows={traded} maxHeight={330} />;
 
   return (
-    <section aria-label="Positions, orders and trades" data-testid="trade-blotter">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-border2">
-        <div role="group" aria-label="List" className="flex gap-5">
+    <section aria-label="Positions, orders and trades" data-testid="trade-blotter" className={cn(!lines && 'rounded-card border border-border')}>
+      {signedIn && <Strip open={open} short={lines} />}
+      <div className={cn('flex flex-wrap items-center gap-x-5 border-b border-border2', !lines && 'px-3.5')}>
+        <div role="group" aria-label="List" className={cn('flex gap-5', lines && 'w-full justify-between')}>
           {LISTS.map((l) => (
-            <button key={l} type="button" aria-pressed={l === list} onClick={() => onList(l)} className={cn('-mb-px border-b-2 py-[9px] text-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', l === list ? 'border-accent font-semibold text-text' : 'border-transparent text-muted hover:text-text')}>
-              {l}{counts[l] !== undefined && `, ${counts[l]}`}
+            <button key={l} type="button" aria-pressed={l === list} onClick={() => onList(l)} className={cn('-mb-px min-h-[44px] border-b-2 py-[9px] text-[14px] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', l === list ? 'border-accent font-semibold text-text' : 'border-transparent text-muted hover:text-text')}>
+              {l}{count[l]}
             </button>
           ))}
         </div>
-        <span className="ml-auto flex items-center gap-4">
-          {list === 'Positions' && (open?.length ?? 0) > 1 && <Button variant="danger" size="sm" onClick={() => { setError(null); setAsked({ what: 'all', count: open!.length }); }}>Exit all</Button>}
-          <UiLink href="/portfolio" className="text-[12px] text-accent hover:underline">Open portfolio</UiLink>
-        </span>
+        {signedIn && !lines && (
+          <span className="ml-auto flex flex-wrap items-center gap-3 py-1.5">
+            <SegmentedControl label="Placed by" value={whose} onChange={setWhose} options={(['Everyone', 'You', 'Agent'] as const).map((value) => ({ value, label: value }))} />
+            {list === 'Positions' && held.length > 0 && exitAll}
+            {list === 'Orders' && waiting.length > 0 && cancelWaiting}
+            <UiLink href="/portfolio" className="text-[12px] text-accent hover:underline">Open portfolio</UiLink>
+          </span>
+        )}
       </div>
-      {body}
-      <ConfirmAction
-        open={asked !== null}
-        title={asked?.what === 'exit' ? `Exit ${asked.row.displayName}?` : asked?.what === 'all' ? 'Exit all positions?' : 'Cancel this order?'}
-        effect={asked?.what === 'exit' ? `All ${Math.abs(asked.row.quantity)} are ${asked.row.quantity > 0 ? 'sold' : 'bought back'} on paper at the market price, ${asked.row.priceStatus === 'stale' ? 'last known' : 'now'} ${fmt(asked.row.currentPrice)}.` : asked?.what === 'all' ? `${asked.count} positions are closed on paper at the market price.` : asked ? `${asked.row.side === 'BUY' ? 'Buy' : 'Sell'} ${asked.row.quantity} ${asked.row.instrument?.displayName ?? ''} is taken back. What is already filled stays.` : ''}
-        action={asked?.what === 'exit' ? 'Exit position' : asked?.what === 'all' ? `Exit ${asked.count} positions` : 'Cancel order'}
-        stay={asked?.what === 'cancel' ? 'Keep the order' : asked?.what === 'all' ? 'Keep them' : 'Keep it'}
-        busy={busy}
-        error={error}
-        onConfirm={() => void act()}
-        onClose={() => setAsked(null)}
-      />
+      <div className={cn(!lines && 'px-3.5')}>{body}</div>
+      {signedIn && lines && (
+        <div className="flex flex-col items-start gap-3 pt-3">
+          {list === 'Positions' && held.some((p) => p.productType === 'MIS') && <p className="text-[12px] text-muted">Intraday positions close at 15:15.</p>}
+          <span className="flex flex-wrap items-center gap-4">
+            {list === 'Positions' && held.length > 1 && exitAll}
+            {list === 'Orders' && waiting.length > 1 && cancelWaiting}
+            <UiLink href="/portfolio" className="text-[13px] text-accent hover:underline">Open portfolio</UiLink>
+          </span>
+        </div>
+      )}
+      <Ask asked={asked} onClose={() => setAsked(null)} />
+      <ManagePosition position={open?.find((p) => p.id === managed?.id) ?? null} tab={managed?.tab ?? 'part'} orders={orders.data} trades={trades.data} onClose={() => setManaged(null)} />
+      <OrderWindow order={orders.data?.find((o) => o.id === opened) ?? null} onClose={() => setOpened(null)} />
     </section>
+  );
+}
+
+/** The account in one line. Every figure is the server's; the open result moves with the live price. */
+function Strip({ open, short }: { open: PositionDto[] | null; short?: boolean }) {
+  const { data } = usePortfolioSummary(true);
+  const session = useDisciplineStore((s) => s.today?.session ?? null);
+  const wait = <Skeleton className="h-5 w-16" />;
+  const all: Array<{ label: string; value: ReactNode; note?: string; phone?: boolean }> = [
+    { label: 'Open result', phone: true, value: open ? <Money value={open.reduce((a, p) => a + p.unrealizedPnl, 0)} /> : wait },
+    { label: 'Closed today', note: 'Before charges', value: data ? <Money value={data.todaysRealizedPnl} /> : wait },
+    { label: 'Today in all', phone: true, note: data && `After charges of ${inr(data.todaysCharges, 2)}`, value: data ? <Money value={data.dailyPnl} /> : wait },
+    { label: 'Margin used', value: data ? inr(data.marginUsed) : wait },
+    { label: 'Available', value: data ? inr(data.availableBalance) : wait },
+    { label: 'Your orders today', phone: true, value: session ? `${session.budget.tradesTaken} of ${session.maxTrades}` : 'No limit set' },
+  ];
+  return (
+    <dl aria-label="Your paper account today" className={cn('grid gap-3', short ? 'grid-cols-3 pb-2' : 'grid-cols-[repeat(auto-fit,minmax(110px,1fr))] border-b border-border px-3.5 py-3')}>
+      {all.filter((f) => !short || f.phone).map((f) => (
+        <div key={f.label} title={f.note}>
+          <dt className="text-[12px] text-muted">{f.label}</dt>
+          <dd className="text-[15px] font-bold tabular-nums">{f.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Chosen({ position: p, orders, trades, onExit, onManage }: { position: PositionDto; orders: OrderDto[] | undefined; trades: Parameters<typeof storyOf>[2]; onExit: () => void; onManage: (tab: ManageTab) => void }) {
+  const { events, charges } = storyOf(p, orders, trades);
+  const paid = p.avgPrice * Math.abs(p.quantity);
+  const title = (text: string) => <h3 className="pb-1.5 text-[14px] font-semibold">{text}</h3>;
+  return (
+    <div data-testid="chosen-position" className="grid grid-cols-[repeat(auto-fit,minmax(min(240px,100%),1fr))] gap-x-7 gap-y-4 border-t border-border2 py-3.5">
+      <div>
+        {title(`${p.displayName}, ${sideOf(p.quantity).toLowerCase()} ${Math.abs(p.quantity)}`)}
+        <KeyValue items={[
+          { label: 'Average', value: fmt(p.avgPrice) },
+          { label: 'Now', value: <Price p={p} /> },
+          { label: 'Result', value: p.priceStatus === 'stale' ? <Result p={p} /> : <><Money value={p.unrealizedPnl} />{paid > 0 && `, ${p.unrealizedPnl > 0 ? '+' : p.unrealizedPnl < 0 ? '−' : ''}${Math.abs((p.unrealizedPnl / paid) * 100).toFixed(2)}%`}</> },
+          { label: 'Margin used', value: inr(p.marginUsed) },
+          { label: 'Charges so far', value: charges === null ? 'Not in the list' : inr(charges, 2) },
+        ]} />
+      </div>
+      <div>
+        {title('What happened')}
+        {events.length === 0 ? <p className="text-[13px] text-muted">It is older than the list of trades.</p> : (
+          <ol className="flex flex-col gap-2 border-l-2 border-border2 pl-3 text-[13px]">
+            {events.map((e) => <li key={e.id}><time className="block text-[12px] text-muted">{e.at}</time>{e.text}</li>)}
+          </ol>
+        )}
+      </div>
+      <div>
+        {title('What you can do')}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="danger" onClick={onExit}>Exit</Button>
+          <Button variant="outline" onClick={() => onManage('part')}>Modify</Button>
+          <Button variant="outline" onClick={() => onManage('add')}>Add quantity</Button>
+          <Button variant="outline" onClick={() => onManage('exits')}>My own exits</Button>
+          <UiLink href={chartHref(p.symbol)} className={buttonClasses({ variant: 'outline' })}>See on chart</UiLink>
+        </div>
+      </div>
+    </div>
   );
 }

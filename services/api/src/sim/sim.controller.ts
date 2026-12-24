@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
 import { OrderSide, OrderStatus, OrderType, OrderValidity, ProductType } from '@prisma/client';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
@@ -77,6 +77,17 @@ export class PlaceOrderDto {
   @Min(0.01)
   @Max(MAX_ORDER_PRICE)
   triggerPrice?: number;
+
+  /** The order may only make the position smaller. It restricts the order and never skips a check. */
+  @ApiProperty({ required: false, description: 'Refuse (409) unless the order only makes the position smaller.' })
+  @IsOptional()
+  @IsBoolean()
+  reduceOnly?: boolean;
+
+  @ApiProperty({ required: false, description: 'Quantity held as the person saw it, negative for short. Refused (409) when it differs. MARKET only.' })
+  @IsOptional()
+  @IsInt()
+  expectedPosition?: number;
 
   /**
    * Discipline override, sent only on a retry after the friction prompt.
@@ -216,8 +227,14 @@ export class SimController {
   }
 
   @Post('positions/:instrumentId/exit')
-  exitOne(@Req() req: any, @Param('instrumentId') instrumentId: string, @Query('productType') productType?: ProductType) {
-    return this.orderService.exitPosition(req.user.sub, instrumentId, productType ?? 'MIS');
+  @ApiQuery({ name: 'quantity', required: false, type: Number, description: 'Close only so many of it. Omit to close all.' })
+  exitOne(
+    @Req() req: any,
+    @Param('instrumentId') instrumentId: string,
+    @Query('productType') productType?: ProductType,
+    @Query('quantity', new ParseIntPipe({ optional: true })) quantity?: number,
+  ) {
+    return this.orderService.exitPosition(req.user.sub, instrumentId, productType ?? 'MIS', quantity);
   }
 
   @Get('positions/:instrumentId/convert-preview')

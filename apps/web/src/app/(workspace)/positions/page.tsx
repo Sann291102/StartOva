@@ -10,5 +10,5 @@ import { redirect } from 'next/navigation';
  * live marks. This file redirects so an old link still lands somewhere true.
  */
 export default function PositionsPage() {
-  redirect('/portfolio');
+  redirect('/portfolio?view=positions');
 }

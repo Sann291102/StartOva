@@ -108,15 +108,15 @@ export function useOrders(statuses: OrderStatus[] | undefined, enabled: boolean)
  * Naming the whole blast radius once, here, means a new mutation gets it right
  * by calling one function instead of by remembering five keys.
  */
-export function invalidateTradingData(client: QueryClient): void {
-  void client.invalidateQueries({ queryKey: qk.portfolio.all });
-  void client.invalidateQueries({ queryKey: qk.orders.all });
+export function invalidateTradingData(client: QueryClient): Promise<unknown> {
+  const lists = Promise.all([client.invalidateQueries({ queryKey: qk.portfolio.all }), client.invalidateQueries({ queryKey: qk.orders.all })]);
   void client.invalidateQueries({ queryKey: qk.tradeHistory.all });
   void client.invalidateQueries({ queryKey: qk.performance.all });
+  return lists;
 }
 
-/** Hook form, for components that need it inside an event handler. */
-export function useInvalidateTradingData(): () => void {
+/** Hook form, for components that need it inside an event handler. The answer comes when the account and its orders are read again. */
+export function useInvalidateTradingData(): () => Promise<unknown> {
   const client = useQueryClient();
   return () => invalidateTradingData(client);
 }

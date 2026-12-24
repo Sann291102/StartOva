@@ -322,6 +322,8 @@ export default defineConfig({
       // The MIS square-off sweep under failure: lease failover, restart, and
       // duplicate sweeps closing a position once (real Postgres; skips without
       // TEST_DATABASE_URL).
+      'src/sim/account-history.db.spec.ts',
+      'src/sim/performance-days.spec.ts',
       'src/sim/square-off-recovery.db.spec.ts',
       // One account, simultaneous actions: money and shares must always add up.
       'src/sim/account-consistency.db.spec.ts',
