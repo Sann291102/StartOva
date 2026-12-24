@@ -160,9 +160,15 @@ export interface StructureResult {
 
 export type StructureOutcome = { ok: true; result: StructureResult } | { ok: false; reason: 'too_few_candles' | 'no_closed_candles' };
 
+const DAY_MS = 86_400_000;
+/** The last day named: the engine asks for the same day candle after candle. */
+let lastDay = { number: Number.NaN, key: '' };
+
 /** IST calendar day of an instant, as yyyy-mm-dd. */
 export function sessionKey(t: number): string {
-  return new Date(t + IST_OFFSET_MS).toISOString().slice(0, 10);
+  const number = Math.floor((t + IST_OFFSET_MS) / DAY_MS);
+  if (number !== lastDay.number) lastDay = { number, key: new Date(number * DAY_MS).toISOString().slice(0, 10) };
+  return lastDay.key;
 }
 
 /**

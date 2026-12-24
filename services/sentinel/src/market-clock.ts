@@ -51,21 +51,23 @@ const IST_TIME = new Intl.DateTimeFormat('en-GB', {
   hour12: false,
 });
 
-const IST_DATE = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Asia/Kolkata',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
+const DAY_MS = 86_400_000;
+/** IST is UTC+5:30 all year, so its calendar day is plain arithmetic. */
+const IST_OFFSET_MS = 330 * 60_000;
 
 /** 'HH:mm' in IST. */
 export function istTimeLabel(at: Date = new Date()): string {
   return IST_TIME.format(at);
 }
 
+/** The last day named, kept because a replay asks for the same day bar after bar. */
+let lastDay = { number: Number.NaN, key: '' };
+
 /** 'YYYY-MM-DD' in IST — the session key. */
 export function istDateKey(at: Date = new Date()): string {
-  return IST_DATE.format(at);
+  const number = Math.floor((at.getTime() + IST_OFFSET_MS) / DAY_MS);
+  if (number !== lastDay.number) lastDay = { number, key: new Date(number * DAY_MS).toISOString().slice(0, 10) };
+  return lastDay.key;
 }
 
 /** Minutes since IST midnight. */

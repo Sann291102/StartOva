@@ -396,6 +396,13 @@ export class StrategyEngineService implements OnModuleInit {
   private readonly logger = new Logger(StrategyEngineService.name);
   private strategies: StrategyDefinition[] = BUILT_IN_STRATEGIES.map((s) => ({ ...s, source: 'built-in' }));
 
+  /** An engine holding exactly these definitions, for a thread that is handed another engine's. */
+  static withStrategies(definitions: StrategyDefinition[]): StrategyEngineService {
+    const engine = new StrategyEngineService();
+    engine.strategies = definitions.map((s) => ({ ...s }));
+    return engine;
+  }
+
   onModuleInit(): void {
     this.loadUserStrategies();
   }

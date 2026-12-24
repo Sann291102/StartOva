@@ -3,7 +3,7 @@ import type { Candle, CandleInterval } from '@startova/types';
 import { PrismaService } from '../prisma.service';
 import { TIMEFRAME_MINUTES, type StoredBar, analyseCoverage } from './historical-bars';
 import type { BacktestScanRequest, BacktestScanResponse, ReplayBar } from './replay-contract';
-import { StrategyReplayService } from './strategy-replay.service';
+import { ReplayRunnerService } from './replay-runner.service';
 
 /**
  * Loads the stored bars for a window and hands them to the replay.
@@ -34,7 +34,7 @@ export class BacktestScanService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly replay: StrategyReplayService,
+    private readonly replay: ReplayRunnerService,
   ) {}
 
   async scan(req: BacktestScanRequest): Promise<BacktestScanResponse> {
@@ -113,7 +113,7 @@ export class BacktestScanService {
     );
 
     const result = bars.length
-      ? this.replay.replay({
+      ? await this.replay.run({
           symbol: instrument.symbol,
           bars,
           dailyBars,
