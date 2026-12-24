@@ -978,7 +978,7 @@ export class OrderService {
       include: {
         instrument: true,
         order: {
-          select: { executionIntentId: true, exitOfIntentId: true, placedByAgent: true, ...ATTRIBUTION_INCLUDE },
+          select: { executionIntentId: true, exitOfIntentId: true, placedByAgent: true, closedBySystem: true, ...ATTRIBUTION_INCLUDE },
         },
       },
       orderBy: { executedAt: 'desc' },
@@ -990,6 +990,7 @@ export class OrderService {
         executionIntentId: order.executionIntentId,
         exitOfIntentId: order.exitOfIntentId,
         placedByAgent: order.placedByAgent,
+        closedBySystem: order.closedBySystem,
         executionIntent: order.executionIntent,
         exitOfIntent: order.exitOfIntent,
       }),

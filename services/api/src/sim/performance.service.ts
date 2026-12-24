@@ -3,6 +3,7 @@ import { LeaderElectionService } from '../common/leader-election';
 import { nonOverlapping } from '../common/non-overlapping';
 import { PrismaService } from '../prisma/prisma.service';
 import { PortfolioService } from './portfolio.service';
+import { buildDays, largestFallPct, moversOf, pctReturn, round2, tradeFigures, type DayTrade, type TradeFigures } from './performance-days';
 import { isTradingDay, istDateKey, istMidnightUtc } from '../discipline/market-calendar';
 
 const SWEEP_MS = 10 * 60_000; // EOD capture, not price-driven — coarse cadence is enough
@@ -13,7 +14,9 @@ const PERFORMANCE_SWEEP_JOB = 'performance-snapshot-sweep';
  *  paper platform's lifetime. */
 const ALL_RANGE_DAYS = 730;
 
-export type PortfolioValueRange = '1W' | '1M' | '3M' | '1Y' | 'ALL';
+export { pctReturn };
+
+export type PortfolioValueRange = '1W' | '1M' | '3M' | '6M' | '1Y' | 'ALL';
 export type MonthlyReturnsRange = '3M' | '6M' | '1Y';
 
 export interface PortfolioValuePoint {
@@ -45,13 +48,16 @@ export interface DailyPnlBar {
    * here rather than papered over.
    */
   netPnl: number;
+  /** What the account's value did since the bar before: a trade on a day without a
+   *  bar (paper fills on a Saturday too) is in the next one, so the bars add up. */
+  change: number;
 }
 export interface MonthlyReturnBar {
   month: string; // 'YYYY-MM'
   returnPct: number;
   pnl: number;
 }
-export interface PerformanceOverview {
+export interface PerformanceOverview extends TradeFigures {
   portfolioValue: number;
   prevClose: number;
   changeAmount: number;
@@ -69,11 +75,8 @@ export interface PerformanceOverview {
   unrealizedPnl: number;
   marginUsed: number;
   availableMargin: number;
-  /** Lifetime count of completed round-trip trades (closing trades — same
-   *  definition Trade History uses), and how many were wins vs losses. */
-  totalTrades: number;
-  winCount: number;
-  lossCount: number;
+  /** The deepest fall from an earlier high, in percent (0 or below). */
+  largestFallPct: number;
 }
 export interface TodayPerformance {
   /** `PortfolioSummary.dailyPnl` — net of `todaysCharges` below, so this is
@@ -118,18 +121,6 @@ export interface DiaryEntry {
    *  any day before this feature existed (see the class docstring) — the
    *  UI should be able to tell the two apart. */
   source: 'snapshot' | 'derived';
-}
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100;
-}
-
-/** Percent return of `to` over `from`, 0 when `from` is 0 (nothing to divide
- *  by rather than a fabricated Infinity/NaN). Exported for
- *  performance.spec.ts — pure, no database. */
-export function pctReturn(from: number, to: number): number {
-  if (from === 0) return 0;
-  return round2(((to - from) / from) * 100);
 }
 
 /**
@@ -290,75 +281,53 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  /** Cumulative realized P&L + charges from every trade up to and including
-   *  `dateKey`, and today's netWorth minus everything realized/charged since
-   *  then — the derived best-effort reconstruction for a day with no
-   *  snapshot (see class docstring: no historical price data exists, so
-   *  this is realized-P&L-only, unrealizedPnl always 0). */
-  private async derivedDay(userId: string, dateKey: string, startingBalance: number): Promise<DiaryEntry> {
-    const { end } = dayBoundsUtc(dateKey);
-    const { at: epoch } = await this.epochOf(userId);
-    const upToTrades = await this.prisma.trade.findMany({
-      where: { userId, executedAt: { lt: end, ...(epoch ? { gte: epoch } : {}) } },
+  /** Every trade since the last reset, once, with what the days need of it. */
+  private async tradesSince(userId: string, epoch: Date | null): Promise<DayTrade[]> {
+    const rows = await this.prisma.trade.findMany({
+      where: { userId, ...(epoch ? { executedAt: { gte: epoch } } : {}) },
+      select: { executedAt: true, realizedPnl: true, charges: true, instrument: { select: { symbol: true } } },
+      orderBy: { executedAt: 'asc' },
     });
-    const upToClosing = upToTrades.filter((t) => t.realizedPnl != null);
-    const cumulativeRealized = round2(upToClosing.reduce((a, t) => a + Number(t.realizedPnl), 0));
-    const cumulativeCharges = round2(upToTrades.reduce((a, t) => a + Number(t.charges), 0));
-    const closingValue = round2(startingBalance + cumulativeRealized - cumulativeCharges);
-
-    const dayAgg = await this.dayTradeAggregate(userId, dateKey);
-    const openingValue = round2(closingValue - dayAgg.realizedPnl + dayAgg.charges);
-    const movers = await this.dayMovers(userId, dateKey);
-
-    return {
-      dateKey,
-      openingValue,
-      closingValue,
-      dailyReturnPct: pctReturn(openingValue, closingValue),
-      realizedPnl: dayAgg.realizedPnl,
-      unrealizedPnl: 0,
-      fundsInOut: 0,
-      tradesCount: dayAgg.tradesCount,
-      winCount: dayAgg.winCount,
-      lossCount: dayAgg.lossCount,
-      charges: dayAgg.charges,
-      bestPerformer: movers.best,
-      worstPerformer: movers.worst,
-      source: 'derived',
-    };
+    return rows.map((t) => ({ executedAt: t.executedAt, realizedPnl: t.realizedPnl == null ? null : Number(t.realizedPnl), charges: Number(t.charges), symbol: t.instrument.symbol }));
   }
 
-  private async dayMovers(
-    userId: string,
-    dateKey: string,
-  ): Promise<{ best: DiaryEntry['bestPerformer']; worst: DiaryEntry['worstPerformer'] }> {
-    const { start, end } = dayBoundsUtc(dateKey);
-    const { at: epoch } = await this.epochOf(userId);
-    const from = epoch && epoch > start ? epoch : start;
-    const closing = await this.prisma.trade.findMany({
-      where: { userId, executedAt: { gte: from, lt: end }, realizedPnl: { not: null } },
-      include: { instrument: true },
-    });
-    if (closing.length === 0) return { best: null, worst: null };
-
-    const byInstrument = new Map<string, number>();
-    for (const t of closing) {
-      byInstrument.set(t.instrument.symbol, (byInstrument.get(t.instrument.symbol) ?? 0) + Number(t.realizedPnl));
-    }
-    const entries = [...byInstrument.entries()].map(([symbol, pnl]) => ({ symbol, pnl: round2(pnl) }));
-    entries.sort((a, b) => b.pnl - a.pnl);
-    return { best: entries[0], worst: entries[entries.length - 1] };
+  /** The days of a range, oldest first, from two reads whatever the range. */
+  private async history(userId: string, range: PortfolioValueRange | MonthlyReturnsRange): Promise<{ startingBalance: number; trades: DayTrade[]; days: DiaryEntry[] }> {
+    const wallet = await this.prisma.paperWallet.findUnique({ where: { userId }, select: { startingBalance: true, resetAt: true } });
+    const startingBalance = wallet ? Number(wallet.startingBalance) : 0;
+    const epoch = wallet?.resetAt ?? null;
+    const epochDay = epoch ? istDateKey(epoch) : null;
+    const trades = await this.tradesSince(userId, epoch);
+    // After a reset the history starts at the reset day even before the first
+    // new trade, so charts begin at the restored balance, not the old account.
+    const firstDay = trades.length ? istDateKey(trades[0].executedAt) : null;
+    const earliest = epochDay ? (firstDay && firstDay > epochDay ? firstDay : epochDay) : (firstDay ?? istDateKey());
+    const keys = this.tradingDayKeys(range, earliest);
+    const captured = keys.length
+      ? await this.prisma.portfolioSnapshot.findMany({
+          where: { userId, dateKey: { gte: keys[0], lte: keys[keys.length - 1] } },
+          select: { dateKey: true, openingValue: true, closingValue: true, realizedPnl: true, unrealizedPnl: true, charges: true, tradesCount: true, winCount: true, lossCount: true },
+        })
+      : [];
+    const days = buildDays(
+      keys,
+      startingBalance,
+      trades,
+      captured.map((c) => ({ ...c, openingValue: Number(c.openingValue), closingValue: Number(c.closingValue), realizedPnl: Number(c.realizedPnl), unrealizedPnl: Number(c.unrealizedPnl), charges: Number(c.charges) })),
+      epochDay,
+    );
+    return { startingBalance, trades, days };
   }
 
   async overview(userId: string): Promise<PerformanceOverview> {
     const { dayKey: epochDay } = await this.epochOf(userId);
-    const [summary, prevSnapshot, lifetime] = await Promise.all([
+    const [summary, prevSnapshot, past] = await Promise.all([
       this.portfolio.summary(userId),
       this.prisma.portfolioSnapshot.findFirst({
         where: { userId, dateKey: { lt: istDateKey(), ...(epochDay ? { gt: epochDay } : {}) } },
         orderBy: { dateKey: 'desc' },
       }),
-      this.lifetimeTradeStats(userId),
+      this.history(userId, 'ALL'),
     ]);
     const prevClose = prevSnapshot ? Number(prevSnapshot.closingValue) : summary.startingBalance;
     const changeAmount = round2(summary.netWorth - prevClose);
@@ -376,22 +345,10 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
       unrealizedPnl: summary.unrealizedPnl,
       marginUsed: summary.marginUsed,
       availableMargin: summary.availableMargin,
-      ...lifetime,
+      ...tradeFigures(past.trades.flatMap((t) => (t.realizedPnl === null ? [] : [t.realizedPnl]))),
+      // The live value is the last point: a fall that is going on counts too.
+      largestFallPct: largestFallPct(past.startingBalance, [...past.days.slice(0, -1).map((d) => d.closingValue), summary.netWorth]),
     };
-  }
-
-  /** Lifetime count of completed round-trip trades (Trade rows with
-   *  realizedPnl set — same "closing trade" convention TradeHistoryService
-   *  uses) and the win/loss split among them. */
-  private async lifetimeTradeStats(userId: string): Promise<{ totalTrades: number; winCount: number; lossCount: number }> {
-    const { at: epoch } = await this.epochOf(userId);
-    const since = epoch ? { executedAt: { gte: epoch } } : {};
-    const [totalTrades, winCount, lossCount] = await Promise.all([
-      this.prisma.trade.count({ where: { userId, ...since, realizedPnl: { not: null } } }),
-      this.prisma.trade.count({ where: { userId, ...since, realizedPnl: { gt: 0 } } }),
-      this.prisma.trade.count({ where: { userId, ...since, realizedPnl: { lt: 0 } } }),
-    ]);
-    return { totalTrades, winCount, lossCount };
   }
 
   /** Always live — see class docstring. Never reads PortfolioSnapshot. */
@@ -399,7 +356,7 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
     const summary = await this.portfolio.summary(userId);
     const dateKey = istDateKey();
     const dayAgg = await this.dayTradeAggregate(userId, dateKey);
-    const movers = await this.dayMovers(userId, dateKey);
+    const movers = await this.moversToday(userId, dateKey);
     // `dailyPnl` now nets the day's charges AND carries the settled
     // holdings' own move, so both terms that used to be missing from this
     // subtraction are in it: gross, it sat a day's charges below the real
@@ -442,76 +399,35 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
     return keys.reverse();
   }
 
-  private async earliestDateKey(userId: string): Promise<string> {
-    const { at: epoch, dayKey: epochDay } = await this.epochOf(userId);
-    const firstTrade = await this.prisma.trade.findFirst({
-      where: { userId, ...(epoch ? { executedAt: { gte: epoch } } : {}) },
-      orderBy: { executedAt: 'asc' },
+  private async moversToday(userId: string, dateKey: string) {
+    const { start, end } = dayBoundsUtc(dateKey);
+    const { at: epoch } = await this.epochOf(userId);
+    const closing = await this.prisma.trade.findMany({
+      where: { userId, executedAt: { gte: epoch && epoch > start ? epoch : start, lt: end }, realizedPnl: { not: null } },
+      select: { executedAt: true, realizedPnl: true, charges: true, instrument: { select: { symbol: true } } },
     });
-    const firstDay = firstTrade ? istDateKey(firstTrade.executedAt) : null;
-    // After a reset the history starts at the reset day even before the first
-    // new trade, so charts begin at the restored balance, not the old account.
-    if (epochDay) return firstDay && firstDay > epochDay ? firstDay : epochDay;
-    return firstDay ?? istDateKey();
-  }
-
-  private async dayEntry(userId: string, dateKey: string, startingBalance: number): Promise<DiaryEntry> {
-    const { dayKey: epochDay } = await this.epochOf(userId);
-    const snapshot = await this.prisma.portfolioSnapshot.findUnique({ where: { userId_dateKey: { userId, dateKey } } });
-    // A snapshot on or before the reset day was taken against the old account
-    // (its opening value is create-only and survives a mid-day reset), so that
-    // day is rebuilt from the post-reset trades instead.
-    if (!snapshot || (epochDay != null && dateKey <= epochDay)) return this.derivedDay(userId, dateKey, startingBalance);
-
-    const movers = await this.dayMovers(userId, dateKey);
-    return {
-      dateKey,
-      openingValue: Number(snapshot.openingValue),
-      closingValue: Number(snapshot.closingValue),
-      dailyReturnPct: pctReturn(Number(snapshot.openingValue), Number(snapshot.closingValue)),
-      realizedPnl: Number(snapshot.realizedPnl),
-      unrealizedPnl: Number(snapshot.unrealizedPnl),
-      fundsInOut: 0,
-      tradesCount: snapshot.tradesCount,
-      winCount: snapshot.winCount,
-      lossCount: snapshot.lossCount,
-      charges: Number(snapshot.charges),
-      bestPerformer: movers.best,
-      worstPerformer: movers.worst,
-      source: 'snapshot',
-    };
+    return moversOf(closing.map((t) => ({ executedAt: t.executedAt, realizedPnl: Number(t.realizedPnl), charges: Number(t.charges), symbol: t.instrument.symbol })));
   }
 
   async portfolioValueSeries(userId: string, range: PortfolioValueRange): Promise<PortfolioValuePoint[]> {
-    const wallet = await this.prisma.paperWallet.findUnique({ where: { userId } });
-    const startingBalance = wallet ? Number(wallet.startingBalance) : 0;
-    const earliest = await this.earliestDateKey(userId);
-    const keys = this.tradingDayKeys(range, earliest);
-    const entries = await Promise.all(keys.map((k) => this.dayEntry(userId, k, startingBalance)));
+    const { days: entries } = await this.history(userId, range);
     return entries.map((e) => ({ dateKey: e.dateKey, value: e.closingValue }));
   }
 
   async dailyPnl(userId: string, range: PortfolioValueRange): Promise<DailyPnlBar[]> {
-    const wallet = await this.prisma.paperWallet.findUnique({ where: { userId } });
-    const startingBalance = wallet ? Number(wallet.startingBalance) : 0;
-    const earliest = await this.earliestDateKey(userId);
-    const keys = this.tradingDayKeys(range, earliest);
-    const entries = await Promise.all(keys.map((k) => this.dayEntry(userId, k, startingBalance)));
-    return entries.map((e) => ({
+    const { days: entries } = await this.history(userId, range);
+    return entries.map((e, i) => ({
       dateKey: e.dateKey,
       realizedPnl: e.realizedPnl,
       unrealizedPnl: e.unrealizedPnl,
       charges: e.charges,
       netPnl: round2(e.realizedPnl + e.unrealizedPnl - e.charges),
+      change: round2(e.closingValue - (i ? entries[i - 1].closingValue : e.openingValue)),
     }));
   }
 
   async monthlyReturns(userId: string, range: MonthlyReturnsRange): Promise<MonthlyReturnBar[]> {
-    const wallet = await this.prisma.paperWallet.findUnique({ where: { userId } });
-    const startingBalance = wallet ? Number(wallet.startingBalance) : 0;
-    const earliest = await this.earliestDateKey(userId);
-    const keys = this.tradingDayKeys(range, earliest);
-    const entries = await Promise.all(keys.map((k) => this.dayEntry(userId, k, startingBalance)));
+    const { days: entries } = await this.history(userId, range);
 
     const byMonth = new Map<string, DiaryEntry[]>();
     for (const e of entries) {
@@ -528,15 +444,12 @@ export class PerformanceService implements OnModuleInit, OnModuleDestroy {
   }
 
   async diary(userId: string, page: number, pageSize: number): Promise<{ rows: DiaryEntry[]; total: number }> {
-    const wallet = await this.prisma.paperWallet.findUnique({ where: { userId } });
-    const startingBalance = wallet ? Number(wallet.startingBalance) : 0;
-    const earliest = await this.earliestDateKey(userId);
-    const allKeys = this.tradingDayKeys('ALL', earliest).reverse(); // newest first
-    const total = allKeys.length;
+    const { days } = await this.history(userId, 'ALL');
+    const all = days.reverse(); // newest first
+    const total = all.length;
     const page_ = page > 0 ? Math.floor(page) : 1;
     const size = pageSize > 0 ? Math.min(Math.floor(pageSize), 200) : 30;
-    const pageKeys = allKeys.slice((page_ - 1) * size, (page_ - 1) * size + size);
-    const rows = await Promise.all(pageKeys.map((k) => this.dayEntry(userId, k, startingBalance)));
+    const rows = all.slice((page_ - 1) * size, (page_ - 1) * size + size);
     return { rows, total };
   }
 }

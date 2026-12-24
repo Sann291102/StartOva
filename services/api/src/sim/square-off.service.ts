@@ -243,7 +243,7 @@ export class SquareOffService implements OnModuleInit, OnModuleDestroy {
       try {
         if (action.kind === 'square-off') {
           const exit = await this.orders.exitPosition(position.userId, position.instrumentId, position.productType);
-          await this.labelAgentExit(exit.id, intentId, action.reason === 'expiry-day' ? 'EXPIRY' : 'SQUARE_OFF');
+          await this.labelExit(exit.id, intentId, action.reason === 'expiry-day' ? 'EXPIRY' : 'SQUARE_OFF');
           summary.squaredOff++;
           this.logger.log(`squared off ${position.instrument.symbol} for ${position.userId} (${action.reason}).`);
         } else {
@@ -258,7 +258,7 @@ export class SquareOffService implements OnModuleInit, OnModuleDestroy {
             continue;
           }
           this.settlementFailures.delete(settlementKey);
-          await this.labelAgentExit(settled, intentId, 'EXPIRY');
+          await this.labelExit(settled, intentId, 'EXPIRY');
           summary.settled++;
         }
       } catch (err) {
@@ -364,7 +364,8 @@ export class SquareOffService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * When the position belonged to an agent, name the exit as the agent's.
+   * Say on the order that StartOva closed it. When the position belonged to an
+   * agent, name the exit as the agent's too.
    *
    * `OrderService` knows nothing about intents and must not start to, so the
    * link is written here, after the order exists — the same shape
@@ -373,9 +374,9 @@ export class SquareOffService implements OnModuleInit, OnModuleDestroy {
    * (a stop, a target) is never overwritten, and a position flattened here
    * is journalled as a square-off/expiry rather than as a human's exit.
    */
-  private async labelAgentExit(orderId: string, intentId: string | null, reason: 'SQUARE_OFF' | 'EXPIRY'): Promise<void> {
+  private async labelExit(orderId: string, intentId: string | null, reason: 'SQUARE_OFF' | 'EXPIRY'): Promise<void> {
+    await this.prisma.order.update({ where: { id: orderId }, data: { closedBySystem: reason, ...(intentId ? { exitOfIntentId: intentId } : {}) } });
     if (!intentId) return;
-    await this.prisma.order.update({ where: { id: orderId }, data: { exitOfIntentId: intentId } });
     await this.prisma.executionOutcome.updateMany({
       where: { intentId, exitReason: 'PENDING' },
       data: { exitReason: reason },

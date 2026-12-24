@@ -2,7 +2,7 @@ import { applyDecorators, Controller, Get, Header, Query, Req, UseGuards } from 
 import { ApiBearerAuth, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
-import { TradeHistoryFilters, TradeHistoryService } from './trade-history.service';
+import { CLOSED_BY, TradeHistoryFilters, TradeHistoryService } from './trade-history.service';
 
 /**
  * Both routes take the same filters through a catch-all `@Query()` record,
@@ -15,6 +15,7 @@ const ApiTradeHistoryFilters = () =>
     ApiQuery({ name: 'to', required: false, description: 'Inclusive end date (ISO). Ignored if unparseable.', example: '2026-12-31' }),
     ApiQuery({ name: 'symbol', required: false, description: 'Exact instrument symbol.', example: 'NIFTY' }),
     ApiQuery({ name: 'search', required: false, description: 'Free-text match across the trade row.' }),
+    ApiQuery({ name: 'closedBy', required: false, enum: CLOSED_BY, description: 'Who closed it. Ignored when it is something else.' }),
     ApiQuery({ name: 'page', required: false, type: Number, example: 1 }),
     ApiQuery({ name: 'pageSize', required: false, type: Number, example: 50 }),
   );
@@ -31,7 +32,8 @@ function parseFilters(query: Record<string, string | undefined>): TradeHistoryFi
     from: from && !Number.isNaN(from.getTime()) ? from : undefined,
     to: to && !Number.isNaN(to.getTime()) ? to : undefined,
     symbol: query.symbol || undefined,
-    search: query.search || undefined,
+    search: query.search?.slice(0, 60) || undefined,
+    closedBy: CLOSED_BY.find((c) => c === query.closedBy),
     page: query.page ? Number(query.page) : undefined,
     pageSize: query.pageSize ? Number(query.pageSize) : undefined,
   };

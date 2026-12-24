@@ -365,7 +365,7 @@ function performanceService(rows: TradeRow[], startingBalance: number) {
     // day whose netPnl is exactly its net-worth change (a snapshot stores the
     // whole open stock of unrealized P&L, not the day's move — see
     // DailyPnlBar.netPnl).
-    portfolioSnapshot: { findUnique: vi.fn(async () => null), findFirst: vi.fn(async () => null) },
+    portfolioSnapshot: { findMany: vi.fn(async () => []), findFirst: vi.fn(async () => null) },
     trade: {
       findMany: vi.fn(async (arg: any) => sorted.filter((r) => matchesWhere(r, arg.where))),
       findFirst: vi.fn(async (arg: any) => sorted.find((r) => matchesWhere(r, arg.where)) ?? null),

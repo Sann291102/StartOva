@@ -506,6 +506,12 @@ model Order {
   // backfill would have to guess, which is worse than an explicit null.
   placedByAgent String?
 
+  // SQUARE_OFF or EXPIRY when StartOva itself closed the position with this
+  // order (the end of an intraday day, an option's last day). Null for every
+  // order a person or an agent decided. Without it such an exit read as the
+  // person's own. Orders from before the column stay null.
+  closedBySystem String?
+
   user       User       @relation(fields: [userId], references: [id])
   instrument Instrument @relation(fields: [instrumentId], references: [id])
   trades     Trade[]
