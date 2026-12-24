@@ -78,8 +78,15 @@ test.describe('open market', () => {
     await shot(page, 'desktop-search');
     await pick.getByRole('button', { name: /TESTFOUR.*BSE/ }).click();
     await expect(tiles(page).nth(3)).toHaveAttribute('data-key', 'BSE:TESTFOUR');
-    // Nothing has traded in it: it says so.
-    await expect(tiles(page).nth(3).getByTestId('fp-empty')).toContainText('No footprint for TESTFOUR yet');
+    // Nothing is recorded of it: the candles of its last session stand there, and it says so.
+    const plain = tiles(page).nth(3);
+    await expect(plain.getByTestId('fp-plain')).toContainText(/^Normal candles of \d+ \w+\. No footprint was recorded then/);
+    await expect(plain).toHaveAttribute('data-rows', 'false');
+    await plain.getByTestId('fp-hint').click();
+    await expect(plain.getByTestId('fp-candle-plain')).toContainText('Shares traded');
+    await expect(plain.getByTestId('fp-candle-empty')).toContainText('No footprint was recorded for this candle');
+    await shot(page, 'desktop-plain');
+    await page.keyboard.press('Escape');
 
     await page.getByRole('button', { name: 'Chart settings' }).click();
     const settings = page.getByRole('dialog', { name: 'Chart settings' });

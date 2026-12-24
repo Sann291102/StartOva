@@ -1,6 +1,7 @@
 /** What a footprint candle shows, worked out from its saved prices. Pure: the chart layer only paints it. */
 
-export interface FootprintCandleBar { time: number; open: number; high: number; low: number; close: number }
+/** `volume`: the exchange's count for the whole candle, where the source gave one. */
+export interface FootprintCandleBar { time: number; open: number; high: number; low: number; close: number; volume?: number }
 /** A row is [price, sold, bought], from the lowest price up. No rows: a normal candle, nothing was recorded. */
 export interface FootprintSeriesBar extends FootprintCandleBar { rows: [number, number, number][] }
 
@@ -69,7 +70,7 @@ export function fitSteps(bar: FootprintSeriesBar, tick: number, most: number): n
 
 /** Normal candles for all the time there is, with the recorded rows where they exist. */
 export function mergeCandles(candles: readonly FootprintCandleBar[], recorded: readonly FootprintSeriesBar[]): FootprintSeriesBar[] {
-  const out = new Map<number, FootprintSeriesBar>(candles.map((c) => [c.time, { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close, rows: [] }]));
+  const out = new Map<number, FootprintSeriesBar>(candles.map((c) => [c.time, { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume, rows: [] }]));
   const newest = recorded[recorded.length - 1]?.time, last = candles[candles.length - 1]?.time ?? 0;
   for (const r of recorded) {
     const c = out.get(r.time);
