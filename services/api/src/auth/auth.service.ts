@@ -190,6 +190,8 @@ export class AuthService {
       throw new BadRequestException('You must accept the Terms of Service and Privacy Policy to create an account.');
     }
     const normalizedEmail = input.email.trim().toLowerCase();
+    // Accounts made with a phone number hold an address there; nobody may take it before the owner of the number comes.
+    if (normalizedEmail.endsWith('@phone.startova.local')) throw new BadRequestException('Please use an email address that you can read.');
     const firstName = input.firstName.trim();
     const lastName = input.lastName.trim();
     if (!firstName || !lastName) throw new BadRequestException('First and last name are required.');

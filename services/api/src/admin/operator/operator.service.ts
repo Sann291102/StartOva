@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
+import { randomUUID } from 'node:crypto';
 import { isSecretAcceptable } from '../../common/secret-validation';
 import { securityLog } from '../../common/security-log';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -161,14 +162,9 @@ export class OperatorService {
     }
 
     if (!(await bcrypt.compare(password, account.passwordHash))) {
-      const failed = account.failedAttempts + 1;
-      await this.prisma.operatorAccount.update({
-        where: { id: account.id },
-        data: {
-          failedAttempts: failed,
-          lockedUntil: failed >= MAX_FAILED_ATTEMPTS ? new Date(Date.now() + LOCKOUT_MS) : account.lockedUntil,
-        },
-      });
+      // Counted by the database: wrong passwords sent together are as many as they are.
+      const { failedAttempts: failed } = await this.prisma.operatorAccount.update({ where: { id: account.id }, data: { failedAttempts: { increment: 1 } } });
+      if (failed >= MAX_FAILED_ATTEMPTS) await this.prisma.operatorAccount.update({ where: { id: account.id }, data: { lockedUntil: new Date(Date.now() + LOCKOUT_MS) } });
       securityLog({
         event: 'admin.operator.login_denied',
         outcome: 'denied',
@@ -187,7 +183,7 @@ export class OperatorService {
     const expiresAtMs = Date.now() + ASSERTION_TTL_SECONDS * 1000;
     const assertion = jwt.sign(
       { typ: 'operator', sub: account.id, email: account.email },
-      { expiresIn: ASSERTION_TTL_SECONDS },
+      { expiresIn: ASSERTION_TTL_SECONDS, jwtid: randomUUID() },
     );
 
     securityLog({ event: 'admin.operator.login', outcome: 'success', userId: account.id, ip });
@@ -213,7 +209,7 @@ export class OperatorService {
     const jwt = this.jwt();
     if (!jwt) return { ok: false, reason: 'disabled_path' };
 
-    let claims: { typ?: string; sub?: string };
+    let claims: { typ?: string; sub?: string; jti?: string; iat?: number };
     try {
       claims = jwt.verify(assertion);
     } catch {
@@ -227,13 +223,27 @@ export class OperatorService {
 
     const account = await this.prisma.operatorAccount.findUnique({
       where: { id: claims.sub },
-      select: { id: true, email: true, name: true, role: true, disabledAt: true },
+      select: { id: true, email: true, name: true, role: true, disabledAt: true, sessionsFrom: true },
     });
 
     if (!account) return { ok: false, reason: 'unknown_account' };
     if (account.disabledAt) return { ok: false, reason: 'account_disabled' };
+    // `iat` counts whole seconds, so a session of the same second as the change is a new one.
+    if (account.sessionsFrom && ((claims.iat ?? 0) + 1) * 1000 <= account.sessionsFrom.getTime()) return { ok: false, reason: 'invalid_assertion' };
+    if (claims.jti && (await this.prisma.endedOperatorSession.findUnique({ where: { id: claims.jti }, select: { id: true } }))) return { ok: false, reason: 'invalid_assertion' };
 
     return { ok: true, operator: { id: account.id, email: account.email, name: account.name, role: account.role } };
+  }
+
+  /**
+   * Locked or signed out: this one session opens nothing any more, also not from a copied cookie. The operator's other
+   * computers stay signed in. Rows older than a session can live are of no use and go.
+   */
+  async endSession(assertion: string): Promise<void> {
+    const id = (this.jwt()?.decode(assertion) as { jti?: unknown } | null)?.jti;
+    if (typeof id !== 'string') return;
+    await this.prisma.endedOperatorSession.createMany({ data: [{ id }], skipDuplicates: true });
+    await this.prisma.endedOperatorSession.deleteMany({ where: { endedAt: { lt: new Date(Date.now() - 2 * ASSERTION_TTL_SECONDS * 1000) } } });
   }
 
   /** Fire-and-forget liveness stamp, so the console can show who is currently

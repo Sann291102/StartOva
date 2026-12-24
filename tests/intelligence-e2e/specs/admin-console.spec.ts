@@ -251,6 +251,19 @@ test('a role opens its own pages and nothing else, and a change counts at once',
   await expect(page.getByText('They can sign in again.')).toBeVisible();
 });
 
+test('a copied cookie opens nothing after the lock or the sign-out it was copied before', async ({ page, browser }) => {
+  for (const leave of ['lock', 'logout']) {
+    await signIn(page);
+    const thief = await browser.newContext();
+    await thief.addCookies(await page.context().cookies(ADMIN));
+    expect((await thief.request.get(`${ADMIN}/api/proxy/me`)).status()).toBe(200);
+    expect((await page.request.post(`${ADMIN}/api/auth/${leave}`)).status()).toBe(200);
+    expect([401, 403], leave).toContain((await thief.request.get(`${ADMIN}/api/proxy/me`)).status());
+    await thief.close();
+    await page.context().clearCookies();
+  }
+});
+
 test('nobody else gets in: no session, a customer, or the console without its second key', async ({ page, browser, request }) => {
   const { token } = await customer(browser, 'nodesk');
   for (const path of ['me', 'attention', 'customers', 'audit-log', 'operators', 'announcements']) {

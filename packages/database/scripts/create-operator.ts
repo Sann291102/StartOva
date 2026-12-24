@@ -123,7 +123,7 @@ async function main() {
     where: { email },
     // A re-run resets the password and clears any lockout — this doubles as the
     // out-of-band password reset the product path deliberately does not offer.
-    update: { passwordHash, failedAttempts: 0, lockedUntil: null, disabledAt: null, ...(role ? { role } : {}) },
+    update: { passwordHash, sessionsFrom: new Date(), failedAttempts: 0, lockedUntil: null, disabledAt: null, ...(role ? { role } : {}) },
     create: { email, passwordHash, ...(role ? { role } : {}) },
   });
 

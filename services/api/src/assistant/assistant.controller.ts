@@ -3,6 +3,7 @@ import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import { EXPENSIVE_LIMIT } from '../common/throttling';
+import { AiUsageService } from '../ai-usage/ai-usage.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { AssistantApiService } from './assistant.service';
@@ -31,7 +32,7 @@ class InterpretBody {
 @ApiTags('assistant')
 @Controller('assistant')
 export class AssistantController {
-  constructor(private readonly assistant: AssistantApiService) {}
+  constructor(private readonly assistant: AssistantApiService, private readonly usage: AiUsageService) {}
 
   /**
    * Natural-language request → an ordered plan of application actions.
@@ -63,6 +64,9 @@ export class AssistantController {
     if (!utterance) {
       return { goal: '', steps: [], needsAnalysis: false, unsupported: 'Nothing to interpret.', dropped: 0 };
     }
-    return this.assistant.interpret(req.user.sub, utterance.slice(0, 2000), body?.context);
+    await this.usage.countPlan(req.user.sub);
+    // The context goes into the prompt as it is. The website sends a few hundred characters; more than this is no context.
+    const context = JSON.stringify(body.context ?? {}).length <= 8_000 ? body.context : undefined;
+    return this.assistant.interpret(req.user.sub, utterance.slice(0, 2000), context);
   }
 }

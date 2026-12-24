@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger } from '@nestjs/common';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AiQuotaExceededException } from './ai-quota.exception';
@@ -15,6 +15,9 @@ import {
 } from './ai-usage.limits';
 
 /** Which customer route spent the allowance (for logs; the allowance is shared). */
+const AI_PLANS_METRIC = 'assistant_plans';
+const AI_PLANS_PER_DAY = 100;
+
 export type AiSurface = 'tara' | 'research_analysis' | 'sentinel_explain' | 'sentinel_brain_search';
 
 /**
@@ -150,6 +153,16 @@ export class AiUsageService {
       this.log.error(
         `could not settle AI usage for ${reservation.surface}: ${err instanceof Error ? err.message : String(err)}`,
       );
+    }
+  }
+
+  /**
+   * One request to the planner that opens pages. It is no question to Tara, so it takes nothing from the daily
+   * allowance; but it does ask a model, so it has a ceiling of its own.
+   */
+  async countPlan(userId: string, now: Date = new Date()): Promise<void> {
+    if (!(await this.incrementBelow(userId, AI_PLANS_METRIC, istDayKey(now), AI_PLANS_PER_DAY))) {
+      throw new HttpException('That was a lot for one day. Tara opens pages for you again tomorrow.', HttpStatus.TOO_MANY_REQUESTS);
     }
   }
 

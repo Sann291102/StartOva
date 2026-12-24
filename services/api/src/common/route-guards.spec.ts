@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { readdirSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { RequestMethod } from '@nestjs/common';
 import { GUARDS_METADATA, METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants';
@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 /** Open to anybody on purpose: before sign-in, health, and data without a person in it. */
 const PUBLIC = [
+  'GET /payments/catalog',
   'GET /ai/persona/suggestions', 'GET /auth/google', 'GET /auth/google/callback', 'GET /auth/methods',
   'GET /broker/dhan/callback', 'GET /crypto/candles/:symbol', 'GET /crypto/fx', 'GET /crypto/quotes',
   'GET /entitlements/plans', 'GET /forex/candles', 'GET /forex/quotes', 'GET /health',
@@ -23,8 +24,10 @@ const PUBLIC = [
   'POST /auth/phone/request', 'POST /auth/phone/verify', 'POST /auth/refresh', 'POST /auth/resend-verification',
   'POST /auth/signup', 'POST /auth/verify-email',
 ];
-/** No guard, but the first thing the handler does is compare a service token (tested in their own suites). */
+/** No guard, but the first thing the handler does is check a service token or a signature (tested in their own suites). */
 const SERVICE_TOKEN = [
+  // Stripe signs what it sends.
+  'POST /stripe/webhook',
   'POST /internal/sentinel-py/notify', 'POST /internal/telemetry/ingest',
 ];
 /** The console's key alone: signing an operator in, and server-side tools that have no person. */
@@ -40,7 +43,7 @@ const routes: Array<{ name: string; guards: string[] }> = [];
 
 beforeAll(async () => {
   vi.stubEnv('ADMIN_API_TOKEN', 'operator-token-long-enough-to-be-accepted-xxxx');
-  for (const file of (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.controller.ts'))) {
+  for (const file of (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.ts') && !f.endsWith('.spec.ts') && readFileSync(join(SRC, f), 'utf8').includes('@Controller('))) {
     for (const controller of Object.values((await import(join(SRC, file))) as Record<string, unknown>)) {
       const base = typeof controller === 'function' ? Reflect.getMetadata(PATH_METADATA, controller) : undefined;
       if (typeof base !== 'string') continue;

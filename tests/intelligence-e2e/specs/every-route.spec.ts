@@ -122,6 +122,10 @@ test('a wrong body is refused in words, and never breaks the server', async ({ b
   ];
   for (const [path, data] of bad) expect((await who.request.post(`${API}/${path}`, { headers: who.headers, data })).status(), `${path} ${JSON.stringify(data).slice(0, 60)}`).toBe(400);
   expect((await who.request.post(`${API}/ai/persona/validate`, { data: { name: 'x'.repeat(200_000) } })).status()).toBe(413);
+  // Only lessons that exist are kept in a person's progress.
+  expect([403, 404, 502, 503]).toContain((await who.request.post(`${API}/learning/progress/lesson-complete`, { headers: who.headers, data: { lessonId: `made-up::${randomUUID()}` } })).status());
+  // An address that belongs to a phone number is nobody's to take.
+  expect((await who.request.post(`${API}/auth/signup`, { data: { ...newPerson('phone'), email: '910000000000@phone.startova.local', acceptedTerms: true, acceptTerms: true } })).status()).toBe(400);
   // The body the website sends is still taken.
   expect(await (await who.request.post(`${API}/ai/persona/validate`, { data: { name: 'Nova' } })).json()).toMatchObject({ ok: true });
 });

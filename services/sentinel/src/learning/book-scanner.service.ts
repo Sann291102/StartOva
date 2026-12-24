@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
-import { extname, join, relative, resolve } from 'path';
+import { extname, isAbsolute, join, relative, resolve } from 'path';
 import { LEARNING_CONFIG, LearningConfig } from './learning.config';
 import { BookFile, DocumentKind } from './types';
 
@@ -67,6 +67,9 @@ export class BookScannerService {
 
   find(relativePath: string): BookFile | null {
     const target = resolve(this.config.booksDir, relativePath);
+    // A name leads to a book of ours, never out of the folder.
+    const inside = relative(resolve(this.config.booksDir), target);
+    if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) return null;
     if (!existsSync(target)) return null;
     const s = statSync(target);
     if (!s.isFile()) return null;

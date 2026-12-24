@@ -1,11 +1,12 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiProperty, ApiPropertyOptional, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsDate, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { SECURITY } from '../../swagger/swagger.setup';
 import { AdminAccessGuard } from '../admin-access.guard';
-import { OPERATOR_ROLES, Right, type AdminActor, type OperatorRole } from '../operator/operator-rights';
+import { OperatorService } from '../operator/operator.service';
+import { NoReason, OPERATOR_ROLES, Right, type AdminActor, type OperatorRole } from '../operator/operator-rights';
 import { AUDIT_GROUPS, CUSTOMER_GROUPS, ConsoleService, type AuditGroup, type CustomerGroup } from './console.service';
 
 /** A person who clicks, never a loop. */
@@ -67,13 +68,23 @@ type AdminRequest = { adminActor: AdminActor };
 @UseGuards(AdminAccessGuard)
 @Controller('admin')
 export class ConsoleController {
-  constructor(private readonly console: ConsoleService) {}
+  constructor(private readonly console: ConsoleService, private readonly sessions: OperatorService) {}
 
   /** Who I am here and what I may do. */
   @Right('look')
   @Get('me')
   me(@Req() req: AdminRequest) {
     return this.console.me(req.adminActor);
+  }
+
+  /** Lock or sign-out: the session that asks is over. Which one is read from its own signed key, never from a body. */
+  @Right('look')
+  @NoReason()
+  @HttpCode(200)
+  @Post('me/end-session')
+  async endSession(@Headers('x-operator-assertion') assertion?: string) {
+    if (assertion) await this.sessions.endSession(assertion);
+    return { ok: true };
   }
 
   @Right('look')

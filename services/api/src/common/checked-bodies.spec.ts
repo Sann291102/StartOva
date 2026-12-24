@@ -35,7 +35,7 @@ function gap(name: string): string | null {
 }
 
 const bodies: Array<{ route: string; gap: string | null }> = [];
-for (const f of files.filter((x) => x.name.endsWith('.controller.ts'))) {
+for (const f of files.filter((x) => x.node.text.includes('@Controller('))) {
   const visit = (n: ts.Node): void => {
     if (ts.isMethodDeclaration(n)) for (const p of n.parameters) {
       const body = decorators(p).find((d) => d.name === 'Body');

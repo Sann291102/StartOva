@@ -34,6 +34,7 @@ interface Row {
 }
 
 function fakePrisma(rows: Row[]): PrismaService {
+  const ended = new Set<string>();
   const find = (where: { email?: string; id?: string }) =>
     rows.find((r) => (where.email ? r.email === where.email : r.id === where.id)) ?? null;
   return {
@@ -41,9 +42,15 @@ function fakePrisma(rows: Row[]): PrismaService {
       findUnique: async ({ where }: { where: { email?: string; id?: string } }) => find(where),
       update: async ({ where, data }: { where: { id: string }; data: Partial<Row> }) => {
         const row = rows.find((r) => r.id === where.id);
-        if (row) Object.assign(row, data);
+        const more = (data as { failedAttempts?: number | { increment: number } }).failedAttempts;
+        if (row) Object.assign(row, data, typeof more === 'object' ? { failedAttempts: row.failedAttempts + more.increment } : {});
         return row;
       },
+    },
+    endedOperatorSession: {
+      findUnique: async ({ where }: { where: { id: string } }) => (ended.has(where.id) ? where : null),
+      createMany: async ({ data }: { data: Array<{ id: string }> }) => { for (const d of data) ended.add(d.id); },
+      deleteMany: async () => undefined,
     },
   } as unknown as PrismaService;
 }
@@ -201,5 +208,29 @@ describe('OperatorService.verifyAssertion', () => {
     expect(v.ok).toBe(false);
     if (v.ok) return;
     expect(v.reason).toBe('invalid_assertion');
+  });
+});
+
+describe('a session that was ended', () => {
+  beforeEach(() => { process.env.OPERATOR_JWT_SECRET = SECRET; });
+  const signIn = async (service: OperatorService) => { const r = await service.login('ops@example.com', 'a-long-password-1', null); if (!r.ok) throw new Error(r.reason); return r.result.assertion; };
+
+  it('opens nothing any more, and the other computer of the same person stays signed in', async () => {
+    const service = new OperatorService(fakePrisma([await row({ email: 'ops@example.com', password: 'a-long-password-1' })]));
+    const [here, there] = [await signIn(service), await signIn(service)];
+    await service.endSession(here);
+    expect(await service.verifyAssertion(here)).toEqual({ ok: false, reason: 'invalid_assertion' });
+    expect((await service.verifyAssertion(there)).ok).toBe(true);
+    await expect(service.endSession('made-up')).resolves.toBeUndefined();
+  });
+
+  it('a new password ends the sessions from before it', async () => {
+    const account = Object.assign(await row({ email: 'ops@example.com', password: 'a-long-password-1' }), { sessionsFrom: null as Date | null });
+    const service = new OperatorService(fakePrisma([account]));
+    const before = await signIn(service);
+    account.sessionsFrom = new Date(Date.now() + 5_000);
+    expect((await service.verifyAssertion(before)).ok).toBe(false);
+    account.sessionsFrom = new Date(Date.now() - 5_000);
+    expect((await service.verifyAssertion(before)).ok).toBe(true);
   });
 });
