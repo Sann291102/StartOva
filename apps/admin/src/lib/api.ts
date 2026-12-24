@@ -663,7 +663,10 @@ export interface RegistryComponentRow {
   layer: 'infrastructure' | 'intelligence' | 'decision';
   process: string;
   status: string;
+  /** The word the customer screen shows for it (services/api/src/registry/agent-word.ts). */
+  word: 'working' | 'idle' | 'late' | 'failed' | 'off' | 'silent';
   reason: string;
+  telemetry: { system?: string; agent?: string };
   responsibilities: string[];
   source: string;
   trigger: string;

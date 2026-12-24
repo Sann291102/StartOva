@@ -582,6 +582,7 @@ export default defineConfig({
       //  · status is derived from measurements only, and "no measurement" is
       //    never drawn as idle or healthy
       'src/registry/component-status.spec.ts',
+      'src/registry/agent-word.spec.ts',
       //  · the registry is pinned to the code: an unregistered lease job,
       //    agent name, perceptor or heartbeat id fails here
       'src/registry/registry-catalog.spec.ts',

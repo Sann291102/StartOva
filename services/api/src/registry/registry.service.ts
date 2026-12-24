@@ -7,6 +7,7 @@ import {
   type ComponentSpec,
 } from '@startova/ai-core';
 import { PrismaService } from '../prisma/prisma.service';
+import { agentWord, type AgentWord } from './agent-word';
 import { probeUrl } from './service-probe.service';
 import { TelemetryService } from '../telemetry/telemetry.service';
 import {
@@ -20,6 +21,8 @@ import {
 } from './component-status';
 
 const DAY_MS = 86_400_000;
+/** The customer screen asks every few seconds; one read serves everyone for this long. */
+const WORDS_TTL_MS = 10_000;
 /** A run still `running` this long after it started is reported as abandoned (derived, never written). */
 export const ABANDONED_RUN_MS = 10 * 60_000;
 
@@ -35,10 +38,32 @@ function gateOnHere(spec: ComponentSpec): boolean {
  */
 @Injectable()
 export class RegistryService {
+  /** A cache of public platform facts, per process and safe to lose. */
+  private words: { at: number; value: Promise<Map<string, AgentWord>> } | null = null;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly telemetry: TelemetryService,
   ) {}
+
+  /** Each agent's word, by `system|agent`, without the "working right now" part. */
+  agentWords(now = new Date()): Promise<Map<string, AgentWord>> {
+    if (this.words && now.getTime() - this.words.at < WORDS_TTL_MS) return this.words.value;
+    const value = this.snapshot(now).then(
+      (s) =>
+        new Map(
+          s.components
+            .filter((c) => c.telemetry.system && c.telemetry.agent)
+            .map((c) => [`${c.telemetry.system}|${c.telemetry.agent}`, c.word] as const),
+        ),
+    );
+    this.words = { at: now.getTime(), value };
+    // A failed read is not kept: the next caller tries again.
+    value.catch(() => {
+      this.words = null;
+    });
+    return value;
+  }
 
   async snapshot(now = new Date()) {
     const since = new Date(now.getTime() - DAY_MS);
@@ -108,6 +133,7 @@ export class RegistryService {
         ...spec,
         gateOn,
         ...derived,
+        word: agentWord(derived, false, now),
         evidence: {
           ...evidence,
           aiCalls24h: {

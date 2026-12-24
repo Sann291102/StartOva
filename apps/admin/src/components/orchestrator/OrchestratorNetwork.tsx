@@ -173,7 +173,9 @@ export function OrchestratorNetwork({ system }: { system: string }) {
     const fresh = l && isFresh(l.at, now, STATE_TTL_MS);
     const liveState = (fresh ? l.state : a.state) as AgentState;
     const agentRuns = runRows.filter((r) => r.agentsRan?.includes(a.name));
+    const measured = registry.data?.components.find((c) => c.telemetry?.system === system && c.telemetry?.agent === a.name) ?? null;
     const status = deriveAgentStatus({
+      measured,
       state: liveState,
       lastSeen: fresh ? new Date(l.at).toISOString() : a.lastSeen,
       lastRunAt: agentRuns[0]?.startedAt ?? null,
@@ -185,7 +187,7 @@ export function OrchestratorNetwork({ system }: { system: string }) {
       now,
     });
     return { ...a, liveState, liveDetail: (fresh ? l.detail : a.detail) ?? null, status, runs: agentRuns };
-  }), [roster.data, live, now, runRows, topology, systemReporting, session.data]);
+  }), [roster.data, live, now, runRows, topology, systemReporting, session.data, registry.data, system]);
 
   const endpointHealth = useCallback((ep: TopologyEndpoint): { status: AgentTone; text: string } | null => {
     return readEndpointHealth(ep, {

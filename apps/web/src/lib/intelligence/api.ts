@@ -26,6 +26,9 @@ export interface WorkstationAgent {
   inputs: string[];
   outputs: string[];
   state: AgentRunState;
+  /** One word, decided on the server and the same in the console. */
+  word: 'working' | 'idle' | 'late' | 'failed' | 'off' | 'silent';
+  wordLabel: string;
   lastSeen: string | null;
   detail: string | null;
   transitions24h: number;

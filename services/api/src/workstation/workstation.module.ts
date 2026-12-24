@@ -4,6 +4,7 @@ import { AdminGuard } from '../admin/admin.guard';
 import { OperatorService } from '../admin/operator/operator.service';
 import { AdminIntelligenceAccessController } from './admin-intelligence-access.controller';
 import { AdminIntelligenceOpsController } from './admin-intelligence-ops.controller';
+import { RegistryModule } from '../registry/registry.module';
 import { ChartEventsService } from './chart-events.service';
 import { EvidenceRecordService } from './evidence-record.service';
 import { IntelligenceAccessGuard } from './intelligence-access.guard';
@@ -28,6 +29,8 @@ import { WorkstationService } from './workstation.service';
  * composed double factor (operator token + admin identity).
  */
 @Module({
+  // RegistryModule: an agent's word is decided there, for this screen and the console.
+  imports: [RegistryModule],
   controllers: [WorkstationController, WorkstationAccessController, AdminIntelligenceAccessController, AdminIntelligenceOpsController],
   providers: [
     WorkstationService,
