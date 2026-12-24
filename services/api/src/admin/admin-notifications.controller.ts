@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsBoolean, IsNotEmpty, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsNotEmpty, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { NotificationService } from '../notification/notification.service';
 import { SECURITY } from '../swagger/swagger.setup';
 import { AdminAccessGuard } from './admin-access.guard';
@@ -23,6 +23,10 @@ class BroadcastAnnouncementDto {
   @IsOptional()
   @IsBoolean()
   sendEmail?: boolean;
+
+  @ApiProperty({ format: 'uuid', description: 'One number per announcement. The same number again reaches only who did not get it.' })
+  @IsUUID()
+  sendId!: string;
 }
 
 @ApiTags('Admin')
@@ -46,6 +50,7 @@ export class AdminNotificationsController {
       body: dto.body,
       sendEmail: Boolean(dto.sendEmail),
       actorId: req.user?.sub,
+      dedupeKey: `announcement:${dto.sendId}`,
     });
   }
 

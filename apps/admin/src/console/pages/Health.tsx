@@ -35,7 +35,7 @@ export function Health() {
   const server = useRead(admin.health, 'health', 10_000);
   const traffic = useRead(() => admin.apiTimeseries(span.value), `t${span.value}`, 60_000);
   const routes = useRead(() => admin.routeStats(span.value), `r${span.value}`, 60_000);
-  const signins = useRead(me.may('audit') ? () => admin.auditLog({ group: 'signin', hours: 24 }) : null, 'signins', 60_000);
+  const signins = useRead(me.may('audit') ? () => admin.auditTotals(24) : null, 'signins', 60_000);
   const jobs = (now.registry.data?.components ?? []).filter((c) => c.cadenceMs !== null && c.layer === 'infrastructure');
   const kinds = signins.data?.kinds ?? [];
   const of = (...names: string[]) => kinds.filter((k) => names.includes(k.eventType)).reduce((n, k) => n + k.count, 0);

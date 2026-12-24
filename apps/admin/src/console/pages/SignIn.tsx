@@ -4,6 +4,9 @@ import { useSearchParams } from 'next/navigation';
 import { useState, type FormEvent } from 'react';
 import { Button, Field, StartOvaLogo, Tag, TextInput } from '@startova/ui';
 
+/** When somebody last worked here, for the lock that closes by itself. */
+export const USED = 'startova-admin-used';
+
 /** Only a page of the console itself, whatever the address says. */
 export function safeWay(from: string | null): string {
   return from && /^\/(?![/\\])/.test(from) && !from.startsWith('/login') && !from.startsWith('/locked') ? from : '/';
@@ -23,6 +26,7 @@ export function SignIn({ lockedBy }: { lockedBy?: string }) {
     setError(null);
     try {
       const res = await fetch(lockedBy ? '/api/auth/unlock' : '/api/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(lockedBy ? { password } : { email, password }) });
+      if (res.ok) { try { localStorage.setItem(USED, String(Date.now())); } catch { /* the console starts to count anew */ } }
       if (res.ok) return window.location.assign(safeWay(params.get('from')));
       const answer = (await res.json().catch(() => ({}))) as { message?: string };
       setError(res.status === 401 && !lockedBy ? 'This address and password do not open the console.' : (answer.message ?? 'It did not work. Try again.'));

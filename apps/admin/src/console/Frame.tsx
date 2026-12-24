@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import dynamic from 'next/dynamic';
 import { Button, LinkProvider, Skeleton, StartOvaLogo, Tag, Unavailable, buttonClasses, cn, type LinkLike } from '@startova/ui';
 import { SIGNED_OUT, admin, type Me } from '@/lib/api';
+import { USED } from './pages/SignIn';
 import { useRead } from './parts';
 import { PLACES, ROLE_NAMES, placeOf, type Place, type Right } from './nav';
 
@@ -33,19 +34,19 @@ export function ThemeButton() {
 }
 
 const IDLE_MS = 15 * 60_000;
-const USED = 'startova-admin-used';
 /** The console locks by itself. Every open tab counts: work in one keeps the others open. */
 function useIdleLock(lock: () => void) {
   useEffect(() => {
+    const stored = () => { try { return Number(localStorage.getItem(USED)) || 0; } catch { return 0; } };
+    // Closed and opened again after a long time is time without use as well.
+    if (stored() > 0 && Date.now() - stored() > IDLE_MS) lock();
     let last = 0;
     const used = () => { const now = Date.now(); if (now - last < 5_000) return; last = now; try { localStorage.setItem(USED, String(now)); } catch { /* this tab counts alone then */ } };
-    used();
+    if (!(stored() > 0 && Date.now() - stored() > IDLE_MS)) used();
     const names = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
     names.forEach((n) => window.addEventListener(n, used, { passive: true }));
     const look = setInterval(() => {
-      let anywhere = last;
-      try { anywhere = Math.max(last, Number(localStorage.getItem(USED)) || 0); } catch { /* as above */ }
-      if (Date.now() - anywhere > IDLE_MS) lock();
+      if (Date.now() - Math.max(last, stored()) > IDLE_MS) lock();
     }, 10_000);
     return () => { names.forEach((n) => window.removeEventListener(n, used)); clearInterval(look); };
   }, [lock]);
@@ -84,9 +85,12 @@ export function Frame({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState<boolean | null>(null);
   const [more, setMore] = useState(false);
+  const [fault, setFault] = useState(false);
 
   const leave = useCallback(async (how: 'lock' | 'logout') => {
-    await fetch(`/api/auth/${how}`, { method: 'POST' }).catch(() => null);
+    const res = await fetch(`/api/auth/${how}`, { method: 'POST' }).catch(() => null);
+    // Never look locked while the session is still open.
+    if (!res?.ok && res?.status !== 401) return setFault(true);
     // A new page, so that nothing of the console stays in the memory of this one.
     window.location.assign(how === 'lock' ? `/locked?from=${encodeURIComponent(window.location.pathname + window.location.search)}` : '/login');
   }, []);
@@ -123,6 +127,7 @@ export function Frame({ children }: { children: ReactNode }) {
           <button type="button" onClick={() => setSearch(true)} aria-label="Search" className="grid h-11 w-11 place-items-center rounded-control hover:bg-hover min-[761px]:hidden"><Icon d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5" /></button>
           <span className="flex gap-2.5 max-[760px]:hidden"><Button variant="outline" onClick={() => void leave('lock')}>Lock</Button><Button variant="outline" onClick={() => void leave('logout')}>Sign out</Button><ThemeButton /></span>
         </header>
+        {fault && <p role="alert" className="flex shrink-0 items-center gap-3 border-b border-down px-4 py-2 text-[13px] text-down-text">The console could not be closed: its server does not answer. It is still open. Close this browser, or try again.</p>}
         <div className="flex min-h-0 flex-1">
           <nav aria-label="Main" className={cn('z-[12] flex shrink-0 flex-col gap-0.5 border-r border-border p-2 max-[760px]:hidden [@media(max-height:900px)]:overflow-y-auto', open ? 'w-[224px]' : 'w-14')}>
             <button type="button" aria-label={open ? 'Close menu' : 'Open menu'} aria-expanded={open} onClick={() => { setOpen(!open); try { localStorage.setItem('startova-admin-menu', open ? 'closed' : 'open'); } catch { /* not remembered */ } }} className={cn(entry, 'shrink-0 text-accent')}>

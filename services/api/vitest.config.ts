@@ -411,6 +411,7 @@ export default defineConfig({
       // revocation as a per-request store read, and login lockout.
       'src/admin/operator/operator.service.spec.ts',
       'src/admin/operator/operator-rights.spec.ts',
+      'src/admin/admin-refund.spec.ts',
       'src/admin/console/console.db.spec.ts',
       // Rate limiting: the global bucket really is global, and probes are exempt.
       'src/common/throttling.spec.ts',

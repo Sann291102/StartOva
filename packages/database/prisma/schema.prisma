@@ -308,6 +308,8 @@ model AuditEvent {
 
   @@index([userId, createdAt])
   @@index([eventType, createdAt])
+  // The audit log of the console: everything, newest first.
+  @@index([createdAt])
 }
 
 model Instrument {

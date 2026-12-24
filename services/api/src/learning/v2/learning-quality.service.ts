@@ -97,11 +97,23 @@ export class LearningQualityService {
     };
   }
 
+  private waiting: { at: number; count: Promise<number> } | null = null;
+  /** How many wait to be looked at. Asked for on every visit of the console, so worked out at most every ten minutes. */
+  toLookAt(now = Date.now()): Promise<number> {
+    if (!this.waiting || now - this.waiting.at > GATE_TTL_MS) {
+      const count = this.quality(30).then((q) => q.totals.toLookAt);
+      this.waiting = { at: now, count };
+      count.catch(() => { this.waiting = null; });
+    }
+    return this.waiting.count;
+  }
+
   /** An operator looked at this template as it is now flagged. */
   async markSeen(templateId: string, operator: { id: string; email: string | null }) {
     const row = (await this.quality(30)).templates.find((t) => t.templateId === templateId);
     if (!row) throw new NotFoundException('No quiz template has this number.');
     if (!row.seen) await this.prisma.questionReview.create({ data: { templateId, flags: flagText(row.flags), operatorId: operator.id, operatorEmail: operator.email } });
+    this.waiting = null;
     return { ok: true };
   }
 }

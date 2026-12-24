@@ -28,6 +28,8 @@ export function Audit() {
   const filter = { group, eventType, q: asked, hours: span.value };
   const key = JSON.stringify(filter);
   const read = useRead(() => admin.auditLog(filter), key, 20_000);
+  const sums = useRead(() => admin.auditTotals(span.value), `sums${span.value}`, 60_000);
+  const t = sums.data?.totals; const kinds = sums.data?.kinds ?? [];
   const [older, setOlder] = useState<{ key: string; rows: AuditRow[]; more: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [fault, setFault] = useState<string | null>(null);
@@ -45,10 +47,10 @@ export function Audit() {
       <Wait read={read} what="The audit log" height="h-[420px]">
         {(d) => (
           <>
-            <Figures label="In this window" items={[{ label: 'Events', value: count(d.totals.events) }, { label: 'Operator actions', value: count(d.totals.operators) }, { label: 'Refused sign-ins', value: count(d.totals.refused), tone: d.totals.refused > 0 ? 'wait' : undefined }, { label: 'Different people', value: count(d.totals.people) }]} />
+            <Figures label="In this window" items={[{ label: 'Events', value: t ? count(t.events) : null }, { label: 'Operator actions', value: t ? count(t.operators) : null }, { label: 'Refused sign-ins', value: t ? count(t.refused) : null, tone: t && t.refused > 0 ? 'wait' : undefined }, { label: 'Different people', value: t ? count(t.people) : null }]} />
             <div className="flex flex-wrap items-center gap-2 py-3">
               <SegmentedControl label="Kind of event" options={GROUPS} value={group} onChange={setGroup} />
-              <SelectInput aria-label="Event" value={eventType} onChange={(e) => setEventType(e.target.value)} className="!w-auto max-w-[260px]"><option value="">All events</option>{eventType && !d.kinds.some((k) => k.eventType === eventType) && <option value={eventType}>{eventName(eventType)}</option>}{d.kinds.map((k) => <option key={k.eventType} value={k.eventType}>{eventName(k.eventType)} ({k.count})</option>)}</SelectInput>
+              <SelectInput aria-label="Event" value={eventType} onChange={(e) => setEventType(e.target.value)} className="!w-auto max-w-[260px]"><option value="">All events</option>{eventType && !kinds.some((k) => k.eventType === eventType) && <option value={eventType}>{eventName(eventType)}</option>}{kinds.map((k) => <option key={k.eventType} value={k.eventType}>{eventName(k.eventType)} ({k.count})</option>)}</SelectInput>
               <TextInput aria-label="Email or address" placeholder="Email or address" maxLength={254} value={typed} onChange={(e) => setTyped(e.target.value)} className="max-w-[260px]" />
             </div>
             <DataTable caption="Events" rows={rows} rowKey={(r) => r.id} empty="Nothing in this window." columns={[

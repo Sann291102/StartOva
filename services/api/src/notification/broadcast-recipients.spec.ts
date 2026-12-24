@@ -20,7 +20,7 @@ const USERS = [
 function service(withEmail = true) {
   const create = vi.fn(async ({ data }: { data: { userId: string } }) => ({ id: data.userId, ...data, read: false, createdAt: new Date() }));
   const dispatch = vi.fn();
-  const prisma = { user: { findMany: async () => USERS, count: async () => USERS.length }, notification: { create } };
+  const prisma = { user: { findMany: async () => USERS, count: async () => USERS.length }, notification: { create, findMany: async () => create.mock.calls.map(([a]) => ({ userId: a.data.userId })) } };
   const svc = new NotificationService(prisma as never, undefined, (withEmail ? { dispatch } : undefined) as never);
   return { svc, create, dispatch };
 }
@@ -40,6 +40,15 @@ describe('broadcast recipients', () => {
     expect(sent).toEqual({ notified: before.accounts, emailed: before.emails });
     expect(create.mock.calls.map(([a]) => a.data.userId)).toEqual(['verified', 'unverified']);
     expect(dispatch).toHaveBeenCalledTimes(before.emails);
+  });
+
+  it('sent again under the same number, it reaches nobody twice', async () => {
+    const { svc, create, dispatch } = service();
+    const send = () => svc.broadcastAnnouncement({ title: 'T', body: 'B', sendEmail: true, dedupeKey: 'announcement:one' });
+    await send();
+    expect(await send()).toEqual({ notified: 2, emailed: 0 });
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(dispatch).toHaveBeenCalledTimes(1);
   });
 
   it('promises no email when the server cannot send any', async () => {

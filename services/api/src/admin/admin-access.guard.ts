@@ -1,5 +1,6 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
 import { timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import { securityLog } from '../common/security-log';
 import { isSecretAcceptable } from '../common/secret-validation';
 import { AdminGuard } from './admin.guard';
@@ -45,12 +46,26 @@ import { RIGHT_KEY, isOperatorRole, mayDo, type AdminActor, type OperatorRight }
  * possess (`ADMIN_API_TOKEN`), a signature this process alone can produce
  * (`OPERATOR_JWT_SECRET`), and the API not being internet-exposed by default.
  */
+/** How long an open stream may outlive a taken right. */
+export const STREAM_LOOK_MS = 25_000;
+
 @Injectable()
 export class AdminAccessGuard implements CanActivate {
   constructor(
     private readonly productAdmin: AdminGuard,
     private readonly operators: OperatorService,
   ) {}
+
+  /** An open stream is not asked again by itself. So the right behind it is, and without it the stream ends. */
+  private keepLooking(context: ExecutionContext, assertion: string, right: OperatorRight | undefined): void {
+    const res = context.switchToHttp().getResponse<{ on?: (event: 'close', then: () => void) => void; destroy?: () => void }>();
+    const timer = setInterval(() => {
+      // A database that does not answer ends it too: the console connects again by itself.
+      void this.operators.verifyAssertion(assertion).then((v) => v.ok && mayDo(v.operator.role, right), () => false).then((ok) => { if (!ok) { clearInterval(timer); res.destroy?.(); } });
+    }, STREAM_LOOK_MS);
+    timer.unref?.();
+    res.on?.('close', () => clearInterval(timer));
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const req = context.switchToHttp().getRequest();
@@ -127,7 +142,14 @@ export class AdminAccessGuard implements CanActivate {
       operatorId: verdict.operator.id,
     };
 
+    // The console asks on behalf of a browser. Whose, it says itself; that is believed
+    // only here, after both factors.
+    const said = (name: string, most: number) => { const v = req.headers?.[name]; return typeof v === 'string' && v ? v.slice(0, most) : null; };
+    const from = said('x-operator-ip', 45);
+    req.adminClient = { ip: from && isIP(from) ? from : null, agent: said('x-operator-agent', 300) };
+
     this.operators.touch(verdict.operator.id);
+    if (String(req.url).split('?')[0]!.endsWith('/stream')) this.keepLooking(context, assertion, right);
     return true;
   }
 }

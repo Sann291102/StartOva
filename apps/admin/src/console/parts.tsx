@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { ConfirmAction, PageHeader, SegmentedControl, Skeleton, Toast, UiLink, Unavailable, cn } from '@startova/ui';
-import { AdminApiError } from '@/lib/api';
 
 export interface Read<T> { data: T | null; error: string | null; busy: boolean; refresh: () => void }
 
@@ -75,7 +74,7 @@ export function Tile({ label, value, note, href, tone, children }: { label: Reac
   const inside = (
     <>
       <span className="block text-[12px] text-muted">{label}</span>
-      <b className={cn('block truncate text-[24px] leading-[34px]', missing ? 'text-[17px] text-muted' : tone === 'bad' ? 'text-down-text' : 'text-text')}>{missing ? 'Not measured' : value}</b>
+      <b className={cn('block truncate leading-[34px]', missing ? 'text-[16px]' : 'text-[24px]', missing ? 'text-muted' : tone === 'bad' ? 'text-down-text' : 'text-text')}>{missing ? 'Not measured' : value}</b>
       <span className="block min-h-[18px] text-[12px] text-muted">{note}</span>
       {children}
     </>
@@ -153,6 +152,8 @@ export interface Ask {
   /** For what cannot be taken back. */
   type?: string;
   run: (reason: string) => Promise<unknown>;
+  /** Added to an error: what may have happened all the same. */
+  after?: string;
   /** What is said when it is done. */
   done: string | ((answer: unknown) => string);
 }
@@ -174,7 +175,7 @@ export function useAsk(after?: () => void) {
       setAsk(null);
       after?.();
     } catch (e) {
-      setError(e instanceof AdminApiError || e instanceof Error ? e.message : 'It did not work.');
+      setError(`${e instanceof Error ? e.message : 'It did not work.'}${a.after ? ` ${a.after}` : ''}`);
     } finally {
       running.current = false;
       setBusy(false);

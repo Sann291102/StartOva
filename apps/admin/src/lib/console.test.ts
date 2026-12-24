@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ALL_PLACES, placeOf } from '@/console/nav';
 import { auditDetail, auditWhat, auditWho, eventName, long, money, when } from '@/console/words';
+import { isAllowedAdminRoute } from './adminProxyRoutes';
 import { isValidSessionValue, lockedOperator, readSessionValue, sealSession } from './operatorSession';
 
 const operator = { id: 'op', email: 'op@example.com', name: null };
@@ -20,6 +21,13 @@ describe('a locked console', () => {
     expect(await isValidSessionValue(open)).toBe(true);
     expect(await lockedOperator(open)).toBeNull();
     expect(await lockedOperator('made-up')).toBeNull();
+  });
+});
+
+describe('the way to the server', () => {
+  it('takes no name that hides another path', () => {
+    expect(isAllowedAdminRoute('GET', ['customers', '7c9e6679-7425-40de-944b-e07fc1f90ae7'])).toBe(true);
+    for (const id of ['%2e%2e', '..', 'a/b', 'a\\b', 'a?b', 'a#b', '']) expect(isAllowedAdminRoute('GET', ['customers', id]), id).toBe(false);
   });
 });
 

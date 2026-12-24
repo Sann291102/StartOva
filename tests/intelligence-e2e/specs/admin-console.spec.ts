@@ -229,6 +229,10 @@ test('a role opens its own pages and nothing else, and a change counts at once',
   expect(await names()).not.toContain('People');
   expect(await status('customers')).toBe(403);
   expect(await status('execution/profiles')).toBe(200);
+  expect(await status('api-calls')).toBe(403);
+  // The orders of agents, never those of customers.
+  const orders = (await (await other.request.get(`${ADMIN}/api/proxy/orders?hours=168&limit=500`)).json()) as Array<Record<string, unknown>>;
+  expect(orders.filter((o) => !o.executionIntentId && !o.exitOfIntentId && !o.placedByAgent)).toEqual([]);
   expect(await status(`execution/profiles/${randomUUID()}/enabled`, { enabled: true, reason: 'Should be refused' })).toBe(403);
 
   await make('Billing');

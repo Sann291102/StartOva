@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsInt, IsOptional, IsString, MaxLength, IsUUID, Min } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service';
 import { StripeGateway } from '../billing/stripe.gateway';
 import { StripeWebhookService } from '../billing/stripe-webhook.service';
@@ -20,8 +20,12 @@ class RefundDto {
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()
-  @MaxLength(200)
+  @MaxLength(500)
   reason?: string;
+
+  @ApiProperty({ format: 'uuid', description: 'One number per decision to refund. The same number again is the same refund, never a second one.' })
+  @IsUUID()
+  attemptId!: string;
 }
 
 /**
@@ -65,7 +69,13 @@ export class AdminBillingController {
     if (!['paid', 'partially_refunded'].includes(order.status)) {
       throw new BadRequestException(`Cannot refund an order in status "${order.status}".`);
     }
-    const remaining = order.totalMinor - order.refundedMinor;
+    // What went back already, as Stripe knows it: our own number follows only with its message.
+    const known = await this.gateway.stripe.refunds.list({ payment_intent: order.stripePaymentIntentId, limit: 100 }).catch((err: unknown) => { throw toClientError(err, 'admin refund'); });
+    // The same decision sent again, after an answer that never arrived.
+    const before = known.data.find((r) => r.metadata?.attemptId === dto.attemptId);
+    if (before) return { refundId: before.id, status: before.status, amount: before.amount, currency: before.currency };
+    const gone = known.data.filter((r) => r.status !== 'failed' && r.status !== 'canceled').reduce((n, r) => n + r.amount, 0);
+    const remaining = order.totalMinor - Math.max(order.refundedMinor, gone);
     if (remaining <= 0) throw new BadRequestException('Order is already fully refunded.');
     if (dto.amountMinor != null && dto.amountMinor > remaining) {
       throw new BadRequestException(`Refund amount exceeds remaining balance (${remaining}).`);
@@ -74,10 +84,10 @@ export class AdminBillingController {
     try {
       const refund = await this.gateway.stripe.refunds.create({
         payment_intent: order.stripePaymentIntentId,
-        ...(dto.amountMinor ? { amount: dto.amountMinor } : {}),
+        amount: dto.amountMinor ?? remaining,
         reason: 'requested_by_customer',
-        metadata: { orderId: order.id, ...(dto.reason ? { note: dto.reason } : {}) },
-      });
+        metadata: { orderId: order.id, attemptId: dto.attemptId, ...(dto.reason ? { note: dto.reason } : {}) },
+      }, { idempotencyKey: `admin-refund:${order.id}:${dto.attemptId}` });
       await billingAudit(this.prisma, 'admin.refund_initiated', order.userId, {
         orderId: order.id,
         refundId: refund.id,

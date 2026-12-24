@@ -97,28 +97,34 @@ export class ConsoleController {
   @Right('help')
   @Throttle(WRITES)
   @Post('customers/:id/verification')
-  sendVerification(@Param('id', ParseUUIDPipe) id: string) {
-    return this.console.sendVerification(id);
+  sendVerification(@Param('id', ParseUUIDPipe) id: string, @Req() req: AdminRequest) {
+    return this.console.sendVerification(id, req.adminActor);
   }
 
   @Right('help')
   @Throttle(WRITES)
   @Post('customers/:id/password-reset')
-  sendPasswordReset(@Param('id', ParseUUIDPipe) id: string) {
-    return this.console.sendPasswordReset(id);
+  sendPasswordReset(@Param('id', ParseUUIDPipe) id: string, @Req() req: AdminRequest) {
+    return this.console.sendPasswordReset(id, req.adminActor);
   }
 
   @Right('help')
   @Throttle(WRITES)
   @Post('customers/:id/sign-out')
-  signOut(@Param('id', ParseUUIDPipe) id: string) {
-    return this.console.signOutEverywhere(id);
+  signOut(@Param('id', ParseUUIDPipe) id: string, @Req() req: AdminRequest) {
+    return this.console.signOutEverywhere(id, req.adminActor);
   }
 
   @Right('audit')
   @Get('audit-log')
   audit(@Query() q: AuditQuery) {
     return this.console.audit({ group: q.group ?? 'all', eventType: q.eventType, q: q.q, hours: q.hours ?? 24, before: q.before });
+  }
+
+  @Right('audit')
+  @Get('audit-log/totals')
+  auditTotals(@Query() q: AuditQuery) {
+    return this.console.auditTotals(q.hours ?? 24);
   }
 
   @Right('messages')

@@ -73,6 +73,7 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'POST', segments: ['customers', '*', 'password-reset'] },
   { method: 'POST', segments: ['customers', '*', 'sign-out'] },
   { method: 'GET', segments: ['audit-log'] },
+  { method: 'GET', segments: ['audit-log', 'totals'] },
   { method: 'GET', segments: ['announcements'] },
   { method: 'GET', segments: ['operators'] },
   { method: 'POST', segments: ['operators', '*', 'role'] },
@@ -284,7 +285,8 @@ export function isAllowedAdminRoute(method: string, path: string[]): boolean {
   if (path.some((seg) => seg === '' || seg === '.' || seg === '..')) return false;
   // A decoded %2F or %5C inside one segment would let a '*' match smuggle a
   // second path (`x/../users`) that the upstream URL then normalises.
-  if (path.some((seg) => seg.includes('/') || seg.includes('\\'))) return false;
+  // The same for what is encoded twice: no name of ours holds one of these.
+  if (path.some((seg) => /[/\\%?#]/.test(seg))) return false;
 
   return ADMIN_PROXY_ROUTES.some((rule) => {
     if (rule.method !== upper) return false;

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { AccountService } from '../../account/account.service';
 import { AuthService } from '../../auth/auth.service';
@@ -156,23 +156,25 @@ export class ConsoleService {
     };
   }
 
-  private async emailOf(id: string): Promise<string> {
-    const user = await this.prisma.user.findUnique({ where: { id }, select: { email: true } });
+  /** An account with admin rights is for the owner only: nobody below them ends its sessions. */
+  private async emailOf(id: string, actor: AdminActor): Promise<string> {
+    const user = await this.prisma.user.findUnique({ where: { id }, select: { email: true, isAdmin: true } });
     if (!user) throw new NotFoundException('No customer has this number.');
+    if (user.isAdmin && !mayDo(actor.role, 'accounts')) throw new ForbiddenException('This account has admin rights. Only an owner can do this.');
     return user.email;
   }
 
   /** The codes and links go to the person only. What the service hands back on a developer's machine stays here. */
-  async sendVerification(id: string) {
-    await this.auth.resendVerification(await this.emailOf(id));
+  async sendVerification(id: string, actor: AdminActor) {
+    await this.auth.resendVerification(await this.emailOf(id, actor));
     return { ok: true };
   }
-  async sendPasswordReset(id: string) {
-    await this.auth.requestPasswordReset(await this.emailOf(id));
+  async sendPasswordReset(id: string, actor: AdminActor) {
+    await this.auth.requestPasswordReset(await this.emailOf(id, actor));
     return { ok: true };
   }
-  async signOutEverywhere(id: string) {
-    await this.emailOf(id);
+  async signOutEverywhere(id: string, actor: AdminActor) {
+    await this.emailOf(id, actor);
     return this.auth.revokeOtherSessions(id);
   }
 
@@ -188,16 +190,19 @@ export class ConsoleService {
   }
 
   async audit(p: { group: AuditGroup; eventType?: string; q?: string; hours: number; before?: Date }) {
-    const inWindow = this.auditWhere({ group: 'all', hours: p.hours });
-    const [rows, events, operators, refused, people, kinds] = await Promise.all([
-      this.prisma.auditEvent.findMany({ where: this.auditWhere(p), orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, include: { user: { select: { email: true } } } }),
-      this.prisma.auditEvent.count({ where: inWindow }),
-      this.prisma.auditEvent.count({ where: { AND: [inWindow, { eventType: ADMIN_ACTION }] } }),
-      this.prisma.auditEvent.count({ where: { AND: [inWindow, { eventType: { in: REFUSED } }] } }),
-      this.prisma.auditEvent.groupBy({ by: ['userId'], where: { AND: [inWindow, { userId: { not: null } }] } }),
-      this.prisma.auditEvent.groupBy({ by: ['eventType'], where: inWindow, _count: { _all: true }, orderBy: { eventType: 'asc' } }),
+    const rows = await this.prisma.auditEvent.findMany({ where: this.auditWhere(p), orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 100, include: { user: { select: { email: true } } } });
+    return { rows, more: rows.length === 100 };
+  }
+
+  /** The figures over a whole window. Apart from the rows, because the rows are read much more often. */
+  async auditTotals(hours: number) {
+    const since = new Date(Date.now() - hours * 3_600_000);
+    const [kinds, [people]] = await Promise.all([
+      this.prisma.auditEvent.groupBy({ by: ['eventType'], where: { createdAt: { gte: since } }, _count: { _all: true }, orderBy: { eventType: 'asc' } }),
+      this.prisma.$queryRaw<Array<{ n: number }>>`SELECT COUNT(DISTINCT "userId")::int AS n FROM "AuditEvent" WHERE "createdAt" >= ${since}`,
     ]);
-    return { rows, more: rows.length === 100, totals: { events, operators, refused, people: people.length }, kinds: kinds.map((k) => ({ eventType: k.eventType, count: k._count._all })) };
+    const of = (names?: readonly string[]) => kinds.filter((k) => !names || names.includes(k.eventType)).reduce((n, k) => n + k._count._all, 0);
+    return { totals: { events: of(), operators: of([ADMIN_ACTION]), refused: of(REFUSED), people: people?.n ?? 0 }, kinds: kinds.map((k) => ({ eventType: k.eventType, count: k._count._all })) };
   }
 
   async announcements() {
@@ -244,7 +249,7 @@ export class ConsoleService {
     return count > 0 ? [{ kind: 'payment_disputed', tone: 'amber', text: count === 1 ? 'A payment is disputed' : `${count} payments are disputed`, count, since: oldest?.updatedAt.toISOString() ?? null, right: 'billing' }] : [];
   }
   private async flaggedQuestions(): Promise<AttentionItem[]> {
-    const { totals } = await this.quality.quality(30);
-    return totals.toLookAt > 0 ? [{ kind: 'question_flagged', tone: 'amber', text: totals.toLookAt === 1 ? 'A quiz question to look at' : `${totals.toLookAt} quiz questions to look at`, count: totals.toLookAt, since: null, right: 'agents' }] : [];
+    const count = await this.quality.toLookAt();
+    return count > 0 ? [{ kind: 'question_flagged', tone: 'amber', text: count === 1 ? 'A quiz question to look at' : `${count} quiz questions to look at`, count, since: null, right: 'agents' }] : [];
   }
 }

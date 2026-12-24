@@ -249,10 +249,16 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
     const recipients = await this.announcementRecipients();
 
     const dedupeKey = input.dedupeKey || `announcement:${Date.now()}`;
+    // Sent again after an answer that never arrived: who has it gets neither a second message nor a second email.
+    const have = new Set((await this.prisma.notification.findMany({ where: { dedupeKey }, select: { userId: true } })).map((n) => n.userId));
     let notified = 0;
     let emailed = 0;
 
     for (const u of recipients) {
+      if (have.has(u.id)) {
+        notified += 1;
+        continue;
+      }
       try {
         await this.create(u.id, {
           category: 'announcement',

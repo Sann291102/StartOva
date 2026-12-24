@@ -71,11 +71,16 @@ describe.skipIf(!URL)('the console’s own reads (real Postgres)', () => {
   });
 
   it('sends links to the person only', async () => {
-    expect(await desk.sendVerification(ids.free!)).toEqual({ ok: true });
-    expect(await desk.sendPasswordReset(ids.free!)).toEqual({ ok: true });
+    const support = actor('one', 'support');
+    expect(await desk.sendVerification(ids.free!, support)).toEqual({ ok: true });
+    expect(await desk.sendPasswordReset(ids.free!, support)).toEqual({ ok: true });
     expect(auth.requestPasswordReset).toHaveBeenCalledWith(address('free'));
-    expect(await desk.signOutEverywhere(ids.free!)).toEqual({ revoked: 2 });
-    await expect(desk.signOutEverywhere(randomUUID())).rejects.toMatchObject({ status: 404 });
+    expect(await desk.signOutEverywhere(ids.free!, support)).toEqual({ revoked: 2 });
+    await expect(desk.signOutEverywhere(randomUUID(), support)).rejects.toMatchObject({ status: 404 });
+    // An account with admin rights is for the owner only.
+    await prisma.user.update({ where: { id: ids.fresh! }, data: { isAdmin: true } });
+    await expect(desk.signOutEverywhere(ids.fresh!, support)).rejects.toMatchObject({ status: 403 });
+    expect(await desk.signOutEverywhere(ids.fresh!, actor('one'))).toEqual({ revoked: 2 });
   });
 
   it('changes a role, but not one’s own, and never leaves the console without an owner', async () => {
@@ -101,7 +106,8 @@ describe.skipIf(!URL)('the console’s own reads (real Postgres)', () => {
     expect(await kinds('signin', address('free'))).toEqual(['user.login.failure']);
     expect(await kinds('billing', address('free'))).toEqual([]);
     expect(await kinds('operators', address('owner'))).toContain('admin.action');
-    const all = await desk.audit({ group: 'all', hours: 24 });
+    const all = await desk.auditTotals(24);
+    expect(all.totals.people).toBeGreaterThan(0);
     expect(all.totals.refused).toBeGreaterThan(0);
     expect(all.kinds.find((k) => k.eventType === 'user.login.failure')!.count).toBeGreaterThan(0);
     expect((await desk.announcements()).announcements.some((a) => JSON.stringify(a.metadata).includes(tag))).toBe(true);

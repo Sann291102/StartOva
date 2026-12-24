@@ -1056,7 +1056,8 @@ export interface Me { id: string; email: string | null; role: string; rights: st
 export interface AttentionItem { kind: 'service_down' | 'entries_halted' | 'webhook_failed' | 'payment_disputed' | 'question_flagged' | 'not_known'; tone: 'down' | 'amber'; text: string; count: number; since: string | null; right: string }
 export interface CustomerRow { id: string; email: string; country: string | null; experienceLevel: string | null; isAdmin: boolean; createdAt: string; suspendedAt: string | null; emailVerifiedAt: string | null; orders: number; trades: number; plans: Array<{ code: string; name: string; until: string | null }> }
 export interface OperatorRow { id: string; email: string; name: string | null; role: string; disabledAt: string | null; lastSeenAt: string | null; createdAt: string }
-export interface AuditLog { rows: AuditRow[]; more: boolean; totals: { events: number; operators: number; refused: number; people: number }; kinds: Array<{ eventType: string; count: number }> }
+export interface AuditLog { rows: AuditRow[]; more: boolean }
+export interface AuditTotals { totals: { events: number; operators: number; refused: number; people: number }; kinds: Array<{ eventType: string; count: number }> }
 export interface CustomerView {
   account: { id: string; email: string; country: string | null; experienceLevel: string | null; isAdmin: boolean; createdAt: string; emailVerified: boolean; suspendedAt: string | null; suspendedReason: string | null; signIn: { password: boolean; google: boolean; phone: boolean }; sessions: number; lastSignInAt: string | null };
   plans: Array<{ code: string; name: string; state: string; source: string; until: string | null; renewal: string }>;
@@ -1109,6 +1110,7 @@ export const admin = {
   setRole: (id: string, role: string, reason: string) => post(`/operators/${encodeURIComponent(id)}/role`, { role, reason }),
   setOperatorEnabled: (id: string, enabled: boolean, reason: string) => post(`/operators/${encodeURIComponent(id)}/enabled`, { enabled, reason }),
   auditLog: (q: { group?: string; eventType?: string; q?: string; hours?: number; before?: string }) => adminApi<AuditLog>(`/audit-log?${qs(q)}`),
+  auditTotals: (hours: number) => adminApi<AuditTotals>(`/audit-log/totals?hours=${hours}`),
   announcements: () => adminApi<{ announcements: Array<{ id: string; createdAt: string; metadata: Record<string, unknown> | null }> }>('/announcements'),
   audience: (days: number) => adminApi<Audience>(`/market-data/audience?days=${days}`),
   questionSeen: (templateId: string) => post(`/learning-quality/${encodeURIComponent(templateId)}/seen`, {}),
@@ -1238,7 +1240,7 @@ export const admin = {
   billing: {
     orders: (q: Record<string, string | number | undefined> = {}) =>
       adminApi<{ enabled: boolean; orders: AdminBillingOrderRow[] }>(`/billing/orders?${qs(q)}`),
-    refund: (orderId: string, body: { amountMinor?: number; reason?: string } = {}) =>
+    refund: (orderId: string, body: { amountMinor?: number; reason: string; attemptId: string }) =>
       adminApi<{ refundId: string; status: string; amount: number; currency: string }>(
         `/billing/orders/${encodeURIComponent(orderId)}/refund`,
         { method: 'POST', body: JSON.stringify(body) },
@@ -1253,7 +1255,7 @@ export const admin = {
   },
   notifications: {
     broadcastRecipients: () => adminApi<BroadcastRecipients & { everyone: number }>('/notifications/broadcast/recipients'),
-    broadcast: (body: { title: string; body: string; sendEmail?: boolean; reason: string }) =>
+    broadcast: (body: { title: string; body: string; sendEmail?: boolean; reason: string; sendId: string }) =>
       adminApi<{ notified: number; emailed: number }>('/notifications/broadcast', {
         method: 'POST',
         body: JSON.stringify(body),

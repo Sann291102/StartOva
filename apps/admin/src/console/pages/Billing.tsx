@@ -31,9 +31,11 @@ export function Billing() {
   const valid = Number.isInteger(minor) && minor > 0 && minor <= left;
   const goOn = () => {
     if (!refund || !valid) return;
+    // One number for this decision: pressed again after a lost answer, it is the same refund.
+    const attemptId = crypto.randomUUID();
     const o = refund; const whole = minor === left; const amount = money(minor, o.currency);
     setRefund(null);
-    act.ask({ title: `Refund ${amount}?`, effect: <>To {o.user.email}, on the card they paid with. {whole ? 'It is the whole rest of this payment, so what it bought ends.' : `${money(left - minor, o.currency)} of this payment stays, and so does what it bought.`} It cannot be taken back.</>, action: `Refund ${amount}`, reason: 'Why is this refunded?', type: whole ? undefined : amount, run: (reason) => admin.billing.refund(o.id, { ...(whole ? {} : { amountMinor: minor }), reason }), done: `The refund of ${amount} is begun. Stripe says when it is done.` });
+    act.ask({ title: `Refund ${amount}?`, effect: <>To {o.user.email}, on the card they paid with. {whole ? 'It is the whole rest of this payment, so what it bought ends.' : `${money(left - minor, o.currency)} of this payment stays, and so does what it bought.`} It cannot be taken back.</>, action: `Refund ${amount}`, reason: 'Why is this refunded?', type: whole ? undefined : amount, run: (reason) => admin.billing.refund(o.id, { amountMinor: minor, reason, attemptId }), after: 'If you try again here, it is the same refund and never a second one.', done: `The refund of ${amount} is begun. Stripe says when it is done.` });
   };
   return (
     <Page id="billing" title="Billing" context="Orders, refunds and payment messages">

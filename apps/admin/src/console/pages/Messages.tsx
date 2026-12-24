@@ -24,7 +24,7 @@ export function Announcement() {
   const ready = title.trim() !== '' && body.trim() !== '';
   const changed = <T,>(set: (v: T) => void) => (v: T) => { set(v); setWho(null); };
   const preview = async () => { setBusy(true); setError(null); try { setWho(await admin.notifications.broadcastRecipients()); } catch (e) { setError(e instanceof Error ? e.message : 'The customers could not be counted.'); } finally { setBusy(false); } };
-  const send = () => who && act.ask({ title: `Send to ${many(who.accounts, 'customer', 'customers')}?`, effect: <>“{title.trim()}” goes out now. {broadcastAudience(who, byEmail)}</>, action: `Send to ${many(who.accounts, 'customer', 'customers')}`, reason: 'What is it for?', type: String(who.accounts), run: (reason) => admin.notifications.broadcast({ title: title.trim(), body: body.trim(), sendEmail: byEmail, reason }), done: (a) => broadcastResult(a as { notified: number; emailed: number }) });
+  const send = () => { const sendId = crypto.randomUUID(); return who && act.ask({ title: `Send to ${many(who.accounts, 'customer', 'customers')}?`, effect: <>“{title.trim()}” goes out now. {broadcastAudience(who, byEmail)}</>, action: `Send to ${many(who.accounts, 'customer', 'customers')}`, reason: 'What is it for?', type: String(who.accounts), run: (reason) => admin.notifications.broadcast({ title: title.trim(), body: body.trim(), sendEmail: byEmail, reason, sendId }), after: 'Some customers may already have it. If you send it again here, only the others get it.', done: (a) => broadcastResult(a as { notified: number; emailed: number }) }); };
   return (
     <Page id="messages" title="Messages">
       <MessageTabs current="/messages" />

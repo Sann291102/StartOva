@@ -80,6 +80,9 @@ describe('what each operator role may do', () => {
     expect(only('agents')).toEqual(expect.arrayContaining(['POST /admin/execution/halt', 'POST /admin/execution/flatten']));
     expect(only('agents')).not.toContain('GET /admin/customers/:id');
     expect(only('support')).not.toContain('POST /admin/billing/orders/:id/refund');
+    // Who asked for what, with addresses, and what customers trade.
+    for (const role of ['billing', 'agents']) expect(only(role), role).not.toContain('GET /admin/api-calls');
+    for (const role of ['support', 'billing', 'agents']) expect(only(role), role).not.toContain('GET /admin/trades');
   });
 });
 
@@ -129,6 +132,12 @@ describe('every admin write is recorded, with a reason', () => {
     expect(create.mock.calls[0]![0].data.metadata).toMatchObject({ action: 'POST /admin/x', operatorId: 'operator:op', operatorEmail: 'op@example.com', role: 'owner', reason: 'Paid twice', asked: { id: '7', amountMinor: 500 }, result: 'started' });
     expect(update.mock.calls[0]![0].data.metadata).toMatchObject({ result: 'done', answer: { refundId: 're_1', amount: 500 } });
     expect(JSON.stringify([create.mock.calls, update.mock.calls])).not.toMatch(/never|clientSecret/);
+  });
+
+  it('names who the route names, whatever the body says, and the browser behind the console', async () => {
+    const { it: interceptor, create } = db();
+    await lastValueFrom(interceptor.intercept(contextOf(refund(), { ...request({ id: 'somebody-else', reason: 'Paid twice' }), ip: '10.0.0.1', adminClient: { ip: '192.0.2.7', agent: 'Chrome' } }), { handle: () => of({}) }));
+    expect(create.mock.calls[0]![0].data).toMatchObject({ ip: '192.0.2.7', userAgent: 'Chrome', metadata: { asked: { id: '7' } } });
   });
 
   it('says that it was refused, and passes the refusal on', async () => {

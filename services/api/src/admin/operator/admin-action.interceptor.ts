@@ -20,6 +20,7 @@ interface AdminRequest {
   ip?: string;
   headers?: Record<string, string | undefined>;
   adminActor?: AdminActor;
+  adminClient?: { ip: string | null; agent: string | null };
 }
 
 /**
@@ -54,9 +55,10 @@ export class AdminActionInterceptor implements NestInterceptor {
       operatorEmail: actor.email,
       role: actor.role,
       reason: reason || null,
-      asked: { ...req.params, ...shortFields(body) },
+      // The address of the route last: a field of the body must not name somebody else.
+      asked: { ...shortFields(body), ...req.params },
     };
-    return from(this.prisma.auditEvent.create({ data: { eventType: ADMIN_ACTION, ip: req.ip, userAgent: req.headers?.['user-agent'], metadata: { ...metadata, result: 'started' } }, select: { id: true } })).pipe(
+    return from(this.prisma.auditEvent.create({ data: { eventType: ADMIN_ACTION, ip: req.adminClient?.ip ?? req.ip, userAgent: req.adminClient?.agent ?? req.headers?.['user-agent'], metadata: { ...metadata, result: 'started' } }, select: { id: true } })).pipe(
       mergeMap(({ id }) =>
         next.handle().pipe(
           tap((answer: unknown) => this.finish(id, { ...metadata, result: 'done', answer: shortFields(answer && typeof answer === 'object' ? (answer as Record<string, unknown>) : {}) })),

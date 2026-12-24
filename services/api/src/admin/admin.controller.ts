@@ -25,7 +25,7 @@ import { PositionManagerService } from '../paper-execution/position-manager.serv
 import { ZoneBookService } from '../paper-execution/zone-book.service';
 import { SECURITY } from '../swagger/swagger.setup';
 import { TelemetryService } from '../telemetry/telemetry.service';
-import { NoReason, ReasonWhen, Right } from './operator/operator-rights';
+import { NoReason, ReasonWhen, Right, mayDo, type AdminActor } from './operator/operator-rights';
 
 /**
  * Request bodies.
@@ -53,10 +53,10 @@ class SuspendDto {
   @IsEmail()
   email!: string;
 
-  @ApiProperty({ minLength: 5, maxLength: 300, description: 'Why. Kept in the audit log; the person does not see it.' })
+  @ApiProperty({ minLength: 5, maxLength: 500, description: 'Why. Kept in the audit log; the person does not see it.' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  @Length(5, 300)
+  @Length(5, 500)
   reason!: string;
 }
 
@@ -395,7 +395,8 @@ export class AdminController {
 
   // ------------------------------------------------------------- api calls
 
-  @Right('look')
+  // Who asked for what, with addresses: for those who may read the audit log.
+  @Right('audit')
   @Get('api-calls')
   apiCalls(
     @Query('limit') limit?: string,
@@ -574,6 +575,7 @@ export class AdminController {
   @Right('agents')
   @Get('orders')
   orders(
+    @Req() req: { adminActor: AdminActor },
     @Query('limit') limit?: string,
     @Query('status') status?: string,
     @Query('userId') userId?: string,
@@ -581,6 +583,8 @@ export class AdminController {
     /** 'sentinel' | 'user' — filters on whether an execution intent exists. */
     @Query('source') source?: string,
   ) {
+    // Who may not see customers sees the agents' orders only: what somebody trades is theirs.
+    if (!mayDo(req.adminActor.role, 'people')) source = 'sentinel';
     return this.admin.orders({ limit: Number(limit), status, userId, hours: Number(hours), source });
   }
 
@@ -590,7 +594,8 @@ export class AdminController {
     return this.admin.orderStats(Number(hours) || 24);
   }
 
-  @Right('agents')
+  // Trades of every customer: the owner's alone. Nothing of the console asks for them.
+  @Right('accounts')
   @Get('trades')
   trades(@Query('limit') limit?: string, @Query('hours') hours?: string) {
     return this.admin.trades(Number(limit) || 100, Number(hours) || 24);
