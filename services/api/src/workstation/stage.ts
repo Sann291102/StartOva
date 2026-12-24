@@ -8,11 +8,11 @@
  * gap in the path. No zone edge, VWAP, entry, stop or target is part of the
  * output (ADR-002), and the volume shape carries no prices.
  */
-import { boardRanks, readContext } from './evidence-record.service';
-import { RECORD_STATE_LABEL, assessSide } from './evidence-record';
+import { boardRanks, readChecks, readContext } from './evidence-record.service';
+import { CHECK_KEYS, RECORD_STATE_LABEL, assessSide, type RecordCheck, type RecordState } from './evidence-record';
 import { BOARD_SIZE, pctChange, round, type ExclusionReason, type MarketIntelOk, type UniverseRead } from './market-intel';
-import { CANDLE_MS, closedCandles, type Candle, type Side, type SideEvidence } from './structure-engine';
-import { STRUCTURE_STALE_MS, rowStructure, type SnapshotRow } from './structure-view';
+import { CANDLE_MS, closedCandles, sessionKey, type Candle, type Side, type SideEvidence } from './structure-engine';
+import { STRUCTURE_STALE_MS, rowContext, rowStructure, type SnapshotRow } from './structure-view';
 
 export const STAGE_RULES_VERSION = 'stage-v1';
 /** 09:15 to 15:30 IST in 5-minute candles. */
@@ -127,7 +127,18 @@ export interface StageSetup {
   held: number;
   assessed: number;
   total: number;
+  /** One mark per check in the order of `CHECK_KEYS`: 1 holds, 0 does not, - could not be read. */
+  marks: string;
   stale: boolean;
+}
+
+/** The newest entry of one stock's record on one side. */
+export interface StageRecord {
+  symbol: string;
+  side: Side;
+  state: string;
+  checks: unknown;
+  candleAt: Date;
 }
 
 export interface StageStock {
@@ -141,6 +152,8 @@ export interface StageStock {
   changePct: number;
   /** From the stored company classification; null until that stock has been looked up. */
   sector: string | null;
+  /** Today's volume against the average of the last sessions to the same time; null when it could not be read. */
+  volumeRatio: number | null;
   history: StageHistory;
   /** Per side; null when the scan shows no setup there or could not read the stock. */
   setup: Record<Side, StageSetup | null>;
@@ -183,7 +196,32 @@ export function stageHistory(
   return { status: 'ok', lastClosedAt: row.lastClosedAt.toISOString(), behind: lag > STRUCTURE_STALE_MS, path: pathOf(bars, previousClose), profile: profileOf(bars) };
 }
 
-function setupFor(side: Side, snap: SnapshotRow | undefined, rank: number | null, opts: { enabled: boolean; marketOpen: boolean; now: number }): StageSetup | null {
+const setupOf = (state: RecordState, checks: readonly RecordCheck[], stale: boolean): StageSetup => ({
+  state: RECORD_STATE_LABEL[state],
+  held: checks.filter((c) => c.result === 'pass').length,
+  assessed: checks.filter((c) => c.result !== 'not_assessed').length,
+  total: checks.length,
+  marks: CHECK_KEYS.map((key) => ({ pass: '1', fail: '0', not_assessed: '-' })[checks.find((c) => c.key === key)?.result ?? 'not_assessed']).join(''),
+  stale,
+});
+
+/**
+ * One side's setup, decided in the order of `EvidenceRecordService.evidence`, so
+ * that a card and the record it opens say the same: the open record first, then
+ * the latest scan, then a record that ended in this session.
+ */
+function setupFor(side: Side, snap: SnapshotRow | undefined, record: StageRecord | undefined, rank: number | null, opts: { enabled: boolean; marketOpen: boolean; now: number }): StageSetup | null {
+  const recorded = record && record.state in RECORD_STATE_LABEL ? record : undefined;
+  const lastCandle = snap?.lastClosedAt?.getTime() ?? null;
+  const late = opts.marketOpen && lastCandle !== null && opts.now - (lastCandle + CANDLE_MS) > STRUCTURE_STALE_MS;
+  const stored = (r: StageRecord) => setupOf(r.state as RecordState, readChecks(r.checks), late);
+  if (recorded && recorded.state !== 'invalidated') return stored(recorded);
+  const read = scanned(side, snap, rank, opts);
+  if (read) return read;
+  return recorded && lastCandle !== null && sessionKey(recorded.candleAt.getTime()) === sessionKey(lastCandle) ? stored(recorded) : null;
+}
+
+function scanned(side: Side, snap: SnapshotRow | undefined, rank: number | null, opts: { enabled: boolean; marketOpen: boolean; now: number }): StageSetup | null {
   const other: Side = side === 'bull' ? 'bear' : 'bull';
   // rowStructure is the one validator of a stored snapshot; both sides must pass it.
   const mine = rowStructure(side, snap, opts);
@@ -191,14 +229,7 @@ function setupFor(side: Side, snap: SnapshotRow | undefined, rank: number | null
   const ev = snap!.evidence as Record<Side, SideEvidence> & { context?: unknown };
   const view = assessSide({ side, evidence: ev[side], opposing: ev[other], boardRank: rank, boardSize: BOARD_SIZE, context: readContext(ev.context, side) });
   if (view.kind === 'none') return null;
-  const { checks, state } = view.assessment;
-  return {
-    state: RECORD_STATE_LABEL[state],
-    held: checks.filter((c) => c.result === 'pass').length,
-    assessed: checks.filter((c) => c.result !== 'not_assessed').length,
-    total: checks.length,
-    stale: mine.stale,
-  };
+  return setupOf(view.assessment.state, view.assessment.checks, mine.stale);
 }
 
 export function buildStage(
@@ -206,11 +237,12 @@ export function buildStage(
   universe: UniverseRead,
   rows: readonly StageRow[],
   snaps: readonly SnapshotRow[],
-  opts: { scanOn: boolean; paused: boolean; now: number; sectorOf?: ReadonlyMap<string, string> },
+  opts: { scanOn: boolean; paused: boolean; now: number; sectorOf?: ReadonlyMap<string, string>; records?: readonly StageRecord[] },
 ): StageOk {
   const bars = new Map(rows.map((r) => [r.symbol, r]));
   const evidence = new Map(snaps.map((s) => [s.symbol, s]));
   const ranks = boardRanks(intel);
+  const records = new Map((opts.records ?? []).map((r) => [`${r.symbol}|${r.side}`, r]));
   const view = { enabled: opts.scanOn, marketOpen: intel.marketOpen, now: opts.now };
   let lastScan = 0;
   const stocks = universe.quotes.map((q): StageStock => {
@@ -229,8 +261,12 @@ export function buildStage(
       ltp: q.ltp,
       changePct: round(pctChange(q.ltp, q.previousClose)!),
       sector: opts.sectorOf?.get(q.symbol) ?? null,
+      volumeRatio: rowContext((snap?.evidence as { meta?: unknown } | null | undefined)?.meta).rvol,
       history,
-      setup: { bull: setupFor('bull', snap, rank?.bull ?? null, view), bear: setupFor('bear', snap, rank?.bear ?? null, view) },
+      setup: {
+        bull: setupFor('bull', snap, records.get(`${q.symbol}|bull`), rank?.bull ?? null, view),
+        bear: setupFor('bear', snap, records.get(`${q.symbol}|bear`), rank?.bear ?? null, view),
+      },
     };
   });
   return {

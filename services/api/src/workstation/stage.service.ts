@@ -3,7 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { rankedUniverse, type MarketIntelDisabled, type MarketIntelUnavailable } from './market-intel';
 import { MarketIntelService, marketDisplayEnabled } from './market-intel.service';
-import { buildStage, readBars, sessionBars, type StageBar, type StageOk, type StageRow } from './stage';
+import { buildStage, readBars, sessionBars, type StageBar, type StageOk, type StageRecord, type StageRow } from './stage';
 import { SectorMapService } from './sector-map.service';
 import type { Candle } from './structure-engine';
 import { structureScanEnabled, type SnapshotRow } from './structure-view';
@@ -18,6 +18,7 @@ export type StageCandles =
 interface StoreRead {
   rows: StageRow[];
   snaps: SnapshotRow[];
+  records: StageRecord[];
   /** The newest finished pass stopped on an expired market-data login. */
   paused: boolean;
 }
@@ -54,8 +55,8 @@ export class StageService {
   async stage(now: Date = new Date()): Promise<StageOk | MarketIntelUnavailable | MarketIntelDisabled> {
     const { intel, feed } = await this.market.compute(now);
     if (intel.status !== 'ok' || !feed) return intel as MarketIntelUnavailable | MarketIntelDisabled;
-    const [{ rows, snaps, paused }, sectorOf] = await Promise.all([this.read(), this.sectors.sectorOf()]);
-    return buildStage(intel, rankedUniverse(feed), rows, snaps, { scanOn: structureScanEnabled(), paused, now: now.getTime(), sectorOf });
+    const [{ rows, snaps, records, paused }, sectorOf] = await Promise.all([this.read(), this.sectors.sectorOf()]);
+    return buildStage(intel, rankedUniverse(feed), rows, snaps, { scanOn: structureScanEnabled(), paused, now: now.getTime(), sectorOf, records });
   }
 
   /** Bars for a few symbols; one with nothing stored is simply absent. Same display gate as every market route. */
@@ -72,7 +73,9 @@ export class StageService {
   }
 
   /**
-   * Both tables hold one row per symbol. The run log adds its newest row.
+   * Both tables hold one row per symbol. The run log adds its newest row, and
+   * the evidence records the newest entry per stock and side: two index reads
+   * for each stock, so the cost does not grow with the history.
    * One read however many screens ask at once.
    */
   private async read(): Promise<StoreRead> {
@@ -84,16 +87,25 @@ export class StageService {
           this.logger.warn(`stage: ${what} unreadable (${err.message.split('\n').pop()})`);
           return [];
         };
-        const [rows, snaps, runs] = await Promise.all([
+        const [rows, snaps, records, runs] = await Promise.all([
           this.prisma.stageSession.findMany().catch(none('session store')),
           this.prisma.structureSnapshot
             .findMany({ select: { symbol: true, ruleVersion: true, lastClosedAt: true, scannedAt: true, evidence: true } })
             .catch(none('structure store')),
+          this.prisma.$queryRaw<StageRecord[]>`
+            SELECT s."symbol", d.side, r.state, r.checks, r."candleAt"
+            FROM "StructureSnapshot" s
+            CROSS JOIN (VALUES ('bull'), ('bear')) AS d(side)
+            CROSS JOIN LATERAL (
+              SELECT state, checks, "candleAt" FROM "DecisionRecord"
+              WHERE symbol = s.symbol AND side = d.side
+              ORDER BY "createdAt" DESC, seq DESC LIMIT 1
+            ) r`.catch(none('evidence records')),
           this.prisma.intelligenceRun
             .findMany({ where: { status: { not: 'running' } }, orderBy: { startedAt: 'desc' }, take: 1, select: { status: true } })
             .catch(none('run log')),
         ]);
-        this.cache = { at: Date.now(), rows, snaps, paused: runs[0]?.status === 'credential' };
+        this.cache = { at: Date.now(), rows, snaps, records, paused: runs[0]?.status === 'credential' };
         return this.cache;
       } finally {
         this.inflight = null;

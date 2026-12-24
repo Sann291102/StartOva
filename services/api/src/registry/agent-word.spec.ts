@@ -46,9 +46,9 @@ describe('the customer roster', () => {
   const nothing = { agentActivity: { groupBy: async () => [], findMany: async () => [] } } as unknown as PrismaService;
 
   it('shows the registry word, and says so when nothing is known', async () => {
-    const registry = { agentWords: async () => new Map([['intelligence|zone-detector', 'off']]) } as unknown as RegistryService;
+    const registry = { agentWords: async () => new Map([['intelligence|zone-detector', { word: 'off', runs24h: 3, errors24h: 1 }]]) } as unknown as RegistryService;
     const agents = await new WorkstationService(nothing, registry).agents('me');
-    expect(agents.find((a) => a.name === 'zone-detector')).toMatchObject({ word: 'off', wordLabel: 'Switched off' });
+    expect(agents.find((a) => a.name === 'zone-detector')).toMatchObject({ word: 'off', wordLabel: 'Switched off', runs24h: 3, errors24h: 1 });
     expect(agents.filter((a) => a.name !== 'zone-detector').every((a) => a.word === 'silent')).toBe(true);
   });
 });

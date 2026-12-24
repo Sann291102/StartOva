@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { computeMarketIntel, rankedUniverse, type MarketIntelOk } from './market-intel';
-import { buildStage, pathOf, profileOf, readBars, sessionBars, stageHistory, stageSlot, type StageBar, type StageRow } from './stage';
+import { buildStage, pathOf, profileOf, readBars, sessionBars, stageHistory, stageSlot, type StageBar, type StageRecord, type StageRow } from './stage';
 import { StageService } from './stage.service';
 import { STRUCTURE_RULES_VERSION, type Candle } from './structure-engine';
 import type { SnapshotRow } from './structure-view';
@@ -112,7 +112,29 @@ describe('stage response', () => {
     expect(s.setup.bear).toBeNull();
     expect(JSON.stringify(s)).not.toMatch(/vwap|zone|entry|stop|target/i);
     // Only exchange facts, history and setup: a new field has to be added here on purpose.
-    expect(Object.keys(s).sort()).toEqual(['changePct', 'high', 'history', 'low', 'ltp', 'name', 'open', 'previousClose', 'sector', 'setup', 'symbol']);
+    expect(Object.keys(s).sort()).toEqual(['changePct', 'high', 'history', 'low', 'ltp', 'name', 'open', 'previousClose', 'sector', 'setup', 'symbol', 'volumeRatio']);
+  });
+});
+
+describe('a card says what its record says', () => {
+  const marks = (over: Record<string, string>) => ['board_rank', 'vwap_side', 'latest_bos', 'zone_unbroken', 'impulse_gap', 'recent_sweep', 'zone_fresh', 'sector_agrees', 'timeframes_agree', 'volume_participation'].map((key) => ({ key, label: key, detail: '', result: over[key] ?? 'pass' }));
+  const card = (records: StageRecord[], snaps = [snap('AAA')]) => {
+    const f = feed([quote('AAA')]);
+    return buildStage(computeMarketIntel(f, new Date(NOW), '2026-12-22') as MarketIntelOk, rankedUniverse(f), [row('AAA')], snaps, { scanOn: true, paused: false, now: NOW, records }).stocks[0].setup;
+  };
+  const record = (state: string, over: Partial<StageRecord> = {}): StageRecord => ({ symbol: 'AAA', side: 'bull', state, checks: marks({ recent_sweep: 'fail', sector_agrees: 'not_assessed' }), candleAt: new Date(at('09:45')), ...over });
+
+  it('takes the open record before the latest scan, with its marks in order', () => {
+    expect(card([record('retest_in_progress')]).bull).toMatchObject({ state: 'Retest in progress', held: 8, assessed: 9, total: 10, marks: '11111' + '01-11' });
+  });
+  it('takes the scan when the last record is closed, and the closed one only in its own session', () => {
+    expect(card([record('invalidated')]).bull?.state).toBe('Waiting for retest');
+    const nothing = [{ ...snap('AAA'), evidence: { bull: quiet, bear: quiet } }];
+    expect(card([record('invalidated')], nothing).bull?.state).toBe('Invalidated');
+    expect(card([record('invalidated', { candleAt: new Date(at('09:45', '2026-12-21')) })], nothing).bull).toBeNull();
+  });
+  it('ignores a state it does not know', () => {
+    expect(card([record('buy_now')]).bull?.state).toBe('Waiting for retest');
   });
 });
 
@@ -130,13 +152,13 @@ describe('StageService', () => {
     upsert.mockRejectedValue(new Error('no table'));
     await expect(svc.store('AAA', [k(at('09:15'), 100, 101)], NOW)).resolves.toBeUndefined();
     const down = { findMany: vi.fn().mockRejectedValue(new Error('no table')) };
-    const out = await new StageService({ stageSession: down, structureSnapshot: down, intelligenceRun: down } as never, market as never, sectors as never).stage(new Date(NOW));
+    const out = await new StageService({ stageSession: down, structureSnapshot: down, intelligenceRun: down, $queryRaw: down.findMany } as never, market as never, sectors as never).stage(new Date(NOW));
     expect(out.status === 'ok' && out.stocks[0].history.status).toBe('unavailable');
   });
 
   it('reads the store once for screens that ask together', async () => {
     const rows = { findMany: vi.fn().mockResolvedValue([row('AAA')]) };
-    const svc = new StageService({ stageSession: rows, structureSnapshot: { findMany: async () => [] }, intelligenceRun: { findMany: async () => [{ status: 'credential' }] } } as never, market as never, sectors as never);
+    const svc = new StageService({ stageSession: rows, structureSnapshot: { findMany: async () => [] }, intelligenceRun: { findMany: async () => [{ status: 'credential' }] }, $queryRaw: async () => [] } as never, market as never, sectors as never);
     await Promise.all([svc.stage(new Date(NOW)), svc.stage(new Date(NOW)), svc.stage(new Date(NOW))]);
     expect(rows.findMany).toHaveBeenCalledTimes(1);
     vi.stubEnv('WORKSTATION_STRUCTURE_SCAN', 'on');

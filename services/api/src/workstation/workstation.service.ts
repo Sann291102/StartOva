@@ -78,6 +78,9 @@ export interface WorkstationAgent {
   /** The word the console shows for it too (`registry/agent-word.ts`). */
   word: AgentWord;
   wordLabel: string;
+  /** Runs of the last 24 hours it took part in, and how many failed. */
+  runs24h: number;
+  errors24h: number;
   /** Last transition the caller may see; null when nothing was seen in 24 h. */
   lastSeen: string | null;
   /** Detail line of that transition, only for market-wide or own runs. */
@@ -260,7 +263,8 @@ export class WorkstationService {
       const runFinished = row ? visible.get(row.runId) !== 'running' : true;
       const recent = fresh ? toRunState(row?.state) : row?.state === 'error' ? 'error' : 'idle';
       const state = recent === 'running' && runFinished ? 'idle' : recent;
-      const measured = words?.get(`${a.system}|${a.name}`) ?? 'silent';
+      const facts = words?.get(`${a.system}|${a.name}`);
+      const measured = facts?.word ?? 'silent';
       const word: AgentWord = state === 'running' && measured !== 'off' ? 'working' : measured;
       return {
         ...a,
@@ -268,6 +272,8 @@ export class WorkstationService {
         state,
         word,
         wordLabel: AGENT_WORD_LABEL[word],
+        runs24h: facts?.runs24h ?? 0,
+        errors24h: facts?.errors24h ?? 0,
         lastSeen: row ? row.createdAt.toISOString() : null,
         // An `error` transition's detail is the raw exception message
         // (`trackAgent` in ai-core's telemetry bus): database hosts, provider
