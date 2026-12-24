@@ -25,12 +25,12 @@ export async function billingMode(request: APIRequestContext): Promise<{ enabled
  * user would so it does not cover the page under test.
  */
 export async function passDisciplineGate(page: Page) {
-  const dialog = page.getByText('Your trading rules');
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Your trading rules' });
   if (await dialog.isVisible({ timeout: 4000 }).catch(() => false)) {
-    await page.getByRole('button', { name: '1 hour', exact: true }).click();
-    await page.getByRole('button', { name: '3', exact: true }).first().click();
-    await page.getByRole('button', { name: /1,000/ }).first().click();
-    await page.getByRole('button', { name: 'Save my rules' }).click();
+    await dialog.getByRole('button', { name: '1 hour', exact: true }).click();
+    await dialog.getByRole('button', { name: '3', exact: true }).first().click();
+    await dialog.getByRole('button', { name: '₹10,000', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Save my rules' }).click();
     await expect(dialog).toBeHidden();
   }
 }
@@ -46,7 +46,7 @@ export async function register(page: Page, person: ReturnType<typeof newPerson>)
   await form.getByRole('checkbox').check();
   await form.getByRole('button', { name: 'Create account' }).click();
   await expect(page).toHaveURL(/\/verify-email\?sent=1/);
-  await expect(page.getByRole('heading', { name: 'Check your inbox' })).toBeVisible();
+  await expect(page.getByRole('link', { name: /verification link/i })).toBeVisible();
 }
 
 /**
