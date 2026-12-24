@@ -3,7 +3,7 @@ import { fetchToday, type DisciplineLimit } from '../../discipline';
 import { fetchNews } from '../../news';
 import { fetchTrades } from '../../oms';
 import type { StudyFact } from './catalogue';
-import type { StudyFacts } from './kit';
+import { indianDay, type StudyFacts } from './kit';
 
 /**
  * What a study asks the server for, with the routes the pages use themselves. Everything
@@ -11,13 +11,14 @@ import type { StudyFacts } from './kit';
  */
 const RULES: Record<DisciplineLimit, string> = { MAX_TRADES: 'limit of trades', MAX_LOSS: 'daily loss limit', MAX_MINUTES: 'trading time' };
 
-const nextExpiry = async (symbol: string) => (await fetchDhanExpiryList(symbol))[0] ?? null;
+/** The first date of the list that is not over, whatever order the list has. */
+const nextExpiry = async (symbol: string) => (await fetchDhanExpiryList(symbol)).map((d) => d.slice(0, 10)).sort().find((d) => d >= indianDay(new Date())) ?? null;
 
 const LOAD: Record<StudyFact, (symbol: string) => Promise<StudyFacts>> = {
   async expiry(symbol) {
     const day = await nextExpiry(symbol);
     // Noon in India, so the date is the same day in every time zone in between.
-    return { expiry: day ? new Date(`${day.slice(0, 10)}T12:00:00+05:30`) : null };
+    return { expiry: day ? new Date(`${day}T12:00:00+05:30`) : null };
   },
   async strikes(symbol) {
     const day = await nextExpiry(symbol), chain = day ? await fetchDhanOptionChain(symbol, day) : null;

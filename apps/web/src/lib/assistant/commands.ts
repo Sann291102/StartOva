@@ -169,6 +169,10 @@ function onChartNamed(plan: AssistantPlan | null, text: string): AssistantPlan |
 const POINTS_RE = /\b(this|that|these|those|there|it|here|last|latest|today|my|example)\b/i;
 
 function matchStudy(text: string): AssistantPlan | null {
+  // What traded at each price inside a bar has a view of its own, for subscribers.
+  if (/\b(open|show|see|view)\b.*\bfoot\s?print\b/i.test(text)) {
+    return commandPlan('Opening Intelligence. The footprint of a bar is there, for subscribers and where it is recorded.', [{ type: 'navigate', href: '/intelligence?view=footprint' }], ['The footprint is a view of Intelligence']);
+  }
   const study = studyAskedFor(text);
   if (!study) return null;
   // "What is a double top?" asks what the word means. "What is this candle?" asks about the chart.

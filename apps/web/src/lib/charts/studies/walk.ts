@@ -50,7 +50,7 @@ const breakdown: Finder = ({ candles }) => {
 };
 
 const morning: Finder = ({ candles, venue }) => {
-  const days = daysOf(candles), t = days?.at(-1), y = days?.at(-2);
+  const days = daysOf(candles, venue), t = days?.at(-1), y = days?.at(-2);
   if (!days || !t) return nothing(NEEDS_SHORT_BARS, 'One bar is a day or more');
   if (!y) return nothing('This needs the day before as well, and the chart holds only one day.', 'One day on the chart');
   const pen = pens('morning', candles), parts = [`the high and low of ${dayName(y.date)}, ${price(y.high)} and ${price(y.low)}`];
@@ -158,11 +158,11 @@ const replay: Finder = ({ candles }) => {
   const from = candles.length - REPLAY_BARS, r = findRetest(candles, true) ?? findRetest(candles, false), pen = pens('replay', candles);
   const shown = r && r.retest >= from ? [pen.level(r.level.price, r.level.index, `Old ${r.level.kind} ${price(r.level.price)}`), pen.note([r.retest, r.price], r.up ? 'below' : 'above', 'Retest', r.up ? 'bullish' : 'bearish')]
     : turns(candles).filter((t) => t.index >= from).map((t) => pen.note(at(t), t.kind === 'high' ? 'above' : 'below', t.kind === 'high' ? 'Turned down' : 'Turned up', t.kind === 'high' ? 'bearish' : 'bullish'));
-  return { drawings: shown, say: `I hid the newest ${REPLAY_BARS} bars and played them one by one, so you could look before you knew.`, steps: ['Every bar came from the chart itself'], replayFrom: from };
+  return { drawings: shown, say: `I hid the newest ${REPLAY_BARS} bars and played them one by one, so you could look before you knew.`, steps: ['Every bar came from the chart itself'], replayFrom: from, sayStill: `Motion is off, so I did not play the bars. I marked what is worth seeing in the newest ${REPLAY_BARS} instead.` };
 };
 
-const sinceYesterday: Finder = ({ candles }) => {
-  const days = daysOf(candles), t = days?.at(-1), y = days?.at(-2);
+const sinceYesterday: Finder = ({ candles, venue }) => {
+  const days = daysOf(candles, venue), t = days?.at(-1), y = days?.at(-2);
   if (!days || !t) return nothing(NEEDS_SHORT_BARS, 'One bar is a day or more');
   if (!y) return nothing('This needs the day before as well, and the chart holds only one day.', 'One day on the chart');
   const pen = pens('since-yesterday', candles), drawings: ChartDrawing[] = [pen.mark(t.from, `${dayName(t.date)} starts`)], news: string[] = [];

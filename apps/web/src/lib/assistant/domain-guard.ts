@@ -148,11 +148,11 @@ const ADVICE_RE = new RegExp(
 
 /** Asking for the future: a path on the chart, or a forecast of a price. */
 const FUTURE_RE =
-  /^(?!.*\b(?:lesson|course|chapter|step)\b).*\b(?:where|what|how)\b.*\b(?:goes?|going|heads?|heading|moves?|happens?)\s+next\b|\b(?:predict|forecast|project)\b.*\b(?:price|chart|market|index|stock|candles?|path|next|tomorrow|nifty|sensex)\b|\b(?:draw|show|mark|plot)\b.*\b(?:future|next\s+(?:move|candles?|bars?))\b/i;
+  /^(?!.*\b(?:lesson|course|chapter|step)\b).*\b(?:where|what|how)\b.*\b(?:goes?|going|heads?|heading|moves?|happens?)\s+next\b|\b(?:predict|forecast|project)\b.*\b(?:price|chart|market|index|stock|candles?|path|next|tomorrow|nifty|sensex)\b|\b(?:draw|show|mark|plot)\b.*\b(?:future|next)\s+(?:move|candles?|bars?|path|prices?|direction)\b|\b(?:draw|mark|plot)\s+(?:me\s+)?the\s+future\s*[.?!]?\s*$/i;
 
 /** Asking for a place to trade: where to buy, or an entry, stop or target on the chart. */
 const PLACES_RE =
-  /\bwhere\s+(?:to|do\s+i|can\s+i|would\s+you|shall\s+i)\s+(?:buy|sell|enter|exit|get\s+(?:in|out))\b|\b(?:draw|mark|plot|set|give\s+me|show\s+me)\b(?!.*\bmy\b).*\b(?:entry|entries|stop[\s-]?loss|targets?|(?:buy|sell)\s+(?:zones?|points?|levels?|signals?))\b/i;
+  /\bwhere\s+(?:to|do\s+i|can\s+i|would\s+you|shall\s+i)\s+(?:buy|sell|enter|exit|get\s+(?:in|out))\b|\b(?:draw|mark|plot|set|give\s+me|show\s+me)\b(?!.*\b(?:my|order entry|entry form)\b).*\b(?:entry|entries|stop[\s-]?loss|targets?|(?:buy|sell)\s+(?:zones?|points?|levels?|signals?))\b/i;
 
 // ---------------------------------------------------------------------------
 // In-domain vocabulary

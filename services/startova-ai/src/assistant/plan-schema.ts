@@ -96,8 +96,8 @@ export const STUDY_IDS = [
   'measure-fall', 'measure-rise', 'pitchfork', 'bos', 'choch', 'structure', 'swing-points', 'trading-range',
   'failed-retest', 'break-retest', 'false-breakout', 'breakout-volume', 'daily-level', 'order-block', 'breaker',
   'demand', 'supply', 'liquidity', 'sweep', 'premium-discount', 'best-average', 'divergence-low', 'divergence-high',
-  'divergence', 'volume-spike', 'vwap-high', 'vwap-low', 'profile-move', 'value-area', 'footprint', 'cpr',
-  'opening-range', 'opening-gap-filled', 'opening-gap', 'day-parts', 'expiry', 'open-interest', 'news', 'circuit',
+  'divergence', 'volume-spike', 'vwap-high', 'vwap-low', 'profile-move', 'value-area', 'cpr', 'opening-range',
+  'opening-gap-filled', 'opening-gap', 'day-parts', 'expiry', 'open-interest', 'news', 'circuit',
 ] as const;
 const LAYOUT_IDS = new Set(['scalping', 'swing', 'options', 'learning', 'research', 'minimal']);
 const VELA_INDICATOR_ID_RE = /^[a-z0-9][a-z0-9-]{0,47}$/;

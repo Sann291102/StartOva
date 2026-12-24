@@ -50,6 +50,12 @@ export function barsToDrawOn(answer: Answer) {
   return null;
 }
 
+/** Another chart is open by now. The answer would be about the wrong bars, so she says that instead. */
+function gone(id: string, answer: Answer): void {
+  foundNothing(id);
+  answer('You opened another chart meanwhile, so I stopped. Ask me again and I will look at this one.', ['The chart changed while I was working on it']);
+}
+
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The chart calculates an indicator after it is added. Up to two seconds, then without its values. */
@@ -99,7 +105,7 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
 
   // The library's own list says whether this market has what the indicator needs.
   const info = (await ctrl.availableIndicators()).find((i) => i.type === type);
-  if (getVelaController(key) !== ctrl) return;
+  if (getVelaController(key) !== ctrl) return gone(action.indicator, answer);
   if (!info?.supported) {
     foundNothing(action.indicator);
     answer(info ? `${info.title} isn't supported on this symbol's data feed.` : `"${full}" is not a built-in indicator on this chart.`, [`Indicator "${type}" ${info ? 'unsupported on current symbol' : 'not found in Vela catalog'}`]);
@@ -123,7 +129,7 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
   if (res.isNew) rememberStep({ seriesKey: key, added: [{ id: res.id, label: full }], replaced });
 
   const reading = await whenRead(ctrl, res.id);
-  if (getVelaController(key) !== ctrl) return;
+  if (getVelaController(key) !== ctrl) return gone(action.indicator, answer);
   const says = readIndicator(action.indicator, full, reading, chartSeries?.candles ?? [], length ?? (average ? ctrl.averages().find((a) => a.id === res.id)?.length ?? null : null));
   const draws = ctrl.follow(res.id, MAIN_LINE[action.indicator]);
   answer(
@@ -160,31 +166,31 @@ export async function lookFor(study: StudyId, answer: Answer): Promise<void> {
       lines[need.as] = Object.fromEntries((reading?.lines ?? []).map((l) => [l.name, l.points.map((p) => p.value)]));
     }
     if (isSet) lastSet.set(seriesKey, added.map((a) => a.id));
-    if (getVelaController(seriesKey) !== ctrl) return;
+    if (getVelaController(seriesKey) !== ctrl) return gone(study, answer);
   }
 
   const { chartContext } = store();
   const wanted = STUDY_FACTS[study];
   const facts = wanted ? await loadFacts(wanted, chartContext?.symbol ?? '') : undefined;
-  // Another chart is open by now: this answer would be drawn on the wrong bars.
-  if (store().chartSeries?.seriesKey !== seriesKey) return;
+  if (store().chartSeries?.seriesKey !== seriesKey) return gone(study, answer);
   const before = drawingsOn(seriesKey);
   const result = runStudy(study, { candles, lastPrice: series.lastPrice, drawings: before, fresh: chartContext?.fresh ?? 'none', now: new Date(), lines, venue: chartContext?.venue, facts });
   const drew = result.drawings.length > 0, hands = getVelaController(seriesKey), moving = motionWanted();
-  if (drew && result.replayFrom !== undefined && moving) await hands?.replay(candleTime(candles[result.replayFrom]!), REPLAY_MS);
+  const played = drew && result.replayFrom !== undefined && moving && !!hands;
+  if (played) await hands?.replay(candleTime(candles[result.replayFrom!]!), REPLAY_MS);
   if (drew && result.closer) {
     const last = candles.length - 1, step = candles.length > 1 ? candleTime(candles[last]!) - candleTime(candles[last - 1]!) : 0;
     // Room on the right when the bars end before the view does.
     await hands?.closer({ from: candleTime(candles[Math.max(0, result.closer.from)]!), to: candleTime(candles[Math.min(last, result.closer.to)]!) + Math.max(0, result.closer.to - last) * step }, moving);
   }
-  if (store().chartSeries?.seriesKey !== seriesKey) return;
+  if (store().chartSeries?.seriesKey !== seriesKey) return gone(study, answer);
   if (drew) foundSomething(study); else foundNothing(study);
   if (drew || added.length || hasDrawn(seriesKey, study)) rememberStep({ seriesKey, before, added });
   // Also when there is nothing: an older run must not stay under an answer that says no.
   store().replaceChartDrawingsBySource(seriesKey, study, result.drawings);
   // A set has no drawing of ours: the star shows its first line instead.
   const shows = drew || (isSet && !!follow[0] && !!hands?.follow(follow[0]));
-  answer(result.say, result.steps, { draws: shows, disclaimer: true });
+  answer(!played && result.sayStill ? result.sayStill : result.say, result.steps, { draws: shows, disclaimer: true });
 }
 
 export function ownDrawings(op: 'clear' | 'undo' | 'keep', answer: Answer): void {

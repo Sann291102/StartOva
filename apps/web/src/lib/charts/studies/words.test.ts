@@ -23,7 +23,7 @@ const PLAN: Array<[string, StudyId]> = [
   ['This bar is bigger than the last?', 'outside-bar'], ['What is this small one inside?', 'harami'], ['A candle without wicks?', 'marubozu'], ['Same low twice?', 'tweezer-lows'],
   ['Did the averages cross?', 'average-cross'], ['Is there a squeeze?', 'squeeze'], ['Which average fits this chart?', 'best-average'], ['When was RSI above 70?', 'rsi-high'], ['Is there divergence?', 'divergence'],
   ['Any divergence at the lows?', 'divergence-low'], ['Where did MACD cross?', 'macd-cross'], ['Why did it jump there?', 'volume-spike'], ['VWAP from that low', 'vwap-low'], ['Profile only the last fall', 'profile-move'],
-  ['Where is the value area?', 'value-area'], ['Was there volume on the break?', 'breakout-volume'], ['Open this bar’s footprint', 'footprint'],
+  ['Where is the value area?', 'value-area'], ['Was there volume on the break?', 'breakout-volume'], 
   ['Mark yesterday’s high and low', 'previous-day'], ['Draw CPR', 'cpr'], ['Mark the first 30 minutes', 'opening-range'], ['How big was the gap?', 'opening-gap'], ['It opened lower, show me', 'opening-gap'],
   ['Has the morning gap filled?', 'opening-gap-filled'], ['Split the day for me', 'day-parts'], ['Which day is expiry?', 'expiry'], ['Which strikes have the most OI?', 'open-interest'], ['Mark the RBI announcement', 'news'], ['Show the circuit limits', 'circuit'],
   ['Explain this chart to me', 'explain'], ['What happened here?', 'breakdown'], ['Get my chart ready for today', 'morning'], ['Apply the trend set', 'trend-set'], ['Apply the range set', 'range-set'],
@@ -39,8 +39,15 @@ describe('the words of the plan', () => {
 /** Sentences that share a word with a study and mean something else. */
 describe('what is no request to draw', () => {
   it.each([
+    'show NIFTY future', 'show the future contract of NIFTY', 'show fee structure', 'contact the support channel', 'show me the order entry', 'show the option chain for this expiry', 'flag this message', 'supply chain news', 'show momentum stocks',
+    'show the highest volume stocks', 'compare the moves of TCS and INFY', 'what changed in the market since yesterday', 'open the browser extension', 'which stocks are in demand', 'show my stop loss orders',
     'What is a double top?', 'what is a hammer', 'explain fibonacci', 'What is a fair value gap', 'what does divergence mean',
     'open RELIANCE chart', 'open the option chain', 'what is NIFTY 50 trading at', 'RELIANCE day range', 'analyse NIFTY on 15m', 'analyse the current chart',
     'open news', 'show the news feed', 'were FIIs buying today', 'open Portfolio', 'show my trades', 'open Research', 'contact support', 'open NIFTY 24300 call of 21st July', 'switch to dark mode', 'what can you do', 'show the blotter',
-  ])('%s', (text) => expect(studyOf(text)).toBeUndefined());
+  ])('%s', (text) => {
+    expect(studyOf(text)).toBeUndefined();
+    // Nor may the refusals about the future and about places to trade fire on it.
+    expect(planUtterance(text).reply).not.toMatch(/what has happened|places to buy or sell/);
+  });
+  it('the footprint is a view of Intelligence', () => expect(planUtterance('Open this bar’s footprint').steps[0]!.action).toEqual({ type: 'navigate', href: '/intelligence?view=footprint' }));
 });

@@ -5,7 +5,7 @@ import { bestFit, swings, type Swing } from './bars';
 import type { StudyId } from './catalogue';
 import { CANDLE_FINDERS } from './candlePatterns';
 import { DAY_FINDERS } from './day';
-import { dayName, finishedBars, indianDay, nothing, plural, price, type Finder, type StudyInput, type StudyResult } from './kit';
+import { dayName, finishedBars, indianDay, marketDay, nothing, plural, price, type Finder, type StudyInput, type StudyResult } from './kit';
 import { LEVEL_FINDERS } from './levels';
 import { PATTERN_FINDERS } from './patterns';
 import { STRUCTURE_FINDERS } from './structure';
@@ -43,18 +43,18 @@ function lastSwing(kind: Swing['kind']): Finder {
 
 function dayExtreme(side: 'high' | 'low'): Finder {
   const id: StudyId = side === 'high' ? 'day-high' : 'day-low';
-  return ({ candles, fresh, now }) => {
+  return ({ candles, fresh, now, venue }) => {
     const last = candles.at(-1);
     if (!last) return nothing('There are no bars to read here.', 'No bars');
-    const day = indianDay(last.timestamp);
-    const bars = candles.filter((c) => indianDay(c.timestamp) === day);
+    const day = marketDay(last.timestamp, venue);
+    const bars = candles.filter((c) => marketDay(c.timestamp, venue) === day);
     const best = bars.reduce((a, b) => (side === 'high' ? (b.high > a.high ? b : a) : b.low < a.low ? b : a));
-    const at = best[side], today = day === indianDay(now), when = dayName(last.timestamp);
+    const at = best[side], today = day === marketDay(now, venue), when = dayName(last.timestamp);
     const old = !today ? '' : fresh === 'late' ? ' New prices have stopped arriving, so this may be old.' : fresh === 'none' ? ' There is no live price here, so this may be old.' : '';
     return {
       drawings: [{ ...level(id, `level:${day}`, at, candleTime(best), `${side === 'high' ? 'High' : 'Low'} ${today ? 'today' : when} ${price(at)}`, side === 'high' ? 'bearish' : 'bullish'), dashed: true }],
       say: `${today ? `Today’s ${side}${fresh === 'closed' ? '' : ' so far'}` : `The newest day here is ${when}. Its ${side}`} is ${price(at)}.${old}`,
-      steps: [`Read ${plural(bars.length, 'bar')} of ${when}, Indian time`],
+      steps: [`Read ${plural(bars.length, 'bar')} of ${when}`],
     };
   };
 }
@@ -243,7 +243,13 @@ const FINDERS: Record<StudyId, Finder> = {
   'resistance-check': levelCheck('resistance'),
 };
 
+/**
+ * These speak about now, so the bar that still moves belongs to them. Everything else stands
+ * on finished bars: a turn that the moving bar confirms can be gone with the next price.
+ */
+const NOW: ReadonlySet<StudyId> = new Set<StudyId>(['day-high', 'day-low', 'previous-day', 'opening-range', 'opening-gap', 'opening-gap-filled', 'day-parts', 'morning', 'since-yesterday', 'expiry', 'news', 'my-trades', 'rule-break', 'premium-discount']);
+
 export function runStudy(id: StudyId, input: StudyInput): StudyResult {
   if (!input.candles.length) return nothing('There are no bars on this chart to look at.', 'No bars');
-  return FINDERS[id](input);
+  return FINDERS[id](NOW.has(id) ? input : { ...input, candles: finishedBars(input) });
 }

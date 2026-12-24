@@ -1,6 +1,7 @@
 import type { Candle } from '@startova/types';
 import { turns, usualRange, type Swing } from './bars';
 import { nothing, pens, plural, price, type Finder } from './kit';
+import { breaks } from './structure';
 import type { StudyId } from './catalogue';
 
 /** Zones: where a fast move began, and where price turned or broke. A zone is a place on the chart, not a reason to trade. */
@@ -51,22 +52,25 @@ function base(id: 'demand' | 'supply'): Finder {
 
 const orderBlock: Finder = ({ candles }) => {
   const moves = [...fastMoves(candles, true).map((m) => ({ ...m, up: true })), ...fastMoves(candles, false).map((m) => ({ ...m, up: false }))].sort((a, b) => b.start - a.start);
-  const looked = `Found ${plural(moves.length, 'fast move')}`;
+  const looked = `Found ${plural(moves.length, 'fast move')}`, broken = breaks(candles);
   for (const { start, end, up } of moves) {
+    // The move has to have changed something: a close beyond an earlier turn.
+    if (!broken.some((b) => b.up === up && b.index >= start && b.index <= end + 1)) continue;
     let k = start - 1;
     while (k >= Math.max(0, start - 4) && !(up ? candles[k]!.close < candles[k]!.open : candles[k]!.close > candles[k]!.open)) k--;
     if (k < Math.max(0, start - 4)) continue;
     const c = candles[k]!, later = candles.slice(end + 1);
     if (later.some((x) => (up ? x.close < c.low : x.close > c.high))) continue;
-    const back = later.findIndex((x) => (up ? x.low <= c.high : x.high >= c.low));
+    // Once price has been back, the block is used up.
+    if (later.some((x) => (up ? x.low <= c.high : x.high >= c.low))) continue;
     const pen = pens('order-block', candles), direction = up ? 'bullish' : 'bearish';
     return {
       drawings: [pen.zone(k, null, c.high, c.low, 'Order block', direction), pen.line([start, candles[start]!.open], [end, candles[end]!.close], undefined, direction)],
-      say: `The last ${up ? 'falling' : 'rising'} bar before the fast ${up ? 'rise' : 'fall'}, ${price(c.low)} to ${price(c.high)}. ${back < 0 ? 'Price has not come back to it yet.' : `Price came back to it ${plural(back + 1, 'bar')} after the move.`}`,
+      say: `The last ${up ? 'falling' : 'rising'} bar before the fast ${up ? 'rise' : 'fall'}, ${price(c.low)} to ${price(c.high)}. Price has not come back to it yet.`,
       steps: [looked],
     };
   }
-  return nothing('I see no order block here: that needs a fast move with a bar the other way right before it, which price has not closed through.', looked);
+  return nothing('I see no order block here: that needs a fast move that broke an earlier turn, with a bar the other way right before it, and price must not have been back there.', looked);
 };
 
 /** Two turns at the same price, with no close beyond them since. */

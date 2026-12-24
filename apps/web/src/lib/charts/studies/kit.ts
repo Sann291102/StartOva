@@ -47,6 +47,8 @@ export interface StudyResult {
   closer?: { from: number; to: number };
   /** Play the newest bars again, from this one on. */
   replayFrom?: number;
+  /** Said in place of `say` when motion is off and nothing was played. */
+  sayStill?: string;
 }
 export type Finder = (input: StudyInput) => StudyResult;
 
@@ -108,12 +110,16 @@ export const dayName = (d: Date) => dayWords.format(d);
 
 export interface Day { from: number; to: number; open: number; high: number; low: number; close: number; date: Date }
 
+/** Crypto counts its days in world time (UTC). Everything else here is traded in India. */
+const worldTime = (venue?: string | null) => venue?.toUpperCase() === 'BINANCE';
+export const marketDay = (d: Date, venue?: string | null) => (worldTime(venue) ? d.toISOString().slice(0, 10) : indianDay(d));
+
 /** The days on the chart, oldest first, or null when one bar is a day or more. */
-export function daysOf(candles: readonly Candle[]): Day[] | null {
+export function daysOf(candles: readonly Candle[], venue?: string | null): Day[] | null {
   const out: Day[] = [];
   let key = '';
   candles.forEach((c, i) => {
-    const day = indianDay(c.timestamp);
+    const day = marketDay(c.timestamp, venue);
     const last = out.at(-1);
     if (day !== key || !last) {
       out.push({ from: i, to: i, open: c.open, high: c.high, low: c.low, close: c.close, date: c.timestamp });

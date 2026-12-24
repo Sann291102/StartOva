@@ -47,8 +47,8 @@ const swingRange: Finder = ({ candles }) => {
 
 /**
  * A trend line joins two turns on one side, the later one higher (or lower), and no bar in
- * between closes beyond it. Of all such lines the one that the most turns sit on is taken,
- * then the newest. A close through it afterwards is said, because then it is broken.
+ * between closes beyond it. Price has to have come to it a third time, or any two turns
+ * would do. Of all such lines the one that the most turns sit on is taken, then the newest. A close through it afterwards is said, because then it is broken.
  */
 export function findTrendLine(candles: Parameters<typeof turns>[0], side: 'low' | 'high') {
   const points = turns(candles).filter((t) => t.kind === side).slice(-6);
@@ -61,6 +61,14 @@ export function findTrendLine(candles: Parameters<typeof turns>[0], side: 'low' 
       if (side === 'low' ? b.price <= a.price : b.price >= a.price) continue;
       const value = (bar: number) => a.price + ((b.price - a.price) * (bar - a.index)) / (b.index - a.index);
       if (!candles.slice(a.index, b.index + 1).every((c, k) => good(c.close, value(a.index + k)))) continue;
+      let touches = 0, last = -Infinity;
+      candles.slice(a.index, b.index + 1).forEach((c, k) => {
+        const near = Math.abs((side === 'low' ? c.low : c.high) - value(a.index + k)) <= slack;
+        // Bars beside each other are one visit.
+        if (near && k - last > 3) touches++;
+        if (near) last = k;
+      });
+      if (touches < 3) continue;
       const on = points.filter((p) => p.index >= a.index && p.index <= b.index && Math.abs(p.price - value(p.index)) <= slack);
       if (!best || on.length > best.on.length || (on.length === best.on.length && b.index >= best.b.index)) best = { a, b, on, value };
     }
@@ -78,7 +86,7 @@ function trendLine(id: StudyId, wanted: 'low' | 'high' | 'either'): Finder {
     // Asked for "the" trend line: the unbroken one, then the newer one.
     const rank = (l: typeof low) => (l ? (l.broken < 0 ? 1e6 : 0) + l.b.index : -1);
     const side = rank(low) >= rank(high) ? 'low' : 'high', found = side === 'low' ? low : high;
-    if (!found) return nothing(`I see no ${wanted === 'low' ? 'rising' : wanted === 'high' ? 'falling' : ''} trend line here. It needs two ${wanted === 'high' ? 'lower highs' : wanted === 'low' ? 'higher lows' : 'turns that step up or down'} with no close beyond the line between them.`.replace('  ', ' '), looked);
+    if (!found) return nothing(`I see no ${wanted === 'low' ? 'rising' : wanted === 'high' ? 'falling' : ''} trend line here. It needs two ${wanted === 'high' ? 'lower highs' : wanted === 'low' ? 'higher lows' : 'turns that step up or down'}, a third touch, and no close beyond the line between them.`.replace('  ', ' '), looked);
     const pen = pens(id, candles), up = side === 'low', direction = up ? 'bullish' : 'bearish';
     const { a, b, on, broken } = found;
     return {
@@ -92,7 +100,7 @@ function trendLine(id: StudyId, wanted: 'low' | 'high' | 'either'): Finder {
   };
 }
 
-/** The biggest of the newest legs is "the last move": the small ones after it are its pullback. */
+/** "The last move" is the newest leg that is not small beside the biggest one: smaller ones after it are its pullback. */
 export function lastMove(candles: Parameters<typeof turns>[0]) {
   const all = turns(candles).slice(-7);
   let best: { a: Swing; b: Swing } | null = null;
@@ -101,6 +109,8 @@ export function lastMove(candles: Parameters<typeof turns>[0]) {
     if (!best || Math.abs(b.price - a.price) >= Math.abs(best.b.price - best.a.price)) best = { a, b };
   }
   if (!best) return null;
+  const big = Math.abs(best.b.price - best.a.price);
+  for (let i = 1; i < all.length; i++) if (Math.abs(all[i]!.price - all[i - 1]!.price) >= big * 0.6) best = { a: all[i - 1]!, b: all[i]! };
   const { a, b } = best, up = b.price > a.price;
   // How far price came back before it went beyond the end of the move again.
   let back = b.index;
@@ -121,7 +131,7 @@ const fibonacci: Finder = ({ candles }) => {
       ...[0.236, 0.382, 0.5, 0.618, 0.786].map((k) => pen.level(m.b.price - d * k, m.b.index, `${(k * 100).toFixed(1)}%  ${price(m.b.price - d * k)}`)),
     ],
     say: `Measured from ${price(m.a.price)} to ${price(m.b.price)}. The pullback went to ${price(m.back.price)}, which gave back ${((100 * Math.abs(m.b.price - m.back.price)) / m.size).toFixed(1)}% of the move.`,
-    steps: ['Took the biggest move among the newest turns'],
+    steps: ['Took the newest big move between two turns'],
   };
 };
 

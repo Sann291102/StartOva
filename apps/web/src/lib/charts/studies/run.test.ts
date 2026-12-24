@@ -5,7 +5,7 @@ import { STUDY_IDS } from './catalogue';
 import { runStudy, type StudyInput } from './run';
 import { barsThrough } from './testBars';
 
-const NOW = new Date('2026-12-21T12:00:00Z');
+const NOW = new Date('2026-12-21T16:00:00Z');
 const input = (candles: Candle[], more: Partial<StudyInput> = {}): StudyInput => ({ candles, lastPrice: candles.at(-1)?.close ?? null, drawings: [], fresh: 'live', now: NOW, ...more });
 const zigzag = barsThrough([[0, 100], [10, 120], [20, 105], [30, 125], [40, 118]]);
 

@@ -14,8 +14,8 @@ const CLOSE = 15 * 60 + 30;
 const when = (date: Date, now: Date) => (indianDay(date) === indianDay(now) ? 'today' : dayName(date));
 const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 
-const previousDay: Finder = ({ candles, lastPrice }) => {
-  const days = daysOf(candles);
+const previousDay: Finder = ({ candles, lastPrice, venue }) => {
+  const days = daysOf(candles, venue);
   if (!days) return nothing(NEEDS_SHORT_BARS, 'One bar is a day or more');
   const y = days.at(-2), t = days.at(-1)!;
   if (!y) return nothing(ONE_DAY, 'One day on the chart');
@@ -27,8 +27,8 @@ const previousDay: Finder = ({ candles, lastPrice }) => {
   };
 };
 
-const cpr: Finder = ({ candles }) => {
-  const days = daysOf(candles);
+const cpr: Finder = ({ candles, venue }) => {
+  const days = daysOf(candles, venue);
   if (!days) return nothing(NEEDS_SHORT_BARS, 'One bar is a day or more');
   const y = days.at(-2), t = days.at(-1)!;
   if (!y) return nothing(ONE_DAY, 'One day on the chart');
@@ -41,7 +41,7 @@ const cpr: Finder = ({ candles }) => {
 };
 
 const openingRange: Finder = ({ candles, venue, now }) => {
-  const days = daysOf(candles), t = days?.at(-1);
+  const days = daysOf(candles, venue), t = days?.at(-1);
   if (!days || !t) return nothing(NEEDS_SHORT_BARS, 'One bar is a day or more');
   if (!hasIndianHours(venue, t)) return nothing(noOpen(venue), 'The day does not begin at 9:15');
   const bars = candles.slice(t.from, t.to + 1).filter((c) => indianMinute(c.timestamp) < OPEN + 30), end = t.from + bars.length - 1;
@@ -62,7 +62,7 @@ const SMALL_GAP = 0.0005;
 
 function openingGap(id: 'opening-gap' | 'opening-gap-filled'): Finder {
   return ({ candles, venue, now }) => {
-    const days = daysOf(candles), t = days?.at(-1), y = days?.at(-2);
+    const days = daysOf(candles, venue), t = days?.at(-1), y = days?.at(-2);
     if (!days || !t) return nothing(NEEDS_SHORT_BARS, 'One bar is a day or more');
     if (!hasIndianHours(venue, t)) return nothing(noOpen(venue), 'The day does not begin at 9:15');
     if (!y) return nothing(ONE_DAY, 'One day on the chart');
@@ -87,7 +87,7 @@ function openingGap(id: 'opening-gap' | 'opening-gap-filled'): Finder {
 }
 
 const dayParts: Finder = ({ candles, venue, now }) => {
-  const days = daysOf(candles), t = days?.at(-1);
+  const days = daysOf(candles, venue), t = days?.at(-1);
   if (!days || !t) return nothing(NEEDS_SHORT_BARS, 'One bar is a day or more');
   if (!hasIndianHours(venue, t)) return nothing(noOpen(venue), 'The day does not begin at 9:15');
   const pen = pens('day-parts', candles);
@@ -107,8 +107,8 @@ const dayParts: Finder = ({ candles, venue, now }) => {
   };
 };
 
-const dailyLevel: Finder = ({ candles }) => {
-  const days = daysOf(candles);
+const dailyLevel: Finder = ({ candles, venue }) => {
+  const days = daysOf(candles, venue);
   if (!days) return nothing('This chart already shows whole days. Choose a shorter candle time to see a daily level inside the day.', 'One bar is a day or more');
   const past = days.slice(0, -1);
   if (!past.length) return nothing(ONE_DAY, 'One day on the chart');

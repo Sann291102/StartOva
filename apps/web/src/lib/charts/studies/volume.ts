@@ -91,7 +91,8 @@ const profileMove: Finder = ({ candles }) => {
   if (!hasVolume(candles)) return nothing(NO_VOLUME, 'No volume');
   const m = lastMove(candles);
   if (!m) return nothing('There is no finished move on these bars.', 'No two turns');
-  const bars = candles.slice(m.a.index, m.b.index + 1), p = profileOf(bars, 18);
+  const bars = candles.slice(m.a.index, m.b.index + 1), p = bars.length < 8 ? null : profileOf(bars, 18);
+  if (bars.length < 8) return nothing(`The last move has only ${bars.length} bars. A profile of so few says nothing.`, 'Fewer than 8 bars');
   if (!p) return nothing(NO_VOLUME, 'No volume in that move');
   const pen = pens('profile-move', candles);
   return {
@@ -174,8 +175,6 @@ const bestAverage: Finder = ({ candles, lines }) => {
   };
 };
 
-const footprint: Finder = () => nothing('A footprint shows what traded at each price inside a bar. That is our Footprint view in Intelligence. For now it is for our own accounts only, until the data licence is settled.', 'Nothing was drawn');
-
 export const VOLUME_FINDERS = {
   'volume-spike': spike,
   'vwap-low': anchored('vwap-low'),
@@ -187,5 +186,4 @@ export const VOLUME_FINDERS = {
   'divergence-low': divergence('divergence-low'),
   divergence: eitherDivergence,
   'best-average': bestAverage,
-  footprint,
 } satisfies Partial<Record<StudyId, Finder>>;

@@ -164,5 +164,7 @@ export async function settledAnswer(page: Page, verifiedStep: RegExp, refusals: 
   await expect
     .poll(async () => await taraTranscript(page), { timeout: 30_000 })
     .toMatch(new RegExp(`${verifiedStep.source}|${refusals.source}`, 'i'));
+  // Her words come after the picture.
+  await expect(page.getByTestId('tara-doing')).toHaveCount(0, { timeout: 15_000 });
   return taraTranscript(page);
 }
