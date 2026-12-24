@@ -67,6 +67,8 @@ export interface AccountAuthorizationInput {
     hasGoogleIdentity: boolean;
     /** `User.agentPaperTradingEnabledAt`. Null = never granted, or revoked. */
     agentPaperTradingEnabledAt: Date | null;
+    /** `User.suspendedAt`. An agent opens nothing for a suspended person. */
+    suspendedAt?: Date | null;
   } | null;
 
   /** Whether a PaperWallet row already exists for the account. */
@@ -128,6 +130,13 @@ export function authorizeAccount(input: AccountAuthorizationInput): AccountAutho
     // above it.
     return { authorized: false, checks, reason: checks.find((c) => !c.passed)!.detail };
   }
+
+  push(
+    'account-open',
+    'Account is not suspended',
+    !account.suspendedAt,
+    account.suspendedAt ? `Refused: ${account.email} is suspended since ${account.suspendedAt.toISOString()}.` : 'The account is open.',
+  );
 
   const loginable = account.hasPasswordCredential || account.hasGoogleIdentity;
 

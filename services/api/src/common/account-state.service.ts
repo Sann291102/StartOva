@@ -28,24 +28,35 @@ const MOST = 20_000;
 @Injectable()
 export class AccountStateService {
   private readonly known = new Map<string, State>();
+  /** Counts what was forgotten, so that a read begun before a change is not kept after it. */
+  private changes = 0;
 
   constructor(private readonly prisma: PrismaService) {}
 
   async accepts(claims: TokenClaims, now = Date.now()): Promise<boolean> {
-    const state = await this.stateOf(claims.sub, now);
-    return state.open && (claims.sv ?? 0) === state.version;
+    const version = claims.sv ?? 0;
+    let state = await this.stateOf(claims.sub, now);
+    // A token newer than what is remembered: another server changed the account just now.
+    if (version > state.version) {
+      this.forget(claims.sub);
+      state = await this.stateOf(claims.sub, now);
+    }
+    return state.open && version === state.version;
   }
 
   /** Call after a change, so that this server does not go on with the old state. */
   forget(userId: string): void {
+    this.changes += 1;
     this.known.delete(userId);
   }
 
   private async stateOf(userId: string, now: number): Promise<State> {
     const kept = this.known.get(userId);
     if (kept && now - kept.readAt < STATE_MS) return kept;
+    const before = this.changes;
     const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { suspendedAt: true, sessionVersion: true } });
     const state: State = { open: !!user && !user.suspendedAt, version: user?.sessionVersion ?? 0, readAt: now };
+    if (this.changes !== before) return state;
     this.known.delete(userId);
     if (this.known.size >= MOST) this.known.delete(this.known.keys().next().value as string);
     this.known.set(userId, state);

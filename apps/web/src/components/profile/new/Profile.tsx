@@ -172,7 +172,7 @@ function Payments({ overview: d }: { overview: AccountOverview }) {
     <Section title="Payment history" id="payments" data-testid="profile-payments" className="scroll-mt-20">
       <DataTable caption="Payments" rows={d.payments} rowKey={(p) => p.id} empty={<span className="text-[13px] text-muted">No payments yet.</span>} columns={[
         { key: 'date', label: 'Date', cell: (p) => date(p.paidAt ?? p.createdAt) },
-        { key: 'for', label: 'For', align: 'left', cell: (p) => <UiLink href={`/checkout/orders/${p.id}`} className="text-accent hover:underline">{p.label}</UiLink> },
+        { key: 'for', label: 'For', align: 'left', cell: (p) => <UiLink href={`/checkout/orders/${p.id}`} className="block min-w-[120px] whitespace-normal py-1 text-accent hover:underline">{p.label}</UiLink> },
         { key: 'tax', label: 'Tax', hideOnPhone: true, cell: (p) => money(p.taxMinor, p.currency) },
         { key: 'amount', label: 'Amount', cell: (p) => <span title={p.refundedMinor > 0 ? `${money(p.refundedMinor, p.currency)} refunded` : undefined}>{money(p.totalMinor, p.currency)}</span> },
         { key: 'status', label: 'Status', align: 'left', cell: (p) => <span title={p.failureReason ?? undefined}>{PAID[p.status] ?? p.status}</span> },

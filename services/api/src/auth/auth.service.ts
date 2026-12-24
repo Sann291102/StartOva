@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException, Logger, UnauthorizedException, ForbiddenException, Optional } from '@nestjs/common';
+import { Injectable, BadRequestException, ConflictException, Logger, UnauthorizedException, ForbiddenException, Optional } from '@nestjs/common';
 import { TERMS_VERSION } from '@startova/types';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
@@ -163,7 +163,10 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(newPassword, 12);
     // A successful reset also clears any lockout: proving control of the
     // mailbox is a stronger signal than the failed guesses that caused it.
-    await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } });
+    // An address that was never proven may have been registered by a stranger: the
+    // ways in they added are not the owner's, and end with the old password.
+    const strange = user.emailVerifiedAt ? {} : { googleId: null, phone: null, phoneVerifiedAt: null };
+    await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null, ...strange } });
     await this.endSessions(user.id, {}, true);
     await this.audit('user.password_reset.success', user.id, meta);
     // Security email, fire-and-forget (same discipline as notifyLogin): the
@@ -269,9 +272,10 @@ export class AuthService {
     if (user.failedLoginCount > 0 || user.lockedUntil) {
       await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
     }
+    // First the session: a suspended person gets none, and then there was no sign-in to record.
+    const tokens = await this.issue(user.id, user.email);
     await this.audit('user.login.success', user.id, meta);
     this.notifyLogin(user.email, 'password', meta, user.id);
-    const tokens = await this.issue(user.id, user.email);
     return { ...tokens, user: { ...tokens.user, emailVerified: Boolean(user.emailVerifiedAt) } };
   }
 
@@ -335,9 +339,10 @@ export class AuthService {
 
     const linked = await this.prisma.user.findUnique({ where: { googleId: profile.googleId } });
     if (linked) {
+      const tokens = await this.issue(linked.id, linked.email);
       await this.audit('user.login.success', linked.id, meta, { method: 'google' });
       this.notifyLogin(linked.email, 'google', meta, linked.id);
-      return this.issue(linked.id, linked.email);
+      return tokens;
     }
 
     if (!profile.emailVerified) {
@@ -349,8 +354,10 @@ export class AuthService {
       // An account whose address was never proven may have been registered by
       // someone else, waiting for the owner of the address to arrive. Google has
       // now shown who that owner is, so whatever was set up before ends here:
-      // its password, and every session opened with it.
+      // its password, its other ways in, and every session opened with them.
       const unproven = !byEmail.emailVerifiedAt;
+      // A Google account the person chose themselves is not replaced by another one.
+      if (!unproven && byEmail.googleId) throw new ConflictException('Another Google account is linked to this address.');
       const updated = await this.prisma.$transaction(async (tx) => {
         if (unproven) {
           await this.lockSessions(tx, byEmail.id);
@@ -365,13 +372,17 @@ export class AuthService {
             googleId: profile.googleId,
             emailVerifiedAt: byEmail.emailVerifiedAt ?? new Date(),
             // What a stranger agreed to is not the owner's agreement either.
-            ...(unproven ? { passwordHash: null, termsAcceptedAt: null, termsVersion: null } : {}),
+            ...(unproven
+              ? { passwordHash: null, phone: null, phoneVerifiedAt: null, sessionVersion: { increment: 1 }, termsAcceptedAt: null, termsVersion: null }
+              : {}),
           },
         });
       });
+      if (unproven) this.accounts?.forget(updated.id);
+      const tokens = await this.issue(updated.id, updated.email);
       await this.audit('user.google.linked', updated.id, meta);
       this.notifyLogin(updated.email, 'google', meta, updated.id);
-      return this.issue(updated.id, updated.email);
+      return tokens;
     }
 
     // New account with no passwordHash — Google is the only credential until
@@ -418,9 +429,10 @@ export class AuthService {
         where: { id: existing.id },
         data: { phoneVerifiedAt: new Date() },
       });
+      const tokens = await this.issue(existing.id, existing.email);
       await this.audit('user.login.success', existing.id, meta, { method: 'phone' });
       this.notifyLogin(existing.email, 'phone', meta, existing.id);
-      return this.issue(existing.id, existing.email);
+      return tokens;
     }
 
     const created = await this.prisma.user.create({
@@ -442,7 +454,11 @@ export class AuthService {
       await this.audit('session.refresh.success', outcome.userId, meta);
       return outcome.session;
     }
-    if (outcome.copied) await this.reportCopiedSession(outcome.copied.user, outcome.copied.ended, meta);
+    if (outcome.copied) {
+      // Only after the change is written: forgotten sooner, the old state could be read again.
+      this.accounts?.forget(outcome.copied.user.id);
+      await this.reportCopiedSession(outcome.copied.user, outcome.copied.ended, meta);
+    }
     await this.audit('session.refresh.failure', outcome.userId, meta);
     throw new UnauthorizedException('Invalid refresh token');
   }
@@ -476,7 +492,6 @@ export class AuthService {
     if (late && (await tx.refreshToken.count({ where: { userId, sessionId, revokedAt: null } }))) {
       const { count } = await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
       await tx.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
-      this.accounts?.forget(userId);
       return { userId, copied: { user, ended: count } };
     }
     return { userId };

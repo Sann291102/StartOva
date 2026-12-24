@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiExcludeEndpoint, ApiProperty, ApiPropertyOptional, ApiSecurity, ApiTags } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, Length } from 'class-validator';
 import { AdminAccessGuard } from './admin-access.guard';
 import { AdminService } from './admin.service';
@@ -52,6 +53,7 @@ class SuspendDto {
   email!: string;
 
   @ApiProperty({ minLength: 5, maxLength: 300, description: 'Why. Kept in the audit log; the person does not see it.' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @Length(5, 300)
   reason!: string;

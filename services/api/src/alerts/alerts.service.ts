@@ -165,7 +165,7 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
     let after: string | undefined;
     let sent = 0;
     for (;;) {
-      const alerts = await this.prisma.priceAlert.findMany({ where: { state: 'ACTIVE', user: { suspendedAt: null } }, orderBy: { id: 'asc' }, take: BATCH, ...(after ? { cursor: { id: after }, skip: 1 } : {}) });
+      const alerts = await this.prisma.priceAlert.findMany({ where: { state: 'ACTIVE', user: { suspendedAt: null }, ...(after ? { id: { gt: after } } : {}) }, orderBy: { id: 'asc' }, take: BATCH });
       if (alerts.length === 0) return sent;
       const quotes = new Map((await this.prices.liveQuotes([...new Set(alerts.map((a) => a.symbol))])).map((q) => [q.symbol, q]));
       for (const alert of alerts) {

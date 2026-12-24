@@ -185,7 +185,7 @@ export function Sums({ quote: q, paid }: { quote: Sum; paid?: boolean }) {
         { label: q.label, value: money(q.subtotalMinor, q.currency) },
         ...(discount > 0 ? [{ label: `Discount${q.promotionCode ? ` (${q.promotionCode})` : ''}`, value: `−${money(discount, q.currency)}` }] : []),
         ...q.taxLines.filter((t) => t.amountMinor > 0).map((t) => ({ label: `${t.label}${t.ratePercent ? ` (${Number(t.ratePercent)}%)` : ''}`, value: money(t.amountMinor, q.currency) })),
-        ...(q.taxMinor === 0 ? [{ label: 'Tax', value: money(0, q.currency) }] : []),
+        ...(!q.taxLines.some((t) => t.amountMinor > 0) ? [{ label: 'Tax', value: money(q.taxMinor, q.currency) }] : []),
         { label: <b className="text-text">{paid ? 'Total' : 'Total today'}</b>, value: <span className="text-[16px]">{money(q.totalMinor, q.currency)}</span> },
       ]} />
       {q.taxNote && <p className="pt-1.5 text-[12px] text-muted">{q.taxNote}</p>}

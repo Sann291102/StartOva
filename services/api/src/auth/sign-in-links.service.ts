@@ -10,6 +10,8 @@ import { OtpService } from './otp.service';
 /** Ties the way back from Google to the person who asked for the link. */
 export const GOOGLE_LINK_COOKIE = 'so_glink';
 const PLACEHOLDER = '@phone.startova.local';
+/** How long Google may take to send the person back. */
+const TICKET_MS = 10 * 60_000;
 
 interface Meta {
   ip?: string;
@@ -48,30 +50,52 @@ export class SignInLinksService {
   async prove(userId: string, password?: string): Promise<User> {
     const user = await this.owner(userId);
     if (user.passwordHash && !(password && (await bcrypt.compare(password, user.passwordHash)))) {
+      if (password) await this.prisma.auditEvent.create({ data: { userId, eventType: 'user.links.password_failed' } }).catch(() => undefined);
       throw new ForbiddenException(password ? 'That password is not right.' : 'Type your password to change how you sign in.');
     }
     return user;
   }
 
+  /**
+   * A new way in only for an address that is proven. Otherwise a stranger could
+   * register somebody's address, add a phone of their own, and keep it when the
+   * owner arrives. An account made with a phone number has proven that number.
+   */
+  async proveToAdd(userId: string, password?: string): Promise<User> {
+    const user = await this.prove(userId, password);
+    this.mustBeProven(user);
+    return user;
+  }
+  private mustBeProven(user: User): void {
+    if (!user.emailVerifiedAt && !(user.email.endsWith(PLACEHOLDER) && user.phoneVerifiedAt)) throw new ForbiddenException('Verify your email address first.');
+  }
+
   // ---------------------------------------------------------------- google
 
   /** Goes into an HttpOnly cookie. Not a token: it opens nothing but this one way back. */
-  googleTicket(userId: string, stateHash: string): string {
-    return `${userId}.${this.sign(userId, stateHash)}`;
+  googleTicket(user: Pick<User, 'id' | 'sessionVersion'>, stateHash: string, now = Date.now()): string {
+    const until = String(now + TICKET_MS);
+    return `${user.id}.${until}.${this.sign(user, until, stateHash)}`;
   }
-  /** Whose link this is, or null when the ticket was not made for this answer of Google. */
-  readGoogleTicket(ticket: string | null, stateHash: string): string | null {
-    const [userId, mac] = ticket?.split('.') ?? [];
-    if (!userId || !mac) return null;
-    const [a, b] = [Buffer.from(mac), Buffer.from(this.sign(userId, stateHash))];
+  /**
+   * Whose link this is, or null: not made for this answer of Google, too old, or the
+   * sessions of the person were ended (a changed password, a suspension) since.
+   */
+  async readGoogleTicket(ticket: string | null, stateHash: string, now = Date.now()): Promise<string | null> {
+    const [userId, until, mac] = ticket?.split('.') ?? [];
+    if (!userId || !until || !mac || !(Number(until) > now)) return null;
+    const user = await this.prisma.user.findUnique({ where: { id: userId }, select: { id: true, sessionVersion: true, suspendedAt: true } });
+    if (!user || user.suspendedAt) return null;
+    const [a, b] = [Buffer.from(mac), Buffer.from(this.sign(user, until, stateHash))];
     return a.length === b.length && timingSafeEqual(a, b) ? userId : null;
   }
-  private sign(userId: string, stateHash: string): string {
-    return createHmac('sha256', process.env.JWT_SECRET ?? '').update(`google-link|${userId}|${stateHash}`).digest('base64url');
+  private sign(user: Pick<User, 'id' | 'sessionVersion'>, until: string, stateHash: string): string {
+    return createHmac('sha256', process.env.JWT_SECRET ?? '').update(`google-link|${user.id}|${user.sessionVersion}|${until}|${stateHash}`).digest('base64url');
   }
 
   async addGoogle(userId: string, profile: GoogleProfile, meta: Meta = {}): Promise<void> {
     const user = await this.owner(userId);
+    this.mustBeProven(user);
     if (user.googleId === profile.googleId) return;
     if (user.googleId) throw new ConflictException('Another Google account is linked. Remove it first.');
     await this.claim(userId, { googleId: profile.googleId }, { googleId: null }, 'This Google account belongs to another StartOva account.');
@@ -84,6 +108,7 @@ export class SignInLinksService {
     // First the code: only who holds the number learns whether it is in use.
     await this.otp.verify(phone, OtpPurpose.phone_verify, code);
     const user = await this.owner(userId);
+    this.mustBeProven(user);
     if (user.phone === phone) return;
     if (user.phone) throw new ConflictException('Another number is linked. Remove it first.');
     await this.claim(userId, { phone, phoneVerifiedAt: new Date() }, { phone: null }, 'This number belongs to another StartOva account.');
@@ -100,6 +125,9 @@ export class SignInLinksService {
       const ways = waysOf(row);
       if (!ways[way]) return null;
       if (Object.values(ways).filter(Boolean).length === 1) throw new BadRequestException('This is the only way you can sign in. Add another one first.');
+      // The address of such an account is made up from its number: without the number
+      // nothing about it is proven, and the number could not be used again.
+      if (way === 'phone' && row.email.endsWith(PLACEHOLDER)) throw new BadRequestException('This account was made with this number, so the number stays.');
       return tx.user.update({ where: { id: userId }, data: way === 'google' ? { googleId: null } : { phone: null, phoneVerifiedAt: null } });
     });
     if (user) await this.report(user, way, false, meta);
@@ -135,7 +163,7 @@ export class SignInLinksService {
       {
         Email: user.email,
         EventTitle: `${name} was ${added ? 'added to' : 'removed from'} your sign-in`,
-        EventDetail: `${name} ${added ? 'can now be used' : 'can no longer be used'} to sign in to ${user.email}. If this was not you, change your password.`,
+        EventDetail: `${name} ${added ? 'can now be used' : 'can no longer be used'} to sign in to ${user.email}.${way === 'google' && !added ? ' Continue with Google adds it again if its address is the address of this account.' : ''} If this was not you, change your password.`,
         When: `${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'medium', timeStyle: 'short' })} IST`,
         Method: way === 'google' ? 'Google' : 'Phone code',
         Ip: meta.ip,

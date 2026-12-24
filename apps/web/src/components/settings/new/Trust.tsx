@@ -205,7 +205,7 @@ function LinkWindow({ asked, withPassword, onClose, onDone }: { asked: Asked; wi
   return (
     <Dialog open title={TITLES[asked]} onClose={onClose} busy={go.isPending}>
       <form onSubmit={submit} className="flex flex-col gap-3">
-        <p>{removes ? 'You can no longer sign in with it. You get an email about this change.' : asked === 'add-google' ? 'You go to Google to choose the account, and come back here.' : sent ? `A code was sent to ${number}.` : 'A code is sent to the number to prove it is yours.'}</p>
+        <p>{removes ? `You can no longer sign in with it. You get an email about this change.${asked === 'drop-google' ? ' If its address is the address of your StartOva account, “Continue with Google” adds it again.' : ''}` : asked === 'add-google' ? 'You go to Google to choose the account, and come back here.' : sent ? `A code was sent to ${number}.` : 'A code is sent to the number to prove it is yours.'}</p>
         {asked === 'add-phone' && !sent && <Field label="Phone number" hint="With the country code, for example +91.">{(c) => <TextInput {...c} type="tel" autoComplete="tel" maxLength={20} value={phone} onChange={(e) => setPhone(e.target.value)} />}</Field>}
         {asked === 'add-phone' && sent && <Field label="Code">{(c) => <TextInput {...c} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value)} className="tabular-nums" />}</Field>}
         {withPassword && !sent && <Field label="Your StartOva password">{(c) => <TextInput {...c} type="password" autoComplete="current-password" maxLength={200} value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>}

@@ -350,7 +350,7 @@ export class AuthController {
       const profile = await this.google.exchange(code);
       if (ticket) {
         // Somebody signed in asked to add Google. This never signs anybody in.
-        const userId = this.links.readGoogleTicket(ticket, state!);
+        const userId = await this.links.readGoogleTicket(ticket, state!);
         if (!userId) return fail('The link was not begun in this browser.');
         await this.links.addGoogle(userId, profile, meta(req));
         return res.redirect(`${frontend}/settings/integrations?link=google`);
@@ -571,11 +571,11 @@ export class AuthController {
   @HttpCode(200)
   @Post('links/google')
   async linkGoogle(@Req() req: any, @Res({ passthrough: true }) res: any, @Body() dto: LinkDto) {
-    await this.links.prove(req.user.sub, dto.password);
+    const user = await this.links.proveToAdd(req.user.sub, dto.password);
     const { url, rawState } = this.google.start();
     const cookie = (name: string, value: string) => res.append('Set-Cookie', serializeSecureCookie({ name, value, maxAgeSeconds: GOOGLE_STATE_TTL_SECONDS, path: '/' }));
     cookie(GOOGLE_STATE_COOKIE, rawState);
-    cookie(GOOGLE_LINK_COOKIE, this.links.googleTicket(req.user.sub, new URL(url).searchParams.get('state')!));
+    cookie(GOOGLE_LINK_COOKIE, this.links.googleTicket(user, new URL(url).searchParams.get('state')!));
     return { url };
   }
 
@@ -596,7 +596,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('links/phone/request')
   async linkPhoneCode(@Req() req: any, @Body() dto: LinkPhoneCodeDto) {
-    await this.links.prove(req.user.sub, dto.password);
+    await this.links.proveToAdd(req.user.sub, dto.password);
     return this.auth.requestPhoneCode(dto.phone, meta(req));
   }
 
@@ -606,7 +606,7 @@ export class AuthController {
   @HttpCode(200)
   @Post('links/phone')
   async linkPhone(@Req() req: any, @Body() dto: LinkPhoneDto) {
-    await this.links.prove(req.user.sub, dto.password);
+    await this.links.proveToAdd(req.user.sub, dto.password);
     await this.links.addPhone(req.user.sub, dto.phone, dto.code, meta(req));
     return this.links.list(req.user.sub);
   }

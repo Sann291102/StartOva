@@ -127,16 +127,48 @@ describe.skipIf(!URL)('account status and sign-in links (real Postgres)', () => 
 
   it('adds Google only for the person who asked, in the same answer of Google', async () => {
     const [me, other] = [await person(), await person()];
-    const ticket = links.googleTicket(me.id, 'state-1');
-    expect(links.readGoogleTicket(ticket, 'state-1')).toBe(me.id);
-    for (const bad of [null, '', me.id, `${other.id}.${ticket.split('.')[1]}`]) expect(links.readGoogleTicket(bad, 'state-1')).toBeNull();
-    expect(links.readGoogleTicket(ticket, 'state-2')).toBeNull();
+    const ticket = links.googleTicket(me, 'state-1');
+    expect(await links.readGoogleTicket(ticket, 'state-1')).toBe(me.id);
+    for (const bad of [null, '', me.id, `${other.id}.${ticket.split('.').slice(1).join('.')}`]) expect(await links.readGoogleTicket(bad, 'state-1')).toBeNull();
+    expect(await links.readGoogleTicket(ticket, 'state-2')).toBeNull();
+    // Not after ten minutes, and not after the sessions of the person were ended.
+    expect(await links.readGoogleTicket(ticket, 'state-1', Date.now() + 11 * 60_000)).toBeNull();
+    await auth.revokeOtherSessions(me.id);
+    expect(await links.readGoogleTicket(ticket, 'state-1')).toBeNull();
 
     const google = { googleId: `g-${randomUUID()}`, email: 'another@example.com', emailVerified: true };
     const both = await Promise.allSettled([links.addGoogle(me.id, google), links.addGoogle(other.id, google)]);
     expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     // The address of the account stays what it was.
     expect((await prisma.user.findUniqueOrThrow({ where: { id: me.id } })).email).toBe(me.email);
+  });
+
+  it('a stranger who registered an address first keeps nothing when its owner arrives', async () => {
+    const phone = () => `+9160000${Math.floor(10_000 + Math.random() * 89_999)}`;
+    const early = await person({ emailVerifiedAt: null });
+    await expect(links.proveToAdd(early.id, PASSWORD)).rejects.toMatchObject({ status: 403 });
+    await expect(links.addPhone(early.id, phone(), '123456')).rejects.toMatchObject({ status: 403 });
+
+    // Even if a number got there in another way.
+    await prisma.user.update({ where: { id: early.id }, data: { phone: phone(), phoneVerifiedAt: new Date() } });
+    const theirs = (await auth.login(early.email, PASSWORD)).accessToken;
+    expect(await enters(theirs)).toBe(true);
+    const owner = await auth.loginWithGoogle({ googleId: `g-${randomUUID()}`, email: early.email, emailVerified: true });
+    expect(await enters(theirs)).toBe(false);
+    expect(await enters(owner.accessToken)).toBe(true);
+    expect(await prisma.user.findUniqueOrThrow({ where: { id: early.id } })).toMatchObject({ phone: null, passwordHash: null });
+
+    // A Google account the person linked is not replaced by another one at the same address.
+    await expect(auth.loginWithGoogle({ googleId: `g-${randomUUID()}`, email: early.email, emailVerified: true })).rejects.toMatchObject({ status: 409 });
+  });
+
+  it('a server that remembers the old state takes a newer token at once', async () => {
+    const user = await person();
+    expect(await enters((await auth.login(user.email, PASSWORD)).accessToken)).toBe(true);
+    // Another server changes the account; this one is not told.
+    const { sessionVersion } = await prisma.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
+    expect(await enters(jwt.sign({ sub: user.id, email: user.email, sv: sessionVersion }))).toBe(true);
+    expect(await enters(jwt.sign({ sub: user.id, email: user.email, sv: sessionVersion - 1 }))).toBe(false);
   });
 
   it('asks for the password where there is one', async () => {
@@ -152,6 +184,9 @@ describe.skipIf(!URL)('account status and sign-in links (real Postgres)', () => 
     const user = await person({ passwordHash: null, googleId: `g-${randomUUID()}`, phone: phone() });
     const both = await Promise.allSettled([links.remove(user.id, 'google'), links.remove(user.id, 'phone')]);
     expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    // The number an account was made with stays, also when there is Google.
+    const made = await person({ email: `${randomUUID()}@phone.startova.local`, phone: phone(), googleId: `g-${randomUUID()}` });
+    await expect(links.remove(made.id, 'phone')).rejects.toMatchObject({ status: 400 });
     // A password on a made-up address of a phone account is no way in.
     const only = await person({ email: `${randomUUID()}@phone.startova.local`, phone: phone() });
     await expect(links.remove(only.id, 'phone')).rejects.toMatchObject({ status: 400 });
