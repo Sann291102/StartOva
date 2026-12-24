@@ -3,7 +3,7 @@ import { NAV_ITEMS } from '@/components/shell/nav-config';
 import { DEFAULT_WATCHLIST, HEADLINE_INDICES, NOTABLE_STOCKS, TICKER_EXTRA_INDICES } from '@/lib/reference/instruments';
 import { FO_STOCK_UNIVERSE } from '@/lib/reference/foUniverse';
 import { ALL_NSE_INDICES } from '@/lib/reference/nseIndices';
-import { LEARNING_PATH_NAMES, LEARNING_TOPICS } from '@/lib/reference/learning';
+import { LESSON_NAMES } from '@/lib/reference/lessons';
 import type { SearchContext, SearchProvider, SearchResult } from './types';
 
 function matches(query: string, ...haystack: string[]): boolean {
@@ -70,33 +70,15 @@ const stockProvider: SearchProvider = {
 };
 
 // ---------------------------------------------------------------------------
-// Learning topics
+// Lessons, each by its own name
 // ---------------------------------------------------------------------------
 const learningProvider: SearchProvider = {
   id: 'learning',
   label: 'Lessons',
-  search: (query, ctx) => {
-    if (!query) return [];
-    const cats = LEARNING_TOPICS.filter((c) => matches(query, c.name));
-    const paths = LEARNING_PATH_NAMES.filter((name) => matches(query, name)).map((name) => ({ name }));
-    const results: SearchResult[] = [
-      ...paths.map((p) => ({
-        id: `learn-path-${p.name}`,
-        title: p.name,
-        subtitle: 'Learning path',
-        href: '/learning',
-        action: () => ctx.navigate('/learning'),
-      })),
-      ...cats.map((c) => ({
-        id: `learn-cat-${c.name}`,
-        title: c.name,
-        subtitle: c.tier,
-        href: '/learning',
-        action: () => ctx.navigate('/learning'),
-      })),
-    ];
-    return results.slice(0, 4);
-  },
+  search: (query, ctx) => (query ? LESSON_NAMES.filter((l) => matches(query, l.title)).slice(0, 4).map(({ id, title }) => {
+    const href = `/learning/lessons/${id}`;
+    return { id: `lesson-${id}`, title, subtitle: 'Lesson', href, action: () => ctx.navigate(href) };
+  }) : []),
 };
 
 // ---------------------------------------------------------------------------
@@ -115,8 +97,7 @@ const commandsProvider: SearchProvider = {
       command('sidebar', 'Open or close the menu', ctx.toggleSidebar, '['),
       command('notifications', 'Show alerts and notifications', ctx.openNotifications),
       command('shortcuts', 'Keyboard shortcuts', ctx.openShortcutsHelp, '?'),
-      command('reset-layout', 'Reset workspace layout', ctx.resetLayout),
-      command('new-tab', 'New workspace tab', ctx.newWorkspaceTab),
+      command('reset-layout', 'Reset the layout of Trade', ctx.resetLayout),
       { id: 'cmd-upgrade', title: 'StartOva Intelligence plans', subtitle: 'Plans and prices', href: '/intelligence/plans', action: () => ctx.navigate('/intelligence/plans') },
     ];
     if (!query) return [];

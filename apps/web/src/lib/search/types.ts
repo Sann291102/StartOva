@@ -19,7 +19,6 @@ export interface SearchContext {
   openNotifications: () => void;
   openShortcutsHelp: () => void;
   resetLayout: () => void;
-  newWorkspaceTab: () => void;
   askAssistant: (question: string) => void;
 }
 

@@ -51,7 +51,6 @@ function SearchWindow({ close }: { close: () => void }) {
       openNotifications: () => s.setNotificationCenterOpen(true),
       openShortcutsHelp: () => s.setShortcutsHelpOpen(true),
       resetLayout: () => s.applyLayout(s.activeTab().activeLayoutId),
-      newWorkspaceTab: () => { s.addWorkspaceTab(); },
       askAssistant: (question) => s.askAssistant(question),
     };
   }, [router]);

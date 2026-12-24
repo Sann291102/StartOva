@@ -1,4 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { LESSON_NAMES } from '@/lib/reference/lessons';
 import { daysInARow, pictureOf, readReading, topicOf, weekOf, withPart } from './home';
 
 const at = (iso: string) => Date.parse(`${iso}:00+05:30`);
@@ -36,4 +39,11 @@ it('gives every topic a name of the design and every name its own picture', () =
   expect(pictureOf('a')).toEqual(pictureOf('a'));
   expect(pictureOf('a')).not.toEqual(pictureOf('b'));
   for (const c of pictureOf('trend')) expect(c.h >= Math.max(c.o, c.c) && c.l <= Math.min(c.o, c.c)).toBe(true);
+});
+
+it('the search knows every lesson of the server by its name', () => {
+  const text = ['lessons-beginner', 'lessons-advanced'].map((f) => readFileSync(fileURLToPath(new URL(`../../../../../services/api/src/learning/curriculum/${f}.ts`, import.meta.url)), 'utf8')).join('');
+  const server = Array.from(text.matchAll(/^ {4}id: '([\w-]+)',\s+(?:track: '\w+',\s+)?(?:topic: '[\w-]+',\s+)?title: '([^']+)'/gm), (m) => ({ id: m[1], title: m[2] }));
+  expect(server.length).toBeGreaterThan(10);
+  expect([...LESSON_NAMES]).toEqual(server);
 });
