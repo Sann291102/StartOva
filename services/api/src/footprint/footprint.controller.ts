@@ -1,0 +1,94 @@
+import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { FOOTPRINT_TIMEFRAMES, type FootprintTimeframe } from '@startova/market-data';
+import { Type } from 'class-transformer';
+import { IsIn, IsString, Matches, MaxLength } from 'class-validator';
+import { AuthGuard } from '../auth/auth.guard';
+import { SECURITY } from '../swagger/swagger.setup';
+import { IntelligenceAccessGuard } from '../workstation/intelligence-access.guard';
+import { FootprintAccessService, FootprintGuard } from './footprint.access';
+import { FootprintService, type ChartRequest } from './footprint.service';
+
+/** Charts on one screen. The screen asks for all of them in one request. */
+export const MAX_CHARTS = 4;
+const KEY = '(NSE|BSE):[A-Z0-9&_-]{1,30}';
+const CHART = `${KEY}:(1|5|15)(:\\d{13})?`;
+const CHARTS_RE = new RegExp(`^${CHART}(,${CHART}){0,${MAX_CHARTS - 1}}$`);
+/** One request every two seconds per tab, with room for a few tabs. */
+const BARS_LIMIT = { route: { ttl: 60_000, limit: 150 } };
+const CANDLES_LIMIT = { route: { ttl: 60_000, limit: 60 } };
+
+export class BarsQuery {
+  @ApiProperty({ description: `Up to ${MAX_CHARTS} charts, each EXCHANGE:SYMBOL:MINUTES, with the start of the oldest wanted candle (epoch ms) on an update.`, example: 'NSE:RELIANCE:5,BSE:RELIANCE:5:1798084500000' })
+  @IsString()
+  @MaxLength(250)
+  @Matches(CHARTS_RE)
+  charts!: string;
+}
+
+export class CandlesQuery {
+  @ApiProperty({ example: 'BSE:RELIANCE' })
+  @IsString()
+  @Matches(new RegExp(`^${KEY}$`))
+  key!: string;
+
+  @ApiProperty({ enum: FOOTPRINT_TIMEFRAMES })
+  @Type(() => Number)
+  @IsIn([...FOOTPRINT_TIMEFRAMES])
+  tf!: FootprintTimeframe;
+}
+
+export function readCharts(charts: string): ChartRequest[] {
+  return charts.split(',').map((c) => {
+    const [exchange, symbol, tf, from] = c.split(':');
+    return { key: `${exchange}:${symbol}`, timeframe: Number(tf) as FootprintTimeframe, ...(from ? { from: Number(from) } : {}) };
+  });
+}
+
+/**
+ * The footprint inside StartOva Intelligence: sold and bought volume at each price,
+ * the side estimated. Read-only, market-wide, no user data. Three doors, in this
+ * order: signed in, the Intelligence subscription, an internal account.
+ */
+@ApiTags('Intelligence (footprint)')
+@ApiBearerAuth(SECURITY.bearer)
+@ApiResponse({ status: 401, description: 'No valid access token.' })
+@ApiResponse({ status: 403, description: 'No Intelligence access, or the footprint is not open for this account (reason in the body).' })
+@UseGuards(AuthGuard, IntelligenceAccessGuard, FootprintGuard)
+@Controller('footprint')
+export class FootprintController {
+  constructor(private readonly footprint: FootprintService) {}
+
+  /** The stocks that are recorded, and the state of market, feed and storage. */
+  @Get('status')
+  status() {
+    return this.footprint.status();
+  }
+
+  @Get('bars')
+  @Throttle(BARS_LIMIT)
+  bars(@Query() q: BarsQuery) {
+    return this.footprint.bars(readCharts(q.charts));
+  }
+
+  @Get('candles')
+  @Throttle(CANDLES_LIMIT)
+  candles(@Query() q: CandlesQuery) {
+    return this.footprint.candles(q.key, q.tf);
+  }
+}
+
+/** Whether the caller sees the Footprint view at all. Says nothing about anyone else. */
+@ApiTags('Intelligence (footprint)')
+@ApiBearerAuth(SECURITY.bearer)
+@UseGuards(AuthGuard)
+@Controller('footprint')
+export class FootprintAccessController {
+  constructor(private readonly access: FootprintAccessService) {}
+
+  @Get('access')
+  mine(@Req() req: { user: { sub: string } }) {
+    return this.access.decide(req.user.sub);
+  }
+}

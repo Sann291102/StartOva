@@ -25,6 +25,7 @@ const KNOWN_ROUTES = [
   '/instrument',
   '/companyinfo',
   '/stream',
+  '/footprint',
   '/status',
   '/health',
 ] as const;
