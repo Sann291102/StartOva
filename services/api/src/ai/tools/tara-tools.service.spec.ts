@@ -15,6 +15,7 @@ import {
   validateRequestedUiAction,
 } from './tara-tools.service';
 import { TARA_TOOL_NAMES } from './tool-envelope';
+import type { IntelligenceAccessService } from '../../workstation/intelligence-access.service';
 
 function makeToolsService(overrides: Partial<{
   prisma: Partial<PrismaService>;
@@ -24,7 +25,7 @@ function makeToolsService(overrides: Partial<{
   research: Partial<ResearchService>;
   news: Partial<NewsService>;
   knowledge: Partial<HybridKnowledgeService>;
-}> = {}) {
+}> = {}, intelligence = true) {
   const prisma = {
     instrument: { findUnique: vi.fn(async () => null) },
     candle: { findMany: vi.fn(async () => []) },
@@ -86,7 +87,7 @@ function makeToolsService(overrides: Partial<{
     ...overrides.knowledge,
   } as unknown as HybridKnowledgeService;
 
-  return new TaraToolsService(prisma, marketData, marketIntel, workstation, research, news, knowledge);
+  return new TaraToolsService(prisma, marketData, marketIntel, workstation, research, news, knowledge, undefined, undefined, { decide: async () => ({ allowed: intelligence }) } as unknown as IntelligenceAccessService);
 }
 
 describe('TaraToolsService registry & boundaries', () => {
@@ -124,6 +125,25 @@ describe('TaraToolsService registry & boundaries', () => {
     expect(env.data).toBeNull();
     expect(ctx.traces[0]?.tool).toBe('unknown_tool');
     expect(ctx.traces[0]?.status).toBe('restricted');
+  });
+
+  it('tells nobody without Intelligence what that screen would refuse', async () => {
+    const search = vi.fn(async () => ({ query: 'x', covered: false, matchMode: 'none', minScore: 0, chunks: [], note: '' }));
+    const row = { symbol: 'TESTONE', changePct: 1, rank: 1 };
+    const world = { knowledge: { search } as never, marketIntel: { intel: async () => ({ status: 'ok', breadth: { label: 'Mixed' }, boards: { bull: { rows: [row] }, bear: { rows: [row] } }, snapshotAt: new Date().toISOString() }) } as never };
+    const ask = (svc: TaraToolsService, tool: string) => svc.invoke(tool, { query: 'order block', kinds: ['prior_analysis'] }, { userId: 'u', traces: [] } as never);
+    const free = makeToolsService(world, false);
+    for (const tool of ['get_structure_findings', 'get_previous_analysis']) expect((await ask(free, tool)).status, tool).toBe('restricted');
+    const breadth = (await ask(free, 'get_market_breadth')) as unknown as { status: string; data: object };
+    expect(breadth.status).toBe('ok');
+    expect(Object.keys(breadth.data)).toEqual(['breadth', 'label']);
+    await ask(free, 'search_knowledge_and_research');
+    expect(search).toHaveBeenLastCalledWith('order block', expect.objectContaining({ kinds: ['concept'] }));
+
+    const subscriber = makeToolsService(world);
+    expect(Object.keys(((await ask(subscriber, 'get_market_breadth')) as unknown as { data: object }).data)).toContain('topStrength');
+    await ask(subscriber, 'search_knowledge_and_research');
+    expect(search).toHaveBeenLastCalledWith('order block', expect.objectContaining({ kinds: ['prior_analysis'] }));
   });
 
   it('omits zoneId from get_structure_findings and records safe summary fields only', async () => {

@@ -28,6 +28,7 @@ import { EmailService } from '../mail/email.service';
 function stubPrisma(): PrismaService {
   return {
     otp: {
+      count: async () => 0,
       findFirst: async () => null, // no cooldown row
       updateMany: async () => ({ count: 0 }),
       create: async () => ({}),

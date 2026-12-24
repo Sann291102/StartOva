@@ -35,6 +35,11 @@ const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 /** Throttle: refuse to mint a second code within this window. */
 const RESEND_COOLDOWN_MS = 60 * 1000;
+/**
+ * Codes for one address or number in 24 hours. Limits per caller do not stop somebody with many addresses of their own;
+ * this one does: at most 10 x 5 guesses a day in a million, and no flood of paid messages to one phone.
+ */
+const MAX_CODES_PER_DAY = 10;
 
 const SUBJECTS: Record<OtpPurpose, string> = {
   login: 'Your StartOva sign-in code',
@@ -96,13 +101,20 @@ export class OtpService {
       where: {
         destination,
         purpose,
-        consumedAt: null,
+        // A code used up by wrong tries counts as well, or guessing would never have to wait. One that was right does not.
+        OR: [{ consumedAt: null }, { attempts: { gte: MAX_ATTEMPTS } }],
         createdAt: { gt: new Date(Date.now() - RESEND_COOLDOWN_MS) },
       },
       orderBy: { createdAt: 'desc' },
     });
     if (recent) {
       throw new BadRequestException('A code was just sent. Please wait a minute before requesting another.');
+    }
+
+    const today = await this.prisma.otp.count({ where: { destination, purpose, createdAt: { gt: new Date(Date.now() - 86_400_000) } } });
+    if (today >= MAX_CODES_PER_DAY) {
+      this.logger.warn(`no more ${purpose} codes for one destination today (${today} in 24 hours)`);
+      throw new BadRequestException('Too many codes were asked for today. Please try again tomorrow.');
     }
 
     // Supersede any still-live code for this destination+purpose.
@@ -161,18 +173,17 @@ export class OtpService {
     if (!row || row.expiresAt < new Date()) {
       throw new BadRequestException('That code is invalid or has expired.');
     }
-    if (row.attempts >= MAX_ATTEMPTS) {
-      // Burn it — an attacker must pay the cooldown to get another target.
-      await this.prisma.otp.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
-      // The same words as for a wrong code: only an address with an account has a code to use up.
-      throw new BadRequestException('That code is invalid or has expired.');
-    }
-    if (row.codeHash !== this.hash(code.trim())) {
-      await this.prisma.otp.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
+    // The try is counted before the code is looked at, in one statement: guesses sent together cannot share a count.
+    // The same words as for a wrong code: only an address with an account has a code to use up.
+    const counted = await this.prisma.otp.updateMany({ where: { id: row.id, consumedAt: null, attempts: { lt: MAX_ATTEMPTS } }, data: { attempts: { increment: 1 } } });
+    if (counted.count === 0 || row.codeHash !== this.hash(code.trim())) {
       throw new BadRequestException('That code is invalid or has expired.');
     }
 
-    await this.prisma.otp.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
+    // One code opens one door: of two right answers at the same moment only the first counts. The try is given back, so
+    // a right code never looks like one that was used up by guessing.
+    const used = await this.prisma.otp.updateMany({ where: { id: row.id, consumedAt: null }, data: { consumedAt: new Date(), attempts: { decrement: 1 } } });
+    if (used.count === 0) throw new BadRequestException('That code is invalid or has expired.');
   }
 
   /**
