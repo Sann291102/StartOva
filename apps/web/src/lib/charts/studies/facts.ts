@@ -1,7 +1,7 @@
 import { fetchDhanExpiryList, fetchDhanOptionChain } from '../../dhanLiveFeed';
 import { fetchToday, type DisciplineLimit } from '../../discipline';
 import { fetchNews } from '../../news';
-import { fetchTrades } from '../../oms';
+import { fetchTrades, parseOptionSymbol } from '../../oms';
 import type { StudyFact } from './catalogue';
 import { indianDay, type StudyFacts } from './kit';
 
@@ -13,6 +13,12 @@ const RULES: Record<DisciplineLimit, string> = { MAX_TRADES: 'limit of trades', 
 
 /** The first date of the list that is not over, whatever order the list has. */
 const nextExpiry = async (symbol: string) => (await fetchDhanExpiryList(symbol)).map((d) => d.slice(0, 10)).sort().find((d) => d >= indianDay(new Date())) ?? null;
+
+/** The chart of a contract is called "NIFTY 24300 CE"; a trade of it "NIFTY:20261231:24300:CE". */
+export function isOnChart(traded: string, chart: string): boolean {
+  const contract = parseOptionSymbol(traded.toUpperCase());
+  return (contract ? `${contract.underlying} ${contract.strike} ${contract.optionType}` : traded.toUpperCase()) === chart.toUpperCase();
+}
 
 const LOAD: Record<StudyFact, (symbol: string) => Promise<StudyFacts>> = {
   async expiry(symbol) {
@@ -28,7 +34,7 @@ const LOAD: Record<StudyFact, (symbol: string) => Promise<StudyFacts>> = {
     return { news: (await fetchNews(40)).map((n) => ({ title: n.title, at: new Date(n.publishedAt) })).filter((n) => Number.isFinite(n.at.getTime())) };
   },
   async fills(symbol) {
-    const own = (await fetchTrades()).filter((t) => t.instrument?.symbol.toUpperCase() === symbol.toUpperCase());
+    const own = (await fetchTrades()).filter((t) => t.instrument && isOnChart(t.instrument.symbol, symbol));
     return { fills: own.map((t) => ({ side: t.side === 'BUY' ? 'buy' as const : 'sell' as const, at: new Date(t.executedAt), price: Number(t.fillPrice) })) };
   },
   async rule() {

@@ -25,6 +25,9 @@ export function rememberStep(step: TaraStep): void {
   steps = [...steps, step].slice(-MOST);
 }
 
+/** For the next person: a step can hold the drawings of somebody's own trades. */
+export const forgetSteps = () => { steps = []; };
+
 /** The newest step on this chart, taken out of the list. */
 export function takeStep(seriesKey: string): TaraStep | null {
   const i = steps.findLastIndex((s) => s.seriesKey === seriesKey);

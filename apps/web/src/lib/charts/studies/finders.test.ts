@@ -3,6 +3,7 @@ import type { Candle } from '@startova/types';
 import { candleTime } from '../drawings';
 import { swings, turns } from './bars';
 import { STUDY_IDS, type StudyId } from './catalogue';
+import { isOnChart } from './facts';
 import { runStudy, type StudyInput } from './run';
 import { cornersOf, TEST_MARKETS, testMarket, type TestMarket } from './testMarkets';
 
@@ -235,6 +236,12 @@ describe('walkthroughs', () => {
     expect(on('my-trades', 'turn', {}, { facts: { fills } }).say).toMatch(/^2 paper trades today\. .*\+1\.00% your way over 11 bars/);
     expect(on('my-trades', 'turn', {}, { facts: { fills: [] } }).say).toContain('no paper trades');
     expect(on('my-trades', 'turn').say).toContain('cannot read');
+  });
+  it('a trade belongs to the chart of its own instrument only', () => {
+    expect(isOnChart('RELIANCE', 'RELIANCE')).toBe(true);
+    expect(isOnChart('NIFTY:20261231:24300:CE', 'NIFTY 24300 CE')).toBe(true);
+    expect(isOnChart('NIFTY:20261231:24300:CE', 'NIFTY')).toBe(false);
+    expect(isOnChart('NIFTY:20261231:24300:PE', 'NIFTY 24300 CE')).toBe(false);
   });
   it('a rule that was passed, and the trades after it', () => {
     const rule = { name: 'daily loss limit', at: at(78) };
