@@ -89,6 +89,8 @@ export class FootprintRecorder {
   private readonly dirty = new Set<string>();
   private readonly lastTrade = new Map<string, number>();
   private readonly dayVolume = new Map<string, number>();
+  /** Shares in today's rows, kept as they come in: the status is asked for every second. */
+  private readonly recorded = new Map<string, number>();
   private day: number;
   private loaded = false;
   private busy: Promise<void> | null = null;
@@ -109,6 +111,7 @@ export class FootprintRecorder {
     const id = `${trade.key}|${trade.time}`;
     this.bars.set(id, addTrade(this.bars.get(id) ?? null, trade));
     this.dirty.add(id);
+    this.count(trade.key, trade.sellVolume + trade.buyVolume);
     this.lastTrade.set(trade.key, tick.tradedAt);
   }
 
@@ -122,9 +125,11 @@ export class FootprintRecorder {
   }
 
   volume(key: string): FootprintVolume {
-    let recorded = 0;
-    for (const [id, bar] of this.bars) if (bar.time >= this.day && id.startsWith(`${key}|`)) for (const l of bar.levels) recorded += l.sellVolume + l.buyVolume;
-    return { exchange: this.dayVolume.get(key) ?? null, recorded };
+    return { exchange: this.dayVolume.get(key) ?? null, recorded: this.recorded.get(key) ?? 0 };
+  }
+
+  private count(key: string, shares: number): void {
+    this.recorded.set(key, (this.recorded.get(key) ?? 0) + shares);
   }
 
   storage(): { ok: boolean; reason: string | null } {
@@ -140,6 +145,7 @@ export class FootprintRecorder {
         const id = `${key}|${bar.time}`;
         const now = this.bars.get(id);
         this.bars.set(id, now ? mergeBars(bar, now) : bar);
+        if (bar.time >= this.day) this.count(key, bar.levels.reduce((n, l) => n + l.sellVolume + l.buyVolume, 0));
       }
       this.loaded = true;
       this.ok();
@@ -173,6 +179,7 @@ export class FootprintRecorder {
   /** Yesterday's minutes leave the memory once they are saved. */
   private newDay(day: number): void {
     this.day = day;
+    this.recorded.clear();
     for (const [id, bar] of this.bars) if (bar.time < day && !this.dirty.has(id)) this.bars.delete(id);
   }
 

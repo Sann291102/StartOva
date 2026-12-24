@@ -60,6 +60,7 @@ describe('footprint recorder', () => {
     await two.r.load();
     await two.r.flush();
     expect(volume(one.store.at(NSE, '10:00:00'))).toBe(130);
+    expect(two.r.volume(NSE).recorded).toBe(130);
   });
 
   it('writes nothing over old rows while they cannot be read, and catches up later', async () => {
