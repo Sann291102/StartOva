@@ -18,6 +18,8 @@ describe('stocks of the study', () => {
       future('NSE', 'BAJAJ-AUTO-Dec2026-FUT'),
       future('NSE', 'NOSHARE-Dec2026-FUT'),
       future('BSE', 'ONLYBSE-Dec2026-FUT'),
+      future('NSE', '011NSETEST-Dec2026-FUT'),
+      share('NSE', '3', '011NSETEST', 'EQ'),
       share('NSE', '2885', 'RELIANCE', 'EQ'),
       share('BSE', '500325', 'RELIANCE', 'A'),
       share('NSE', '16669', 'BAJAJ-AUTO', 'EQ'),

@@ -38,7 +38,8 @@ export function futureStocks(csv: string): Stock[] {
     else if (row[segment] === 'E' && row[series] === 'EQ') shares.set(row[trading], row[id]);
   }
   return [...withFuture]
-    .filter((symbol) => shares.has(symbol))
+    // The exchange's own test entries (011NSETEST) look like stocks and never trade.
+    .filter((symbol) => shares.has(symbol) && !symbol.endsWith('NSETEST'))
     .sort()
     .map((symbol) => ({ symbol, securityId: shares.get(symbol)! }));
 }
