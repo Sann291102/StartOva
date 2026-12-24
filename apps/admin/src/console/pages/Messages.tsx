@@ -94,7 +94,7 @@ export function EmailTemplates() {
       )}</Wait>
       <Section title="Recent deliveries" meta="Last 50, addresses hidden"><Wait read={sent} what="The deliveries">{(d) => <DataTable caption="Recent deliveries" rows={d.deliveries} rowKey={(r) => r.id} empty={<span className="text-[13px] text-muted">No email was sent yet.</span>} columns={[
         { key: 'when', label: 'When', cell: (r) => when(r.createdAt) }, { key: 'template', label: 'Template', align: 'left', cell: (r) => templates.find((t) => t.key === r.templateKey)?.name ?? plain(r.templateKey) }, { key: 'to', label: 'To', align: 'left', hideOnPhone: true, cell: (r) => <>{r.toAddress}{r.isTest && ', test'}</> },
-        { key: 'status', label: 'Status', align: 'left', cell: (r) => <span title={r.lastError ?? undefined}><State tone={/fail|error|bounce/i.test(r.status) ? 'bad' : /sent|deliver/i.test(r.status) ? 'good' : 'none'}>{plain(r.status)}</State></span> }, { key: 'tries', label: 'Tries', cell: (r) => r.attempts },
+        { key: 'status', label: 'Status', align: 'left', cell: (r) => <span title={r.lastError ?? undefined}><State tone={/fail|error|bounce/i.test(r.status) ? 'bad' : /sent|deliver/i.test(r.status) ? 'good' : 'none'}>{r.status === 'console' ? 'Not sent, no mail service here' : plain(r.status)}</State></span> }, { key: 'tries', label: 'Tries', cell: (r) => r.attempts },
       ]} />}</Wait><p className="pt-2"><To href="/audit">Who sent a test is in the audit log</To></p></Section>
       {act.window}
     </Page>

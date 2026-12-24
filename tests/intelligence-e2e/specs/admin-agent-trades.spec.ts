@@ -63,7 +63,7 @@ test.describe.serial('Agent paper trades, end to end (TEST DATA prices)', () => 
     await request.post(`${BRIDGE}/test/move?symbol=NIFTY&points=0`);
     await openConsole(page);
     await page.goto(`${ADMIN}/agent-trades`);
-    const row = page.locator('[data-testid="agent-position"][data-symbol="NIFTY"]');
+    const row = page.getByRole('row').filter({ has: page.locator('[data-testid="agent-position"][data-symbol="NIFTY"]') });
     await expect(row).toBeVisible({ timeout: ONE_PASS });
     await expect(row).toContainText(NAME);
     await expect(row).toContainText('Monitoring');
@@ -72,15 +72,15 @@ test.describe.serial('Agent paper trades, end to end (TEST DATA prices)', () => 
     await expect(row).toContainText(env('E2E_HOLDER_EMAIL'));
 
     // The same verdict, two outcomes. BANKNIFTY got TRADE and was refused.
-    const nifty = page.locator('[data-testid="agent-opportunity"][data-symbol="NIFTY"][data-stage="OPEN"]').first();
-    await expect(nifty).toContainText('Trader CEO verdict: TRADE');
-    const refused = page.locator('[data-testid="agent-opportunity"][data-symbol="BANKNIFTY"]').first();
-    await expect(refused).toHaveAttribute('data-stage', 'REFUSED', { timeout: ONE_PASS });
-    await expect(refused).toContainText('Trader CEO verdict: TRADE');
-    await expect(refused).toContainText('no order placed');
+    const nifty = page.getByRole('row').filter({ has: page.locator('[data-testid="agent-opportunity"][data-symbol="NIFTY"][data-stage="OPEN"]') }).first();
+    await expect(nifty).toContainText('Trader CEO: Trade');
+    const refused = page.getByRole('row').filter({ has: page.locator('[data-testid="agent-opportunity"][data-symbol="BANKNIFTY"]') }).first();
+    await expect(refused.getByTestId('agent-opportunity')).toHaveAttribute('data-stage', 'REFUSED', { timeout: ONE_PASS });
+    await expect(refused).toContainText('Trader CEO: Trade');
+    await expect(refused).toContainText('No order');
     await expect(refused).toContainText('Refused by the execution gates');
     await expect(refused).toContainText('below the 2:1');
-    await expect(page.locator('[data-testid="agent-position"][data-symbol="BANKNIFTY"]')).toHaveCount(0);
+    await expect(page.getByRole('row').filter({ has: page.locator('[data-testid="agent-position"][data-symbol="BANKNIFTY"]') })).toHaveCount(0);
     await page.screenshot({ path: 'test-results/agent-trades-open.png', fullPage: true });
 
     // Same numbers on every surface: console list, trade ledger, the holder's own account.
@@ -128,18 +128,18 @@ test.describe.serial('Agent paper trades, end to end (TEST DATA prices)', () => 
     test.setTimeout(300_000);
     await openConsole(page);
     await page.goto(`${ADMIN}/agent-trades`);
-    const row = page.locator('[data-testid="agent-position"][data-symbol="NIFTY"]');
+    const row = page.getByRole('row').filter({ has: page.locator('[data-testid="agent-position"][data-symbol="NIFTY"]') });
     await expect(row).toBeVisible();
 
     await request.post(`${BRIDGE}/test/outage?on=1`);
     // No price: shown as unknown, never as zero.
-    await expect(row.locator('td').nth(4)).toHaveText('—', { timeout: 20_000 });
+    await expect(row.getByTestId('agent-position-price')).toHaveText('–', { timeout: 20_000 });
     await request.post(`${BRIDGE}/test/move?symbol=NIFTY&points=-80`);
     await request.post(`${BRIDGE}/test/outage?on=0`);
     await expect(row).toHaveCount(0, { timeout: ONE_PASS });
     // The counts below follow the list at once, not on their own timer.
-    await expect(page.getByTestId('agent-row-autonomous-brain')).toContainText('Completed', { timeout: 2_500 });
-    const closed = page.locator('[data-testid="agent-opportunity"][data-symbol="NIFTY"][data-stage="CLOSED"]').first();
+    await expect(page.getByRole('row').filter({ has: page.getByTestId('agent-row-autonomous-brain') })).toContainText('Completed', { timeout: 2_500 });
+    const closed = page.getByRole('row').filter({ has: page.locator('[data-testid="agent-opportunity"][data-symbol="NIFTY"][data-stage="CLOSED"]') }).first();
     await expect(closed).toBeVisible({ timeout: 15_000 });
     await expect(closed).toContainText('Position closed');
     await expect(closed).toContainText('exit: stop');
@@ -152,13 +152,15 @@ test.describe.serial('Agent paper trades, end to end (TEST DATA prices)', () => 
     expect(await (await request.get(`${API}/sim/positions`, bearer(holder))).json()).toEqual([]);
   });
 
-  test('the halt shows as HALTED and can be lifted from the console', async ({ page }) => {
-    page.on('dialog', (d) => void d.accept());
+  test('the halt shows as halted and can be lifted from the console', async ({ page }) => {
     await openConsole(page);
     await page.goto(`${ADMIN}/execution`);
-    await page.getByRole('button', { name: 'Halt entries' }).click();
-    await expect(page.getByText(/^HALTED/)).toBeVisible();
-    await page.getByRole('button', { name: 'Resume entries' }).click();
-    await expect(page.getByText('Entries Armed (Paper-only)')).toBeVisible();
+    await page.getByRole('button', { name: 'Halt new entries' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Halt new entries' }).click();
+    await expect(page.getByTestId('entries')).toHaveText('Halted');
+    await page.getByRole('button', { name: 'Allow new entries' }).click();
+    await page.getByLabel('Reason').fill('Journey is over');
+    await page.getByRole('dialog').getByRole('button', { name: 'Allow new entries' }).click();
+    await expect(page.getByTestId('entries')).toHaveText('Allowed');
   });
 });

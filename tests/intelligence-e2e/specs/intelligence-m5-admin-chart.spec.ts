@@ -59,7 +59,7 @@ test.describe('Intelligence chart, admin view (admin only)', () => {
     expect([403, 404]).toContain(smuggled.status());
 
     // Reachable from the sidebar, not only by URL.
-    await page.getByRole('link', { name: 'Intelligence Chart', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Intelligence chart', exact: true }).first().click();
     await page.waitForURL(/\/intelligence-chart/);
 
     // A symbol with no candles: a named reason, and nothing drawn.
@@ -117,7 +117,7 @@ test.describe('Intelligence chart, admin view (admin only)', () => {
 
     // Each paper trade opens its run trace.
     if (chart.trades.length) {
-      await page.getByRole('button', { name: 'Run trace' }).first().click();
+      await page.getByRole('button', { name: 'Trace' }).first().click();
       await expect(page.getByRole('heading', { name: 'Trade trace' })).toBeVisible();
     }
 

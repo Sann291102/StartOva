@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Button, DataTable, KeyValue, Section, SegmentedControl, SidePanel, TextInput } from '@startova/ui';
+import { Button, DataTable, KeyValue, Section, SegmentedControl, SelectInput, SidePanel, TextInput } from '@startova/ui';
 import { admin, type AgentNode, type CorrelationTraceResponse, type MarketDistributionSnapshot, type RegistryComponentRow, type RunRow } from '@/lib/api';
 import { TOPOLOGY } from '@/lib/agentTopology';
 import { LiveLine, Room, isNow, useNow, type RoomLine, type RoomNode } from '../Room';
@@ -12,7 +12,7 @@ const SYSTEMS = [{ value: 'sentinel', label: 'Sentinel' }, { value: 'autonomous'
 const WORD: Record<RegistryComponentRow['word'], [string, Tone]> = { working: ['Working now', 'good'], idle: ['Worked today', 'good'], late: ['Late', 'wait'], failed: ['Failed', 'bad'], off: ['Switched off', 'none'], silent: ['Not measured', 'none'] };
 const FILTERS = [{ value: 'all', label: 'All' }, { value: 'working', label: 'Working now' }, { value: 'idle', label: 'Worked today' }, { value: 'trouble', label: 'Late or failed' }, { value: 'silent', label: 'Silent' }];
 const cadence = (ms: number | null) => (ms == null ? 'When asked' : `Every ${long(ms)}`);
-const seen = (c: RegistryComponentRow) => c.lastActivityAt ?? c.lastRunAt ?? c.lastHeartbeatAt;
+export const seen = (c: RegistryComponentRow) => c.lastWorkAt ?? c.evidence.heartbeats?.[0]?.lastBeatAt ?? null;
 const DOING: Record<string, string> = { queued: 'Waiting its turn', thinking: 'Thinking', sending: 'Handing on', receiving: 'Reading', done: 'Finished', error: 'Failed', idle: 'Waiting' };
 
 /** The agents, what they hand to each other, and what the models cost (boards "Admin-Live-Agents" and "Admin-Agents"). */
@@ -62,15 +62,15 @@ export function Agents() {
 
   const d = o.data; const ai = byAgent.data?.filter((a) => a.system === system) ?? [];
   const total = ai.reduce((n, a) => n + a.calls, 0); const failed = ai.reduce((n, a) => n + a.failures, 0);
-  const shown = components.filter((c) => c.kind.includes('agent') && (system === 'sentinel' ? c.telemetry.system !== 'autonomous' && c.telemetry.system !== 'startova-ai' : c.telemetry.system === system));
+  const shown = components.filter((c) => c.kind.includes('agent') && (c.telemetry.system === system || (system === 'startova-ai' && c.process === 'startova-ai') || (system === 'sentinel' && c.telemetry.system === 'intelligence')));
   const rows = shown.filter((c) => filter === 'all' || (filter === 'trouble' ? c.word === 'late' || c.word === 'failed' : filter === 'silent' ? c.word === 'silent' || c.word === 'off' : c.word === filter));
   return (
     <div>
       <div className="px-5 max-[760px]:px-4"><LiveLine now={now} /></div>
       <Page id="agents" title="Agents and AI cost" context={<SegmentedControl label="System" options={SYSTEMS} value={system} onChange={(v) => { setSystem(v); }} />} actions={span.picker}>
         <div className="grid items-center gap-6 border-b border-border pb-5 min-[1100px]:grid-cols-[minmax(0,1fr)_300px]">
-          <section aria-labelledby="talk" className="min-w-0"><h2 id="talk" className="pb-1 text-[14px] font-semibold">Who talks to whom</h2>
-            {!agent ? <Wait read={states} what="The agents" height="h-[320px]">{() => <p className="py-6 text-muted">No agent of this system is registered.</p>}</Wait> : <Room label={`Who ${agent.label} talks to`} hub={{ title: agent.label, sub: agent.lastSeen ? ago(agent.lastSeen) : 'Not measured', live: isNow(agent.lastSeen) }} nodes={map.nodes} lines={map.lines} note={<>Moving: both worked in the last 15 minutes. Dashed: connected in the code, nothing seen. Press an agent to put it in the middle.{map.more > 0 && ` ${many(map.more, 'more is', 'more are')} connected.`}</>} />}
+          <section aria-labelledby="talk" className="min-w-0"><div className="flex flex-wrap items-center gap-3 pb-1"><h2 id="talk" className="text-[14px] font-semibold">Who talks to whom</h2>{roster.length > 0 && <SelectInput aria-label="Agent in the middle" value={agent?.name ?? ''} onChange={(e) => setPicked(e.target.value)} className="!w-auto max-w-[260px]">{roster.map((a) => <option key={a.name} value={a.name}>{a.label}</option>)}</SelectInput>}</div>
+            {!agent ? <Wait read={states} what="The agents" height="h-[320px]">{() => <p className="py-6 text-muted">No agent of this system is registered.</p>}</Wait> : <Room label={`Who ${agent.label} talks to`} hub={{ title: agent.label, sub: agent.lastSeen ? ago(agent.lastSeen) : 'Not measured', live: isNow(agent.lastSeen) }} nodes={map.nodes} lines={map.lines} note={<>Moving: both worked in the last 15 minutes. Dashed: connected in the code, nothing seen. Press an agent, or choose one above, to put it in the middle.{map.more > 0 && ` ${many(map.more, 'more is', 'more are')} connected.`}</>} />}
           </section>
           {agent && (
             <section aria-labelledby="picked" data-testid="picked-agent" data-agent={agent.name} className="rounded-[14px] border border-accent bg-card p-4">

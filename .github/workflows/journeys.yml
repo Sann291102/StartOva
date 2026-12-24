@@ -66,6 +66,7 @@ jobs:
       E2E_BRIDGE_URL: http://localhost:4640
       E2E_FEED_STATE: up
       E2E_OPERATOR_EMAIL: operator@example.com
+      E2E_OPERATOR2_EMAIL: operator-two@example.com
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -91,6 +92,7 @@ jobs:
           npx prisma migrate deploy --schema packages/database/prisma/schema.prisma
           npm run seed -w @startova/database
           npm run operator:create -w @startova/database -- "$E2E_OPERATOR_EMAIL"
+          npm run operator:create -w @startova/database -- "$E2E_OPERATOR2_EMAIL" --role=support
       - name: Build
         run: |
           npm run build -w services/api
@@ -112,7 +114,7 @@ jobs:
           npx playwright test frame.spec public-pages.spec design-foundation core-path account-overview coupons-retired
           home-data-truth home-workspace markets-research.spec intelligence-pricing intelligence-sidebar
           trade.spec portfolio.spec alerts.spec settings.spec billing-pages intelligence-stage learning-v2 learning-library profile-settings sentinel-retired terms-consent
-          admin-intelligence-ops admin-learning-quality admin-paper-book
+          admin-console admin-broadcast-confirm admin-intelligence-ops admin-learning-quality admin-paper-book
       - name: Server logs
         if: failure()
         run: tail -n 80 "$RUNNER_TEMP"/logs/*.log

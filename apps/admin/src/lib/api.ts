@@ -43,7 +43,9 @@ export async function adminApi<T = unknown>(path: string, options: RequestInit =
       res.status,
     );
   }
-  return (await res.json()) as T;
+  // An answer of nothing is an answer: the server sends no text for null.
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as T;
 }
 
 /**
@@ -678,10 +680,10 @@ export interface RegistryComponentRow {
   inputs: string[];
   outputs: string[];
   gateOn: boolean;
-  lastActivityAt: string | null;
-  lastHeartbeatAt: string | null;
-  lastRunAt: string | null;
+  /** When it last showed that it works, or null. */
+  lastWorkAt: string | null;
   evidence: {
+    heartbeats?: Array<{ lastBeatAt: string; errorCount: number }>;
     aiCalls24h: { count: number; errors: number; costUsd: number };
     activity: { count24h?: number; transitions24h?: number; errors24h: number; lastState: string | null; lastAt: string | null } | null;
     runs: { count24h?: number; total24h?: number; failed24h?: number; errors24h?: number; lastRunAt?: string | null; lastStartedAt?: string | null; lastStatus: string | null } | null;
@@ -1235,7 +1237,7 @@ export const admin = {
   },
   billing: {
     orders: (q: Record<string, string | number | undefined> = {}) =>
-      adminApi<{ orders: AdminBillingOrderRow[] }>(`/billing/orders?${qs(q)}`),
+      adminApi<{ enabled: boolean; orders: AdminBillingOrderRow[] }>(`/billing/orders?${qs(q)}`),
     refund: (orderId: string, body: { amountMinor?: number; reason?: string } = {}) =>
       adminApi<{ refundId: string; status: string; amount: number; currency: string }>(
         `/billing/orders/${encodeURIComponent(orderId)}/refund`,

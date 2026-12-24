@@ -66,7 +66,7 @@ export function Access() {
         {done && <p role="status" data-testid="intel-access-done" className="text-up-text">{done}</p>}
         {view && (
           <Section title={view.user.email}>
-            <div data-testid="intel-access-decision" data-allowed={view.decision.allowed}><KeyValue items={[
+            <div data-testid="intel-access-decision" data-allowed={view.decision.allowed} data-reason={view.decision.reason}><KeyValue items={[
               { label: 'Access now', value: view.decision.allowed ? <State tone="good">Yes{view.decision.until ? `, until ${date(view.decision.until)}` : ''}</State> : <State tone="none">None</State> },
               { label: 'Why', value: view.decision.text },
               { label: 'Earlier changes', value: view.history.length === 0 ? 'None' : String(view.history.length) },

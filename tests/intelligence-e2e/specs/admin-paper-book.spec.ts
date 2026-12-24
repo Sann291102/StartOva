@@ -46,7 +46,7 @@ test.describe('Agent Paper Book (admin only)', () => {
     await page.waitForURL((u) => !u.pathname.startsWith('/login'));
 
     // Reachable from the sidebar, not only by URL.
-    await page.getByRole('link', { name: 'Paper Book', exact: true }).first().click();
+    await page.getByRole('link', { name: 'Paper book', exact: true }).first().click();
     await page.waitForURL(/\/paper-book$/);
     await expect(page.getByTestId('paper-book')).toBeVisible();
 
@@ -64,8 +64,8 @@ test.describe('Agent Paper Book (admin only)', () => {
     await expect(switches).toBeVisible();
     if (process.env.E2E_EXPECT_ZONE_ON === '1') {
       expect(book.switches).toMatchObject({ zonePaperExecution: true, paperExecutionEnabled: true, timerRunning: true, squareOffSweep: true, anyProfileEnabled: true });
-      await expect(switches.getByText('running', { exact: true })).toBeVisible();
-      await expect(switches.getByText('armed', { exact: true })).toBeVisible();
+      await expect(switches.getByText('Running', { exact: true })).toBeVisible();
+      await expect(switches.getByText('Armed', { exact: true })).toBeVisible();
     }
 
     // Every one of the ten checks has its row; counts come from the API, never invented.

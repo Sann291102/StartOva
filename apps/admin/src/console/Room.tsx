@@ -33,7 +33,7 @@ export function LiveLine({ now }: { now: Now }) {
       <span className="flex items-center gap-2"><Orb tone={!now.processes ? 'none' : now.down.length === 0 && now.known.length > 0 ? 'good' : now.known.length === 0 ? 'none' : 'wait'} />{!now.processes ? 'Services not measured' : `${now.up} of ${now.known.length} services up`}</span>
       {now.down.map((p) => <span key={p.id} className="flex items-center gap-2 text-down-text"><Orb tone="bad" />{p.name ?? p.id} is not answering</span>)}
       <span className="flex items-center gap-2"><Orb tone={halted === undefined ? 'none' : halted ? 'bad' : 'good'} />{halted === undefined ? 'New paper entries: not known' : halted ? 'New paper entries halted' : 'New paper entries allowed'}</span>
-      <span className="ml-auto text-muted">{market?.reason ?? ''}</span>
+      <span className="ml-auto text-muted">{market?.reason.replace(/^[A-Z_]+\s+[—-]\s+/, '') ?? ''}</span>
     </div>
   );
 }

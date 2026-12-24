@@ -52,7 +52,7 @@ export class AdminBillingController {
         transactions: { orderBy: { createdAt: 'desc' } },
       },
     });
-    return { orders: rows };
+    return { enabled: this.gateway.enabled, orders: rows };
   }
 
   @Post('orders/:id/refund')

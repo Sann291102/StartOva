@@ -41,7 +41,7 @@ export function Overview() {
   const analysis = now.processes?.find((p) => p.id === 'sentinel');
   const cog = cognition.data; const cogOn = !!cog?.enabled;
   const cogNode = (id: string, x: number, title: string, live: string): RoomNode => ({ id, x, y: 62, title, sub: !agents ? 'Not shown to your role' : !cog ? 'Not measured' : cogOn ? live : 'Switched off', tone: cogOn ? 'good' : 'none' });
-  const feedTone: Tone = !bridge ? 'none' : bridge.status !== 'ok' ? 'bad' : now.ticks ? 'good' : 'wait';
+  const feedTone: Tone = !bridge ? 'none' : bridge.status !== 'ok' ? 'bad' : now.ticks == null ? 'none' : now.ticks > 0 ? 'good' : 'wait';
   const runNow = !!q && q.agents.runs > 0; const orderNow = !!q && q.orders.total > 0; const ceoNow = isNow(ceo.data?.lastDecision?.decidedAt);
   const nodes: RoomNode[] = [
     cogNode('perceptors', 250, 'Perceptors', `${count(cog?.perceptors.length)} of them`), cogNode('context', 450, 'Context', `${count(cog?.synapses.totalActivations)} uses`), cogNode('layers', 650, 'Neural layers', `${count(cog?.synapses.total)} links`),
@@ -86,7 +86,7 @@ export function Overview() {
           <section aria-labelledby="stop" className="rounded-[14px] border border-down bg-card p-[18px]">
             <div className="flex items-center justify-between gap-3"><h2 id="stop" className="text-[16px] font-bold">Emergency stop</h2><State tone={halted === undefined ? 'none' : halted ? 'bad' : 'good'}>{halted === undefined ? 'Not known' : halted ? 'Entries halted' : 'Entries allowed'}</State></div>
             <p className="pb-3.5 pt-2 text-[13px] text-muted">{halted ? `Halted ${ago(now.control.data?.haltedAt)}. ${now.control.data?.reason ?? ''}` : 'Agents open no new paper positions. Open ones are still managed. You can undo it.'}</p>
-            {agents ? <Button variant={halted ? 'outline' : 'danger'} disabled={halted === undefined} onClick={stop.toggle} className="min-h-[52px] w-full !text-[15px] font-bold">{halted ? 'Allow new entries' : 'Halt new entries'}</Button> : <p className="text-[12px] text-muted">An owner or somebody with the role Agents can use it.</p>}
+            {agents ? <Button variant={halted ? 'outline' : 'danger'} disabled={halted === undefined} onClick={stop.toggle} className="!min-h-[52px] w-full !text-[15px] font-bold">{halted ? 'Allow new entries' : 'Halt new entries'}</Button> : <p className="text-[12px] text-muted">An owner or somebody with the role Agents can use it.</p>}
           </section>
           <Section title="Now" divider={false} actions={<To href="/price-display">Price display</To>}><KeyValue items={[
             { label: 'Trader CEO', value: ceo.data ? `${plain(ceo.data.mode)}, engine ${ceo.data.engineEnabled ? 'on' : 'off'}` : 'Not measured' }, { label: 'Market session', value: now.session.data?.indianSession ? plain(now.session.data.indianSession.state) : 'Not measured' },

@@ -6,6 +6,7 @@ import { useMe } from '../Frame';
 import { LiveLine, useNow } from '../Room';
 import { Bars, Columns, DAYS, Orb, Page, State, Tile, Tiles, To, Wait, useRead, useWindow, type Tone } from '../parts';
 import { ago, count, date, long, plain, took } from '../words';
+import { seen } from './Agents';
 import { hourBars } from './Overview';
 
 const TONE: Record<string, Tone> = { up: 'good', down: 'bad', unknown: 'none' };
@@ -46,7 +47,7 @@ export function Health() {
         <div className="pt-6"><Columns side={<>
           <Section title="Background jobs" divider={false}><Wait read={now.registry} what="The jobs">{() => <DataTable caption="Background jobs" rows={jobs} rowKey={(j) => j.id} empty={<span className="text-[13px] text-muted">None registered.</span>} columns={[
             { key: 'job', label: 'Job', cell: (j) => <span title={`${j.reason}. ${j.trigger}`} className="flex items-center gap-2"><Orb tone={WORD[j.word]?.[1] ?? 'none'} />{j.name}</span> },
-            { key: 'last', label: 'Last ran', cell: (j) => (j.word === 'off' || j.word === 'failed' ? WORD[j.word]![0] : (j.lastRunAt ?? j.lastActivityAt ?? j.lastHeartbeatAt) ? ago(j.lastRunAt ?? j.lastActivityAt ?? j.lastHeartbeatAt) : 'Not measured') },
+            { key: 'last', label: 'Last ran', cell: (j) => (j.word === 'off' || j.word === 'failed' ? WORD[j.word]![0] : seen(j) ? ago(seen(j)) : 'Not measured') },
           ]} />}</Wait></Section>
           {me.may('audit') && <Section title="Sign-ins, 24 h" actions={<To href="/audit?group=signin">Audit</To>}><Wait read={signins} what="The sign-ins">{() => <KeyValue items={[{ label: 'Good', value: count(of('user.login.success')) }, { label: 'Refused', value: count(of('user.login.failure', 'user.login.locked')) }]} />}</Wait></Section>}
           <Section title="This server"><Wait read={server} what="The server">{(h) => <KeyValue items={[
@@ -71,7 +72,7 @@ const LINK: Record<string, Tone> = { healthy: 'good', active: 'good', idle: 'non
 function Connections() {
   const read = useRead(admin.connections.list, 'connections', 20_000);
   return <Section title="Between the services" meta="24 hours"><Wait read={read} what="The connections">{(d) => <DataTable caption="Connections" maxHeight={420} rows={[...d.items].sort((a, b) => b.failures24h - a.failures24h || b.messages24h - a.messages24h)} rowKey={(c) => c.id} empty={<span className="text-[13px] text-muted">None registered.</span>} columns={[
-    { key: 'what', label: 'From and to', cell: (c) => <span title={c.reason}>{plain(c.from)} to {plain(c.to)}<span className="block text-[12px] text-muted">{c.carries}</span></span> }, { key: 'state', label: 'State', align: 'left', cell: (c) => <State tone={LINK[c.status] ?? 'none'}>{LINK[c.status] ? plain(c.status) : 'Not measured'}</State> },
+    { key: 'what', label: 'From and to', cell: (c) => <span title={c.reason}>{plain(c.from.replace(/[.]/g, ' '))} to {plain(c.to.replace(/[.]/g, ' ')).toLowerCase()}<span className="block max-w-[330px] truncate text-[12px] text-muted">{c.carries}</span></span> }, { key: 'state', label: 'State', align: 'left', cell: (c) => <State tone={LINK[c.status] ?? 'none'}>{LINK[c.status] ? plain(c.status) : 'Not measured'}</State> },
     { key: 'messages', label: 'Messages', cell: (c) => count(c.messages24h) }, { key: 'failed', label: 'Failed', cell: (c) => <span title={c.lastError ?? undefined} className={c.failures24h > 0 ? 'text-down-text' : undefined}>{count(c.failures24h)}</span> }, { key: 'wait', label: 'Usual wait', hideOnPhone: true, cell: (c) => took(c.latencyMeanMs15m) },
   ]} />}</Wait></Section>;
 }

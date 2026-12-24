@@ -49,6 +49,7 @@ export const plain = (code: string | null | undefined) => {
 };
 
 const EVENTS: Record<string, string> = {
+  'runtime.startup': 'Service started', 'runtime.shutdown': 'Service stopped', 'billing.address.billing.updated': 'Billing address changed', 'billing.address.shipping.updated': 'Shipping address changed',
   'user.login.success': 'Signed in', 'user.login.failure': 'Sign-in refused', 'user.login.locked': 'Sign-in locked for a while',
   'session.refresh.success': 'Session renewed', 'session.refresh.failure': 'Session refused', 'session.refresh.reused': 'Copied session refused', 'session.logout': 'Signed out', 'session.revoke_others': 'Other devices signed out',
   'user.signup.success': 'Account created', 'user.email.verified': 'Email verified', 'user.email.verification_resent': 'Verification sent again',

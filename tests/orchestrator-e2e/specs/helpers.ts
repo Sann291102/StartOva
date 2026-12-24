@@ -5,6 +5,7 @@ export interface RosterAgent {
   label: string;
   state: string;
   transitions24h: number;
+  lastSeen: string | null;
 }
 
 /** Sign in the way the console's login form does: POST /api/auth/login sets the session cookie. */
@@ -24,11 +25,10 @@ export async function roster(page: Page, system: string): Promise<RosterAgent[]>
   return res.json();
 }
 
+const SYSTEMS: Record<string, string> = { sentinel: 'Sentinel', autonomous: 'Autonomous Brain', 'startova-ai': 'StartOva AI' };
 export async function chooseSystem(page: Page, value: string) {
-  await page.locator('select').filter({ has: page.locator(`option[value="${value}"]`) }).selectOption(value);
+  await page.getByRole('group', { name: 'System' }).getByRole('button', { name: SYSTEMS[value], exact: true }).click();
 }
 
-/** Node `aria-label`s are "<label>: <status line>". */
-export function node(page: Page, label: string) {
-  return page.locator(`[data-node][aria-label^="${label.replace(/"/g, '\\"')}:"]`);
-}
+/** The list that says which agent stands in the middle of the picture. */
+export const middle = (page: Page) => page.getByLabel('Agent in the middle');

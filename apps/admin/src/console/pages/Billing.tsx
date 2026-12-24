@@ -37,6 +37,7 @@ export function Billing() {
   };
   return (
     <Page id="billing" title="Billing" context="Orders, refunds and payment messages">
+      {all.data && !all.data.enabled && <p role="status" className="mb-3 rounded-control bg-amber-bg px-3 py-2.5 text-amber">Payments are not enabled on this server. Nobody can be charged, and nothing can be refunded.</p>}
       <Figures label="Payments" items={[
         { label: 'Paid, 30 days', value: known ? count(known.filter((o) => o.paidAt && Date.now() - new Date(o.paidAt).getTime() < MONTH).length) : null, note: full },
         { label: 'Waiting', value: known ? count(has('pending')! + has('processing')!) : null, note: full },
