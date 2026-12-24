@@ -81,7 +81,7 @@ function Screen() {
 
   const asked = (params.get('symbol') ?? '').trim().toUpperCase();
   const symbol = SYMBOL.test(asked) ? asked : null;
-  // Not every account has the footprint yet; without it the page is as it was, also for a link that names it.
+  // Not every server records the footprint; without it the page has no such view, also for a link that names it.
   const footprint = useFootprintAccess(true);
   const views = VIEWS.filter(([v]) => v !== 'footprint' || footprint.data?.available);
   const view: View = views.find(([v]) => v === params.get('view'))?.[0] ?? 'stage';

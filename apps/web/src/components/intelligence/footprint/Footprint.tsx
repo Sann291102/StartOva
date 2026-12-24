@@ -1,7 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, Dialog, LineIcon, SegmentedControl, SelectInput, Skeleton, Tag, TextInput, Unavailable, cn } from '@startova/ui';
 import { VelaErrorBoundary } from '@/components/charts/vela/VelaErrorBoundary';
 import { VELA_ATTRIBUTION_URL } from '@/lib/charts/vela/symbolSafety';
@@ -9,6 +9,7 @@ import { fmt } from '@/lib/format';
 import { chartId, useFootprintBars, useFootprintSeries, useFootprintStatus, type FootprintChart as Choice, type FootprintMinutes, type FootprintStatus } from '@/lib/intelligence/footprint/api';
 import { MINUTES, RATIOS, STEPS, chartsToShow, setFootprintPrefs, useFootprintPrefs } from '@/lib/intelligence/footprint/prefs';
 import { compact, signed, type FootprintSeriesBar } from '@/lib/intelligence/footprint/rows';
+import { CandleCard, beside } from './CandleCard';
 
 const Chart = dynamic(() => import('./FootprintChart'), { ssr: false, loading: () => <Skeleton className="h-full w-full" /> });
 type Instrument = FootprintStatus['instruments'][number];
@@ -98,38 +99,49 @@ export function Footprint({ shade, phone }: { shade: string; phone: boolean }) {
 function Tile({ chart, instrument, recorded, status, broken, steps, ratio, shade, phone, alone, onMinutes, onPick, onAlone }: { chart: Choice; instrument: Instrument; recorded: FootprintSeriesBar[] | undefined; status: FootprintStatus; broken: boolean; steps: number | null; ratio: number; shade: string; phone: boolean; alone: boolean; onMinutes: (m: FootprintMinutes) => void; onPick: () => void; onAlone: () => void }) {
   const { bars, waiting } = useFootprintSeries(chart, recorded);
   const [rows, setRows] = useState(false);
-  const [plain, setPlain] = useState(false);
+  // Zoomed out, a click opens the footprint of that candle alone. Zoomed in, all of them are open.
+  const [open, setOpen] = useState<number | null>(null);
+  const mode = useCallback((all: boolean) => { setRows(all); if (all) setOpen(null); }, []);
+  const card = useRef<HTMLDivElement>(null), hint = useRef<HTMLButtonElement>(null);
+  const place = useCallback((x: number) => beside(card.current, x), []);
+  const at = open === null ? -1 : bars.findIndex((b) => b.time === open);
   const last = recorded?.[recorded.length - 1], price = bars[bars.length - 1]?.close;
   const { symbol, exchange } = instrument;
   const sums = last?.rows.reduce((n, r) => ({ sold: n.sold + r[1], bought: n.bought + r[2] }), { sold: 0, bought: 0 });
-  const nothing = !waiting && !recorded?.length;
+  // Nothing recorded: the real candles of the last session stand there until the first footprint comes.
+  const plain = !waiting && !last, newest = bars[bars.length - 1];
   const note = say(status, broken, last?.time);
+  const bar = at < 0 ? null : bars[at]!;
+  // Where the rows are on the chart itself, a card would only repeat them.
+  const alreadyOpen = (b: FootprintSeriesBar | undefined) => rows && !!b?.rows.length;
 
   return (
     <section aria-label={`${symbol} on ${exchange}, ${chart.minutes} minute candles`} data-testid="fp-tile" data-key={chart.key} data-minutes={chart.minutes} data-rows={rows && !!recorded?.length} data-recorded={recorded?.length ?? 0} className="flex min-h-[320px] min-w-0 flex-col rounded-[8px] border border-border2 bg-card px-2 pb-1 pt-1.5 max-[760px]:min-h-[440px] max-[760px]:border-0 max-[760px]:px-0">
-      <header className="flex flex-wrap items-center gap-2 pb-1 text-[13px]">
+      <header className="flex flex-wrap items-center gap-2 pb-1 text-[13px] min-[1001px]:flex-nowrap">
         <Button variant="outline" className="!min-h-[30px] !px-2.5 !py-0 max-[760px]:!min-h-[44px]" onClick={onPick} aria-label={`Change the stock, now ${symbol} on ${exchange}`}><b>{symbol}</b><span className="rounded-tag border border-current px-1 text-[12px] font-normal opacity-80">{exchange}</span></Button>
         {price !== undefined && <b className="tabular-nums" data-testid="fp-price">{fmt(price)}</b>}
-        <span className="ml-auto text-[12px] text-muted" data-testid="fp-state">
-          {note?.tag ? <Tag tone={note.tone}>{note.tag}</Tag> : !rows && recorded?.length && !waiting ? 'Zoom in to see the volume at each price' : last ? `Live, ${clock(status.now, true)}` : 'Recording'}
+        {(plain ? newest : !rows && !waiting) && <button ref={hint} type="button" data-testid="fp-hint" onClick={() => setOpen((last ?? newest!).time)} title="Open the newest candle" className="ml-auto min-w-0 truncate rounded-control px-1 text-[12px] text-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{phone ? 'Tap' : 'Click'} a candle{plain ? ' for its numbers' : ', or zoom in for all'}</button>}
+        <span className={cn('whitespace-nowrap text-[12px] text-muted', (plain ? !newest : rows || waiting) && 'ml-auto')} data-testid="fp-state">
+          {note?.tag ? <Tag tone={note.tone}>{note.tag}</Tag> : last ? `Live, ${clock(status.now, true)}` : 'Recording'}
         </span>
         <SegmentedControl label="Candle length" value={String(chart.minutes)} onChange={(v) => onMinutes(Number(v) as FootprintMinutes)} options={MINUTES.map((m) => ({ value: String(m), label: `${m}m` }))} className="[&_button]:!min-h-[28px] [&_button]:!px-2.5 [&_button]:!py-0 [&_button]:text-[12px] max-[760px]:[&_button]:!min-h-[44px]" />
         {!phone && <Button variant="outline" className="!min-h-[30px] !px-2 !py-0" onClick={onAlone} aria-label={alone ? 'Show all four charts' : `Show ${symbol} on ${exchange} alone`} title={alone ? 'Show all four' : 'Show alone'}>{alone ? <LineIcon name="close" /> : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>}</Button>}
       </header>
       {note?.text && <p role="status" data-testid="fp-note" className={cn('mb-1 rounded-control px-2.5 py-1 text-[12.5px]', note.tone === 'amber' ? 'bg-amber-bg text-amber' : 'bg-hover')}>{note.text}</p>}
+      {plain && newest && <p data-testid="fp-plain" className="mb-1 rounded-control bg-hover px-2.5 py-1 text-[12.5px]">Normal candles of {day(newest.time)}. No footprint was recorded then; it starts {status.marketOpen ? 'with the next trade' : 'when the market opens'}.</p>}
       <div className="relative min-h-0 flex-1">
         {waiting ? <Skeleton className="absolute inset-0" />
-          : nothing && !(plain && bars.length) ? (
+          : !newest ? (
             <div data-testid="fp-empty" className="absolute inset-0 grid place-content-center justify-items-center gap-1.5 px-6 text-center">
               <b className="text-[16px]">No footprint for {symbol} yet</b>
               <p className="max-w-[44ch] text-[13px] text-muted">{status.marketOpen ? 'The recording starts with the next trade.' : 'The recording starts when the market opens.'} Volume from before cannot be split into sold and bought.</p>
-              {bars.length > 0 && <Button variant="outline" className="mt-1.5" onClick={() => setPlain(true)}>Show normal candles</Button>}
             </div>
           ) : (
             <VelaErrorBoundary>
-              <Chart symbol={`${exchange}:${symbol}`} minutes={chart.minutes} bars={bars} tick={instrument.tickSize} steps={steps} ratio={ratio} shade={shade} onMode={setRows} label={`Footprint of ${symbol} on ${exchange}, ${chart.minutes} minute candles`} />
+              <Chart symbol={`${exchange}:${symbol}`} minutes={chart.minutes} bars={bars} tick={instrument.tickSize} steps={steps} ratio={ratio} shade={shade} onMode={mode} open={open} onPlace={place} onCandle={(t) => { if (!alreadyOpen(bars.find((b) => b.time === t))) setOpen(t === open ? null : t); }} label={`Footprint of ${symbol} on ${exchange}, ${chart.minutes} minute candles`} />
             </VelaErrorBoundary>
           )}
+        {bar && !alreadyOpen(bar) && !waiting && <CandleCard ref={card} bar={bar} minutes={chart.minutes} tick={instrument.tickSize} steps={steps} ratio={ratio} growing={at === bars.length - 1 && status.marketOpen} since={recorded?.[0]?.time ?? null} onClose={() => { setOpen(null); hint.current?.focus(); }} onEarlier={at > 0 ? () => setOpen(bars[at - 1]!.time) : null} onLater={at < bars.length - 1 ? () => setOpen(bars[at + 1]!.time) : null} />}
       </div>
       {last && sums && <p className="sr-only" data-testid="fp-last">Candle of {clock(last.time)}: sold {compact(sums.sold)}, bought {compact(sums.bought)}, delta {signed(sums.bought - sums.sold)}, total {compact(sums.sold + sums.bought)}. The sides are estimated.</p>}
     </section>

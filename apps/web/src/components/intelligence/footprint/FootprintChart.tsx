@@ -19,6 +19,7 @@ function lookOf(el: Element) {
   const upColor = read('--green', t.upColor), downColor = read('--red', t.downColor);
   return { ...t, upColor, downColor, accent: read('--accent', t.textColor), theme: { ...t.theme, upColor, downColor } };
 }
+const istDay = (ms: number) => Math.floor((ms + 19_800_000) / 86_400_000);
 const ohlc = (b: FootprintSeriesBar): OHLCV => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, volume: 0 });
 
 export interface FootprintChartProps {
@@ -32,23 +33,28 @@ export interface FootprintChartProps {
   shade: string;
   label: string;
   onMode: (rows: boolean) => void;
+  /** The candle whose footprint is open beside it, by its start. */
+  open: number | null;
+  /** A click on the chart: the start of the candle there, or null beside the candles. A drag is not a click. */
+  onCandle: (time: number | null) => void;
+  onPlace: (x: number) => void;
 }
 
 /** One footprint on Vela. A new stock or candle length is a new chart (`key` at the caller); everything else flows in. */
-export default function FootprintChart({ symbol, minutes, bars, tick, steps, ratio, shade, label, onMode }: FootprintChartProps) {
+export default function FootprintChart({ symbol, minutes, bars, tick, steps, ratio, shade, label, onMode, open, onCandle, onPlace }: FootprintChartProps) {
   const box = useRef<HTMLDivElement>(null);
   const live = useRef<{ chart: Vela; renderer: NativeRenderer; feed: InlineSeriesFeed; shown: readonly FootprintSeriesBar[] } | null>(null);
-  const now = useRef({ bars, tick, steps, ratio, onMode });
-  now.current = { bars, tick, steps, ratio, onMode };
+  const now = useRef({ bars, tick, steps, ratio, onMode, open, onPlace, onCandle });
+  now.current = { bars, tick, steps, ratio, onMode, open, onPlace, onCandle };
 
   const push = useRef(() => {});
   push.current = () => {
     const el = box.current, l = live.current;
     if (!el || !l) return;
-    const { bars: b, onMode: tell, ...rest } = now.current;
+    const { bars: b, onCandle: _, ...rest } = now.current;
     const t = lookOf(el);
     const data: FootprintLayerData = {
-      ...rest, onMode: tell, bars: new Map(b.map((x) => [x.time, x])),
+      ...rest, bars: new Map(b.map((x) => [x.time, x])),
       colors: { text: t.textColor, muted: t.mutedColor, card: t.cardColor, line: t.border2Color, up: t.upColor, down: t.downColor, accent: t.accent, font: t.theme.fontFamily ?? 'sans-serif' },
     };
     l.renderer.setNativeData(FOOTPRINT_STYLE, data);
@@ -84,11 +90,15 @@ export default function FootprintChart({ symbol, minutes, bars, tick, steps, rat
       if (!b.length) return;
       const room = el.clientWidth - PRICES_PX;
       // A phone takes narrower candles rather than fewer than four.
-      const fit = Math.max(3, Math.floor(room / (room < 400 ? 70 : CANDLE_PX)));
+      // Normal candles alone need no room for numbers: the last session as far as it fits.
+      const plain = b.every((x) => !x.rows.length);
+      const session = b.length - b.findIndex((x) => istDay(x.time) === istDay(b[b.length - 1]!.time));
+      const fit = plain ? Math.min(session, Math.floor(room / 7)) : Math.max(3, Math.floor(room / (room < 400 ? 70 : CANDLE_PX)));
       // Half a candle more on the left, so the first one is whole.
       chart.setVisibleRange({ from: b[Math.max(0, b.length - fit)]!.time - minutes * 30_000, to: b[b.length - 1]!.time + minutes * 36_000 });
     };
     const offLoad = chart.on('load:end', frame);
+    const offClick = renderer.onClick((e) => now.current.onCandle(e.time));
     const themes = new MutationObserver(style);
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'data-candle-up', 'data-candle-down'] });
     // One chart alone has room for more candles than one of four.
@@ -96,7 +106,7 @@ export default function FootprintChart({ symbol, minutes, bars, tick, steps, rat
     const size = new ResizeObserver(() => { style(); if (Math.abs(el.clientWidth - width) > 120) frame(); width = el.clientWidth; });
     size.observe(el);
     restyle.current = style;
-    return () => { offLoad(); themes.disconnect(); size.disconnect(); live.current = null; chart.destroy(); };
+    return () => { offLoad(); offClick(); themes.disconnect(); size.disconnect(); live.current = null; chart.destroy(); };
     // The caller gives a new `key` for a new stock or candle length.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -119,7 +129,14 @@ export default function FootprintChart({ symbol, minutes, bars, tick, steps, rat
     }
     for (const b of bars) if (b.time >= last) l.feed.pushBar(ohlc(b));
   }, [bars, minutes, symbol]);
-  useEffect(() => push.current(), [tick, steps, ratio, onMode]);
+  useEffect(() => push.current(), [tick, steps, ratio, onMode, open]);
+  // Opened with the keys or the buttons, a candle may stand outside the picture: the chart moves, the zoom stays.
+  useEffect(() => {
+    const chart = live.current?.chart, seen = open === null ? null : chart?.getVisibleRange();
+    if (!chart || !seen || open === null || (open >= seen.from && open <= seen.to)) return;
+    const half = (seen.to - seen.from) / 2;
+    chart.setVisibleRange({ from: open - half, to: open + half });
+  }, [open]);
 
   return (
     <div ref={box} role="img" aria-label={label} data-chart-engine="vela" className="absolute inset-0 overflow-hidden" />

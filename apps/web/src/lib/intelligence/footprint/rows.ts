@@ -1,6 +1,7 @@
 /** What a footprint candle shows, worked out from its saved prices. Pure: the chart layer only paints it. */
 
-export interface FootprintCandleBar { time: number; open: number; high: number; low: number; close: number }
+/** `volume`: the exchange's count for the whole candle, where the source gave one. */
+export interface FootprintCandleBar { time: number; open: number; high: number; low: number; close: number; volume?: number }
 /** A row is [price, sold, bought], from the lowest price up. No rows: a normal candle, nothing was recorded. */
 export interface FootprintSeriesBar extends FootprintCandleBar { rows: [number, number, number][] }
 
@@ -58,9 +59,18 @@ export function autoSteps(tick: number, pxPerRupee: number, minPx: number): numb
   return 1;
 }
 
+/** The fewest price steps per row (as above) that show a whole candle in at most `most` rows. */
+export function fitSteps(bar: FootprintSeriesBar, tick: number, most: number): number {
+  const at = bar.rows.map((r) => Math.round(r[0] / tick));
+  if (at.length === 0) return 1;
+  const low = Math.min(...at), high = Math.max(...at);
+  for (let power = 1; power <= 1e7; power *= 10) for (const n of NICE) if (Math.floor(high / (n * power)) - Math.floor(low / (n * power)) < most) return n * power;
+  return 1;
+}
+
 /** Normal candles for all the time there is, with the recorded rows where they exist. */
 export function mergeCandles(candles: readonly FootprintCandleBar[], recorded: readonly FootprintSeriesBar[]): FootprintSeriesBar[] {
-  const out = new Map<number, FootprintSeriesBar>(candles.map((c) => [c.time, { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close, rows: [] }]));
+  const out = new Map<number, FootprintSeriesBar>(candles.map((c) => [c.time, { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume, rows: [] }]));
   const newest = recorded[recorded.length - 1]?.time, last = candles[candles.length - 1]?.time ?? 0;
   for (const r of recorded) {
     const c = out.get(r.time);
