@@ -81,6 +81,7 @@ test('messages: one arrives while the page is open, is read, filtered, removed, 
   await kinds.getByRole('button', { name: 'Billing' }).click();
   await expect(page.getByText('No messages of this kind.')).toBeVisible();
   await kinds.getByRole('button', { name: 'Trading' }).click();
+  await expect(row).toBeVisible();
   const before = await today.getByRole('listitem').count();
   await row.getByRole('button', { name: /^Remove/ }).click();
   await expect(today.getByRole('listitem')).toHaveCount(before - 1);
