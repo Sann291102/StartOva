@@ -337,6 +337,11 @@
   --amber: #f0a53c;
   --amber-bg: #3a2d14;
 }
+/* The light stage may stand in a dark page, whose amber cannot be read on white. */
+.stage[data-stage='light'] .stage-amber {
+  --amber: #8a3f06;
+  --amber-bg: #fff3e0;
+}
 /* On the stage a chosen button is the strongest thing beside the picture. */
 .stage button[aria-pressed='true'],
 .stage button[aria-expanded='true'],

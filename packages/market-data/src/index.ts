@@ -93,3 +93,11 @@ export * from './distribution/distribution';
 // Display policy: live or delayed prices, and who delivers them. A licensing
 // switch, default live; see display/display-policy.ts.
 export * from './display/display-policy';
+
+// Footprint: sold and bought volume at each price inside a candle. The
+// calculation and the recorder know no vendor; providers/dhan/dhan-footprint is
+// the adapter that a licensed vendor will replace.
+export * from './footprint/footprint';
+export * from './footprint/recorder';
+export * from './footprint/demo';
+export * from './providers/dhan/dhan-footprint';

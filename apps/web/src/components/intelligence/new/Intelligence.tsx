@@ -11,6 +11,8 @@ import { matchStocks, sectorMoves, setupCounts } from '@/lib/intelligence/stage/
 import { missingHistory } from '@/lib/intelligence/stage/response';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
+import { Footprint, FootprintTools } from '../footprint/Footprint';
+import { useFootprintAccess, useFootprintStatus } from '@/lib/intelligence/footprint/api';
 import { Agents } from './Agents';
 import { Focus } from './Focus';
 import { Stage } from './Stage';
@@ -19,7 +21,7 @@ import { useStageDay } from './useStageDay';
 
 /** A symbol in a link: the characters the API accepts for a record. */
 const SYMBOL = /^[A-Z0-9&_-]{1,30}$/;
-const VIEWS = [['stage', 'Stage'], ['list', 'List'], ['agents', 'Agents']] as const;
+const VIEWS = [['stage', 'Stage'], ['list', 'List'], ['agents', 'Agents'], ['footprint', 'Footprint']] as const;
 type View = (typeof VIEWS)[number][0];
 const SHADE = 'startova.stage';
 
@@ -79,7 +81,10 @@ function Screen() {
 
   const asked = (params.get('symbol') ?? '').trim().toUpperCase();
   const symbol = SYMBOL.test(asked) ? asked : null;
-  const view: View = VIEWS.find(([v]) => v === params.get('view'))?.[0] ?? 'stage';
+  // Not every account has the footprint yet; without it the page is as it was, also for a link that names it.
+  const footprint = useFootprintAccess(true);
+  const views = VIEWS.filter(([v]) => v !== 'footprint' || footprint.data?.available);
+  const view: View = views.find(([v]) => v === params.get('view'))?.[0] ?? 'stage';
   const query = params.get('q') ?? '';
   const side = params.get('side') === 'bull' ? 'bull' : params.get('side') === 'bear' ? 'bear' : null;
   const sector = params.get('sector');
@@ -120,6 +125,8 @@ function Screen() {
   let body: ReactNode;
   if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} />;
   else if (view === 'agents') body = <Agents day={day} onOpen={open} />;
+  else if (view === 'footprint') body = <Footprint shade={dark ? 'dark' : 'light'} phone={phone} />;
+  else if (params.get('view') === 'footprint' && footprint.isPending) body = <Skeleton className="h-[560px] w-full" />;
   else if (q.isPending) body = <Skeleton className="h-[560px] w-full" />;
   else if (!res) body = <Unavailable className="py-6" reason="The stage cannot be loaded right now. Nothing is drawn in its place." onRetry={() => void q.refetch()} busy={q.isFetching} />;
   else if (res.status === 'disabled') body = <p className="py-6 text-[14px]" data-testid="intel-stage-disabled">The market is not shown here at the moment.</p>;
@@ -128,14 +135,14 @@ function Screen() {
   else body = <Stage day={day} keep={keep} filter={[query, side, sector, setup].join('|')} found={found} dark={dark} guide={guide} onGuide={setGuide} onOpen={open} onClear={clear} foot={foot} phone={phone} />;
 
   const missing = missingHistory(res);
-  const tools = !symbol && view !== 'agents';
+  const tools = !symbol && view !== 'agents' && view !== 'footprint';
   return (
     <div data-testid="intel-screen" data-stage={dark ? 'dark' : 'light'} className={cn('stage flex min-h-[calc(100dvh-83px)] flex-col px-3.5 max-[760px]:px-4 max-[760px]:pb-32', full && 'fixed inset-0 z-40 overflow-auto')}>
       {!symbol && (
         <div className="flex flex-wrap items-center gap-[7px] pb-1.5 pt-2 min-[761px]:[&_input]:!min-h-[34px] min-[761px]:[&_input]:!py-1 min-[761px]:[&_select]:!min-h-[34px] min-[761px]:[&_select]:!py-1 [&_input]:!text-[13px] [&_select]:!text-[13px]">
           <h1 className="mr-1 text-[18px] font-bold leading-7">StartOva Intelligence</h1>
           <nav aria-label="View" data-view-tabs className="inline-flex overflow-hidden rounded-control border border-border2">
-            {VIEWS.map(([v, label]) => (
+            {views.map(([v, label]) => (
               <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{label}</a>
             ))}
           </nav>
@@ -148,7 +155,8 @@ function Screen() {
               {(keep || query) && view === 'list' && <Button variant="ghost" onClick={clear}>Clear filters</Button>}
             </>
           )}
-          <span className="ml-auto flex gap-[7px]">
+          {view === 'footprint' && <FootprintBar />}
+          <span className={cn('flex gap-[7px]', view !== 'footprint' && 'ml-auto')}>
             {tools && view === 'stage' && <Button variant="outline" aria-expanded={guide} onClick={() => setGuide(!guide)}>{guide ? 'Close the guide' : 'How to read this'}</Button>}
             {!phone && <Button variant="outline" className="!px-2.5" aria-pressed={full} aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} onClick={() => setFull(!full)}>{full ? <LineIcon name="close" /> : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>}</Button>}
             {shade}
@@ -163,6 +171,10 @@ function Screen() {
       {view === 'list' && tools && <p className="py-3 text-[12px] text-muted">{foot}</p>}
     </div>
   );
+}
+
+function FootprintBar() {
+  return <FootprintTools testData={!!useFootprintStatus().data?.testData} />;
 }
 
 const PASS = { running: 'is running', ok: 'ok', error: 'failed', credential: 'stopped: the market-data login has to be renewed', abandoned: 'was not finished' } as const;

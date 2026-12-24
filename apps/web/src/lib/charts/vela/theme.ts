@@ -32,13 +32,15 @@ export interface ResolvedStartOvaTheme {
   cardColor: string;
 }
 
-function cssVar(name: string, fallback = 'gray'): string {
+function readVar(name: string, fallback = 'gray', at?: Element): string {
   if (typeof document === 'undefined') return fallback;
-  const val = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const val = getComputedStyle(at ?? document.documentElement).getPropertyValue(name).trim();
   return val || fallback;
 }
 
-export function readStartOvaTheme(): ResolvedStartOvaTheme {
+/** `at` reads the colours where the chart stands: the Intelligence stage has its own ground. */
+export function readStartOvaTheme(at?: Element): ResolvedStartOvaTheme {
+  const cssVar = (name: string, fallback?: string) => readVar(name, fallback, at);
   const bgColor = cssVar('--bg');
   const cardColor = cssVar('--card');
   const textColor = cssVar('--text');
@@ -134,5 +136,5 @@ export function buildVelaConfigPatch(
 
 /** Read a live CSS custom property with fallback (safe during SSR). */
 export function readCssToken(name: string, fallback = 'gray'): string {
-  return cssVar(name, fallback);
+  return readVar(name, fallback);
 }

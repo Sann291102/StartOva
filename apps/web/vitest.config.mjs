@@ -129,6 +129,8 @@ export default defineConfig({
       // ticker round-trip, persistence scoping, shortcut focus guard, zero-price
       // customer M5 marker mapping).
       'src/lib/charts/vela/*.test.ts',
+      // The footprint: rows that lose no share, the imbalance rule, the marked price.
+      'src/lib/intelligence/footprint/*.test.ts',
       // Fair value gap detection. Three-bar arithmetic with one right answer,
       // and the failure modes (a gap mitigated by the candle that created it,
       // a bearish gap tested with the bullish rule) look correct on screen.

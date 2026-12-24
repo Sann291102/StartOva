@@ -66,6 +66,8 @@ import {
 // is a pure crypto module with no database dependency, so importing it costs
 // nothing on a machine that runs this bridge without Postgres.
 import { decryptCredential } from '@startova/database';
+import { DhanFootprintHost, footprintRecorderOn } from './footprint/dhan-host';
+import { answerFootprint, isFootprintRoute } from './footprint/routes';
 
 /**
  * Standalone live-quote server — deliberately outside services/api and
@@ -295,7 +297,7 @@ async function resolveDhanCredential(): Promise<ResolvedCredential | null> {
   };
 }
 
-type InstrumentMeta = { symbol: string; displayName: string; securityId: string; exchangeSegment: 'IDX_I' | 'NSE_EQ' | 'MCX_COMM' };
+type InstrumentMeta = { symbol: string; displayName: string; securityId: string; exchangeSegment: 'IDX_I' | 'NSE_EQ' | 'BSE_EQ' | 'MCX_COMM' };
 
 // Security ids confirmed against Dhan's own published scrip master
 // (api-scrip-master.csv, IDX_I rows; MIDCPNIFTY re-confirmed 2026-12-10).
@@ -497,6 +499,9 @@ const SCRIP_MASTER_TIMEOUT_MS = (() => {
 let scripMasterInfo: { source: 'download' | 'cache'; loadedAt: string; cacheAgeHours: number | null; downloadError: string | null } | null =
   null;
 
+/** Shares of both exchanges, read only while the footprint recorder is on. */
+let footprintRows: ScripMasterRow[] = [];
+
 async function loadScripMaster(): Promise<ScripMasterRow[]> {
   console.log('[scrip-master] downloading Dhan instrument master…');
   // Bounded, retried, and backed by the last good copy: a slow or down file
@@ -536,6 +541,7 @@ async function loadScripMaster(): Promise<ScripMasterRow[]> {
     downloadError: loaded.downloadError,
   };
   const csv = loaded.csv;
+  if (footprintRecorderOn()) footprintRows = parseScripMaster(csv, { segments: ['NSE_EQ', 'BSE_EQ'] }).rows;
   // NSE_FNO/BSE_FNO are parsed purely to harvest per-underlying derivative
   // lot sizes (see derivativeLotSizeByUnderlying) — no contract rows are
   // retained past `resolveUniverse`, and nothing here is subscribed to the
@@ -1085,6 +1091,7 @@ const pendingSubscriptions: unknown[] = [];
 async function startFeed(
   allInstruments: InstrumentMeta[],
   kindOf: (meta: InstrumentMeta) => QuoteKind,
+  footprint: DhanFootprintHost | null,
 ): Promise<FeedHandle> {
   const clientId = process.env.DHAN_CLIENT_ID;
   if (!clientId) {
@@ -1119,6 +1126,7 @@ async function startFeed(
     feed.onStatus((event) => {
       feedStatus = event.status;
       feedReason = event.reason;
+      footprint?.onStatus(event);
       // Timestamp, close code and attempt number are all printed.
       //
       // Their absence is why a reconnect storm went undiagnosed across sessions:
@@ -1144,6 +1152,7 @@ async function startFeed(
       // Any tick at all, before the filters below: this is the "is Dhan still
       // delivering?" clock, not the per-instrument price store.
       tickClock.tick();
+      footprint?.onTick(tick);
       // Option contracts are subscribed on demand and are deliberately not part
       // of `allInstruments` — their price is overlaid onto the option-chain
       // response (see optionLtpBySecurityId) rather than broadcast as a quote.
@@ -1168,13 +1177,15 @@ async function startFeed(
       // packet carries nothing at all — so each one has to add to what is known
       // rather than define it. Replacing here is what let a single empty packet
       // wipe a good price.
-      observeTick(`${kindOf(meta)}:${meta.symbol}`, tick);
+      observeTick(`${kindOf(meta)}:${meta.symbol}`, footprint?.asQuote(tick) ?? tick);
       scheduleBroadcast();
     });
 
     feed
       .start()
-      .then(() => feed.subscribe([...allInstruments, ...(pendingSubscriptions.splice(0) as never[])], 'quote'))
+      // The footprint's stocks are asked for once, in `full` mode: it holds everything a quote does.
+      .then(() => feed.subscribe([...allInstruments.filter((i) => !footprint?.owns(i)), ...(pendingSubscriptions.splice(0) as never[])], 'quote'))
+      .then(() => (footprint ? feed.subscribe([...footprint.instruments], 'full') : undefined))
       .catch((err) => console.error('feed failed to start:', err));
 
     return feed;
@@ -1263,7 +1274,7 @@ function instrumentTypeFor(meta: InstrumentMeta & { instrument?: string }): stri
   // master; it cannot be inferred from the segment, so honour it when present.
   if (meta.instrument) return meta.instrument;
   if (meta.exchangeSegment === 'IDX_I') return 'INDEX';
-  if (meta.exchangeSegment === 'NSE_EQ') return 'EQUITY';
+  if (meta.exchangeSegment === 'NSE_EQ' || meta.exchangeSegment === 'BSE_EQ') return 'EQUITY';
   return 'FUTCOM';
 }
 
@@ -1290,6 +1301,7 @@ function istMidnightDaysAgo(d: Date, daysAgo: number): Date {
 const SESSION_WINDOWS: Record<string, { openMin: number; closeMin: number }> = {
   IDX_I: { openMin: 9 * 60 + 15, closeMin: 15 * 60 + 30 },
   NSE_EQ: { openMin: 9 * 60 + 15, closeMin: 15 * 60 + 30 },
+  BSE_EQ: { openMin: 9 * 60 + 15, closeMin: 15 * 60 + 30 },
   // Equity derivatives keep cash-market hours; without these entries option
   // candles would fall through the "unknown segment" branch unfiltered.
   NSE_FNO: { openMin: 9 * 60 + 15, closeMin: 15 * 60 + 30 },
@@ -2585,7 +2597,23 @@ async function main(): Promise<void> {
   // against an account limit of five.
   await assertPortFree(PORT, process.env.DHAN_LIVE_HOST || '127.0.0.1');
 
-  const feed = await startFeed(ALL_INSTRUMENTS, kindOf);
+  const footprint = footprintRecorderOn()
+    ? new DhanFootprintHost({
+        rows: footprintRows,
+        marketOpen: isMarketOpen,
+        token: () => dhanCredential.get(),
+        // The same windows, cache and queue as /candles, so an NSE stock costs no second Dhan call.
+        candles: ({ symbol, name, securityId, exchangeSegment }, tf) => {
+          const interval = `${tf}m`;
+          const fetchDays = candleFetchDays(5, true);
+          const to = new Date();
+          const meta = { symbol, displayName: name, securityId, exchangeSegment } as InstrumentMeta;
+          return candleGuard.get(`${exchangeSegment}:${symbol}:${interval}:${fetchDays}`, () => fetchDhanCandles(meta, interval, istMidnightDaysAgo(to, fetchDays - 1), to, 'footprint'));
+        },
+      })
+    : null;
+  footprintRows = [];
+  const feed = await startFeed(ALL_INSTRUMENTS, kindOf, footprint);
 
   // -- Credential watch ------------------------------------------------------
   // Every 30 s: if the token in .env is not the one we hold, re-read the
@@ -2766,6 +2794,11 @@ async function main(): Promise<void> {
           },
         }),
       );
+      return;
+    }
+
+    if (isFootprintRoute(url.pathname)) {
+      answerFootprint(footprint, footprint?.recorder ?? null, url, res);
       return;
     }
 
@@ -3435,6 +3468,7 @@ async function main(): Promise<void> {
     console.log(`[${new Date().toISOString()}] [bridge] ${signal} - saving last prices and closing the feed`);
     persistLastPrices();
     await feed.stop().catch(() => undefined);
+    await footprint?.stop().catch(() => undefined);
     server.close();
     process.exit(0);
   };

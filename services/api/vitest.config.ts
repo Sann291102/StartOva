@@ -31,6 +31,8 @@ export default defineConfig({
       // Markets: watchlists, scans and what their routes accept. The .db one needs TEST_DATABASE_URL.
       'src/markets/scan.spec.ts',
       'src/markets/watchlists.db.spec.ts',
+      // The footprint: subscription AND internal account, never one of them alone.
+      'src/footprint/footprint.spec.ts',
       // The autonomous scanner: the master switch defaulting OFF, the
       // market-data port routing each market to its own source and its own
       // venue clock, and the rule that a data fault is reported as our failure
