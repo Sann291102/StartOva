@@ -7,7 +7,7 @@ import { IsIn, IsString, Matches, MaxLength } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { IntelligenceAccessGuard } from '../workstation/intelligence-access.guard';
-import { FootprintAccessService, FootprintGuard } from './footprint.access';
+import { FootprintAccessService, FootprintGuard, type FootprintAccess } from './footprint.access';
 import { FootprintService, type ChartRequest } from './footprint.service';
 
 /** Charts on one screen. The screen asks for all of them in one request. */
@@ -49,7 +49,7 @@ export function readCharts(charts: string): ChartRequest[] {
 /**
  * The footprint inside StartOva Intelligence: sold and bought volume at each price,
  * the side estimated. Read-only, market-wide, no user data. Three doors, in this
- * order: signed in, the Intelligence subscription, an internal account.
+ * order: signed in, the Intelligence subscription, a server that may show market data.
  */
 @ApiTags('Intelligence (footprint)')
 @ApiBearerAuth(SECURITY.bearer)
@@ -85,10 +85,12 @@ export class FootprintController {
 @UseGuards(AuthGuard)
 @Controller('footprint')
 export class FootprintAccessController {
-  constructor(private readonly access: FootprintAccessService) {}
+  constructor(private readonly access: FootprintAccessService, private readonly footprint: FootprintService) {}
 
   @Get('access')
-  mine(@Req() req: { user: { sub: string } }) {
-    return this.access.decide(req.user.sub);
+  async mine(@Req() req: { user: { sub: string } }): Promise<FootprintAccess> {
+    const decision = await this.access.decide(req.user.sub);
+    // Where nothing is recorded, a subscriber gets no empty view. A recorder that is only down keeps it.
+    return decision.available && (await this.footprint.isOff()) ? { available: false, reason: 'off' } : decision;
   }
 }

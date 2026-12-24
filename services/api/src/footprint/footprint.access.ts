@@ -1,36 +1,29 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable } from '@nestjs/common';
-import { PrismaService } from '../prisma/prisma.service';
 import { IntelligenceAccessService } from '../workstation/intelligence-access.service';
 import { marketDisplayEnabled } from '../workstation/market-intel.service';
 
 /**
- * Who may open the footprint, besides the subscription.
+ * Who may open the footprint: everyone who has StartOva Intelligence, whenever they
+ * bought it. It is part of that subscription, so it has no list, plan or price of its
+ * own, and the decision is the one every other Intelligence screen uses.
  *
- * Its data has no display licence yet, so it is open to named internal accounts
- * only: `FOOTPRINT_INTERNAL_USERS`, a comma-separated list of email addresses.
- * Empty (the default) is closed for everyone. The address must be verified, or
- * anybody could sign up with it. This only ever narrows: an internal account
- * without StartOva Intelligence is refused like any other.
+ * `display`: this server may not show market data. `off`: it records no footprint, so
+ * there is no view to open; said by the access route only, see the controller.
  */
-export function internalUsers(env: NodeJS.ProcessEnv = process.env): ReadonlySet<string> {
-  return new Set((env.FOOTPRINT_INTERNAL_USERS ?? '').split(',').map((e) => e.trim().toLowerCase()).filter(Boolean));
-}
+export type FootprintAccess = { available: true } | { available: false; reason: 'subscription' | 'display' | 'off' };
 
-export type FootprintAccess = { available: true } | { available: false; reason: 'subscription' | 'not_open' };
-
-export function decideFootprint(facts: { subscribed: boolean; email: string; verified: boolean; display: boolean }, internal: ReadonlySet<string>): FootprintAccess {
+export function decideFootprint(facts: { subscribed: boolean; display: boolean }): FootprintAccess {
   if (!facts.subscribed) return { available: false, reason: 'subscription' };
-  if (!facts.display || !facts.verified || !internal.has(facts.email.toLowerCase())) return { available: false, reason: 'not_open' };
+  if (!facts.display) return { available: false, reason: 'display' };
   return { available: true };
 }
 
 @Injectable()
 export class FootprintAccessService {
-  constructor(private readonly prisma: PrismaService, private readonly intelligence: IntelligenceAccessService) {}
+  constructor(private readonly intelligence: IntelligenceAccessService) {}
 
   async decide(userId: string): Promise<FootprintAccess> {
-    const [{ allowed }, user] = await Promise.all([this.intelligence.decide(userId), this.prisma.user.findUnique({ where: { id: userId }, select: { email: true, emailVerifiedAt: true } })]);
-    return decideFootprint({ subscribed: allowed, email: user?.email ?? '', verified: !!user?.emailVerifiedAt, display: marketDisplayEnabled() }, internalUsers());
+    return decideFootprint({ subscribed: (await this.intelligence.decide(userId)).allowed, display: marketDisplayEnabled() });
   }
 }
 

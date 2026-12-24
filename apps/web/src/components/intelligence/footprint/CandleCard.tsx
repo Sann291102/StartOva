@@ -91,7 +91,13 @@ export const CandleCard = forwardRef<HTMLDivElement, CandleCardProps>(function C
         <Button variant="outline" className={small} onClick={onClose} aria-label="Close the footprint of this candle"><LineIcon name="close" /></Button>
       </div>
       {!all ? (
-        <p data-testid="fp-candle-empty" className="pb-1 text-muted">Nothing was recorded for this candle.{since !== null && bar.time < since && ` The recording starts on ${date(since)} at ${clock(since)}.`} Its volume cannot be split into sold and bought afterwards.</p>
+        <>
+          <dl data-testid="fp-candle-plain" className="grid grid-cols-2 gap-x-3 gap-y-0.5 pb-1.5 tabular-nums">
+            {([['Open', bar.open], ['High', bar.high], ['Low', bar.low], ['Close', bar.close]] as const).map(([name, n]) => <div key={name} className="flex justify-between"><dt className="text-muted">{name}</dt><dd>{fmt(n)}</dd></div>)}
+            {!!bar.volume && <div className="col-span-2 flex justify-between"><dt className="text-muted">Shares traded</dt><dd><b>{bar.volume.toLocaleString('en-IN')}</b></dd></div>}
+          </dl>
+          <p data-testid="fp-candle-empty" className="pb-1 text-muted">No footprint was recorded for this candle.{since !== null && bar.time < since && ` The recording starts on ${date(since)} at ${clock(since)}.`} Its shares cannot be split into sold and bought afterwards.</p>
+        </>
       ) : (
         <>
           <div data-rows-list className="min-h-0 overflow-y-auto">

@@ -31,7 +31,7 @@ export default defineConfig({
       // Markets: watchlists, scans and what their routes accept. The .db one needs TEST_DATABASE_URL.
       'src/markets/scan.spec.ts',
       'src/markets/watchlists.db.spec.ts',
-      // The footprint: subscription AND internal account, never one of them alone.
+      // The footprint: the Intelligence subscription, and a server that may show market data.
       'src/footprint/footprint.spec.ts',
       // The autonomous scanner: the master switch defaulting OFF, the
       // market-data port routing each market to its own source and its own
