@@ -49,7 +49,7 @@ test('an operator sees the feed reliability signals the bridge reported', async 
   if (reported!.scripMaster?.source === 'cache') await expect(page.getByTestId('feed-scrip-master')).toContainText('saved copy');
   await expect(page.getByTestId('feed-option-legs')).toHaveText(reported!.optionLegs ? String(reported!.optionLegs.streaming) : '—');
   const rest = page.getByTestId('feed-rest-budget');
-  if (reported!.coordinator) await expect(rest).toContainText(/ok · \d+ rate-limit events|paused:/);
+  if (reported!.coordinator) await expect(rest).toContainText(/Inside the limit|Paused:/);
   else await expect(rest).toHaveText('—');
-  await expect(page.getByTestId('feed-last-heard')).toContainText(/s ago|—/);
+  await expect(page.getByTestId('feed-last-heard')).toContainText(/ ago|—/);
 });

@@ -4,6 +4,7 @@ import { AdminAccessGuard } from './admin-access.guard';
 import { ConnectionMonitorService } from '../connections/connection-monitor.service';
 import { MarketDistributionService } from '../connections/market-distribution.service';
 import { SECURITY } from '../swagger/swagger.setup';
+import { Right } from './operator/operator-rights';
 
 /**
  * Agent-to-agent and service-to-service connections, each with its status
@@ -12,6 +13,7 @@ import { SECURITY } from '../swagger/swagger.setup';
  */
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
+@Right('look')
 @Controller('admin/connections')
 @UseGuards(AdminAccessGuard)
 export class AdminConnectionsController {
@@ -39,6 +41,7 @@ export class AdminConnectionsController {
  */
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
+@Right('look')
 @Controller('admin/market-data')
 @UseGuards(AdminAccessGuard)
 export class AdminMarketDistributionController {

@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { useLayoutEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   BreadthBar, Button, Card, Change, ConfirmAction, DataList, DataTable, DayPicker, Dialog, EvidenceChip, Field, FilterBar, FreshnessStamp, KeyValue, LimitNote, LinkProvider,
@@ -242,6 +242,20 @@ describe('windows and forms', () => {
     expect(send).toHaveBeenCalledWith('Planned work');
     await userEvent.click(screen.getByRole('button', { name: 'Go back' }));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a window opened again is empty from its first picture on, so nothing typed at once is lost', async () => {
+    const first: Array<[string, boolean]> = [];
+    const Seen = () => {
+      useLayoutEffect(() => { first.push([screen.getByLabelText<HTMLInputElement>('Why?').value, screen.getByRole<HTMLButtonElement>('button', { name: 'Send', hidden: true }).disabled]); }, []);
+      return null;
+    };
+    const at = (open: boolean) => <ConfirmAction open={open} title="Send?" effect={<Seen />} action="Send" stay="Go back" reason={{ label: 'Why?' }} onConfirm={() => {}} onClose={() => {}} />;
+    const { rerender } = render(at(true));
+    await userEvent.type(screen.getByLabelText('Why?'), 'The first reason');
+    rerender(at(false));
+    rerender(at(true));
+    expect(first).toEqual([['', true], ['', true]]);
   });
 
   it('Escape closes a window, but not while something is being sent', () => {

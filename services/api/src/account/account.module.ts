@@ -12,5 +12,7 @@ import { AccountService } from './account.service';
 @Module({
   controllers: [AccountController],
   providers: [AccountService],
+  // The console shows a customer's plans by the same rule their own page does.
+  exports: [AccountService],
 })
 export class AccountModule {}

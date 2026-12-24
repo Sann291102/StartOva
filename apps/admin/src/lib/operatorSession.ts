@@ -57,6 +57,8 @@ interface SessionPayload {
   assertion: string;
   operator: OperatorIdentity;
   expiresAtMs: number;
+  /** The operator stepped away. Such a session holds no assertion: it knows who was here and opens nothing. */
+  locked?: true;
 }
 
 function sessionSecret(): string | null {
@@ -98,11 +100,11 @@ function fromBase64Url(value: string): Uint8Array {
  * login Route Handler turns that into a 500 rather than issuing an unsealed
  * session.
  */
-export async function sealSession(assertion: string, operator: OperatorIdentity): Promise<string> {
+export async function sealSession(assertion: string, operator: OperatorIdentity, locked = false): Promise<string> {
   const secret = sessionSecret();
   if (!secret) throw new Error('ADMIN_SESSION_SECRET is not configured');
 
-  const payload: SessionPayload = { v: 1, assertion, operator, expiresAtMs: Date.now() + SESSION_TTL_MS };
+  const payload: SessionPayload = { v: 1, assertion: locked ? '' : assertion, operator, expiresAtMs: Date.now() + SESSION_TTL_MS, ...(locked ? { locked: true as const } : {}) };
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await aesKey(secret);
   const ciphertext = new Uint8Array(
@@ -146,7 +148,8 @@ export async function readSessionValue(value: string | undefined | null): Promis
 /** Edge-safe boolean gate for `proxy.ts` — is this cookie value a live
  *  session? Does NOT expose the assertion. */
 export async function isValidSessionValue(value: string | undefined | null): Promise<boolean> {
-  return (await readSessionValue(value)) !== null;
+  const session = await readSessionValue(value);
+  return session !== null && !session.locked;
 }
 
 /**
@@ -168,7 +171,7 @@ export async function hasValidSession(): Promise<boolean> {
 export async function currentOperatorAssertion(): Promise<string | null> {
   const { cookies } = await import('next/headers');
   const payload = await readSessionValue((await cookies()).get(SESSION_COOKIE)?.value);
-  return payload?.assertion ?? null;
+  return payload && !payload.locked ? payload.assertion : null;
 }
 
 /** The signed-in operator's identity, for rendering the console header. Safe to
@@ -177,6 +180,12 @@ export async function currentOperator(): Promise<OperatorIdentity | null> {
   const { cookies } = await import('next/headers');
   const payload = await readSessionValue((await cookies()).get(SESSION_COOKIE)?.value);
   return payload?.operator ?? null;
+}
+
+/** Who locked this console, or null when it is not locked. */
+export async function lockedOperator(value: string | undefined | null): Promise<OperatorIdentity | null> {
+  const session = await readSessionValue(value);
+  return session?.locked ? session.operator : null;
 }
 
 export const ADMIN_SESSION_COOKIE_NAME = SESSION_COOKIE;

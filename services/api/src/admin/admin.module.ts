@@ -16,6 +16,13 @@ import { ObservabilityService } from '../telemetry/observability.service';
 import { NotebookModule } from '../notebook/notebook.module';
 import { SessionOrchestratorModule } from '../session-orchestrator/session-orchestrator.module';
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { AccountModule } from '../account/account.module';
+import { AuthModule } from '../auth/auth.module';
+import { LearningModule } from '../learning/learning.module';
+import { ConsoleController } from './console/console.controller';
+import { ConsoleService } from './console/console.service';
+import { AdminActionInterceptor } from './operator/admin-action.interceptor';
 import { AdminController } from './admin.controller';
 import { AdminGuard } from './admin.guard';
 import { AdminAccessGuard } from './admin-access.guard';
@@ -82,8 +89,12 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
     TraderCeoModule,
     NotebookModule,
     SessionOrchestratorModule,
+    AccountModule,
+    AuthModule,
+    LearningModule,
   ],
   controllers: [
+    ConsoleController,
     AdminController,
     OperatorController,
     AdminEmailTemplatesController,
@@ -99,6 +110,6 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
     AdminSessionController,
     AdminObservabilityController,
   ],
-  providers: [AdminService, AdminGuard, AdminAccessGuard, OperatorService, ObservabilityService, AgentTradesService],
+  providers: [ConsoleService, AdminService, AdminGuard, AdminAccessGuard, OperatorService, ObservabilityService, AgentTradesService, { provide: APP_INTERCEPTOR, useClass: AdminActionInterceptor }],
 })
 export class AdminModule {}

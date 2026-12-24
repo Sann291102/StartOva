@@ -343,3 +343,12 @@ body {
     display: none;
   }
 }
+
+/* The dot of something that answered in the last minute (boards "Admin-Live*"). */
+.console-beat { animation: console-beat 2.4s ease-out infinite; }
+@keyframes console-beat { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 55%, transparent); } 70%, 100% { box-shadow: 0 0 0 7px transparent; } }
+/* A line of the live room moves only where something passed in the last minute. */
+.console-flow { stroke-dasharray: 5 7; animation: console-flow 1.1s linear infinite; }
+@keyframes console-flow { to { stroke-dashoffset: -12; } }
+.console-floor { background: radial-gradient(60% 80% at 68% 45%, var(--accent-bg), transparent 72%); }
+@media (prefers-reduced-motion: reduce) { .console-beat, .console-flow { animation: none; } }

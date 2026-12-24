@@ -14,6 +14,9 @@
 
 import type { BroadcastRecipients } from './broadcast';
 
+/** Said to the whole page when the server no longer knows this session. */
+export const SIGNED_OUT = 'startova-admin-signed-out';
+
 export class AdminApiError extends Error {
   readonly status: number;
   constructor(message: string, status: number) {
@@ -33,13 +36,16 @@ export async function adminApi<T = unknown>(path: string, options: RequestInit =
   });
 
   if (!res.ok) {
+    if (res.status === 401 && typeof window !== 'undefined') window.dispatchEvent(new Event(SIGNED_OUT));
     const body = await res.json().catch(() => ({}));
     throw new AdminApiError(
       (body as { message?: string }).message || `Request failed (${res.status})`,
       res.status,
     );
   }
-  return (await res.json()) as T;
+  // An answer of nothing is an answer: the server sends no text for null.
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as T;
 }
 
 /**
@@ -674,10 +680,10 @@ export interface RegistryComponentRow {
   inputs: string[];
   outputs: string[];
   gateOn: boolean;
-  lastActivityAt: string | null;
-  lastHeartbeatAt: string | null;
-  lastRunAt: string | null;
+  /** When it last showed that it works, or null. */
+  lastWorkAt: string | null;
   evidence: {
+    heartbeats?: Array<{ lastBeatAt: string; errorCount: number }>;
     aiCalls24h: { count: number; errors: number; costUsd: number };
     activity: { count24h?: number; transitions24h?: number; errors24h: number; lastState: string | null; lastAt: string | null } | null;
     runs: { count24h?: number; total24h?: number; failed24h?: number; errors24h?: number; lastRunAt?: string | null; lastStartedAt?: string | null; lastStatus: string | null } | null;
@@ -1044,6 +1050,25 @@ export interface LearningQuality {
   templates: LearningQualityTemplate[];
 }
 
+const post = <T = unknown,>(path: string, body: Record<string, unknown>) => adminApi<T>(path, { method: 'POST', body: JSON.stringify(body) });
+
+export interface Me { id: string; email: string | null; role: string; rights: string[] }
+export interface AttentionItem { kind: 'service_down' | 'entries_halted' | 'webhook_failed' | 'payment_disputed' | 'question_flagged' | 'not_known'; tone: 'down' | 'amber'; text: string; count: number; since: string | null; right: string }
+export interface CustomerRow { id: string; email: string; country: string | null; experienceLevel: string | null; isAdmin: boolean; createdAt: string; suspendedAt: string | null; emailVerifiedAt: string | null; orders: number; trades: number; plans: Array<{ code: string; name: string; until: string | null }> }
+export interface OperatorRow { id: string; email: string; name: string | null; role: string; disabledAt: string | null; lastSeenAt: string | null; createdAt: string }
+export interface AuditLog { rows: AuditRow[]; more: boolean }
+export interface AuditTotals { totals: { events: number; operators: number; refused: number; people: number }; kinds: Array<{ eventType: string; count: number }> }
+export interface CustomerView {
+  account: { id: string; email: string; country: string | null; experienceLevel: string | null; isAdmin: boolean; createdAt: string; emailVerified: boolean; suspendedAt: string | null; suspendedReason: string | null; signIn: { password: boolean; google: boolean; phone: boolean }; sessions: number; lastSignInAt: string | null };
+  plans: Array<{ code: string; name: string; state: string; source: string; until: string | null; renewal: string }>;
+  payments: Array<{ id: string; label: string; status: string; currency: string; totalMinor: number; taxMinor: number; refundedMinor: number; failureReason: string | null; paidAt: string | null; createdAt: string }>;
+  paper: { orders: number; trades: number; agentProfiles: number; lastResetAt: string | null };
+  learning: { lessonsRead: number; lessons: number; answered: number; accuracy: number | null };
+  events: Array<{ id: string; eventType: string; createdAt: string }>;
+  actions: Array<{ id: string; createdAt: string; metadata: Record<string, unknown> | null }>;
+}
+export interface Audience { policy: { mode: 'live' | 'delayed'; delayMinutes: number; via: string }; days: Array<{ day: string; live: number; delayed: number }> }
+
 export const admin = {
   emailTemplates: () => adminApi<{ templates: EmailTemplateRow[] }>('/email-templates'),
   emailPreview: (key: string, vars?: Record<string, string>) =>
@@ -1072,7 +1097,24 @@ export const admin = {
   trades: (limit = 100, hours = 24) => adminApi(`/trades?limit=${limit}&hours=${hours}`),
   users: (q: Record<string, string | number | undefined> = {}) => adminApi<UserRow[]>(`/users?${qs(q)}`),
   audit: (q: Record<string, string | number | undefined> = {}) => adminApi<AuditRow[]>(`/audit?${qs(q)}`),
-  setAdmin: (email: string, isAdmin: boolean) => adminApi('/users/set-admin', { method: 'POST', body: JSON.stringify({ email, isAdmin }) }),
+  me: () => adminApi<Me>('/me'),
+  attention: () => adminApi<{ at: string; items: AttentionItem[] }>('/attention'),
+  customers: (q: { q?: string; group?: string; page?: number }) => adminApi<{ total: number; page: number; pageSize: number; customers: CustomerRow[] }>(`/customers?${qs(q)}`),
+  customer: (id: string) => adminApi<CustomerView>(`/customers/${encodeURIComponent(id)}`),
+  sendVerification: (id: string, reason: string) => post(`/customers/${encodeURIComponent(id)}/verification`, { reason }),
+  sendPasswordReset: (id: string, reason: string) => post(`/customers/${encodeURIComponent(id)}/password-reset`, { reason }),
+  signOutEverywhere: (id: string, reason: string) => post<{ revoked: number }>(`/customers/${encodeURIComponent(id)}/sign-out`, { reason }),
+  suspend: (email: string, reason: string) => post('/users/suspend', { email, reason }),
+  restore: (email: string, reason: string) => post('/users/restore', { email, reason }),
+  operators: () => adminApi<{ operators: OperatorRow[]; roles: Array<{ role: string; rights: string[] }> }>('/operators'),
+  setRole: (id: string, role: string, reason: string) => post(`/operators/${encodeURIComponent(id)}/role`, { role, reason }),
+  setOperatorEnabled: (id: string, enabled: boolean, reason: string) => post(`/operators/${encodeURIComponent(id)}/enabled`, { enabled, reason }),
+  auditLog: (q: { group?: string; eventType?: string; q?: string; hours?: number; before?: string }) => adminApi<AuditLog>(`/audit-log?${qs(q)}`),
+  auditTotals: (hours: number) => adminApi<AuditTotals>(`/audit-log/totals?hours=${hours}`),
+  announcements: () => adminApi<{ announcements: Array<{ id: string; createdAt: string; metadata: Record<string, unknown> | null }> }>('/announcements'),
+  audience: (days: number) => adminApi<Audience>(`/market-data/audience?days=${days}`),
+  questionSeen: (templateId: string) => post(`/learning-quality/${encodeURIComponent(templateId)}/seen`, {}),
+  setAdmin: (email: string, isAdmin: boolean, reason: string) => post('/users/set-admin', { email, isAdmin, reason }),
   // StartOva Intelligence access (M5 phase 3). Every change needs a reason and an expiry, and is audited.
   intelligenceAccess: {
     view: (email: string) => adminApi<IntelligenceAccessView>(`/intelligence-access?${qs({ email })}`),
@@ -1107,11 +1149,11 @@ export const admin = {
     runtime: () => adminApi<RuntimeStatus>('/execution/runtime'),
     trace: (intentId: string) => adminApi<ExecutionTrace>(`/execution/trace/${encodeURIComponent(intentId)}`),
     traceByOrder: (orderId: string) => adminApi<ExecutionTrace>(`/execution/trace-by-order/${encodeURIComponent(orderId)}`),
-    setEnabled: (id: string, enabled: boolean) => adminApi(`/execution/profiles/${encodeURIComponent(id)}/enabled`, { method: 'POST', body: JSON.stringify({ enabled }) }),
+    setEnabled: (id: string, enabled: boolean, reason: string) => post(`/execution/profiles/${encodeURIComponent(id)}/enabled`, { enabled, reason }),
     run: (id: string) => adminApi<ExecutionRunResult>(`/execution/profiles/${encodeURIComponent(id)}/run`, { method: 'POST', body: '{}' }),
     // ---- Account binding. No endpoint here sends or receives a credential.
     accounts: (q?: string) => adminApi<ExecutionAccountRow[]>(`/execution/accounts?${qs({ q, limit: 100 })}`),
-    setAgentTrading: (userId: string, enabled: boolean) => adminApi<ExecutionAccountRow>(`/execution/accounts/${encodeURIComponent(userId)}/agent-trading`, { method: 'POST', body: JSON.stringify({ enabled }) }),
+    setAgentTrading: (userId: string, enabled: boolean, reason: string) => post<ExecutionAccountRow>(`/execution/accounts/${encodeURIComponent(userId)}/agent-trading`, { enabled, reason }),
     upsertProfile: (body: Record<string, unknown>) => adminApi(`/execution/profiles`, { method: 'POST', body: JSON.stringify(body) }),
     authorization: (id: string) => adminApi<ExecutionAuthorization>(`/execution/profiles/${encodeURIComponent(id)}/authorization`),
     // ---- Watching the agents work. All read-only; none of these can change
@@ -1136,8 +1178,7 @@ export const admin = {
       ),
     learningRun: () => adminApi('/execution/learning/run', { method: 'POST', body: '{}' }),
     learningValidate: () => adminApi('/execution/learning/validate', { method: 'POST', body: '{}' }),
-    promoteImprovement: (id: string) =>
-      adminApi(`/execution/learning/improvements/${encodeURIComponent(id)}/promote`, { method: 'POST', body: '{}' }),
+    promoteImprovement: (id: string, reason: string) => post(`/execution/learning/improvements/${encodeURIComponent(id)}/promote`, { reason }),
     rejectImprovement: (id: string, reason?: string) =>
       adminApi(`/execution/learning/improvements/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }),
   },
@@ -1192,14 +1233,14 @@ export const admin = {
     percepts: (q: Record<string, string | number | undefined> = {}) => adminApi<PerceptRow[]>(`/cognition/percepts?${qs(q)}`),
     synapses: (q: Record<string, string | number | undefined> = {}) => adminApi<SynapseRow[]>(`/cognition/synapses?${qs(q)}`),
     proposals: (q: Record<string, string | number | undefined> = {}) => adminApi<ProposalRow[]>(`/cognition/proposals?${qs(q)}`),
-    setPerceptorEnabled: (id: string, enabled: boolean) => adminApi(`/cognition/perceptors/${encodeURIComponent(id)}/enabled`, { method: 'POST', body: JSON.stringify({ enabled }) }),
-    resolveProposal: (id: string, status: 'accepted' | 'dismissed' | 'done', resolution?: string) => adminApi(`/cognition/proposals/${encodeURIComponent(id)}/resolve`, { method: 'POST', body: JSON.stringify({ status, resolution }) }),
+    setPerceptorEnabled: (id: string, enabled: boolean, reason: string) => post(`/cognition/perceptors/${encodeURIComponent(id)}/enabled`, { enabled, reason }),
+    resolveProposal: (id: string, status: 'accepted' | 'dismissed' | 'done', reason: string) => post(`/cognition/proposals/${encodeURIComponent(id)}/resolve`, { status, resolution: reason, reason }),
     run: (domain?: PerceptDomain) => adminApi<EpisodeRow>('/cognition/run', { method: 'POST', body: JSON.stringify(domain ? { domain } : {}) }),
   },
   billing: {
     orders: (q: Record<string, string | number | undefined> = {}) =>
-      adminApi<{ orders: AdminBillingOrderRow[] }>(`/billing/orders?${qs(q)}`),
-    refund: (orderId: string, body: { amountMinor?: number; reason?: string } = {}) =>
+      adminApi<{ enabled: boolean; orders: AdminBillingOrderRow[] }>(`/billing/orders?${qs(q)}`),
+    refund: (orderId: string, body: { amountMinor?: number; reason: string; attemptId: string }) =>
       adminApi<{ refundId: string; status: string; amount: number; currency: string }>(
         `/billing/orders/${encodeURIComponent(orderId)}/refund`,
         { method: 'POST', body: JSON.stringify(body) },
@@ -1213,8 +1254,8 @@ export const admin = {
       ),
   },
   notifications: {
-    broadcastRecipients: () => adminApi<BroadcastRecipients>('/notifications/broadcast/recipients'),
-    broadcast: (body: { title: string; body: string; sendEmail?: boolean }) =>
+    broadcastRecipients: () => adminApi<BroadcastRecipients & { everyone: number }>('/notifications/broadcast/recipients'),
+    broadcast: (body: { title: string; body: string; sendEmail?: boolean; reason: string; sendId: string }) =>
       adminApi<{ notified: number; emailed: number }>('/notifications/broadcast', {
         method: 'POST',
         body: JSON.stringify(body),

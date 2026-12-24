@@ -3,10 +3,12 @@ import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AdminAccessGuard } from './admin-access.guard';
 import { ObservabilityService } from '../telemetry/observability.service';
 import { SECURITY } from '../swagger/swagger.setup';
+import { Right } from './operator/operator-rights';
 
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
 @UseGuards(AdminAccessGuard)
+@Right('agents')
 @Controller('admin/observability')
 export class AdminObservabilityController {
   constructor(private readonly obs: ObservabilityService) {}

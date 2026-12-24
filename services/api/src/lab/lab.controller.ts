@@ -7,6 +7,7 @@ import { LabEventService } from './lab-event.service';
 import { LabHealthService } from './lab-health.service';
 import { LabRunnerService } from './lab-runner.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { Right } from '../admin/operator/operator-rights';
 
 /**
  * The Agent Lab's operator surface.
@@ -33,6 +34,7 @@ import { PrismaService } from '../prisma/prisma.service';
  */
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
+@Right('agents')
 @Controller('admin/lab')
 @UseGuards(AdminAccessGuard)
 export class LabController {

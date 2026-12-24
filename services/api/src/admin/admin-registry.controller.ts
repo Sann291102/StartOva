@@ -3,6 +3,7 @@ import { ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { AdminAccessGuard } from './admin-access.guard';
 import { RegistryService } from '../registry/registry.service';
 import { SECURITY } from '../swagger/swagger.setup';
+import { Right } from './operator/operator-rights';
 
 /**
  * The agent registry for the command center: every registered component with
@@ -10,6 +11,7 @@ import { SECURITY } from '../swagger/swagger.setup';
  */
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
+@Right('look')
 @Controller('admin/registry')
 @UseGuards(AdminAccessGuard)
 export class AdminRegistryController {

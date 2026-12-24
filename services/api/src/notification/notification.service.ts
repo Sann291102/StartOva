@@ -204,8 +204,10 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
    * announcements, and whether it can also be emailed. The count an operator
    * confirms and the send itself both read this, so they cannot disagree.
    */
+  /** Everybody but the ones who muted announcements, and the suspended: they cannot sign in to read one. */
   private async announcementRecipients() {
     const users = await this.prisma.user.findMany({
+      where: { suspendedAt: null },
       select: {
         id: true,
         email: true,
@@ -228,9 +230,9 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** How many accounts and mailboxes a broadcast would reach now. Sends nothing. */
-  async broadcastRecipients(): Promise<{ accounts: number; emails: number }> {
-    const recipients = await this.announcementRecipients();
-    return { accounts: recipients.length, emails: recipients.filter((r) => r.canEmail).length };
+  async broadcastRecipients(): Promise<{ accounts: number; emails: number; everyone: number }> {
+    const [recipients, everyone] = await Promise.all([this.announcementRecipients(), this.prisma.user.count({ where: { suspendedAt: null } })]);
+    return { everyone, accounts: recipients.length, emails: recipients.filter((r) => r.canEmail).length };
   }
 
   /**
@@ -247,10 +249,16 @@ export class NotificationService implements OnModuleInit, OnModuleDestroy {
     const recipients = await this.announcementRecipients();
 
     const dedupeKey = input.dedupeKey || `announcement:${Date.now()}`;
+    // Sent again after an answer that never arrived: who has it gets neither a second message nor a second email.
+    const have = new Set((await this.prisma.notification.findMany({ where: { dedupeKey }, select: { userId: true } })).map((n) => n.userId));
     let notified = 0;
     let emailed = 0;
 
     for (const u of recipients) {
+      if (have.has(u.id)) {
+        notified += 1;
+        continue;
+      }
       try {
         await this.create(u.id, {
           category: 'announcement',

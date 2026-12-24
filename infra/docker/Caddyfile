@@ -34,6 +34,12 @@ www.{$DOMAIN} {
 
 	# API — handle_path strips the /api prefix (browser /api/auth/login -> api /auth/login).
 	handle_path /api/* {
+		# What only operators and programs of our own use. The console and the scripts
+		# reach the API inside the private network; nobody needs these from outside.
+		# It stands in here because Caddy tries `/api/*` before any other rule.
+		@operators path_regexp (?i)^/+(admin|entitlements/+admin|broker/+dhan/+(admin|readiness))(/|$)
+		respond @operators "Not found" 404
+
 		reverse_proxy api:4000 {
 			# Server-Sent Events (the Knowledge Workspace live stream) need
 			# unbuffered streaming; Caddy flushes immediately by default.

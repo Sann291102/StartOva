@@ -41,7 +41,7 @@ test.describe('Learning question quality (admin only)', () => {
     // Reachable from the navigation, not only by URL; the first load is the 30-day window.
     const [res] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/proxy/learning-quality?days=30') && r.request().method() === 'GET', { timeout: 90_000 }),
-      page.getByRole('link', { name: 'Learning Quality' }).first().click(),
+      page.getByRole('link', { name: 'Question quality' }).first().click(),
     ]);
     expect(res.status()).toBe(200);
     const data = await res.json();
@@ -55,7 +55,7 @@ test.describe('Learning question quality (admin only)', () => {
 
     const totals = page.getByTestId('lq-totals');
     await expect(totals).toContainText(data.totals.answers.toLocaleString('en-IN'));
-    await expect(totals).toContainText(`${data.totals.flagged} / ${data.totals.templates}`);
+    await expect(totals).toContainText(`${data.totals.toLookAt} of ${data.totals.templates}`);
     await expect(page.getByTestId('lq-row')).toHaveCount(data.templates.length);
 
     // A row opens its sample: the question, exactly one marked answer for option formats, and the gate result.
@@ -65,13 +65,13 @@ test.describe('Learning question quality (admin only)', () => {
     const sample = page.getByTestId('lq-sample');
     await expect(sample).toBeVisible();
     await expect(sample).toContainText(withOptions.sample.prompt.slice(0, 40));
-    await expect(sample.locator('li.text-up')).toHaveCount(1);
-    await expect(sample).toContainText('Quality gate');
+    await expect(sample.locator('li[data-correct="true"]')).toHaveCount(1);
+    await expect(sample).toContainText('Refused by the check');
 
     // Another window is a new read with the same shape.
     const [res7] = await Promise.all([
       page.waitForResponse((r) => r.url().includes('/api/proxy/learning-quality?days=7')),
-      page.getByTestId('lq-window-7').click(),
+      page.getByRole('button', { name: '7d' }).click(),
     ]);
     expect(res7.status()).toBe(200);
     expect((await res7.json()).windowDays).toBe(7);

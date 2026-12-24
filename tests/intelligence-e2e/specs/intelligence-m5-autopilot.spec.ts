@@ -134,7 +134,7 @@ test.describe('Paper autopilot (M5 phase 4)', () => {
     const meA = await (await request.get(`${API}/auth/me`, auth(tokenA))).json();
     expect(JSON.stringify(await book.json())).toContain(`autopilot-${meA.id}`);
     const reserved = await op.request.post(`${ADMIN}/api/proxy/execution/profiles`, {
-      data: { name: `autopilot-${meA.id}`, agent: 'zone-structure', symbol: 'NSE_FNO_STOCKS', accountUserId: meA.id, accountScope: 'USER_PAPER' },
+      data: { name: `autopilot-${meA.id}`, agent: 'zone-structure', symbol: 'NSE_FNO_STOCKS', accountUserId: meA.id, accountScope: 'USER_PAPER', reason: 'Should be refused' },
     });
     expect(reserved.status()).toBe(400);
 

@@ -4,9 +4,11 @@ import { AdminAccessGuard } from './admin-access.guard';
 import { NotebookService } from '../notebook/notebook.service';
 import { QualityAnalyticsService } from '../notebook/quality-analytics.service';
 import { SECURITY } from '../swagger/swagger.setup';
+import { NoReason, Right } from './operator/operator-rights';
 
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
+@Right('agents')
 @Controller('admin/notebook')
 @UseGuards(AdminAccessGuard)
 export class AdminNotebookController {
@@ -49,11 +51,13 @@ export class AdminNotebookController {
     return this.notebook.queryRelevantMemories({ symbol, limit: limit ? Number(limit) : undefined });
   }
 
+  @NoReason()
   @Post('refresh')
   refresh(@Query('date') date?: string) {
     return this.notebook.buildDailyBrief(date);
   }
 
+  @NoReason()
   @Post('reconcile')
   reconcile(@Query('date') date?: string) {
     return this.notebook.reconcilePostHocOutcomes(date);
@@ -62,6 +66,7 @@ export class AdminNotebookController {
 
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
+@Right('agents')
 @Controller('admin/intelligence')
 @UseGuards(AdminAccessGuard)
 export class AdminQualityController {

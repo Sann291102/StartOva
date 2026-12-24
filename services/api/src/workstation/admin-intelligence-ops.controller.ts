@@ -4,6 +4,7 @@ import { Throttle } from '@nestjs/throttler';
 import { AdminAccessGuard } from '../admin/admin-access.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { IntelligenceOpsService } from './intelligence-ops.service';
+import { Right } from '../admin/operator/operator-rights';
 
 /** A person reloading a page, never a loop: the carry-over preview reads every watch row. */
 const OPS_READ_LIMIT = { route: { ttl: 60_000, limit: 30 } };
@@ -17,6 +18,7 @@ const OPS_READ_LIMIT = { route: { ttl: 60_000, limit: 30 } };
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
 @UseGuards(AdminAccessGuard)
+@Right('agents')
 @Controller('admin/intelligence-ops')
 export class AdminIntelligenceOpsController {
   constructor(private readonly ops: IntelligenceOpsService) {}

@@ -49,7 +49,7 @@ class AdminChartErrorBoundary extends Component<{ children: ReactNode }, { hasEr
   render() {
     if (this.state.hasError) {
       return (
-        <div role="alert" className="flex h-[520px] w-full flex-col items-center justify-center rounded-lg border border-white/10 bg-card px-4 text-center">
+        <div role="alert" className="flex h-[520px] w-full flex-col items-center justify-center rounded-card border border-border bg-card px-4 text-center">
           <p className="text-[12px] font-semibold text-muted">Chart renderer unavailable</p>
           <p className="mt-1 text-[11px] text-faint">{this.state.message}</p>
         </div>
@@ -200,7 +200,7 @@ function AdminVelaChartInner({
       ref={hostRef}
       data-testid="intel-admin-chart"
       data-chart-engine="vela"
-      className="w-full overflow-hidden rounded-lg border border-white/10"
+      className="w-full overflow-hidden rounded-card border border-border"
       style={{ height: 520 }}
     />
   );

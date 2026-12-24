@@ -25,7 +25,7 @@ function contextWith(headers: Record<string, string>): {
   req: { headers: Record<string, string>; ip: string; url: string; user?: unknown };
 } {
   const req = { headers, ip: '10.0.0.1', url: '/admin/whatever' };
-  const ctx = { switchToHttp: () => ({ getRequest: () => req }) } as unknown as ExecutionContext;
+  const ctx = { switchToHttp: () => ({ getRequest: () => req }), getHandler: () => () => undefined, getClass: () => class {} } as unknown as ExecutionContext;
   return { ctx, req };
 }
 
@@ -92,7 +92,7 @@ describe('AdminAccessGuard — no operator assertion → product-admin path, unc
 describe('AdminAccessGuard — operator path requires the token, and it is never sufficient alone', () => {
   it('rejects a valid assertion when the operator token is missing', async () => {
     const admin = spyAdminGuard(true);
-    const operators = stubOperators(async () => ({ ok: true, operator: { id: 'op-1', email: 'op@example.com', name: null } }));
+    const operators = stubOperators(async () => ({ ok: true, operator: { id: 'op-1', email: 'op@example.com', name: null, role: 'owner' } }));
     const guard = new AdminAccessGuard(admin.guard, operators);
 
     // Assertion present, token absent. The token is the FIRST check, so the
@@ -111,7 +111,7 @@ describe('AdminAccessGuard — operator path requires the token, and it is never
   });
 
   it('rejects a wrong operator token even with a genuine assertion', async () => {
-    const operators = stubOperators(async () => ({ ok: true, operator: { id: 'op-1', email: 'op@example.com', name: null } }));
+    const operators = stubOperators(async () => ({ ok: true, operator: { id: 'op-1', email: 'op@example.com', name: null, role: 'owner' } }));
     const guard = new AdminAccessGuard(spyAdminGuard(true).guard, operators);
 
     const { ctx } = contextWith({ 'x-admin-token': 'wrong-token-of-the-right-sort-of-length', 'x-operator-assertion': 'signed' });
@@ -120,7 +120,7 @@ describe('AdminAccessGuard — operator path requires the token, and it is never
 
   it('fails closed when ADMIN_API_TOKEN is unset, even for a valid assertion', async () => {
     delete process.env.ADMIN_API_TOKEN;
-    const operators = stubOperators(async () => ({ ok: true, operator: { id: 'op-1', email: 'op@example.com', name: null } }));
+    const operators = stubOperators(async () => ({ ok: true, operator: { id: 'op-1', email: 'op@example.com', name: null, role: 'owner' } }));
     const guard = new AdminAccessGuard(spyAdminGuard(true).guard, operators);
 
     const { ctx } = contextWith({ 'x-admin-token': 'anything', 'x-operator-assertion': 'signed' });
@@ -130,7 +130,7 @@ describe('AdminAccessGuard — operator path requires the token, and it is never
 
 describe('AdminAccessGuard — the operator path, when both factors are good', () => {
   it('sets a resolvable, non-null attribution identity on req.user', async () => {
-    const operators = stubOperators(async () => ({ ok: true, operator: { id: 'op-42', email: 'ops@example.com', name: 'Ops' } }));
+    const operators = stubOperators(async () => ({ ok: true, operator: { id: 'op-42', email: 'ops@example.com', name: 'Ops', role: 'owner' } }));
     const guard = new AdminAccessGuard(spyAdminGuard(true).guard, operators);
 
     const { ctx, req } = contextWith({ 'x-admin-token': GOOD_TOKEN, 'x-operator-assertion': 'signed' });

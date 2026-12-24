@@ -25,6 +25,7 @@ import { PositionManagerService } from '../paper-execution/position-manager.serv
 import { ZoneBookService } from '../paper-execution/zone-book.service';
 import { SECURITY } from '../swagger/swagger.setup';
 import { TelemetryService } from '../telemetry/telemetry.service';
+import { NoReason, ReasonWhen, Right, mayDo, type AdminActor } from './operator/operator-rights';
 
 /**
  * Request bodies.
@@ -52,10 +53,10 @@ class SuspendDto {
   @IsEmail()
   email!: string;
 
-  @ApiProperty({ minLength: 5, maxLength: 300, description: 'Why. Kept in the audit log; the person does not see it.' })
+  @ApiProperty({ minLength: 5, maxLength: 500, description: 'Why. Kept in the audit log; the person does not see it.' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
-  @Length(5, 300)
+  @Length(5, 500)
   reason!: string;
 }
 
@@ -380,11 +381,13 @@ export class AdminController {
 
   // -------------------------------------------------------------- overview
 
+  @Right('look')
   @Get('overview')
   overview(@Query('hours') hours?: string) {
     return this.admin.overview(Number(hours) || 24);
   }
 
+  @Right('look')
   @Get('health')
   health() {
     return this.admin.health();
@@ -392,6 +395,8 @@ export class AdminController {
 
   // ------------------------------------------------------------- api calls
 
+  // Who asked for what, with addresses: for those who may read the audit log.
+  @Right('audit')
   @Get('api-calls')
   apiCalls(
     @Query('limit') limit?: string,
@@ -403,17 +408,20 @@ export class AdminController {
     return this.admin.apiCalls({ limit: Number(limit), status, path, userId, hours: Number(hours) });
   }
 
+  @Right('look')
   @Get('api-calls/timeseries')
   apiTimeseries(@Query('hours') hours?: string) {
     return this.admin.apiTimeseries(Number(hours) || 24);
   }
 
+  @Right('look')
   @Get('api-calls/routes')
   routeStats(@Query('hours') hours?: string, @Query('limit') limit?: string) {
     return this.admin.routeStats(Number(hours) || 24, Number(limit) || 25);
   }
 
   /** Per-minute request/error/latency pulse for the System Pulse panel. */
+  @Right('look')
   @Get('api-calls/pulse')
   apiPulse(@Query('minutes') minutes?: string) {
     return this.admin.apiPulse(Number(minutes) || 30);
@@ -421,6 +429,7 @@ export class AdminController {
 
   // -------------------------------------------------------------------- AI
 
+  @Right('agents')
   @Get('ai/calls')
   aiCalls(
     @Query('limit') limit?: string,
@@ -432,17 +441,20 @@ export class AdminController {
     return this.admin.aiCalls({ limit: Number(limit), system, agent, status, hours: Number(hours) });
   }
 
+  @Right('agents')
   @Get('ai/by-agent')
   aiByAgent(@Query('hours') hours?: string) {
     return this.admin.aiByAgent(Number(hours) || 24);
   }
 
   /** Real per-model roll-up for the Model Usage panel. */
+  @Right('agents')
   @Get('ai/by-model')
   aiByModel(@Query('hours') hours?: string) {
     return this.admin.aiByModel(Number(hours) || 24);
   }
 
+  @Right('agents')
   @Get('ai/timeseries')
   aiTimeseries(@Query('hours') hours?: string) {
     return this.admin.aiTimeseries(Number(hours) || 24);
@@ -451,11 +463,13 @@ export class AdminController {
   // ---------------------------------------------------------------- agents
 
   /** Current state of every known agent — the orbit's initial paint. */
+  @Right('look')
   @Get('agents/states')
   agentStates(@Query('system') system?: string) {
     return this.admin.agentStates(system || 'sentinel');
   }
 
+  @Right('look')
   @Get('agents/runs')
   runs(
     @Query('limit') limit?: string,
@@ -466,6 +480,7 @@ export class AdminController {
     return this.admin.runs({ limit: Number(limit), system, status, hours: Number(hours) });
   }
 
+  @Right('agents')
   @Get('agents/runs/:runId')
   runActivity(@Param('runId') runId: string) {
     return this.admin.runActivity(runId);
@@ -487,6 +502,7 @@ export class AdminController {
   // an endless text/event-stream response leaves Swagger UI spinning forever
   // with no way to cancel.
   @ApiExcludeEndpoint()
+  @Right('agents')
   @Get('stream')
   stream(@Req() req: StreamRequest, @Res() res: StreamResponse): void {
     res.writeHead(200, {
@@ -556,8 +572,10 @@ export class AdminController {
 
   // ---------------------------------------------------------------- orders
 
+  @Right('agents')
   @Get('orders')
   orders(
+    @Req() req: { adminActor: AdminActor },
     @Query('limit') limit?: string,
     @Query('status') status?: string,
     @Query('userId') userId?: string,
@@ -565,14 +583,19 @@ export class AdminController {
     /** 'sentinel' | 'user' — filters on whether an execution intent exists. */
     @Query('source') source?: string,
   ) {
+    // Who may not see customers sees the agents' orders only: what somebody trades is theirs.
+    if (!mayDo(req.adminActor.role, 'people')) source = 'sentinel';
     return this.admin.orders({ limit: Number(limit), status, userId, hours: Number(hours), source });
   }
 
+  @Right('agents')
   @Get('orders/stats')
   orderStats(@Query('hours') hours?: string) {
     return this.admin.orderStats(Number(hours) || 24);
   }
 
+  // Trades of every customer: the owner's alone. Nothing of the console asks for them.
+  @Right('accounts')
   @Get('trades')
   trades(@Query('limit') limit?: string, @Query('hours') hours?: string) {
     return this.admin.trades(Number(limit) || 100, Number(hours) || 24);
@@ -587,11 +610,13 @@ export class AdminController {
   // There is no endpoint that places an order directly, by design: the console
   // observes and configures, it never trades. See paper-execution.module.ts.
 
+  @Right('agents')
   @Get('execution/profiles')
   listExecutionProfiles() {
     return this.executionQuery.profiles();
   }
 
+  @Right('agents')
   @Get('execution/intents')
   executionIntents(
     @Query('limit') limit?: string,
@@ -607,6 +632,7 @@ export class AdminController {
     });
   }
 
+  @Right('agents')
   @Get('execution/stats')
   executionStats(@Query('hours') hours?: string) {
     return this.executionQuery.stats(Number(hours) || 24);
@@ -621,12 +647,14 @@ export class AdminController {
    *
    * Read-only: it starts and stops nothing.
    */
+  @Right('agents')
   @Get('execution/status')
   executionStatus() {
     return this.executionScheduler.status();
   }
 
   /** Today's refusals grouped by the gate that produced them. */
+  @Right('agents')
   @Get('execution/rejections')
   executionRejections(@Query('hours') hours?: string) {
     return this.executionQuery.rejections(Number(hours) || 24);
@@ -642,6 +670,7 @@ export class AdminController {
    * gained the execution columns. Two routes because there are genuinely two
    * executors, not because the data is duplicated.
    */
+  @Right('agents')
   @Get('execution/brain-refusals')
   brainRefusals(@Query('hours') hours?: string) {
     return this.brainJournal.executionSummary(Number(hours) || 24);
@@ -659,6 +688,7 @@ export class AdminController {
    * — the same reasoning as `ExecutionLoopStatus`: a console that triggers a
    * measurement to display it cannot show what the watcher actually saw.
    */
+  @Right('look')
   @Get('execution/feed-health')
   executionFeedHealth() {
     return this.feedHealth.status();
@@ -678,18 +708,21 @@ export class AdminController {
    * design and the difference between two wall-clock stamps is therefore not
    * time spent running.
    */
+  @Right('agents')
   @Get('execution/runtime')
   executionRuntime() {
     return this.runtime.status();
   }
 
   /** The full backward+forward provenance of one intent. */
+  @Right('agents')
   @Get('execution/trace/:intentId')
   executionTraceByIntent(@Param('intentId') intentId: string) {
     return this.executionTrace.byIntentId(intentId);
   }
 
   /** Same trace, entered from an order id — what the Orders table links to. */
+  @Right('agents')
   @Get('execution/trace-by-order/:orderId')
   executionTraceByOrder(@Param('orderId') orderId: string) {
     return this.executionTrace.byOrderId(orderId);
@@ -702,6 +735,7 @@ export class AdminController {
    * alone cannot start the loop — enabling is deliberately two acts in two
    * places (see ExecutionSchedulerService).
    */
+  @Right('arm')
   @Post('execution/profiles/:id/enabled')
   setExecutionProfileEnabled(@Param('id') id: string, @Body() body: SetProfileEnabledDto) {
     return this.admin.setExecutionProfileEnabled(id, body.enabled);
@@ -714,6 +748,7 @@ export class AdminController {
   // `ExecutionEvaluationLog`. Read-only.
 
   /** Every evaluation, newest first. Filter by `outcome` for just the refusals. */
+  @Right('agents')
   @Get('execution/evaluations')
   executionEvaluations(
     @Query('profileId') profileId?: string,
@@ -736,6 +771,7 @@ export class AdminController {
    * That last number is the one that answers "was it nearly there, or nowhere
    * near?" on a day that produced no trade.
    */
+  @Right('agents')
   @Get('execution/evaluations/summary')
   executionEvaluationSummary(@Query('hours') hours?: string) {
     return this.executionQuery.evaluationSummary({ hours: Number(hours) || 24 });
@@ -754,6 +790,7 @@ export class AdminController {
    * records for NIFTY, BTCUSDT and GOLD, so the same chart component serves
    * every market.
    */
+  @Right('agents')
   @Get('execution/chart-annotations')
   executionChartAnnotations(@Query('symbol') symbol: string, @Query('hours') hours?: string) {
     return this.chartAnnotations.forSymbol(symbol ?? '', Number(hours) || 24);
@@ -768,6 +805,7 @@ export class AdminController {
    * response, because there is no FX conversion in the paper-wallet path and a
    * combined total would be fabricated.
    */
+  @Right('agents')
   @Get('execution/cross-market')
   executionCrossMarket(@Query('days') days?: string) {
     return this.crossMarket.report(Number(days) || 30);
@@ -784,12 +822,14 @@ export class AdminController {
   // "auto-promote" route and no scheduler that calls promotion.
 
   /** The end-of-session reviews, newest first. */
+  @Right('agents')
   @Get('execution/learning/cycles')
   learningCycles(@Query('profileId') profileId?: string, @Query('limit') limit?: string) {
     return this.learning.cycles({ profileId, limit: Number(limit) || 30 });
   }
 
   /** Candidate improvements and where each has got to. */
+  @Right('agents')
   @Get('execution/learning/improvements')
   learningImprovements(
     @Query('status') status?: string,
@@ -804,6 +844,8 @@ export class AdminController {
    *
    * Writes a cycle and may create candidates. Applies nothing.
    */
+  @Right('agents')
+  @NoReason()
   @Post('execution/learning/run')
   runLearningCycle(@Body() body: RunLearningCycleDto) {
     return this.learning.runDailyCycle({ sessionDate: body.sessionDate, profileId: body.profileId });
@@ -815,6 +857,8 @@ export class AdminController {
    * Moves candidates to VALIDATED or REJECTED, or leaves them PROPOSED when the
    * journal cannot settle the question. It cannot reach PROMOTED.
    */
+  @Right('agents')
+  @NoReason()
   @Post('execution/learning/validate')
   validateImprovements() {
     return this.learning.validatePending();
@@ -824,12 +868,14 @@ export class AdminController {
    * Apply a VALIDATED improvement — the only way learned evidence ever changes
    * what an agent does, and an explicitly human act.
    */
+  @Right('arm')
   @Post('execution/learning/improvements/:id/promote')
   promoteImprovement(@Param('id') id: string, @Req() req: { user?: { sub?: string } }) {
     return this.learning.promote(id, req.user?.sub ?? 'unknown');
   }
 
   /** Refuse a candidate, with a reason, recorded against the operator. */
+  @Right('agents')
   @Post('execution/learning/improvements/:id/reject')
   rejectImprovement(
     @Param('id') id: string,
@@ -849,6 +895,7 @@ export class AdminController {
   // deliberately.
 
   /** Is execution halted, and since when, and by whom. */
+  @Right('look')
   @Get('execution/control')
   executionControlState() {
     return this.executionControl.state();
@@ -863,6 +910,8 @@ export class AdminController {
    * while halted, because abandoning a live position is strictly worse than
    * holding one that is being managed.
    */
+  @Right('agents')
+  @ReasonWhen((body) => body.halted !== true)
   @Post('execution/halt')
   setExecutionHalt(@Body() body: SetExecutionHaltDto, @Req() req: { user?: { sub?: string } }) {
     return this.executionControl.setHalt({
@@ -891,6 +940,7 @@ export class AdminController {
    * (`AutonomousTrade`), which this endpoint never reached before 2026-12-11.
    * Path A runs first, then Path B; one path failing does not skip the other.
    */
+  @Right('agents')
   @Post('execution/flatten')
   async flattenExecutionPositions(@Body() body: FlattenPositionsDto, @Req() req: { user?: { sub?: string } }) {
     const operator = req.user?.sub ?? 'unknown';
@@ -922,6 +972,8 @@ export class AdminController {
    * gate and the idempotency key, so a hand-run during an active decision
    * window correctly reports `duplicate` rather than opening a second position.
    */
+  @Right('agents')
+  @NoReason()
   @Post('execution/profiles/:id/run')
   runExecutionProfile(@Param('id') id: string) {
     return this.paperExecution.runProfile(id);
@@ -935,6 +987,7 @@ export class AdminController {
   // and `eligibleAccounts` does not even SELECT `passwordHash`/`googleId`.
 
   /** StartOva accounts a USER_PAPER profile may be bound to. No credentials. */
+  @Right('arm')
   @Get('execution/accounts')
   listExecutionAccounts(@Query('q') q?: string, @Query('limit') limit?: string) {
     return this.executionAccounts.eligibleAccounts({ q, limit: Number(limit) || 50 });
@@ -947,6 +1000,7 @@ export class AdminController {
    * so it is audited with the acting operator (`AdminAccessGuard` puts them on
    * `req.user.sub`) in the same transaction as the flag.
    */
+  @Right('arm')
   @Post('execution/accounts/:userId/agent-trading')
   setAgentPaperTrading(
     @Param('userId') userId: string,
@@ -957,12 +1011,14 @@ export class AdminController {
   }
 
   /** Create a profile, or rebind an existing one to a different account/policy. */
+  @Right('arm')
   @Post('execution/profiles')
   upsertExecutionProfile(@Body() body: UpsertExecutionProfileDto, @Req() req: { user?: { sub?: string } }) {
     return this.executionProfiles.upsert(body, req.user?.sub ?? 'unknown');
   }
 
   /** "Would this profile be allowed to trade right now?" — no side effects. */
+  @Right('agents')
   @Get('execution/profiles/:id/authorization')
   executionProfileAuthorization(@Param('id') id: string) {
     return this.executionProfiles.authorization(id);
@@ -986,6 +1042,7 @@ export class AdminController {
    * reading only that table cannot tell an agent that is watching and finding
    * nothing from an agent that is not running. This closes that gap.
    */
+  @Right('agents')
   @Get('execution/agents')
   async executionAgents() {
     const profiles = await this.executionQuery.profiles();
@@ -996,6 +1053,7 @@ export class AdminController {
   }
 
   /** The completed-trade journal: why it entered, why it exited, what it learned. */
+  @Right('agents')
   @Get('execution/journal')
   executionJournal(
     @Query('limit') limit?: string,
@@ -1019,6 +1077,7 @@ export class AdminController {
    * clamped at the platform's 70 by `execution-policy.ts`, so nothing this
    * endpoint displays can describe a bar below the platform's own.
    */
+  @Right('agents')
   @Get('execution/calibration')
   executionCalibration() {
     return this.calibration.all();
@@ -1030,6 +1089,7 @@ export class AdminController {
    * evidence-record check. Read-only. Admin only, because paper levels and
    * per-stock paper results are never shown to customers. `days` is 1-90.
    */
+  @Right('agents')
   @Get('execution/zone-book')
   executionZoneBook(@Query('days') days?: string) {
     return this.zoneBook.book(days);
@@ -1037,11 +1097,13 @@ export class AdminController {
 
   // ----------------------------------------------------------------- users
 
+  @Right('people')
   @Get('users')
   users(@Query('limit') limit?: string, @Query('q') q?: string) {
     return this.admin.users({ limit: Number(limit), q });
   }
 
+  @Right('audit')
   @Get('audit')
   audit(
     @Query('limit') limit?: string,
@@ -1054,17 +1116,20 @@ export class AdminController {
 
   /** POST, not PATCH on a user resource: this is a privilege change, and it
    *  reads better in the audit log as its own named action. */
+  @Right('accounts')
   @Post('users/set-admin')
   setAdmin(@Body() body: SetAdminDto, @Req() req: { user?: { sub?: string } }) {
     return this.admin.setAdmin(body.email, body.isAdmin, req.user?.sub ?? 'unknown');
   }
 
   /** Close an account at once: no sign-in, and its tokens stop within a minute on every server. */
+  @Right('accounts')
   @Post('users/suspend')
   suspend(@Body() body: SuspendDto, @Req() req: { user?: { sub?: string } }) {
     return this.admin.setSuspended(body.email, body.reason.trim(), req.user?.sub ?? 'unknown');
   }
 
+  @Right('accounts')
   @Post('users/restore')
   restore(@Body() body: RestoreDto, @Req() req: { user?: { sub?: string } }) {
     return this.admin.setSuspended(body.email, null, req.user?.sub ?? 'unknown');
@@ -1081,17 +1146,20 @@ export class AdminController {
    * `CognitionModule`. A dependency added there takes the control plane down at
    * boot. Live state goes on the controller; queries go in the service.
    */
+  @Right('agents')
   @Get('cognition/overview')
   cognitionOverview() {
     return this.cognition.snapshot();
   }
 
   /** Sensor definitions joined to live health. Same reasoning as above. */
+  @Right('agents')
   @Get('cognition/perceptors')
   cognitionPerceptors() {
     return this.cognition.perceptors();
   }
 
+  @Right('agents')
   @Get('cognition/episodes')
   cognitionEpisodes(
     @Query('limit') limit?: string,
@@ -1109,17 +1177,20 @@ export class AdminController {
     });
   }
 
+  @Right('agents')
   @Get('cognition/episodes/:episodeId')
   cognitionEpisode(@Param('episodeId') episodeId: string) {
     return this.admin.cognitionEpisode(episodeId);
   }
 
   /** Per-domain percept ingestion + derived rate for the Perceptor Domains panel. */
+  @Right('agents')
   @Get('cognition/domains')
   cognitionDomains(@Query('hours') hours?: string) {
     return this.admin.cognitionDomains(Number(hours) || 24);
   }
 
+  @Right('agents')
   @Get('cognition/percepts')
   cognitionPercepts(
     @Query('limit') limit?: string,
@@ -1130,6 +1201,7 @@ export class AdminController {
     return this.admin.cognitionPercepts({ limit: Number(limit), domain, perceptorId, hours: Number(hours) });
   }
 
+  @Right('agents')
   @Get('cognition/synapses')
   cognitionSynapses(
     @Query('limit') limit?: string,
@@ -1139,6 +1211,7 @@ export class AdminController {
     return this.admin.cognitionSynapses({ limit: Number(limit), layer, provenOnly: provenOnly === 'true' });
   }
 
+  @Right('agents')
   @Get('cognition/proposals')
   cognitionProposals(
     @Query('limit') limit?: string,
@@ -1157,6 +1230,7 @@ export class AdminController {
    * without a deploy, during the incident it is making worse. The decision is
    * persisted, so it survives the restart that follows.
    */
+  @Right('agents')
   @Post('cognition/perceptors/:id/enabled')
   setPerceptorEnabled(@Param('id') id: string, @Body() body: SetPerceptorEnabledDto) {
     return this.cognition.setPerceptorEnabled(id, body.enabled).then(() => ({ ok: true }));
@@ -1171,6 +1245,7 @@ export class AdminController {
    * activations while the eligibility traces are still live. Without this
    * endpoint the weights only ever move in one direction.
    */
+  @Right('agents')
   @Post('cognition/proposals/:id/resolve')
   resolveProposal(
     @Param('id') id: string,
@@ -1190,6 +1265,8 @@ export class AdminController {
    * would put arbitrary content into the network's permanent memory through the
    * one door that skips every producer's own validation.
    */
+  @Right('agents')
+  @NoReason()
   @Post('cognition/run')
   runPass(@Body() body: RunPassDto) {
     return this.cognition.runPass({ trigger: 'manual', domain: body.domain });
