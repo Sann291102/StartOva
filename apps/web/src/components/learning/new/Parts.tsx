@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { LineIcon, PageHeader, Tabs, UiLink, buttonClasses, cn } from '@startova/ui';
 import { pictureOf, readReading, weekOf, withPart, type Reading } from '@/lib/learning-v2/home';
 import { useSessionStore } from '@/lib/store/sessionStore';
+import { LESSON_ART } from './LessonArt';
 
 const TABS = [{ href: '/learning', label: 'Learning' }, { href: '/learning/library', label: 'Library' }, { href: '/learning/strategies', label: 'Strategies' }, { href: '/learning/progress', label: 'Progress' }];
 
@@ -19,10 +20,10 @@ export function LearningPage({ at, children }: { at: string; children: ReactNode
 }
 
 /** One lesson, course or strategy as a picture with its name. The picture is a drawing and says nothing about a market. */
-export function Tile({ href, name, under, locked, small, picture, ...rest }: { href: string; name: string; under: ReactNode; locked?: boolean; small?: boolean; picture?: ReactNode; 'data-testid'?: string }) {
+export function Tile({ href, name, lesson, under, locked, small, picture, ...rest }: { href: string; name: string; lesson?: string; under: ReactNode; locked?: boolean; small?: boolean; picture?: ReactNode; 'data-testid'?: string }) {
   return (
     <UiLinkBox href={href} data-locked={locked ? 'true' : 'false'} {...rest}>
-      {picture ?? <Picture name={name} tall={!small} />}
+      {picture ?? <Picture name={name} lesson={lesson} tall={!small} />}
       <b className="flex items-start gap-1.5 text-[14px] font-semibold group-hover:underline">{name}{locked && <LineIcon name="lock" size={14} className="mt-[3px] shrink-0 text-muted" />}</b>
       <span className="text-[12px] text-muted">{under}</span>
     </UiLinkBox>
@@ -33,13 +34,17 @@ function UiLinkBox({ href, children, ...rest }: { href: string; children: ReactN
   return <div className="group relative flex flex-col gap-[7px] pb-2.5" {...rest}>{children}<UiLink href={href} className="absolute inset-0 rounded-control"><span className="sr-only">Open</span></UiLink></div>;
 }
 
-export function Picture({ name, tall }: { name: string; tall?: boolean }) {
+/** The drawing of a lesson that has one; candles made from the name for everything else. */
+export function Picture({ name, lesson, tall }: { name: string; lesson?: string; tall?: boolean }) {
+  const look = cn('w-full rounded-control bg-hover', tall && 'max-h-[166px]');
+  const Art = lesson ? LESSON_ART[lesson] : undefined;
+  if (Art) return <svg viewBox="0 0 220 84" aria-hidden="true" className={look}><Art /></svg>;
   const bars = pictureOf(name);
   const high = Math.max(...bars.map((b) => b.h));
   const low = Math.min(...bars.map((b) => b.l));
   const y = (v: number) => 14 + ((high - v) / (high - low)) * 56;
   return (
-    <svg viewBox="0 0 220 84" aria-hidden="true" className={cn('w-full rounded-control bg-hover', tall && 'max-h-[166px]')}>
+    <svg viewBox="0 0 220 84" aria-hidden="true" className={look}>
       {bars.map((b, i) => {
         const x = 16 + i * 17;
         const colour = b.c >= b.o ? 'var(--green)' : 'var(--red)';
