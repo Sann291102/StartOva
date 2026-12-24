@@ -59,7 +59,10 @@ test('a light runs when a price arrives, and only then', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await price(page, 102);
   await expect(light(page)).toBeVisible({ timeout: 15_000 });
-  expect(await light(page).locator('animateMotion').count(), 'less motion is no motion').toBe(0);
+  await expect(light(page), 'less motion is no motion').toHaveAttribute('data-still', 'true');
+  const still = await place();
+  await page.waitForTimeout(500);
+  expect(await place()).toBe(still);
 });
 
 test('a press on a line opens the footprint of that stock with others of its sector', async ({ page }) => {

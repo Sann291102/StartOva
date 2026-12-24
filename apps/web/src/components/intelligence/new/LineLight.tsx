@@ -15,7 +15,8 @@ export function LineLight({ path, end, colour, arrivals }: { path: string; end: 
   const [on, setOn] = useState(false);
   const [calm, setCalm] = useState(false);
   const seen = useRef(arrivals);
-  const motion = useRef<SVGAnimationElement>(null);
+  const line = useRef<SVGPathElement>(null);
+  const light = useRef<SVGGElement>(null);
 
   useEffect(() => {
     if (on || arrivals === seen.current) return;
@@ -26,18 +27,31 @@ export function LineLight({ path, end, colour, arrivals }: { path: string; end: 
   }, [arrivals, on]);
   useEffect(() => {
     if (!run) return undefined;
-    motion.current?.beginElement();
-    const t = setTimeout(() => setOn(false), RUN_MS);
-    return () => clearTimeout(t);
-  }, [run]);
+    if (calm) {
+      const t = setTimeout(() => setOn(false), RUN_MS);
+      return () => clearTimeout(t);
+    }
+    const began = performance.now();
+    let frame = 0;
+    const step = () => {
+      const part = Math.min(1, (performance.now() - began) / RUN_MS);
+      // Read anew each time: the end of the line may move while the light is on it.
+      const at = line.current?.getPointAtLength(line.current.getTotalLength() * part);
+      if (at) light.current?.setAttribute('transform', `translate(${at.x.toFixed(1)} ${at.y.toFixed(1)})`);
+      if (part < 1) frame = requestAnimationFrame(step); else setOn(false);
+    };
+    step();
+    return () => cancelAnimationFrame(frame);
+  }, [run, calm]);
 
   if (!on) return null;
   return (
-    <g data-testid="stage-light" data-run={run} pointerEvents="none">
+    <g data-testid="stage-light" data-run={run} data-still={calm || undefined} pointerEvents="none">
       <defs><radialGradient id={id}><stop offset="0" stopColor={colour} stopOpacity=".95" /><stop offset=".35" stopColor={colour} stopOpacity=".45" /><stop offset="1" stopColor={colour} stopOpacity="0" /></radialGradient></defs>
-      <g transform={calm ? `translate(${end.x} ${end.y})` : undefined}>
+      {!calm && <path ref={line} d={path} fill="none" stroke="none" />}
+      {/* Its place while it runs is set above, not here: a new picture must not send it back. */}
+      <g ref={light} key={run} transform={calm ? `translate(${end.x} ${end.y})` : undefined}>
         <circle r="13" fill={`url(#${id})`} /><circle r="3.4" fill="var(--bg)" stroke={colour} strokeWidth="1.8" />
-        {!calm && <animateMotion key={run} ref={motion} path={path} dur={`${RUN_MS}ms`} begin="indefinite" fill="freeze" />}
       </g>
     </g>
   );
