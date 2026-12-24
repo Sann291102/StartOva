@@ -152,12 +152,7 @@ test('Learning v2: tracks, illustrated lesson, adaptive quiz, progress and the p
   await expect(page.getByTestId('lesson-title')).toContainText(/order block/i, { timeout: 60_000 });
   await expect(page.getByTestId('lesson-locked')).toHaveCount(0);
 
-  // The old course library is still reachable.
+  // The older courses keep their place (learning-library.spec.ts).
   await page.goto('/learning/library');
   await expect(page).toHaveURL(/\/learning\/library$/);
-  const courses = (await (await page.request.get(`${API}/learning/courses`, { headers: auth })).json()) as { courses: { id: string; name: string; lessonCount: number }[] };
-  await expect(page.getByTestId(`course-${courses.courses[0].id}`)).toContainText(courses.courses[0].name, { timeout: 60_000 });
-  await expect(page.getByTestId('library-empty')).toHaveCount(courses.courses.every((c) => c.lessonCount === 0) ? 1 : 0);
-  await page.getByTestId(`course-${courses.courses[0].id}`).getByRole('link').click();
-  await expect(page.getByRole('heading', { level: 1, name: courses.courses[0].name })).toBeVisible({ timeout: 60_000 });
 });

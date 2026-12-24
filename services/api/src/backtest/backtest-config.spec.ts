@@ -43,6 +43,8 @@ describe('resolveConfig', () => {
   });
 
   it('rejects an inverted window', () => {
+    // A week or a day of the year is ISO 8601 and still no moment in time.
+    expect(() => resolveConfig({ ...MINIMAL, startAt: '2024-W05' })).toThrow('startAt is not a date.');
     expect(() => resolveConfig({ ...MINIMAL, startAt: MINIMAL.endAt, endAt: MINIMAL.startAt })).toThrow(
       BacktestConfigError,
     );

@@ -113,8 +113,9 @@ export function useDragging(): boolean {
     const end = () => setOn(false);
     window.addEventListener('dragstart', start);
     window.addEventListener('dragend', end);
-    window.addEventListener('drop', end);
-    return () => { window.removeEventListener('dragstart', start); window.removeEventListener('dragend', end); window.removeEventListener('drop', end); };
+    // First of all listeners: a panel that takes the drop stops it, and one that moved is no longer there for `dragend`.
+    window.addEventListener('drop', end, true);
+    return () => { window.removeEventListener('dragstart', start); window.removeEventListener('dragend', end); window.removeEventListener('drop', end, true); };
   }, []);
   return on;
 }

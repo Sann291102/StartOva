@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { fetchDhanExpiryList, type DhanLiveQuote, type DhanOptionChain } from '@/lib/dhanLiveFeed';
 import { useCandles } from '@/lib/hooks/useCandles';
@@ -12,8 +12,6 @@ import { eachOnce, known } from '@/lib/markets/stocks';
 import { formatExpiryLabel } from '@/lib/options/expiry';
 import { qk } from '@/lib/query/keys';
 import { HEADLINE_INDICES } from '@/lib/reference/instruments';
-import { useSettingsStore } from '@/lib/store/settingsStore';
-import { openTime, useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { getDayStats } from '@/lib/trade/dayStats';
 import { chainRows, type ChainRow } from '@/lib/trade/chain';
 
@@ -79,38 +77,4 @@ export function useChain(symbol: string, expiry: string | null) {
   const chain = right ? state.chain : null;
   const rows: ChainRow[] = useMemo(() => chainRows(chain), [chain]);
   return { rows, spot: chain?.spot ?? null, waiting: expiry !== null && (!mine || !state.answered) && rows.length === 0 };
-}
-
-const SAVE_AFTER_MS = 900;
-/**
- * The layout comes from the account when the person arrives and goes back to it
- * after a change. Without an account it stays in this browser.
- */
-export function useKeepLayout() {
-  const loaded = useSettingsStore((s) => s.loaded);
-  const layout = useWorkspaceStore((s) => s.tradeLayout);
-  const time = useWorkspaceStore(openTime);
-  const known = useRef<string | null>(null);
-  useEffect(() => {
-    if (!loaded) { known.current = null; return; }
-    const saved = useSettingsStore.getState().prefs.layout.trade;
-    const now = { ...layout, time };
-    if (known.current === null) {
-      known.current = JSON.stringify(saved ?? now);
-      if (saved && JSON.stringify(now) !== known.current) {
-        const { time: at, ...rest } = saved;
-        const s = useWorkspaceStore.getState();
-        s.setTradeLayout(rest);
-        s.setChartTimeframe(at as typeof time);
-      }
-      return;
-    }
-    const text = JSON.stringify(now);
-    if (text === known.current) return;
-    const t = setTimeout(() => {
-      known.current = text;
-      void useSettingsStore.getState().replace('layout', { trade: now });
-    }, SAVE_AFTER_MS);
-    return () => clearTimeout(t);
-  }, [loaded, layout, time]);
 }

@@ -235,7 +235,7 @@ export const DEFAULT_PRIVACY: PrivacyPreferences = {
 // ---------------------------------------------------------------------------
 
 export interface LayoutPreferences {
-  /** The Trade page as the person left it, read by `lib/trade/useKeepLayout.ts`. Null until they change it. */
+  /** The Trade page as the person left it, read by `lib/hooks/useKeepLayout.ts`. Null until they change it. */
   trade: (TradeLayout & { time: string }) | null;
 }
 

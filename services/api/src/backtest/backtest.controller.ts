@@ -69,12 +69,12 @@ export class CreateBacktestDto {
 
   @ApiProperty({ description: 'Start of the historical window (ISO).' })
   @IsString()
-  @IsISO8601()
+  @IsISO8601({ strict: true })
   startAt!: string;
 
   @ApiProperty({ description: 'End of the historical window (ISO).' })
   @IsString()
-  @IsISO8601()
+  @IsISO8601({ strict: true })
   endAt!: string;
 
   @ApiPropertyOptional({ description: 'Strategy id, or omitted for any enabled strategy.' })

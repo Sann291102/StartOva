@@ -441,7 +441,8 @@ export function exitPosition(instrumentId: string, productType: ProductType = 'M
   return api(`/sim/positions/${instrumentId}/exit?productType=${productType}`, { method: 'POST' });
 }
 
-export function exitAll(): Promise<unknown[]> {
+/** One answer for each position: a refused or failed exit does not stop the others. */
+export function exitAll(): Promise<Array<{ instrumentId: string; symbol: string; order?: OrderDto; error?: string }>> {
   return api('/sim/positions/exit-all', { method: 'POST' });
 }
 

@@ -26,6 +26,8 @@ export interface TicketProps {
   /** The contract's live price; null when it is not confirmed right now. */
   contractPrice: number | null;
   firstSide: OrderSide | null;
+  /** The person chose a side in the form: the address no longer decides it, so the same button outside works again. */
+  onSide: () => void;
   /** Shows the person the list the order went to. */
   onSee: (list: 'Positions' | 'Orders') => void;
   /** Fills the page of a phone, with its button at the bottom. */
@@ -37,7 +39,7 @@ export interface TicketProps {
  * The server checks lot size, money and limits and decides; the form explains
  * beforehand and shows its answer. One order can be on its way at a time.
  */
-export function Ticket({ instrument, contract, contractPrice, firstSide, onSee, page }: TicketProps) {
+export function Ticket({ instrument, contract, contractPrice, firstSide, onSide, onSee, page }: TicketProps) {
   const trading = useSettingsStore((s) => s.prefs.trading);
   const status = useSessionStore((s) => s.status);
   const signedIn = status === 'authenticated';
@@ -64,6 +66,10 @@ export function Ticket({ instrument, contract, contractPrice, firstSide, onSee, 
   const busy = useRef(false);
   useEffect(() => { if (firstSide) setSide(firstSide); }, [firstSide]);
   useEffect(() => { if (!breach) setStopped(null); }, [breach]);
+  // The question about a limit belongs to the order of this form; it goes with it.
+  const asking = useRef(false);
+  asking.current = stopped !== null;
+  useEffect(() => () => { if (asking.current) useDisciplineStore.getState().closeBreach(); }, []);
   // What the account prefers can arrive after the page. It never replaces what was already chosen here.
   const touched = useRef(false);
   useEffect(() => { if (!touched.current) setProduct(trading.defaultProductType); }, [trading.defaultProductType]);
@@ -88,6 +94,8 @@ export function Ticket({ instrument, contract, contractPrice, firstSide, onSee, 
   const value = quantity > 0 && price != null ? quantity * price : null;
   const received = !!contract && side === 'SELL' && !closes;
   const closed = instrument.fresh.state === 'closed';
+  /** There is a price, but not one of now. A contract without a confirmed price has none at all. */
+  const old = !contract && live !== null && (instrument.fresh.state === 'late' || instrument.fresh.state === 'none');
   const left = session ? Math.max(0, session.budget.remainingTrades) : null;
   const verb = side === 'BUY' ? 'Buy' : 'Sell';
 
@@ -198,7 +206,7 @@ export function Ticket({ instrument, contract, contractPrice, firstSide, onSee, 
       <>
         <div role="group" aria-label="Buy or sell" className="grid grid-cols-2 gap-2">
           {(['BUY', 'SELL'] as const).map((s) => (
-            <button key={s} type="button" aria-pressed={side === s} disabled={!!changing} onClick={() => setSide(s)} className={cn('h-[42px] rounded-control border-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-55 max-[760px]:h-12', s === 'BUY' ? 'border-up' : 'border-down', side === s ? (s === 'BUY' ? 'bg-buy text-on-side' : 'bg-sell text-on-side') : s === 'BUY' ? 'text-up-text hover:bg-hover' : 'text-down-text hover:bg-hover')}>
+            <button key={s} type="button" aria-pressed={side === s} disabled={!!changing} onClick={() => { setSide(s); onSide(); }} className={cn('h-[42px] rounded-control border-2 font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-55 max-[760px]:h-12', s === 'BUY' ? 'border-up' : 'border-down', side === s ? (s === 'BUY' ? 'bg-buy text-on-side' : 'bg-sell text-on-side') : s === 'BUY' ? 'text-up-text hover:bg-hover' : 'text-down-text hover:bg-hover')}>
               {s === 'BUY' ? 'Buy' : 'Sell'}
             </button>
           ))}
@@ -224,7 +232,7 @@ export function Ticket({ instrument, contract, contractPrice, firstSide, onSee, 
         <p className="text-[12px] text-muted">{lot === null ? 'Reading the lot size…' : lot === 1 ? 'Traded one by one.' : `1 lot is ${lot}. This order is ${quantity}.`}</p>
         <SegmentedControl label="Order type" value={type} onChange={setType} options={changing ? [TYPES[1]] : TYPES} className="self-start" />
         {type === 'LIMIT' && (
-          <Field label="Limit price" hint={`Waits until the market reaches it.${live != null ? ` Now ${fmt(live)}.` : ''}`}>
+          <Field label="Limit price" hint={`Waits until the market reaches it.${live != null ? ` ${old ? 'Last known' : 'Now'} ${fmt(live)}.` : ''}`}>
             {(p) => <TextInput {...p} type="number" inputMode="decimal" min={0} step={meta?.tickSize ?? 0.05} value={limit} onChange={(e) => setLimit(e.target.value)} className="tabular-nums" />}
           </Field>
         )}
@@ -235,6 +243,7 @@ export function Ticket({ instrument, contract, contractPrice, firstSide, onSee, 
           { label: 'Orders left today', value: session ? `${left} of ${session.maxTrades}` : 'No limit set' },
         ]} />
         {noPrice && <p role="status" className="rounded-control bg-amber-bg px-3 py-2 text-[13px] text-amber">There is no live price, so a market order cannot be placed. Nothing fills at an old price.</p>}
+        {old && !noPrice && <p role="status" className="rounded-control bg-amber-bg px-3 py-2 text-[13px] text-amber">{fmt(live)} is the last known price, not a live one. A market order needs a live price and is refused without it.</p>}
         {!noPrice && closed && <p className="text-[12px] text-muted">The market is closed. On paper a market order still fills now, at the last price; a limit order waits.</p>}
         {left === 0 && !closes && !changing && <p role="status" className={plain}>You set {session!.maxTrades} orders for today and have used them. To go past it you must type a reason, which is recorded. <UiLink href="/discipline" className="text-accent hover:underline">Open today&apos;s limits</UiLink></p>}
         {missing && !wrongLot && lot !== null && <p className="text-[12px] text-muted">{missing}</p>}

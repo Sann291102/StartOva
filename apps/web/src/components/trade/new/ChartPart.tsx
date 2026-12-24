@@ -50,7 +50,9 @@ export function ChartPart({ instrument, contract, contractPrice, lines, height =
   const own = useCandles(symbol, interval, days);
   const option = useOptionCandles(contract ? symbol : undefined, contract?.expiry ?? undefined, contract?.strike, contract?.type, interval, days);
   const candles = contract ? option.candles : own.candles;
-  const waiting = (contract ? option.status : own.status) === 'loading';
+  const known = useSessionStore((s) => s.status !== 'idle' && s.status !== 'loading');
+  // Drawings belong to a person, so the chart waits until it is known who that is.
+  const waiting = !known || (contract ? option.status : own.status) === 'loading';
   const price = contract ? contractPrice : instrument.price;
   const which = contract ? `${symbol}|${contract.strike}-${contract.type}-${contract.expiryLabel}` : symbol;
   const key = `${which}|${time}`;
@@ -106,8 +108,10 @@ export function ChartPart({ instrument, contract, contractPrice, lines, height =
         )}
       </div>
       <div style={{ minHeight: tall }}>
-        {candles?.length ? (
+        {known && candles?.length ? (
           <ChartFrame
+            // Another person is another chart: what is drawn is never saved for somebody else.
+            key={person}
             candles={candles}
             height={tall}
             liveLast={price ?? undefined}

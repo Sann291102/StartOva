@@ -230,3 +230,42 @@ test('a phone: the page fits, and an order has its own page with Back', async ({
   await expect(blotter(page).getByText('Short 1, by you')).toBeVisible({ timeout: 20_000 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test('Buy and Sell always lead to the form and to the side that was pressed', async ({ page }) => {
+  await trader(page, 'tradeside');
+  await page.goto('/trade?symbol=TESTONE');
+  const form = ticket(page);
+  const side = (name: string) => form.getByRole('button', { name, exact: true });
+  const sell = async () => {
+    await page.getByTestId('trade-chart').getByRole('button', { name: 'Full screen' }).click();
+    await page.getByRole('button', { name: 'Sell on paper' }).click();
+  };
+  await sell();
+  await expect(side('Sell')).toHaveAttribute('aria-pressed', 'true');
+  // Changed in the form, then the same button outside once more.
+  await side('Buy').click();
+  await expect(page).not.toHaveURL(/action=/);
+  await sell();
+  await expect(side('Sell')).toHaveAttribute('aria-pressed', 'true');
+
+  // A layout without the form and without the lists still answers a press.
+  await page.getByRole('button', { name: /^Layout: / }).click();
+  await page.getByRole('button', { name: /^Minimal/ }).click();
+  await expect(form).toHaveCount(0);
+  await sell();
+  await expect(side('Sell')).toHaveAttribute('aria-pressed', 'true');
+  await side('Buy').click();
+  await form.getByLabel('Quantity').fill('1');
+  await form.getByRole('button', { name: 'Buy 1 on paper' }).click();
+  await form.getByRole('button', { name: 'See position' }).click({ timeout: 20_000 });
+  await expect(blotter(page).getByRole('row', { name: /TESTONE/ })).toBeVisible();
+
+  // Put back from another page: the account keeps that one, and not the one before.
+  await page.goto('/news');
+  await page.keyboard.press('Control+k');
+  await page.getByRole('combobox', { name: /^Search/ }).or(page.getByRole('searchbox', { name: /^Search stocks, pages/ })).or(page.getByLabel('Search stocks, pages, lessons and commands')).first().fill('Reset the layout');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1_500);
+  await page.goto('/trade?symbol=TESTONE');
+  await expect(page.getByRole('button', { name: 'Layout: Minimal' })).toBeVisible({ timeout: 30_000 });
+});

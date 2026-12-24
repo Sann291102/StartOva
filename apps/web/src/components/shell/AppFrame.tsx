@@ -1,5 +1,6 @@
 'use client';
 
+import { useKeepLayout } from '@/lib/hooks/useKeepLayout';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
@@ -68,6 +69,7 @@ export function AppFrame({ children }: { children: ReactNode }) {
   const shortcutsUsed = useOnceOpen(useWorkspaceStore((s) => s.shortcutsHelpOpen));
 
   useHydrateWorkspaceStore();
+  useKeepLayout();
   useKeyboardShortcuts();
 
   // Verify/load the real session once on mount (Milestone 4, Step 1) — reads

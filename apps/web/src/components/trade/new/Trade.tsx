@@ -21,7 +21,7 @@ import { Layouts, PanelBox, PlaceBox, useDragging } from './Places';
 import { SidePart } from './SideParts';
 import { Ticket } from './Ticket';
 import { ContractFacts, Details, StrategyView, Technicals } from './Views';
-import { useChain, useInstrument, useKeepLayout, type Instrument } from './useTrade';
+import { useChain, useInstrument, type Instrument } from './useTrade';
 
 /**
  * The page `/trade` (boards "Trade-Chart", "Trade-Technicals", "Trade-Option-Chain",
@@ -48,12 +48,18 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   const [list, setList] = useState<List>('Positions');
   const lists = useRef<HTMLDivElement>(null);
   const dragging = useDragging();
-  useKeepLayout();
   useEffect(() => select(symbol), [symbol, select]);
 
-  const order = (s: 'buy' | 'sell') => set({ action: s, ...(phone ? { order: '1' } : {}) }, phone);
+  /** The form or the lists, shown although the chosen layout has them closed: somebody pressed for them. */
+  const [extra, setExtra] = useState<{ orderTicket?: boolean; blotter?: boolean }>({});
+  useEffect(() => setExtra({}), [layout.id]);
+  const order = (s: 'buy' | 'sell') => {
+    setExtra((x) => ({ ...x, orderTicket: true }));
+    set({ action: s, ...(phone ? { order: '1' } : {}) }, phone);
+  };
   const see = (l: List) => {
     setList(l);
+    setExtra((x) => ({ ...x, blotter: true }));
     set({ order: null, action: null });
     // On a phone the list is on the page under the order; it is drawn first.
     requestAnimationFrame(() => requestAnimationFrame(() => { lists.current?.scrollIntoView({ block: 'nearest' }); }));
@@ -62,7 +68,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
 
   // One form for one contract: another one starts empty.
   const ticketKey = `${symbol}|${contract?.orderSymbol ?? contract?.strike ?? ''}|${contract?.type ?? ''}`;
-  const ticket = <Ticket key={ticketKey} instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} firstSide={side} onSee={see} page={phone} />;
+  const ticket = <Ticket key={ticketKey} instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} firstSide={side} onSide={() => { setExtra((x) => ({ ...x, orderTicket: true })); set({ action: null }); }} onSee={see} page={phone} />;
   const chart = <ChartPart instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} height={contract ? 380 : 500} onOrder={order} />;
   const chain = (short: boolean) => <Chain key={symbol} instrument={instrument} firstExpiry={contract?.expiry ?? params.get('expiry')} short={short} />;
 
@@ -82,7 +88,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
           <button type="button" aria-label="Back to the chart" onClick={() => router.back()} className="-ml-3 grid h-11 w-11 place-items-center rounded-control hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"><LineIcon name="left" size={20} /></button>
           <h1 className="text-[18px] font-bold">Paper order</h1><Tag tone="amber" className="ml-auto">Paper</Tag>
         </header>
-        <p className="flex items-center justify-between gap-3 pb-3 text-[14px]"><b className="truncate">{contract ? contractTitle(symbol, contract) : instrument.name}</b><span className="shrink-0 font-semibold tabular-nums">{contract ? (leg?.price != null ? fmt(leg.price) : 'No price') : instrument.price != null ? fmt(instrument.price) : 'No price'} <Change value={contract ? leg?.changePct : instrument.changePct} missing="" /></span></p>
+        <p className="flex items-center justify-between gap-3 pb-3 text-[14px]"><b className="truncate">{contract ? contractTitle(symbol, contract) : instrument.name}</b><span className="shrink-0 font-semibold tabular-nums">{contract ? (leg?.price != null ? fmt(leg.price) : 'No price') : instrument.price != null ? fmt(instrument.price) : 'No price'} <Change value={contract ? leg?.changePct : instrument.changePct} missing="" />{!contract && <FreshnessStamp {...instrument.fresh} className="ml-2 font-normal" />}</span></p>
         {ticket}
       </div>
     );
@@ -107,9 +113,12 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
     );
   } else {
     // The option chain stands once on the page: as the view, or as a panel beside the chart.
+    const isOpen = (kind: TradePanel) => layout.panels.some((p) => p.kind === kind && p.open);
     const right = place('right', view === 'optionChain' ? ['optionChain'] : []);
+    if (!isOpen('orderTicket') && (extra.orderTicket || side)) right.unshift(<div key="ticket">{ticket}</div>);
     const middle = place('middle', view === 'optionChain' ? ['optionChain'] : []);
     const below = place('below', view === 'optionChain' ? ['optionChain'] : []);
+    if (!isOpen('blotter') && extra.blotter) below.unshift(<div key="blotter" ref={lists}><Blotter list={list} onList={setList} /></div>);
     const withChart = layout.panels.some((p) => p.kind === 'chart' && p.open);
     content = (
       <div className="flex gap-x-8 gap-y-6 max-[1000px]:flex-col">

@@ -146,18 +146,18 @@ test.describe('Live updates (M6)', () => {
     expect(resyncs).toBeGreaterThan(0);
   });
 
-  test('the stream refuses callers without access, carries notices only, and works across API servers', async ({ page }) => {
+  test('the stream refuses callers without access, carries notices only, and works across API servers', async ({ page: first, browser, baseURL }) => {
     test.setTimeout(600_000);
-    expect((await page.request.get(`${API}/workstation/stream`)).status()).toBe(401);
+    expect((await first.request.get(`${API}/workstation/stream`)).status()).toBe(401);
 
     await new Promise((r) => setTimeout(r, 15_000));
     const locked = newPerson('live-locked');
-    await registerAndVerify(page, locked);
-    const lockedToken = await accessToken(page);
+    await registerAndVerify(first, locked);
+    const lockedToken = await accessToken(first);
     expect((await readStream(API, lockedToken, () => true, 10_000)).status).toBe(403);
 
-    await page.context().clearCookies();
-    await page.evaluate(() => localStorage.clear());
+    // Another person has another browser.
+    const page = await (await browser.newContext({ baseURL })).newPage();
     await new Promise((r) => setTimeout(r, 15_000));
     const { token } = await subscriber(page, 'live-replicas');
 

@@ -1,6 +1,6 @@
 import { COMPONENTS, ROSTER_DISPLAY } from '@startova/ai-core';
 import { isVenueOpen } from '@startova/market-data';
-import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { STAGE_LABEL, brainStage, type TradeStage } from '../common/agent-trade-stage';
 import { PrismaService } from '../prisma/prisma.service';
@@ -169,6 +169,8 @@ export function workstationRoster(): Array<{ system: WorkstationSystem; name: st
 
 @Injectable()
 export class WorkstationService {
+  private readonly logger = new Logger(WorkstationService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly registry?: RegistryService,
@@ -254,7 +256,11 @@ export class WorkstationService {
     const totalByKey = new Map(totals.map((t) => [`${t.system}|${t.agent}`, t._count._all]));
 
     const now = Date.now();
-    const words = await this.registry?.agentWords();
+    // The roster stands without it: a failed read costs the words, not the list.
+    const words = await this.registry?.agentWords().catch((err: unknown) => {
+      this.logger.warn(`agent words unavailable: ${err instanceof Error ? err.message : String(err)}`);
+      return undefined;
+    });
     return roster.map((a) => {
       const row = latest.get(`${a.system}|${a.name}`);
       const fresh = row ? now - row.createdAt.getTime() <= RECENCY_SECONDS[a.system] * 1000 : false;
@@ -271,7 +277,7 @@ export class WorkstationService {
         // Beyond the recency window an agent is reported idle, as the console does.
         state,
         word,
-        wordLabel: AGENT_WORD_LABEL[word],
+        wordLabel: words || word === 'working' ? AGENT_WORD_LABEL[word] : 'Not known right now',
         runs24h: facts?.runs24h ?? 0,
         errors24h: facts?.errors24h ?? 0,
         lastSeen: row ? row.createdAt.toISOString() : null,

@@ -54,7 +54,10 @@ export function Blotter({ list, onList, lines }: { list: List; onList: (l: List)
       if (asked.what === 'exit') {
         const o = await exitPosition(asked.row.instrumentId, asked.row.productType);
         if (o.status === 'REJECTED') throw new Error(o.rejectReason ?? 'The order was refused.');
-      } else if (asked.what === 'all') await exitAll();
+      } else if (asked.what === 'all') {
+        const left = (await exitAll()).filter((r) => r.error || r.order?.status === 'REJECTED');
+        if (left.length > 0) throw new Error(`Still open: ${left.map((r) => r.symbol).join(', ')}. ${left[0]!.error ?? left[0]!.order?.rejectReason ?? 'The order was refused.'}`);
+      }
       else await cancelOrder(asked.row.id);
       setAsked(null);
     } catch (err) {
@@ -135,7 +138,7 @@ export function Blotter({ list, onList, lines }: { list: List; onList: (l: List)
       <ConfirmAction
         open={asked !== null}
         title={asked?.what === 'exit' ? `Exit ${asked.row.displayName}?` : asked?.what === 'all' ? 'Exit all positions?' : 'Cancel this order?'}
-        effect={asked?.what === 'exit' ? `All ${Math.abs(asked.row.quantity)} are ${asked.row.quantity > 0 ? 'sold' : 'bought back'} on paper at the market price, now ${fmt(asked.row.currentPrice)}.` : asked?.what === 'all' ? `${asked.count} positions are closed on paper at the market price.` : asked ? `${asked.row.side === 'BUY' ? 'Buy' : 'Sell'} ${asked.row.quantity} ${asked.row.instrument?.displayName ?? ''} is taken back. What is already filled stays.` : ''}
+        effect={asked?.what === 'exit' ? `All ${Math.abs(asked.row.quantity)} are ${asked.row.quantity > 0 ? 'sold' : 'bought back'} on paper at the market price, ${asked.row.priceStatus === 'stale' ? 'last known' : 'now'} ${fmt(asked.row.currentPrice)}.` : asked?.what === 'all' ? `${asked.count} positions are closed on paper at the market price.` : asked ? `${asked.row.side === 'BUY' ? 'Buy' : 'Sell'} ${asked.row.quantity} ${asked.row.instrument?.displayName ?? ''} is taken back. What is already filled stays.` : ''}
         action={asked?.what === 'exit' ? 'Exit position' : asked?.what === 'all' ? `Exit ${asked.count} positions` : 'Cancel order'}
         stay={asked?.what === 'cancel' ? 'Keep the order' : asked?.what === 'all' ? 'Keep them' : 'Keep it'}
         busy={busy}
