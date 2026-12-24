@@ -525,6 +525,12 @@
   height: 0;
 }
 
+/* A link inside a sentence is seen without telling colours apart. */
+p > a.hover\:underline {
+  text-decoration-line: underline;
+  text-underline-offset: 2px;
+}
+
 /* Opt-in helper for any wide table or panel that explicitly needs a slim bar. */
 .scrollbar-thin {
   scrollbar-width: thin;

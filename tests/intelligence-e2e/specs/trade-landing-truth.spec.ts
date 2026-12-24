@@ -56,7 +56,7 @@ test.describe('option chain and strategy picker', () => {
       await expect(page.getByText(/max pain/i)).toHaveCount(0);
 
       await page.goto('/learning/strategies');
-      await page.getByRole('button', { name: /^See .* on a chart$/ }).first().click();
+      await page.getByRole('button', { name: /^Draw it on a chart: / }).first().click();
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByTestId('expiries-unavailable')).toBeVisible({ timeout: 60_000 });
       await expect(dialog.getByRole('button', { name: 'Draw it' })).toBeDisabled();
@@ -69,7 +69,7 @@ test.describe('option chain and strategy picker', () => {
       await expect(page.getByTestId('option-chain-unavailable')).toHaveCount(0);
 
       await page.goto('/learning/strategies');
-      await page.getByRole('button', { name: /^See .* on a chart$/ }).first().click();
+      await page.getByRole('button', { name: /^Draw it on a chart: / }).first().click();
       const dialog = page.getByRole('dialog');
       await expect(dialog.getByRole('button', { name: 'Draw it' })).toBeEnabled({ timeout: 60_000 });
       await expect(dialog.getByLabel('Expiry').locator('option').first()).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);

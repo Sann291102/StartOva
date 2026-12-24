@@ -59,10 +59,10 @@ test('a strategy is explained and can be drawn, and is never ordered', async ({ 
   await registerAndVerify(page, newPerson('strategies'));
   await page.goto('/learning/strategies');
   await passDisciplineGate(page);
-  const draw = page.getByRole('button', { name: /^See .* on a chart$/ }).first();
+  const draw = page.getByRole('button', { name: /^Draw it on a chart: / }).first();
   await expect(draw.or(page.getByTestId('strategies-empty'))).toBeVisible({ timeout: 60_000 });
   test.skip(await page.getByTestId('strategies-empty').isVisible(), 'This website was built without the content library.');
-  const name = /^See (.*) on a chart$/.exec((await draw.getAttribute('aria-label'))!)![1];
+  const name = /^Draw it on a chart: (.*)$/.exec((await draw.getAttribute('aria-label'))!)![1];
   await page.goto(`/learning/strategies?kind=directional`);
   await expect(page.getByRole('group', { name: 'Kind' }).getByRole('button', { pressed: true })).toHaveText('One part', { timeout: 60_000 });
   await page.getByRole('group', { name: 'Kind' }).getByRole('button', { name: 'All' }).click();

@@ -43,14 +43,14 @@ export function TopBar() {
       </Link>
       <Tag tone="amber" title="Every order is simulated at real market prices. Nothing is sent to a broker." className="max-[760px]:ml-1">Paper</Tag>
 
-      <button type="button" id="topbar-search" onClick={() => openSearch(true)} aria-label="Search stocks, indices, F&O" className={buttonClasses({ variant: 'outline', className: cn('ml-3.5 min-w-0 max-w-[440px] flex-[1_1_200px] !justify-start !bg-bg !text-muted', wide) })}>
+      <button type="button" id="topbar-search" onClick={() => openSearch(true)} className={buttonClasses({ variant: 'outline', className: cn('ml-3.5 min-w-0 max-w-[440px] flex-[1_1_200px] !justify-start !bg-bg !text-muted', wide) })}>
         <SearchIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span className="flex-1 truncate text-left">Search stocks, indices, F&amp;O</span>
         <Tag className="max-[1000px]:hidden">Ctrl K</Tag>
       </button>
       <span className="flex-1" />
 
-      {signedIn && (
+      {signedIn && plan.text && (
         <Link href={plan.href} className={cn('whitespace-nowrap text-[12px] text-accent hover:underline', wide, 'max-[1000px]:hidden')}>{plan.text}</Link>
       )}
       <button type="button" onClick={() => openTara(true)} className={buttonClasses({ variant: 'outline', className: wide })}>
