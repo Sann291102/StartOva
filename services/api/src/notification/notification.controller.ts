@@ -2,10 +2,11 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req
 import { ApiBearerAuth, ApiProperty, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { IsIn, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
+import { AccountStateService, type TokenClaims } from '../common/account-state.service';
 import { SECURITY } from '../swagger/swagger.setup';
 import { NotificationService, NotificationCategoryType } from './notification.service';
 
-type AuthedRequest = { user: { sub: string }; on: (event: string, cb: () => void) => void };
+type AuthedRequest = { user: TokenClaims; on: (event: string, cb: () => void) => void };
 type RawResponse = {
   setHeader: (name: string, value: string) => void;
   flushHeaders?: () => void;
@@ -47,7 +48,10 @@ export class CreateNotificationDto {
 @UseGuards(AuthGuard)
 @Controller('notifications')
 export class NotificationController {
-  constructor(private readonly notifications: NotificationService) {}
+  constructor(
+    private readonly notifications: NotificationService,
+    private readonly accounts: AccountStateService,
+  ) {}
 
   /** The caller's notifications, newest first (clamped 1..100). */
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 50 })
@@ -80,8 +84,12 @@ export class NotificationController {
     const sub = this.notifications.observe(req.user.sub).subscribe((item) => {
       res.write(`event: notification\ndata: ${JSON.stringify(item)}\n\n`);
     });
+    // The stream outlives the token it was opened with, so it asks again itself.
     const ping = setInterval(() => {
-      res.write(': ping\n\n');
+      void this.accounts.accepts(req.user).then(
+        (ok) => (ok ? res.write(': ping\n\n') : res.end()),
+        () => undefined,
+      );
     }, 25_000);
 
     req.on('close', () => {

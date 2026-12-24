@@ -4,6 +4,7 @@ import type { PrismaService } from '../prisma/prisma.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { GOOGLE_STATE_COOKIE, GoogleOauthService } from './google-oauth.service';
+import { GOOGLE_LINK_COOKIE } from './sign-in-links.service';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -65,12 +66,14 @@ describe('the state cookie', () => {
     const google = { start: () => ({ url: 'https://accounts.example/', rawState: 'abc' }) };
     const controller = Object.create(AuthController.prototype) as AuthController;
     Object.assign(controller, { google });
-    const headers: Record<string, string> = {};
-    controller.startGoogle({ setHeader: (k: string, v: string) => (headers[k] = v), redirect: () => undefined });
-    expect(headers['Set-Cookie']).toContain(`${GOOGLE_STATE_COOKIE}=abc`);
+    const cookies: string[] = [];
+    controller.startGoogle({ append: (_name: string, cookie: string) => cookies.push(cookie), redirect: () => undefined });
+    // A link that was begun and left is dropped, so it cannot catch this sign-in.
+    expect(cookies[0]).toMatch(new RegExp(`^${GOOGLE_LINK_COOKIE}=;.*Max-Age=0`));
+    expect(cookies[1]).toContain(`${GOOGLE_STATE_COOKIE}=abc`);
     // A cookie limited to /auth is not sent to /api/auth/google/callback.
-    expect(headers['Set-Cookie']).toMatch(/; Path=\/;/);
-    expect(headers['Set-Cookie']).toContain('HttpOnly');
+    expect(cookies[1]).toMatch(/; Path=\/;/);
+    expect(cookies[1]).toContain('HttpOnly');
   });
 });
 

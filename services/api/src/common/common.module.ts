@@ -1,4 +1,5 @@
 import { Global, Module } from '@nestjs/common';
+import { AccountStateService } from './account-state.service';
 import { LeaderElectionService } from './leader-election';
 import { RuntimeMarkerService } from './runtime-marker.service';
 
@@ -15,7 +16,7 @@ import { RuntimeMarkerService } from './runtime-marker.service';
  */
 @Global()
 @Module({
-  providers: [LeaderElectionService, RuntimeMarkerService],
-  exports: [LeaderElectionService, RuntimeMarkerService],
+  providers: [AccountStateService, LeaderElectionService, RuntimeMarkerService],
+  exports: [AccountStateService, LeaderElectionService, RuntimeMarkerService],
 })
 export class CommonModule {}

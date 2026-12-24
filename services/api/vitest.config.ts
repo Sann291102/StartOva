@@ -114,6 +114,7 @@ export default defineConfig({
       // UNKNOWN by definition, while hiding delisted equities).
       'src/universe/universe.service.spec.ts',
       'src/alerts/alerts.db.spec.ts',
+      'src/auth/account-status.db.spec.ts',
       'src/backtest/execution-simulator.spec.ts',
       'src/backtest/backtest-metrics.spec.ts',
       'src/backtest/backtest-config.spec.ts',

@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiExcludeEndpoint, ApiProperty, ApiPropertyOptional, ApiSecurity, ApiTags } from '@nestjs/swagger';
-import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min } from 'class-validator';
+import { IsArray, IsBoolean, IsEmail, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, Min, Length } from 'class-validator';
 import { AdminAccessGuard } from './admin-access.guard';
 import { AdminService } from './admin.service';
 import { BrainJournalService } from '../autonomous/brain-journal.service';
@@ -44,6 +44,23 @@ class SetAdminDto {
   @ApiProperty({ description: 'True grants admin, false revokes it.' })
   @IsBoolean()
   isAdmin!: boolean;
+}
+
+class SuspendDto {
+  @ApiProperty({ format: 'email' })
+  @IsEmail()
+  email!: string;
+
+  @ApiProperty({ minLength: 5, maxLength: 300, description: 'Why. Kept in the audit log; the person does not see it.' })
+  @IsString()
+  @Length(5, 300)
+  reason!: string;
+}
+
+class RestoreDto {
+  @ApiProperty({ format: 'email' })
+  @IsEmail()
+  email!: string;
 }
 
 class SetPerceptorEnabledDto {
@@ -1038,6 +1055,17 @@ export class AdminController {
   @Post('users/set-admin')
   setAdmin(@Body() body: SetAdminDto, @Req() req: { user?: { sub?: string } }) {
     return this.admin.setAdmin(body.email, body.isAdmin, req.user?.sub ?? 'unknown');
+  }
+
+  /** Close an account at once: no sign-in, and its tokens stop within a minute on every server. */
+  @Post('users/suspend')
+  suspend(@Body() body: SuspendDto, @Req() req: { user?: { sub?: string } }) {
+    return this.admin.setSuspended(body.email, body.reason.trim(), req.user?.sub ?? 'unknown');
+  }
+
+  @Post('users/restore')
+  restore(@Body() body: RestoreDto, @Req() req: { user?: { sub?: string } }) {
+    return this.admin.setSuspended(body.email, null, req.user?.sub ?? 'unknown');
   }
 
   // ------------------------------------------------------------- cognition

@@ -1,10 +1,11 @@
-import { Injectable, BadRequestException, Logger, UnauthorizedException } from '@nestjs/common';
+import { Injectable, BadRequestException, Logger, UnauthorizedException, ForbiddenException, Optional } from '@nestjs/common';
 import { TERMS_VERSION } from '@startova/types';
 import { JwtService, type JwtSignOptions } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { randomBytes, createHash } from 'crypto';
 import { OtpPurpose, type Prisma } from '@prisma/client';
 import { mayDiscloseDevSecrets } from '../common/dev-disclosure';
+import { AccountStateService } from '../common/account-state.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { PersonaService } from '../ai/persona/persona.service';
 import { OtpService } from './otp.service';
@@ -63,6 +64,7 @@ export class AuthService {
     private readonly persona: PersonaService,
     private readonly verification: EmailVerificationService,
     private readonly customers: StripeCustomerService,
+    @Optional() private readonly accounts?: AccountStateService,
   ) {}
 
   /** Human-readable IST timestamp for security emails — the audience is Indian
@@ -162,7 +164,7 @@ export class AuthService {
     // A successful reset also clears any lockout: proving control of the
     // mailbox is a stronger signal than the failed guesses that caused it.
     await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } });
-    await this.endSessions(user.id);
+    await this.endSessions(user.id, {}, true);
     await this.audit('user.password_reset.success', user.id, meta);
     // Security email, fire-and-forget (same discipline as notifyLogin): the
     // password change has already been committed; email delivery must not be
@@ -473,6 +475,8 @@ export class AuthService {
     const late = row.rotatedAt && now.getTime() - row.rotatedAt.getTime() > REPEAT_GRACE_MS;
     if (late && (await tx.refreshToken.count({ where: { userId, sessionId, revokedAt: null } }))) {
       const { count } = await tx.refreshToken.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: now } });
+      await tx.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
+      this.accounts?.forget(userId);
       return { userId, copied: { user, ended: count } };
     }
     return { userId };
@@ -486,12 +490,24 @@ export class AuthService {
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
   }
 
-  /** End the open sessions of a person, all or those that match. */
-  private endSessions(userId: string, which: Prisma.RefreshTokenWhereInput = {}) {
-    return this.prisma.$transaction(async (tx) => {
+  /**
+   * End the open sessions of a person, all or those that match. With `tokensToo`
+   * every access token given out before is over as well; a session that stays open
+   * gets a new one by itself.
+   */
+  private async endSessions(userId: string, which: Prisma.RefreshTokenWhereInput = {}, tokensToo = false) {
+    const ended = await this.prisma.$transaction(async (tx) => {
       await this.lockSessions(tx, userId);
+      if (tokensToo) await tx.user.update({ where: { id: userId }, data: { sessionVersion: { increment: 1 } } });
       return tx.refreshToken.updateMany({ where: { ...which, userId, revokedAt: null }, data: { revokedAt: new Date() } });
     });
+    if (tokensToo) this.accounts?.forget(userId);
+    return ended;
+  }
+
+  /** Every sign-in but the one with this number. The first token of a sign-in has no `sessionId`, so the empty case is named. */
+  private othersThan(sessionId: string): Prisma.RefreshTokenWhereInput {
+    return { id: { not: sessionId }, OR: [{ sessionId: null }, { sessionId: { not: sessionId } }] };
   }
 
   /** Somebody else holds a token of this person. Which of the two is asking cannot be told, so both must sign in again. */
@@ -647,6 +663,8 @@ export class AuthService {
     currentPassword: string,
     newPassword: string,
     meta: RequestMeta = {},
+    /** The sign-in that stays open: the one the password was changed in. */
+    sessionId?: string,
   ): Promise<{ ok: true }> {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user) throw new UnauthorizedException('User not found');
@@ -668,7 +686,7 @@ export class AuthService {
 
     const passwordHash = await bcrypt.hash(newPassword, 12);
     await this.prisma.user.update({ where: { id: user.id }, data: { passwordHash } });
-    await this.endSessions(user.id);
+    await this.endSessions(user.id, sessionId ? this.othersThan(sessionId) : {}, true);
     await this.audit('user.password_change.success', userId, meta);
     this.notifyPasswordChanged(user, meta);
     return { ok: true };
@@ -715,14 +733,12 @@ export class AuthService {
    * for when they think an account is compromised.
    */
   async revokeOtherSessions(userId: string, currentRefreshToken?: string, meta: RequestMeta = {}, sessionId?: string) {
-    // The first token of a sign-in has no `sessionId`, and in SQL "not equal" is
-    // never true for an empty value, so the empty case is named.
     const others: Prisma.RefreshTokenWhereInput = sessionId
-      ? { id: { not: sessionId }, OR: [{ sessionId: null }, { sessionId: { not: sessionId } }] }
+      ? this.othersThan(sessionId)
       : currentRefreshToken
         ? { NOT: { tokenHash: this.hash(currentRefreshToken) } }
         : {};
-    const result = await this.endSessions(userId, others);
+    const result = await this.endSessions(userId, others, true);
     await this.audit('session.revoke_others', userId, meta, { revoked: result.count });
     return { revoked: result.count };
   }
@@ -751,7 +767,10 @@ export class AuthService {
   }
 
   private async openSession(userId: string, email: string, db: Prisma.TransactionClient, sessionId?: string): Promise<{ id: string; session: Session }> {
-    const accessToken = this.jwt.sign({ sub: userId, email }, { expiresIn: (process.env.ACCESS_TOKEN_TTL || '15m') as JwtSignOptions['expiresIn'] });
+    // Read here, for every way to sign in: a suspended person gets no token, however they prove who they are.
+    const { suspendedAt, sessionVersion } = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { suspendedAt: true, sessionVersion: true } });
+    if (suspendedAt) throw new ForbiddenException({ statusCode: 403, code: 'ACCOUNT_SUSPENDED', message: 'This account is suspended. Write to support if you think this is wrong.' });
+    const accessToken = this.jwt.sign({ sub: userId, email, sv: sessionVersion }, { expiresIn: (process.env.ACCESS_TOKEN_TTL || '15m') as JwtSignOptions['expiresIn'] });
     const refreshToken = randomBytes(48).toString('base64url');
     const expiresAt = new Date(Date.now() + this.refreshDays * 24 * 60 * 60 * 1000);
     const { id } = await db.refreshToken.create({ data: { userId, tokenHash: this.hash(refreshToken), expiresAt, sessionId } });
