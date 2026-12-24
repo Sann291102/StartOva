@@ -7,6 +7,7 @@ import { Button, Field, TextInput } from '@startova/ui';
 import { api } from '@/lib/api';
 import { authErrorMessage } from '@/lib/auth-error';
 import { PublicBox, PublicFrame, PublicNote } from '@/components/public/PublicFrame';
+import { useEarlyTyping } from '@/components/public/useEarlyTyping';
 
 /**
  * Reset by a code from the email. The page never says whether an address has an
@@ -21,6 +22,7 @@ export default function ResetPage() {
   const [again, setAgain] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const { form, ready } = useEarlyTyping<'email'>((typed) => setEmail(typed.email ?? ''));
 
   async function send(path: string, body: object, then: (answer: { devCode?: string }) => void) {
     setError('');
@@ -63,9 +65,9 @@ export default function ResetPage() {
       ) : (
         <PublicBox title="Reset your password">
           {error && <PublicNote>{error}</PublicNote>}
-          <form onSubmit={request} className="flex flex-col gap-3.5">
-            <Field label="Email address">{(c) => <TextInput {...c} type="email" required maxLength={254} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />}</Field>
-            <Button type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send reset code'}</Button>
+          <form ref={form} onSubmit={request} className="flex flex-col gap-3.5">
+            <Field label="Email address">{(c) => <TextInput {...c} data-field="email" type="email" required maxLength={254} autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />}</Field>
+            <Button type="submit" disabled={busy || !ready}>{busy ? 'Sending…' : 'Send reset code'}</Button>
           </form>
           <p className="text-[12px] text-muted">If the address has an account, a code arrives within a few minutes.</p>
           <Link href="/login" className="self-start py-1 text-[12px] text-accent hover:underline">Back to log in</Link>

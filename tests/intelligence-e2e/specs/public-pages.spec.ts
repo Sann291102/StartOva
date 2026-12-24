@@ -129,6 +129,21 @@ test('sign up, log out, come back to the wanted page, reset the password', async
   expect((await page.request.post('/api/auth/refresh', { headers: { 'X-Session': session }, data: {} })).status()).toBe(401);
 });
 
+test('a slow phone: what is typed before the page is ready stays', async ({ page }) => {
+  // The scripts of the page arrive late; the form is there at once.
+  await page.route(/\/_next\/static\/.*\.js/, async (r) => { await new Promise((x) => setTimeout(x, 2_500)); await r.continue().catch(() => {}); });
+  await page.goto('/login', { waitUntil: 'commit' });
+  const button = page.locator('form').getByRole('button', { name: 'Sign in' });
+  await page.getByLabel('Email address').fill('early@example.com');
+  await expect(button).toBeDisabled();
+  await expect(button).toBeEnabled({ timeout: 60_000 });
+  await page.getByLabel('Password', { exact: true }).fill('Not-the-one-1');
+  await expect(page.getByLabel('Email address')).toHaveValue('early@example.com');
+  await button.click();
+  await expect(page.locator('p[role="alert"]')).toHaveText('Email or password is incorrect.');
+  expect(page.url()).not.toContain('early');
+});
+
 test('two tabs of one person both stay signed in when each renews', async ({ page, context }) => {
   await registerAndVerify(page, newPerson('tabs'));
   await page.goto('/dashboard');

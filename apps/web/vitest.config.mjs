@@ -209,6 +209,7 @@ export default defineConfig({
       'src/lib/public-pages.test.ts',
       // The frame around every page: rules in words, plan, price line, open menu entry.
       'src/lib/rules.test.ts',
+      'src/lib/store/forgetPerson.test.ts',
       'src/lib/renewal.test.ts',
       'src/lib/legal/plan-texts.test.ts',
       'src/lib/storage-migration.test.ts',

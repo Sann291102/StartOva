@@ -116,3 +116,13 @@ jobs:
       - name: Server logs
         if: failure()
         run: tail -n 80 "$RUNNER_TEMP"/logs/*.log
+      # Throwaway accounts and TEST DATA only.
+      - name: Pictures and page text of what failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failed-journeys
+          path: |
+            tests/intelligence-e2e/test-results/**/*.png
+            tests/intelligence-e2e/test-results/**/error-context.md
+          retention-days: 7

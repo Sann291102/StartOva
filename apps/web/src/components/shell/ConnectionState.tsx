@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Button, buttonClasses } from '@startova/ui';
 import { useDhanLiveFeed } from '@/lib/hooks/useDhanLiveFeed';
@@ -64,7 +63,8 @@ export function SignedInOnly({ children }: { children: ReactNode }) {
       <section role={ended ? 'alert' : undefined} className="flex w-full max-w-[340px] flex-col gap-3 rounded-card border border-border bg-card p-[18px] text-[14px] text-text">
         <h2 className="font-semibold">{ended ? 'Your session ended' : 'You are signed out'}</h2>
         <p>{ended ? 'Log in again to go on. Nothing was lost: your paper trades and lists are saved.' : 'Log in to see this page.'}</p>
-        <Link href={`/login?next=${encodeURIComponent(here)}`} className={buttonClasses()}>{ended ? 'Log in again' : 'Log in'}</Link>
+        {/* A plain link: it loads the page afresh, so a page that was still on its way cannot come after it. */}
+        <a href={`/login?next=${encodeURIComponent(here)}`} className={buttonClasses()}>{ended ? 'Log in again' : 'Log in'}</a>
       </section>
     </div>
   );

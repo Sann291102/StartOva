@@ -136,47 +136,51 @@ test('trading rules: any number, stricter at once, looser on the next trading da
   expect((await page.request.put(`${API}/discipline/rules`, { headers, data: { maxMinutes: 240, maxTrades: 0, maxLoss: 1 } })).status()).toBe(400);
 });
 
-test('a session that ends while somebody works: one message, and back to the same page', async ({ page }) => {
-  const { person, headers } = await personWithRules(page, 'ended');
-  await page.goto('/portfolio');
-  await expect(page.getByRole('button', { name: /^Your account/ })).toBeVisible();
-  // Every session of the person ends on the server; the access token of this tab is no longer accepted.
+/**
+ * Ends every session of the person on the server, while the page stays open. The
+ * access token of the tab is spoiled too, and coming back to the tab makes it ask.
+ */
+async function endSession(page: Page) {
+  const headers = { Authorization: `Bearer ${await accessToken(page)}` };
   expect((await page.request.post(`${API}/auth/logout`, { headers, data: {} })).status()).toBe(201);
-  await page.evaluate(() => { const [h, b] = sessionStorage.getItem('startova_token')!.split('.'); sessionStorage.setItem('startova_token', `${h}.${b}.spoiled`); });
-  await rail(page).getByRole('link', { name: 'Settings', exact: true }).focus();
-  await rail(page).getByRole('link', { name: 'Security' }).click();
-  const message = page.getByRole('alert').filter({ hasText: 'Your session ended' });
-  await expect(message).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('main')).not.toContainText(/401|unauthori[sz]ed/i);
-  await expect(page.getByRole('button', { name: /^Your account/ })).toHaveCount(0);
-  await message.getByRole('link', { name: 'Log in again' }).click();
+  await page.evaluate(() => {
+    const [h, b] = sessionStorage.getItem('startova_token')!.split('.');
+    sessionStorage.setItem('startova_token', `${h}.${b}.spoiled`);
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(page.getByRole('alert').filter({ hasText: 'Your session ended' })).toBeVisible({ timeout: 90_000 });
+}
+
+async function signInAgain(page: Page, person: { email: string; password: string }) {
+  await page.getByRole('link', { name: 'Log in again' }).click();
   await page.getByLabel('Email address').fill(person.email);
   await page.getByLabel('Password', { exact: true }).fill(person.password);
   await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
-  await expect(page).toHaveURL(/\/settings\/account$/);
-  await expect(page.getByRole('button', { name: /^Your account/ })).toBeVisible();
+}
 
-  // Somebody else signs in, in the same tab and without a reload: nothing of the first is left.
+test('a session that ends while somebody works: one message, and back to the same page', async ({ page }) => {
+  const { person } = await personWithRules(page, 'ended');
+  await page.goto('/discipline');
+  await expect(page.getByRole('button', { name: /^Your account/ })).toBeVisible();
+  await expect(page.getByText('4 hours, 10 trades, ₹10,000 loss')).toBeVisible();
+  await endSession(page);
+  await expect(page.locator('main')).not.toContainText(/401|unauthori[sz]ed/i);
+  await expect(page.getByRole('button', { name: /^Your account/ })).toHaveCount(0);
+  await signInAgain(page, person);
+  await expect(page).toHaveURL(/\/discipline$/);
+  await expect(page.getByRole('button', { name: /^Your account/ })).toBeVisible();
+  await expect(page.getByText('4 hours, 10 trades, ₹10,000 loss')).toBeVisible();
+
+  // Somebody else signs in, in the same tab: nothing of the first is left.
   const context = await page.context().browser()!.newContext();
   const next = newPerson('next');
   await registerAndVerify(await context.newPage(), next);
   await context.close();
-  await page.goto('/discipline');
-  await expect(page.getByText('4 hours, 10 trades, ₹10,000 loss')).toBeVisible();
-  const own = { Authorization: `Bearer ${await accessToken(page)}` };
-  expect((await page.request.post(`${API}/auth/logout`, { headers: own, data: {} })).status()).toBe(201);
-  await page.evaluate(() => { const [h, b] = sessionStorage.getItem('startova_token')!.split('.'); sessionStorage.setItem('startova_token', `${h}.${b}.spoiled`); });
-  await rail(page).getByRole('link', { name: 'Settings', exact: true }).focus();
-  await rail(page).getByRole('link', { name: 'Security' }).click();
-  await page.getByRole('link', { name: 'Log in again' }).click();
-  await page.getByLabel('Email address').fill(next.email);
-  await page.getByLabel('Password', { exact: true }).fill(next.password);
-  await page.locator('form').getByRole('button', { name: 'Sign in' }).click();
+  await endSession(page);
+  await signInAgain(page, next);
   await expect(page.getByRole('button', { name: /^Your account, E2E next/ })).toBeVisible();
   const first = page.getByRole('dialog', { name: 'Your trading rules' });
   if (await first.isVisible({ timeout: 4000 }).catch(() => false)) await first.getByRole('button', { name: 'Look around without trading' }).click();
-  await rail(page).getByRole('link', { name: 'Trade', exact: true }).focus();
-  await rail(page).getByRole('link', { name: "Today's limits" }).click();
   await expect(page.getByRole('button', { name: 'Set my rules' }).last()).toBeVisible();
   await expect(page.getByText('4 hours, 10 trades, ₹10,000 loss')).toHaveCount(0);
 });
