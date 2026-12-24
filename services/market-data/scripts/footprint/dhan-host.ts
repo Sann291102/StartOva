@@ -32,7 +32,7 @@ interface Options {
   /** Whether the exchange is open today, from the bridge's own calendar. */
   marketOpen: () => boolean;
   token: () => Promise<string | null>;
-  candles: (instrument: DhanFootprintInstrument, timeframe: FootprintTimeframe) => Promise<Array<{ timestamp: number; open: number; high: number; low: number; close: number }>>;
+  candles: (instrument: DhanFootprintInstrument, timeframe: FootprintTimeframe) => Promise<Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }>>;
 }
 
 /**
@@ -122,7 +122,7 @@ export class DhanFootprintHost implements FootprintSource {
     const instrument = this.instruments.find((i) => i.key === key);
     if (!instrument) return [];
     const rows = await this.options.candles(instrument, timeframe);
-    return rows.filter((c) => inSession(c.timestamp)).map(({ timestamp, open, high, low, close }) => ({ time: timestamp, open, high, low, close }));
+    return rows.filter((c) => inSession(c.timestamp)).map(({ timestamp, open, high, low, close, volume }) => ({ time: timestamp, open, high, low, close, volume }));
   }
 
   async stop(): Promise<void> {

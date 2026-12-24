@@ -93,7 +93,7 @@ function createLayer() {
       const foot = bounds.top + bounds.height - FOOT_PX;
       const most = Math.max(1, ...seen.map((s) => s.cells?.most ?? 0));
 
-      const open = rows || data.open == null ? undefined : seen.find((s) => s.bar.time === data.open);
+      const open = data.open == null ? undefined : seen.find((s) => s.bar.time === data.open && !s.cells);
       if (open) {
         const w = Math.max(9, pitch);
         ctx.fillStyle = data.colors.accent;

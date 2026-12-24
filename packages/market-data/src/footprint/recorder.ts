@@ -16,6 +16,8 @@ export interface FootprintCandle {
   high: number;
   low: number;
   close: number;
+  /** Shares traded in it, as the source counts them. */
+  volume: number;
 }
 
 export type FootprintFeedState = 'connected' | 'connecting' | 'disconnected' | 'auth';

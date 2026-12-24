@@ -79,13 +79,13 @@ export class DemoFootprint implements FootprintSource {
     let price = [...own.bars.values()][0]?.open ?? own.price * own.tick;
     for (let t = previousSession(start) + 374 * 60 * SECOND; t >= previousSession(start); t -= 60 * SECOND) {
       const close = price, open = round(close + (rnd(w) - 0.5) * own.tick * 8, own.tick);
-      before.unshift({ time: t, open, close, high: round(Math.max(open, close) + rnd(w) * own.tick * 3, own.tick), low: round(Math.min(open, close) - rnd(w) * own.tick * 3, own.tick) });
+      before.unshift({ time: t, open, close, high: round(Math.max(open, close) + rnd(w) * own.tick * 3, own.tick), low: round(Math.min(open, close) - rnd(w) * own.tick * 3, own.tick), volume: Math.round(own.size * (20 + rnd(w) * 40)) });
       price = open;
     }
     const out: FootprintCandle[] = [];
     for (const m of [...before, ...own.bars.values()]) {
       const time = candleStart(m.time, timeframe), last = out[out.length - 1];
-      if (last?.time === time) { last.high = Math.max(last.high, m.high); last.low = Math.min(last.low, m.low); last.close = m.close; } else out.push({ ...m, time });
+      if (last?.time === time) { last.high = Math.max(last.high, m.high); last.low = Math.min(last.low, m.low); last.close = m.close; last.volume += m.volume; } else out.push({ ...m, time });
     }
     return out;
   }
@@ -117,7 +117,7 @@ export class DemoFootprint implements FootprintSource {
     w.counted += size;
     const p = price(w);
     const minute = Math.floor(at / (60 * SECOND)) * 60 * SECOND, bar = w.bars.get(minute);
-    if (bar) { bar.high = Math.max(bar.high, p); bar.low = Math.min(bar.low, p); bar.close = p; } else w.bars.set(minute, { time: minute, open: p, high: p, low: p, close: p });
+    if (bar) { bar.high = Math.max(bar.high, p); bar.low = Math.min(bar.low, p); bar.close = p; bar.volume += size; } else w.bars.set(minute, { time: minute, open: p, high: p, low: p, close: p, volume: size });
     push({ key, price: p, dayVolume: w.volume, bid: price(w, up ? -1 : 0), ask: price(w, up ? 0 : 1), tradedAt: at });
   }
 }

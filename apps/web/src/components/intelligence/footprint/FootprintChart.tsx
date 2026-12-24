@@ -19,6 +19,7 @@ function lookOf(el: Element) {
   const upColor = read('--green', t.upColor), downColor = read('--red', t.downColor);
   return { ...t, upColor, downColor, accent: read('--accent', t.textColor), theme: { ...t.theme, upColor, downColor } };
 }
+const istDay = (ms: number) => Math.floor((ms + 19_800_000) / 86_400_000);
 const ohlc = (b: FootprintSeriesBar): OHLCV => ({ time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, volume: 0 });
 
 export interface FootprintChartProps {
@@ -89,7 +90,10 @@ export default function FootprintChart({ symbol, minutes, bars, tick, steps, rat
       if (!b.length) return;
       const room = el.clientWidth - PRICES_PX;
       // A phone takes narrower candles rather than fewer than four.
-      const fit = Math.max(3, Math.floor(room / (room < 400 ? 70 : CANDLE_PX)));
+      // Normal candles alone need no room for numbers: the last session as far as it fits.
+      const plain = b.every((x) => !x.rows.length);
+      const session = b.length - b.findIndex((x) => istDay(x.time) === istDay(b[b.length - 1]!.time));
+      const fit = plain ? Math.min(session, Math.floor(room / 7)) : Math.max(3, Math.floor(room / (room < 400 ? 70 : CANDLE_PX)));
       // Half a candle more on the left, so the first one is whole.
       chart.setVisibleRange({ from: b[Math.max(0, b.length - fit)]!.time - minutes * 30_000, to: b[b.length - 1]!.time + minutes * 36_000 });
     };
