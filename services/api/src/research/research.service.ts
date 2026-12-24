@@ -19,7 +19,7 @@ import {
   type StatementType,
 } from '@startova/market-data';
 import { PrismaService } from '../prisma/prisma.service';
-import { NseService } from '../nse/nse.service';
+import { MAX_EVENTS, NseService } from '../nse/nse.service';
 import { customerReason } from './customer-reason';
 import { ResearchCacheService } from './research-cache.service';
 import {
@@ -586,6 +586,7 @@ export class ResearchService {
       : [];
 
     let upcoming: EarningsIntelligence['upcoming'] = [];
+    let calendarRead = false;
     const unavailableDetails: string[] = [
       'Consensus estimates vs actuals are unavailable because this server has no earnings-estimates provider configured.',
       'Conference-call transcripts are unavailable because no transcript source is configured.',
@@ -593,12 +594,12 @@ export class ResearchService {
     ];
 
     try {
-      const calendar = await this.nse.eventCalendar(50);
+      const calendar = await this.nse.eventCalendar(MAX_EVENTS);
+      calendarRead = true;
       const companyName = profile.ok ? profile.value.name : null;
       upcoming = (calendar.events as EarningsIntelligence['upcoming']).filter((event) =>
-        event.symbol === symbol ||
-        fuzzyCompanyMatch(event.company, companyName) ||
-        fuzzyCompanyMatch(event.company, symbol),
+        // The exchange names the symbol; the company's name is only for an event without one.
+        event.symbol ? event.symbol === symbol : fuzzyCompanyMatch(event.company, companyName) || fuzzyCompanyMatch(event.company, symbol),
       );
     } catch (err) {
       unavailableDetails.push(
@@ -619,7 +620,7 @@ export class ResearchService {
     }
 
     return available(
-      { symbol, history, upcoming, recentEarningsNews, unavailableDetails },
+      { symbol, history, upcoming, calendarRead, recentEarningsNews, unavailableDetails },
       income.ok
         ? firstProvenance(income.value.periods[0]) ?? {
             source: this.provider.name,

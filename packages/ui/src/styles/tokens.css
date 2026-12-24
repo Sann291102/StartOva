@@ -145,6 +145,7 @@
  * original HTML's approach). */
 :root[data-theme='dark'],
 [data-theme='dark'] {
+  color-scheme: dark;
   --brand-from: #8b5cf6;
   --brand-to: #22b4ff;
   --brand-ink: #f8fafc;
@@ -219,6 +220,7 @@
  * consumes tokens needs to know this theme exists. */
 :root[data-theme='high-contrast'],
 [data-theme='high-contrast'] {
+  color-scheme: dark;
   --brand-from: #a78bfa;
   --brand-to: #38bdf8;
   --brand-ink: #ffffff;

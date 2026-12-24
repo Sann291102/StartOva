@@ -12,6 +12,9 @@ import { ThemeMenu } from './ThemeMenu';
 import { AlertsIcon, SearchIcon } from './icons';
 import { NAV_ITEMS, activeNavHref } from './nav-config';
 
+/** Places whose pages carry their own main heading. The others get theirs from here until they are redesigned. */
+const OWN_HEADING = new Set(['/dashboard', '/markets', '/research', '/news', '/calendar']);
+
 /** Shown where there is room; a phone has the same things in its bar and under "More". */
 const wide = 'max-[760px]:hidden';
 const square = 'grid h-11 w-11 place-items-center rounded-control text-text hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent min-[761px]:hidden';
@@ -28,12 +31,13 @@ export function TopBar() {
   const unread = useWorkspaceStore((s) => s.unreadCount());
   const signedIn = useSessionStore((s) => s.status === 'authenticated');
   const plan = usePlanLine();
-  const title = NAV_ITEMS.find((i) => i.href === activeNavHref(pathname))?.label ?? 'StartOva';
+  const place = activeNavHref(pathname);
+  const title = NAV_ITEMS.find((i) => i.href === place)?.label ?? 'StartOva';
   const alerts = `Alerts${unread > 0 ? `, ${unread} unread` : ''}`;
 
   return (
     <header className="z-30 flex shrink-0 items-center gap-2.5 border-b border-border bg-card px-4 py-2 max-[760px]:h-14 max-[760px]:gap-1 max-[760px]:py-0 max-[760px]:pr-2">
-      <h1 className="sr-only">{title}</h1>
+      {!OWN_HEADING.has(place ?? '') && <h1 className="sr-only">{title}</h1>}
       <Link href="/dashboard" aria-label="StartOva, home" className="shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
         <StartOvaLogo height={27} title="" />
       </Link>

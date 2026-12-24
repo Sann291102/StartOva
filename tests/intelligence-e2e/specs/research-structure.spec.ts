@@ -44,26 +44,19 @@ test('Research structure is the Intelligence evidence record, behind the same ac
   await passDisciplineGate(page);
   const section = page.getByTestId('research-structure');
   await expect(section).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByTestId('intel-evidence-title')).toContainText('RELIANCE');
-  await expect(page.locator('[data-evidence="observation"]').first()).toBeVisible();
-
   if (evidence.status === 'disabled') {
-    await expect(page.getByTestId('intel-evidence-disabled')).toBeVisible();
+    await expect(section).toContainText('not shown at the moment');
     return;
   }
-  // Freshness as the server stated it: stale, a last candle time, or not scanned yet.
-  const freshness = page.getByTestId('intel-evidence-freshness');
-  await expect(freshness).toBeVisible();
-  if (evidence.freshness?.stale) await expect(freshness).toContainText('Stale since');
-  else if (evidence.freshness?.lastCandleAt) await expect(freshness).toContainText('Last closed candle');
-  else await expect(freshness).toContainText('Not scanned yet');
+  // Freshness as the server stated it.
+  const freshness = page.getByTestId('structure-freshness');
+  if (evidence.freshness?.stale) await expect(freshness).toContainText('not fresh');
+  await expect(freshness).toContainText(evidence.freshness?.lastCandleAt ? 'Last closed candle' : 'Not scanned yet');
   // No price-shaped number in the customer record (the Intelligence wording rule).
-  await expect(page.getByTestId('intel-evidence-body')).not.toContainText(/\d[\d,]*\.\d{2}/);
+  await expect(section).not.toContainText(/\d[\d,]*\.\d{2}/);
 
-  // The chart link opens Intelligence on the same symbol.
-  const chart = page.getByTestId('intel-evidence-chart');
-  await expect(chart).toHaveAttribute('href', '/intelligence?symbol=RELIANCE#intel-chart');
-  await chart.click();
+  // The link opens Intelligence on the same symbol, and both read the same record.
+  await section.getByRole('link', { name: 'Open in Intelligence' }).click();
   await expect(page).toHaveURL(/\/intelligence\?symbol=RELIANCE/, { timeout: 60_000 });
   await passDisciplineGate(page);
   await expect(page.getByTestId('intel-evidence-title')).toContainText('RELIANCE', { timeout: 90_000 });

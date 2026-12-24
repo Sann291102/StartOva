@@ -2,6 +2,7 @@
 
 import type { Candle } from '@startova/types';
 import { Badge, cn } from '@startova/ui';
+import { AddToWatchlist } from '@/components/markets/AddToWatchlist';
 import { fmt, pct, sign } from '@/lib/format';
 import { getDayStats } from '@/lib/trade/dayStats';
 import type { DhanFeedStatus } from '@/lib/hooks/useDhanLiveFeed';
@@ -62,17 +63,7 @@ export function InstrumentHeader({ symbol, name, ltp, changePct, dailyCandles, f
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             <h1 className="truncate text-[19px] font-bold leading-tight text-text">{name}</h1>
-            <button
-              type="button"
-              disabled
-              title="Watchlist not connected yet"
-              aria-label="Add to watchlist (not connected yet)"
-              className="text-faint opacity-60"
-            >
-              <svg viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3.5l2.7 5.9 6.3.7-4.7 4.4 1.3 6.3L12 17.6l-5.6 3.2 1.3-6.3-4.7-4.4 6.3-.7L12 3.5z" />
-              </svg>
-            </button>
+            <span className="shrink-0 text-[12px]"><AddToWatchlist symbol={symbol} name={name} /></span>
           </div>
           <div className="mt-0.5 text-[11.5px] text-faint">{symbol}</div>
         </div>

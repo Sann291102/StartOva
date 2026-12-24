@@ -9,6 +9,7 @@ import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 
 const TILES = ['/portfolio', '/intelligence', '/research', '/news', '/calendar', '/notifications', '/backtesting', '/community'];
 const LINES = [
+  { href: '/markets/watchlists', label: 'Watchlists' },
   { href: '/discipline', label: "Today's limits" },
   { href: '/settings', label: 'Settings' },
   { href: '/settings/how-to-use', label: 'How to use' },

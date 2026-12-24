@@ -22,7 +22,7 @@ test('the Analyst tab shows headlines without ratings, counts or targets', async
 
   await page.goto('/research?symbol=RELIANCE&section=analyst');
   await passDisciplineGate(page);
-  await expect(page.getByTestId('analyst-headlines').or(page.getByText('Analyst research unavailable'))).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByTestId('analyst-headlines')).toBeVisible({ timeout: 90_000 });
   await expect(page.getByText('Target range')).toHaveCount(0);
   await expect(page.getByText('Price target:')).toHaveCount(0);
 });

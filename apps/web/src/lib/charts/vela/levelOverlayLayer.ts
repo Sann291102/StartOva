@@ -59,7 +59,7 @@ export function ensureStartOvaLevelsLayer(): void {
             if (!Number.isFinite(spec.price)) continue;
             const y = args.coords.priceToY(spec.price, args.scale, args.bounds);
             if (!Number.isFinite(y) || y < args.bounds.top || y > args.bounds.top + args.bounds.height) continue;
-            const color = readCssToken(spec.colorToken ?? '--muted', '#8ea0c4');
+            const color = readCssToken(spec.colorToken ?? '--muted');
             ctx.strokeStyle = color;
             ctx.lineWidth = 1;
             ctx.setLineDash(spec.dashed ? [5, 4] : []);

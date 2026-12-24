@@ -1,43 +1,7 @@
-'use client';
-
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { buttonClasses } from '@startova/ui';
-import { fetchResearchPreferences, saveResearchPreferences } from '@/lib/research/storage';
+import { AddToWatchlist } from '../markets/AddToWatchlist';
 
-export function WatchlistButton({
-  symbol,
-  name,
-  exchange,
-}: {
-  symbol: string;
-  name: string;
-  exchange: string;
-}) {
-  const client = useQueryClient();
-  const query = useQuery({
-    queryKey: ['research', 'prefs'],
-    queryFn: fetchResearchPreferences,
-    staleTime: 60_000,
-    retry: 1,
-  });
-
-  const inWatchlist = query.data?.watchlist.some((entry) => entry.symbol === symbol) ?? false;
-
-  return (
-    <button
-      type="button"
-      disabled={!query.data}
-      onClick={async () => {
-        if (!query.data) return;
-        const watchlist = inWatchlist
-          ? query.data.watchlist.filter((entry) => entry.symbol !== symbol)
-          : [{ symbol, name, exchange, addedAt: new Date().toISOString() }, ...query.data.watchlist].slice(0, 40);
-        await saveResearchPreferences({ ...query.data, watchlist });
-        await client.invalidateQueries({ queryKey: ['research', 'prefs'] });
-      }}
-      className={buttonClasses({ variant: inWatchlist ? 'primary' : 'outline', size: 'sm' })}
-    >
-      {inWatchlist ? 'In watchlist' : 'Add to watchlist'}
-    </button>
-  );
+/** The person's first list, the same that Home, Trade and Markets show. */
+export function WatchlistButton({ symbol, name }: { symbol: string; name: string; exchange?: string }) {
+  return <AddToWatchlist symbol={symbol} name={name} className={buttonClasses({ variant: 'outline' })} />;
 }

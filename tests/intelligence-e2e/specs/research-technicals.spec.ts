@@ -99,8 +99,6 @@ test('technicals are computed on the server, labelled, and shown on Research and
   // Research page, Technicals section.
   await page.goto('/research?symbol=RELIANCE&section=technicals');
   await passDisciplineGate(page);
-  const card = page.getByText(/^Technical analysis/).first();
-  await expect(card).toBeVisible({ timeout: 90_000 });
   if (india.status === 'ok') {
     await expect(page.getByTestId('technicals-report')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('floor-pivots')).toContainText('Classic floor pivots');

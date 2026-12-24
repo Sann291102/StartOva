@@ -120,12 +120,14 @@ export function SectorMapKey({ className }: { className?: string }) {
 }
 
 /** Stocks as tiles inside their sectors. Arrow keys walk through them; Enter opens one. Put a table of the same rows one press away. */
-export function SectorMap({ stocks, height, label, onOpen, className }: { stocks: readonly MapStock[]; height: number; label: string; onOpen: (symbol: string) => void; className?: string }) {
+export function SectorMap({ stocks, height, label, onOpen, marked, className }: { stocks: readonly MapStock[]; height: number; label: string; onOpen: (symbol: string) => void; /** Tiles to outline, for a search. */ marked?: ReadonlySet<string>; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);
   const [at, setAt] = useState(0);
   useLayoutEffect(() => {
     const el = ref.current;
+    // Before the first paint, so that no tile jumps.
+    if (el?.clientWidth) setWidth(el.clientWidth);
     if (!el || typeof ResizeObserver === 'undefined') return;
     const watch = new ResizeObserver(() => el.clientWidth && setWidth(el.clientWidth));
     watch.observe(el);
@@ -173,8 +175,8 @@ export function SectorMap({ stocks, height, label, onOpen, className }: { stocks
             const font = t.w > 110 && t.h > 60 ? 15 : t.w > 70 ? 12 : 10;
             const fits = t.w > t.symbol.length * font * 0.68 + 4;
             return (
-              <button key={t.symbol} type="button" tabIndex={i === at ? 0 : -1} aria-label={`${t.symbol} ${move}`} onFocus={() => setAt(i)} onClick={() => onOpen(t.symbol)}
-                className="absolute flex flex-col items-center justify-center overflow-hidden border border-bg text-center leading-[1.15] text-fill-on hover:z-[2] hover:outline hover:outline-2 hover:-outline-offset-2 hover:outline-text focus-visible:z-[3] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text"
+              <button key={t.symbol} type="button" tabIndex={i === at ? 0 : -1} aria-label={`${t.symbol} ${move}`} title={`${t.symbol} ${move}`} data-marked={marked?.has(t.symbol) || undefined} onFocus={() => setAt(i)} onClick={() => onOpen(t.symbol)}
+                className="absolute flex flex-col items-center justify-center overflow-hidden data-[marked]:z-[2] data-[marked]:outline data-[marked]:outline-[3px] data-[marked]:-outline-offset-2 data-[marked]:outline-text border border-bg text-center leading-[1.15] text-fill-on hover:z-[2] hover:outline hover:outline-2 hover:-outline-offset-2 hover:outline-text focus-visible:z-[3] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text"
                 style={{ ...place(t), fontSize: font, background: t.changePct == null ? 'var(--map-none)' : `var(--map-${mapStep(t.changePct)})` }}>
                 {fits && t.h > 14 && <b className={t.h > 28 ? undefined : 'font-normal'}>{t.symbol}</b>}
                 {fits && t.w > 40 && t.h > 28 && <span>{move}</span>}
@@ -207,7 +209,7 @@ const money = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 
  * by click, tap or Enter. Escape closes it. It shows what the caller already has;
  * pointing at a name never causes a request.
  */
-export function SymbolPeek({ stock, links, children, className }: { stock: PeekStock; links: ReadonlyArray<{ href: string; label: string }>; children?: ReactNode; className?: string }) {
+export function SymbolPeek({ stock, links, action, children, className }: { stock: PeekStock; links: ReadonlyArray<{ href: string; label: string }>; /** Something to do beside the links. */ action?: ReactNode; children?: ReactNode; className?: string }) {
   const id = useId();
   const name = useRef<HTMLButtonElement>(null);
   const card = useRef<HTMLDivElement>(null);
@@ -265,7 +267,7 @@ export function SymbolPeek({ stock, links, children, className }: { stock: PeekS
           )}
           <div className="flex justify-between text-[12px] text-muted"><span>{closes && closes.length > 1 ? `Last ${closes.length} days` : ''}</span>{stock.price != null && <FreshnessStamp state={stock.freshness} at={stock.at} />}</div>
           {stock.dayLow != null && stock.dayHigh != null && <div className="flex justify-between text-[12px] tabular-nums"><span className="text-muted">Day range</span><span>{money(stock.dayLow)} to {money(stock.dayHigh)}</span></div>}
-          <div className="flex gap-4 border-t border-border pt-2">{links.map((l) => <UiLink key={l.href} href={l.href} className="text-accent hover:underline">{l.label}</UiLink>)}</div>
+          <div className="flex gap-4 border-t border-border pt-2">{links.map((l) => <UiLink key={l.href} href={l.href} className="text-accent hover:underline">{l.label}</UiLink>)}{action}</div>
         </div>,
         document.body,
       )}

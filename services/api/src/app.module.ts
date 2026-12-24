@@ -46,6 +46,7 @@ import { ControlModule } from './control/control.module';
 import { GraphModule } from './graph/graph.module';
 import { AiModule } from './ai/ai.module';
 import { WorkstationModule } from './workstation/workstation.module';
+import { MarketsModule } from './markets/markets.module';
 import { IntelligenceAdminModule } from './intelligence-admin/intelligence-admin.module';
 import { PaperAutopilotModule } from './paper-autopilot/paper-autopilot.module';
 import { HealthController } from './health.controller';
@@ -114,6 +115,7 @@ import { HealthController } from './health.controller';
     SentinelIntelligenceModule,
     // Read-only customer projection for the StartOva Intelligence screen.
     WorkstationModule,
+    MarketsModule,
     // Admin-only Intelligence views (chart with prices and paper trades).
     IntelligenceAdminModule,
     // Customer paper autopilot (M5 phase 4). Hidden unless PAPER_AUTOPILOT=on.

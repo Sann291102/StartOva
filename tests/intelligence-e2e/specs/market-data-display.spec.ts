@@ -89,7 +89,7 @@ test.describe('market-data display (Task 9B)', () => {
     } else {
       await expect(source).not.toContainText('Delayed');
       await expect(source.getByText('Market open', { exact: true })).toHaveCount(0);
-      await expect(page.getByTestId('home-display-source')).toHaveText(/Data via Dhan\./);
+      await expect(page.getByTestId('home-display-source')).toHaveCount(0);
       await page.screenshot({ path: 'test-results/display-live.png' });
     }
   });

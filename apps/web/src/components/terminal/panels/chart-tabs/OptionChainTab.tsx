@@ -7,6 +7,7 @@ import { Badge, cn } from '@startova/ui';
 import { qk } from '@/lib/query/keys';
 import { fmt, fmtPrice, pct, NO_VALUE } from '@/lib/format';
 import { type Greeks } from '@/lib/black-scholes';
+import { useFollowedContracts } from '@/lib/query/useFollowedContracts';
 import { useTradeBasketStore, useHydrateTradeBasket, contractKeyOf, type ContractKey } from '@/lib/store/tradeBasketStore';
 import { formatExpiryLabel } from '@/lib/options/expiry';
 import { fetchDhanExpiryList, type DhanOptionChain, type DhanOptionStrike } from '@/lib/dhanLiveFeed';
@@ -124,9 +125,8 @@ interface ExpiryOption {
 export function OptionChainTab({ underlyingSymbol = 'NIFTY', spotPrice, initialExpiryLabel, onOpenChart }: OptionChainTabProps) {
   useHydrateTradeBasket();
   const router = useRouter();
-  const watchlist = useTradeBasketStore((s) => s.watchlist);
+  const followed = useFollowedContracts();
   const strategyLegs = useTradeBasketStore((s) => s.strategyLegs);
-  const toggleWatchlist = useTradeBasketStore((s) => s.toggleWatchlist);
   const toggleStrategy = useTradeBasketStore((s) => s.toggleStrategy);
 
   // Real expiry dates from Dhan's Option Chain API (bridge's
@@ -302,7 +302,8 @@ export function OptionChainTab({ underlyingSymbol = 'NIFTY', spotPrice, initialE
 
   function actionsFor(strike: number, optionType: 'CE' | 'PE', ltp: number, ltpChangePct: number | null, ivPct: number | null): QuickAction[] {
     const key = contractKey(strike, optionType);
-    const inWatchlist = watchlist.some((w) => contractKeyOf(w) === contractKeyOf(key));
+    const leg = { underlying: underlyingSymbol, strike, optionType, expiry: expiryIso ?? expiryLabel };
+    const inWatchlist = followed.has(leg);
     const inStrategy = strategyLegs.some((w) => contractKeyOf(w) === contractKeyOf(key));
     const row = ROWS.find((r) => r.strike === strike);
     // Analysis reads Dhan's own Greeks and IV. Without them it is not offered,
@@ -341,7 +342,7 @@ export function OptionChainTab({ underlyingSymbol = 'NIFTY', spotPrice, initialE
       });
     }
     actions.push(
-      { key: 'watchlist', label: inWatchlist ? 'Remove from watchlist' : 'Add to watchlist', icon: <BookmarkIcon className="h-3 w-3" />, active: inWatchlist, onClick: () => toggleWatchlist(key) },
+      { key: 'watchlist', label: inWatchlist ? 'Remove from watchlist' : 'Add to watchlist', icon: <BookmarkIcon className="h-3 w-3" />, active: inWatchlist, onClick: () => followed.toggle(leg) },
       { key: 'strategy', label: inStrategy ? 'Remove from strategy' : 'Add to strategy', icon: <LayersIcon className="h-3 w-3" />, active: inStrategy, onClick: () => toggleStrategy(key) },
     );
     return actions;
@@ -564,7 +565,7 @@ export function OptionChainTab({ underlyingSymbol = 'NIFTY', spotPrice, initialE
 
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border pt-2 text-[10px] text-faint">
         <span>PCR (OI) <b className="text-text">{pcr != null ? pcr.toFixed(2) : NO_VALUE}</b></span>
-        <span>Watchlist <b className="text-text">{watchlist.length}</b> · Strategy <b className="text-text">{strategyLegs.length}</b></span>
+        <span>{followed.problem && <span role="alert" className="text-down-text">{followed.problem} </span>}Watchlist <b className="text-text">{followed.count}</b> · Strategy <b className="text-text">{strategyLegs.length}</b></span>
         <span>
           {`Live from Dhan's Option Chain API for ${underlyingSymbol} · ${expiryLabel} expiry. "—" marks a value Dhan did not send.`}
         </span>

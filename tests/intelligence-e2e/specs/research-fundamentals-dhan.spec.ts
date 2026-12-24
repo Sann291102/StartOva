@@ -80,32 +80,29 @@ test('Research shows Dhan company data, says what has no source, and never Twelv
   // Research > Overview.
   await page.goto('/research?symbol=RELIANCE&section=overview');
   await passDisciplineGate(page);
-  await expect(page.getByRole('heading', { name: profile.name })).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText(co.SECTOR, { exact: true }).first()).toBeVisible();
-  await expect(page.getByText(/Fundamental data provided by\s*dhan/i)).toBeVisible();
+  await expect(page.getByText(profile.name, { exact: true }).first()).toBeVisible({ timeout: 90_000 });
+  await expect(page.getByText(/Company data provided by Dhan/)).toBeVisible();
   await expect(page.locator('body')).not.toContainText(/twelve\s*data/i);
 
   // Ratios: Dhan's published figures, with the industry column.
-  await page.getByRole('tab', { name: 'Ratios' }).click();
-  const published = page.getByTestId('published-ratios');
-  await expect(published).toBeVisible();
-  await expect(page.getByTestId('published-ratio-pb')).toContainText(`${Number(ratios.PB_RATIO).toFixed(2)}×`);
-  await expect(page.getByTestId('published-ratio-pb')).toContainText(`${Number(ratios.INDUSTRY_PB_RATIO).toFixed(2)}×`);
+  await page.goto('/research?symbol=RELIANCE&section=ratios');
+  const pbRow = page.getByTestId('published-ratios').getByRole('row').filter({ hasText: /^P\/B/ });
+  await expect(pbRow).toContainText(`${Number(ratios.PB_RATIO).toFixed(2)}×`, { timeout: 60_000 });
+  await expect(pbRow).toContainText(`${Number(ratios.INDUSTRY_PB_RATIO).toFixed(2)}×`);
 
   // Financials: the honest no-source sentence, not a vendor error.
-  await page.getByRole('tab', { name: 'Financials' }).click();
+  await page.goto('/research?symbol=RELIANCE&section=financials');
   await expect(page.getByText(/no source for company financial statements yet/).first()).toBeVisible();
   await expect(page.locator('body')).not.toContainText(/returned 403/);
 
   // An ETF.
   await page.goto('/research?symbol=NIFTYBEES&section=overview');
-  await expect(page.getByText(/NIFTYBEES is an exchange-traded fund, not a company/).first()).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText('This is a fund, not a company')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('body')).not.toContainText(/twelve\s*data/i);
 
   // Search by company name.
-  await page.getByRole('combobox', { name: 'Search for a company or symbol' }).fill('infosys');
-  const option = page.getByRole('option').filter({ hasText: 'INFY' }).first();
-  await expect(option).toBeVisible({ timeout: 20_000 });
-  await option.click();
+  await page.goto('/research');
+  await page.getByRole('searchbox', { name: 'Company, index or fund' }).fill('infosys');
+  await page.getByRole('link', { name: 'INFY', exact: true }).click();
   await expect(page).toHaveURL(/symbol=INFY/);
 });
