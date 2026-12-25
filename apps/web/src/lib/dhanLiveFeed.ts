@@ -51,10 +51,16 @@ export interface DhanLiveQuote {
   marketStatus: 'open' | 'closed';
   updatedAt: string | null;
   source: 'dhan';
+  /** A share outside F&O: shown on the map and in Research, not priced for paper orders. */
+  cash?: true;
 }
 
 export interface DhanLiveSnapshot {
   marketOpen: boolean;
+  /** Phase of the exchange day, such as 'PRE_OPEN'. An older bridge sends none. */
+  phase?: string;
+  /** The bridge's clock when it sent this. Live display only; an older bridge sends none. */
+  servedAt?: string;
   indices: DhanLiveQuote[];
   stocks: DhanLiveQuote[];
   etfs: DhanLiveQuote[];
@@ -93,6 +99,34 @@ export async function fetchDhanQuotes(): Promise<DhanLiveSnapshot> {
   const res = await fetch(`${DHAN_LIVE_URL}/quotes`);
   if (!res.ok) throw new Error(`dhan live-feed bridge returned ${res.status}`);
   return res.json();
+}
+
+/** The shares outside F&O. They come as plain rows with their columns named once; what is missing stays null. */
+export function readCashQuotes(body: unknown): { marketOpen: boolean; stocks: DhanLiveQuote[] } {
+  const { marketOpen, fields, rows } = (body ?? {}) as { marketOpen?: unknown; fields?: unknown; rows?: unknown };
+  if (!Array.isArray(fields) || !Array.isArray(rows)) throw new Error('the market-data bridge sent no shares');
+  const at = (name: string) => fields.indexOf(name);
+  const place = { id: at('id'), symbol: at('symbol'), name: at('name'), ltp: at('ltp'), before: at('previousClose'), pct: at('changePct'), open: at('open'), high: at('high'), low: at('low'), volume: at('volume'), session: at('session'), at: at('at'), live: at('live') };
+  const number = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const words = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const stocks = rows.flatMap((r: unknown): DhanLiveQuote[] => {
+    if (!Array.isArray(r) || !words(r[place.symbol])) return [];
+    const [ltp, before] = [number(r[place.ltp]), number(r[place.before])];
+    const symbol = r[place.symbol] as string;
+    return [{
+      instrumentId: words(r[place.id]) ?? symbol, symbol, displayName: words(r[place.name]) ?? symbol, ltp, previousClose: before,
+      change: ltp !== null && before !== null ? ltp - before : null, changePct: number(r[place.pct]),
+      open: number(r[place.open]), high: number(r[place.high]), low: number(r[place.low]), close: null, bid: null, ask: null, volume: number(r[place.volume]),
+      priceSource: ltp === null ? null : r[place.live] === 1 ? 'live' : 'last-session-bar', session: words(r[place.session]), marketStatus: marketOpen === true ? 'open' : 'closed', updatedAt: words(r[place.at]), source: 'dhan', cash: true,
+    }];
+  });
+  return { marketOpen: marketOpen === true, stocks };
+}
+
+export async function fetchCashQuotes() {
+  const res = await fetch(`${DHAN_LIVE_URL}/quotes/cash`);
+  if (!res.ok) throw new Error(`market-data bridge returned ${res.status}`);
+  return readCashQuotes(await res.json());
 }
 
 /** One real OHLC candle from Dhan's Historical Data API (timestamp in ms). */

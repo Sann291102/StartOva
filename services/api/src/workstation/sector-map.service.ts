@@ -1,20 +1,23 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
-import { structureUniverse } from './market-intel';
+import { sectorUniverse } from './market-intel';
 import { MarketIntelService } from './market-intel.service';
 import { structureScanEnabled } from './structure-view';
 
 export const SECTOR_MAP_JOB = 'workstation-sector-map';
-export const SECTOR_SOURCE = 'dhan-companyinfo';
+/** Written on each row. A row of an older reader (without the market value) is due once. */
+export const SECTOR_SOURCE = 'dhan-companyinfo-v2';
 /** A classification changes rarely; once a week is plenty. */
 export const SECTOR_REFRESH_MS = 7 * 24 * 60 * 60_000;
 const TICK_MS = 60_000;
-/** Lookups per tick, one at a time: ~208 stocks fill in about seven minutes. */
+/** Lookups per tick, one at a time: the ~225 F&O stocks fill in about eight minutes, all ~2,630 shares in about an hour and a half. */
 const BATCH = 30;
 /** Gap between lookups, so the map never competes with candles for Dhan's shared rate budget. */
 const GAP_MS = 1_500;
 const LOOKUP_TIMEOUT_MS = 10_000;
+/** A stock Dhan gave no sector for is asked again after this, not every minute. */
+export const RETRY_AFTER_MS = 6 * 60 * 60_000;
 /** Per-process read cache of the whole map. Safe to lose. */
 const CACHE_TTL_MS = 60_000;
 const MAX_LABEL = 80;
@@ -25,8 +28,18 @@ export function sectorMapEnabled(env: NodeJS.ProcessEnv = process.env): boolean 
   return v === 'on' || (v !== 'off' && structureScanEnabled(env));
 }
 
-/** Sector and industry from a bridge `/companyinfo` body; null when the body carries no usable sector. */
-export function parseSectorInfo(body: unknown): { sector: string; industry: string | null } | null {
+export interface SectorInfo {
+  sector: string;
+  industry: string | null;
+  /** Crore rupees; null when Dhan publishes none. */
+  marketCapCr: number | null;
+}
+export interface StockClass extends SectorInfo {
+  symbol: string;
+}
+
+/** Sector, industry and market value from a bridge `/companyinfo` body; null when the body carries no usable sector. */
+export function parseSectorInfo(body: unknown): SectorInfo | null {
   const co = (body as { info?: { sections?: { CO?: Record<string, unknown> } } } | null)?.info?.sections?.CO;
   if (!co || typeof co !== 'object') return null;
   const label = (v: unknown): string | null => {
@@ -36,7 +49,24 @@ export function parseSectorInfo(body: unknown): { sector: string; industry: stri
   };
   const sector = label(co.SECTOR);
   if (!sector) return null;
-  return { sector, industry: label(co.INDUSTRY) };
+  const cap = typeof co.MARKET_CAP === 'string' && co.MARKET_CAP.trim() !== '' ? Number(co.MARKET_CAP) : NaN;
+  return { sector, industry: label(co.INDUSTRY), marketCapCr: Number.isFinite(cap) && cap > 0 ? cap : null };
+}
+
+/**
+ * The shares outside F&O of a bridge `/quotes/cash` body, the most traded
+ * first, so the first fill classifies what people look at before the rest.
+ */
+export function cashUniverse(body: unknown): string[] {
+  const { fields, rows } = (body ?? {}) as { fields?: unknown; rows?: unknown };
+  if (!Array.isArray(fields) || !Array.isArray(rows)) return [];
+  const [symbol, ltp, volume] = ['symbol', 'ltp', 'volume'].map((f) => fields.indexOf(f));
+  if (symbol < 0) return [];
+  const value = (r: unknown[]) => Number(r[ltp] ?? 0) * Number(r[volume] ?? 0) || 0;
+  return rows
+    .filter((r): r is unknown[] => Array.isArray(r) && typeof r[symbol] === 'string' && (r[symbol] as string).length > 0 && (r[symbol] as string).length <= 40)
+    .sort((a, b) => value(b) - value(a))
+    .map((r) => r[symbol] as string);
 }
 
 /** Symbols to look up: not in the map, or older than the refresh window. Unmapped ones first. */
@@ -55,14 +85,18 @@ export function dueSymbols(universe: string[], stored: Map<string, Date>, now: n
  * Source: Dhan company info through the live-feed bridge (`/companyinfo`,
  * section CO), the same call the research pages make. It spends Dhan quota, so
  * it runs only where `SECTOR_MAP` or the structure scan is on, on the leader only, one lookup every 1.5 s. A stock with no sector in the
- * answer is simply left out; nothing is guessed.
+ * answer is simply left out; nothing is guessed. The stocks are those of the
+ * feed, the F&O stocks first and then every other NSE share, so one that is
+ * added there is classified by itself.
  */
 @Injectable()
 export class SectorMapService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SectorMapService.name);
   private timer: NodeJS.Timeout | null = null;
   private running = false;
-  private cache: { at: number; map: Map<string, string> } | null = null;
+  private cache: { at: number; rows: StockClass[]; map: Map<string, string> } | null = null;
+  /** When a stock last had no sector in the answer. Per process and safe to lose. */
+  private readonly unanswered = new Map<string, number>();
   private warned = false;
 
   constructor(
@@ -85,15 +119,23 @@ export class SectorMapService implements OnModuleInit, OnModuleDestroy {
 
   /** symbol → sector, from the stored map. Empty (never thrown) when the table is unreadable. */
   async sectorOf(): Promise<Map<string, string>> {
-    if (this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) return this.cache.map;
+    return (await this.load()).map;
+  }
+
+  /** The whole stored map: sector, industry and market value. Empty when the table is unreadable. */
+  async classes(): Promise<StockClass[]> {
+    return (await this.load()).rows;
+  }
+
+  private async load(): Promise<{ rows: StockClass[]; map: Map<string, string> }> {
+    if (this.cache && Date.now() - this.cache.at < CACHE_TTL_MS) return this.cache;
     try {
-      const rows = await this.prisma.stockSector.findMany({ select: { symbol: true, sector: true } });
-      const map = new Map(rows.map((r) => [r.symbol, r.sector] as const));
-      this.cache = { at: Date.now(), map };
-      return map;
+      const rows = await this.prisma.stockSector.findMany({ select: { symbol: true, sector: true, industry: true, marketCapCr: true }, orderBy: { symbol: 'asc' } });
+      this.cache = { at: Date.now(), rows, map: new Map(rows.map((r) => [r.symbol, r.sector] as const)) };
+      return this.cache;
     } catch (err) {
       this.warnOnce(err);
-      return new Map();
+      return { rows: [], map: new Map() };
     }
   }
 
@@ -102,22 +144,27 @@ export class SectorMapService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     let stored = 0;
     try {
-      const universe = structureUniverse(await this.market.feed());
-      const rows = await this.prisma.stockSector.findMany({ select: { symbol: true, fetchedAt: true } });
-      const due = dueSymbols(universe, new Map(rows.map((r) => [r.symbol, r.fetchedAt] as const)), now);
+      const listed = sectorUniverse(await this.market.feed());
+      const universe = [...new Set([...listed, ...(await this.cash())])].filter((s) => now - (this.unanswered.get(s) ?? -Infinity) >= RETRY_AFTER_MS);
+      const rows = await this.prisma.stockSector.findMany({ select: { symbol: true, fetchedAt: true, source: true } });
+      const due = dueSymbols(universe, new Map(rows.map((r) => [r.symbol, r.source === SECTOR_SOURCE ? r.fetchedAt : new Date(0)] as const)), now);
       for (const symbol of due) {
         const info = await this.lookup(symbol);
         if (info === 'stop') break;
-        if (info) {
-          const data = { sector: info.sector, industry: info.industry, source: SECTOR_SOURCE, fetchedAt: new Date() };
+        if (info && info !== 'failed') {
+          this.unanswered.delete(symbol);
+          const data = { ...info, source: SECTOR_SOURCE, fetchedAt: new Date() };
           await this.prisma.stockSector.upsert({ where: { symbol }, create: { symbol, ...data }, update: data });
           stored += 1;
+        } else {
+          // Without an answer it is asked again in half an hour, so a few that always fail never hold up the rest.
+          this.unanswered.set(symbol, info === null ? now : now - RETRY_AFTER_MS + 30 * 60_000);
         }
         await new Promise((r) => setTimeout(r, GAP_MS));
       }
       if (stored > 0) {
         this.cache = null;
-        this.logger.log(`sector map: ${stored} stock(s) classified (${rows.length + stored} known)`);
+        this.logger.log(`sector map: ${stored} stock(s) classified (${rows.length} known before)`);
       }
     } catch (err) {
       this.warnOnce(err);
@@ -127,18 +174,34 @@ export class SectorMapService implements OnModuleInit, OnModuleDestroy {
     return stored;
   }
 
-  /** One lookup; 'stop' on a rate-limit or credential fault so the rest wait for the next tick. */
-  private async lookup(symbol: string): Promise<{ sector: string; industry: string | null } | null | 'stop'> {
+  /**
+   * One lookup. Null when the answer names no sector, 'failed' when there was
+   * no answer, 'stop' on a rate-limit or credential
+   * fault so the rest wait for the next tick.
+   */
+  private async lookup(symbol: string): Promise<SectorInfo | null | 'failed' | 'stop'> {
     try {
       const res = await fetch(`${this.market.bridgeBase()}/companyinfo?symbol=${encodeURIComponent(symbol)}&metrics=CO`, {
         signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS),
       });
-      if (!res.ok) return null;
+      if (!res.ok) return 'failed';
       const body = (await res.json()) as { fault?: unknown } | null;
       if (body && (body.fault === 'rate-limit' || body.fault === 'auth')) return 'stop';
+      // Dhan's words for a share it has no company data about.
+      if (body?.fault) return /DH-907/.test(String((body as { error?: unknown }).error ?? '')) ? null : 'failed';
       return parseSectorInfo(body);
     } catch {
-      return null;
+      return 'failed';
+    }
+  }
+
+  /** Empty when the bridge is older or does not answer: the F&O stocks do not wait for these. */
+  private async cash(): Promise<string[]> {
+    try {
+      const res = await fetch(`${this.market.bridgeBase()}/quotes/cash`, { signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
+      return res.ok ? cashUniverse(await res.json()) : [];
+    } catch {
+      return [];
     }
   }
 

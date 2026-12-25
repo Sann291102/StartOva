@@ -90,14 +90,14 @@ test('Markets: every view has an address, Back works, and nothing is drawn as ze
   await expect(page).toHaveURL(/\/markets\/map$/);
   const count = Number((await page.getByTestId('map-count').innerText()).match(/^\d+/)![0]);
   const tiles = page.getByRole('group', { name: `${count} stocks by sector` });
-  await expect(tiles.getByRole('button')).toHaveCount(count);
+  await expect(tiles.locator('[data-tile]')).toHaveCount(count);
   await tiles.getByRole('button', { name: 'TESTTWO +1.00%' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'TESTTWO' })).toContainText('252.50');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Bubbles' }).click();
+  await page.getByRole('button', { name: 'Bubbles', exact: true }).click();
   await expect(page.getByRole('button', { name: /^TESTTWO, Change today \+1%/ })).toBeAttached();
-  await page.getByRole('button', { name: 'Matrix' }).click();
+  await page.getByRole('button', { name: 'Matrix', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Stocks by sector' }).getByRole('button')).toHaveCount(count);
   await page.getByRole('button', { name: 'Show as table' }).click();
   await expect(table(page, 'Stocks of the map').getByRole('button', { name: 'TESTTWO', exact: true })).toBeVisible();
@@ -227,7 +227,8 @@ test('the routes refuse a stranger, another person, a bad request and too many',
   expect((await ask.get(`${API}/nse/events?from=2026-01-01&to=2026-12-31`)).status()).toBe(400);
 
   const sectors = (await (await ask.get(`${API}/markets/sectors`, { headers: mine })).json()) as Record<string, unknown>;
-  expect(Object.keys(sectors)).toEqual(['sectors']);
+  // A classification and the weight of each stock: no price, nothing of Intelligence.
+  expect(Object.keys(sectors)).toEqual(['sectors', 'industries', 'marketCapCr']);
   const many = await Promise.all(Array.from({ length: 70 }, () => ask.post(`${API}/markets/scan`, { headers: mine, data: {} }).then((r) => r.status())));
   expect(many).toContain(429);
   await other.context().close();
