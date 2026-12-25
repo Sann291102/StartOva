@@ -109,9 +109,9 @@ describe('a zone that was closed through is no level any more', () => {
 describe('what one visit is', () => {
   it('bars beside each other that both swing far are one turn, not two', () => {
     const bars = barsThrough([[0, 110], [12, 150], [24, 112], [36, 150], [50, 112]]);
-    // The bar after the second top goes back to it and falls away again.
-    const twice = bars.map((c, i) => (i === 37 ? { ...c, high: 150.5, low: 138 } : i === 36 ? { ...c, low: 138 } : c));
-    expect(of(read(twice), 'resistance')[0]!.turns.map((t) => t.bar)).toEqual(of(read(bars), 'resistance')[0]!.turns.map((t) => t.bar));
+    // The second top falls far within its bar, and the next bar does the same again.
+    const twice = bars.map((c, i) => (i === 36 ? { ...c, open: 149, high: 151, low: 138, close: 139 } : i === 37 ? { ...c, open: 140, high: 150.5, low: 138, close: 139 } : c));
+    expect(of(read(twice), 'resistance')[0]!.turns.map((t) => t.bar)).toEqual([12, 36]);
   });
 });
 
