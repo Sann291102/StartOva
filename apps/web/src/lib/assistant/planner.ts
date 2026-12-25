@@ -145,6 +145,8 @@ export function describeAction(a: AssistantAction): string {
       return a.op === 'remove' ? `Remove: ${STUDY_WORDS[a.study].name}` : STUDY_WORDS[a.study].label;
     case 'setNarration':
       return `Switch to ${NARRATION_MODES.find((m) => m.id === a.mode)?.label ?? a.mode} mode`;
+    case 'setMotion':
+      return a.on ? 'Draw with the moving star' : 'Draw at once';
     case 'taraDrawings':
       return a.op === 'list' ? 'Read what is on the chart' : a.op === 'clear' ? 'Clear everything Tara drew' : a.op === 'undo' ? 'Take back the last drawing' : 'Bring back the average';
     case 'chartClearDrawings':

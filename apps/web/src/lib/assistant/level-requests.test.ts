@@ -55,6 +55,11 @@ describe('other ways to say it', () => {
     ['what is drawn on this chart', [{ type: 'taraDrawings', op: 'list' }]],
     ['switch to teaching mode', [{ type: 'setNarration', mode: 'teaching' }]],
     ['explain the chart', [{ type: 'chartStudy', study: 'explain' }]],
+    ['Just draw it, no show', [{ type: 'setMotion', on: false }]],
+    ['show the star again', [{ type: 'setMotion', on: true }]],
+    ['Add the dots', [{ type: 'velaIndicator', indicator: 'parabolic-sar', op: 'add' }]],
+    ['mark the morning star', [{ type: 'chartStudy', study: 'morning-star' }]],
+    ['is that a shooting star', [{ type: 'chartStudy', study: 'shooting-star' }]],
     ['silent mode', [{ type: 'setNarration', mode: 'silent' }]],
   ])('%s', (text, actions) => expect(did(text)).toEqual(actions));
 
@@ -92,12 +97,12 @@ describe('what is not for the chart stays away from it', () => {
 describe('an answer of the model is held to the same list, on both sides', () => {
   const good: AssistantAction[] = [
     { type: 'chartIndicator', indicator: 'support-resistance' }, { type: 'chartIndicator', indicator: 'support-resistance', op: 'remove', side: 'resistance' },
-    { type: 'chartIndicator', indicator: 'support-resistance', op: 'draw', scope: 'all', count: 2 }, { type: 'chartStudy', study: 'trend-line', op: 'remove' }, { type: 'setNarration', mode: 'silent' }, { type: 'taraDrawings', op: 'list' },
+    { type: 'chartIndicator', indicator: 'support-resistance', op: 'draw', scope: 'all', count: 2 }, { type: 'chartStudy', study: 'trend-line', op: 'remove' }, { type: 'setNarration', mode: 'silent' }, { type: 'setMotion', on: false }, { type: 'taraDrawings', op: 'list' },
   ];
   it.each(good)('%j', (a) => { expect(validateAction(a)).toEqual(a); expect(validateOnServer(a)).toEqual(a); });
   it.each([
     { type: 'chartIndicator', indicator: 'support-resistance', op: 'erase' }, { type: 'chartIndicator', indicator: 'support-resistance', op: 'remove', side: 'both' },
-    { type: 'chartStudy', study: 'trend-line', op: 'buy' }, { type: 'setNarration', mode: 'admin' }, { type: 'velaIndicator', indicator: 'all', op: 'add' }, { type: 'placeOrder', side: 'buy' },
+    { type: 'chartStudy', study: 'trend-line', op: 'buy' }, { type: 'setNarration', mode: 'admin' }, { type: 'setMotion', on: 'yes' }, { type: 'velaIndicator', indicator: 'all', op: 'add' }, { type: 'placeOrder', side: 'buy' },
   ])('dropped: %j', (a) => { expect(validateAction(a)).toBeNull(); expect(validateOnServer(a)).toBeNull(); });
   it('a price in it goes nowhere', () => expect(validateAction({ type: 'chartIndicator', indicator: 'support-resistance', price: 24_500, count: 900 })).toEqual({ type: 'chartIndicator', indicator: 'support-resistance' }));
 });

@@ -160,7 +160,13 @@ function matchTaraDrawings(text: string): AssistantPlan | null {
 
 const MODE_RE = /\b(teaching|teach|normal|silent|quiet)\s+mode\b/i;
 
+/** "Just draw it, no show", "without the star", "draw at once"; and back: "show the star again". */
+const NO_MOTION_RE = /\bno\s+show\b|\b(?:no|without(?:\s+the)?|stop\s+the|turn\s+off(?:\s+the)?|hide\s+the)\s+(?:moving\s+)?(?:star|animations?|motion)\b|\bdraw\s+(?:it\s+|everything\s+)?at\s+once\b/i;
+const MOTION_RE = /\b(?:turn\s+on|show|start|bring\s+back|with)\s+(?:me\s+)?(?:the\s+|your\s+)?(?:moving\s+)?(?:star|animations?|motion)(?:\s+again)?\s*[.!]?\s*$/i;
+
 function matchNarration(text: string): AssistantPlan | null {
+  if (NO_MOTION_RE.test(text)) return commandPlan('From now on I draw at once, without the moving star.', [{ type: 'setMotion', on: false }], ['Moving star → off']);
+  if (MOTION_RE.test(text)) return commandPlan('The star shows how I draw again.', [{ type: 'setMotion', on: true }], ['Moving star → on']);
   const said = MODE_RE.exec(text)?.[1]?.toLowerCase();
   if (!said || CONCEPT_EXPLAIN_RE.test(text)) return null;
   const mode = said.startsWith('teach') ? 'teaching' : said === 'normal' ? 'normal' : 'silent';

@@ -1,6 +1,6 @@
 import type { Candle } from '@startova/types';
 import { turns } from './bars';
-import { lastMove } from './levels';
+import { lastLeg, lastMove } from './levels';
 import { breaks } from './structure';
 import { nothing, pens, plural, price, type Finder } from './kit';
 import type { StudyId } from './catalogue';
@@ -87,14 +87,14 @@ export function profileOf(candles: readonly Candle[], rows = 24) {
 }
 const ESTIMATE = 'I spread each bar’s volume over its range, so this is an estimate.';
 
-const profileMove: Finder = ({ candles }) => {
+const profileMove = (id: StudyId, way?: 'up' | 'down'): Finder => ({ candles }) => {
   if (!hasVolume(candles)) return nothing(NO_VOLUME, 'No volume');
-  const m = lastMove(candles);
-  if (!m) return nothing('There is no finished move on these bars.', 'No two turns');
+  const leg = way ? lastLeg(candles, way) : lastMove(candles), m = leg && { ...leg, up: leg.b.price > leg.a.price };
+  if (!m) return nothing(`There is no ${way ? (way === 'up' ? 'rise' : 'fall') : 'finished move'} on these bars.`, 'No two turns');
   const bars = candles.slice(m.a.index, m.b.index + 1), p = bars.length < 8 ? null : profileOf(bars, 18);
   if (bars.length < 8) return nothing(`The last move has only ${bars.length} bars. A profile of so few says nothing.`, 'Fewer than 8 bars');
   if (!p) return nothing(NO_VOLUME, 'No volume in that move');
-  const pen = pens('profile-move', candles);
+  const pen = pens(id, candles);
   return {
     drawings: [pen.zone(m.a.index, m.b.index, Math.max(m.a.price, m.b.price), Math.min(m.a.price, m.b.price), 'This move'), pen.profile(m.a.index, p.rows, ''), pen.level(p.poc, m.a.index, `Most traded ${price(p.poc)}`)],
     say: `In this ${m.up ? 'rise' : 'fall'} alone, most volume traded near ${price(p.poc)}. ${ESTIMATE}`,
@@ -179,7 +179,9 @@ export const VOLUME_FINDERS = {
   'volume-spike': spike,
   'vwap-low': anchored('vwap-low'),
   'vwap-high': anchored('vwap-high'),
-  'profile-move': profileMove,
+  'profile-fall': profileMove('profile-fall', 'down'),
+  'profile-rise': profileMove('profile-rise', 'up'),
+  'profile-move': profileMove('profile-move'),
   'value-area': valueArea,
   'breakout-volume': breakoutVolume,
   'divergence-high': divergence('divergence-high'),

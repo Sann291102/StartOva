@@ -1,5 +1,7 @@
 import { runStudy, SEES, type IndicatorLines } from '../charts/studies/run';
+import { usualRange } from '../charts/studies/bars';
 import { finishedBars } from '../charts/studies/kit';
+import type { Candle } from '@startova/types';
 import { drawnLevels, explainEnd, explainLevel, levelsFor, levelsInWords, levelSource, noLevels, STRENGTH_RULE, toLevelDrawings } from '../charts/levelDrawings';
 import { judgeZone, LEAST_BARS, readLevels, SIDES, type LevelRequest, type Side } from '../charts/levels';
 import { appliedLayerNames } from '../charts/appliedLayers';
@@ -131,7 +133,10 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
 
   // Three averages can be read. For a fourth, the oldest one makes room, and it is said.
   const there = average && length ? ctrl.averages() : [];
-  const settings = { ...inputs, ...(length ? { length } : {}), ...(action.percent ? { percent: action.percent } : {}) };
+  // The library hides moves under 5%, which is every move of an index within a day. A few usual bars of this chart are the measure instead.
+  const smallest = action.indicator === 'zigzag' ? zigzagPercent(chartSeries?.candles ?? []) : null;
+  if (smallest) ctrl.removeIndicator(type);
+  const settings = { ...(smallest ? { deviation: smallest } : {}), ...inputs, ...(length ? { length } : {}), ...(action.percent ? { percent: action.percent } : {}) };
   const res = ctrl.addIndicator(type, Object.keys(settings).length ? settings : undefined);
   if (!res.ok || !res.id) {
     answer(`Couldn't add ${info.title}: ${res.error ?? 'unknown error'}.`, [`Failed to add ${type}`]);
@@ -154,6 +159,12 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
     [res.isNew ? `Added ${type}` : `${type} was on the chart already`, 'Read the values the chart shows'],
     { draws, disclaimer: true },
   );
+}
+
+/** The smallest move the zigzag shows, in percent of the price: the size of a turn everywhere else (`turns`). */
+export function zigzagPercent(candles: readonly Candle[]): number | null {
+  const last = candles.at(-1)?.close, usual = usualRange(candles);
+  return last && usual > 0 ? Math.max(0.05, Math.round((22_000 * usual) / last) / 100) : null;
 }
 
 /** The indicators of the last set on a chart. The next set takes their place. */

@@ -331,6 +331,7 @@ function workspaceSnapshot(): WorkspaceSnapshot {
     velaControllerSeriesKey: getVelaController(s.chartContext?.seriesKey)?.seriesKey ?? null,
     velaIndicators: getVelaController(s.chartContext?.seriesKey)?.listIndicators() ?? [],
     narration: s.assistantMode,
+    motion: s.assistantMotion,
   };
 }
 
@@ -407,6 +408,7 @@ export function useAssistant() {
   const addWorkspaceTab = useWorkspaceStore((s) => s.addWorkspaceTab);
   const setChartTimeframe = useWorkspaceStore((s) => s.setChartTimeframe);
   const setAssistantMode = useWorkspaceStore((s) => s.setAssistantMode);
+  const setAssistantMotion = useWorkspaceStore((s) => s.setAssistantMotion);
   const clearChartDrawings = useWorkspaceStore((s) => s.clearChartDrawings);
 
   const [turns, setTurns] = useState<AssistantTurn[]>([GREETING]);
@@ -624,6 +626,9 @@ export function useAssistant() {
         case 'setNarration':
           setAssistantMode(action.mode);
           break;
+        case 'setMotion':
+          setAssistantMotion(action.on);
+          break;
         case 'chartStudy':
           if (action.op === 'remove') studyOff(action.study, answer);
           else workRef.current.push(lookFor(action.study, answer));
@@ -758,6 +763,7 @@ export function useAssistant() {
       router,
       setChartTimeframe,
       setAssistantMode,
+      setAssistantMotion,
       clearChartDrawings,
       setSelectedSymbol,
       setCommandPaletteOpen,

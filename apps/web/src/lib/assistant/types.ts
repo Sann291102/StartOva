@@ -131,6 +131,8 @@ export type AssistantAction =
   | { type: 'taraDrawings'; op: 'clear' | 'undo' | 'keep' | 'list' }
   /** How much she explains: teaching, normal or silent. The same setting as in her panel. */
   | { type: 'setNarration'; mode: NarrationMode }
+  /** Draw with the moving star, or all at once. The same switch as in her panel. */
+  | { type: 'setMotion'; on: boolean }
   /** Erase one producer's drawings. Tag-scoped — there is no "clear the chart". */
   | { type: 'chartClearDrawings'; tag: DrawingTag }
   /**

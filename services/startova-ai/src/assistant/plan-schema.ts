@@ -99,7 +99,7 @@ export const STUDY_IDS = [
   'measure-fall', 'measure-rise', 'pitchfork', 'bos', 'choch', 'structure', 'trading-range',
   'failed-retest', 'break-retest', 'false-breakout', 'breakout-volume', 'breakouts', 'daily-level', 'order-block', 'breaker',
   'demand', 'supply', 'liquidity', 'sweep', 'premium-discount', 'best-average', 'divergence-low', 'divergence-high',
-  'divergence', 'volume-spike', 'vwap-high', 'vwap-low', 'profile-move', 'value-area', 'cpr', 'opening-range',
+  'divergence', 'volume-spike', 'vwap-high', 'vwap-low', 'profile-fall', 'profile-rise', 'profile-move', 'value-area', 'cpr', 'opening-range',
   'opening-gap-filled', 'opening-gap', 'day-parts', 'expiry', 'open-interest', 'news', 'circuit',
 ] as const;
 const LAYOUT_IDS = new Set(['scalping', 'swing', 'options', 'learning', 'research', 'minimal']);
@@ -195,6 +195,8 @@ export function validateAction(a: unknown): Record<string, unknown> | null {
     case 'setNarration':
       if (!NARRATION.has(act.mode)) return null;
       return { type: 'setNarration', mode: act.mode };
+    case 'setMotion':
+      return typeof act.on === 'boolean' ? { type: 'setMotion', on: act.on } : null;
     case 'taraDrawings':
       if (act.op !== 'clear' && act.op !== 'undo' && act.op !== 'list') return null;
       return { type: 'taraDrawings', op: act.op };

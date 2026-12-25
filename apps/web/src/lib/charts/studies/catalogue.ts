@@ -117,6 +117,8 @@ export const STUDY_WORDS = {
   'volume-spike': { name: 'Heavy volume', label: 'Find the bar with unusual volume', ask: /\bwhy did (it|price) (jump|spike|move)\b|\bvolume spikes?\b|\b(unusual|heavy|highest) volume (bars?|candles?|here)\b/i },
   'vwap-high': { name: 'VWAP from the high', label: 'Draw VWAP from the last high', ask: /\bvwap\b.*\bfrom\b.*\b(high|top)\b/i },
   'vwap-low': { name: 'VWAP from the low', label: 'Draw VWAP from the last low', ask: /\bvwap\b.*\bfrom\b|\banchor(ed)?\b.*\bvwap\b/i },
+  'profile-fall': { name: 'Profile of the last fall', label: 'Profile only the last fall', ask: /\bprofile\b.*\b(only|last|this|that)\b.*\b(fall|drop|decline)\b/i },
+  'profile-rise': { name: 'Profile of the last rise', label: 'Profile only the last rise', ask: /\bprofile\b.*\b(only|last|this|that)\b.*\b(rise|rally|climb)\b/i },
   'profile-move': { name: 'Profile of the last move', label: 'Profile only the last move', ask: /\bprofile\b.*\b(only|last|this|that)\b.*\b(fall|rise|move|rally|leg)\b/i },
   'value-area': { name: 'Value area', label: 'Show the value area', ask: /\bvalue area\b/i },
   'cpr': { name: 'CPR', label: 'Draw CPR', ask: /\bcpr\b|\bcentral pivot\b/i },

@@ -163,20 +163,24 @@ const roundNumbers: Finder = ({ candles }) => {
   return { drawings, say: `Round numbers every ${price(step)}. They are drawn from the scale, not from how price behaved.`, steps: [`Range of the newest ${plural(bars.length, 'bar')}: ${price(low)} to ${price(high)}`] };
 };
 
+/** The newest rise, or the newest fall. The move that is still going counts too: from the last turn to the furthest bar since. */
+export function lastLeg(candles: Parameters<typeof turns>[0], way: 'up' | 'down'): { a: Swing; b: Swing } | null {
+  const all = turns(candles), open = all.at(-1);
+  if (open) {
+    const rest = candles.slice(open.index + 1);
+    const far = rest.reduce((k, c, i) => (open.kind === 'high' ? (c.low < rest[k]!.low ? i : k) : c.high > rest[k]!.high ? i : k), 0);
+    if (rest.length) all.push({ index: open.index + 1 + far, price: open.kind === 'high' ? rest[far]!.low : rest[far]!.high, kind: open.kind === 'high' ? 'low' : 'high' });
+  }
+  const j = all.findLastIndex((t, i) => i > 0 && (way === 'down' ? t.kind === 'low' : t.kind === 'high'));
+  return j < 1 ? null : { a: all[j - 1]!, b: all[j]! };
+}
+
 function measureMove(id: StudyId, way: 'up' | 'down'): Finder {
   return ({ candles }) => {
-    const all = turns(candles), last = candles.length - 1;
-    // The move that is still going counts too: from the last turn to the furthest bar since.
-    const open = all.at(-1);
-    if (open) {
-      const rest = candles.slice(open.index + 1);
-      const far = rest.reduce((k, c, i) => (open.kind === 'high' ? (c.low < rest[k]!.low ? i : k) : c.high > rest[k]!.high ? i : k), 0);
-      if (rest.length) all.push({ index: open.index + 1 + far, price: open.kind === 'high' ? rest[far]!.low : rest[far]!.high, kind: open.kind === 'high' ? 'low' : 'high' });
-    }
-    const j = all.findLastIndex((t, i) => i > 0 && (way === 'down' ? t.kind === 'low' : t.kind === 'high'));
+    const last = candles.length - 1, leg = lastLeg(candles, way);
     const word = way === 'down' ? 'fall' : 'rise';
-    if (j < 1) return nothing(`There is no ${word} on these bars that is big enough to measure.`, 'No such move between two turns');
-    const a = all[j - 1]!, b = all[j]!, pen = pens(id, candles), direction = way === 'down' ? 'bearish' : 'bullish', part = percent(100 * (b.price / a.price - 1));
+    if (!leg) return nothing(`There is no ${word} on these bars that is big enough to measure.`, 'No such move between two turns');
+    const { a, b } = leg, pen = pens(id, candles), direction = way === 'down' ? 'bearish' : 'bullish', part = percent(100 * (b.price / a.price - 1));
     return {
       drawings: [pen.line(at(a), at(b), part, direction), pen.note(at(b), way === 'down' ? 'below' : 'above', `${price(Math.abs(b.price - a.price))} in ${plural(b.index - a.index, 'bar')}`, direction)],
       say: `From ${price(a.price)} to ${price(b.price)}: ${price(Math.abs(b.price - a.price))}, or ${part}, in ${plural(b.index - a.index, 'bar')}. It ended ${plural(last - b.index, 'bar')} ago.`,

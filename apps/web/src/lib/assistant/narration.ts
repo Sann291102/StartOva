@@ -94,6 +94,7 @@ export function explainAction(a: AssistantAction): string | null {
     case 'chartStudy':
       return 'I measure first and draw second. If the bars do not show what you asked for, I say so and leave the chart as it was.';
     case 'setNarration':
+    case 'setMotion':
       return null;
     case 'taraDrawings':
       if (a.op === 'list') return null;

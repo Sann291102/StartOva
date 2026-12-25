@@ -180,6 +180,8 @@ export function validateAction(raw: unknown): AssistantAction | null {
       return isStudyId(a.study) ? { type: 'chartStudy', study: a.study, ...(a.op ? { op: 'remove' as const } : {}) } : null;
     case 'setNarration':
       return a.mode === 'teaching' || a.mode === 'normal' || a.mode === 'silent' ? { type: 'setNarration', mode: a.mode } : null;
+    case 'setMotion':
+      return typeof a.on === 'boolean' ? { type: 'setMotion', on: a.on } : null;
     case 'taraDrawings':
       return a.op === 'clear' || a.op === 'undo' || a.op === 'list' ? { type: 'taraDrawings', op: a.op } : null;
     case 'chartClearDrawings':

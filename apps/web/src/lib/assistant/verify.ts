@@ -75,6 +75,8 @@ export interface WorkspaceSnapshot {
   velaIndicators: readonly string[];
   /** Teaching, normal or silent. */
   narration?: string;
+  /** The moving star is switched on. */
+  motion?: boolean;
 }
 
 export interface Verification {
@@ -151,6 +153,9 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
 
     case 'setNarration':
       return snap.narration === undefined ? null : snap.narration === action.mode ? { ok: true, detail: `Mode is ${action.mode}` } : { ok: false, detail: `Mode is still ${snap.narration}` };
+
+    case 'setMotion':
+      return snap.motion === undefined ? null : { ok: snap.motion === action.on, detail: snap.motion ? 'the star is on' : 'the star is off' };
 
     case 'setTheme':
       return snap.theme === action.theme
