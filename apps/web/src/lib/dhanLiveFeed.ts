@@ -55,6 +55,10 @@ export interface DhanLiveQuote {
 
 export interface DhanLiveSnapshot {
   marketOpen: boolean;
+  /** Phase of the exchange day, such as 'PRE_OPEN'. An older bridge sends none. */
+  phase?: string;
+  /** The bridge's clock when it sent this. Live display only; an older bridge sends none. */
+  servedAt?: string;
   indices: DhanLiveQuote[];
   stocks: DhanLiveQuote[];
   etfs: DhanLiveQuote[];

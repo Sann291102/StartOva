@@ -14,6 +14,7 @@ import { readContext } from './evidence-record.service';
 import { computeMarketIntel, BOARD_SIZE } from './market-intel';
 import { boardRanks } from './evidence-record.service';
 import { CHECK_AGENT, PIPELINE_AGENTS, PIPELINE_STAGES, PipelineTally, votesFromChecks } from './pipeline-run';
+import { sectorUniverse } from './market-intel';
 import { dueSymbols, parseSectorInfo, SECTOR_REFRESH_MS } from './sector-map.service';
 import { CANDLE_MS, type Candle, type SideEvidence } from './structure-engine';
 import { lastIstDays } from './structure-scan.service';
@@ -111,10 +112,24 @@ describe('sector breadth', () => {
 describe('sector map source', () => {
   it('takes sector and industry from Dhan company info, and nothing from a malformed body', () => {
     const body = { info: { sections: { CO: { SECTOR: ' Energy ', INDUSTRY: 'Petroleum Products', EPS: '59.69' } } } };
-    expect(parseSectorInfo(body)).toEqual({ sector: 'Energy', industry: 'Petroleum Products' });
+    expect(parseSectorInfo(body)).toEqual({ sector: 'Energy', industry: 'Petroleum Products', marketCapCr: null });
     expect(parseSectorInfo({ info: null, error: 'not in the scrip master' })).toBeNull();
     expect(parseSectorInfo({ info: { sections: { CO: { SECTOR: 42 } } } })).toBeNull();
     expect(parseSectorInfo({ info: { sections: { CO: { SECTOR: 'x'.repeat(81) } } } })).toBeNull();
+  });
+
+  it('reads the market value in crore, and never a zero or a text', () => {
+    const cap = (MARKET_CAP: unknown) => parseSectorInfo({ info: { sections: { CO: { SECTOR: 'Energy', MARKET_CAP } } } })?.marketCapCr;
+    expect([cap('1671268.532167'), cap('0'), cap(''), cap('n/a'), cap('-5'), cap(undefined)]).toEqual([1671268.532167, null, null, null, null, null]);
+  });
+
+  it('covers every stock of the feed once, priced or not, under its current name', () => {
+    const q = (symbol: string, instrumentId: string, ltp: number | null = 1) => ({ symbol, instrumentId, ltp }) as never;
+    const feed = (stocks: unknown) => ({ stocks }) as never;
+    // Both orders: the older name never hides the current one, and stands where it is alone.
+    expect(sectorUniverse(feed([q('ETERNAL', '5097', null), q('TCS', '1'), q('ZOMATO', '5097'), q('TATAMOTORS', '759')]))).toEqual(['ETERNAL', 'TATAMOTORS', 'TCS']);
+    expect(sectorUniverse(feed([q('ZOMATO', '5097'), q('ETERNAL', '5097')]))).toEqual(['ETERNAL']);
+    expect(sectorUniverse(feed(undefined))).toEqual([]);
   });
 
   it('looks up unmapped stocks first, then ones past the weekly refresh', () => {

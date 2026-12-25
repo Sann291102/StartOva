@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { BreadthBar, Change, RankedBars, Section, SectorMap, Skeleton, UiLink, Unavailable, buttonClasses, cn, mapStep } from '@startova/ui';
+import { BreadthBar, Change, RankedBars, Section, SectorMap, Skeleton, UiLink, Unavailable, buttonClasses, cn, mapFill } from '@startova/ui';
 import { mapStocks } from '@/components/markets/MarketsMap';
 import { StockCard } from '@/components/markets/StockCard';
 import { tradeHref } from '@/components/markets/StockName';
@@ -12,6 +12,8 @@ import { usePhone } from '@/lib/hooks/usePhone';
 import { displayLabels } from '@/lib/markets/displayLabel';
 import { breadthOf, fmtAsOfIst, latestUpdate, rankSectors } from '@/lib/markets/homeSummary';
 import { eachOnce, known } from '@/lib/markets/stocks';
+import { sectorTone } from '@/lib/markets/tone';
+import { useMoment } from '@/lib/markets/useMoment';
 import { usePortfolioSummary } from '@/lib/query/usePortfolio';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { HomeChart } from './HomeChart';
@@ -84,7 +86,8 @@ function DeskHome() {
   const { stocks, sectorOf, loading } = useMapData();
   const live = status === 'live' || status === 'closed';
   const breadth = live ? breadthOf(stocks) : null;
-  const tiles = useMemo(() => mapStocks(stocks, sectorOf), [stocks, sectorOf]);
+  const moment = useMoment();
+  const tiles = useMemo(() => mapStocks(stocks, sectorOf, moment), [stocks, sectorOf, moment]);
   return (
     <>
       <header className="flex flex-wrap items-center gap-x-3.5 gap-y-1 pb-3 pt-3.5">
@@ -107,6 +110,7 @@ function DeskHome() {
         <section aria-labelledby="home-map" className="min-w-0 max-[1300px]:col-span-2">
           <div className="flex items-center justify-between pb-1.5"><h2 id="home-map" className="text-[14px] font-semibold">F&O stocks, today</h2><More href="/markets/map">Open map</More></div>
           {live && loading ? <Skeleton className="h-[306px] w-full" /> : live && tiles.length > 0 ? <SectorMap stocks={tiles} height={306} label={`${tiles.length} stocks by sector`} onOpen={setOpen} /> : status === 'loading' ? <Skeleton className="h-[306px] w-full" /> : <Unavailable reason="There is no map without live prices." />}
+          {live && tiles.length > 0 && !moment.open && <p className="pt-1.5 text-[12px] text-muted">{moment.preOpen ? 'Pre-open' : 'Market closed'}: tiles are grey. The map can show the colours of the last session.</p>}
         </section>
       </div>
 
@@ -122,7 +126,7 @@ function DeskHome() {
         <PaperAccount />
         <ContinueLearning />
       </div>
-      <StockCard symbol={open} quote={stocks.find((q) => q.symbol === open)} sector={open ? sectorOf[open] : undefined} onClose={() => setOpen(null)} />
+      <StockCard symbol={open} quote={stocks.find((q) => q.symbol === open)} sector={open ? sectorOf[open] : undefined} moment={moment} onClose={() => setOpen(null)} />
     </>
   );
 }
@@ -169,7 +173,8 @@ function PhoneHome() {
 
 /** The colour behind a sector tile, the same seven steps as the map. */
 function SectorFill({ change }: { change: number | null }) {
-  return <span aria-hidden="true" className="absolute inset-0" style={{ background: known(change) ? `var(--map-${mapStep(change)})` : 'var(--map-none)' }} />;
+  const tone = sectorTone(change, useMoment());
+  return <span aria-hidden="true" className="absolute inset-0" style={{ background: mapFill(tone.step, tone.why === 'stale') }} />;
 }
 
 /** The first visit: where to begin, instead of empty tables. */

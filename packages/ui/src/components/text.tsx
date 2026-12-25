@@ -87,11 +87,12 @@ export function Tag({ tone = 'plain', className, ...props }: HTMLAttributes<HTML
 }
 
 /** A move in percent: arrow, sign and colour, so colour is never the only sign. Null reads as "no price". */
-export function Change({ value, digits = 2, missing = '–', className }: { value: number | null | undefined; digits?: number; missing?: string; className?: string }) {
+/** `quiet` writes the change without its colour: a price that is not of now. */
+export function Change({ value, digits = 2, missing = '–', quiet = false, className }: { value: number | null | undefined; digits?: number; missing?: string; quiet?: boolean; className?: string }) {
   if (value == null || !Number.isFinite(value)) return <span className={cn('text-muted', className)} title="No price">{missing}</span>;
   const n = Math.abs(value).toLocaleString('en-IN', { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return (
-    <span className={cn('whitespace-nowrap tabular-nums', value > 0 ? 'text-up-text' : value < 0 ? 'text-down-text' : 'text-muted', className)}>
+    <span className={cn('whitespace-nowrap tabular-nums', quiet ? 'text-muted' : value > 0 ? 'text-up-text' : value < 0 ? 'text-down-text' : 'text-muted', className)}>
       {value > 0 ? '▲ +' : value < 0 ? '▼ −' : ''}{n}%
     </span>
   );

@@ -2,7 +2,8 @@
  * TEST DATA price feed for the journeys that need a price and no provider:
  * three TEST stocks (TESTONE stays at 100), the index and sector names the screens
  * look for with round made-up values, always "open", in the shapes of the live-feed
- * bridge. The prices never move, so a journey can say to the paisa what a paper
+ * bridge. A price moves only when a journey asks for it (`/test/price?symbol=TESTTWO&ltp=245`,
+ * with `&old=1` for a price of twenty minutes ago, and without `ltp` to put it back), so a journey can say to the paisa what a paper
  * account must hold.
  *
  * Run: node test-feed.mjs [port] [many] [closed], and point DHAN_LIVE_URL and FEED_PROXY_TARGET
@@ -47,11 +48,18 @@ const company = (symbol) => ({
   },
 });
 const display = { mode: 'live', delayMinutes: 0, source: 'TEST DATA' };
+/** Prices a journey has moved, by symbol. */
+const moved = new Map();
+const move = (q) => {
+  const m = moved.get(q.symbol);
+  if (!m) return q;
+  return { ...q, ltp: m.ltp, change: m.ltp - q.previousClose, changePct: ((m.ltp - q.previousClose) / q.previousClose) * 100, updatedAt: new Date(Date.now() - (m.old ? 20 * 60_000 : 0)).toISOString() };
+};
 const snapshot = () => ({
   marketOpen: openNow,
   indices: [quote('NIFTY', 10_100, 10_000), quote('BANKNIFTY', 19_800, 20_000), quote('SENSEX', 30_000), quote('FINNIFTY', 9_090, 9_000), quote('INDIAVIX', 10)],
   sectors: [quote('NIFTYIT', 5_100, 5_000), quote('NIFTYPHARMA', 4_950, 5_000)],
-  stocks: [quote('TESTONE', 100), quote('TESTTWO', 252.5, 250), quote('TESTTHREE', 49.5, 50), ...crowd('TEST', 205)], etfs: crowd('TESTETF', 40),
+  stocks: [quote('TESTONE', 100), quote('TESTTWO', 252.5, 250), quote('TESTTHREE', 49.5, 50), ...crowd('TEST', 205)].map(move), etfs: crowd('TESTETF', 40),
   commodities: many ? [quote('GOLD', 96_550, 96_250), quote('SILVER', 91_205, 91_590), quote('CRUDEOIL', 6_124, 6_056), quote('NATURALGAS', 248.3, 253.1), quote('COPPER', 850)] : [], display,
 });
 
@@ -159,6 +167,13 @@ createServer((req, res) => {
   if (url.pathname === '/status') return json({ marketOpen: openNow, feedStatus: 'connected', display });
   if (url.pathname === '/health') return json({ status: 'ok', reason: null, marketOpen: openNow, feedStatus: 'connected', feedReason: null, lastTickAgeMs: 0, credential: { healthy: true, lastFault: null }, display });
   if (url.pathname === '/quotes') return json(snapshot());
+  if (url.pathname === '/test/price') {
+    const symbol = url.searchParams.get('symbol') ?? '';
+    const ltp = Number(url.searchParams.get('ltp'));
+    if (ltp > 0) moved.set(symbol, { ltp, old: url.searchParams.get('old') === '1' });
+    else moved.delete(symbol);
+    return json({ moved: Object.fromEntries(moved) });
+  }
   if (url.pathname === '/companyinfo') return json({ info: company((url.searchParams.get('symbol') ?? '').toUpperCase()) });
   if (url.pathname === '/instrument') {
     const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase();

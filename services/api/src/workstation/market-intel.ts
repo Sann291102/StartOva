@@ -45,9 +45,9 @@ export const STRENGTH_INDICES = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY',
 /**
  * Bridge rows that are not part of the F&O universe: older dashboard names the
  * bridge keeps as aliases (ZOMATO is ETERNAL under its old name; TATAMOTORS is
- * TMCV, which is not F&O-eligible). See LEGACY_STOCK_ALIASES in the bridge.
+ * TMCV, which is not F&O-eligible; ICICIPRULI is ICICILIFE). See LEGACY_STOCK_ALIASES in the bridge.
  */
-export const LEGACY_ALIAS_SYMBOLS = new Set(['ZOMATO', 'TATAMOTORS']);
+export const LEGACY_ALIAS_SYMBOLS = new Set(['ZOMATO', 'TATAMOTORS', 'ICICIPRULI']);
 
 /** Upper bound on rows read from any one bridge group, whatever the bridge sends. */
 const MAX_GROUP_ROWS = 2_000;
@@ -497,6 +497,22 @@ export function structureUniverse(snapshot: FeedSnapshot): string[] {
     out.push(q.symbol);
   }
   return out.sort();
+}
+
+/**
+ * Every stock of the feed once, for the sector map, with or without a price: a
+ * stock that has not traded yet still belongs to a sector. Of two names of one
+ * security the current one counts; an older name counts only where it stands
+ * alone (TATAMOTORS is the only name the feed has for TMCV).
+ */
+export function sectorUniverse(snapshot: FeedSnapshot): string[] {
+  const names = new Map<string, string>();
+  for (const q of group(snapshot.stocks)) {
+    const id = q.instrumentId ?? `sym:${q.symbol}`;
+    const had = names.get(id);
+    if (had === undefined || (LEGACY_ALIAS_SYMBOLS.has(had) && !LEGACY_ALIAS_SYMBOLS.has(q.symbol))) names.set(id, q.symbol);
+  }
+  return [...new Set(names.values())].sort();
 }
 
 /**

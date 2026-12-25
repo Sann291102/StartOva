@@ -10,11 +10,12 @@ import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePrices } from '@/lib/hooks/usePrices';
 import { usePhone } from '@/lib/hooks/usePhone';
+import { SHORT_SECTORS } from '@/lib/markets/shortSectors';
 import { eachOnce, known, valueCr } from '@/lib/markets/stocks';
 import { useFreshness } from '@/lib/markets/useFreshness';
 import { useSectors } from '@/lib/query/useSectors';
 import { FO_STOCK_UNIVERSE } from '@/lib/reference/foUniverse';
-import { COMMODITIES, SECTORS, SECTOR_CONSTITUENTS } from '@/lib/reference/instruments';
+import { COMMODITIES, SECTORS } from '@/lib/reference/instruments';
 import { ALL_NSE_INDICES, NSE_INDICES_AS_OF } from '@/lib/reference/nseIndices';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { FilterText } from './FilterText';
@@ -97,7 +98,7 @@ export function MarketsList() {
   const phone = usePhone();
   const fresh = useFreshness();
   const feed = usePrices();
-  const { sectorOf } = useSectors();
+  const { sectorOf, industryOf } = useSectors();
   const [askColumns, setAskColumns] = useState(false);
   const [askFilter, setAskFilter] = useState(false);
   const hidden = useHiddenColumns();
@@ -156,9 +157,9 @@ export function MarketsList() {
 
   // `?sector=` is a sector of the list, or one of the short names older links use.
   const old = sector ? SECTORS.find((s) => s.key === sector) : undefined;
-  const members = old ? new Set((SECTOR_CONSTITUENTS[old.key] ?? []).map((s) => s.symbol)) : null;
+  const belongs = old ? SHORT_SECTORS[old.key] : undefined;
   const find = words.trim().toLowerCase();
-  const rows = all.filter((r) => (!find || r.name.toLowerCase().includes(find) || r.under?.toLowerCase().includes(find)) && (kind !== 'stocks' || !sector || (members ? members.has(r.key) : r.sector === sector)));
+  const rows = all.filter((r) => (!find || r.name.toLowerCase().includes(find) || r.under?.toLowerCase().includes(find)) && (kind !== 'stocks' || !sector || (belongs ? belongs({ symbol: r.key, sector: sectorOf[r.key], industry: industryOf[r.key] }) : r.sector === sector)));
   const sectorNames = useMemo(() => Array.from(new Set(Object.values(sectorOf))).sort(), [sectorOf]);
   const filters = Number(!!find) + Number(kind === 'stocks' && !!sector);
   const label = KINDS.find((k) => k.value === kind)!.label;

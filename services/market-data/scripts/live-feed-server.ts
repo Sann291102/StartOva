@@ -33,7 +33,12 @@ import {
   parseScripMaster,
   readEnvFile,
   decodeDhanTokenExpiry,
+  indianMarketState,
   minutesUntil,
+  isShareRow,
+  namesBySecurity,
+  shareStoredPrices,
+  stocksWithFutures,
   previousCloseFromDailyBars,
   toQuoteView,
   venueForExchangeSegment,
@@ -378,6 +383,10 @@ const BANKING_SECTOR_INDEX = 'BANKNIFTY';
  * only — display names and security ids are resolved live below, so a stock
  * renamed on the exchange (as Tata Motors and Zomato both were, see the
  * aliases below) only needs updating in one direction, not kept in sync.
+ *
+ * It is the floor, not the whole: at boot `resolveUniverse` adds every stock the
+ * exchange lists a future on now (`stocksWithFutures`), so a stock NSE adds
+ * to F&O appears by itself. One that leaves F&O stays, for the people who follow it.
  */
 const FO_STOCK_SYMBOLS = [
   '360ONE', 'ABB', 'ABCAPITAL', 'ADANIENSOL', 'ADANIENT', 'ADANIGREEN', 'ADANIPORTS', 'ADANIPOWER', 'ALKEM', 'AMBER',
@@ -388,7 +397,7 @@ const FO_STOCK_SYMBOLS = [
   'CUMMINSIND', 'DABUR', 'DALBHARAT', 'DELHIVERY', 'DIVISLAB', 'DIXON', 'DLF', 'DMART', 'DRREDDY', 'EICHERMOT',
   'ETERNAL', 'EXIDEIND', 'FEDERALBNK', 'FORCEMOT', 'FORTIS', 'GAIL', 'GLENMARK', 'GMRAIRPORT', 'GODFRYPHLP', 'GODREJCP',
   'GODREJPROP', 'GRASIM', 'GVT&D', 'HAL', 'HAVELLS', 'HCLTECH', 'HDFCAMC', 'HDFCBANK', 'HDFCLIFE', 'HEROMOTOCO',
-  'HINDALCO', 'HINDPETRO', 'HINDUNILVR', 'HINDZINC', 'HYUNDAI', 'ICICIBANK', 'ICICIGI', 'ICICIPRULI', 'IDEA', 'IDFCFIRSTB',
+  'HINDALCO', 'HINDPETRO', 'HINDUNILVR', 'HINDZINC', 'HYUNDAI', 'ICICIBANK', 'ICICIGI', 'IDEA', 'IDFCFIRSTB',
   'IEX', 'INDHOTEL', 'INDIANB', 'INDIGO', 'INDUSINDBK', 'INDUSTOWER', 'INFY', 'INOXWIND', 'IOC', 'IREDA',
   'IRFC', 'ITC', 'JINDALSTEL', 'JIOFIN', 'JSWENERGY', 'JSWSTEEL', 'JUBLFOOD', 'KALYANKJIL', 'KAYNES', 'KEI',
   'KFINTECH', 'KOTAKBANK', 'KPITTECH', 'LAURUSLABS', 'LICHSGFIN', 'LICI', 'LODHA', 'LT', 'LTF', 'LTM',
@@ -417,6 +426,7 @@ const FO_STOCK_SYMBOLS = [
 const LEGACY_STOCK_ALIASES: Array<{ symbol: string; displayName: string; dhanTradingSymbol: string }> = [
   { symbol: 'TATAMOTORS', displayName: 'Tata Motors', dhanTradingSymbol: 'TMCV' },
   { symbol: 'ZOMATO', displayName: 'Eternal (Zomato)', dhanTradingSymbol: 'ETERNAL' },
+  { symbol: 'ICICIPRULI', displayName: 'ICICI Life Insurance', dhanTradingSymbol: 'ICICILIFE' },
 ];
 
 /** MCX front-month contracts to track, one per underlying. Resolved to a
@@ -577,6 +587,8 @@ function resolveUniverse(rows: ScripMasterRow[]): ResolvedUniverse {
   const etfRows: ScripMasterRow[] = [];
   const commodityFutRows: ScripMasterRow[] = [];
   const derivativeLotSizeByUnderlying = new Map<string, number>();
+  const wanted = Array.from(new Set([...FO_STOCK_SYMBOLS, ...stocksWithFutures(rows, underlyingFromContractSymbol, Date.now())]));
+  const named = new Set([...wanted, ...LEGACY_STOCK_ALIASES.map((a) => a.dhanTradingSymbol)]);
 
   for (const row of rows) {
     if (row.instrument && DERIVATIVE_INSTRUMENTS.has(row.instrument)) {
@@ -589,7 +601,7 @@ function resolveUniverse(rows: ScripMasterRow[]): ResolvedUniverse {
     }
     if (row.exchangeSegment === 'IDX_I') {
       indexBySymbol.set(row.tradingSymbol.toUpperCase(), row);
-    } else if (row.exchangeSegment === 'NSE_EQ' && row.instrumentType === 'ES') {
+    } else if (row.exchangeSegment === 'NSE_EQ' && isShareRow(row, named)) {
       equityBySymbol.set(row.tradingSymbol.toUpperCase(), row);
     } else if (row.exchangeSegment === 'NSE_EQ' && row.instrumentType === 'ETF') {
       etfRows.push(row);
@@ -600,7 +612,7 @@ function resolveUniverse(rows: ScripMasterRow[]): ResolvedUniverse {
 
   const stocks: InstrumentMeta[] = [];
   const notFound: string[] = [];
-  for (const symbol of FO_STOCK_SYMBOLS) {
+  for (const symbol of wanted) {
     const row = equityBySymbol.get(symbol.toUpperCase());
     if (!row) {
       notFound.push(symbol);
@@ -676,7 +688,7 @@ function resolveUniverse(rows: ScripMasterRow[]): ResolvedUniverse {
     console.warn(`[scrip-master] ${sectorsNotFound.length} sector index/indices not found in the master (skipped): ${sectorsNotFound.join(', ')}`);
   }
 
-  console.log(`[scrip-master] resolved ${stocks.length}/${FO_STOCK_SYMBOLS.length + LEGACY_STOCK_ALIASES.length} stocks, ${etfs.length} ETFs, ${commodities.length}/${COMMODITY_UNDERLYINGS.length} commodities, ${sectors.length}/${SECTOR_INDEX_SYMBOLS.length} sector indices, ${indexBySymbol.size} indices and ${equityBySymbol.size} equities available for option-chain lookup, ${derivativeLotSizeByUnderlying.size} derivative lot sizes`);
+  console.log(`[scrip-master] resolved ${stocks.length}/${wanted.length + LEGACY_STOCK_ALIASES.length} stocks, ${etfs.length} ETFs, ${commodities.length}/${COMMODITY_UNDERLYINGS.length} commodities, ${sectors.length}/${SECTOR_INDEX_SYMBOLS.length} sector indices, ${indexBySymbol.size} indices and ${equityBySymbol.size} equities available for option-chain lookup, ${derivativeLotSizeByUnderlying.size} derivative lot sizes`);
   return { stocks, etfs, commodities, sectors, indexBySymbol, equityBySymbol, etfBySymbol, commodityRowBySymbol, derivativeLotSizeByUnderlying };
 }
 
@@ -752,7 +764,9 @@ const LAST_PRICE_FILE =
 
 function restoreLastPrices(): void {
   try {
-    const restored = lastPrices.hydrate(JSON.parse(readFileSync(LAST_PRICE_FILE, 'utf8')));
+    const restored = lastPrices.hydrate(
+      shareStoredPrices(JSON.parse(readFileSync(LAST_PRICE_FILE, 'utf8')), [...metaByKey].map(([key, { meta }]) => ({ ...meta, key })), (m) => m.key),
+    );
     console.log(`[last-price] recovered ${restored} last valid prices from ${LAST_PRICE_FILE}`);
   } catch (err) {
     // Absent on a first run, and unreadable is not fatal — the feed refills it.
@@ -926,7 +940,8 @@ function snapshot() {
   // `marketStatus`, which is now venue-correct — a single scalar cannot answer
   // "is the market open" once the snapshot spans two exchanges with different
   // sessions, and pretending it can is the bug fixed above.
-  return { marketOpen: isMarketOpen(), indices, sectors, stocks, etfs, commodities };
+  // `phase` tells the pre-open (09:00 to 09:15) apart from a closed exchange.
+  return { marketOpen: isMarketOpen(), phase: indianMarketState(new Date()).state, indices, sectors, stocks, etfs, commodities };
 }
 
 /**
@@ -982,7 +997,9 @@ function displayWarmingUp(now = Date.now()): boolean {
  */
 function displaySnapshotJson(now = Date.now()): string {
   const current = { ...snapshot(), display: displayStamp(DISPLAY) };
-  if (!delayedSnapshots) return JSON.stringify(current);
+  // This machine's clock, so a page can tell how old the newest tick is without
+  // trusting the visitor's. Live only: the delayed path compares what it sends.
+  if (!delayedSnapshots) return JSON.stringify({ ...current, servedAt: new Date(now).toISOString() });
   if (currentIsOldEnough(current, now)) return JSON.stringify(current);
   const buffered = delayedSnapshots.pick(now);
   if (buffered) return buffered;
@@ -1146,7 +1163,8 @@ async function startFeed(
     // Keyed lookup instead of a linear scan. This runs on EVERY tick across the
     // whole subscribed universe (553 instruments at boot, plus option contracts
     // subscribed on demand), so an O(n) find here burned real CPU per tick.
-    const metaByRef = new Map(allInstruments.map((m) => [`${m.exchangeSegment}:${m.securityId}`, m]));
+    // One security can be tracked under two names; both get its ticks.
+    const metaByRef = namesBySecurity(allInstruments);
 
     feed.onTick((tick) => {
       // Any tick at all, before the filters below: this is the "is Dhan still
@@ -1170,14 +1188,15 @@ async function startFeed(
         if (tick.ltp != null) optionLtpBySecurityId.set(tick.ref.securityId, tick.ltp);
         return;
       }
-      const meta = metaByRef.get(`${tick.ref.exchangeSegment}:${tick.ref.securityId}`);
-      if (!meta) return;
+      const metas = metaByRef.get(`${tick.ref.exchangeSegment}:${tick.ref.securityId}`);
+      if (!metas) return;
       // MERGE, never replace. The subscribe-time PREV_CLOSE packet carries only a
       // previous close, a Ticker packet only an LTP, and an out-of-session Quote
       // packet carries nothing at all — so each one has to add to what is known
       // rather than define it. Replacing here is what let a single empty packet
       // wipe a good price.
-      observeTick(`${kindOf(meta)}:${meta.symbol}`, footprint?.asQuote(tick) ?? tick);
+      const quote = footprint?.asQuote(tick) ?? tick;
+      for (const meta of metas) observeTick(`${kindOf(meta)}:${meta.symbol}`, quote);
       scheduleBroadcast();
     });
 
@@ -2500,37 +2519,34 @@ async function main(): Promise<void> {
   // So they run one at a time with a floor gap. The whole sequence is still
   // fire-and-forget — nothing waits on it — it simply stops being a burst.
   const BACKFILL_GAP_MS = 250;
+  const backfillFromBars = async (meta: InstrumentMeta): Promise<void> => {
+    const candles = await fetchDhanCandles(meta, '5m', fromDate, toDate);
+    if (!candles || candles.length === 0) return;
+    const last = candles[candles.length - 1];
+    const lastDay = istYmd(new Date(last.timestamp));
+    // No previous close from these bars. This used to take the close of the
+    // prior session's LAST 5-minute bar, which is not the exchange's
+    // official close (NSE computes an index close from its constituents'
+    // closing prices, not its last print). Measured 2026-12-19: SENSEX
+    // 83,641.06 against an official 83,586.55, BANKNIFTY 63,610 against
+    // 63,579.75, so every card's change was off. The daily-bar repair below
+    // supplies the official close instead.
+    const sameDay = candles.filter((c) => istYmd(new Date(c.timestamp)) === lastDay);
+    lastPrices.backfill(`${kindOf(meta)}:${meta.symbol}`, {
+      ltp: last.close,
+      open: sameDay[0]?.open,
+      high: Math.max(...sameDay.map((c) => c.high)),
+      low: Math.min(...sameDay.map((c) => c.low)),
+      close: last.close,
+      volume: sameDay.reduce((sum, c) => sum + c.volume, 0),
+      at: new Date(last.timestamp),
+    });
+    scheduleBroadcast();
+  };
   void (async () => {
     for (const idx of [...INDEX_INSTRUMENTS, ...sectors]) {
-    const storeKey = `${kindOf(idx)}:${idx.symbol}`;
-    await fetchDhanCandles(idx, '5m', fromDate, toDate)
-      .then((candles) => {
-        if (!candles || candles.length === 0) return;
-        const last = candles[candles.length - 1];
-        const lastDay = istYmd(new Date(last.timestamp));
-        // No previous close from these bars. This used to take the close of the
-        // prior session's LAST 5-minute bar, which is not the exchange's
-        // official close (NSE computes an index close from its constituents'
-        // closing prices, not its last print). Measured 2026-12-19: SENSEX
-        // 83,641.06 against an official 83,586.55, BANKNIFTY 63,610 against
-        // 63,579.75, so every card's change was off. The daily-bar repair below
-        // supplies the official close instead.
-        const sameDay = candles.filter((c) => istYmd(new Date(c.timestamp)) === lastDay);
-        lastPrices.backfill(storeKey, {
-          ltp: last.close,
-          open: sameDay[0]?.open,
-          high: Math.max(...sameDay.map((c) => c.high)),
-          low: Math.min(...sameDay.map((c) => c.low)),
-          close: last.close,
-          volume: sameDay.reduce((sum, c) => sum + c.volume, 0),
-          at: new Date(last.timestamp),
-        });
-        scheduleBroadcast();
-      })
-      .catch(() => {
-        // non-blocking fallback
-      });
-    await new Promise((resolve) => setTimeout(resolve, BACKFILL_GAP_MS));
+      await backfillFromBars(idx).catch(() => undefined); // non-blocking fallback
+      await new Promise((resolve) => setTimeout(resolve, BACKFILL_GAP_MS));
     }
   })();
 
@@ -2557,6 +2573,14 @@ async function main(): Promise<void> {
   const PREV_CLOSE_BACKFILL_GAP_MS = Number(process.env.DHAN_PREV_CLOSE_BACKFILL_GAP_MS ?? 400);
   void (async () => {
     await new Promise((resolve) => setTimeout(resolve, PREV_CLOSE_BACKFILL_DELAY_MS));
+    // A stock the exchange has just added to F&O has no price in the recovery
+    // file, and outside market hours no tick comes. Its last session's bars say
+    // it. Asked one by one, and only for a stock that still has none.
+    for (const meta of stocks) {
+      if (isValidPrice(lastPrices.get(`${kindOf(meta)}:${meta.symbol}`).ltp)) continue;
+      await backfillFromBars(meta).catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, PREV_CLOSE_BACKFILL_GAP_MS));
+    }
     const missing = lastPrices
       .entries()
       .filter(([key, q]) => metaByKey.has(key) && isValidPrice(q.ltp) && q.previousClose === null && q.session !== null);
@@ -3032,7 +3056,9 @@ async function main(): Promise<void> {
      */
     if (url.pathname === '/companyinfo') {
       res.setHeader('Content-Type', 'application/json');
-      const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase();
+      const asked = (url.searchParams.get('symbol') ?? '').toUpperCase();
+      // An older name (TATAMOTORS) is the company of its current one (TMCV).
+      const symbol = LEGACY_STOCK_ALIASES.find((a) => a.symbol === asked)?.dhanTradingSymbol ?? asked;
       const requested = (url.searchParams.get('metrics') ?? 'CO,RATIOS,SHP')
         .split(',')
         .map((m) => m.trim().toUpperCase())

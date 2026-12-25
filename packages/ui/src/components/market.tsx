@@ -89,7 +89,19 @@ export interface MapStock {
   changePct: number | null;
   /** Traded value, or 1 for equal tiles. */
   size: number;
+  /** The change is known but not of now: the tile is grey, and an old price is striped too. */
+  grey?: 'closed' | 'stale';
+  /** More for the tooltip and the screen reader: the name, the price, why it is grey. */
+  detail?: string;
 }
+/** What the head of a sector says beside its name. */
+export interface MapSector {
+  /** Such as "54 stocks, −0.42%". */
+  text: string;
+  background: string;
+}
+/** The fill of a tile: one of the seven steps, grey, or grey with stripes for an old price. */
+export const mapFill = (step: number | null, stale = false) => (step !== null ? `var(--map-${step})` : stale ? 'repeating-linear-gradient(135deg, var(--map-none) 0 6px, var(--map-3) 6px 12px)' : 'var(--map-none)');
 interface Box { x: number; y: number; w: number; h: number }
 
 /** Splits a box into parts whose areas follow `size`, halving the longer side each time. */
@@ -107,20 +119,22 @@ export function layoutTiles<T extends { size: number }>(items: readonly T[], box
   return [...layoutTiles(items.slice(0, k), a), ...layoutTiles(items.slice(k), b)];
 }
 
-/** Seven steps, the same as the key. */
-export const mapStep = (c: number) => (c <= -2 ? 0 : c <= -1 ? 1 : c <= -0.25 ? 2 : c < 0.25 ? 3 : c < 1 ? 4 : c < 2 ? 5 : 6);
+/** Seven steps, the same as the key. Below 0.05% either way nothing meaningful moved. */
+export const mapStep = (c: number) => (c <= -2 ? 0 : c <= -1 ? 1 : c <= -0.05 ? 2 : c < 0.05 ? 3 : c < 1 ? 4 : c < 2 ? 5 : 6);
 const HEAD = 16;
+/** A head that can be pressed is taller. */
+const HEAD_BUTTON = 24;
 
 export function SectorMapKey({ className }: { className?: string }) {
   return (
     <div role="img" aria-label="Colours from −2% or less, through no change, to +2% or more" className={cn('flex items-center text-[11px]', className)}>
-      {['−2%', '−1%', '−0.25%', '0', '+0.25%', '+1%', '+2%'].map((t, i) => <span key={t} className="min-w-[50px] px-2 py-[3px] text-center text-fill-on" style={{ background: `var(--map-${i})` }}>{t}</span>)}
+      {['−2%', '−1%', '−0.05%', '0', '+0.05%', '+1%', '+2%'].map((t, i) => <span key={t} className="min-w-[50px] px-2 py-[3px] text-center text-fill-on" style={{ background: `var(--map-${i})` }}>{t}</span>)}
     </div>
   );
 }
 
 /** Stocks as tiles inside their sectors. Arrow keys walk through them; Enter opens one. Put a table of the same rows one press away. */
-export function SectorMap({ stocks, height, label, onOpen, marked, className }: { stocks: readonly MapStock[]; height: number; label: string; onOpen: (symbol: string) => void; /** Tiles to outline, for a search. */ marked?: ReadonlySet<string>; className?: string }) {
+export function SectorMap({ stocks, height, label, onOpen, onSector, sectors: about, marked, className }: { stocks: readonly MapStock[]; height: number; label: string; onOpen: (symbol: string) => void; /** Makes the head of each sector a button. */ onSector?: (sector: string) => void; /** By the name of the sector. */ sectors?: Readonly<Record<string, MapSector>>; /** Tiles to outline, for a search. */ marked?: ReadonlySet<string>; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);
   const [at, setAt] = useState(0);
@@ -133,18 +147,20 @@ export function SectorMap({ stocks, height, label, onOpen, marked, className }: 
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
+  const head = onSector ? HEAD_BUTTON : HEAD;
   const sectors = useMemo(() => {
     const groups = new Map<string, MapStock[]>();
     for (const s of stocks) groups.set(s.sector ?? 'Not classified', [...(groups.get(s.sector ?? 'Not classified') ?? []), s]);
     const parts = Array.from(groups).map(([name, list]) => ({ name, list: list.sort((a, b) => b.size - a.size), size: list.reduce((a, s) => a + s.size, 0) })).sort((a, b) => b.size - a.size);
-    return layoutTiles(parts, { x: 0, y: 0, w: width, h: height }).map((s) => ({ ...s, tiles: layoutTiles(s.list, { x: s.x, y: s.y + HEAD, w: s.w, h: Math.max(0, s.h - HEAD) }) }));
-  }, [stocks, width, height]);
+    return layoutTiles(parts, { x: 0, y: 0, w: width, h: height }).map((s) => ({ ...s, tiles: layoutTiles(s.list, { x: s.x, y: s.y + head, w: s.w, h: Math.max(0, s.h - head) }) }));
+  }, [stocks, width, height, head]);
   const tiles = sectors.flatMap((s) => s.tiles);
   const focus = (n: number) => {
     setAt(n);
-    ref.current?.querySelectorAll<HTMLElement>('button')[n]?.focus();
+    ref.current?.querySelectorAll<HTMLElement>('button[data-tile]')[n]?.focus();
   };
   const walk = (e: KeyboardEvent) => {
+    if (!(e.target as HTMLElement).dataset.tile) return;
     const from = tiles[at];
     if (!from) return;
     const way = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
@@ -168,16 +184,24 @@ export function SectorMap({ stocks, height, label, onOpen, marked, className }: 
     <div ref={ref} role="group" aria-label={label} onKeyDown={walk} className={cn('relative w-full bg-bg', className)} style={{ height }}>
       {sectors.map((s) => (
         <div key={s.name} role="group" aria-label={s.name}>
-          <span aria-hidden="true" className="absolute overflow-hidden whitespace-nowrap bg-hover px-1 text-[11px] text-text" style={{ ...place(s), height: HEAD, lineHeight: `${HEAD}px` }}>{s.name}</span>
+          {onSector ? (
+            <button type="button" onClick={() => onSector(s.name)} aria-label={`${s.name}${about?.[s.name] ? `, ${about[s.name]!.text}` : ''}. Show this sector`} title={`${s.name}${about?.[s.name] ? `, ${about[s.name]!.text}` : ''}`}
+              className="absolute overflow-hidden whitespace-nowrap border border-bg px-1 text-left text-[11px] text-fill-on hover:underline focus-visible:z-[3] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text" style={{ ...place(s), height: head, background: about?.[s.name]?.background ?? 'var(--map-none)' }}>
+              <b>{s.name}</b> {about?.[s.name]?.text}
+            </button>
+          ) : (
+            <span aria-hidden="true" className="absolute overflow-hidden whitespace-nowrap bg-hover px-1 text-[11px] text-text" style={{ ...place(s), height: head, lineHeight: `${head}px` }}>{s.name}</span>
+          )}
           {s.tiles.map((t) => {
             const i = ++n;
             const move = t.changePct == null ? 'no price' : `${t.changePct > 0 ? '+' : t.changePct < 0 ? '−' : ''}${Math.abs(t.changePct).toFixed(2)}%`;
+            const said = `${t.symbol} ${move}${t.detail ? `, ${t.detail}` : ''}`;
             const font = t.w > 110 && t.h > 60 ? 15 : t.w > 70 ? 12 : 10;
             const fits = t.w > t.symbol.length * font * 0.68 + 4;
             return (
-              <button key={t.symbol} type="button" tabIndex={i === at ? 0 : -1} aria-label={`${t.symbol} ${move}`} title={`${t.symbol} ${move}`} data-marked={marked?.has(t.symbol) || undefined} onFocus={() => setAt(i)} onClick={() => onOpen(t.symbol)}
+              <button key={t.symbol} type="button" data-tile={t.grey ?? (t.changePct == null ? 'none' : 'live')} tabIndex={i === at ? 0 : -1} aria-label={said} title={said} data-marked={marked?.has(t.symbol) || undefined} onFocus={() => setAt(i)} onClick={() => onOpen(t.symbol)}
                 className="absolute flex flex-col items-center justify-center overflow-hidden data-[marked]:z-[2] data-[marked]:outline data-[marked]:outline-[3px] data-[marked]:-outline-offset-2 data-[marked]:outline-text border border-bg text-center leading-[1.15] text-fill-on hover:z-[2] hover:outline hover:outline-2 hover:-outline-offset-2 hover:outline-text focus-visible:z-[3] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text"
-                style={{ ...place(t), fontSize: font, background: t.changePct == null ? 'var(--map-none)' : `var(--map-${mapStep(t.changePct)})` }}>
+                style={{ ...place(t), fontSize: font, background: mapFill(t.changePct == null || t.grey ? null : mapStep(t.changePct), t.grey === 'stale') }}>
                 {fits && t.h > 14 && <b className={t.h > 28 ? undefined : 'font-normal'}>{t.symbol}</b>}
                 {fits && t.w > 40 && t.h > 28 && <span>{move}</span>}
               </button>

@@ -90,7 +90,7 @@ test('Markets: every view has an address, Back works, and nothing is drawn as ze
   await expect(page).toHaveURL(/\/markets\/map$/);
   const count = Number((await page.getByTestId('map-count').innerText()).match(/^\d+/)![0]);
   const tiles = page.getByRole('group', { name: `${count} stocks by sector` });
-  await expect(tiles.getByRole('button')).toHaveCount(count);
+  await expect(tiles.locator('[data-tile]')).toHaveCount(count);
   await tiles.getByRole('button', { name: 'TESTTWO +1.00%' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'TESTTWO' })).toContainText('252.50');

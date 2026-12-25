@@ -196,6 +196,9 @@ export function useDhanLiveFeed(): {
   status: DhanFeedStatus;
   /** Live or delayed, and the source; null before the first stamp or from an older bridge. */
   display: DhanDisplayStamp | null;
+  /** Phase of the exchange day ('PRE_OPEN' and others) and the bridge's clock; null from an older bridge. */
+  phase: string | null;
+  servedAt: string | null;
 } {
   // Deliberately NOT seeded from the module-level `state` singleton. That
   // singleton is empty during SSR but usually already holds a snapshot on the
@@ -218,5 +221,7 @@ export function useDhanLiveFeed(): {
     sectors: local.snapshot ? (s.sectors ?? null) : null,
     status: local.status,
     display: local.display ?? null,
+    phase: s.phase ?? null,
+    servedAt: s.servedAt ?? null,
   };
 }

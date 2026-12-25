@@ -6,6 +6,8 @@ import { useAddress } from '@/lib/hooks/useAddress';
 import { usePrices } from '@/lib/hooks/usePrices';
 import { breadthOf } from '@/lib/markets/homeSummary';
 import { eachOnce, known, sectorMoves, type SectorMove } from '@/lib/markets/stocks';
+import { counts } from '@/lib/markets/tone';
+import { useMoment } from '@/lib/markets/useMoment';
 import { useSectors } from '@/lib/query/useSectors';
 
 const OF = [{ value: 'sectors', label: 'Sectors' }, { value: 'indices', label: 'Indices' }, { value: 'stocks', label: 'Stocks' }, { value: 'commodities', label: 'Commodities' }] as const;
@@ -18,10 +20,11 @@ type Of = (typeof OF)[number]['value'];
 export function MarketsPerformance() {
   const [params, set] = useAddress();
   const { quotes, sectors, stocks, commodities, status } = usePrices();
-  const { sectorOf, loading } = useSectors();
+  const { sectorOf, capOf, loading } = useSectors();
+  const moment = useMoment();
   const of: Of = OF.find((o) => o.value === params.get('of'))?.value ?? 'sectors';
   const all = useMemo(() => eachOnce(stocks), [stocks]);
-  const moves = useMemo(() => sectorMoves(all, sectorOf), [all, sectorOf]);
+  const moves = useMemo(() => sectorMoves(all, sectorOf, capOf, (q) => counts(q, moment)), [all, sectorOf, capOf, moment]);
   const breadth = breadthOf(all);
 
   if (status === 'loading') return <Skeleton className="h-[480px] w-full" />;
@@ -47,7 +50,7 @@ export function MarketsPerformance() {
     <>
       <SegmentedControl label="What to compare" value={of} onChange={(v) => set({ of: v === 'sectors' ? null : v }, true)} options={OF} />
       <p className="py-2 text-[12px] text-muted">
-        Today against the close before.{of === 'sectors' && ' A sector is the plain average of its F&O stocks.'} Longer periods need a stored daily history, which does not exist yet.
+        Today against the close before.{of === 'sectors' && (moves.some((m) => m.basis === 'plain') ? ' A sector is the average of its F&O stocks: weighed by market value, or plain where a value is missing.' : ' A sector is the average of its F&O stocks, weighed by market value.')} Longer periods need a stored daily history, which does not exist yet.
       </p>
       <div className="grid grid-cols-2 gap-x-8 gap-y-5 max-[1000px]:grid-cols-1">
         {bars.map(([title, rows]) => (

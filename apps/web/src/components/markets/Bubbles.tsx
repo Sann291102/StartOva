@@ -1,9 +1,10 @@
 'use client';
 
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { mapStep } from '@startova/ui';
+import { mapFill } from '@startova/ui';
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { known, valueCr } from '@/lib/markets/stocks';
+import { stockTone, toneWords, type Moment } from '@/lib/markets/tone';
 
 /** What an axis can show. Each is worked out from today's quote. */
 export const AXES = {
@@ -27,7 +28,7 @@ const HEIGHT = 580;
 const PAD = { left: 52, right: 14, top: 16, bottom: 34 };
 
 /** Every stock as a circle. Arrow keys walk from left to right; the same stocks are in the table. */
-export function Bubbles({ stocks, x, y, sized, onOpen }: { stocks: readonly DhanLiveQuote[]; x: Axis; y: Axis; sized: boolean; onOpen: (symbol: string) => void }) {
+export function Bubbles({ stocks, x, y, sized, moment, onOpen }: { stocks: readonly DhanLiveQuote[]; x: Axis; y: Axis; sized: boolean; moment: Moment; onOpen: (symbol: string) => void }) {
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1200);
   const [at, setAt] = useState(0);
@@ -81,10 +82,10 @@ export function Bubbles({ stocks, x, y, sized, onOpen }: { stocks: readonly Dhan
         </g>
         {dots.map((d, i) => (
           <circle key={d.q.symbol} data-dot={i} role="button" tabIndex={i === order[here] ? 0 : -1} aria-label={`${d.q.symbol}, ${AXES[x].label} ${AXES[x].text(d.a)}, ${AXES[y].label} ${AXES[y].text(d.b)}`}
-            cx={px(d.a)} cy={py(d.b)} r={d.r} fill={known(d.q.changePct) ? `var(--map-${mapStep(d.q.changePct)})` : 'var(--map-none)'} fillOpacity={0.85}
+            cx={px(d.a)} cy={py(d.b)} r={d.r} fill={mapFill(stockTone(d.q, moment).step)} fillOpacity={0.85}
             onClick={() => onOpen(d.q.symbol)} onFocus={() => setAt(order.indexOf(i))}
             className="cursor-pointer stroke-bg hover:stroke-text hover:[stroke-width:2] focus-visible:stroke-text focus-visible:outline-none focus-visible:[stroke-width:3]">
-            <title>{`${d.q.symbol} ${known(d.q.changePct) ? AXES.change.text(d.q.changePct) : 'no price'}`}</title>
+            <title>{`${d.q.symbol} ${known(d.q.changePct) ? AXES.change.text(d.q.changePct) : 'no price'} ${toneWords(stockTone(d.q, moment), moment)}`.trim()}</title>
           </circle>
         ))}
         <g aria-hidden="true" className="pointer-events-none fill-text stroke-bg text-[12px]" style={{ paintOrder: 'stroke', strokeWidth: 3 }}>
