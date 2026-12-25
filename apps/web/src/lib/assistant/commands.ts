@@ -3,6 +3,7 @@ import type { ChartTimeframe, PanelKind, ThemeName } from '../store/workspaceSto
 import { commandPlan, type AssistantAction, type AssistantPlan } from './types';
 import { EXPLAIN_RE as CONCEPT_EXPLAIN_RE } from './concepts';
 import { readFvgRequest } from './fvgRequest';
+import { TARA_TOOLS, searchChart, type ChartTool } from '../charts/vela/chartTools';
 import { FVG_DEFAULT, FVG_MOST } from '../charts/fvg';
 import { contractHref, findSymbol, parseContract } from './instruments';
 import { averageLength, OTHER_INDICATORS, VELA_INDICATOR_ALIASES, velaIndicatorLabel } from '../charts/vela/chartControl';
@@ -101,6 +102,11 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
   return (
     matchTaraDrawings(t) ??
     matchContract(t, today) ??
+    matchStill(t) ??
+    matchChartFind(t) ??
+    // Above the indicators and the studies: "anchored VWAP" is not VWAP, and "fixed range volume
+    // profile" is not the profile of the screen.
+    matchPlacedTool(t) ??
     // Above the timeframe and the symbol, which would take "… on 15m" and "… of RELIANCE"
     // for a request to open a chart and forget what was to be drawn on it.
     matchStudy(t) ??
@@ -115,6 +121,7 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
     matchDetect(t) ??
     matchIndicator(t) ??
     onChartNamed(matchVelaIndicator(t), t) ??
+    matchToolInHand(t) ??
     matchTheme(lower) ??
     matchOverlay(lower) ??
     matchLayout(lower) ??
@@ -255,6 +262,12 @@ function matchContract(text: string, today: Date): AssistantPlan | null {
     }
   }
   for (const cl of clauses) {
+    const tool = matchPlacedTool(cl);
+    if (tool) {
+      actions.push(...tool.actions.filter((a) => a.type === 'chartTool'));
+      steps.push(...tool.steps);
+      break;
+    }
     const vela = matchVelaIndicator(cl);
     if (!vela) continue;
     const velaActions = vela.actions.filter((a) => a.type !== 'chartFocus');
@@ -489,8 +502,11 @@ const LEVEL_VERB_RE =
  * pure and cannot see which route the user is on, and an indicator needs a
  * chart to be drawn on.
  */
+/** "Where is support?" The other support, of people, is not on a chart. */
+const WHERE_LEVEL_RE = /^(?!.*\b(?:contact|customer|help|email|page|team)\b).*\bwhere(?:[’']?s|\s+is|\s+are)?\b.*\b(?:supports?|resistances?)\b/i;
+
 function matchIndicator(text: string): AssistantPlan | null {
-  if (!LEVELS_SUBJECT_RE.test(text) && !LEVEL_VERB_RE.test(text)) return null;
+  if (!LEVELS_SUBJECT_RE.test(text) && !LEVEL_VERB_RE.test(text) && !WHERE_LEVEL_RE.test(text)) return null;
   if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
 
   if (ERASE_VERB.test(text)) {
@@ -504,11 +520,15 @@ function matchIndicator(text: string): AssistantPlan | null {
     );
   }
 
+  // One side named is one side wanted.
+  const [low, high] = [/\bsupports?\b/i.test(text), /\bresistances?\b/i.test(text)];
+  const role = low === high ? null : low ? 'support' : 'resistance';
+
   return commandPlan(
-    'Marking support and resistance…',
+    `Marking ${role ?? 'support and resistance'}…`,
     [
       { type: 'chartFocus' },
-      { type: 'chartIndicator', indicator: 'support-resistance' },
+      { type: 'chartIndicator', indicator: 'support-resistance', ...(role ? { role } : {}) },
     ],
     ['Classified → indicator', 'Indicator → support and resistance'],
   );
@@ -524,6 +544,58 @@ const VELA_REMOVE_VERB = /\b(remove|hide|delete|erase|clear|disable|turn\s+off|t
  * "remove RSI", "hide SuperTrend"). Requires an explicit add/remove verb so
  * statements like "RSI is high" or "explain VWAP" never touch the chart.
  */
+/** "I still see it", "it's still there": after a removal that left something. */
+const STILL_RE = /^\s*(?:but\s+|no,?\s+)?(?:(?:i|we)\s+(?:can\s+)?still\s+see\s+(?:it|that|them|this|volume)|(?:it|that|they|volume)(?:[’']?s|\s+is|\s+are)?\s+still\s+(?:there|here|visible|showing|on\b.*))\s*[.!]*\s*$/i;
+const matchStill = (text: string): AssistantPlan | null =>
+  STILL_RE.test(text) ? commandPlan('Let me look again.', [{ type: 'chartTool', tool: 'any', op: 'still' }], ['Look what is left on the chart']) : null;
+
+const SEARCHES = /\b(?:search|find|look(?:ing)?\s+(?:for|up)|list)\b/i;
+const HAS_WHICH = /\b(?:which|what)\b.*\b(?:indicators|tools)\b.*\b(?:have|has|available|there|can|support|offer)\b/i;
+const FILLER = /\b(?:please|can|could|you|tara|search|find|look(?:ing)?|for|up|list|all|any|some|the|a|an|me|which|what|do|does|have|has|are|is|there|available|support|offer|chart|charts|this|on|in|of|to|with|and|show|indicators?|(?:drawing\s+)?tools?|vela|i|we)\b/gi;
+
+/** "Search for momentum indicators", "which indicators do you have", "search vwap". */
+function matchChartFind(text: string): AssistantPlan | null {
+  const searches = SEARCHES.test(text);
+  if (!searches && !HAS_WHICH.test(text)) return null;
+  const words = text.replace(FILLER, ' ').replace(/[^\w%&/ -]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+  // Without the word "indicator" or "tool" it has to be a name of one: "search for RELIANCE" is a stock.
+  if (!/\b(?:indicators?|tools?)\b/i.test(text) && !(/\b(?:search|look)\b/i.test(text) && words && searchChart(words, [...VELA_INDICATOR_ALIASES, ...OTHER_INDICATORS].map((e) => ({ type: e.id, title: e.label })), TARA_TOOLS.values(), (id) => VELA_INDICATOR_ALIASES.find((e) => e.id === id)?.aliases ?? []).length)) return null;
+  return commandPlan('Searching what the chart has…', [{ type: 'chartFocus' }, { type: 'chartFind', words }], [words ? `Search → ${words}` : 'Search → everything']);
+}
+
+const spoken = (name: string) => name.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9 ]+/g, ' ').trim().replace(/\s+/g, '[\\s/-]+');
+const toolNamed = (text: string, wanted: (tool: ChartTool) => boolean): ChartTool | null =>
+  Array.from(TARA_TOOLS.values()).filter(wanted).flatMap((tool) => [tool.label, ...(tool.also ?? [])].map((name) => ({ tool, name })))
+    .sort((a, b) => b.name.length - a.name.length)
+    .find(({ name }) => new RegExp(`\\b${spoken(name)}\\b`, 'i').test(text.replace(/&/g, 'and')))?.tool ?? null;
+
+/** The tools Tara places herself: a volume profile of a range, an anchored VWAP, a measured range. */
+function matchPlacedTool(text: string): AssistantPlan | null {
+  if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
+  const tool = toolNamed(text, (x) => !!x.place);
+  if (!tool) return null;
+  if (VELA_REMOVE_VERB.test(text)) return commandPlan(`Removing the ${tool.label}…`, [{ type: 'chartTool', tool: tool.id, op: 'remove' }], [`Tool → ${tool.id}`]);
+  if (!VELA_ADD_VERB.test(text) && !/\b(?:use|give|mark|measure|need|want)\b/i.test(text) && text.trim().split(/\s+/).length > 5) return null;
+  const from = /\b(?:today|day|session|open(?:ing)?)\b/i.test(text) ? 'day' : /\blow(?:est)?\b/i.test(text) ? 'low' : /\bhigh(?:est)?\b/i.test(text) ? 'high' : null;
+  return commandPlan(`Drawing the ${tool.label}…`, onNamedChart(text, { type: 'chartTool', tool: tool.id, op: 'draw', ...(from ? { from } : {}) }), [`Tool → ${tool.id}`]);
+}
+
+/** Every other tool goes into the person's hand: "use the pitchfork", "give me the rectangle tool". */
+function matchToolInHand(text: string): AssistantPlan | null {
+  if (CONCEPT_EXPLAIN_RE.test(text)) return null;
+  const tool = toolNamed(text, (x) => !x.place);
+  if (!tool) return null;
+  // Everyday words such as "text" or "path" need the word "tool" beside them.
+  const everyday = !/\s/.test(tool.label) && !['Rectangle', 'Ellipse', 'Triangle', 'Pitchfork', 'Polyline', 'Highlighter', 'Magnifier', 'Gartley'].includes(tool.label);
+  if (everyday && !/\btool\b/i.test(text)) return null;
+  if (VELA_REMOVE_VERB.test(text)) return commandPlan(`Removing the ${tool.label}…`, [{ type: 'chartTool', tool: tool.id, op: 'remove' }], [`Tool → ${tool.id}`]);
+  if (!/\b(?:use|pick|select|take|give|add|draw|open|need|want|tool)\b/i.test(text)) return null;
+  return commandPlan(`Taking the ${tool.label} tool…`, onNamedChart(text, { type: 'chartTool', tool: tool.id, op: 'draw' }), [`Tool → ${tool.id}`]);
+}
+
+/** "Remove the drawn volume": the second verb describes the thing. */
+const REMOVE_DRAWN_RE = new RegExp(String.raw`\b(?:remove|hide|delete|erase|clear|take\s+off)\s+(?:the\s+|that\s+|this\s+)?(?:draw|drawn|drawing|plotted|added)\b`, 'i');
+
 function matchVelaIndicator(text: string): AssistantPlan | null {
   // "How much does it move per bar?" names no indicator and still means one. With a stock
   // in it, it is a question about that stock's price, and not for the chart.
@@ -557,6 +629,7 @@ function matchVelaIndicator(text: string): AssistantPlan | null {
     // "show me the price and volume of NIFTY").
     if (
       entry.id === 'volume' &&
+      !wantsRemove &&
       /\b(price\s+and\s+volume|volume\s+(?:of|for|on)\b|(?:day|today|trading)\s+volume)\b/i.test(lower)
     ) {
       return null;
@@ -575,8 +648,15 @@ function matchVelaIndicator(text: string): AssistantPlan | null {
     };
     const lastAdd = lastMatch(VELA_ADD_VERB.source);
     const lastRem = lastMatch(VELA_REMOVE_VERB.source);
-    const op: 'add' | 'remove' =
+    const op: 'add' | 'remove' = REMOVE_DRAWN_RE.test(before) ? 'remove' :
       lastAdd >= 0 || lastRem >= 0 ? (lastRem > lastAdd ? 'remove' : 'add') : wantsRemove && !wantsAdd ? 'remove' : 'add';
+    if (op === 'remove' && entry.id === 'volume') {
+      // What stands at the right is the profile. Without "bars", volume means all of it.
+      const right = /\bright\b/i.test(lower);
+      if (right || !/\bbars?\b/i.test(lower)) {
+        return commandPlan(right ? 'Removing the volume profile…' : 'Removing the volume from the chart…', [right ? { type: 'velaIndicator', indicator: 'vpvr', op } : { type: 'chartTool', tool: 'volume', op }], ['Classified → remove volume']);
+      }
+    }
     const actions: AssistantAction[] =
       op === 'add'
         ? [{ type: 'chartFocus' }, { type: 'velaIndicator', indicator: entry.id, op }]

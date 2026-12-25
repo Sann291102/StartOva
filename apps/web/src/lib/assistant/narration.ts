@@ -86,16 +86,18 @@ export function explainAction(a: AssistantAction): string | null {
       // old behaviour was the opposite: a drawing command used to move you.
       return 'I draw on the chart you already have open, whichever instrument that is — I will never switch it out from under you in order to draw something.';
     case 'chartIndicator':
-      // Platform mechanics again: how the setting was chosen, not what the
-      // level means. The provenance is the interesting part and the part a
-      // user has no other way to learn.
-      return 'The textbook settings for most indicators were chosen for a different market decades ago, so I measure mine on the bars in front of me — and I check the result against bars I did not measure on, because a setting tuned to the same data it is judged by will always look brilliant and mean nothing. When nothing measures better than the standard, I keep the standard and tell you so.';
+      // Platform mechanics again: where the zones come from, not what they mean.
+      return 'I take the lowest and the highest prices on your screen. Each zone is as high as one usual candle. Move the chart and ask again, and I read the part you see then.';
     case 'chartStudy':
       return 'I measure first and draw second. If the bars do not show what you asked for, I say so and leave the chart as it was.';
     case 'taraDrawings':
       return 'What I draw and what you draw are kept apart, so clearing or undoing mine never touches yours.';
     case 'chartClearDrawings':
       return 'Drawings are grouped by what produced them, so clearing one group leaves anything you drew yourself exactly where it was.';
+    case 'chartTool':
+      return 'These are the chart’s own drawing tools, the same as in the bar at its left. What I place you can move, change or delete like a drawing of yours.';
+    case 'chartFind':
+      return 'I look through the same list as the search above the chart.';
     case 'velaIndicator':
       return 'Built-in indicators run directly on the bars in front of you and stay synced with the chart legend, so you can tweak or remove them manually anytime.';
     case 'chartTimeframe':

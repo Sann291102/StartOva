@@ -24,9 +24,10 @@ import {
 const DREW = /[✓✕] Mark support and resistance — /;
 const CLEARED = /[✓✕] Clear the indicator drawings — /;
 /** The stated reasons an honest run produces nothing. */
-const REFUSED = /not enough price history|turned at more than once|did not survive/;
-/** The headline when levels were drawn, capturing how many. */
-const LEVELS = /(\d+) levels? — /;
+const REFUSED = /too few candles on your screen|cannot see which part of the chart/;
+/** Both zones, with their prices: the lowest and the highest on the screen. */
+const ZONES = /Support is ([\d,.]+) to ([\d,.]+), the lowest prices on your screen\. .*Resistance is ([\d,.]+) to ([\d,.]+), the highest prices on your screen\./;
+const number = (s: string) => Number(s.replace(/,/g, ''));
 
 /**
  * Tara draws support and resistance on the chart the user is actually reading.
@@ -42,13 +43,11 @@ const LEVELS = /(\d+) levels? — /;
  *
  * ── WHAT IS PINNED, AND WHAT CANNOT BE ─────────────────────────────────────
  *
- * The bars are live Binance klines. How many levels today's BTCUSDT supports,
- * and whether the fit concludes anything about the tolerance, are facts about
- * the market this morning and are deliberately NOT asserted. What is asserted
- * is structural and would have caught every defect found so far: the
- * instrument survives the request, the answer is either levels or a stated
- * refusal, the trace's ticks reflect a chart that was really there, and an
- * inconclusive measurement is never presented as an ordinary result.
+ * The bars are live Binance klines, so no price is written down here. What is
+ * asserted: the instrument survives the request, support is the lowest and
+ * resistance the highest price of bars the exchange really sent (the owner's
+ * definition, 25 December 2026), and the trace's ticks reflect a chart that was
+ * really there.
  */
 
 const SYMBOL = 'BTCUSDT';
@@ -78,56 +77,36 @@ test.describe('Tara draws levels on the chart in front of the user', () => {
     await expect(page.getByText(SYMBOL).first()).toBeVisible();
   });
 
-  test('answers with levels or says why not, and never silently nothing', async ({ page }) => {
+  test('support is the lowest zone and resistance the highest, one of each', async ({ page, request }) => {
+    await page.getByRole('group', { name: 'Time of one candle' }).getByRole('button', { name: '15m' }).click();
+    await page.waitForTimeout(3000);
     await askTara(page, 'draw support and resistance');
-
     const said = await settledAnswer(page, DREW, REFUSED);
-    const drew = LEVELS.exec(said);
-
-    if (drew) {
-      // Drawing succeeded: the verifier must have read them back off the
-      // chart, which is the check that a plan cannot pass by merely running.
-      expect(said).toMatch(/✓ Make sure a chart is on screen — a chart is on screen/);
-      expect(said).toMatch(/✓ Mark support and resistance — support-resistance is on the chart/);
-      expect(said).not.toMatch(/✕ /);
-      expect(Number(drew[1])).toBeGreaterThan(0);
-      // Measured on the bars the chart really loaded, not a second window.
-      const shown = /· (\d+) bars/.exec(await chartLine(page))?.[1];
-      expect(said).toContain(`Scanned ${shown} bars`);
-    } else {
-      // A refusal is an answer. It must carry its reason and must not have
-      // left levels behind from an earlier run.
-      expect(said).toMatch(REFUSED);
+    expect(said).toMatch(/✓ Mark support and resistance — support-resistance is on the chart/);
+    const found = ZONES.exec(said);
+    expect(found, said.slice(-600)).toBeTruthy();
+    const [low, lowTop, highBottom, high] = found!.slice(1).map(number) as [number, number, number, number];
+    expect(low).toBeLessThan(lowTop);
+    expect(lowTop).toBeLessThan(highBottom);
+    expect(highBottom).toBeLessThan(high);
+    // The ends are a low and a high of real bars, and no bar between them in time goes beyond.
+    const { candles } = (await (await request.get(`/api/crypto/candles/${SYMBOL}?interval=15m&limit=1000`)).json()) as { candles: Array<{ low: number; high: number }> };
+    const near = (a: number, b: number) => Math.abs(a - b) < 0.011;
+    const at = [candles.findLastIndex((c) => near(Number(c.low), low)), candles.findLastIndex((c) => near(Number(c.high), high))].sort((a, b) => a - b) as [number, number];
+    expect(at[0]).toBeGreaterThanOrEqual(0);
+    for (const c of candles.slice(at[0], at[1] + 1)) {
+      expect(Number(c.low)).toBeGreaterThanOrEqual(low - 0.011);
+      expect(Number(c.high)).toBeLessThanOrEqual(high + 0.011);
     }
   });
 
-  /**
-   * The honesty guard.
-   *
-   * `origin: 'convention'` covers two outcomes — the standard tolerance won a
-   * comparison, or nothing was concluded and it was kept for want of an
-   * alternative. On real crypto the second is the common case, and it used to
-   * render identically to the first: "Grouped at the standard tolerance",
-   * which reads as an ordinary result while the trace two lines below said no
-   * candidate had beaten chance.
-   */
-  test('never presents an inconclusive measurement as a result', async ({ page }) => {
-    await askTara(page, 'draw support and resistance');
-    const said = await settledAnswer(page, DREW, REFUSED);
-
-    test.skip(!LEVELS.test(said), 'no levels drawn on these bars; nothing to say about provenance');
-
-    // Whichever way the fit went, the sentence has to commit to one of the
-    // three readings rather than leaving "the standard tolerance" bare.
-    expect(said).toMatch(
-      /measured on these bars|no worse here than any alternative|nothing here showed price respecting these levels/i,
-    );
-
-    // And if the floor was not cleared, the caveat is not optional.
-    if (/No candidate cleared the \d+ floor/.test(said)) {
-      expect(said).toMatch(/nothing here showed price respecting these levels/i);
-      expect(said).toMatch(/not as levels proven to be holding/i);
-    }
+  test('“where is resistance at” answers with its price, and leaves the support that is drawn', async ({ page }) => {
+    await askTara(page, 'draw support');
+    await expect.poll(() => taraTranscript(page), { timeout: 30_000 }).toMatch(/Support is [\d,.]+ to [\d,.]+, the lowest prices/);
+    await askTara(page, 'where is resistance at');
+    await expect.poll(() => taraTranscript(page), { timeout: 30_000 }).toMatch(/Resistance is [\d,.]+ to [\d,.]+, the highest prices/);
+    await askTara(page, 'is the support still holding?');
+    await expect.poll(() => taraTranscript(page), { timeout: 30_000 }).toMatch(/Yes, so far\. The last finished bar did not close below|No\. A bar closed below/);
   });
 
   test('clears what it drew, on the same chart', async ({ page }) => {

@@ -198,6 +198,31 @@ test.describe('open market', () => {
     await shot(page, 'candle-all-open');
   });
 
+  test('opened for one stock: its own footprint first, normal candles where nothing is recorded, my own charts untouched', async ({ page, request }) => {
+    await page.setViewportSize({ width: 1536, height: 864 });
+    await enter(page, request, INSIDE!);
+    await grantIntelligence(request, await accessToken(page));
+    await page.goto('/intelligence?view=footprint&stock=TESTONE');
+    await passDisciplineGate(page);
+    const first = tiles(page).first();
+    await expect(first).toHaveAttribute('data-key', 'NSE:TESTONE');
+    await expect(first).toHaveAttribute('data-rows', 'true');
+    expect(Number(await first.getAttribute('data-recorded'))).toBeGreaterThan(0);
+    await expect(page.getByTestId('fp-of-stock')).toHaveAttribute('data-stock', 'TESTONE');
+    // A change here is not kept as a choice of the person.
+    await first.getByRole('button', { name: '1m', exact: true }).click();
+    await expect(first).toHaveAttribute('data-minutes', '1');
+    expect(await page.evaluate(() => localStorage.getItem('startova.footprint'))).toBeNull();
+    await page.getByRole('button', { name: 'My own charts' }).click();
+    await expect(tiles(page)).toHaveCount(4);
+    await expect(tiles(page).first()).toHaveAttribute('data-minutes', '5');
+
+    // A name nobody knows is said so, and nothing is drawn for it.
+    await page.goto('/intelligence?view=footprint&stock=NOSUCH');
+    await expect(tiles(page)).toHaveCount(1);
+    await expect(tiles(page).getByTestId('fp-empty')).toContainText('not recorded');
+  });
+
   test('on a phone: one chart at a time, the others one tap away', async ({ page, request }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enter(page, request, INSIDE!);

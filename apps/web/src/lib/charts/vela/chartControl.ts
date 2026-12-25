@@ -51,6 +51,14 @@ export interface VelaChartController {
   listIndicators(): string[];
   availableIndicators(): Promise<NativeIndicatorSummary[]>;
   clearManualDrawings(): void;
+  /** Put a drawing tool of the library on the chart, at these times (epoch seconds). Its id, or null. */
+  placeTool(type: string, anchors: ReadonlyArray<{ time: number; price: number }>): string | null;
+  /** Take a tool in hand: the person's next clicks place it. */
+  armTool(type: string): boolean;
+  armedTool(): string | null;
+  /** The library's drawings on the chart, whoever made them. */
+  toolsOn(): Array<{ id: string; type: string }>;
+  removeTools(ids: readonly string[]): void;
 }
 
 export interface Average { id: string; type: string; length: number | null }

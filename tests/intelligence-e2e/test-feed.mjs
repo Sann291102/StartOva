@@ -16,7 +16,10 @@ import { createServer } from 'node:http';
 
 const port = Number(process.argv[2] ?? 4640);
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
-const quote = (symbol, ltp, before = ltp) => ({
+/** Prices a journey has moved, by symbol. */
+const moved = new Map();
+const quote = (symbol, fixed, before = fixed) => quoteAt(symbol, moved.get(symbol)?.ltp ?? fixed, before);
+const quoteAt = (symbol, ltp, before) => ({
   instrumentId: symbol, symbol, displayName: `Test data ${symbol}`, ltp,
   change: ltp - before, changePct: ((ltp - before) / before) * 100,
   open: before, high: Math.max(ltp, before), low: Math.min(ltp, before), close: before, previousClose: before,
@@ -61,8 +64,6 @@ const company = (symbol) => ({
   },
 });
 const display = { mode: 'live', delayMinutes: 0, source: 'TEST DATA' };
-/** Prices a journey has moved, by symbol. */
-const moved = new Map();
 const move = (q) => {
   const m = moved.get(q.symbol);
   if (!m) return q;

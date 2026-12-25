@@ -71,19 +71,23 @@ export function useFootprintBars(charts: readonly FootprintChart[]) {
 }
 
 /** Normal candles, for the time before the recording. */
-export function useFootprintCandles(chart: FootprintChart) {
+export function useFootprintCandles(chart: FootprintChart, enabled = true) {
   return useQuery({
     queryKey: ['intelligence', 'footprint', 'candles', chartId(chart)],
     queryFn: async () => ((await api(`/footprint/candles?key=${encodeURIComponent(chart.key)}&tf=${chart.minutes}`)) as { candles: FootprintCandleBar[] }).candles,
+    enabled,
     staleTime: 5 * 60_000,
     refetchInterval: 5 * 60_000,
     retry: 1,
   });
 }
 
-/** One chart's candles, old and recorded, in time order. */
-export function useFootprintSeries(chart: FootprintChart, recorded: FootprintSeriesBar[] | undefined) {
-  const candles = useFootprintCandles(chart);
-  const bars = useMemo(() => mergeCandles(candles.data ?? [], recorded ?? []), [candles.data, recorded]);
-  return { bars, waiting: candles.isPending || recorded === undefined };
+/**
+ * One chart's candles, old and recorded, in time order. A stock that is not recorded brings
+ * its own normal candles (`plain`, null while they are read): the recorder knows none of it.
+ */
+export function useFootprintSeries(chart: FootprintChart, recorded: FootprintSeriesBar[] | undefined, plain?: readonly FootprintCandleBar[] | null) {
+  const candles = useFootprintCandles(chart, plain === undefined);
+  const bars = useMemo(() => mergeCandles(plain === undefined ? candles.data ?? [] : [...(plain ?? [])], recorded ?? []), [plain, candles.data, recorded]);
+  return { bars, waiting: plain === undefined ? candles.isPending || recorded === undefined : plain === null };
 }
