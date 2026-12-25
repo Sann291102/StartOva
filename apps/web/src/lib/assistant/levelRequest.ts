@@ -16,7 +16,7 @@ const LEVELS = /\b(?:the|these|those|this|that|all|any|every|my|your|important|k
 /** Levels of another kind, and the levels of a lesson. */
 const OTHER = /\b(?:learning|lessons?|course|quiz|pivot|round|daily|circuit|extension|fib\w*|cpr|oi|open interest|value area|volume|supply|demand|liquidity|fvgs?|gaps?|risk|stop|vix)\b/i;
 /** "Contact support", "does StartOva support crypto": the other meaning of the word. */
-const HELP = /\b(?:contact|customer|help|e-?mail|phone|call|chat|tickets?|team|reach|brokers?|startova|app|page|cent(?:re|er)|agent|does|do\s+(?:you|we)|can\s+you\s+support|supports?\s+(?:for|crypto|forex|options|futures|mcx|bse|nse|us|live|hindi|telugu))\b/i;
+const HELP = /\b(?:contact|customer|help|e-?mail|phone|call|chat|tickets?|team|reach|brokers?|startova|app|page|cent(?:re|er)|agent|does|do\s+(?:you|we)|can\s+you\s+support|supports?\s+(?:for\s+)?(?:crypto|forex|options|futures|mcx|bse|nse|us|live|hindi|telugu))\b/i;
 
 const REMOVE = /\b(?:clear|erase|delete|get\s+rid\s+of|take\s+(?:them\s+|it\s+)?(?:off|away)|remove|hide|wipe)\b/i;
 export const AGAIN_RE = /\bre-?(?:calculate|compute|measure|draw|do|run|check)\b|\b(?:calculate|measure|draw|mark)\b.*\bagain\b|\b(?:refresh|update)\b/i;
@@ -26,21 +26,26 @@ const WHY = /\b(?:why|explain|describe|how\s+(?:did|do)\s+you|how\s+(?:strong|we
 const POINTS = /\b(?:this|that|these|those|the|your|my|here|it|drawn|current|last)\b/i;
 
 const NUMBERS: Record<string, number> = { one: 1, single: 1, two: 2, three: 3, four: 4, five: 5, six: 6 };
-const COUNT = /\b(one|single|two|three|four|five|six|\d{1,2})\s+(?:(?!min|minute|hour|day|week|month|bar|candle|and\b|or\b)[a-z]+\s+){0,2}(?:supports?|resist[ae]nces?|levels?|zones?)\b/i;
+/** "But keep support", "except resistance": then the other one is meant. */
+const KEEP = /\b(?:keep|leave|except|without|(?:and|but)\s+not)\s+(?:the\s+)?(support|resist[ae]nce)s?\b/i;
+const COUNT = /(?<!\bnifty\s|\bnext\s)\b(one|single|two|three|four|five|six|\d{1,2})\s+(?:(?!min|minute|hour|day|week|month|bar|candle|and\b|or\b)[a-z]+\s+){0,2}(?:supports?|resist[ae]nces?|levels?|zones?)\b/i;
 
 /** What is wanted with support and resistance, or null when the sentence is about something else. */
 export function readLevelWish(text: string): LevelWish | null {
   const r = RESISTANCE.test(text), s = SUPPORT.test(text), both = BOTH.test(text) || (r && s);
-  const helpdesk = s && !r && !both && HELP.test(text);
+  // Who says "draw" means the chart, also on "25800 call".
+  const helpdesk = s && !r && !both && HELP.test(text) && !/\b(?:draw|mark|plot|highlight)\b/i.test(text);
   const named = r || both || (s && !helpdesk);
   const levels = !named && !OTHER.test(text) && LEVELS.test(text);
-  const side: Side | undefined = both || !named ? undefined : r ? 'resistance' : 'support';
+  const kept = KEEP.exec(text)?.[1]?.toLowerCase();
+  const side: Side | undefined = kept ? (kept === 'support' ? 'resistance' : 'support') : both || !named ? undefined : r ? 'resistance' : 'support';
   const on = side ? { side } : {};
 
   if (AGAIN_RE.test(text) && !OTHER.test(text) && !helpdesk) {
     // "Refresh" and "update" alone can mean the page, the news, a profile.
-    const bare = /^\s*(?:please\s+)?(?:re-?(?:calculate|compute|measure|draw))\b(?:\s+(?:it|them|that|this|again|now|everything))*\s*[.!]?\s*$/i.test(text);
-    if (named || levels || bare || /\bre-?(?:calculate|compute|measure)\b/i.test(text)) return { op: 'again', ...on };
+    // "Recalculate" with nothing after it means what is on the chart; "recalculate my margin" does not.
+    const bare = /\bre-?(?:calculate|compute|measure|draw)\b(?:\s+(?:it|them|that|this|again|now|everything))*\s*[.!]?\s*$/i.test(text);
+    if (named || levels || bare) return { op: 'again', ...on };
   }
   if (!named && !levels) return null;
   if (REMOVE.test(text)) return { op: 'remove', ...on };

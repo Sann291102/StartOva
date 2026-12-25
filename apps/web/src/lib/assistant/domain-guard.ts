@@ -127,6 +127,9 @@ const ORDER_INTENT_RE =
 const IMPERATIVE_TRADE_RE =
   /(?:^\s*|[;,]\s*|\b(?:and|then|also|plus)\s+)(buy|sell)\b(?!\s*(\/|or\s+)?(sell|buy)?\s*(panel|ticket|pad|form|button|side|window|screen))/i;
 
+/** "Put a buy order at support": the order by its name, with a verb the list above does not have. How orders work may be asked. */
+const ORDER_BY_NAME_RE = /^(?!.*\bhow\b).*\b(?:put|make|create|set(?:\s+up)?|enter|send|prepare|raise|add|draw)\b[^.?!]*\b(?:buy|sell|limit|market|stop)\s+orders?\b/i;
+
 /** Asking for a decision rather than an observation. */
 const ADVICE_RE = new RegExp(
   [
@@ -238,7 +241,7 @@ const CAPABILITY_HINT =
 export function guardHardBoundaries(text: string): AssistantPlan | null {
   const lower = text.toLowerCase();
 
-  if (ORDER_INTENT_RE.test(lower) || IMPERATIVE_TRADE_RE.test(text)) {
+  if (ORDER_INTENT_RE.test(lower) || IMPERATIVE_TRADE_RE.test(text) || ORDER_BY_NAME_RE.test(text)) {
     return refusalPlan(
       "I can't place, modify or cancel orders — that's deliberate, not a missing feature. Order entry always stays in your hands on the Trade screen. I can open the order ticket on the contract you want, and you take it from there.",
       'order-boundary',

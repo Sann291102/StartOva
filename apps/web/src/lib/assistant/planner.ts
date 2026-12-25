@@ -221,13 +221,15 @@ export function planUtterance(text: string, today = new Date()): MultiStepPlan {
    * the comprehension guess — "I don't think this fragment is about markets" —
    * stops being able to veto a plan the same guard already accepted.
    */
+  const parts = fragments.map((f) => resolveUtterance(f, today));
+  // Every part is looked at for a hard boundary before any other part decides anything: one
+  // that is merely not understood must not end the search with "buy 50 lots" still unread.
+  const refused = parts.find((p) => p.intent === 'refusal' && p.refusalReason !== 'out-of-domain');
+  if (refused) return fromSingle(refused);
+
   const resolved: AssistantPlan[] = [];
-  for (const f of fragments) {
-    const p = resolveUtterance(f, today);
-    if (p.intent === 'refusal') {
-      if (p.refusalReason === 'out-of-domain') return fromSingle(whole);
-      return fromSingle(p);
-    }
+  for (const p of parts) {
+    if (p.intent === 'refusal') return fromSingle(whole);
     // A part that is settled without doing anything, such as too many gaps, is told and not dropped.
     if (p.intent === 'command' && p.final && !p.actions.length) return fromSingle(p);
     if (p.actions.length) resolved.push(p);

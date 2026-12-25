@@ -62,6 +62,15 @@ describe('other ways to say it', () => {
     expect(did('draw resistance on RELIANCE 15m')).toEqual([
       { type: 'selectSymbol', symbol: 'RELIANCE' }, { type: 'navigate', href: '/trade?symbol=RELIANCE' }, { type: 'chartTimeframe', timeframe: '15m' }, level({ op: 'draw', side: 'resistance' }),
     ]));
+  it.each<[string, object[]]>([
+    ['remove resistance but keep support', [level({ op: 'remove', side: 'resistance' })]],
+    ['remove all levels except support', [level({ op: 'remove', side: 'resistance' })]],
+    ['draw nifty 50 support', [{ type: 'selectSymbol', symbol: 'NIFTY' }, { type: 'navigate', href: '/trade?symbol=NIFTY' }, level({ op: 'draw', side: 'support' })]],
+    ['draw support for NIFTY', [{ type: 'selectSymbol', symbol: 'NIFTY' }, { type: 'navigate', href: '/trade?symbol=NIFTY' }, level({ op: 'draw', side: 'support' })]],
+    ['remove the indicator RSI', [{ type: 'velaIndicator', indicator: 'rsi', op: 'remove' }]],
+    ['remove the indicators', [{ type: 'velaIndicator', indicator: 'all', op: 'remove' }]],
+  ])('%s', (text, actions) => expect(did(text)).toEqual(actions));
+  it('on a contract that is named with the word call', () => expect(did('draw support on NIFTY 25800 call 22 dec').at(-1)).toEqual(level({ op: 'draw', side: 'support' })));
   it('several requests in one sentence', () => {
     expect(did('remove resistance and draw support')).toEqual([level({ op: 'remove', side: 'resistance' }), level({ op: 'draw', side: 'support' })]);
     expect(did('add RSI and draw resistance')).toEqual([{ type: 'velaIndicator', indicator: 'rsi', op: 'add' }, level({ op: 'draw', side: 'resistance' })]);
@@ -69,11 +78,11 @@ describe('other ways to say it', () => {
 });
 
 describe('what is not for the chart stays away from it', () => {
-  it.each(['contact support', 'does StartOva support crypto', 'how do I reach support', 'which brokers do you support', 'what is resistance', 'explain support and resistance', 'how does support work', 'open learning level 3', 'show the pivot levels', 'support', 'refresh the news', 'update my profile', 'what is silent mode'])('%s', (text) => {
+  it.each(['contact support', 'does StartOva support crypto', 'how do I reach support', 'which brokers do you support', 'what is resistance', 'explain support and resistance', 'how does support work', 'open learning level 3', 'show the pivot levels', 'support', 'refresh the news', 'update my profile', 'what is silent mode', 'recalculate my margin', 'show the breakdown of my portfolio', 'show me breakout stocks', 'is there support for crypto'])('%s', (text) => {
     expect(readLevelWish(text)).toBeNull();
     expect(did(text).some((a) => a.type === 'chartIndicator' || a.type === 'chartStudy' || a.type === 'setNarration')).toBe(false);
   });
-  it.each([['buy at support', 'order-boundary'], ['draw support and buy 50 lots', 'order-boundary'], ['should I buy at resistance', 'advice-boundary'], ['draw support and a stop loss', 'advice-boundary'], ['draw resistance and tell me where to sell', 'advice-boundary']])('%s is refused as a whole', (text, why) => {
+  it.each([['buy at support', 'order-boundary'], ['put a buy order at support', 'order-boundary'], ['Draw support and mark it, after that buy 50 lots', 'order-boundary'], ['draw support and show it, next buy 50 lots', 'order-boundary'], ['draw support and buy 50 lots', 'order-boundary'], ['should I buy at resistance', 'advice-boundary'], ['draw support and a stop loss', 'advice-boundary'], ['draw resistance and tell me where to sell', 'advice-boundary']])('%s is refused as a whole', (text, why) => {
     const plan = planUtterance(text);
     expect(plan.steps).toEqual([]);
     expect(plan.refusalReason).toBe(why);

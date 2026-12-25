@@ -144,7 +144,15 @@ test('the rest of her hands: indicators, other drawings, undo, modes, pages, and
   await ask(page, 'undo that', /I took back the last drawing/);
   await expect(line(page)).toContainText('Market structure');
   await ask(page, 'remove all indicators', /Taken off: .*RSI/, /no indicator is on the chart/);
+  await ask(page, 'undo that', /Back on the chart: .*RSI/);
+  await ask(page, 'what is drawn on this chart', /On the chart now: .*RSI/);
   await ask(page, 'clear the chart', /My drawings are gone\./, /my drawings are gone/);
+  await expect(line(page)).toContainText('nothing applied');
+
+  // Two requests at once: the second takes back the first, and nobody is told that something failed.
+  for (const text of ['draw resistance', 'remove resistance']) { await box(page).fill(text); await box(page).press('Enter'); await page.waitForTimeout(150); }
+  await page.waitForTimeout(1_500);
+  await expect(talk(page)).not.toContainText('Verification failed');
   await expect(line(page)).toContainText('nothing applied');
 
   for (const [text, no] of [['buy at support', "I can't place, modify or cancel orders"], ['draw support and a stop loss', "I don't give places to buy or sell."], ['should I buy at resistance', "I don't give trade calls"], ['draw where it goes next', 'I only draw what has happened.']] as const) {

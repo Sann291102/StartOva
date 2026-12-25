@@ -458,6 +458,8 @@ export function useAssistant() {
 
   /** Work on the chart that takes a moment: moving closer, an indicator, an answer of the server. */
   const workRef = useRef<Array<Promise<void>>>([]);
+  /** How many plans ran. A check that comes after a newer one would judge the wrong chart. */
+  const plansRef = useRef(0);
 
   /**
    * The only place an action becomes a side effect. Exhaustive over
@@ -829,6 +831,7 @@ export function useAssistant() {
    */
   const runPlan = useCallback(
     (plan: MultiStepPlan) => {
+      plansRef.current += 1;
       const navStep = plan.steps.find((s) => s.action.type === 'navigate');
       const tfStep = plan.steps.find((s) => s.action.type === 'chartTimeframe');
       const targetHref = navStep?.action.type === 'navigate' ? navStep.action.href : null;
@@ -877,14 +880,17 @@ export function useAssistant() {
   const verifyPlan = useCallback(
     async (turnIdToPatch: string, steps: PlanStep[], extraLines: string[] = []) => {
       if (typeof window === 'undefined') return;
+      const plans = plansRef.current;
       // Read back what is true when the work is done, not while she is still at it.
       const work = workRef.current.splice(0);
       await Promise.race([Promise.allSettled(work), new Promise((r) => setTimeout(r, LONGEST_WORK_MS))]);
       window.setTimeout(() => {
         const snap = workspaceSnapshot();
+        // Something newer has changed the chart since: then a step is told without a tick or a cross.
+        const check = (a: AssistantAction) => (plansRef.current === plans ? verifyAction(a, snap) : null);
         const verified = steps.map((s) => {
           if (s.status === 'failed' || s.status === 'pending') return s;
-          const v = verifyAction(s.action, snap);
+          const v = check(s.action);
           return v && !v.ok
             ? { ...s, status: 'failed' as const, error: v.detail }
             : s;
@@ -899,7 +905,7 @@ export function useAssistant() {
               : traceLine(
                   s.describe,
                   s.status === 'failed' ? 'failed' : 'done',
-                  s.status === 'failed' ? null : verifyAction(s.action, snap),
+                  s.status === 'failed' ? null : check(s.action),
                   s.error,
                 ),
           ),

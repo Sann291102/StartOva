@@ -14,6 +14,8 @@ export interface TaraStep {
   before?: ChartDrawing[];
   /** The indicators it switched on. */
   added?: Array<{ id: string; label: string }>;
+  /** The indicators it took off. */
+  removed?: PutBack[];
   /** The average that had to go for it. */
   replaced?: PutBack;
 }

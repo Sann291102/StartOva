@@ -93,7 +93,12 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
   }
   if (action.op === 'remove' && action.indicator === 'all') {
     const there = Array.from(new Set(ctrl.listIndicators()));
+    const lengths = ctrl.averages(), removed = there.flatMap((type) => {
+      const own = lengths.filter((a) => a.type === type);
+      return own.length ? own.map((a) => ({ type, inputs: a.length ? { length: a.length } : undefined, label: nameOf(type, a.length) })) : [{ type, label: velaIndicatorLabel(type) }];
+    });
     for (const t of there) ctrl.removeIndicator(t);
+    if (removed.length) rememberStep({ seriesKey: key, removed });
     answer(there.length ? `Taken off: ${there.map(velaIndicatorLabel).join(', ')}. Drawings stay.` : 'There is no indicator on this chart.', [`Removed ${there.length} indicators`]);
     return;
   }
@@ -395,6 +400,11 @@ export function ownDrawings(op: 'clear' | 'undo' | 'keep' | 'list', answer: Answ
   for (const { id } of step.added ?? []) ctrl?.removeById(id);
   if (step.replaced) ctrl?.addIndicator(step.replaced.type, step.replaced.inputs);
   if (step.before) setChartDrawings(key, step.before);
+  if (step.removed) {
+    for (const { type, inputs } of step.removed) ctrl?.addIndicator(type, inputs);
+    answer(`Back on the chart: ${step.removed.map((r) => r.label).join(', ')}. Colours and other settings are the usual ones.`, [`Added ${step.removed.length} indicators again`]);
+    return;
+  }
   const off = (step.added ?? []).map((a) => a.label).join(' and ');
   if (step.before) {
     const left = step.before.some((d) => d.tag !== 'user');

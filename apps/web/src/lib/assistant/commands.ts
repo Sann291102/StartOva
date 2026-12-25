@@ -144,7 +144,7 @@ const KEEP_BOTH_RE = /^\s*(?:please\s+)?keep\s+(?:them\s+)?(?:both|all)\s*[.!]?\
 /** "What is drawn on this chart?", "which indicators are on the chart". */
 const ON_CHART_RE = /\b(?:what|which|list)\b.*\b(?:drawn|drawings?|indicators?|annotations?|marked)\b.*\b(?:on\s+)?(?:the|this|my)\s+chart\b|\bwhat\s+(?:have|did)\s+you\s+(?:drawn?|drew|marked?)\b/i;
 const CLEAR_CHART_RE = new RegExp(String.raw`^\s*(?:please\s+)?(?:${TAKE_AWAY}|clean(?:\s+up)?|reset)\s+(?:up\s+)?(?:the|this|my)\s+chart\s*[.!]?\s*$`, 'i');
-const ALL_INDICATORS_RE = new RegExp(String.raw`\b(?:${TAKE_AWAY}|turn\s+off|disable)\s+(?:all|every|the)\s+(?:of\s+)?(?:the\s+|my\s+)?indicators?\b`, 'i');
+const ALL_INDICATORS_RE = new RegExp(String.raw`\b(?:${TAKE_AWAY}|turn\s+off|disable)\s+(?:(?:all|every)\s+(?:of\s+)?(?:the\s+|my\s+)?indicators?\b|(?:the|my)\s+indicators\s*[.!]?\s*$)`, 'i');
 
 function matchTaraDrawings(text: string): AssistantPlan | null {
   if (UNDO_RE.test(text)) return commandPlan('Taking it back…', [{ type: 'taraDrawings', op: 'undo' }], ['Take back the last request']);

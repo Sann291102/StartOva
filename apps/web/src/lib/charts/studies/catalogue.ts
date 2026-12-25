@@ -101,7 +101,7 @@ export const STUDY_WORDS = {
   'break-retest': { name: 'Break and retest', label: 'Find the break and its retest', ask: /\b(come|came|go|went) back\b.*\btest\b|\bretest(ed)?\b/i },
   'false-breakout': { name: 'Breakout check', label: 'Check if the breakout held', ask: /\b(real|false|fake|failed)\s+break\s?(out|down)?\b/i },
   'breakout-volume': { name: 'Volume of the break', label: 'Measure the volume of the break', ask: /\bvolume\b.*\bbreak(out|down)?\b|\bbreak(out|down)?\b.*\bvolume\b/i },
-  'breakouts': { name: 'Breakouts and breakdowns', label: 'Mark the levels that were broken', ask: /^(?!.*\bnews\b).*\b(breakouts?|break\s?downs?|breaks? (outs?|downs?)|broken (levels?|zones?|supports?|resistances?))\b/i },
+  'breakouts': { name: 'Breakouts and breakdowns', label: 'Mark the levels that were broken', ask: /^(?!.*\b(news|portfolio|stocks?|scan(ner)?|screener|watchlist|p&l|pnl|profit|costs?|charges|breakdown of)\b).*\b(breakouts?|break\s?downs?|breaks? (outs?|downs?)|broken (levels?|zones?|supports?|resistances?))\b/i },
   'daily-level': { name: 'Daily high', label: 'Show the daily level on this chart', ask: /\bdaily\s+(level|high)s?\b/i },
   'order-block': { name: 'Order block', label: 'Mark the order block', ask: /\border\s?blocks?\b/i },
   'breaker': { name: 'Breaker block', label: 'Find a zone that changed sides', ask: /\bbreaker\b|\bzones?\b.*\bflip(ped)?\b/i },
