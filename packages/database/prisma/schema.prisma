@@ -6134,9 +6134,12 @@ model StockSector {
   symbol    String   @id
   sector    String
   industry  String?
-  /// 'dhan-companyinfo'
+  /// 'dhan-companyinfo-v2'; a row from an older reader is read again once
   source    String
   fetchedAt DateTime
+  /// Market value in crore rupees when it was read (`CO.MARKET_CAP`): the
+  /// weight of the stock in its sector. Null when Dhan publishes none.
+  marketCapCr Float?
 
   @@index([sector])
 }

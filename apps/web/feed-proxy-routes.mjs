@@ -39,6 +39,8 @@ export const PUBLIC_FEED_ROUTES = [
   '/status',
   // Live quote snapshots for the index/equity universe.
   '/quotes',
+  // The shares outside F&O for the market map: the same public prices, asked for apart.
+  '/quotes/cash',
   // Instrument metadata resolved from the Dhan scrip master.
   '/instrument',
   '/instrument/option',

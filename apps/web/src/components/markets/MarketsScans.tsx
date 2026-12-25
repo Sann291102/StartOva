@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button, Change, ConfirmAction, DataTable, Dialog, Field, SectorMap, SectorMapKey, SegmentedControl, SelectInput, Skeleton, TextInput, UiLink, Unavailable, buttonClasses, type DataColumn } from '@startova/ui';
+import { Button, Change, ConfirmAction, DataTable, Dialog, Field, SectorMapKey, SegmentedControl, SelectInput, Skeleton, TextInput, TileMap, UiLink, Unavailable, buttonClasses, type DataColumn } from '@startova/ui';
 import { api } from '@/lib/api';
+import { bySector } from './MarketsMap';
 import { saveCsv } from '@/lib/csv';
 import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
@@ -178,7 +179,7 @@ export function MarketsScans() {
       ) : rows.length === 0 ? (
         <Unavailable reason="No stock fits all of these conditions right now." detail="Prices move, so this can change during the day." />
       ) : asMap ? (
-        <><SectorMapKey className="overflow-x-auto pb-3" /><SectorMap height={420} label={`${rows.length} stocks of this scan by sector`} stocks={rows.map((r) => ({ symbol: r.symbol, sector: r.sector, changePct: r.changePct, size: Math.max(r.valueCr ?? 0, 1) }))} onOpen={(s) => window.location.assign(`/trade?symbol=${encodeURIComponent(s)}`)} /></>
+        <><SectorMapKey className="overflow-x-auto pb-3" /><TileMap label={`${rows.length} stocks of this scan by sector`} groups={bySector(rows.map((r) => ({ symbol: r.symbol, sector: r.sector, changePct: r.changePct, size: Math.max(r.valueCr ?? 0, 1) })))} onOpen={(s) => window.location.assign(`/trade?symbol=${encodeURIComponent(s)}`)} /></>
       ) : (
         <DataTable caption="Stocks that match" columns={show === 'technical' && has ? technical : has ? [...columns.filter((c) => c.key !== 'gap' && c.key !== 'range'), ...history] : columns} rows={rows} rowKey={(r) => r.symbol} maxHeight="max(360px, calc(100dvh - 420px))" className={behind ? 'opacity-55' : undefined} />
       )}

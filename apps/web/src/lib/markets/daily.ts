@@ -55,12 +55,19 @@ export function daySides(stocks: readonly DhanLiveQuote[], names: Readonly<Recor
   return out;
 }
 
-/** The plain average of the stocks of a sector for one period. Stocks without that history are left out of it. */
-export function sectorSince(stocks: readonly DhanLiveQuote[], sectorOf: Readonly<Record<string, string>>, names: Readonly<Record<string, DailyFigures>>, period: Period): Map<string, number> {
-  const groups = new Map<string, number[]>();
+/**
+ * The average of the stocks of a sector for one period, by the same rule as the day (`sectorMoves`): weighed by market
+ * value, or plain when a value is missing. Stocks without that history are left out of it.
+ */
+export function sectorSince(stocks: readonly DhanLiveQuote[], sectorOf: Readonly<Record<string, string>>, names: Readonly<Record<string, DailyFigures>>, period: Period, capOf: Readonly<Record<string, number>> = {}): Map<string, number> {
+  const groups = new Map<string, Array<{ move: number; cap: number | undefined }>>();
   for (const q of stocks) {
     const [sector, move] = [sectorOf[q.symbol], moveSince(q.ltp, names[q.symbol], period)];
-    if (sector && move !== null) groups.set(sector, [...(groups.get(sector) ?? []), move]);
+    if (sector && move !== null) groups.set(sector, [...(groups.get(sector) ?? []), { move, cap: capOf[q.symbol] }]);
   }
-  return new Map(Array.from(groups, ([sector, moves]) => [sector, moves.reduce((a, m) => a + m, 0) / moves.length]));
+  return new Map(Array.from(groups, ([sector, list]) => {
+    const weighed = list.every((x) => known(x.cap) && x.cap > 0);
+    const weight = (x: { cap: number | undefined }) => (weighed ? x.cap! : 1);
+    return [sector, list.reduce((a, x) => a + x.move * weight(x), 0) / list.reduce((a, x) => a + weight(x), 0)];
+  }));
 }

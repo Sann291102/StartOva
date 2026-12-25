@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { BreadthBar, Change, RankedBars, Section, SectorMap, Skeleton, UiLink, Unavailable, buttonClasses, cn, mapStep } from '@startova/ui';
+import { BreadthBar, Change, RankedBars, Section, Skeleton, TileMap, UiLink, Unavailable, buttonClasses, cn, mapFill } from '@startova/ui';
 import { mapStocks } from '@/components/markets/MarketsMap';
 import { StockCard } from '@/components/markets/StockCard';
 import { tradeHref } from '@/components/markets/StockName';
@@ -14,6 +14,8 @@ import { daySides, type Sides } from '@/lib/markets/daily';
 import { breadthOf, fmtAsOfIst, latestUpdate, rankSectors } from '@/lib/markets/homeSummary';
 import { eachOnce, known } from '@/lib/markets/stocks';
 import { useDaily } from '@/lib/query/useDaily';
+import { sectorTone, shutWords } from '@/lib/markets/tone';
+import { useMoment } from '@/lib/markets/useMoment';
 import { usePortfolioSummary } from '@/lib/query/usePortfolio';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { HomeChart } from './HomeChart';
@@ -77,6 +79,9 @@ function IndexCard({ symbol, name }: { symbol: string; name: string }) {
   );
 }
 
+/** As many tiles as the place on Home holds, each with its name. The map has the rest. */
+const ON_HOME = 36;
+
 function DeskHome() {
   const { state, at, status, vix } = useMarketWords();
   const greeting = useGreeting();
@@ -88,7 +93,9 @@ function DeskHome() {
   const breadth = live ? breadthOf(stocks) : null;
   const { names, has, day } = useDaily();
   const sides = useMemo(() => (live && has ? daySides(stocks, names) : null), [live, has, stocks, names]);
-  const tiles = useMemo(() => mapStocks(stocks, sectorOf), [stocks, sectorOf]);
+  const moment = useMoment();
+  const tiles = useMemo(() => mapStocks(stocks, sectorOf, moment).sort((a, b) => b.size - a.size).slice(0, ON_HOME), [stocks, sectorOf, moment]);
+  const heads = useMemo(() => [{ name: 'Most traded', text: `${tiles.length} of ${stocks.length} F&O stocks`, stocks: tiles }], [tiles, stocks.length]);
   return (
     <>
       <header className="flex flex-wrap items-center gap-x-3.5 gap-y-1 pb-3 pt-3.5">
@@ -115,7 +122,8 @@ function DeskHome() {
         <Movers />
         <section aria-labelledby="home-map" className="min-w-0 max-[1300px]:col-span-2">
           <div className="flex items-center justify-between pb-1.5"><h2 id="home-map" className="text-[14px] font-semibold">F&O stocks, today</h2><More href="/markets/map">Open map</More></div>
-          {live && loading ? <Skeleton className="h-[306px] w-full" /> : live && tiles.length > 0 ? <SectorMap stocks={tiles} height={306} label={`${tiles.length} stocks by sector`} onOpen={setOpen} /> : status === 'loading' ? <Skeleton className="h-[306px] w-full" /> : <Unavailable reason="There is no map without live prices." />}
+          {live && loading ? <Skeleton className="h-[306px] w-full" /> : live && tiles.length > 0 ? <TileMap compact groups={heads} label="Most traded F&O stocks" onOpen={setOpen} /> : status === 'loading' ? <Skeleton className="h-[306px] w-full" /> : <Unavailable reason="There is no map without live prices." />}
+          {live && tiles.length > 0 && !moment.open && <p className="pt-1.5 text-[12px] text-muted">{shutWords(moment)}</p>}
         </section>
       </div>
 
@@ -158,7 +166,7 @@ function PhoneHome() {
       <section aria-labelledby="phone-sectors" className="pt-4">
         <div className="flex items-center justify-between pb-2"><h2 id="phone-sectors" className="text-[14px] font-semibold">Today by sector</h2><UiLink href="/markets/map" className="text-[14px] text-accent">Open map</UiLink></div>
         <ul className="grid grid-cols-4 gap-0.5">
-          {ranking.rows.map((r) => <li key={r.key}><UiLink href={r.href} className="relative flex min-h-[53px] flex-col items-center justify-center px-1 text-center text-[12px] text-fill-on"><SectorFill change={r.changePct} /><span className="relative line-clamp-1">{r.name}</span><b className="relative tabular-nums">{known(r.changePct) ? `${r.changePct > 0 ? '+' : r.changePct < 0 ? '−' : ''}${Math.abs(r.changePct).toFixed(2)}%` : 'No price'}</b></UiLink></li>)}
+          {ranking.rows.map((r) => <li key={r.key}><UiLink href={r.href} className={`relative flex min-h-[53px] flex-col items-center justify-center px-1 text-center text-[12px] ${known(r.changePct) ? 'text-fill-on' : 'border border-dashed border-border2 text-text'}`}><SectorFill change={r.changePct} /><span className="relative line-clamp-1">{r.name}</span><b className="relative tabular-nums">{known(r.changePct) ? `${r.changePct > 0 ? '+' : r.changePct < 0 ? '−' : ''}${Math.abs(r.changePct).toFixed(2)}%` : 'No price'}</b></UiLink></li>)}
         </ul>
       </section>
       <section aria-labelledby="phone-moving" className="pt-4"><h2 id="phone-moving" className="text-[14px] font-semibold">Moving most</h2>
@@ -178,7 +186,8 @@ function PhoneHome() {
 
 /** The colour behind a sector tile, the same seven steps as the map. */
 function SectorFill({ change }: { change: number | null }) {
-  return <span aria-hidden="true" className="absolute inset-0" style={{ background: known(change) ? `var(--map-${mapStep(change)})` : 'var(--map-none)' }} />;
+  const tone = sectorTone(change, useMoment());
+  return <span aria-hidden="true" className="absolute inset-0" style={{ background: mapFill(tone.step, tone.why === 'stale') }} />;
 }
 
 /** The first visit: where to begin, instead of empty tables. */

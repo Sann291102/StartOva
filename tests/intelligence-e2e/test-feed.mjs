@@ -2,7 +2,8 @@
  * TEST DATA price feed for the journeys that need a price and no provider:
  * three TEST stocks (TESTONE stays at 100), the index and sector names the screens
  * look for with round made-up values, always "open", in the shapes of the live-feed
- * bridge. The prices never move unless a journey moves one, so a journey can say to the paisa what a paper
+ * bridge. A price moves only when a journey asks for it (`/test/price?symbol=TESTTWO&ltp=245`,
+ * with `&old=1` for a price of twenty minutes ago, and without `ltp` to put it back), so a journey can say to the paisa what a paper
  * account must hold.
  *
  * Run: node test-feed.mjs [port] [many] [closed], and point DHAN_LIVE_URL and FEED_PROXY_TARGET
@@ -15,9 +16,9 @@ import { createServer } from 'node:http';
 
 const port = Number(process.argv[2] ?? 4640);
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
-/** Prices a journey has set itself, with `/test/price?symbol=TESTONE&ltp=101`; without `ltp` the fixed one is back. */
-const set = new Map();
-const quote = (symbol, fixed, before = fixed) => quoteAt(symbol, set.get(symbol) ?? fixed, before);
+/** Prices a journey has moved, by symbol. */
+const moved = new Map();
+const quote = (symbol, fixed, before = fixed) => quoteAt(symbol, moved.get(symbol)?.ltp ?? fixed, before);
 const quoteAt = (symbol, ltp, before) => ({
   instrumentId: symbol, symbol, displayName: `Test data ${symbol}`, ltp,
   change: ltp - before, changePct: ((ltp - before) / before) * 100,
@@ -36,6 +37,19 @@ const crowd = (prefix, n) => Array.from({ length: many ? n : 0 }, (_, i) => {
   const open = before * (1 + wave(i + 50) * 0.015);
   return { ...q, open, high: Math.max(q.ltp, open) * 1.006, low: Math.min(q.ltp, open) * 0.995, volume: Math.round(1e5 + Math.abs(wave(i + 9)) ** 2 * 9e6) };
 });
+/** TEST shares outside F&O, for the market map; the last one has never traded. `TEST_CASH=2400` makes as many as NSE has. */
+const cash = () => {
+  const n = Number(process.env.TEST_CASH ?? 12);
+  const fields = ['id', 'symbol', 'name', 'ltp', 'previousClose', 'changePct', 'open', 'high', 'low', 'volume', 'session', 'at', 'live'];
+  const rows = Array.from({ length: n }, (_, i) => {
+    const symbol = `CASH${String(i + 1).padStart(4, '0')}`;
+    if (i === n - 1) return [symbol, symbol, `Test data ${symbol}`, null, null, null, null, null, null, null, null, null, 0];
+    const before = 50 + ((i * 131) % 900);
+    const ltp = Math.round(before * (1 + wave(i + 7 + (process.env.TEST_CASH ? Date.now() / 1e4 : 0)) * 0.04) * 20) / 20;
+    return [symbol, symbol, `Test data ${symbol}`, ltp, before, ((ltp - before) / before) * 100, before, Math.max(ltp, before) * 1.01, Math.min(ltp, before) * 0.99, 1000 * (i + 1), today(), new Date().toISOString(), 1];
+  });
+  return { marketOpen: openNow, servedAt: new Date().toISOString(), display, fields, rows };
+};
 const SECTORS = ['Banks', 'Metals', 'IT services', 'Pharma', 'Energy', 'Autos', 'Consumer', 'Finance', 'Construction', 'Power', 'Chemicals', 'Telecom'];
 /** Test sectors, in the shape of the company information of the bridge. */
 const sectorOf = (symbol) => SECTORS[[...symbol].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % SECTORS.length];
@@ -50,11 +64,16 @@ const company = (symbol) => ({
   },
 });
 const display = { mode: 'live', delayMinutes: 0, source: 'TEST DATA' };
+const move = (q) => {
+  const m = moved.get(q.symbol);
+  if (!m) return q;
+  return { ...q, ltp: m.ltp, change: m.ltp - q.previousClose, changePct: ((m.ltp - q.previousClose) / q.previousClose) * 100, updatedAt: new Date(Date.now() - (m.old ? 20 * 60_000 : 0)).toISOString() };
+};
 const snapshot = () => ({
   marketOpen: openNow,
   indices: [quote('NIFTY', 10_100, 10_000), quote('BANKNIFTY', 19_800, 20_000), quote('SENSEX', 30_000), quote('FINNIFTY', 9_090, 9_000), quote('INDIAVIX', 10)],
   sectors: [quote('NIFTYIT', 5_100, 5_000), quote('NIFTYPHARMA', 4_950, 5_000)],
-  stocks: [quote('TESTONE', 100), quote('TESTTWO', 252.5, 250), quote('TESTTHREE', 49.5, 50), ...crowd('TEST', 205)], etfs: crowd('TESTETF', 40),
+  stocks: [quote('TESTONE', 100), quote('TESTTWO', 252.5, 250), quote('TESTTHREE', 49.5, 50), ...crowd('TEST', 205)].map(move), etfs: crowd('TESTETF', 40),
   commodities: many ? [quote('GOLD', 96_550, 96_250), quote('SILVER', 91_205, 91_590), quote('CRUDEOIL', 6_124, 6_056), quote('NATURALGAS', 248.3, 253.1), quote('COPPER', 850)] : [], display,
 });
 
@@ -161,12 +180,15 @@ createServer((req, res) => {
   };
   if (url.pathname === '/status') return json({ marketOpen: openNow, feedStatus: 'connected', display });
   if (url.pathname === '/health') return json({ status: 'ok', reason: null, marketOpen: openNow, feedStatus: 'connected', feedReason: null, lastTickAgeMs: 0, credential: { healthy: true, lastFault: null }, display });
-  if (url.pathname === '/test/price') {
-    const ltp = Number(url.searchParams.get('ltp'));
-    if (ltp > 0) set.set(url.searchParams.get('symbol'), ltp); else set.delete(url.searchParams.get('symbol'));
-    return json({ set: Object.fromEntries(set) });
-  }
   if (url.pathname === '/quotes') return json(snapshot());
+  if (url.pathname === '/quotes/cash') return json(cash());
+  if (url.pathname === '/test/price') {
+    const symbol = url.searchParams.get('symbol') ?? '';
+    const ltp = Number(url.searchParams.get('ltp'));
+    if (ltp > 0) moved.set(symbol, { ltp, old: url.searchParams.get('old') === '1' });
+    else moved.delete(symbol);
+    return json({ moved: Object.fromEntries(moved) });
+  }
   if (url.pathname === '/companyinfo') return json({ info: company((url.searchParams.get('symbol') ?? '').toUpperCase()) });
   if (url.pathname === '/instrument') {
     const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase();

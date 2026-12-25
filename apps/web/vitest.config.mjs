@@ -195,7 +195,10 @@ export default defineConfig({
       'src/lib/markets/quoteDisplay.test.ts',
       'src/lib/markets/homeSummary.test.ts',
       // Task 9B: the words a customer sees about the price source and delay.
+      'src/lib/markets/daily.test.ts',
       'src/lib/markets/markets.test.ts',
+      // The sector map: one colour rule, old and missing prices, the sector figure, every stock drawn.
+      'src/lib/markets/tone.test.tsx',
       'src/components/research/new/research.test.tsx',
       'src/lib/markets/displayLabel.test.ts',
       // Chart-detection routing. Pins the collision between "mark the fair

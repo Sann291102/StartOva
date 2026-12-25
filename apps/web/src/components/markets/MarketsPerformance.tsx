@@ -8,6 +8,8 @@ import { breadthOf } from '@/lib/markets/homeSummary';
 import { PERIODS, moveSince, sectorSince, type Period } from '@/lib/markets/daily';
 import { eachOnce, known, sectorMoves, type SectorMove } from '@/lib/markets/stocks';
 import { useDaily } from '@/lib/query/useDaily';
+import { counts } from '@/lib/markets/tone';
+import { useMoment } from '@/lib/markets/useMoment';
 import { useSectors } from '@/lib/query/useSectors';
 
 const OF = [{ value: 'sectors', label: 'Sectors' }, { value: 'indices', label: 'Indices' }, { value: 'stocks', label: 'Stocks' }, { value: 'commodities', label: 'Commodities' }] as const;
@@ -20,13 +22,14 @@ type Of = (typeof OF)[number]['value'];
 export function MarketsPerformance() {
   const [params, set] = useAddress();
   const { quotes, sectors, stocks, commodities, status } = usePrices();
-  const { sectorOf, loading } = useSectors();
   const { names, has, day } = useDaily();
+  const { sectorOf, capOf, loading } = useSectors();
+  const moment = useMoment();
   const of: Of = OF.find((o) => o.value === params.get('of'))?.value ?? 'sectors';
   const all = useMemo(() => eachOnce(stocks), [stocks]);
-  const moves = useMemo(() => sectorMoves(all, sectorOf), [all, sectorOf]);
+  const moves = useMemo(() => sectorMoves(all, sectorOf, capOf, (q) => counts(q, moment)), [all, sectorOf, capOf, moment]);
   const breadth = breadthOf(all);
-  const since = useMemo(() => Object.fromEntries(PERIODS.map((p) => [p.key, sectorSince(all, sectorOf, names, p.key)])) as Record<Period, Map<string, number>>, [all, sectorOf, names]);
+  const since = useMemo(() => Object.fromEntries(PERIODS.map((p) => [p.key, sectorSince(all, sectorOf, names, p.key, capOf)])) as Record<Period, Map<string, number>>, [all, sectorOf, names, capOf]);
   const table = params.get('as') === 'table';
 
   if (status === 'loading') return <Skeleton className="h-[480px] w-full" />;
@@ -65,7 +68,7 @@ export function MarketsPerformance() {
         {of === 'sectors' && <SegmentedControl label="Show as" value={table ? 'table' : 'bars'} onChange={(v) => set({ as: v === 'table' ? 'table' : null })} options={[{ value: 'bars', label: 'Bars' }, { value: 'table', label: 'Table' }]} />}
       </div>
       <p className="py-2 text-[12px] text-muted">
-        Today against the close before.{of === 'sectors' && ' A sector is the plain average of its F&O stocks.'}{day ? ` Longer periods compare the price now with the close of that day, from daily candles up to ${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' })}.` : ' Longer periods appear when the server has collected the daily candles.'}{day && of === 'commodities' && ' There are none for commodities.'}
+        Today against the close before.{of === 'sectors' && (moves.some((m) => m.basis === 'plain') ? ' A sector is the average of its F&O stocks: weighed by market value, or plain where a value is missing.' : ' A sector is the average of its F&O stocks, weighed by market value.')}{day ? ` Longer periods compare the price now with the close of that day, from daily candles up to ${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' })}.` : ' Longer periods appear when the server has collected the daily candles.'}{day && of === 'commodities' && ' There are none for commodities.'}
       </p>
       <div className={cn('grid gap-x-8 gap-y-5 max-[1000px]:grid-cols-1', has && of !== 'commodities' && !table ? 'grid-cols-3 max-[1300px]:grid-cols-2' : 'grid-cols-2')}>
         {!(table && of === 'sectors') && bars.map(([title, rows]) => (

@@ -372,8 +372,13 @@ test('Buy and Sell always lead to the form and to the side that was pressed', as
 
   // Put back from another page: the account keeps that one, and not the one before.
   await page.goto('/news');
-  await page.keyboard.press('Control+k');
-  await page.getByRole('combobox', { name: /^Search/ }).or(page.getByRole('searchbox', { name: /^Search stocks, pages/ })).or(page.getByLabel('Search stocks, pages, lessons and commands')).first().fill('Reset the layout');
+  const search = page.getByRole('dialog', { name: 'Search' }).getByRole('combobox');
+  // The page hears the keys only once its script runs, so they are pressed again until the search opens.
+  await expect(async () => {
+    if (!(await search.isVisible())) await page.keyboard.press('Control+k');
+    await expect(search).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
+  await search.fill('Reset the layout');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(1_500);
   await page.goto('/trade?symbol=TESTONE');

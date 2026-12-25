@@ -66,10 +66,19 @@ export class MarketsController {
     private readonly scans: ScansService,
   ) {}
 
-  /** Which sector each F&O stock belongs to. A classification: no prices and nothing of Intelligence. */
+  /**
+   * Which sector and industry each NSE share belongs to, and its market value in
+   * crore rupees: the weight of the stock in its sector. A classification: no
+   * prices and nothing of Intelligence.
+   */
   @Get('sectors')
   async sectors() {
-    return { sectors: Object.fromEntries(await this.sectorMap.sectorOf()) };
+    const rows = await this.sectorMap.classes();
+    return {
+      sectors: Object.fromEntries(rows.map((r) => [r.symbol, r.sector])),
+      industries: Object.fromEntries(rows.flatMap((r) => (r.industry ? [[r.symbol, r.industry]] : []))),
+      marketCapCr: Object.fromEntries(rows.flatMap((r) => (r.marketCapCr ? [[r.symbol, r.marketCapCr]] : []))),
+    };
   }
 
   @HttpCode(200)

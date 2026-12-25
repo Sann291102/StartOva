@@ -26,26 +26,50 @@ export interface SectorMove {
   up: number;
   unchanged: number;
   down: number;
-  /** The plain average of its stocks with a known move. */
   changePct: number | null;
+  /** How `changePct` was worked out; null when it is. */
+  basis: 'value' | 'plain' | null;
 }
 
-/** Best first. A stock without a sector is left out; without a known move it counts as a stock and nothing else. */
-export function sectorMoves(stocks: readonly DhanLiveQuote[], sectorOf: Readonly<Record<string, string>>): SectorMove[] {
+/**
+ * How a sector moved: the change of each stock, weighed by its market value
+ * (Σ value × change ÷ Σ value), so a large company counts for more. The values
+ * are Dhan's full market values, read weekly, not NSE's free-float weights, so a
+ * sector here is close to an NSE sector index and not equal to it. When the
+ * value of any counted stock is missing, a weighed figure would silently leave
+ * that stock out, so the whole sector falls back to the plain average, and
+ * `basis` says so.
+ *
+ * Best first. A stock without a sector is left out. One without a move that
+ * `counts` (no price, or a price of an earlier session) counts as a stock and
+ * nothing else.
+ */
+export function sectorMoves(
+  stocks: readonly DhanLiveQuote[],
+  sectorOf: Readonly<Record<string, string>>,
+  capOf: Readonly<Record<string, number>> = {},
+  counts: (q: DhanLiveQuote) => boolean = (q) => known(q.changePct),
+): SectorMove[] {
   const groups = new Map<string, DhanLiveQuote[]>();
   for (const q of stocks) {
     const sector = sectorOf[q.symbol];
     if (sector) groups.set(sector, [...(groups.get(sector) ?? []), q]);
   }
   return Array.from(groups, ([sector, list]) => {
-    const moves = list.map((q) => q.changePct).filter(known);
+    const counted = list.filter((q) => known(q.changePct) && counts(q));
+    const moves = counted.map((q) => q.changePct!);
+    const caps = counted.map((q) => capOf[q.symbol]);
+    const weighed = caps.length > 0 && caps.every((c) => known(c) && c > 0);
+    const weights = moves.map((_, i) => (weighed ? caps[i]! : 1));
+    const total = weights.reduce((a, w) => a + w, 0);
     return {
       sector,
       stocks: list.length,
       up: moves.filter((m) => m > 0).length,
       unchanged: moves.filter((m) => m === 0).length,
       down: moves.filter((m) => m < 0).length,
-      changePct: moves.length ? moves.reduce((a, m) => a + m, 0) / moves.length : null,
+      changePct: moves.length ? moves.reduce((a, m, i) => a + m * weights[i]!, 0) / total : null,
+      basis: moves.length === 0 ? null : weighed ? ('value' as const) : ('plain' as const),
     };
   }).sort((a, b) => (b.changePct ?? -Infinity) - (a.changePct ?? -Infinity) || a.sector.localeCompare(b.sector));
 }

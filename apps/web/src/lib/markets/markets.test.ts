@@ -35,13 +35,13 @@ describe('figures from the feed', () => {
     const of = { A: 'Metals', B: 'Metals', C: 'Metals', D: 'Banks', E: 'Energy' };
     const rows = sectorMoves([quote('A', { changePct: 3 }), quote('B', { changePct: -1 }), quote('C', { changePct: null }), quote('D', { changePct: 0 }), quote('E', { changePct: null }), quote('F')], of);
     expect(rows).toEqual([
-      { sector: 'Metals', stocks: 3, up: 1, unchanged: 0, down: 1, changePct: 1 },
-      { sector: 'Banks', stocks: 1, up: 0, unchanged: 1, down: 0, changePct: 0 },
-      { sector: 'Energy', stocks: 1, up: 0, unchanged: 0, down: 0, changePct: null },
+      { sector: 'Metals', stocks: 3, up: 1, unchanged: 0, down: 1, changePct: 1, basis: 'plain' },
+      { sector: 'Banks', stocks: 1, up: 0, unchanged: 1, down: 0, changePct: 0, basis: 'plain' },
+      { sector: 'Energy', stocks: 1, up: 0, unchanged: 0, down: 0, changePct: null, basis: null },
     ]);
   });
   it('draws every stock, an unpriced one without a move', () => {
-    const tiles = mapStocks([quote('A'), quote('B', { ltp: null, changePct: 5, volume: null })], { A: 'Metals' });
+    const tiles = mapStocks([quote('A'), quote('B', { ltp: null, changePct: 5, volume: null })], { A: 'Metals' }, { open: true, preOpen: false, stalled: false, session: null, newest: null });
     expect(tiles).toMatchObject([{ symbol: 'A', sector: 'Metals', changePct: 1, size: 10 }, { symbol: 'B', sector: null, changePct: null }]);
     expect(tiles[1]!.size).toBeGreaterThan(0);
   });

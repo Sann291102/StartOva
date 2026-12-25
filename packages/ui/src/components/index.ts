@@ -21,5 +21,5 @@ export { InfoStrip, StripItem, type InfoStripProps, type StripItemProps } from '
 export * from './text';
 export { Tabs, SegmentedControl, DayPicker, type TabsProps, type SegmentedControlProps, type DayPickerProps } from './choices';
 export { DataTable, type DataTableProps, type DataColumn, type DataSort } from './DataTable';
-export { BreadthBar, RankedBars, DataList, SectorMap, SectorMapKey, SymbolPeek, mapStep, type MapStock, type PeekStock, type RankedRow } from './market';
+export { BreadthBar, RankedBars, DataList, SectorMap, SectorMapKey, SymbolPeek, TileMap, mapFill, mapStep, type MapStock, type TileGroup, type PeekStock, type RankedRow } from './market';
 export * from './windows';
