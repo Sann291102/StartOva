@@ -227,7 +227,8 @@ test('the routes refuse a stranger, another person, a bad request and too many',
   expect((await ask.get(`${API}/nse/events?from=2026-01-01&to=2026-12-31`)).status()).toBe(400);
 
   const sectors = (await (await ask.get(`${API}/markets/sectors`, { headers: mine })).json()) as Record<string, unknown>;
-  expect(Object.keys(sectors)).toEqual(['sectors']);
+  // A classification and the weight of each stock: no price, nothing of Intelligence.
+  expect(Object.keys(sectors)).toEqual(['sectors', 'industries', 'marketCapCr']);
   const many = await Promise.all(Array.from({ length: 70 }, () => ask.post(`${API}/markets/scan`, { headers: mine, data: {} }).then((r) => r.status())));
   expect(many).toContain(429);
   await other.context().close();
