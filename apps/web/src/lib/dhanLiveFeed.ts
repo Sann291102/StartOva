@@ -340,6 +340,26 @@ export async function fetchDhanOptionChain(symbol: string, expiryIso: string): P
   }
 }
 
+/** The last chain Dhan sent for an expiry, however old, with the time it was sent. */
+export interface SavedOptionChain extends DhanOptionChain {
+  chainAt: string;
+}
+
+/**
+ * For the page to SHOW while there is no chain, always with its time. Never a
+ * price for an order or a position. Null when none is kept or none can be read.
+ */
+export async function fetchSavedOptionChain(symbol: string, expiryIso: string): Promise<SavedOptionChain | null> {
+  try {
+    const res = await fetch(`${DHAN_LIVE_URL}/optionchain?symbol=${encodeURIComponent(symbol)}&expiry=${encodeURIComponent(expiryIso)}&saved=1`);
+    if (!res.ok) return null;
+    const saved = ((await res.json()) as { saved?: SavedOptionChain | null }).saved;
+    return saved && Array.isArray(saved.strikes) && saved.strikes.length > 0 && Number.isFinite(Date.parse(saved.chainAt)) ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * One listed option contract's identity, from the bridge's `/instrument/option`
  * route — the same `optionContractIndex` (built from Dhan's scrip master) that

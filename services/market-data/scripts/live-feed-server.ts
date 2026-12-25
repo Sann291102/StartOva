@@ -11,6 +11,7 @@ import {
   DhanCredential,
   DhanMarketFeed,
   candleFetchDays,
+  ContractExpiries,
   loadScripMasterCsv,
   OptionLegLedger,
   DEFAULT_SILENCE_TIMEOUT_MS,
@@ -35,6 +36,7 @@ import {
   decodeDhanTokenExpiry,
   minutesUntil,
   previousCloseFromDailyBars,
+  SavedChains,
   toQuoteView,
   venueForExchangeSegment,
   type PriceSource,
@@ -771,6 +773,38 @@ function persistLastPrices(): void {
     renameSync(tmp, LAST_PRICE_FILE);
   } catch (err) {
     console.warn(`[last-price] could not persist to ${LAST_PRICE_FILE}: ${String(err)}`);
+  }
+}
+
+/**
+ * The last option chains Dhan sent, kept between runs beside the last prices.
+ * Shown by the option chain page, with their time, while Dhan does not answer.
+ * They never price anything: see `saved-chains.ts`.
+ */
+const CHAIN_FILE = process.env.DHAN_LIVE_CHAIN_FILE || resolve(dirname(LAST_PRICE_FILE), 'option-chains.json');
+const savedChains = new SavedChains<OptionStrikeOut>();
+
+function restoreSavedChains(): void {
+  try {
+    const restored = savedChains.restore(JSON.parse(readFileSync(CHAIN_FILE, 'utf8')), tradingDateIso(), Date.now());
+    console.log(`[option-chain] recovered ${restored} saved chains from ${CHAIN_FILE}`);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code !== 'ENOENT') console.warn(`[option-chain] could not read ${CHAIN_FILE}: ${String(err)}`);
+  }
+}
+
+function persistSavedChains(): void {
+  const chains = savedChains.takeChanges(tradingDateIso());
+  if (!chains) return;
+  try {
+    mkdirSync(dirname(CHAIN_FILE), { recursive: true });
+    const tmp = `${CHAIN_FILE}.tmp`;
+    writeFileSync(tmp, JSON.stringify(chains), 'utf8');
+    renameSync(tmp, CHAIN_FILE);
+  } catch (err) {
+    savedChains.markChanged();
+    console.warn(`[option-chain] could not persist to ${CHAIN_FILE}: ${String(err)}`);
   }
 }
 
@@ -2311,12 +2345,17 @@ async function main(): Promise<void> {
     displayName: string;
   }
   const optionContractIndex = new Map<string, OptionContract>();
+  /** The same contracts' expiry days, for when Dhan's own list cannot be read. */
+  const contractExpiries = new ContractExpiries();
   for (const row of rows) {
     if (row.instrument !== 'OPTIDX' && row.instrument !== 'OPTSTK') continue;
     if (!row.expiryDate || row.strikePrice == null || !row.optionType) continue;
     const underlying = (row.underlyingSymbol || underlyingFromContractSymbol(row.tradingSymbol) || '').toUpperCase();
     if (!underlying) continue;
     const type = row.optionType.toUpperCase().startsWith('C') ? 'CE' : 'PE';
+    // A stock's chain is the one of NSE (`OptionUnderlying`), and BSE lists options
+    // on the same stock with other expiry days: those would open an empty chain.
+    if (row.instrument === 'OPTIDX' || row.exchangeSegment === 'NSE_FNO') contractExpiries.add(underlying, row.expiryDate);
     optionContractIndex.set(`${underlying}|${ymd(row.expiryDate)}|${row.strikePrice}|${type}`, {
       securityId: row.securityId,
       exchangeSegment: row.exchangeSegment,
@@ -2463,6 +2502,7 @@ async function main(): Promise<void> {
   // shutdown. This is what makes a restart after the close come up showing the
   // previous session's prices instead of nothing.
   restoreLastPrices();
+  restoreSavedChains();
 
   // Backfill the indices from the last traded session's bars.
   //
@@ -2590,6 +2630,9 @@ async function main(): Promise<void> {
   // Checkpoint the last valid prices so a restart recovers them. Every five
   // minutes while running, and once on the way out.
   setInterval(persistLastPrices, 5 * 60_000).unref();
+  // Sooner than the prices: a chain is only here when somebody opened it, and a
+  // stopped process on Windows runs no shutdown. Nothing is written without a change.
+  setInterval(persistSavedChains, 60_000).unref();
 
   // Refuse to open a Dhan socket when another bridge already holds the port.
   // The socket used to open first and the process died on EADDRINUSE a moment
@@ -3167,6 +3210,27 @@ async function main(): Promise<void> {
           // path. The named fault is what stops the consumer concluding
           // otherwise, which is the 2026-08-17 "NIFTY has no live option chain"
           // bug at its source.
+          //
+          // The expiries themselves are still known: the scrip master lists every
+          // contract of the exchange with its expiry. So a fault of Dhan's list
+          // does not take the page's expiries away. `refreshFault`, not
+          // `fault`, because the answer is usable. Only THIS route does it: the
+          // chain route prices orders and keeps its own stricter rule for a list
+          // it could not verify (`decideDegradedChain`).
+          const tradingDate = tradingDateIso();
+          const listed = liveExpiries(contractExpiries.list(symbol), tradingDate);
+          if (listed.length > 0) {
+            res.end(
+              JSON.stringify({
+                expiries: listed,
+                resolvedExpiry: listed[0],
+                expirySource: 'contract_master',
+                tradingDate,
+                refreshFault: describeFault(err).fault,
+              }),
+            );
+            return;
+          }
           res.end(JSON.stringify({ expiries: [], ...describeFault(err) }));
         });
       return;
@@ -3192,6 +3256,23 @@ async function main(): Promise<void> {
             fault: 'delayed-display',
             error: `Option chains are not shown while prices are delayed by ${DISPLAY.delayMinutes} minutes.`,
             display: displayStamp(DISPLAY),
+          }),
+        );
+        return;
+      }
+      // `saved=1`: the last chain Dhan sent, whatever its age, for the page to
+      // show with its time. Asks Dhan nothing. It stays in its own field and
+      // `strikes` stays empty, so no reader that prices from `strikes` can take
+      // an old premium for a current one.
+      if (url.searchParams.get('saved') === '1') {
+        const iso = normaliseExpiry(requestedExpiry);
+        const saved = iso === null ? null : savedChains.get(symbol, iso, tradingDateIso());
+        res.end(
+          JSON.stringify({
+            spot: null,
+            strikes: [],
+            requestedExpiry: requestedExpiry || null,
+            saved: saved && { spot: saved.spot, strikes: saved.strikes, chainAt: isoAt(saved.at) },
           }),
         );
         return;
@@ -3297,6 +3378,7 @@ async function main(): Promise<void> {
               const fetchedAt = Date.now();
               optionChainCache.set(cacheKey, { at: fetchedAt, payload });
               lastGoodChain.set(cacheKey, { at: fetchedAt, payload });
+              savedChains.put(symbol, expiry, payload, fetchedAt);
               // Start streaming this window's strikes so subsequent responses (and
               // the overlay above) carry real-time prices rather than REST-cadence ones.
               if (streamLegs) ensureOptionSubscription(symbol, expiry, payload.strikes, payload.spot);
@@ -3467,6 +3549,7 @@ async function main(): Promise<void> {
     shuttingDown = true;
     console.log(`[${new Date().toISOString()}] [bridge] ${signal} - saving last prices and closing the feed`);
     persistLastPrices();
+    persistSavedChains();
     await feed.stop().catch(() => undefined);
     await footprint?.stop().catch(() => undefined);
     server.close();

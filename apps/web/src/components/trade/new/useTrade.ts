@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { fetchDhanExpiryList, type DhanLiveQuote, type DhanOptionChain } from '@/lib/dhanLiveFeed';
+import { fetchDhanExpiryList, fetchSavedOptionChain, type DhanLiveQuote, type DhanOptionChain } from '@/lib/dhanLiveFeed';
 import { useCandles } from '@/lib/hooks/useCandles';
 import { usePrices } from '@/lib/hooks/usePrices';
 import { instrumentBySymbol } from '@/lib/instruments/catalog';
@@ -58,9 +58,30 @@ export function useInstrument(symbol: string): Instrument {
 
 /** The near expiries of the exchange's own list. Empty when there is none; null while it is asked. */
 export function useExpiries(symbol: string, on = true) {
-  const q = useQuery({ queryKey: qk.optionChain.expiries(symbol), queryFn: () => fetchDhanExpiryList(symbol), staleTime: 60 * 60_000, enabled: on, retry: 1 });
+  const q = useQuery({
+    queryKey: qk.optionChain.expiries(symbol),
+    queryFn: () => fetchDhanExpiryList(symbol),
+    staleTime: 60 * 60_000,
+    enabled: on,
+    retry: 1,
+    // A list that could not be read is asked for again, so the page recovers by itself.
+    refetchInterval: (query) => (query.state.status === 'error' ? 15_000 : false),
+  });
   const list = useMemo(() => q.data?.map((iso) => ({ iso, label: formatExpiryLabel(iso) })) ?? null, [q.data]);
   return { list, failed: q.isError, retry: () => void q.refetch(), busy: q.isFetching };
+}
+
+/** The last chain Dhan sent, for the option chain page to show with its time while there is no current one. */
+export function useSavedChain(symbol: string, expiry: string | null, on: boolean): { rows: ChainRow[]; spot: number | null; at: Date | null; asking: boolean } {
+  const q = useQuery({
+    queryKey: qk.optionChain.saved(symbol, expiry ?? ''),
+    queryFn: () => fetchSavedOptionChain(symbol, expiry!),
+    enabled: on && expiry !== null,
+    staleTime: 60_000,
+  });
+  const saved = on ? (q.data ?? null) : null;
+  const rows = useMemo(() => chainRows(saved), [saved]);
+  return { rows, spot: saved?.spot ?? null, at: saved ? new Date(saved.chainAt) : null, asking: on && q.isLoading };
 }
 
 /** One expiry of the chain, from the store every reader shares, so one strike has one price on the whole page. */

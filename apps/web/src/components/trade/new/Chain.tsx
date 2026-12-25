@@ -11,7 +11,7 @@ import { MOST_LEGS, sameContract, useStrategyBasket } from '@/lib/store/strategy
 import { contractTitle, strikeText } from '@/lib/trade/address';
 import { chainSummary, contractNotes, nearestStrike, type ChainLeg, type ChainRow } from '@/lib/trade/chain';
 import { Payoff, usePayoff } from './Payoff';
-import { useChain, useExpiries, type Instrument } from './useTrade';
+import { useChain, useExpiries, useSavedChain, type Instrument } from './useTrade';
 
 const COLUMNS = [{ value: 'price', label: 'Price' }, { value: 'greeks', label: 'Greeks' }, { value: 'oi', label: 'Open interest' }] as const;
 type Shown = (typeof COLUMNS)[number]['value'];
@@ -37,7 +37,11 @@ export function Chain({ instrument, firstExpiry, short }: { instrument: Instrume
   const [all, setAll] = useState(false);
   const list = expiries.list ?? [];
   const expiry = list.find((e) => e.iso === chosen) ?? list[0] ?? null;
-  const { rows, spot: chainSpot, waiting } = useChain(symbol, expiry?.iso ?? null);
+  const live = useChain(symbol, expiry?.iso ?? null);
+  // While Dhan does not answer: the last chain it sent, always with its time.
+  const saved = useSavedChain(symbol, expiry?.iso ?? null, !live.waiting && live.rows.length === 0);
+  const { rows, spot: chainSpot } = live.rows.length > 0 ? live : saved;
+  const waiting = live.waiting || saved.asking;
   const [shown, setShown] = useState<Shown>('price');
   const [picked, setPicked] = useState<Picked | null>(null);
   const [analysed, setAnalysed] = useState<Picked | null>(null);
@@ -99,9 +103,10 @@ export function Chain({ instrument, firstExpiry, short }: { instrument: Instrume
       </div>
       {rows.length === 0 ? (
         (expiries.list === null && !expiries.failed) || waiting ? <div role="status" aria-label="Loading the option chain"><Skeleton className="h-[360px] w-full" /></div>
-          : <div data-testid="option-chain-unavailable"><Unavailable reason={list.length === 0 && !expiries.failed ? `The exchange lists no option expiry for ${symbol} right now.` : `The option chain of ${symbol} cannot be loaded right now.`} detail="Strikes, prices and Greeks appear when the exchange's chain can be reached. Nothing is estimated." onRetry={expiries.failed || list.length === 0 ? expiries.retry : undefined} busy={expiries.busy} /></div>
+          : <div data-testid="option-chain-unavailable"><Unavailable reason={list.length === 0 && !expiries.failed ? `The exchange lists no option expiry for ${symbol} right now.` : `The option chain of ${symbol} cannot be loaded right now.`} detail="Dhan, the source of the option chain, is not sending it. This page asks again by itself and shows the strikes when they arrive. Nothing is estimated." onRetry={expiries.failed || list.length === 0 ? expiries.retry : undefined} busy={expiries.busy} /></div>
       ) : (
         <>
+          {saved.at && <p role="status" data-testid="option-chain-saved" className="py-1 text-[13px] text-amber">Not live. Dhan is not sending the option chain right now. These are the last figures it sent, on {saved.at.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}. Live figures return by themselves.</p>}
           <div className="flex justify-between py-1 text-[13px] font-semibold" aria-hidden="true"><span>Calls</span><span>Puts</span></div>
           <div ref={box} tabIndex={0} role="region" aria-label={`Option chain of ${symbol}, ${expiry?.label}`} className="relative max-h-[min(62vh,560px)] overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
             <table className={cn('w-full border-separate border-spacing-0 text-right tabular-nums', short ? 'min-w-[440px]' : 'min-w-[640px]')} style={{ fontSize: 'var(--row-font)' }}>
