@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { cn } from '../lib/cn';
 import { Change, FreshnessStamp, LineIcon, UiLink, type FreshnessState } from './text';
 
 /*
- * Market pictures: BreadthBar, RankedBars, SectorMap, SymbolPeek, and DataList
+ * Market pictures: BreadthBar, RankedBars, SectorMap, TileMap, SymbolPeek, and DataList
  * for headlines. They draw what they are given. A price nobody has is grey or
  * written out; it is never drawn as zero.
  */
@@ -89,19 +89,11 @@ export interface MapStock {
   changePct: number | null;
   /** Traded value, or 1 for equal tiles. */
   size: number;
-  /** The change is known but not of now: the tile is grey, and an old price is striped too. */
-  grey?: 'closed' | 'stale';
-  /** More for the tooltip and the screen reader: the name, the price, why it is grey. */
+  /** The price is of an earlier session or time: its colour is striped. */
+  old?: boolean;
+  /** More for the tooltip and the screen reader: the name, the price, how old it is. */
   detail?: string;
 }
-/** What the head of a sector says beside its name. */
-export interface MapSector {
-  /** Such as "54 stocks, −0.42%". */
-  text: string;
-  background: string;
-}
-/** The fill of a tile: one of the seven steps, grey, or grey with stripes for an old price. */
-export const mapFill = (step: number | null, stale = false) => (step !== null ? `var(--map-${step})` : stale ? 'repeating-linear-gradient(135deg, var(--map-none) 0 6px, var(--map-3) 6px 12px)' : 'var(--map-none)');
 interface Box { x: number; y: number; w: number; h: number }
 
 /** Splits a box into parts whose areas follow `size`, halving the longer side each time. */
@@ -121,9 +113,9 @@ export function layoutTiles<T extends { size: number }>(items: readonly T[], box
 
 /** Seven steps, the same as the key. Below 0.05% either way nothing meaningful moved. */
 export const mapStep = (c: number) => (c <= -2 ? 0 : c <= -1 ? 1 : c <= -0.05 ? 2 : c < 0.05 ? 3 : c < 1 ? 4 : c < 2 ? 5 : 6);
+/** The fill of a tile: the colour of its step, with stripes for an old price, and no fill without a price. */
+export const mapFill = (step: number | null, old = false) => (step === null ? 'transparent' : old ? `repeating-linear-gradient(135deg, var(--map-${step}) 0 7px, color-mix(in srgb, var(--map-${step}) 70%, black) 7px 14px)` : `var(--map-${step})`);
 const HEAD = 16;
-/** A head that can be pressed is taller. */
-const HEAD_BUTTON = 24;
 
 export function SectorMapKey({ className }: { className?: string }) {
   return (
@@ -134,7 +126,7 @@ export function SectorMapKey({ className }: { className?: string }) {
 }
 
 /** Stocks as tiles inside their sectors. Arrow keys walk through them; Enter opens one. Put a table of the same rows one press away. */
-export function SectorMap({ stocks, height, label, onOpen, onSector, sectors: about, marked, className }: { stocks: readonly MapStock[]; height: number; label: string; onOpen: (symbol: string) => void; /** Makes the head of each sector a button. */ onSector?: (sector: string) => void; /** By the name of the sector. */ sectors?: Readonly<Record<string, MapSector>>; /** Tiles to outline, for a search. */ marked?: ReadonlySet<string>; className?: string }) {
+export function SectorMap({ stocks, height, label, onOpen, marked, className }: { stocks: readonly MapStock[]; height: number; label: string; onOpen: (symbol: string) => void; /** Tiles to outline, for a search. */ marked?: ReadonlySet<string>; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(1000);
   const [at, setAt] = useState(0);
@@ -147,20 +139,18 @@ export function SectorMap({ stocks, height, label, onOpen, onSector, sectors: ab
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  const head = onSector ? HEAD_BUTTON : HEAD;
   const sectors = useMemo(() => {
     const groups = new Map<string, MapStock[]>();
     for (const s of stocks) groups.set(s.sector ?? 'Not classified', [...(groups.get(s.sector ?? 'Not classified') ?? []), s]);
     const parts = Array.from(groups).map(([name, list]) => ({ name, list: list.sort((a, b) => b.size - a.size), size: list.reduce((a, s) => a + s.size, 0) })).sort((a, b) => b.size - a.size);
-    return layoutTiles(parts, { x: 0, y: 0, w: width, h: height }).map((s) => ({ ...s, tiles: layoutTiles(s.list, { x: s.x, y: s.y + head, w: s.w, h: Math.max(0, s.h - head) }) }));
-  }, [stocks, width, height, head]);
+    return layoutTiles(parts, { x: 0, y: 0, w: width, h: height }).map((s) => ({ ...s, tiles: layoutTiles(s.list, { x: s.x, y: s.y + HEAD, w: s.w, h: Math.max(0, s.h - HEAD) }) }));
+  }, [stocks, width, height]);
   const tiles = sectors.flatMap((s) => s.tiles);
   const focus = (n: number) => {
     setAt(n);
-    ref.current?.querySelectorAll<HTMLElement>('button[data-tile]')[n]?.focus();
+    ref.current?.querySelectorAll<HTMLElement>('button')[n]?.focus();
   };
   const walk = (e: KeyboardEvent) => {
-    if (!(e.target as HTMLElement).dataset.tile) return;
     const from = tiles[at];
     if (!from) return;
     const way = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
@@ -184,29 +174,132 @@ export function SectorMap({ stocks, height, label, onOpen, onSector, sectors: ab
     <div ref={ref} role="group" aria-label={label} onKeyDown={walk} className={cn('relative w-full bg-bg', className)} style={{ height }}>
       {sectors.map((s) => (
         <div key={s.name} role="group" aria-label={s.name}>
-          {onSector ? (
-            <button type="button" onClick={() => onSector(s.name)} aria-label={`${s.name}${about?.[s.name] ? `, ${about[s.name]!.text}` : ''}. Show this sector`} title={`${s.name}${about?.[s.name] ? `, ${about[s.name]!.text}` : ''}`}
-              className="absolute overflow-hidden whitespace-nowrap border border-bg px-1 text-left text-[11px] text-fill-on hover:underline focus-visible:z-[3] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text" style={{ ...place(s), height: head, background: about?.[s.name]?.background ?? 'var(--map-none)' }}>
-              <b>{s.name}</b> {about?.[s.name]?.text}
-            </button>
-          ) : (
-            <span aria-hidden="true" className="absolute overflow-hidden whitespace-nowrap bg-hover px-1 text-[11px] text-text" style={{ ...place(s), height: head, lineHeight: `${head}px` }}>{s.name}</span>
-          )}
+          <span aria-hidden="true" className="absolute overflow-hidden whitespace-nowrap bg-hover px-1 text-[11px] text-text" style={{ ...place(s), height: HEAD, lineHeight: `${HEAD}px` }}>{s.name}</span>
           {s.tiles.map((t) => {
             const i = ++n;
             const move = t.changePct == null ? 'no price' : `${t.changePct > 0 ? '+' : t.changePct < 0 ? '−' : ''}${Math.abs(t.changePct).toFixed(2)}%`;
-            const said = `${t.symbol} ${move}${t.detail ? `, ${t.detail}` : ''}`;
             const font = t.w > 110 && t.h > 60 ? 15 : t.w > 70 ? 12 : 10;
             const fits = t.w > t.symbol.length * font * 0.68 + 4;
             return (
-              <button key={t.symbol} type="button" data-tile={t.grey ?? (t.changePct == null ? 'none' : 'live')} tabIndex={i === at ? 0 : -1} aria-label={said} title={said} data-marked={marked?.has(t.symbol) || undefined} onFocus={() => setAt(i)} onClick={() => onOpen(t.symbol)}
+              <button key={t.symbol} type="button" tabIndex={i === at ? 0 : -1} aria-label={`${t.symbol} ${move}`} title={`${t.symbol} ${move}`} data-marked={marked?.has(t.symbol) || undefined} onFocus={() => setAt(i)} onClick={() => onOpen(t.symbol)}
                 className="absolute flex flex-col items-center justify-center overflow-hidden data-[marked]:z-[2] data-[marked]:outline data-[marked]:outline-[3px] data-[marked]:-outline-offset-2 data-[marked]:outline-text border border-bg text-center leading-[1.15] text-fill-on hover:z-[2] hover:outline hover:outline-2 hover:-outline-offset-2 hover:outline-text focus-visible:z-[3] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text"
-                style={{ ...place(t), fontSize: font, background: mapFill(t.changePct == null || t.grey ? null : mapStep(t.changePct), t.grey === 'stale') }}>
+                style={{ ...place(t), fontSize: font, background: t.changePct == null ? 'var(--map-none)' : `var(--map-${mapStep(t.changePct)})` }}>
                 {fits && t.h > 14 && <b className={t.h > 28 ? undefined : 'font-normal'}>{t.symbol}</b>}
                 {fits && t.w > 40 && t.h > 28 && <span>{move}</span>}
               </button>
             );
           })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export interface TileGroup {
+  name: string;
+  /** Beside the name, such as "54 stocks, −0.42%". */
+  text?: string;
+  /** Colour of the head; the plain one when left out. */
+  background?: string;
+  stocks: readonly MapStock[];
+}
+/** Height, letter and least width of a tile by its share of the largest size. */
+const TIERS = [[0.55, 84, 16], [0.3, 64, 14], [0.12, 50, 13], [0, 38, 11]] as const;
+const tileMove = (s: MapStock) => (s.changePct == null ? 'no price' : `${s.changePct > 0 ? '+' : s.changePct < 0 ? '−' : ''}${Math.abs(s.changePct).toFixed(2)}%`);
+const RING = 'hover:z-[2] hover:outline hover:outline-2 hover:-outline-offset-2 hover:outline-text focus-visible:z-[3] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text';
+
+const Tile = memo(function Tile({ stock, tier, reached, marked, onOpen, onReach }: { stock: MapStock; tier: number; reached: boolean; marked: boolean; onOpen: (symbol: string) => void; onReach: (symbol: string) => void }) {
+  const [, height, font] = TIERS[tier]!;
+  const move = tileMove(stock);
+  const said = `${stock.symbol} ${move}${stock.detail ? `, ${stock.detail}` : ''}`;
+  return (
+    <button type="button" data-tile={stock.symbol} data-old={stock.old || undefined} data-marked={marked || undefined} tabIndex={reached ? 0 : -1} aria-label={said} title={said} onFocus={() => onReach(stock.symbol)} onClick={() => onOpen(stock.symbol)}
+      className={cn('relative flex flex-col items-center justify-center whitespace-nowrap px-1.5 text-center leading-[1.2] tabular-nums data-[marked]:z-[2] data-[marked]:outline data-[marked]:outline-[3px] data-[marked]:-outline-offset-2 data-[marked]:outline-text', stock.changePct == null ? 'border border-dashed border-border2 text-text' : 'text-fill-on', RING)}
+      style={{ flex: `1 1 ${Math.ceil(Math.max(stock.symbol.length * 0.74, 5) * font + 14 + (3 - tier) * 16)}px`, minHeight: height, fontSize: font, background: mapFill(stock.changePct == null ? null : mapStep(stock.changePct), stock.old) }}>
+      <b>{stock.symbol}</b>
+      <span>{move}</span>
+    </button>
+  );
+}, (a, b) => a.tier === b.tier && a.reached === b.reached && a.marked === b.marked && a.onOpen === b.onOpen && a.onReach === b.onReach && a.stock.symbol === b.stock.symbol && a.stock.changePct === b.stock.changePct && a.stock.old === b.stock.old && a.stock.detail === b.stock.detail);
+
+/**
+ * Stocks as tiles in rows, under the head of their group. Every tile is large
+ * enough for its name and its change, so none is an empty box: the picture grows
+ * in height instead. The larger the size, the larger the tile, in four steps.
+ * Arrow keys walk through the tiles; Enter opens one.
+ */
+export function TileMap({ groups, label, onOpen, onGroup, marked, most, compact = false, className }: {
+  groups: readonly TileGroup[];
+  label: string;
+  onOpen: (symbol: string) => void;
+  /** Makes the head of each group a button. */
+  onGroup?: (name: string) => void;
+  /** Tiles to outline, for a search. */
+  marked?: ReadonlySet<string>;
+  /** Shows this many of a group at first, the largest, and a button for the rest. */
+  most?: number;
+  /** Leaves out the two largest sizes, for a small place. */
+  compact?: boolean;
+  className?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState<string | null>(null);
+  const [whole, setWhole] = useState<ReadonlySet<string>>(new Set());
+  const reach = useCallback((symbol: string) => setAt(symbol), []);
+  const largest = Math.max(1, ...groups.map((g) => g.stocks.reduce((a, s) => Math.max(a, s.size), 0)));
+  const drawn = groups.map((g) => {
+    const list = [...g.stocks].sort((a, b) => b.size - a.size);
+    // A search shows what it found, wherever it stands.
+    const cut = most !== undefined && !whole.has(g.name) && list.length > most ? list.filter((s, i) => i < most || marked?.has(s.symbol)) : list;
+    return { ...g, list: cut, more: list.length - cut.length };
+  });
+  const first = drawn.find((g) => g.list.length)?.list[0]?.symbol;
+  const reached = at !== null && drawn.some((g) => g.list.some((s) => s.symbol === at)) ? at : first;
+  const walk = (e: KeyboardEvent) => {
+    const from = e.target as HTMLElement;
+    if (!from.dataset.tile) return;
+    const tiles = Array.from(ref.current!.querySelectorAll<HTMLElement>('[data-tile]'));
+    const i = tiles.indexOf(from);
+    let to: HTMLElement | undefined;
+    if (e.key === 'ArrowRight') to = tiles[i + 1];
+    else if (e.key === 'ArrowLeft') to = tiles[i - 1];
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      const down = e.key === 'ArrowDown';
+      const here = from.getBoundingClientRect();
+      const mid = here.left + here.width / 2;
+      // The nearest row that way, then the tile of it that stands closest.
+      let row: number | null = null;
+      let least = Infinity;
+      for (let k = i + (down ? 1 : -1); k >= 0 && k < tiles.length; k += down ? 1 : -1) {
+        const r = tiles[k]!.getBoundingClientRect();
+        if (down ? r.top <= here.top + 1 : r.top >= here.top - 1) continue;
+        if (row === null) row = r.top;
+        if (Math.abs(r.top - row) > 1) break;
+        const aside = Math.abs(r.left + r.width / 2 - mid);
+        if (aside < least) { least = aside; to = tiles[k]; }
+      }
+    } else return;
+    e.preventDefault();
+    to?.focus();
+  };
+  return (
+    <div ref={ref} role="group" aria-label={label} onKeyDown={walk} className={cn('flex flex-col gap-2', className)}>
+      {drawn.map((g) => (
+        <div key={g.name} role="group" aria-label={g.name} data-group={g.name} style={{ contentVisibility: 'auto', containIntrinsicSize: `auto ${60 + Math.ceil(g.list.length / 12) * 44}px` }}>
+          {onGroup ? (
+            <button type="button" onClick={() => onGroup(g.name)} aria-label={`${g.name}${g.text ? `, ${g.text}` : ''}. Show this one`} className={cn('relative block min-h-[28px] w-full truncate px-2 text-left text-[13px] hover:underline max-[760px]:min-h-[44px]', g.background ? 'text-fill-on' : 'bg-hover text-text', RING)} style={{ background: g.background }}><b>{g.name}</b> {g.text}</button>
+          ) : (
+            <h3 className="min-h-[26px] truncate bg-hover px-2 text-[13px] font-normal leading-[26px] text-text" style={{ background: g.background }}><b>{g.name}</b> {g.text}</h3>
+          )}
+          <div className="flex flex-wrap gap-px pt-px">
+            {g.list.map((s) => {
+              const share = Math.sqrt(s.size / largest);
+              return <Tile key={s.symbol} stock={s} tier={Math.max(compact ? 2 : 0, TIERS.findIndex(([from]) => share >= from))} reached={s.symbol === reached} marked={marked?.has(s.symbol) ?? false} onOpen={onOpen} onReach={reach} />;
+            })}
+            {g.more > 0 && <button type="button" onClick={() => setWhole(new Set([...Array.from(whole), g.name]))} className={cn('relative min-h-[44px] flex-1 whitespace-nowrap bg-hover px-3 text-[13px] text-accent', RING)}>Show {g.more} more<span className="sr-only"> of {g.name}</span></button>}
+            {/* Takes the rest of the last row, so that its tiles keep their size. */}
+            <span aria-hidden="true" className="h-0 basis-0" style={{ flexGrow: 999 }} />
+          </div>
         </div>
       ))}
     </div>

@@ -11,7 +11,7 @@ export const SECTOR_SOURCE = 'dhan-companyinfo-v2';
 /** A classification changes rarely; once a week is plenty. */
 export const SECTOR_REFRESH_MS = 7 * 24 * 60 * 60_000;
 const TICK_MS = 60_000;
-/** Lookups per tick, one at a time: ~225 stocks fill in about seven minutes. */
+/** Lookups per tick, one at a time: the ~225 F&O stocks fill in about eight minutes, all ~2,630 shares in about an hour and a half. */
 const BATCH = 30;
 /** Gap between lookups, so the map never competes with candles for Dhan's shared rate budget. */
 const GAP_MS = 1_500;
@@ -53,6 +53,22 @@ export function parseSectorInfo(body: unknown): SectorInfo | null {
   return { sector, industry: label(co.INDUSTRY), marketCapCr: Number.isFinite(cap) && cap > 0 ? cap : null };
 }
 
+/**
+ * The shares outside F&O of a bridge `/quotes/cash` body, the most traded
+ * first, so the first fill classifies what people look at before the rest.
+ */
+export function cashUniverse(body: unknown): string[] {
+  const { fields, rows } = (body ?? {}) as { fields?: unknown; rows?: unknown };
+  if (!Array.isArray(fields) || !Array.isArray(rows)) return [];
+  const [symbol, ltp, volume] = ['symbol', 'ltp', 'volume'].map((f) => fields.indexOf(f));
+  if (symbol < 0) return [];
+  const value = (r: unknown[]) => Number(r[ltp] ?? 0) * Number(r[volume] ?? 0) || 0;
+  return rows
+    .filter((r): r is unknown[] => Array.isArray(r) && typeof r[symbol] === 'string' && (r[symbol] as string).length > 0 && (r[symbol] as string).length <= 40)
+    .sort((a, b) => value(b) - value(a))
+    .map((r) => r[symbol] as string);
+}
+
 /** Symbols to look up: not in the map, or older than the refresh window. Unmapped ones first. */
 export function dueSymbols(universe: string[], stored: Map<string, Date>, now: number, limit = BATCH): string[] {
   const missing = universe.filter((s) => !stored.has(s));
@@ -70,7 +86,8 @@ export function dueSymbols(universe: string[], stored: Map<string, Date>, now: n
  * section CO), the same call the research pages make. It spends Dhan quota, so
  * it runs only where `SECTOR_MAP` or the structure scan is on, on the leader only, one lookup every 1.5 s. A stock with no sector in the
  * answer is simply left out; nothing is guessed. The stocks are those of the
- * feed, so one that is added there is classified within minutes by itself.
+ * feed, the F&O stocks first and then every other NSE share, so one that is
+ * added there is classified by itself.
  */
 @Injectable()
 export class SectorMapService implements OnModuleInit, OnModuleDestroy {
@@ -127,7 +144,8 @@ export class SectorMapService implements OnModuleInit, OnModuleDestroy {
     this.running = true;
     let stored = 0;
     try {
-      const universe = sectorUniverse(await this.market.feed()).filter((s) => now - (this.unanswered.get(s) ?? -Infinity) >= RETRY_AFTER_MS);
+      const listed = sectorUniverse(await this.market.feed());
+      const universe = [...new Set([...listed, ...(await this.cash())])].filter((s) => now - (this.unanswered.get(s) ?? -Infinity) >= RETRY_AFTER_MS);
       const rows = await this.prisma.stockSector.findMany({ select: { symbol: true, fetchedAt: true, source: true } });
       const due = dueSymbols(universe, new Map(rows.map((r) => [r.symbol, r.source === SECTOR_SOURCE ? r.fetchedAt : new Date(0)] as const)), now);
       for (const symbol of due) {
@@ -138,8 +156,9 @@ export class SectorMapService implements OnModuleInit, OnModuleDestroy {
           const data = { ...info, source: SECTOR_SOURCE, fetchedAt: new Date() };
           await this.prisma.stockSector.upsert({ where: { symbol }, create: { symbol, ...data }, update: data });
           stored += 1;
-        } else if (info === null) {
-          this.unanswered.set(symbol, now);
+        } else {
+          // Without an answer it is asked again in half an hour, so a few that always fail never hold up the rest.
+          this.unanswered.set(symbol, info === null ? now : now - RETRY_AFTER_MS + 30 * 60_000);
         }
         await new Promise((r) => setTimeout(r, GAP_MS));
       }
@@ -157,7 +176,7 @@ export class SectorMapService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * One lookup. Null when the answer names no sector, 'failed' when there was
-   * no answer (asked again next minute), 'stop' on a rate-limit or credential
+   * no answer, 'stop' on a rate-limit or credential
    * fault so the rest wait for the next tick.
    */
   private async lookup(symbol: string): Promise<SectorInfo | null | 'failed' | 'stop'> {
@@ -168,10 +187,21 @@ export class SectorMapService implements OnModuleInit, OnModuleDestroy {
       if (!res.ok) return 'failed';
       const body = (await res.json()) as { fault?: unknown } | null;
       if (body && (body.fault === 'rate-limit' || body.fault === 'auth')) return 'stop';
-      if (body?.fault) return 'failed';
+      // Dhan's words for a share it has no company data about.
+      if (body?.fault) return /DH-907/.test(String((body as { error?: unknown }).error ?? '')) ? null : 'failed';
       return parseSectorInfo(body);
     } catch {
       return 'failed';
+    }
+  }
+
+  /** Empty when the bridge is older or does not answer: the F&O stocks do not wait for these. */
+  private async cash(): Promise<string[]> {
+    try {
+      const res = await fetch(`${this.market.bridgeBase()}/quotes/cash`, { signal: AbortSignal.timeout(LOOKUP_TIMEOUT_MS) });
+      return res.ok ? cashUniverse(await res.json()) : [];
+    } catch {
+      return [];
     }
   }
 

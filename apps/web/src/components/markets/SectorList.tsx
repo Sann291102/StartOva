@@ -22,9 +22,9 @@ export function byIndustry(stocks: readonly DhanLiveQuote[], industryOf: Readonl
 }
 
 /**
- * Every sector as a line that opens to all of its stocks. The tiles of the map
- * are as large as today's trading, so most are too small for a name; here each
- * stock can be read, on a phone too. The colours are those of the map.
+ * Every sector as a line that opens to all of its stocks. It stands under the
+ * bubbles, where most circles are too close together for a name. The colours
+ * are those of the map.
  */
 export function SectorList({ moves, stocks, sectorOf, industryOf, moment, open, onOpen, onStock }: {
   moves: readonly SectorMove[];
@@ -52,7 +52,7 @@ export function SectorList({ moves, stocks, sectorOf, industryOf, moment, open, 
               <LineIcon name="right" size={14} className={isOpen ? 'rotate-90' : undefined} />
               <span aria-hidden="true" className="h-5 rounded-[2px]" style={{ background: mapFill(tone.step, tone.why === 'stale') }} />
               <span className="min-w-0 truncate"><b className="font-semibold">{r.sector}</b> <span className="text-muted">{r.stocks} {r.stocks === 1 ? 'stock' : 'stocks'}</span></span>
-              <Change value={r.changePct} quiet={tone.why !== 'live'} className="text-right" />
+              <Change value={r.changePct} className="text-right" />
               <span className="text-right text-[12px] tabular-nums text-muted max-[760px]:hidden">{r.basis && `${r.up} up, ${r.down} down`}</span>
             </button>
             {isOpen && (
@@ -78,10 +78,10 @@ export function SectorList({ moves, stocks, sectorOf, industryOf, moment, open, 
 function StockTile({ q, moment, onStock }: { q: DhanLiveQuote; moment: Moment; onStock: (symbol: string) => void }) {
   const tone = stockTone(q, moment);
   const move = tone.why === 'none' ? 'no price' : `${q.changePct! > 0 ? '+' : q.changePct! < 0 ? '−' : ''}${Math.abs(q.changePct!).toFixed(2)}%`;
-  const said = [`${q.symbol} ${move}`, q.displayName, known(q.ltp) && `₹${fmt(q.ltp)}`, toneWords(tone, moment)].filter(Boolean).join(', ');
+  const said = [`${q.symbol} ${move}`, q.displayName, known(q.ltp) && `₹${fmt(q.ltp)}`, toneWords(tone, q)].filter(Boolean).join(', ');
   return (
     <button type="button" onClick={() => onStock(q.symbol)} aria-label={said} title={said} data-stock={q.symbol} data-tone={tone.why}
-      className="flex min-h-[44px] flex-col justify-center px-2 text-left text-[12px] leading-tight text-fill-on hover:outline hover:outline-2 hover:-outline-offset-2 hover:outline-text focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text"
+      className={`flex min-h-[44px] flex-col justify-center px-2 text-left text-[12px] leading-tight ${tone.step === null ? 'border border-dashed border-border2 text-text' : 'text-fill-on'} hover:outline hover:outline-2 hover:-outline-offset-2 hover:outline-text focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-text`}
       style={{ background: mapFill(tone.step, tone.why === 'stale') }}>
       <b className="w-full truncate">{q.symbol}</b>
       <span className="tabular-nums">{move}</span>

@@ -6,6 +6,7 @@ import * as WS from 'ws';
 const WebSocket = (WS as any).default || (WS as any).WebSocket || WS;
 import { readFileSync, mkdirSync, writeFileSync, renameSync, openSync, fstatSync, closeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { dirname } from 'node:path';
 import {
   DhanCredential,
@@ -38,6 +39,10 @@ import {
   isShareRow,
   namesBySecurity,
   shareStoredPrices,
+  CASH_FIELDS,
+  cashRow,
+  lastSessionFromDailyBars,
+  newestCashMs,
   stocksWithFutures,
   previousCloseFromDailyBars,
   toQuoteView,
@@ -748,7 +753,7 @@ const lastPrices = new LastPriceStore();
 const metaByKey = new Map<string, { meta: InstrumentMeta; kind: QuoteKind }>();
 const sseClients = new Set<http.ServerResponse>();
 
-type QuoteKind = 'index' | 'stock' | 'etf' | 'commodity' | 'sector';
+type QuoteKind = 'index' | 'stock' | 'etf' | 'commodity' | 'sector' | 'cash';
 
 /**
  * Where the last valid prices are kept between runs.
@@ -918,6 +923,7 @@ function snapshot() {
   const commodities: LiveQuote[] = [];
   const sectors: LiveQuote[] = [];
   for (const [key, { kind }] of metaByKey) {
+    if (kind === 'cash') continue; // on /quotes/cash only, see cash-wire.ts
     const quote = liveQuoteFor(key);
     if (!quote) continue;
     if (kind === 'index') indices.push(quote);
@@ -1012,6 +1018,40 @@ function displaySnapshotJson(now = Date.now()): string {
     commodities: [],
     display: displayStamp(DISPLAY, true),
   });
+}
+
+/**
+ * `/quotes/cash`: every NSE share outside F&O, for the market map. Under the
+ * same display policy as the main snapshot: late or not at all, never early.
+ */
+const delayedCash = DISPLAY_DELAY_MS > 0 ? new DelayedSnapshotBuffer(DISPLAY_DELAY_MS) : null;
+function currentCash() {
+  const rows = [...metaByKey].filter(([, m]) => m.kind === 'cash').map(([key, { meta }]) => {
+    const quote = lastPrices.get(key);
+    return cashRow(meta, toQuoteView(quote), quote);
+  });
+  return { rows, body: (list: typeof rows, now: number) => JSON.stringify({ marketOpen: isMarketOpen(new Date(now)), servedAt: new Date(now).toISOString(), display: displayStamp(DISPLAY), fields: CASH_FIELDS, rows: list }) };
+}
+function captureDelayedCash(now = Date.now()): void {
+  const { rows, body } = currentCash();
+  delayedCash?.capture(now, body(rows, now));
+}
+/** One answer for everyone who asks within two seconds. */
+let cashAnswer: { at: number; json: string; gzip: Buffer } | null = null;
+function cashSnapshot(now = Date.now()): { json: string; gzip: Buffer } {
+  if (cashAnswer && now - cashAnswer.at < 2_000) return cashAnswer;
+  const { rows, body } = currentCash();
+  let json: string;
+  if (!delayedCash) json = body(rows, now);
+  else {
+    const received = tickClock.lastAt();
+    const newest = newestCashMs(rows);
+    const oldEnough = (received === null || now - received >= DISPLAY_DELAY_MS) && (newest === null || now - newest >= DISPLAY_DELAY_MS);
+    // Names without prices until something old enough is there.
+    json = oldEnough ? body(rows, now) : (delayedCash.pick(now) ?? body(rows.map((r) => cashRow({ securityId: r[0], symbol: r[1], displayName: r[2] }, toQuoteView(null), { open: null, high: null, low: null, volume: null })), now));
+  }
+  cashAnswer = { at: now, json, gzip: gzipSync(json) };
+  return cashAnswer;
 }
 
 let lastDelayedBroadcast: string | null = null;
@@ -1197,7 +1237,8 @@ async function startFeed(
       // wipe a good price.
       const quote = footprint?.asQuote(tick) ?? tick;
       for (const meta of metas) observeTick(`${kindOf(meta)}:${meta.symbol}`, quote);
-      scheduleBroadcast();
+      // A share outside F&O is not in the snapshot that is pushed.
+      if (metas.some((meta) => kindOf(meta) !== 'cash')) scheduleBroadcast();
     });
 
     feed
@@ -2167,7 +2208,13 @@ async function main(): Promise<void> {
   const rows = await loadScripMaster();
   const { stocks, etfs, commodities, sectors, indexBySymbol, equityBySymbol, etfBySymbol, commodityRowBySymbol, derivativeLotSizeByUnderlying } =
     resolveUniverse(rows);
-  const ALL_INSTRUMENTS: InstrumentMeta[] = [...INDEX_INSTRUMENTS, ...sectors, ...stocks, ...etfs, ...commodities];
+  // Every other share of NSE's main board (series EQ and BE), for the market map.
+  const carried = new Set(stocks.map((m) => m.securityId));
+  const cash: InstrumentMeta[] = [...equityBySymbol.values()]
+    .filter((row) => !carried.has(row.securityId))
+    .map((row) => ({ symbol: row.tradingSymbol.toUpperCase(), displayName: row.displayName || row.symbolName, securityId: row.securityId, exchangeSegment: 'NSE_EQ' as const }));
+  const cashSymbols = new Set(cash.map((m) => m.symbol));
+  const ALL_INSTRUMENTS: InstrumentMeta[] = [...INDEX_INSTRUMENTS, ...sectors, ...stocks, ...etfs, ...commodities, ...cash];
   const stockSymbols = new Set(stocks.map((m) => m.symbol));
   const etfSymbols = new Set(etfs.map((m) => m.symbol));
   const commoditySymbols = new Set(commodities.map((m) => m.symbol));
@@ -2185,6 +2232,7 @@ async function main(): Promise<void> {
     if (etfSymbols.has(meta.symbol)) return 'etf';
     if (commoditySymbols.has(meta.symbol)) return 'commodity';
     if (sectorSymbols.has(meta.symbol)) return 'sector';
+    if (meta.exchangeSegment === 'NSE_EQ' && cashSymbols.has(meta.symbol)) return 'cash';
     return 'index';
   }
 
@@ -2583,7 +2631,7 @@ async function main(): Promise<void> {
     }
     const missing = lastPrices
       .entries()
-      .filter(([key, q]) => metaByKey.has(key) && isValidPrice(q.ltp) && q.previousClose === null && q.session !== null);
+      .filter(([key, q]) => metaByKey.has(key) && !key.startsWith('cash:') && isValidPrice(q.ltp) && q.previousClose === null && q.session !== null);
     if (missing.length === 0) return;
     console.log(`[last-price] ${missing.length} instrument(s) have a price but no previous close; filling from daily bars`);
     let filled = 0;
@@ -2609,6 +2657,42 @@ async function main(): Promise<void> {
         (failed > 0 ? ` (${failed} request(s) failed; they stay "–" until the next session rolls)` : ''),
     );
     if (filled > 0) persistLastPrices();
+  })();
+
+  // The shares outside F&O that the feed has not priced after two minutes: a
+  // first run, or a start while the exchange is shut. One daily-bar call gives
+  // both the last price and the close before. One every 1.5 s at most, only while
+  // the exchange is shut, and half an hour of rest at the first sign of a rate
+  // limit: a map tile is never worth the budget of the charts.
+  void (async () => {
+    await new Promise((resolve) => setTimeout(resolve, 120_000));
+    let filled = 0;
+    for (const meta of cash) {
+      const key = `cash:${meta.symbol}`;
+      const held = lastPrices.get(key);
+      if (isValidPrice(held.ltp) && held.previousClose !== null) continue;
+      if (upstreamBreaker('charts')) await new Promise((resolve) => setTimeout(resolve, 30 * 60_000));
+      if (isMarketOpen()) break; // from here on the ticks say it
+      try {
+        const now = new Date();
+        const bars = await fetchDhanCandles(meta, '1d', istMidnightDaysAgo(now, 15), now, 'cash-backfill');
+        const session = lastSessionFromDailyBars(bars);
+        if (session) {
+          lastPrices.backfill(key, session);
+          const quote = lastPrices.get(key);
+          const before = quote.session ? previousCloseFromDailyBars(bars, quote.session) : null;
+          if (before !== null) lastPrices.fillPreviousClose(key, before, quote.session as string);
+          filled++;
+        }
+      } catch (err) {
+        if (err instanceof DhanUpstreamError && err.kind !== 'upstream') await new Promise((resolve) => setTimeout(resolve, 30 * 60_000));
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+    }
+    if (filled > 0) {
+      console.log(`[last-price] filled ${filled} share(s) outside F&O from daily bars`);
+      persistLastPrices();
+    }
   })();
 
   // Checkpoint the last valid prices so a restart recovers them. Every five
@@ -2681,6 +2765,8 @@ async function main(): Promise<void> {
   // delayed view as it moves forward (ticks do not drive it).
   if (delayedSnapshots) {
     captureDelayedSnapshot();
+    captureDelayedCash();
+    setInterval(captureDelayedCash, 60_000);
     setInterval(() => {
       captureDelayedSnapshot();
       broadcast();
@@ -2798,7 +2884,7 @@ async function main(): Promise<void> {
           lttEncoding,
           // Live or delayed, and who delivers the data (Task 9B).
           display: displayStamp(DISPLAY, displayWarmingUp()),
-          universe: { stocks: stocks.length, etfs: etfs.length, commodities: commodities.length },
+          universe: { stocks: stocks.length, etfs: etfs.length, commodities: commodities.length, cash: cash.length },
           // Price coverage, so "the dashboard shows no price" is answerable
           // without guessing. `known` counts instruments the bridge can quote
           // from a last valid price; `unpriced` are the ones it would render as
@@ -2807,7 +2893,8 @@ async function main(): Promise<void> {
           lastPrices: {
             tracked: metaByKey.size,
             known: [...metaByKey.keys()].filter((k) => lastPrices.hasPrice(k)).length,
-            unpriced: [...metaByKey.keys()].filter((k) => !lastPrices.hasPrice(k)),
+            // The shares outside F&O are many and some never trade: only counted.
+            unpriced: [...metaByKey.keys()].filter((k) => !k.startsWith('cash:') && !lastPrices.hasPrice(k)),
             file: LAST_PRICE_FILE,
           },
           upstream: {
@@ -2840,6 +2927,17 @@ async function main(): Promise<void> {
     if (url.pathname === '/quotes') {
       res.setHeader('Content-Type', 'application/json');
       res.end(displaySnapshotJson());
+      return;
+    }
+
+    if (url.pathname === '/quotes/cash') {
+      const { json, gzip } = cashSnapshot();
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('Vary', 'Accept-Encoding');
+      if (/\bgzip\b/.test(String(req.headers['accept-encoding'] ?? ''))) {
+        res.setHeader('Content-Encoding', 'gzip');
+        res.end(gzip);
+      } else res.end(json);
       return;
     }
 
@@ -3481,7 +3579,7 @@ async function main(): Promise<void> {
   });
   server.listen(PORT, HOST, () => {
     console.log(`Dhan live-feed bridge listening on http://${HOST}:${PORT} (no DB, no auth — demo bridge only)`);
-    console.log(`tracking ${ALL_INSTRUMENTS.length} instruments: ${INDEX_INSTRUMENTS.length} indices, ${sectors.length} sector indices, ${stocks.length} stocks, ${etfs.length} ETFs, ${commodities.length} commodities`);
+    console.log(`tracking ${ALL_INSTRUMENTS.length} instruments: ${INDEX_INSTRUMENTS.length} indices, ${sectors.length} sector indices, ${stocks.length} stocks, ${etfs.length} ETFs, ${commodities.length} commodities, ${cash.length} shares outside F&O`);
   });
 
   // Checkpoint before dying: the whole point of the recovery file is that the

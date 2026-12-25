@@ -4,7 +4,7 @@ import { useLayoutEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import {
   BreadthBar, Button, Card, Change, ConfirmAction, DataList, DataTable, DayPicker, Dialog, EvidenceChip, Field, FilterBar, FreshnessStamp, KeyValue, LimitNote, LinkProvider,
-  Locked, mapFill, mapStep, PageHeader, RankedBars, Section, SectorMap, SectorMapKey, SegmentedControl, SidePanel, StripItem, InfoStrip, SymbolPeek, Tabs, Tag, TextInput, Toast, Toggle, Unavailable,
+  Locked, mapStep, PageHeader, RankedBars, Section, SectorMap, SectorMapKey, SegmentedControl, SidePanel, StripItem, InfoStrip, SymbolPeek, Tabs, Tag, TextInput, TileMap, Toast, Toggle, Unavailable,
   type DataColumn, type MapStock,
 } from '..';
 import { TaraStar } from '../brand';
@@ -177,27 +177,38 @@ describe('market pictures', () => {
     await expectAccessible();
   });
 
-  it('a price that is not of now is grey, an old one striped, and both say why', () => {
-    render(<SectorMap height={400} label="Map" onOpen={() => {}} stocks={[{ symbol: 'SHUT', sector: 'Banks', changePct: 2.4, size: 5, grey: 'closed', detail: 'market closed' }, { symbol: 'OLD', sector: 'Banks', changePct: -3, size: 5, grey: 'stale', detail: 'old price' }]} />);
-    expect(screen.getByRole('button', { name: 'SHUT +2.40%, market closed' }).style.background).toBe('var(--map-none)');
-    expect(screen.getByRole('button', { name: 'OLD −3.00%, old price' }).dataset.tile).toBe('stale');
-    expect([mapFill(6), mapFill(null), mapFill(null, true)]).toEqual(['var(--map-6)', 'var(--map-none)', expect.stringContaining('repeating-linear-gradient')]);
-  });
-
   it('a stronger move has a stronger step, and only no move is neutral', () => {
     expect([-3, -1.2, -0.2, -0.04, 0, 0.04, 0.2, 1.2, 3].map(mapStep)).toEqual([0, 1, 2, 3, 3, 3, 4, 5, 6]);
   });
 
-  it('the head of a sector opens it, and the arrows still walk the tiles only', async () => {
-    const sector = vi.fn();
-    render(<SectorMap stocks={stocks} height={400} label="Map" onOpen={() => {}} onSector={sector} sectors={{ Banks: { text: '2 stocks, +2.40%', background: 'var(--map-6)' } }} />);
+  it('the tile map writes a name and a change on every tile, however small, and has no grey', async () => {
+    const open = vi.fn();
+    const group = vi.fn();
+    const many: MapStock[] = Array.from({ length: 300 }, (_, i) => ({ symbol: `STOCK${i}`, sector: 'Banks', changePct: (i % 9) - 4, size: i === 0 ? 1e6 : 1, detail: 'Test name' }));
+    const groups = [{ name: 'Banks', text: '300 stocks, +1.00%', background: 'var(--map-5)', stocks: many }, { name: 'Other', stocks: [{ symbol: 'OLD', sector: null, changePct: -3, size: 1, old: true, detail: 'old price' }, { symbol: 'NONE', sector: null, changePct: null, size: 1 }] }];
+    const { container } = render(<TileMap groups={groups} label="Map" onOpen={open} onGroup={group} />);
+    const tiles = Array.from(container.querySelectorAll<HTMLElement>('[data-tile]'));
+    expect(tiles).toHaveLength(302);
+    for (const t of tiles) expect(t.textContent).toMatch(/^[A-Z0-9]+(?:[+−]?\d\.\d\d%|no price)$/);
+    expect(container.innerHTML).not.toContain('--map-none');
+    expect(screen.getByRole('button', { name: 'OLD −3.00%, old price' }).dataset.old).toBe('true');
+    expect(tiles.filter((t) => t.tabIndex === 0)).toHaveLength(1);
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Banks, 2 stocks, +2.40%. Show this sector' }));
-    expect(sector).toHaveBeenCalledWith('Banks');
-    screen.getByRole('button', { name: 'AAA +2.40%' }).focus();
-    await user.keyboard('{ArrowRight}');
-    expect((document.activeElement as HTMLElement).dataset.tile).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: 'Banks, 300 stocks, +1.00%. Show this one' }));
+    expect(group).toHaveBeenCalledWith('Banks');
+    tiles[0]!.focus();
+    await user.keyboard('{ArrowRight}{Enter}');
+    expect(open).toHaveBeenCalledWith('STOCK1');
     await expectAccessible();
+  });
+
+  it('the tile map shows the largest first and the rest on request, and a search result always', async () => {
+    const stocks: MapStock[] = Array.from({ length: 30 }, (_, i) => ({ symbol: `S${i}`, sector: 'Banks', changePct: 1, size: 100 - i }));
+    const { container } = render(<TileMap groups={[{ name: 'Banks', stocks }]} label="Map" onOpen={() => {}} most={10} marked={new Set(['S25'])} />);
+    const shown = () => Array.from(container.querySelectorAll<HTMLElement>('[data-tile]')).map((t) => t.dataset.tile);
+    expect(shown()).toEqual([...Array.from({ length: 10 }, (_, i) => `S${i}`), 'S25']);
+    await userEvent.click(screen.getByRole('button', { name: 'Show 19 more of Banks' }));
+    expect(shown()).toHaveLength(30);
   });
 
   it('208 tiles stay under 1,000 elements and fill the box', () => {

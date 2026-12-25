@@ -8,3 +8,4 @@
 export * from './last-price';
 export * from './last-price-store';
 export * from './names-by-security';
+export * from './cash-wire';

@@ -34,6 +34,19 @@ const crowd = (prefix, n) => Array.from({ length: many ? n : 0 }, (_, i) => {
   const open = before * (1 + wave(i + 50) * 0.015);
   return { ...q, open, high: Math.max(q.ltp, open) * 1.006, low: Math.min(q.ltp, open) * 0.995, volume: Math.round(1e5 + Math.abs(wave(i + 9)) ** 2 * 9e6) };
 });
+/** TEST shares outside F&O, for the market map; the last one has never traded. `TEST_CASH=2400` makes as many as NSE has. */
+const cash = () => {
+  const n = Number(process.env.TEST_CASH ?? 12);
+  const fields = ['id', 'symbol', 'name', 'ltp', 'previousClose', 'changePct', 'open', 'high', 'low', 'volume', 'session', 'at', 'live'];
+  const rows = Array.from({ length: n }, (_, i) => {
+    const symbol = `CASH${String(i + 1).padStart(4, '0')}`;
+    if (i === n - 1) return [symbol, symbol, `Test data ${symbol}`, null, null, null, null, null, null, null, null, null, 0];
+    const before = 50 + ((i * 131) % 900);
+    const ltp = Math.round(before * (1 + wave(i + 7 + (process.env.TEST_CASH ? Date.now() / 1e4 : 0)) * 0.04) * 20) / 20;
+    return [symbol, symbol, `Test data ${symbol}`, ltp, before, ((ltp - before) / before) * 100, before, Math.max(ltp, before) * 1.01, Math.min(ltp, before) * 0.99, 1000 * (i + 1), today(), new Date().toISOString(), 1];
+  });
+  return { marketOpen: openNow, servedAt: new Date().toISOString(), display, fields, rows };
+};
 const SECTORS = ['Banks', 'Metals', 'IT services', 'Pharma', 'Energy', 'Autos', 'Consumer', 'Finance', 'Construction', 'Power', 'Chemicals', 'Telecom'];
 /** Test sectors, in the shape of the company information of the bridge. */
 const sectorOf = (symbol) => SECTORS[[...symbol].reduce((a, c) => a * 31 + c.charCodeAt(0), 7) % SECTORS.length];
@@ -167,6 +180,7 @@ createServer((req, res) => {
   if (url.pathname === '/status') return json({ marketOpen: openNow, feedStatus: 'connected', display });
   if (url.pathname === '/health') return json({ status: 'ok', reason: null, marketOpen: openNow, feedStatus: 'connected', feedReason: null, lastTickAgeMs: 0, credential: { healthy: true, lastFault: null }, display });
   if (url.pathname === '/quotes') return json(snapshot());
+  if (url.pathname === '/quotes/cash') return json(cash());
   if (url.pathname === '/test/price') {
     const symbol = url.searchParams.get('symbol') ?? '';
     const ltp = Number(url.searchParams.get('ltp'));

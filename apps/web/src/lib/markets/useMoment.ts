@@ -7,7 +7,7 @@ import { STALL_MS, newestOf, type Moment } from './tone';
  * measured without the visitor's clock: at first by the clock of the bridge
  * (`servedAt`), and from then on by how long the newest price has not changed.
  */
-export function useMoment(lastSession = false): Moment {
+export function useMoment(): Moment {
   const { stocks, status, phase, servedAt } = usePrices();
   const { session, newest } = useMemo(() => newestOf(stocks ?? []), [stocks]);
   const open = status === 'live';
@@ -20,5 +20,5 @@ export function useMoment(lastSession = false): Moment {
   const behind = newest !== null && servedAt ? Date.parse(servedAt) - newest > STALL_MS : false;
   const stalled = open && newest !== null && (stuckAt === newest || behind);
   const preOpen = !open && phase === 'PRE_OPEN';
-  return useMemo(() => ({ open, preOpen, stalled, session, newest, lastSession }), [open, preOpen, stalled, session, newest, lastSession]);
+  return useMemo(() => ({ open, preOpen, stalled, session, newest }), [open, preOpen, stalled, session, newest]);
 }

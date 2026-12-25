@@ -49,7 +49,7 @@ describe('isAllowedFeedPath — refuses everything else', () => {
   it('refuses paths that merely extend an allowed route', () => {
     // Exact match, not prefix match — `/status/../admin` style pivots and
     // `/quotesX` typo-squats both fail.
-    for (const path of ['/quotes/extra', '/status/detail', '/quotesX', '/streaming']) {
+    for (const path of ['/quotes/extra', '/quotes/cash/x', '/status/detail', '/quotesX', '/streaming']) {
       expect(isAllowedFeedPath(path)).toBe(false);
     }
   });

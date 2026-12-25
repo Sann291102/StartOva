@@ -41,7 +41,7 @@ describe('figures from the feed', () => {
     ]);
   });
   it('draws every stock, an unpriced one without a move', () => {
-    const tiles = mapStocks([quote('A'), quote('B', { ltp: null, changePct: 5, volume: null })], { A: 'Metals' }, { open: true, preOpen: false, stalled: false, session: null, newest: null, lastSession: false });
+    const tiles = mapStocks([quote('A'), quote('B', { ltp: null, changePct: 5, volume: null })], { A: 'Metals' }, { open: true, preOpen: false, stalled: false, session: null, newest: null });
     expect(tiles).toMatchObject([{ symbol: 'A', sector: 'Metals', changePct: 1, size: 10 }, { symbol: 'B', sector: null, changePct: null }]);
     expect(tiles[1]!.size).toBeGreaterThan(0);
   });

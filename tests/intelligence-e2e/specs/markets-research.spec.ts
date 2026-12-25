@@ -95,9 +95,9 @@ test('Markets: every view has an address, Back works, and nothing is drawn as ze
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: 'TESTTWO' })).toContainText('252.50');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Bubbles' }).click();
+  await page.getByRole('button', { name: 'Bubbles', exact: true }).click();
   await expect(page.getByRole('button', { name: /^TESTTWO, Change today \+1%/ })).toBeAttached();
-  await page.getByRole('button', { name: 'Matrix' }).click();
+  await page.getByRole('button', { name: 'Matrix', exact: true }).click();
   await expect(page.getByRole('list', { name: 'Stocks by sector' }).getByRole('button')).toHaveCount(count);
   await page.getByRole('button', { name: 'Show as table' }).click();
   await expect(table(page, 'Stocks of the map').getByRole('button', { name: 'TESTTWO', exact: true })).toBeVisible();

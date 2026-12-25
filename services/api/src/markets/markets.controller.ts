@@ -67,7 +67,7 @@ export class MarketsController {
   ) {}
 
   /**
-   * Which sector and industry each F&O stock belongs to, and its market value in
+   * Which sector and industry each NSE share belongs to, and its market value in
    * crore rupees: the weight of the stock in its sector. A classification: no
    * prices and nothing of Intelligence.
    */

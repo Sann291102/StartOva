@@ -15,7 +15,7 @@ import { computeMarketIntel, BOARD_SIZE } from './market-intel';
 import { boardRanks } from './evidence-record.service';
 import { CHECK_AGENT, PIPELINE_AGENTS, PIPELINE_STAGES, PipelineTally, votesFromChecks } from './pipeline-run';
 import { sectorUniverse } from './market-intel';
-import { dueSymbols, parseSectorInfo, SECTOR_REFRESH_MS } from './sector-map.service';
+import { cashUniverse, dueSymbols, parseSectorInfo, SECTOR_REFRESH_MS } from './sector-map.service';
 import { CANDLE_MS, type Candle, type SideEvidence } from './structure-engine';
 import { lastIstDays } from './structure-scan.service';
 import { PRICE_SHAPED, rowContext } from './structure-view';
@@ -130,6 +130,12 @@ describe('sector map source', () => {
     expect(sectorUniverse(feed([q('ETERNAL', '5097', null), q('TCS', '1'), q('ZOMATO', '5097'), q('TATAMOTORS', '759')]))).toEqual(['ETERNAL', 'TATAMOTORS', 'TCS']);
     expect(sectorUniverse(feed([q('ZOMATO', '5097'), q('ETERNAL', '5097')]))).toEqual(['ETERNAL']);
     expect(sectorUniverse(feed(undefined))).toEqual([]);
+  });
+
+  it('takes the shares outside F&O, the most traded first, and nothing from an odd body', () => {
+    const body = { fields: ['id', 'symbol', 'ltp', 'volume'], rows: [['1', 'QUIET', 10, 1], ['2', 'BUSY', 10, 900], ['3', 'NOPRICE', null, null], ['4', '', 1, 1], 'x'] };
+    expect(cashUniverse(body)).toEqual(['BUSY', 'QUIET', 'NOPRICE']);
+    for (const odd of [null, {}, { fields: ['id'], rows: [['1']] }, { rows: [] }]) expect(cashUniverse(odd)).toEqual([]);
   });
 
   it('looks up unmapped stocks first, then ones past the weekly refresh', () => {

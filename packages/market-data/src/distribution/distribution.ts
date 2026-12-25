@@ -16,6 +16,7 @@
 export const CALLER_HEADER = 'x-startova-caller';
 
 const KNOWN_ROUTES = [
+  '/quotes/cash',
   '/quotes',
   '/candles/option',
   '/candles',

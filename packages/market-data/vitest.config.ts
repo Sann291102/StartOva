@@ -51,6 +51,7 @@ export default defineConfig({
       'src/quotes/last-price.spec.ts',
       // Which names, companies and F&O stocks the bridge carries: a mistake is a stock missing from every page.
       'src/quotes/names-by-security.spec.ts',
+      'src/quotes/cash-wire.spec.ts',
       // Rate-limit backoff. The chart routes had no rate bounding at all —
       // UpstreamGuard bounds duplicate and concurrent reads, not the rate
       // across distinct keys, which is all a multi-symbol scan produces. Dhan
