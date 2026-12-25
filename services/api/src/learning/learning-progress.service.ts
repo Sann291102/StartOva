@@ -100,7 +100,8 @@ export class LearningProgressService {
 
   async recordQuiz(userId: string, lessonId: string, score: number, total: number): Promise<StoredProgress> {
     const p = await this.raw(userId);
-    p.quizScores[lessonId] = { score: clampInt(score), total: clampInt(total), at: new Date().toISOString() };
+    const result = { score: clampInt(score), total: clampInt(total), at: new Date().toISOString() };
+    p.quizScores = Object.fromEntries([...Object.entries(p.quizScores).filter(([id]) => id !== lessonId), [lessonId, result]]);
     this.touch(p);
     return this.save(userId, p);
   }
