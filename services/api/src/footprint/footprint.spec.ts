@@ -65,4 +65,21 @@ describe('whether there is a view to open', () => {
   it('without the subscription the reason stays the subscription', async () => {
     await expect(mine({ available: false, reason: 'subscription' }, answer(503))).resolves.toEqual({ available: false, reason: 'subscription' });
   });
+
+  describe('before somebody buys', () => {
+    afterEach(() => vi.unstubAllEnvs());
+    const offered = (display: string, host: () => Promise<Response>) => {
+      vi.stubEnv('WORKSTATION_MARKET_DISPLAY', display);
+      vi.stubGlobal('fetch', vi.fn(host));
+      return new FootprintAccessController({} as FootprintAccessService, new FootprintService({} as PrismaService)).offered();
+    };
+    it('promises the view only where it is recorded and may be shown', async () => {
+      await expect(offered('on', answer(200, { instruments: [] }))).resolves.toEqual({ offered: true });
+      await expect(offered('on', answer(503))).resolves.toEqual({ offered: false });
+      await expect(offered('off', answer(200, { instruments: [] }))).resolves.toEqual({ offered: false });
+    });
+    it('asks for a signed-in person, like every other route here', () => {
+      expect(Reflect.getMetadata('__guards__', FootprintAccessController)).toEqual([AuthGuard]);
+    });
+  });
 });
