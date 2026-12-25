@@ -518,6 +518,8 @@ const FILLER = /\b(?:please|can|could|you|tara|search|find|look(?:ing)?|for|up|l
 function matchChartFind(text: string): AssistantPlan | null {
   const searches = SEARCHES.test(text);
   if (!searches && !HAS_WHICH.test(text)) return null;
+  // "Search for resistance", "look for a triangle": on the bars, and not in the library, unless an indicator or a tool is named.
+  if (!/\b(?:indicators?|tools?)\b/i.test(text) && (readLevelWish(text) || (/\blook(?:ing)?\s+for\b/i.test(text) && studyAskedFor(text)))) return null;
   const words = text.replace(FILLER, ' ').replace(/[^\w%&/ -]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
   // Without the word "indicator" or "tool" it has to be a name of one: "search for RELIANCE" is a stock.
   if (!/\b(?:indicators?|tools?)\b/i.test(text) && !(/\b(?:search|look)\b/i.test(text) && words && searchChart(words, [...VELA_INDICATOR_ALIASES, ...OTHER_INDICATORS].map((e) => ({ type: e.id, title: e.label })), TARA_TOOLS.values(), (id) => VELA_INDICATOR_ALIASES.find((e) => e.id === id)?.aliases ?? []).length)) return null;
