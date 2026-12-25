@@ -178,12 +178,15 @@ describe.skipIf(!DATABASE_URL)('ClaudeReviewerService (real Postgres)', () => {
     await expect.poll(async () => (await row(c.id))?.status).toBe('DONE');
 
     // The console then shows the two side by side and scores the settled setup.
-    await prisma.autonomousOutcome.create({ data: { candidateId: c.id, status: 'STOP_HIT', actualR: -1 } });
+    // Measured as a difference: the scorecard covers every symbol in the database.
     const query = new TraderCeoQueryService(prisma);
+    const before = (await query.claude(NOW)).comparison;
+    await prisma.autonomousOutcome.create({ data: { candidateId: c.id, status: 'STOP_HIT', actualR: -1 } });
     const listed = (await query.list({ symbol: SYMBOL })).items[0];
     expect(listed).toMatchObject({ id: withClaude.decisionId, claude: { status: 'DONE', verdict: 'REJECT', confidence: 64 } });
     const status = await query.claude(NOW);
-    expect(status).toMatchObject({ mode: 'shadow', hasKey: true, last24h: { DONE: 1 }, comparison: { resolved: 1, everySetup: { totalR: -1 }, claude: { taken: 0 } } });
+    expect(status).toMatchObject({ mode: 'shadow', hasKey: true, last24h: { DONE: 1 }, comparison: { resolved: before.resolved + 1, claude: before.claude } });
+    expect(status.comparison.everySetup.totalR).toBeCloseTo(before.everySetup.totalR - 1);
     expect(JSON.stringify(status)).not.toContain('test-key');
 
     await prisma.claudeTradeReview.deleteMany({ where: { symbol: SYMBOL } });
