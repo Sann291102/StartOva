@@ -73,6 +73,9 @@ export function MarketsPerformance() {
             {rows.length > 0 ? <RankedBars label={title} rows={rows} /> : <Unavailable reason={of === 'sectors' ? (loading ? 'Loading the sectors…' : 'The stocks are not sorted into sectors yet. The server does it by itself.') : 'The feed sends none of these right now.'} />}
           </Section>
         ))}
+      </div>
+      <div className={cn('grid gap-x-8 gap-y-5 pt-5 max-[1000px]:grid-cols-1', of === 'sectors' && moves.length > 0 ? 'grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)]' : 'grid-cols-2')}>
+        {of === 'sectors' && moves.length > 0 && <Section title={has ? 'Every period' : 'Every sector'}><DataTable caption={has ? 'Sectors by period' : 'Sectors today'} columns={columns} rows={moves} rowKey={(m) => m.sector} /></Section>}
         <Section title="How many stocks rose">
           {breadth ? <BreadthBar up={breadth.up} unchanged={breadth.unchanged} down={breadth.down} group={`${breadth.counted} F&O stocks`} /> : <Unavailable reason="No stock has a price today." />}
           <ul className="mt-4" aria-label="Stocks that rose, by sector">
@@ -86,7 +89,6 @@ export function MarketsPerformance() {
           </ul>
         </Section>
       </div>
-      {of === 'sectors' && moves.length > 0 && <Section title={has ? 'Every period' : 'Every sector'} className="mt-5"><DataTable caption={has ? 'Sectors by period' : 'Sectors today'} columns={columns} rows={moves} rowKey={(m) => m.sector} /></Section>}
     </>
   );
 }

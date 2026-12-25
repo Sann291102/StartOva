@@ -67,9 +67,10 @@ export const backtests = {
 export interface Rule { strategyId: string; symbol: string; timeframe: '1d' | '15m'; from: string; to: string; risk: number; capital: number; charges: boolean }
 
 /** What is sent. Without charges both are zero, and the result says so. */
+/** The end is the last minute of that day in India. */
 export function requestOf(r: Rule): object {
   return {
-    strategyId: r.strategyId, symbol: r.symbol, timeframe: r.timeframe, startAt: `${r.from}T00:00:00.000Z`, endAt: `${r.to}T23:59:59.000Z`,
+    strategyId: r.strategyId, symbol: r.symbol, timeframe: r.timeframe, startAt: `${r.from}T00:00:00.000Z`, endAt: `${r.to}T18:29:00.000Z`,
     initialCapital: r.capital, sizingMode: 'RISK_PCT', sizingValue: r.risk, minConfidence: 0,
     ...(r.charges ? {} : { feeRate: 0, slippageRate: 0 }),
   };
@@ -84,6 +85,17 @@ export function within(span: Span | null, from: string, to: string): { from: str
 
 const REASONS: Record<string, string> = { STOP: 'Stop reached', TARGET: 'Target reached', TIMEOUT: 'Held long enough', SESSION_END: 'End of the day', SQUARE_OFF: 'End of the day', EXPIRY: 'Contract ended', RUN_END: 'End of the test' };
 export const exitInWords = (reason: string) => REASONS[reason] ?? reason.toLowerCase().replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+
+const REFUSED: Array<[RegExp, string]> = [
+  [/short entries are disabled/i, 'The rule pointed down, and this test only buys'],
+  [/insufficient funds/i, 'There was not enough paper money left'],
+  [/last bar/i, 'It came at the end, with no candle left to buy at'],
+  [/rounded to zero/i, 'The money was too little for one lot'],
+  [/daily loss limit/i, 'The loss of that day had reached its limit'],
+  [/cooldown/i, 'It came too soon after the trade before'],
+];
+/** Why a signal made no trade. A reason without words here is shown as the server says it. */
+export const refusalInWords = (reason: string) => REFUSED.find(([r]) => r.test(reason))?.[1] ?? reason;
 
 /** At most `most` points, always with the first, the last, the highest and the lowest: a line that hides a fall is wrong. */
 export function thin(points: readonly number[], most: number): number[] {

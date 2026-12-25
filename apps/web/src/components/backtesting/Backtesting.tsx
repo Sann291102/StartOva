@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Change, DataTable, Dialog, PageHeader, Section, Skeleton, Tag, UiLink, Unavailable, type DataColumn } from '@startova/ui';
 import { Money } from '@/components/account/parts';
 import { Lines } from '@/components/portfolio/new/charts';
-import { backtests, exitInWords, going, num, thin, type Comparison, type Run, type RunRow, type RunTrade } from '@/lib/backtests';
+import { backtests, exitInWords, going, num, refusalInWords, thin, type Comparison, type Run, type RunRow, type RunTrade } from '@/lib/backtests';
 import { fmt, inr } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePhone } from '@/lib/hooks/usePhone';
@@ -113,7 +113,7 @@ function Result({ run, onChange }: { run: Run; onChange: () => void }) {
           {trades.isError ? <Unavailable reason="The trades cannot be loaded right now." onRetry={() => void trades.refetch()} busy={trades.isFetching} /> : !trades.data ? <Skeleton className="h-[160px] w-full" /> : <DataTable caption="Simulated trades" columns={columns} rows={trades.data.rows} rowKey={(t) => t.id} maxHeight={420} />}
         </Section>
       )}
-      {refused.length > 0 && <Section title="Signals without a trade"><ul className="text-[13px]">{refused.map(([why, times]) => <li key={why} className="flex justify-between gap-4 border-b border-border py-1.5"><span>{why}</span><span className="tabular-nums text-muted">{times}</span></li>)}</ul></Section>}
+      {refused.length > 0 && <Section title="Signals without a trade"><ul className="text-[13px]">{refused.map(([why, times]) => <li key={why} className="flex justify-between gap-4 border-b border-border py-1.5"><span>{refusalInWords(why)}</span><span className="tabular-nums text-muted">{times}</span></li>)}</ul></Section>}
     </>
   );
 }

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { exitInWords, num, requestOf, thin, within } from './backtests';
+import { exitInWords, num, refusalInWords, requestOf, thin, within } from './backtests';
 
 describe('a backtest', () => {
   const rule = { strategyId: 'ema-cross-bounce', symbol: 'TESTONE', timeframe: '1d', from: '2026-01-01', to: '2026-06-30', risk: 1, capital: 500_000, charges: true } as const;
   it('sends the whole last day, and no charges only when they are switched off', () => {
-    expect(requestOf(rule)).toMatchObject({ startAt: '2026-01-01T00:00:00.000Z', endAt: '2026-06-30T23:59:59.000Z', sizingMode: 'RISK_PCT', sizingValue: 1 });
+    expect(requestOf(rule)).toMatchObject({ startAt: '2026-01-01T00:00:00.000Z', endAt: '2026-06-30T18:29:00.000Z', sizingMode: 'RISK_PCT', sizingValue: 1 });
     expect(requestOf(rule)).not.toHaveProperty('feeRate');
     expect(requestOf({ ...rule, charges: false })).toMatchObject({ feeRate: 0, slippageRate: 0 });
   });
@@ -25,5 +25,6 @@ describe('a backtest', () => {
   it('reads figures and reasons', () => {
     expect([num('12.5'), num(null), num(undefined), num('x')]).toEqual([12.5, null, null, null]);
     expect([exitInWords('TIMEOUT'), exitInWords('SOMETHING_NEW')]).toEqual(['Held long enough', 'Something new']);
+    expect([refusalInWords('Bearish signal, and short entries are disabled.'), refusalInWords('Another reason.')]).toEqual(['The rule pointed down, and this test only buys', 'Another reason.']);
   });
 });
