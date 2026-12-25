@@ -34,7 +34,7 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
     '/registry', '/registry/components/api.trader-ceo',
     '/connections', '/connections/api->sentinel:observe',
     '/market-data/distribution',
-    '/trader-ceo/status', '/trader-ceo/decisions', '/trader-ceo/decisions/dec_1',
+    '/trader-ceo/status', '/trader-ceo/claude', '/trader-ceo/decisions', '/trader-ceo/decisions/dec_1',
     '/notebook/today', '/notebook/briefs', '/notebook/briefs/2026-12-15',
     '/notebook/entries', '/notebook/memories',
     '/intelligence/quality',

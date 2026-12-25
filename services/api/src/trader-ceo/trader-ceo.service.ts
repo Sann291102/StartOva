@@ -9,6 +9,7 @@ import { ceoReportLine } from '../common/agent-trade-stage';
 import { BRAIN_VERSION } from '../autonomous/brain-version';
 import { autonomousExecutionEnabled } from '../autonomous/setup-scanner.service';
 import { LayerAClient } from './layer-a.client';
+import { ClaudeReviewerService } from './claude-reviewer.service';
 import {
   LAYER_B_WINDOW_MS,
   ceoMode,
@@ -56,6 +57,7 @@ export class TraderCeoService {
     private readonly control: ExecutionControlService,
     private readonly layerA: LayerAClient,
     @Optional() private readonly notebook?: NotebookService,
+    @Optional() private readonly claude?: ClaudeReviewerService,
   ) {}
 
   mode(): CeoMode {
@@ -152,8 +154,18 @@ export class TraderCeoService {
     for (const s of stored) {
       out.set(s.subjectKey.slice(2), { decisionId: s.id, verdict: s.verdict as CeoVerdict, mode: s.mode, fresh: true });
     }
+    const subjectByCand = new Map(drafts.map((d) => [d.subject.candidateId, d]));
+    // Claude's second opinion, recorded beside the verdict. Started only after
+    // the verdicts above are stored and never awaited, so it can neither change
+    // nor delay them.
+    this.claude?.reviewInBackground(
+      stored.flatMap((s) => {
+        const item = subjectByCand.get(s.subjectKey.slice(2));
+        return item ? [{ decisionId: s.id, ...item.subject, contributors: item.draft.contributors }] : [];
+      }),
+      now,
+    );
     if (this.notebook) {
-      const subjectByCand = new Map(drafts.map((d) => [d.subject.candidateId, d]));
       for (const s of stored) {
         const candId = s.subjectKey.slice(2);
         const item = subjectByCand.get(candId);

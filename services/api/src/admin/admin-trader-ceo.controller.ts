@@ -35,6 +35,12 @@ export class AdminTraderCeoController {
     return this.ceo.list({ symbol, verdict, path, since, limit: limit ? Number(limit) : undefined });
   }
 
+  /** Claude's recorded reviews against the rules' verdicts. */
+  @Get('claude')
+  claude() {
+    return this.ceo.claude();
+  }
+
   @Get('decisions/:id')
   trace(@Param('id') id: string) {
     return this.ceo.trace(id);

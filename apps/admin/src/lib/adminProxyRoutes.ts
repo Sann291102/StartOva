@@ -249,6 +249,7 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'GET', segments: ['connections', '*'] },
   { method: 'GET', segments: ['market-data', 'distribution'] },
   { method: 'GET', segments: ['trader-ceo', 'status'] },
+  { method: 'GET', segments: ['trader-ceo', 'claude'] },
   { method: 'GET', segments: ['trader-ceo', 'decisions'] },
   { method: 'GET', segments: ['trader-ceo', 'decisions', '*'] },
   { method: 'GET', segments: ['notebook', 'today'] },

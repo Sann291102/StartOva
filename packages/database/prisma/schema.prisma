@@ -1770,6 +1770,40 @@ model TraderCeoDecision {
   @@index([scanId])
 }
 
+// Claude's own reading of an accepted opportunity, recorded beside the Trader
+// CEO's verdict so the two can be compared on the same resolved outcomes.
+// RECORD ONLY: nothing that places, sizes, withholds or exits an order reads
+// this table. One row per candidate, claimed (PENDING) before the paid call, so
+// a second replica or a repeated pass can never pay for the same review twice.
+model ClaudeTradeReview {
+  id            String    @id @default(uuid())
+  candidateId   String    @unique
+  decisionId    String
+  symbol        String
+  // PENDING | DONE | FAILED
+  status        String
+  // TRADE | WAIT | REJECT; null until DONE.
+  verdict       String?
+  // 0..100, Claude's own statement. Never fed back into any confidence score.
+  confidence    Int?
+  summary       String?
+  supporting    Json?
+  opposing      Json?
+  // Exactly what Claude was shown, so a verdict can be read back later.
+  briefing      Json
+  promptVersion String
+  // The model that answered, which can differ from the one asked for.
+  model         String?
+  inputTokens   Int       @default(0)
+  outputTokens  Int       @default(0)
+  error         String?
+  requestedAt   DateTime  @default(now())
+  reviewedAt    DateTime?
+
+  @@index([requestedAt])
+  @@index([decisionId])
+}
+
 model AiCallLog {
   id               String   @id @default(uuid())
   // Correlates back to the ApiCallLog that triggered it, when there was one.

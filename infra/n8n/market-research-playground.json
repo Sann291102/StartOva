@@ -1,0 +1,216 @@
+{
+  "name": "StartOva market research (playground)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1",
+      "name": "Run by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "10 8 * * 1-5"
+            }
+          ]
+        }
+      },
+      "id": "a2",
+      "name": "Weekdays at 8:10",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Change this list to try other companies.\nreturn [\n  { json: { symbol: 'RELIANCE', name: 'Reliance Industries' } },\n  { json: { symbol: 'TCS', name: 'Tata Consultancy Services' } },\n  { json: { symbol: 'HDFCBANK', name: 'HDFC Bank' } },\n  { json: { symbol: 'INFY', name: 'Infosys' } },\n  { json: { symbol: 'ICICIBANK', name: 'ICICI Bank' } },\n];"
+      },
+      "id": "a3",
+      "name": "Stocks",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://news.google.com/rss/search?q={{ encodeURIComponent('\"' + $json.name + '\" when:2d') }}&hl=en-IN&gl=IN&ceid=IN:en",
+        "options": {
+          "customFields": "source"
+        }
+      },
+      "id": "a4",
+      "name": "Read news",
+      "type": "n8n-nodes-base.rssFeedRead",
+      "typeVersion": 1.2,
+      "position": [
+        480,
+        100
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Keep an item only when it has a headline, a source, a date and a link.\n// Nothing is rewritten: the headline is shown as it was published.\nconst MAX_AGE_DAYS = 7;\nconst PER_STOCK = 10;\n\nconst seen = new Set();\nconst kept = {};\nconst out = [];\n\nconst rows = $input.all().map((item, i) => ({ item, stock: $('Stocks').itemMatching(i).json }));\nrows.sort((a, b) => Date.parse(b.item.json.isoDate) - Date.parse(a.item.json.isoDate));\n\nfor (const { item, stock } of rows) {\n  const r = item.json;\n  const title = String(r.title ?? '').trim();\n  // The feed names the publisher in <source>, and again after the last \" - \" of the headline.\n  const named = typeof r.source === 'string' ? r.source : r.source?._;\n  const cut = title.lastIndexOf(' - ');\n  const source = String(named ?? (cut > 0 ? title.slice(cut + 3) : '')).trim();\n  const headline = source && title.endsWith(' - ' + source) ? title.slice(0, -(source.length + 3)).trim() : title;\n  const link = String(r.link ?? '').trim();\n  const at = Date.parse(r.isoDate ?? r.pubDate ?? '');\n  const ageDays = (Date.now() - at) / 86400000;\n  const key = stock.symbol + '|' + headline.toLowerCase();\n\n  let rejected = null;\n  if (r.error) rejected = 'the feed could not be read';\n  else if (!headline) rejected = 'no headline';\n  else if (!source) rejected = 'no source';\n  else if (Number.isNaN(at)) rejected = 'no date';\n  else if (!/^https?:\\/\\//.test(link)) rejected = 'no link';\n  else if (ageDays > MAX_AGE_DAYS) rejected = 'too old';\n  else if (ageDays < -0.05) rejected = 'dated in the future';\n  else if (seen.has(key)) rejected = 'duplicate';\n  else if ((kept[stock.symbol] ?? 0) >= PER_STOCK) rejected = 'over the limit for this stock';\n\n  if (!rejected) {\n    seen.add(key);\n    kept[stock.symbol] = (kept[stock.symbol] ?? 0) + 1;\n  }\n  out.push({\n    json: {\n      accepted: !rejected,\n      rejectedBecause: rejected,\n      symbol: stock.symbol,\n      headline,\n      source,\n      publishedAt: Number.isNaN(at) ? null : new Date(at).toISOString(),\n      link,\n      collectedAt: new Date().toISOString(),\n    },\n  });\n}\nreturn out;"
+      },
+      "id": "a5",
+      "name": "Check and tidy",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.accepted }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a6",
+      "name": "Passed the checks?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a7",
+      "name": "Research items",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a8",
+      "name": "Rejected",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1200,
+        200
+      ]
+    }
+  ],
+  "connections": {
+    "Run by hand": {
+      "main": [
+        [
+          {
+            "node": "Stocks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Weekdays at 8:10": {
+      "main": [
+        [
+          {
+            "node": "Stocks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stocks": {
+      "main": [
+        [
+          {
+            "node": "Read news",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read news": {
+      "main": [
+        [
+          {
+            "node": "Check and tidy",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check and tidy": {
+      "main": [
+        [
+          {
+            "node": "Passed the checks?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Passed the checks?": {
+      "main": [
+        [
+          {
+            "node": "Research items",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "pinData": {}
+}

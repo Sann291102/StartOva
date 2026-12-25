@@ -785,6 +785,17 @@ export interface TraderCeoDecisionRow {
   intentId: string | null;
   /** What the verdict led to, read from the execution rows. */
   execution: { stage: TradeStage; label: string; contract: string | null; reason: string | null } | null;
+  /** Claude's recorded review of the same setup. Null when it did not look at it. */
+  claude: { status: string; verdict: string | null; confidence: number | null; summary: string | null } | null;
+}
+export interface ReviewScorecard { taken: number; targetHits: number; avgR: number | null; totalR: number }
+export interface ClaudeReviewStatus {
+  mode: 'off' | 'shadow';
+  hasKey: boolean;
+  model: string;
+  dailyLimit: number;
+  last24h: Record<string, number>;
+  comparison: { resolved: number; enough: boolean; everySetup: ReviewScorecard; rules: ReviewScorecard; claude: ReviewScorecard };
 }
 /** One line saying what a verdict led to. A verdict is not a trade. */
 export function verdictOutcome(d: TraderCeoDecisionRow): string {
@@ -1196,6 +1207,7 @@ export const admin = {
   },
   traderCeo: {
     status: () => adminApi<TraderCeoStatus>('/trader-ceo/status'),
+    claude: () => adminApi<ClaudeReviewStatus>('/trader-ceo/claude'),
     decisions: (q: Record<string, string | number | undefined> = {}) =>
       adminApi<{ items: TraderCeoDecisionRow[] }>(`/trader-ceo/decisions?${qs(q)}`),
     trace: (id: string) => adminApi<Record<string, unknown>>(`/trader-ceo/decisions/${encodeURIComponent(id)}`),

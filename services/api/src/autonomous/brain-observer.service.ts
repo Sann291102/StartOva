@@ -238,8 +238,9 @@ export class BrainObserverService implements OnModuleInit, OnModuleDestroy {
    *
    * The instrumentation is `runAgentRun` and `emitAgentActivity` from
    * `@startova/ai-core`. What is imported is the in-process TELEMETRY BUS and
-   * nothing else — no model, no provider, no prompt. No agent on this path
-   * uses an LLM and this does not change that; writing the lifecycle by hand
+   * nothing else — no model, no provider, no prompt. No agent that decides on
+   * this path uses an LLM (the Claude reviewer only records an opinion, in the
+   * background, after the verdict) and this does not change that; writing the lifecycle by hand
    * instead would only duplicate the run's error path and duration accounting,
    * which is the part that is easy to get wrong.
    *

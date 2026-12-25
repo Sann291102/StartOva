@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button, DataTable, Section, SidePanel, Tabs } from '@startova/ui';
-import { admin, verdictOutcome, type DailyBriefRow, type NotebookEntryRow } from '@/lib/api';
+import { admin, verdictOutcome, type ClaudeReviewStatus, type DailyBriefRow, type NotebookEntryRow, type ReviewScorecard, type TraderCeoDecisionRow } from '@/lib/api';
 import { Columns, Figures, Page, State, Wait, useAddress, useAsk, useRead, type Tone } from '../parts';
 import { NONE, count, date, plain, rupees, share, when } from '../words';
 
@@ -30,6 +30,27 @@ function answers(b: DailyBriefRow, mode: string, engine: boolean): ReadonlyArray
 const VERDICT: Record<string, Tone> = { TRADE: 'good', WAIT: 'wait', REJECT: 'bad' };
 const VIEWS = ['brief', 'entries', 'verdicts', 'performance'];
 
+type Review = TraderCeoDecisionRow['claude'];
+function ClaudeSays({ review }: { review: Review }) {
+  if (!review) return <span className="text-muted">Not reviewed</span>;
+  if (!review.verdict) return <span className="text-muted">{review.status === 'PENDING' ? 'Not finished' : 'No answer'}</span>;
+  return <span><State tone={VERDICT[review.verdict] ?? 'none'}>{plain(review.verdict)}</State>{review.confidence != null && <span className="block text-[12px] text-muted">{share(review.confidence / 100)} sure</span>}</span>;
+}
+
+/** What each reviewer's yes would have returned, over the same settled setups. */
+function ClaudeAgainstRules({ read }: { read: ReturnType<typeof useRead<ClaudeReviewStatus>> }) {
+  return <Wait read={read} what="The comparison">{(d) => {
+    const c = d.comparison; const done = d.last24h.DONE ?? 0; const failed = d.last24h.FAILED ?? 0;
+    const state = d.mode === 'off' ? 'Claude is off' : d.hasKey ? `Recording only, ${count(done)} reviewed in 24 h${failed > 0 ? `, ${count(failed)} failed` : ''}` : 'On, but no API key is set';
+    return (
+      <Section title="Claude against the rules" meta={state} divider={false} data-testid="claude-against-rules">
+        <DataTable caption="Claude against the rules" rows={[['Rules said trade', c.rules], ['Claude said trade', c.claude], ['Every setup', c.everySetup]] as Array<[string, ReviewScorecard]>} rowKey={(x) => x[0]} columns={[{ key: 'who', label: 'If you had taken', cell: (x) => x[0] }, { key: 'n', label: 'Setups', cell: (x) => count(x[1].taken) }, { key: 'hit', label: 'Reached target', cell: (x) => (x[1].taken > 0 ? share(x[1].targetHits / x[1].taken) : NONE) }, { key: 'avg', label: 'Average, R', cell: (x) => x[1].avgR?.toFixed(2) ?? NONE }, { key: 'total', label: 'Total, R', cell: (x) => (x[1].taken > 0 ? x[1].totalR.toFixed(2) : NONE) }]} />
+        <p className="pb-4 pt-2 text-[12px] text-muted">{c.enough ? `${count(c.resolved)} settled setups.` : `${count(c.resolved)} settled setups so far. At least 30 are needed before this means anything.`} R is the amount risked on a setup. Claude changes no trade.</p>
+      </Section>
+    );
+  }}</Wait>;
+}
+
 /** The Trader CEO's daily brief and what came of it (boards "Admin-Notebook…"). Never shown to customers. */
 export function Notebook() {
   const [asked] = useAddress('view', 'brief');
@@ -41,6 +62,7 @@ export function Notebook() {
   const briefs = useRead(view === 'brief' ? () => admin.notebook.briefs(30) : null, 'briefs', 60_000);
   const entries = useRead(view === 'entries' ? () => admin.notebook.entries({ limit: 100 }) : null, 'entries', 20_000);
   const verdicts = useRead(view === 'verdicts' ? () => admin.traderCeo.decisions({ limit: 100 }) : null, 'verdicts', 15_000);
+  const claude = useRead(view === 'verdicts' ? admin.traderCeo.claude : null, 'claude', 60_000);
   const [entry, setEntry] = useState<NotebookEntryRow | null>(null);
   const act = useAsk(() => { today.refresh(); quality.refresh(); entries.refresh(); briefs.refresh(); });
   const b = today.data?.brief; const q = quality.data; const s = status.data;
@@ -64,9 +86,10 @@ export function Notebook() {
         { key: 'time', label: 'Time', cell: (e) => when(e.createdAt) }, { key: 'stock', label: 'Stock', align: 'left', cell: (e) => <b className="font-semibold">{e.symbol ?? NONE}</b> }, { key: 'agent', label: 'Agent', align: 'left', hideOnPhone: true, cell: (e) => plain(e.agentId) }, { key: 'kind', label: 'Kind', align: 'left', cell: (e) => plain(e.entryKind) },
         { key: 'note', label: 'Note', align: 'left', cell: (e) => <button type="button" onClick={() => setEntry(e)} className="block max-w-[520px] truncate text-left hover:text-accent">{e.title || e.summary}</button> }, { key: 'later', label: 'What came of it', align: 'left', hideOnPhone: true, cell: (e) => (e.outcomeStatus ? `${plain(e.outcomeStatus)}${e.realizedR != null ? `, ${e.realizedR.toFixed(2)} R` : ''}` : '') },
       ]} /><p className="pt-2 text-[12px] text-muted">An entry is never changed after it is written. What happened later is added beside it.</p></>}</Wait>}
+      {view === 'verdicts' && <ClaudeAgainstRules read={claude} />}
       {view === 'verdicts' && <Wait read={verdicts} what="The verdicts" height="h-[360px]">{(d) => <><DataTable caption="Verdicts" rows={d.items} rowKey={(v) => v.id} empty={<span className="text-[13px] text-muted">No verdict yet.</span>} columns={[
         { key: 'time', label: 'Time', cell: (v) => when(v.decidedAt) }, { key: 'stock', label: 'Stock', align: 'left', cell: (v) => <><b className="font-semibold">{v.symbol}</b>{v.setupName && <span className="block text-[12px] text-muted">{v.setupName}</span>}</> }, { key: 'verdict', label: 'Verdict', align: 'left', cell: (v) => <State tone={VERDICT[v.verdict] ?? 'none'}>{plain(v.verdict)}</State> },
-        { key: 'for', label: 'For, against', cell: (v) => `${v.supporting}, ${v.opposing}` }, { key: 'reason', label: 'Reason', align: 'left', cell: (v) => <span className="block max-w-[420px] whitespace-normal">{v.summary}</span> }, { key: 'then', label: 'What happened', align: 'left', hideOnPhone: true, cell: (v) => verdictOutcome(v) },
+        { key: 'claude', label: 'Claude', align: 'left', cell: (v) => <ClaudeSays review={v.claude} /> }, { key: 'for', label: 'For, against', cell: (v) => `${v.supporting}, ${v.opposing}` }, { key: 'reason', label: 'Reason', align: 'left', cell: (v) => <span className="block max-w-[420px] whitespace-normal">{v.summary}{v.claude?.summary && <span className="block text-[12px] text-muted">Claude: {v.claude.summary}</span>}</span> }, { key: 'then', label: 'What happened', align: 'left', hideOnPhone: true, cell: (v) => verdictOutcome(v) },
       ]} /><p className="pt-2 text-[12px] text-muted">{s?.mode === 'shadow' ? 'Shadow mode: recorded only. ' : ''}Never shown to customers.</p></>}</Wait>}
       {view === 'performance' && <Wait read={quality} what="The results" height="h-[360px]">{(d) => (
         <div className="grid items-start gap-x-8 gap-y-6 min-[1000px]:grid-cols-2">

@@ -614,6 +614,10 @@ export default defineConfig({
       'src/trader-ceo/ceo-synthesis.spec.ts',
       'src/trader-ceo/trader-ceo-observer.spec.ts',
       'src/trader-ceo/trader-ceo.db.spec.ts',
+      //  · Claude's recorded reviews: off by default, paid once per setup, capped
+      //    per day, and never able to delay or change a verdict
+      'src/trader-ceo/claude-review.spec.ts',
+      'src/trader-ceo/claude-reviewer.db.spec.ts',
       //  · deltas add up, the ingress confines edges to their caller, and
       //    only the lease holder records a transition (real Postgres)
       'src/connections/connections.db.spec.ts',

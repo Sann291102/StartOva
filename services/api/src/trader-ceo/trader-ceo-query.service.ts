@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { autonomousExecutionEnabled } from '../autonomous/setup-scanner.service';
 import { brainStage, intentStage, STAGE_LABEL, type TradeStage } from '../common/agent-trade-stage';
 import { ceoMode } from './ceo-synthesis';
+import { claudeReviewerConfig, compare } from './claude-review';
 
 const VERDICTS = ['TRADE', 'WAIT', 'REJECT', 'HALTED'] as const;
 
@@ -75,8 +76,44 @@ export class TraderCeoQueryService {
         intentId: true,
       },
     });
-    const executed = await this.whatHappened(items);
-    return { items: items.map((d) => ({ ...d, execution: executed.get(d.id) ?? null })) };
+    const [executed, reviews] = await Promise.all([
+      this.whatHappened(items),
+      this.prisma.claudeTradeReview.findMany({
+        where: { decisionId: { in: items.map((d) => d.id) } },
+        select: { decisionId: true, status: true, verdict: true, confidence: true, summary: true },
+      }),
+    ]);
+    const reviewOf = new Map(reviews.map(({ decisionId, ...r }) => [decisionId, r]));
+    return { items: items.map((d) => ({ ...d, execution: executed.get(d.id) ?? null, claude: reviewOf.get(d.id) ?? null })) };
+  }
+
+  /**
+   * Claude against the rules, over every setup both judged and the outcome
+   * resolver has since settled. Says nothing about paper money made: these are
+   * the setups' own results, whether or not an order was ever placed.
+   */
+  async claude(now = new Date()) {
+    const config = claudeReviewerConfig();
+    const dayStart = new Date(now.getTime() - 24 * 3_600_000);
+    const [last24h, rows] = await Promise.all([
+      this.prisma.claudeTradeReview.groupBy({ by: ['status'], where: { requestedAt: { gte: dayStart } }, _count: { _all: true } }),
+      this.prisma.$queryRaw<Array<{ claude: string; rules: string; status: string; actualR: number }>>`
+        SELECT r."verdict" AS claude, d."verdict" AS rules, o."status"::text AS status, o."actualR"::float8 AS "actualR"
+        FROM "ClaudeTradeReview" r
+        JOIN "TraderCeoDecision" d ON d."id" = r."decisionId"
+        JOIN "AutonomousOutcome" o ON o."candidateId" = r."candidateId"
+        WHERE r."status" = 'DONE' AND o."actualR" IS NOT NULL
+          AND o."status"::text IN ('TARGET_HIT', 'STOP_HIT', 'EXPIRED')`,
+    ]);
+    return {
+      // Reviews happen only while the CEO itself is deciding.
+      mode: ceoMode() === 'off' ? ('off' as const) : config.mode,
+      hasKey: config.apiKey !== null,
+      model: config.model,
+      dailyLimit: config.dailyLimit,
+      last24h: Object.fromEntries(last24h.map((r) => [r.status, r._count._all])) as Record<string, number>,
+      comparison: compare(rows),
+    };
   }
 
   /**
@@ -172,6 +209,7 @@ export class TraderCeoQueryService {
       ? `${outcome.status}${outcome.actualR !== null ? ` at ${Number(outcome.actualR).toFixed(2)}R` : ''}${outcome.resolvedAt ? ` (resolved ${outcome.resolvedAt.toISOString()})` : ''}.`
       : 'Not resolved yet.';
 
-    return { decision: d, candidate, trade, outcome, after, counterfactual };
+    const claude = await this.prisma.claudeTradeReview.findFirst({ where: { decisionId: d.id } });
+    return { decision: d, candidate, trade, outcome, after, counterfactual, claude };
   }
 }
