@@ -50,6 +50,8 @@ export interface VelaChartController {
   removeIndicator(type: string): { ok: boolean; removed: number; present: string[] };
   listIndicators(): string[];
   availableIndicators(): Promise<NativeIndicatorSummary[]>;
+  /** What the person drew by hand. */
+  toolsOn(): Array<{ id: string; type: string }>;
   clearManualDrawings(): void;
 }
 

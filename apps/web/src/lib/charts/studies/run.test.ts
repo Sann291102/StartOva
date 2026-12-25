@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '@startova/types';
-import { candleTime, type ChartDrawing, type LevelDrawing } from '../drawings';
+import { candleTime, type ChartDrawing, type ZoneDrawing } from '../drawings';
 import { STUDY_IDS } from './catalogue';
 import { runStudy, type StudyInput } from './run';
 import { barsThrough } from './testBars';
@@ -97,7 +97,7 @@ describe('with an indicator of the chart', () => {
 });
 
 describe('is the level still good', () => {
-  const support = (price: number): LevelDrawing => ({ kind: 'level', id: 's', tag: 'indicator', source: 'support-resistance', direction: 'bullish', price, fromTime: candleTime(zigzag[0]!) });
+  const support = (price: number): ZoneDrawing => ({ kind: 'zone', id: 's', tag: 'indicator', source: 'support-resistance@support', direction: 'bullish', bottom: price, top: price + 3, startTime: candleTime(zigzag[0]!), endTime: null });
   it('asks for a level first', () => expect(runStudy('support-check', input(zigzag)).say).toContain('have not drawn a support'));
   it('holds while no finished bar closed under it', () => {
     const r = runStudy('support-check', input(zigzag, { drawings: [support(110)] }));

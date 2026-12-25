@@ -1,5 +1,6 @@
 import type { Candle } from '@startova/types';
-import { swings, turns, usualRange, type Swing } from './bars';
+import { importantSwings, readLevels, SIDES, type LevelZone } from '../levels';
+import { turns, usualRange, type Swing } from './bars';
 import { nothing, pens, plural, price, type Finder } from './kit';
 import type { StudyId } from './catalogue';
 
@@ -31,14 +32,42 @@ const structure: Finder = ({ candles }) => {
   return { drawings: all.map((t) => pen.note(at(t), t.kind === 'high' ? 'above' : 'below', t.name, t.up === null ? 'neutral' : t.up ? 'bullish' : 'bearish')), say, steps: [looked] };
 };
 
-const swingPoints: Finder = ({ candles }) => {
-  const all = swings(candles, 5), highs = all.filter((s) => s.kind === 'high'), lows = all.filter((s) => s.kind === 'low');
-  if (!all.length) return nothing('No bar here has five bars on both sides that stay inside it.', 'No swing points');
-  const pen = pens('swing-points', candles);
+/** This many of the newest swings on a side are named. The others keep their dot. */
+const NAMED = 5;
+
+/** The swings price really left, on the bars on screen: the same ones that support and resistance stand on. */
+function swingPoints(id: StudyId, only?: Swing['kind']): Finder {
+  return ({ candles, view }) => {
+    const all = importantSwings(candles, view), pen = pens(id, candles), said: string[] = [], drawings = [];
+    for (const kind of (['high', 'low'] as const).filter((k) => !only || k === only)) {
+      const own = all.filter((s) => s.kind === kind), last = own.at(-1), up = kind === 'high';
+      if (!last) { said.push(`No swing ${kind} on the part you see.`); continue; }
+      const far = own.reduce((a, b) => ((up ? b.price > a.price : b.price < a.price) ? b : a));
+      drawings.push(pen.dots(own.map(at), up ? 'bearish' : 'bullish'), ...own.slice(-NAMED).reverse().map((s) => pen.note(at(s), up ? 'above' : 'below', `${s.up === null ? '' : `${s.up ? 'H' : 'L'}${up ? 'H' : 'L'} `}${price(s.price)}`, up ? 'bearish' : 'bullish')));
+      said.push(`${plural(own.length, `swing ${kind}`)}, the ${up ? 'highest' : 'lowest'} ${price(far.price)}. The newest, ${price(last.price)}, is ${plural(candles.length - 1 - last.index, 'bar')} old${last.up === null ? '' : ` and ${last.up ? 'higher' : 'lower'} than the one before`}.`);
+    }
+    const looked = 'A swing here has three bars on both sides that stay inside it, and price moved at least 1.5 usual bars away';
+    return drawings.length ? { drawings, say: said.join(' '), steps: [looked] } : nothing(`${said.join(' ')} One needs three bars on both sides, and a move away from it.`, looked);
+  };
+}
+
+/** Levels that a bar closed through, and what price did there afterwards. */
+const breakouts: Finder = ({ candles, view }) => {
+  const read = readLevels(candles, view), looked = 'Compared every close on screen with the levels before it';
+  if (!('zones' in read)) return nothing('The part of the chart you see is too short, or price has hardly moved, so there is no level to break.', looked);
+  const pen = pens('breakouts', candles), found = SIDES.flatMap((s) => read.broken.filter((z) => z.side === s).slice(0, 1)).sort((a, b) => b.brokenAt! - a.brokenAt!);
+  if (!found.length) return nothing('No level on the part you see was closed through and left behind.', looked);
+  const tell = (z: LevelZone) => {
+    const up = z.side === 'resistance', edge = up ? z.top : z.bottom, b = z.brokenAt!;
+    return `${up ? 'Breakout' : 'Breakdown'} ${plural(read.to - b, 'bar')} ago: a close at ${price(candles[b]!.close)}, ${up ? 'above the resistance' : 'below the support'} ${price(edge)}, where price had turned ${z.turns.length === 1 ? 'once' : `${z.turns.length} times`}. ${z.retestAt === null ? 'Price has not come back to it and left again.' : 'Later price came back to it and left again on the new side, a retest.'}`;
+  };
   return {
-    drawings: [...(highs.length ? [pen.dots(highs.map(at), 'bearish', 'Highs')] : []), ...(lows.length ? [pen.dots(lows.map(at), 'bullish', 'Lows')] : [])],
-    say: `${plural(highs.length, 'swing high')} and ${plural(lows.length, 'swing low')}. Each one has five bars on both sides that do not go beyond it.`,
-    steps: [`Compared every bar with ten neighbours`],
+    drawings: found.flatMap((z) => {
+      const up = z.side === 'resistance', b = z.brokenAt!, direction = up ? 'bullish' as const : 'bearish' as const, edge = up ? z.top : z.bottom;
+      return [pen.zone(z.from, b, z.top, z.bottom, `Broken ${z.side}`), pen.note([b, edge], up ? 'above' : 'below', up ? 'Breakout' : 'Breakdown', direction), ...(z.retestAt === null ? [] : [pen.note([z.retestAt, up ? candles[z.retestAt]!.low : candles[z.retestAt]!.high], up ? 'below' : 'above', 'Retest', direction)])];
+    }),
+    say: found.map(tell).join(' '),
+    steps: [looked],
   };
 };
 
@@ -171,7 +200,10 @@ const falseBreakout: Finder = ({ candles }) => {
 
 export const STRUCTURE_FINDERS = {
   structure,
-  'swing-points': swingPoints,
+  'swing-points': swingPoints('swing-points'),
+  'swing-highs': swingPoints('swing-highs', 'high'),
+  'swing-lows': swingPoints('swing-lows', 'low'),
+  breakouts,
   bos,
   choch,
   'trading-range': tradingRange,

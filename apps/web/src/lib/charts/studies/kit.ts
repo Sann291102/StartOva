@@ -2,6 +2,7 @@ import type { Candle } from '@startova/types';
 import {
   candleTime, type ChartDrawing, type CurveDrawing, type DotsDrawing, type DrawingDirection, type LevelDrawing, type LineDrawing, type MarkDrawing, type NoteDrawing, type ProfileDrawing, type RingDrawing, type ZoneDrawing,
 } from '../drawings';
+import type { VisibleRange } from '../fvg';
 import type { StudyId } from './catalogue';
 
 /** One value per bar for every line of an indicator, as the chart shows it. */
@@ -34,6 +35,8 @@ export interface StudyInput {
   /** The indicators of `STUDY_NEEDS`, by the name given there. */
   lines?: Record<string, IndicatorLines>;
   facts?: StudyFacts;
+  /** The part on screen, for the studies in `SEES`. */
+  view?: VisibleRange | null;
 }
 
 /** Nothing drawn is an answer too: `drawings` is empty and `say` tells why. */

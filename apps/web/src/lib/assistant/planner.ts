@@ -1,10 +1,10 @@
 import { DETECTORS } from '../charts/detectors';
-import { INDICATORS } from '@startova/indicators';
 import { STUDY_WORDS } from '../charts/studies/catalogue';
 import { velaIndicatorLabel } from '../charts/vela/chartControl';
 import { resolveUtterance } from './router';
 import { riskOf } from './safety';
 import type { AssistantPlan, AssistantAction, AssistantIntent, RefusalReason } from './types';
+import { NARRATION_MODES } from './narration';
 
 /**
  * Layer 2 of the AI operating system — the planner
@@ -78,7 +78,7 @@ const STRONG_SPLIT = /\s*(?:;|\bthen\b|\band then\b|\bafter that\b|\bnext,?\s+(?
  * which is handled (dropped) but wasteful.
  */
 const AND_THEN_VERB =
-  /\band\s+(?=(?:open|show|hide|close|switch|apply|go|set|add|remove|draw|zoom|make|put|turn|bring)\b)/i;
+  /\band\s+(?=(?:open|show|hide|close|switch|apply|go|set|add|remove|draw|zoom|make|put|turn|bring|clear|delete|mark|explain|recalculate)\b)/i;
 
 let stepSeq = 0;
 function stepId(): string {
@@ -140,20 +140,30 @@ export function describeAction(a: AssistantAction): string {
     case 'chartFocus':
       return 'Make sure a chart is on screen';
     case 'chartIndicator':
-      return INDICATORS[a.indicator].label;
+      return describeLevels(a);
     case 'chartStudy':
-      return STUDY_WORDS[a.study].label;
+      return a.op === 'remove' ? `Remove: ${STUDY_WORDS[a.study].name}` : STUDY_WORDS[a.study].label;
+    case 'setNarration':
+      return `Switch to ${NARRATION_MODES.find((m) => m.id === a.mode)?.label ?? a.mode} mode`;
     case 'taraDrawings':
-      return a.op === 'clear' ? 'Clear everything Tara drew' : a.op === 'undo' ? 'Take back the last drawing' : 'Bring back the average';
+      return a.op === 'list' ? 'Read what is on the chart' : a.op === 'clear' ? 'Clear everything Tara drew' : a.op === 'undo' ? 'Take back the last drawing' : 'Bring back the average';
     case 'chartClearDrawings':
       return `Clear the ${a.tag} drawings`;
     case 'velaIndicator':
+      if (a.indicator === 'all') return 'Remove every indicator';
       return `${a.op === 'add' ? 'Add' : 'Remove'} ${a.length ? `${a.length}-bar ` : ''}${velaIndicatorLabel(a.indicator)}`;
     case 'chartTimeframe':
       return `Switch the chart to ${a.timeframe}`;
     case 'analyzeMarket':
       return `Measure ${a.symbol ?? 'the active chart'}${a.timeframe ? ` on ${a.timeframe}` : ''}`;
   }
+}
+
+/** "Mark resistance", "Remove support and resistance", "Measure support again". */
+function describeLevels({ op = 'draw', side }: Extract<AssistantAction, { type: 'chartIndicator' }>): string {
+  const what = side ?? 'support and resistance';
+  if (op === 'again') return side ? `Measure ${what} again` : 'Measure the levels again';
+  return `${{ draw: 'Mark', remove: 'Remove', explain: 'Explain' }[op]} ${what}`;
 }
 
 /**

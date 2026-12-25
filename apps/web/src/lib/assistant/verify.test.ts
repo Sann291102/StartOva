@@ -110,7 +110,7 @@ describe('chart control and annotation', () => {
         { type: 'chartIndicator', indicator: 'support-resistance' },
         snap({
           chartDrawable: false,
-          drawingSources: ['support-resistance'],
+          drawingSources: ['support-resistance@support', 'support-resistance@resistance'],
         }),
       )?.ok,
     ).toBe(false);
@@ -120,7 +120,7 @@ describe('chart control and annotation', () => {
         snap({
           chartSeriesKey: 'NIFTY|25800-CE-22 Dec|15m',
           drawingsSeriesKey: 'NIFTY|15m',
-          drawingSources: ['support-resistance'],
+          drawingSources: ['support-resistance@support', 'support-resistance@resistance'],
         }),
       )?.ok,
     ).toBe(false);

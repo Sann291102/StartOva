@@ -3,6 +3,8 @@ import type { ChartTimeframe, PanelKind, ThemeName } from '../store/workspaceSto
 import { commandPlan, type AssistantAction, type AssistantPlan } from './types';
 import { EXPLAIN_RE as CONCEPT_EXPLAIN_RE } from './concepts';
 import { readFvgRequest } from './fvgRequest';
+import { readLevelWish } from './levelRequest';
+import { NARRATION_MODES } from './narration';
 import { FVG_DEFAULT, FVG_MOST } from '../charts/fvg';
 import { contractHref, findSymbol, parseContract } from './instruments';
 import { averageLength, OTHER_INDICATORS, VELA_INDICATOR_ALIASES, velaIndicatorLabel } from '../charts/vela/chartControl';
@@ -100,10 +102,12 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
 
   return (
     matchTaraDrawings(t) ??
+    matchNarration(t) ??
     matchContract(t, today) ??
     // Above the timeframe and the symbol, which would take "… on 15m" and "… of RELIANCE"
     // for a request to open a chart and forget what was to be drawn on it.
     matchStudy(t) ??
+    matchIndicator(t) ??
     matchAverage(t) ??
     // Above matchTimeframe: "analyse the current chart on 5m" names a timeframe
     // and the word "chart", which matchTimeframe would take as "switch the
@@ -113,7 +117,6 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
     matchAnalyze(t) ??
     matchTimeframe(t) ??
     matchDetect(t) ??
-    matchIndicator(t) ??
     onChartNamed(matchVelaIndicator(t), t) ??
     matchTheme(lower) ??
     matchOverlay(lower) ??
@@ -138,11 +141,31 @@ const TARAS_DRAWINGS_RE = new RegExp(
 const UNDO_RE = /^\s*(?:please\s+)?(?:undo(?:\s+(?:that|it|this|the\s+last(?:\s+(?:one|drawing|line))?))?|take\s+(?:that|it)\s+back|remove\s+the\s+last\s+(?:one|drawing|line))\s*[.!]?\s*$/i;
 const KEEP_BOTH_RE = /^\s*(?:please\s+)?keep\s+(?:them\s+)?(?:both|all)\s*[.!]?\s*$/i;
 
+/** "What is drawn on this chart?", "which indicators are on the chart". */
+const ON_CHART_RE = /\b(?:what|which|list)\b.*\b(?:drawn|drawings?|indicators?|annotations?|marked)\b.*\b(?:on\s+)?(?:the|this|my)\s+chart\b|\bwhat\s+(?:have|did)\s+you\s+(?:drawn?|drew|marked?)\b/i;
+const CLEAR_CHART_RE = new RegExp(String.raw`^\s*(?:please\s+)?(?:${TAKE_AWAY}|clean(?:\s+up)?|reset)\s+(?:up\s+)?(?:the|this|my)\s+chart\s*[.!]?\s*$`, 'i');
+const ALL_INDICATORS_RE = new RegExp(String.raw`\b(?:${TAKE_AWAY}|turn\s+off|disable)\s+(?:all|every|the)\s+(?:of\s+)?(?:the\s+|my\s+)?indicators?\b`, 'i');
+
 function matchTaraDrawings(text: string): AssistantPlan | null {
   if (UNDO_RE.test(text)) return commandPlan('Taking it back…', [{ type: 'taraDrawings', op: 'undo' }], ['Take back the last request']);
   if (KEEP_BOTH_RE.test(text)) return commandPlan('Bringing it back…', [{ type: 'taraDrawings', op: 'keep' }], ['Bring back the average']);
+  if (ON_CHART_RE.test(text)) return commandPlan('Let me look.', [{ type: 'taraDrawings', op: 'list' }], ['Read what is on this chart']);
+  if (CLEAR_CHART_RE.test(text)) return commandPlan('Clearing my drawings. Your own drawings and the indicators stay.', [{ type: 'taraDrawings', op: 'clear' }], ['Remove everything Tara drew on this chart']);
+  if (ALL_INDICATORS_RE.test(text)) return commandPlan('Taking the indicators off…', [{ type: 'velaIndicator', indicator: 'all', op: 'remove' }], ['Remove every indicator on this chart']);
   if (TARAS_DRAWINGS_RE.test(text)) return commandPlan('Clearing my drawings…', [{ type: 'taraDrawings', op: 'clear' }], ['Remove everything Tara drew on this chart']);
   return null;
+}
+
+// --- how much she explains -------------------------------------------------
+
+const MODE_RE = /\b(teaching|teach|normal|silent|quiet)\s+mode\b/i;
+
+function matchNarration(text: string): AssistantPlan | null {
+  const said = MODE_RE.exec(text)?.[1]?.toLowerCase();
+  if (!said || CONCEPT_EXPLAIN_RE.test(text)) return null;
+  const mode = said.startsWith('teach') ? 'teaching' : said === 'normal' ? 'normal' : 'silent';
+  const { label, hint } = NARRATION_MODES.find((m) => m.id === mode)!;
+  return commandPlan(`${label} mode. ${hint}.`, [{ type: 'setNarration', mode }], [`Mode → ${label}`]);
 }
 
 // --- studies ---------------------------------------------------------------
@@ -167,6 +190,7 @@ function onChartNamed(plan: AssistantPlan | null, text: string): AssistantPlan |
   return { ...plan, actions: onNamedChart(text, action) };
 }
 
+const TAKE_OFF_RE = new RegExp(String.raw`^\s*(?:please\s+|can\s+you\s+|now\s+)*(?:${TAKE_AWAY}|take\s+off)\b`, 'i');
 /** Words that point at the chart in front of the person. */
 const POINTS_RE = /\b(this|that|these|those|there|it|here|last|latest|today|my|example)\b/i;
 
@@ -177,8 +201,10 @@ function matchStudy(text: string): AssistantPlan | null {
   }
   const study = studyAskedFor(text);
   if (!study) return null;
+  // "Remove the trend line" has the words of a trend line, and must not draw one.
+  if (TAKE_OFF_RE.test(text)) return commandPlan(`Taking it off: ${STUDY_WORDS[study].name.toLowerCase()}.`, [{ type: 'chartStudy', study, op: 'remove' }], [`Study → remove ${STUDY_WORDS[study].name.toLowerCase()}`]);
   // "What is a double top?" asks what the word means. "What is this candle?" asks about the chart.
-  if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text) && !POINTS_RE.test(text)) return null;
+  if (study !== 'explain' && CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text) && !POINTS_RE.test(text)) return null;
   return commandPlan('Let me look at the bars.', onNamedChart(text, { type: 'chartStudy', study }), [`Study → ${STUDY_WORDS[study].label.toLowerCase()}`]);
 }
 
@@ -245,13 +271,14 @@ function matchContract(text: string, today: Date): AssistantPlan | null {
       extras.push(fvgActions.some((a) => a.type === 'chartClearDrawings') ? 'clearing FVGs' : 'marking FVGs');
     }
   }
-  if (LEVELS_SUBJECT_RE.test(text) || LEVEL_VERB_RE.test(text)) {
-    const sr = matchIndicator(clauseFor(new RegExp(`${LEVELS_SUBJECT_RE.source}|${LEVEL_VERB_RE.source}`, 'i')));
+  // Whole first: "support and resistance" is one thing and two clauses.
+  if (readLevelWish(text)) {
+    const sr = matchIndicator(clauses.filter((cl) => /support|resist|levels|zones/i.test(cl)).join(' and ') || text);
     if (sr) {
-      const srActions = sr.actions.filter((a) => a.type !== 'chartFocus');
+      const srActions = sr.actions.filter((a) => a.type === 'chartIndicator');
       actions.push(...srActions);
       steps.push(...sr.steps);
-      extras.push(srActions.some((a) => a.type === 'chartClearDrawings') ? 'clearing levels' : 'marking S&R');
+      extras.push(srActions.some((a) => a.type === 'chartIndicator' && a.op === 'remove') ? 'clearing levels' : 'marking S&R');
     }
   }
   for (const cl of clauses) {
@@ -320,9 +347,11 @@ const TIMEFRAME_INTENT_RE =
  * timeframe phrase is short and collides with almost every other matcher —
  * "1D" is inside plenty of strings and `matchNav` would happily see "chart".
  */
+/** "15-minute" and "15 minute" are one phrase. */
+const spoken = (text: string) => text.toLowerCase().replace(/(\w)-(?=min|hour|day|week)/g, '$1 ');
 /** First `TIMEFRAME_ALIASES` phrase named in `text`, or null. */
 function parseTimeframe(text: string): ChartTimeframe | null {
-  const lower = text.toLowerCase();
+  const lower = spoken(text);
   for (const [phrase, tf] of TIMEFRAME_ALIASES) {
     if (new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(lower)) return tf;
   }
@@ -332,7 +361,7 @@ function parseTimeframe(text: string): ChartTimeframe | null {
 function matchTimeframe(text: string): AssistantPlan | null {
   if (!TIMEFRAME_INTENT_RE.test(text)) return null;
 
-  const lower = text.toLowerCase();
+  const lower = spoken(text);
   for (const [phrase, tf] of TIMEFRAME_ALIASES) {
     if (!new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(lower)) continue;
 
@@ -433,85 +462,18 @@ function matchDetect(text: string): AssistantPlan | null {
 }
 
 /**
- * Prices the market has turned at before — "draw support and resistance",
- * "mark the levels", "clear the levels".
- */
-/**
- * Phrasings that are unmistakably about price structure.
- *
- * Two words are deliberately NOT enough on their own, and both exclusions
- * exist because this matcher runs ABOVE `matchNav`:
- *
- *  · A bare "level" would take "open learning level 3" and answer it by
- *    drawing on a chart.
- *  · A bare "support" is worse, because the other meaning is the one a user
- *    reaches for when something is wrong: "contact support", "does StartOva
- *    support crypto". Drawing levels at someone asking for help is not a
- *    near miss, it is the opposite of an answer.
- *
- * So "support" counts when it is paired with resistance or qualifies a level,
- * and "resistance" counts alone — it has no second meaning here. This is the
- * same hijack `matchDetect` documents for "what is a fair value gap", one
- * word further out.
- */
-const LEVELS_SUBJECT_RE =
-  /\b(?:supports?\s*(?:and|&|\/|,)\s*resistances?|resistances?|(?:support|resistance|key|price|structural|chart|horizontal)\s+levels?|s\/r)\b/i;
-
-/**
- * ...or when a drawing verb takes one of the words as its object, which
- * disambiguates it just as well: "mark the levels" and "draw the support" are
- * not requests to navigate anywhere or to open a help page.
- */
-const LEVEL_VERB_RE =
-  /\b(?:draw|mark|plot|highlight|add|clear|remove|erase|hide|delete)\s+(?:me\s+)?(?:the\s+)?(?:levels?|supports?|resistances?)\b/i;
-
-/**
- * Indicator commands.
- *
- * ── NAMES THE ENTRY, NEVER THE SETTINGS ────────────────────────────────────
- *
- * "Draw support and resistance at a 0.3% tolerance" resolves to exactly the
- * same action as "draw support and resistance". That is on purpose and it is
- * the whole design: the setting is measured on the bars that are loaded, by
- * the catalogue entry, against bars it did not measure on. A number lifted
- * out of a sentence is a number nobody measured, and the entry would have no
- * way to tell it from one it had chosen.
- *
- * ── THE SAME EXPLAIN COLLISION, AND THE SAME ANSWER ────────────────────────
- *
- * "What is support and resistance" is a question for `concepts.ts`, and it
- * shares every word with "show me support and resistance". Handled exactly as
- * `matchDetect` handles it, using that module's own regex rather than a
- * second copy: an explain-phrasing hands control back unless the utterance
- * names the chart as its subject.
- *
- * Navigates first for the reason `matchDetect` documents — this resolver is
- * pure and cannot see which route the user is on, and an indicator needs a
- * chart to be drawn on.
+ * Support and resistance: draw, take off, explain, or measure again. What a sentence means
+ * is read in `levelRequest.ts`; the two sides are independent, and a request names no price.
+ * "Contact support" and "what is resistance" are not for the chart and come back as null.
  */
 function matchIndicator(text: string): AssistantPlan | null {
-  if (!LEVELS_SUBJECT_RE.test(text) && !LEVEL_VERB_RE.test(text)) return null;
-  if (CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text)) return null;
-
-  if (ERASE_VERB.test(text)) {
-    return commandPlan(
-      'Cleared the levels.',
-      [{ type: 'chartClearDrawings', tag: 'indicator' }],
-      [
-        'Classified → clear drawings',
-        'Removed the indicator layer (detections and your own drawings untouched)',
-      ],
-    );
-  }
-
-  return commandPlan(
-    'Marking support and resistance…',
-    [
-      { type: 'chartFocus' },
-      { type: 'chartIndicator', indicator: 'support-resistance' },
-    ],
-    ['Classified → indicator', 'Indicator → support and resistance'],
-  );
+  const wish = readLevelWish(text);
+  if (!wish) return null;
+  const { op, side } = wish, what = side ?? 'support and resistance';
+  const action: AssistantAction = { type: 'chartIndicator', indicator: 'support-resistance', ...wish };
+  if (op === 'remove') return commandPlan(`Taking off ${what}.`, [action], [`Levels → remove ${what}`]);
+  const reply = { draw: `Looking for ${what} on the bars you see…`, explain: 'Let me read the levels again on the bars of now.', again: 'Measuring again on these bars…' }[op];
+  return commandPlan(reply, onNamedChart(text, action), [`Levels → ${op} ${what}`]);
 }
 
 // --- Vela native indicators ------------------------------------------------

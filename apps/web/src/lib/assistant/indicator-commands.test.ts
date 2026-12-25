@@ -61,6 +61,7 @@ describe('indicator commands', () => {
     expect(actions('draw support and resistance')).toContainEqual({
       type: 'chartIndicator',
       indicator: 'support-resistance',
+      op: 'draw',
     });
   });
 
@@ -74,14 +75,16 @@ describe('indicator commands', () => {
     expect(actions('draw support and resistance at a 0.3% tolerance')).toContainEqual({
       type: 'chartIndicator',
       indicator: 'support-resistance',
+      op: 'draw',
     });
   });
 
-  it('clears only the indicator layer', () => {
-    expect(actions('clear the levels')).toEqual([{ type: 'chartClearDrawings', tag: 'indicator' }]);
-    expect(actions('remove support and resistance')).toEqual([
-      { type: 'chartClearDrawings', tag: 'indicator' },
-    ]);
+  it('takes off the levels and nothing else, one side at a time when one is named', () => {
+    const off = { type: 'chartIndicator', indicator: 'support-resistance', op: 'remove' };
+    expect(actions('clear the levels')).toEqual([off]);
+    expect(actions('remove support and resistance')).toEqual([off]);
+    expect(actions('Remove all resistance drawings.')).toEqual([{ ...off, side: 'resistance' }]);
+    expect(actions('hide the support zones')).toEqual([{ ...off, side: 'support' }]);
   });
 
   it.each([

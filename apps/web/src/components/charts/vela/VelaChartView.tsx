@@ -485,6 +485,9 @@ function VelaChartInner({
           return [];
         }
       },
+      toolsOn() {
+        try { return readyChart.drawings.all().map((d) => ({ id: d.id, type: d.type })); } catch { return []; }
+      },
       clearManualDrawings() {
         try {
           readyChart.drawings.clear();
