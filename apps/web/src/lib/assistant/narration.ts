@@ -1,4 +1,5 @@
 import type { AssistantAction } from './types';
+import { STRENGTH_RULE } from '../charts/levelDrawings';
 
 /**
  * Layer 7 of the AI operating system — narration modes
@@ -86,11 +87,17 @@ export function explainAction(a: AssistantAction): string | null {
       // old behaviour was the opposite: a drawing command used to move you.
       return 'I draw on the chart you already have open, whichever instrument that is — I will never switch it out from under you in order to draw something.';
     case 'chartIndicator':
-      // Platform mechanics again: where the zones come from, not what they mean.
-      return 'I take the lowest and the highest prices on your screen. Each zone is as high as one usual candle. Move the chart and ask again, and I read the part you see then.';
+      // Platform mechanics again: how a level is found, not what the market will do at it.
+      return a.op === 'remove'
+        ? 'Support and resistance are kept apart, so taking one off leaves the other on the chart.'
+        : `Resistance stands on swing highs and support on swing lows, by one rule for both, on the bars you see. The lowest and the highest zone on screen are always there; the others need turns of their own. ${STRENGTH_RULE}. A level that a bar closed through no longer counts.`;
     case 'chartStudy':
       return 'I measure first and draw second. If the bars do not show what you asked for, I say so and leave the chart as it was.';
+    case 'setNarration':
+    case 'setMotion':
+      return null;
     case 'taraDrawings':
+      if (a.op === 'list') return null;
       return 'What I draw and what you draw are kept apart, so clearing or undoing mine never touches yours.';
     case 'chartClearDrawings':
       return 'Drawings are grouped by what produced them, so clearing one group leaves anything you drew yourself exactly where it was.';

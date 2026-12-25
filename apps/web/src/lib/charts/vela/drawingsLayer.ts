@@ -114,13 +114,15 @@ function paintDrawings(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement,
     const seen = Math.max(0, rect.x1);
     const x2 = shape === 1 ? rect.x2 : seen + (rect.x2 - seen) * ease(shape);
     const w = Math.max(2, x2 - rect.x1);
-    ctx.globalAlpha = 0.14 * strength(d);
+    ctx.globalAlpha = (d.weight === 'strong' ? 0.24 : d.weight === 'weak' ? 0.07 : 0.14) * strength(d);
     ctx.fillStyle = color;
     ctx.fillRect(rect.x1, y, w, h);
     ctx.globalAlpha = 0.72 * strength(d);
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;
+    ctx.setLineDash(d.weight === 'weak' ? [5, 4] : []);
     ctx.strokeRect(rect.x1, y, w, h);
+    ctx.setLineDash([]);
   }
 
   // Volume by price lies under the lines as well.

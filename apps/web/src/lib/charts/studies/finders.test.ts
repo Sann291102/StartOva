@@ -8,6 +8,17 @@ import { runStudy, type StudyInput } from './run';
 import { cornersOf, TEST_MARKETS, testMarket, type TestMarket } from './testMarkets';
 
 const NOW = new Date('2026-12-24T10:30:00Z');
+
+describe('asked for a fall, she takes a fall', () => {
+  it('profiles the newest fall, or the newest rise, and not the bigger of the two', () => {
+    expect(runStudy('profile-fall', { candles: testMarket('doubleTop'), lastPrice: null, drawings: [], fresh: 'closed', now: NOW }).say).toMatch(/^In this fall alone/);
+    expect(runStudy('profile-rise', { candles: testMarket('doubleTop'), lastPrice: null, drawings: [], fresh: 'closed', now: NOW }).say).toMatch(/^In this rise alone/);
+  });
+  it('one line when calls and puts have the same strike', () => {
+    const strikes = [{ strike: 24_800, calls: 9, puts: 9 }, { strike: 24_900, calls: 5, puts: 4 }];
+    expect(runStudy('open-interest', { candles: testMarket('range'), lastPrice: null, drawings: [], fresh: 'closed', now: NOW, facts: { strikes } }).drawings.map((d) => d.label)).toEqual(['Most call and put OI 24,800']);
+  });
+});
 const ask = (id: StudyId, candles: Candle[], more: Partial<StudyInput> = {}) => runStudy(id, { candles, lastPrice: candles.at(-1)!.close, drawings: [], fresh: 'closed', now: NOW, venue: 'NSE', ...more });
 const on = (id: StudyId, market: TestMarket, options?: Parameters<typeof testMarket>[1], more?: Partial<StudyInput>) => ask(id, testMarket(market, options), more);
 

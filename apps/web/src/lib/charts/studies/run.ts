@@ -1,4 +1,5 @@
 import type { Candle } from '@startova/types';
+import { drawnLevels } from '../levelDrawings';
 import { candleTime, type DrawingDirection, type LevelDrawing, type MarkDrawing, type NoteDrawing } from '../drawings';
 import { detectFVG, nearestGaps, openGaps, toZoneDrawings } from '../fvg';
 import { bestFit, swings, type Swing } from './bars';
@@ -107,12 +108,10 @@ function levelCheck(role: 'support' | 'resistance'): Finder {
   return (input) => {
     const { candles, drawings, lastPrice } = input;
     const now = lastPrice ?? candles.at(-1)?.close ?? 0;
-    const drawn = drawings
-      .filter((d) => d.tag === 'indicator' && d.direction === (role === 'support' ? 'bullish' : 'bearish'))
-      // Of a zone, the far side counts: price has to come through all of it.
-      .flatMap((d) => (d.kind === 'level' ? [{ price: d.price }] : d.kind === 'zone' ? [{ price: role === 'support' ? d.bottom : d.top }] : []))
+    const drawn = drawnLevels(drawings, role)
+      .map((z) => ({ price: role === 'support' ? z.bottom : z.top }))
       .sort((a, b) => Math.abs(a.price - now) - Math.abs(b.price - now))[0];
-    if (!drawn) return nothing(`I have not drawn a ${role} on this chart. Say “draw support and resistance” first, then ask me again.`, `No ${role} among my drawings`);
+    if (!drawn) return nothing(`I have not drawn a ${role} on this chart. Say “draw ${role}” first, then ask me again.`, `No ${role} among my drawings`);
     // The newest bar still moves while prices arrive, and only a close counts.
     const closed = finishedBars(input);
     const beyond = (c: Candle) => (role === 'support' ? c.close < drawn.price : c.close > drawn.price);
@@ -250,6 +249,9 @@ const FINDERS: Record<StudyId, Finder> = {
  * on finished bars: a turn that the moving bar confirms can be gone with the next price.
  */
 const NOW: ReadonlySet<StudyId> = new Set<StudyId>(['day-high', 'day-low', 'previous-day', 'opening-range', 'opening-gap', 'opening-gap-filled', 'day-parts', 'morning', 'since-yesterday', 'expiry', 'news', 'my-trades', 'rule-break', 'premium-discount']);
+
+/** These read the part of the chart on screen. */
+export const SEES: ReadonlySet<StudyId> = new Set<StudyId>(['swing-points', 'swing-highs', 'swing-lows', 'breakouts', 'explain']);
 
 export function runStudy(id: StudyId, input: StudyInput): StudyResult {
   if (!input.candles.length) return nothing('There are no bars on this chart to look at.', 'No bars');

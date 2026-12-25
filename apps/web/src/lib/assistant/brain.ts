@@ -4,6 +4,7 @@ import type { ChartTimeframe } from '../store/workspaceStore';
 import { isStudyId } from '../charts/studies/catalogue';
 import { averageLength } from '../charts/vela/chartControl';
 import { FVG_MOST } from '../charts/fvg';
+import { LEVELS_MOST } from '../charts/levels';
 import { TARA_TOOLS } from '../charts/vela/chartTools';
 
 /**
@@ -160,14 +161,30 @@ export function validateAction(raw: unknown): AssistantAction | null {
       if (typeof count !== 'number' || !Number.isInteger(count) || count < 1 || count > FVG_MOST || (pick !== 'major' && pick !== 'latest') || typeof exact !== 'boolean') return null;
       return { type: 'chartDetect', detector: a.detector as 'fvg', request: { count, pick, exact } };
     }
-    case 'chartIndicator':
-      return str(a.indicator) && INDICATORS_SET.has(a.indicator)
-        ? { type: 'chartIndicator', indicator: a.indicator as 'support-resistance', ...(a.role === 'support' || a.role === 'resistance' ? { role: a.role } : {}) }
-        : null;
+    case 'chartIndicator': {
+      if (!str(a.indicator) || !INDICATORS_SET.has(a.indicator)) return null;
+      const { op, side, scope, count } = a;
+      // An op or side that is not known drops the action: guessing could draw what was to be removed.
+      if (op !== undefined && op !== 'draw' && op !== 'remove' && op !== 'explain' && op !== 'again') return null;
+      if (side !== undefined && side !== 'support' && side !== 'resistance') return null;
+      return {
+        type: 'chartIndicator',
+        indicator: a.indicator as 'support-resistance',
+        ...(op ? { op } : {}),
+        ...(side ? { side } : {}),
+        ...(scope === 'main' || scope === 'major' || scope === 'all' ? { scope } : {}),
+        ...(typeof count === 'number' && Number.isInteger(count) && count >= 1 && count <= LEVELS_MOST ? { count } : {}),
+      };
+    }
     case 'chartStudy':
-      return isStudyId(a.study) ? { type: 'chartStudy', study: a.study } : null;
+      if (a.op !== undefined && a.op !== 'remove') return null;
+      return isStudyId(a.study) ? { type: 'chartStudy', study: a.study, ...(a.op ? { op: 'remove' as const } : {}) } : null;
+    case 'setNarration':
+      return a.mode === 'teaching' || a.mode === 'normal' || a.mode === 'silent' ? { type: 'setNarration', mode: a.mode } : null;
+    case 'setMotion':
+      return typeof a.on === 'boolean' ? { type: 'setMotion', on: a.on } : null;
     case 'taraDrawings':
-      return a.op === 'clear' || a.op === 'undo' ? { type: 'taraDrawings', op: a.op } : null;
+      return a.op === 'clear' || a.op === 'undo' || a.op === 'list' ? { type: 'taraDrawings', op: a.op } : null;
     case 'chartClearDrawings':
       return str(a.tag) && DRAWING_TAGS_SET.has(a.tag)
         ? {
@@ -178,7 +195,7 @@ export function validateAction(raw: unknown): AssistantAction | null {
     case 'velaIndicator': {
       const id = str(a.indicator) ? a.indicator.trim().toLowerCase() : '';
       const op = a.op === 'add' || a.op === 'remove' ? a.op : null;
-      if (!id || !VELA_INDICATOR_ID_RE.test(id) || !op) return null;
+      if (!id || !VELA_INDICATOR_ID_RE.test(id) || !op || (id === 'all' && op === 'add')) return null;
       const length = averageLength(a.length);
       return { type: 'velaIndicator', indicator: id, op, ...(length ? { length } : {}) };
     }

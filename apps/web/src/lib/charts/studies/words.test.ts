@@ -22,7 +22,7 @@ const PLAN: Array<[string, StudyId]> = [
   ['Mark the morning star', 'morning-star'], ['Mark the evening star', 'evening-star'], ['Three strong greens?', 'white-soldiers'], ['Three strong reds?', 'black-crows'], ['Is this an inside bar?', 'inside-bar'],
   ['This bar is bigger than the last?', 'outside-bar'], ['What is this small one inside?', 'harami'], ['A candle without wicks?', 'marubozu'], ['Same low twice?', 'tweezer-lows'],
   ['Did the averages cross?', 'average-cross'], ['Is there a squeeze?', 'squeeze'], ['Which average fits this chart?', 'best-average'], ['When was RSI above 70?', 'rsi-high'], ['Is there divergence?', 'divergence'],
-  ['Any divergence at the lows?', 'divergence-low'], ['Where did MACD cross?', 'macd-cross'], ['Why did it jump there?', 'volume-spike'], ['VWAP from that low', 'vwap-low'], ['Profile only the last fall', 'profile-move'],
+  ['Any divergence at the lows?', 'divergence-low'], ['Where did MACD cross?', 'macd-cross'], ['Why did it jump there?', 'volume-spike'], ['VWAP from that low', 'vwap-low'], ['Profile only the last fall', 'profile-fall'],
   ['Where is the value area?', 'value-area'], ['Was there volume on the break?', 'breakout-volume'], 
   ['Mark yesterday’s high and low', 'previous-day'], ['Draw CPR', 'cpr'], ['Mark the first 30 minutes', 'opening-range'], ['How big was the gap?', 'opening-gap'], ['It opened lower, show me', 'opening-gap'],
   ['Has the morning gap filled?', 'opening-gap-filled'], ['Split the day for me', 'day-parts'], ['Which day is expiry?', 'expiry'], ['Which strikes have the most OI?', 'open-interest'], ['Mark the RBI announcement', 'news'], ['Show the circuit limits', 'circuit'],

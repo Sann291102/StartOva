@@ -1,4 +1,6 @@
 import type { ChartDrawing } from '../drawings';
+import { span } from '../levelDrawings';
+import { readLevels, SIDES } from '../levels';
 import { swings, turns, usualRange } from './bars';
 import { dayName, daysOf, hasIndianHours, indianDay, indianMinute, NEEDS_SHORT_BARS, nothing, pens, percent, plural, price, type Finder } from './kit';
 import { breaks, findRange, findRetest, named } from './structure';
@@ -9,13 +11,21 @@ import { vwapFrom } from './volume';
 
 const at = (s: { index: number; price: number }) => [s.index, s.price] as const;
 
-const explain: Finder = ({ candles }) => {
+/** Where the edges are, in one sentence, for the story of the chart. */
+function edges(candles: Parameters<Finder>[0]['candles'], view: Parameters<Finder>[0]['view']): string {
+  const read = readLevels(candles, view);
+  if (!('zones' in read)) return '';
+  const [r, s] = SIDES.map((side) => read.zones.find((z) => z.side === side && z.outermost));
+  return r && s ? ` On the part you see, resistance is ${span(r)} and support is ${span(s)}.` : '';
+}
+
+const explain: Finder = ({ candles, view }) => {
   const all = named(turns(candles)), looked = `Read ${plural(all.length, 'turn')} on ${plural(candles.length, 'bar')}`;
   const range = findRange(candles), pen = pens('explain', candles);
   if (range) {
     return {
       drawings: [pen.zone(range.from, null, range.top, range.bottom, 'Range')],
-      say: `This chart moves sideways. For ${candles.length - range.from} bars price has stayed between ${price(range.bottom)} and ${price(range.top)}. A close outside those two prices would change that.`,
+      say: `This chart moves sideways. For ${candles.length - range.from} bars price has stayed between ${price(range.bottom)} and ${price(range.top)}. A close outside those two prices would change that.${edges(candles, view)}`,
       steps: [looked],
     };
   }
@@ -29,7 +39,7 @@ const explain: Finder = ({ candles }) => {
   if (last) { drawings.push(pen.line(at(last.level), [last.index, last.level.price], last.before === (last.up ? 'down' : 'up') ? 'CHoCH' : 'BOS', last.up ? 'bullish' : 'bearish', { dashed: true })); parts.push(`a bar closed ${last.up ? 'above' : 'below'} ${price(last.level.price)}, ${plural(candles.length - 1 - last.index, 'bar')} ago`); }
   const ends = last?.up ? l1 && `A close below ${price(l1.price)} would change that last part.` : h1 && `A close above ${price(h1.price)} would change that last part.`;
   const words = ['', 'One part', 'Two parts', 'Three parts'][parts.length] ?? 'In parts';
-  return { drawings, say: `${words}: ${parts.join('; ')}. ${ends ?? ''}`.trim(), steps: [looked] };
+  return { drawings, say: `${words}: ${parts.join('; ')}. ${ends ?? ''}`.trim() + edges(candles, view), steps: [looked] };
 };
 
 const breakdown: Finder = ({ candles }) => {

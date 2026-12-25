@@ -118,6 +118,8 @@ export interface ZoneDrawing extends DrawingBase {
    * guess whether a far-future timestamp was intentional.
    */
   endTime: number | null;
+  /** How much stands behind it: a strong zone is fuller, a weak one is pale with a dashed edge. */
+  weight?: 'strong' | 'medium' | 'weak';
 }
 
 /** A two-point segment — trendlines, and the swing structure they connect. */

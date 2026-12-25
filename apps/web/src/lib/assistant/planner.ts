@@ -1,11 +1,11 @@
 import { DETECTORS } from '../charts/detectors';
-import { INDICATORS } from '@startova/indicators';
 import { STUDY_WORDS } from '../charts/studies/catalogue';
 import { velaIndicatorLabel } from '../charts/vela/chartControl';
 import { TARA_TOOLS } from '../charts/vela/chartTools';
 import { resolveUtterance } from './router';
 import { riskOf } from './safety';
 import type { AssistantPlan, AssistantAction, AssistantIntent, RefusalReason } from './types';
+import { NARRATION_MODES } from './narration';
 
 /**
  * Layer 2 of the AI operating system — the planner
@@ -79,7 +79,7 @@ const STRONG_SPLIT = /\s*(?:;|\bthen\b|\band then\b|\bafter that\b|\bnext,?\s+(?
  * which is handled (dropped) but wasteful.
  */
 const AND_THEN_VERB =
-  /\band\s+(?=(?:open|show|hide|close|switch|apply|go|set|add|remove|draw|zoom|make|put|turn|bring)\b)/i;
+  /\band\s+(?=(?:open|show|hide|close|switch|apply|go|set|add|remove|draw|zoom|make|put|turn|bring|clear|delete|mark|explain|recalculate)\b)/i;
 
 let stepSeq = 0;
 function stepId(): string {
@@ -141,11 +141,15 @@ export function describeAction(a: AssistantAction): string {
     case 'chartFocus':
       return 'Make sure a chart is on screen';
     case 'chartIndicator':
-      return a.role ? `Mark ${a.role}` : INDICATORS[a.indicator].label;
+      return describeLevels(a);
     case 'chartStudy':
-      return STUDY_WORDS[a.study].label;
+      return a.op === 'remove' ? `Remove: ${STUDY_WORDS[a.study].name}` : STUDY_WORDS[a.study].label;
+    case 'setNarration':
+      return `Switch to ${NARRATION_MODES.find((m) => m.id === a.mode)?.label ?? a.mode} mode`;
+    case 'setMotion':
+      return a.on ? 'Draw with the moving star' : 'Draw at once';
     case 'taraDrawings':
-      return a.op === 'clear' ? 'Clear everything Tara drew' : a.op === 'undo' ? 'Take back the last drawing' : 'Bring back the average';
+      return a.op === 'list' ? 'Read what is on the chart' : a.op === 'clear' ? 'Clear everything Tara drew' : a.op === 'undo' ? 'Take back the last drawing' : 'Bring back the average';
     case 'chartClearDrawings':
       return `Clear the ${a.tag} drawings`;
     case 'chartTool':
@@ -153,12 +157,20 @@ export function describeAction(a: AssistantAction): string {
     case 'chartFind':
       return a.words ? `Search the chart’s list for “${a.words}”` : 'Read the chart’s list';
     case 'velaIndicator':
+      if (a.indicator === 'all') return 'Remove every indicator';
       return `${a.op === 'add' ? 'Add' : 'Remove'} ${a.length ? `${a.length}-bar ` : ''}${velaIndicatorLabel(a.indicator)}`;
     case 'chartTimeframe':
       return `Switch the chart to ${a.timeframe}`;
     case 'analyzeMarket':
       return `Measure ${a.symbol ?? 'the active chart'}${a.timeframe ? ` on ${a.timeframe}` : ''}`;
   }
+}
+
+/** "Mark resistance", "Remove support and resistance", "Measure support again". */
+function describeLevels({ op = 'draw', side }: Extract<AssistantAction, { type: 'chartIndicator' }>): string {
+  const what = side ?? 'support and resistance';
+  if (op === 'again') return side ? `Measure ${what} again` : 'Measure the levels again';
+  return `${{ draw: 'Mark', remove: 'Remove', explain: 'Explain' }[op]} ${what}`;
 }
 
 /**
@@ -216,13 +228,15 @@ export function planUtterance(text: string, today = new Date()): MultiStepPlan {
    * the comprehension guess — "I don't think this fragment is about markets" —
    * stops being able to veto a plan the same guard already accepted.
    */
+  const parts = fragments.map((f) => resolveUtterance(f, today));
+  // Every part is looked at for a hard boundary before any other part decides anything: one
+  // that is merely not understood must not end the search with "buy 50 lots" still unread.
+  const refused = parts.find((p) => p.intent === 'refusal' && p.refusalReason !== 'out-of-domain');
+  if (refused) return fromSingle(refused);
+
   const resolved: AssistantPlan[] = [];
-  for (const f of fragments) {
-    const p = resolveUtterance(f, today);
-    if (p.intent === 'refusal') {
-      if (p.refusalReason === 'out-of-domain') return fromSingle(whole);
-      return fromSingle(p);
-    }
+  for (const p of parts) {
+    if (p.intent === 'refusal') return fromSingle(whole);
     // A part that is settled without doing anything, such as too many gaps, is told and not dropped.
     if (p.intent === 'command' && p.final && !p.actions.length) return fromSingle(p);
     if (p.actions.length) resolved.push(p);
