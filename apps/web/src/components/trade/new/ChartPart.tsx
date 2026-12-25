@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Vela } from '@luxalgo/vela';
 import { Button, Dialog, FreshnessStamp, SegmentedControl, Skeleton, TextInput, Unavailable, cn } from '@startova/ui';
 import { ChartFrame } from '@/components/charts/ChartFrame';
@@ -34,7 +35,7 @@ const LEAST = 500;
  * "Trade-Chart", "Trade-Indicators" and "Trade-Contract"). It shows real candles
  * or says why there are none.
  */
-export function ChartPart({ instrument, contract, contractPrice, lines, onOrder, compare: second = null, tool = null, onCompare, onTool, onPage }: { instrument: Instrument; contract: TradeContract | null; contractPrice: number | null; lines?: ChartPriceLine[]; onOrder: (side: 'buy' | 'sell') => void; compare?: string | null; /** A drawing tool to take in hand when the chart is there. */ tool?: string | null; onCompare?: (symbol: string | null) => void; onTool?: (tool: null) => void; onPage?: (page: ChartPage) => void }) {
+export function ChartPart({ instrument, contract, contractPrice, lines, onOrder, compare: second = null, tool = null, onCompare, onTool, onPage, bar = null }: { instrument: Instrument; contract: TradeContract | null; contractPrice: number | null; lines?: ChartPriceLine[]; onOrder: (side: 'buy' | 'sell') => void; compare?: string | null; /** A drawing tool to take in hand when the chart is there. */ tool?: string | null; onCompare?: (symbol: string | null) => void; onTool?: (tool: null) => void; onPage?: (page: ChartPage) => void; /** Room in the row above, for what the row of the chart has no room for. */ bar?: HTMLElement | null }) {
   const phone = usePhone();
   const time = useWorkspaceStore(openTime);
   const setTime = useWorkspaceStore((s) => s.setChartTimeframe);
@@ -108,6 +109,7 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder,
   const indicators = <Button variant="outline" onClick={() => setPicking(true)} disabled={!chart || all.length === 0}>Indicators{all.length > 0 && `, ${all.length}`}</Button>;
   const screenButton = <Button variant="outline" aria-pressed={full} onClick={() => setFull(!full)}>{full ? 'Leave full screen' : 'Full screen'}</Button>;
   const menu = <ChartMenu chart={chart} name={name} time={time} onOpen={contract ? undefined : onPage} />;
+  const above = full ? null : bar;
   const extras = !contract && onCompare && (
     <>
       <Button variant="outline" aria-pressed={!!second} disabled={!chart} onClick={() => (second ? onCompare(null) : setChoosing(true))} title={second ? 'Press to take it off the chart' : undefined}>{second ? `Compare: ${second} ×` : 'Compare'}</Button>
@@ -137,9 +139,9 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder,
               ))}
             </div>
             {indicators}
-            {extras}
+            {above ? createPortal(<>{extras}{menu}</>, above) : extras}
             <ChartSearch chart={chart} all={all} on={on} toggle={toggle} />
-            <span className="ml-auto flex gap-1.5">{menu}{screenButton}</span>
+            <span className="ml-auto flex gap-1.5">{!above && menu}{screenButton}</span>
           </>
         )}
       </div>

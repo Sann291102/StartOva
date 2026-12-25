@@ -60,6 +60,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   const [list, setList] = useState<List>('Positions');
   const lists = useRef<HTMLDivElement>(null);
   const dragging = useDragging();
+  const [bar, setBar] = useState<HTMLElement | null>(null);
   const account = useAccount(useSessionStore((s) => s.status === 'authenticated'));
   /** The name the order engine knows the open chart by. */
   const traded = contract ? contract.orderSymbol : symbol;
@@ -92,7 +93,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   // One form for one contract: another one starts empty.
   const ticketKey = `${symbol}|${contract?.orderSymbol ?? contract?.strike ?? ''}|${contract?.type ?? ''}`;
   const ticket = <Ticket key={ticketKey} instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} firstSide={side} onSide={() => { setExtra((x) => ({ ...x, orderTicket: true })); set({ action: null }); }} onSee={see} page={phone} />;
-  const chart = <ChartPart instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} lines={lines} onOrder={order} compare={address.compare} tool={params.get('tool')} onCompare={(s) => set({ compare: s })} onTool={() => set({ tool: null })} onPage={(p) => set({ open: p, order: null, action: null }, true)} />;
+  const chart = <ChartPart instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} lines={lines} onOrder={order} compare={address.compare} tool={params.get('tool')} onCompare={(s) => set({ compare: s })} onTool={() => set({ tool: null })} bar={bar} onPage={(p) => set({ open: p, order: null, action: null }, true)} />;
   const chain = (short: boolean) => <Chain key={symbol} instrument={instrument} firstExpiry={contract?.expiry ?? params.get('expiry')} short={short} />;
 
   const panel = (kind: TradePanel): ReactNode => {
@@ -175,6 +176,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
         <div className="flex flex-wrap items-center gap-2 border-t border-border py-2">
           {tabs}
           <span className="ml-auto flex flex-wrap gap-2 max-[760px]:hidden">
+            {!phone && !layouts && view === 'charts' && <span ref={setBar} className="flex gap-2 empty:hidden" />}
             <Button variant="outline" aria-pressed={layouts} onClick={() => choose(!layouts)}>Layout: {layoutName}</Button>
             <Button variant="outline" onClick={() => choose(true)}>Closed panels, {closed}</Button>
             {!layouts && view === 'charts' && <Button variant="outline" disabled={!context} onClick={() => ask(`What does this ${time} chart of ${symbol} show?`)}>Ask Tara about this chart</Button>}
