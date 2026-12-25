@@ -103,6 +103,7 @@ export const qk = {
     all: ['option-chain'] as const,
     expiries: (symbol: string) => ['option-chain', 'expiries', symbol] as const,
     chain: (symbol: string, expiry: string) => ['option-chain', 'chain', symbol, expiry] as const,
+    saved: (symbol: string, expiry: string) => ['option-chain', 'saved', symbol, expiry] as const,
   },
 
   learning: {
