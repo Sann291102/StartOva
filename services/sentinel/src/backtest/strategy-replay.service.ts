@@ -66,8 +66,21 @@ import type { ReplayContext, ReplaySignal } from './replay-contract';
 /** Snapshot inputs that have no historical store. See the note above. */
 export const UNAVAILABLE_SNAPSHOT_INPUTS = ['vix', 'breadthRatio', 'optionChain'] as const;
 
+/**
+ * Daily candles are read as the live path reads them (200 days, `INTERVAL_LOOKBACK_MS`). Five days would be five
+ * candles, and no rule can say anything about five candles.
+ */
+export const DAILY_LOOKBACK_MS = 200 * 86_400_000;
+/**
+ * A daily candle has no hour, and `idealSession` asks for one. 10:30 IST lies inside the hours of every strategy whose
+ * rules a daily candle can hold; those that read the course of a day are refused before they get here.
+ */
+const HOUR_OF_A_DAY_MS = 5 * 3_600_000;
+
 export interface ReplayInput {
   symbol: string;
+  /** Size of the candles. Left out, they are candles inside a day. */
+  timeframe?: string;
   /** Ascending, complete bars for the requested window. */
   bars: Candle[];
   /** Ascending daily bars covering the window and at least one day before it. */
@@ -92,6 +105,8 @@ export class StrategyReplayService {
 
   replay(input: ReplayInput): ReplayOutput {
     const { bars, dailyBars, symbol, strategyId, minConfidence, includeUnvalidated } = input;
+    const daily = input.timeframe === '1d';
+    const lookback = daily ? DAILY_LOOKBACK_MS : SNAPSHOT_LOOKBACK_MS;
 
     const considered = this.resolveStrategies(strategyId);
     const strategyVersion = hashDefinitions(considered.definitions);
@@ -112,10 +127,12 @@ export class StrategyReplayService {
     for (let i = warmup; i < bars.length; i++) {
       const bar = bars[i];
       const at = bar.timestamp;
+      // `dhanBucketStart` keeps a day as its UTC midnight, 05:30 in India.
+      const clock = daily ? new Date(at.getTime() + HOUR_OF_A_DAY_MS) : at;
 
       // Advance the lower bound instead of re-scanning from zero: the bound is
       // monotone in i, so this is O(n) across the whole walk.
-      const floor = at.getTime() - SNAPSHOT_LOOKBACK_MS;
+      const floor = at.getTime() - lookback;
       while (windowStart < i && bars[windowStart].timestamp.getTime() < floor) windowStart++;
 
       const view = bars.slice(windowStart, i + 1);
@@ -125,9 +142,9 @@ export class StrategyReplayService {
         vix: null,
         breadthRatio: null,
         optionChain: null,
-      });
+      }, daily ? { interval: '1d' } : undefined);
 
-      const detections = this.strategies.scan(snapshot, at);
+      const detections = this.strategies.scan(snapshot, clock);
       const best = detections
         .filter((d) => allowed.has(d.strategyId))
         .filter((d) => (includeUnvalidated ? true : d.validated))
@@ -135,7 +152,8 @@ export class StrategyReplayService {
         .filter((d) => d.bias === 'bullish' || d.bias === 'bearish')[0];
       if (!best) continue;
 
-      const nextIsSameSession = i + 1 < bars.length && sessionKeys[i + 1] === sessionKeys[i];
+      // A daily signal is known when the day has ended. It is filled at the open of the next day, which anybody could get.
+      const nextIsSameSession = i + 1 < bars.length && (daily || sessionKeys[i + 1] === sessionKeys[i]);
       signals.push({
         barIndex: i,
         nextBarIndex: nextIsSameSession ? i + 1 : null,

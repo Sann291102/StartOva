@@ -69,7 +69,14 @@ export class BacktestService {
 
     let cfg: BacktestConfig;
     try {
-      cfg = resolveConfig(await this.withProfileDefaults(userId, input));
+      const asked = await this.withProfileDefaults(userId, input);
+      // Left out, it is the instrument's own. A name nobody knows is told by its name, not by a missing field.
+      if (!asked.exchange && asked.symbol) {
+        const own = await this.prisma.instrument.findUnique({ where: { symbol: asked.symbol.toUpperCase() }, select: { exchange: true } });
+        if (!own) throw new BacktestConfigError(`No instrument is known by the symbol "${asked.symbol}".`);
+        asked.exchange = own.exchange;
+      }
+      cfg = resolveConfig(asked);
     } catch (err) {
       if (err instanceof BacktestConfigError) throw new BadRequestException(err.message);
       throw err;

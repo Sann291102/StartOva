@@ -248,3 +248,41 @@ describe('hashDefinitions', () => {
     expect(hashDefinitions([{ ...base, biasSource: 'vwap' }])).not.toBe(hashDefinitions([base]));
   });
 });
+
+describe('daily candles', () => {
+  /** A made-up year that goes in ranges and breaks out of them, as `Candle` keeps days: UTC midnight. */
+  const year = (days = 400): Candle[] => {
+    let price = 1000;
+    let seed = 7;
+    const chance = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+    return Array.from({ length: days }, (_, i) => {
+      const open = price * (1 + chance() * 0.006);
+      const close = open * (1 + chance() * 0.035 + Math.sin(i / 17) * 0.004);
+      price = close;
+      return { timestamp: new Date(Date.UTC(2025, 0, 1) + i * 86_400_000), open, close, high: Math.max(open, close) * (1 + Math.abs(chance()) * 0.02), low: Math.min(open, close) * (1 - Math.abs(chance()) * 0.02), volume: 100_000 * (1 + Math.abs(chance()) * 5) };
+    });
+  };
+  const run = (bars: Candle[], timeframe?: string) => new StrategyReplayService(new StrategyEngineService()).replay({ symbol: 'X', timeframe, bars, dailyBars: bars, strategyId: null, minConfidence: 0, includeUnvalidated: false });
+
+  it('finds signals, each filled on the next day', () => {
+    const { signals } = run(year(), '1d');
+    expect(signals.length).toBeGreaterThan(3);
+    for (const s of signals.slice(0, -1)) expect(s.nextBarIndex).toBe(s.barIndex + 1);
+    // Read as candles inside a day there was never a next one, so no daily test could trade.
+    expect(run(year()).signals.every((s) => s.nextBarIndex === null)).toBe(true);
+  });
+
+  it('does not see the days that come after', () => {
+    const bars = year();
+    const later = bars.map((b, i) => (i > 300 ? { ...b, open: b.open * 3, high: b.high * 3, low: b.low * 3, close: b.close * 3 } : b));
+    const before = (all: ReturnType<typeof run>) => all.signals.filter((s) => s.barIndex <= 300).map((s) => [s.barIndex, s.strategyId, s.bias, s.confidence]);
+    expect(before(run(later, '1d'))).toEqual(before(run(bars, '1d')));
+  });
+
+  it('says nothing on the last day about a fill that does not exist', () => {
+    const bars = year();
+    const last = run(bars, '1d').signals.find((s) => s.barIndex > 100)!;
+    const cut = run(bars.slice(0, last.barIndex + 1), '1d').signals.at(-1)!;
+    expect(cut).toMatchObject({ barIndex: last.barIndex, nextBarIndex: null });
+  });
+});

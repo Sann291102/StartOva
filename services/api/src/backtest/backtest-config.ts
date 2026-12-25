@@ -25,7 +25,7 @@ import type { OrderType, ProductType } from '@prisma/client';
  */
 
 /** Bumped whenever a change to the simulator could move a number. */
-export const ENGINE_VERSION = '1.0.0';
+export const ENGINE_VERSION = '1.1.0';
 
 /**
  * The minimum number of trades below which a ratio metric is noise rather than
@@ -124,6 +124,9 @@ export const DEFAULT_CONFIG: Omit<BacktestConfig, 'symbol' | 'exchange' | 'timef
   intradayOnly: true,
 };
 
+/** A test on daily candles holds from one day to the next: delivery, no short, and at most about a month. */
+export const DAILY_DEFAULTS = { productType: 'CNC', intradayOnly: false, allowShort: false, timeoutBars: 20 } as const;
+
 export class BacktestConfigError extends Error {}
 
 /** The instrument-and-period fields every run must name. */
@@ -155,6 +158,7 @@ export function resolveConfig(input: Partial<BacktestConfig>): BacktestConfig {
 
   const cfg: BacktestConfig = {
     ...DEFAULT_CONFIG,
+    ...(String(input.timeframe).trim() === '1d' ? DAILY_DEFAULTS : {}),
     ...(picked as Partial<BacktestConfig>),
     symbol: String(input.symbol).trim().toUpperCase(),
     exchange: String(input.exchange).trim().toUpperCase(),
@@ -195,6 +199,7 @@ export function resolveConfig(input: Partial<BacktestConfig>): BacktestConfig {
   if (cfg.squareOffMinute < 0 || cfg.squareOffMinute > 24 * 60) {
     throw new BacktestConfigError('squareOffMinute must be a minute of the day.');
   }
+  if (cfg.timeframe === '1d' && cfg.intradayOnly) throw new BacktestConfigError('A daily candle is a whole day; set intradayOnly to false.');
   // A delivery product cannot be shorted and cannot be squared off intraday;
   // silently ignoring either would produce a result describing a trade nobody
   // could place.
