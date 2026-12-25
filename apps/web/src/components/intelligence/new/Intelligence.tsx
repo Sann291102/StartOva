@@ -99,6 +99,11 @@ function Screen() {
   const setups = useMemo(() => setupCounts(day.stocks), [day.stocks]);
 
   const open = (s: string) => { setFull(false); set({ symbol: s }, true); };
+  // A line leads to its footprint. Where none is recorded there is no such view, and the record opens.
+  const recorded = !!footprint.data?.available;
+  const openLine = (s: string) => { if (!recorded) return open(s); setFull(false); set({ view: 'footprint', stock: s, symbol: null }, true); };
+  const stockAsked = (params.get('stock') ?? '').trim().toUpperCase();
+  const stock = SYMBOL.test(stockAsked) ? stockAsked : null;
   const clear = () => set({ q: null, side: null, sector: null, setup: null }, true);
 
   useEffect(() => {
@@ -125,14 +130,14 @@ function Screen() {
   let body: ReactNode;
   if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} />;
   else if (view === 'agents') body = <Agents day={day} onOpen={open} />;
-  else if (view === 'footprint') body = <Footprint shade={dark ? 'dark' : 'light'} phone={phone} />;
+  else if (view === 'footprint') body = <Footprint key={stock ?? ''} shade={dark ? 'dark' : 'light'} phone={phone} stock={stock} stocks={day.stocks} waiting={q.isPending} onAll={() => set({ stock: null }, true)} onOpen={open} />;
   else if (params.get('view') === 'footprint' && footprint.isPending) body = <Skeleton className="h-[560px] w-full" />;
   else if (q.isPending) body = <Skeleton className="h-[560px] w-full" />;
   else if (!res) body = <Unavailable className="py-6" reason="The stage cannot be loaded right now. Nothing is drawn in its place." onRetry={() => void q.refetch()} busy={q.isFetching} />;
   else if (res.status === 'disabled') body = <p className="py-6 text-[14px]" data-testid="intel-stage-disabled">The market is not shown here at the moment.</p>;
   else if (!ok || day.stocks.length === 0) body = <Unavailable className="py-6" reason="There are no prices for the stocks of the stage right now. Nothing is drawn in their place." onRetry={() => void q.refetch()} busy={q.isFetching} />;
   else if (view === 'list') body = <StageList day={day} keep={keep} onOpen={open} phone={phone} />;
-  else body = <Stage day={day} keep={keep} filter={[query, side, sector, setup].join('|')} found={found} dark={dark} guide={guide} onGuide={setGuide} onOpen={open} onClear={clear} foot={foot} phone={phone} />;
+  else body = <Stage day={day} keep={keep} filter={[query, side, sector, setup].join('|')} found={found} dark={dark} guide={guide} onGuide={setGuide} onOpen={open} onLine={openLine} lineOpens={recorded ? 'footprint' : 'record'} fresh={ok.marketOpen && ok.sessionLive && live.feed !== 'stale' && live.feed !== 'unavailable' && !ok.stale} onClear={clear} foot={foot} phone={phone} />;
 
   const missing = missingHistory(res);
   const tools = !symbol && view !== 'agents' && view !== 'footprint';
@@ -143,7 +148,7 @@ function Screen() {
           <h1 className="mr-1 text-[18px] font-bold leading-7">StartOva Intelligence</h1>
           <nav aria-label="View" data-view-tabs className="inline-flex overflow-hidden rounded-control border border-border2">
             {views.map(([v, label]) => (
-              <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{label}</a>
+              <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v, stock: null }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{label}</a>
             ))}
           </nav>
           {tools && (
