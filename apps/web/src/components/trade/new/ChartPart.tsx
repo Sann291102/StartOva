@@ -1,13 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { createPortal } from 'react-dom';
 import type { Vela } from '@luxalgo/vela';
 import { Button, Dialog, FreshnessStamp, SegmentedControl, Skeleton, TextInput, Unavailable, cn } from '@startova/ui';
 import { ChartFrame } from '@/components/charts/ChartFrame';
-import { ChartMenu } from './ChartMenu';
 import { ChartSearch } from './ChartSearch';
-import { ChooseStock } from './ChooseStock';
 import { useChartEvents, useChartStyle, useCompare } from './useChartExtras';
 import type { ChartPriceLine } from '@/lib/charts/types';
 import { CHART_TOOLS } from '@/lib/charts/vela/chartTools';
@@ -25,6 +24,9 @@ import type { ChartPage, TradeContract } from '@/lib/trade/address';
 import { TIMES, weekly } from '@/lib/trade/charts';
 import type { Instrument } from './useTrade';
 
+// They come with the open page, not with every page that has a link to this one.
+const ChartMenu = dynamic(() => import('./ChartMenu').then((m) => m.ChartMenu));
+const ChooseStock = dynamic(() => import('./ChooseStock').then((m) => m.ChooseStock));
 const QUICK = [['volume', 'Volume'], ['vpvr', 'VPVR'], ['vwap', 'VWAP'], ['bollinger-bands', 'Bollinger'], ['supertrend', 'SuperTrend'], ['rsi', 'RSI'], ['macd', 'MACD'], ['average-true-range', 'ATR']] as const;
 const FIRST = ['volume'];
 /** The least height of the chart beside the menu, in pixels. */
@@ -182,7 +184,7 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder,
         )}
       </div>
       {phone && <div className="flex flex-wrap gap-2 pt-2.5">{indicators}{extras}{menu}<Button variant="outline" aria-pressed={tools} onClick={() => setTools(!tools)} disabled={!chart}>{tools ? 'Close drawing' : 'Draw'}</Button>{screenButton}</div>}
-      {onCompare && <ChooseStock open={choosing} title={`Compare with ${name}`} action="Compare" not={symbol} onClose={() => setChoosing(false)} onChosen={onCompare} />}
+      {onCompare && choosing && <ChooseStock open title={`Compare with ${name}`} action="Compare" not={symbol} onClose={() => setChoosing(false)} onChosen={onCompare} />}
       <Picker open={picking} onClose={() => setPicking(false)} all={all} on={on} toggle={toggle} person={person} />
     </div>
   );

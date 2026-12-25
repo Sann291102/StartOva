@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { Backtesting } from '@/components/backtesting/Backtesting';
+import { Backtesting } from '@/components/backtesting';
 
 export const metadata = { title: 'Backtesting — StartOva' };
 

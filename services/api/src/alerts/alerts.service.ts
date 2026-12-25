@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import type { PriceAlert, Prisma } from '@prisma/client';
+import { istDateKey } from '@startova/market-data';
 import { LeaderElectionService } from '../common/leader-election';
 import { nonOverlapping } from '../common/non-overlapping';
 import { EntitlementsService } from '../entitlements/entitlements.service';
@@ -224,7 +225,8 @@ function newRule({ kind, value, line }: AlertInput, now = Date.now()): AlertRule
   if (isLine(kind) !== !!line) throw new BadRequestException(line ? 'A line belongs to an alert on a line.' : 'Draw a line on the chart for this kind of alert.');
   if (!line) return { kind, value, lineFrom: null, lineStep: null, lineMinutes: null };
   const from = new Date(line.from);
-  if (!(from.getTime() <= now && from.getTime() >= now - LINE_DAYS * 86_400_000)) throw new BadRequestException('The chart is too old for this alert. Load it again.');
+  // The candle of today carries 05:30, and somebody may be awake before that.
+  if (!(istDateKey(from) <= istDateKey(new Date(now)) && from.getTime() >= now - LINE_DAYS * 86_400_000)) throw new BadRequestException('The chart is too old for this alert. Load it again.');
   return { kind, value, lineFrom: from, lineStep: line.step, lineMinutes: line.minutes ?? null };
 }
 

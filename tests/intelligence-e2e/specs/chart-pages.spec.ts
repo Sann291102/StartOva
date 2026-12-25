@@ -21,7 +21,7 @@ test('a past market is uncovered candle by candle, and the notes stay with the a
   const orders: string[] = [];
   page.on('request', (r) => { if (r.method() === 'POST' && /\/orders/.test(r.url())) orders.push(r.url()); });
 
-  await page.goto('/trade?symbol=TEST001');
+  await page.goto('/trade?symbol=TESTONE');
   await page.getByRole('button', { name: 'Replay', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: /^Replay, / })).toBeVisible();
   const count = page.getByTestId('replay-count');
@@ -78,14 +78,14 @@ test('several charts stand side by side, move together and come back after a rel
   await ask.getByLabel('Stock or index').fill('NOSUCHNAME');
   await ask.getByRole('button', { name: 'Show it' }).click();
   await expect(ask.getByText('StartOva has no price for this name.', { exact: false })).toBeVisible();
-  await ask.getByLabel('Stock or index').fill('TEST001');
+  await ask.getByLabel('Stock or index').fill('TESTONE');
   await ask.getByRole('button', { name: 'Show it' }).click();
-  await expect(chart(2).getByRole('heading')).toHaveText('TEST001');
+  await expect(chart(2).getByRole('heading')).toHaveText('TESTONE');
   await expect(chart(1).getByRole('heading')).toHaveText('NIFTY 50');
   // The first choice of StartOva are real names, which the test feed does not know.
-  for (const n of [3, 4]) {
+  for (const [n, name] of [[3, 'TESTTWO'], [4, 'BANKNIFTY']] as const) {
     await chart(n).getByRole('button', { name: `Change chart ${n}` }).click();
-    await ask.getByLabel('Stock or index').fill(`TEST00${n}`);
+    await ask.getByLabel('Stock or index').fill(name);
     await ask.getByRole('button', { name: 'Show it' }).click();
   }
   await expect(all.locator('[data-chart-engine="vela"]')).toHaveCount(4, { timeout: 30_000 });
@@ -109,14 +109,14 @@ test('several charts stand side by side, move together and come back after a rel
   await page.waitForTimeout(500);
   await page.reload();
   await expect(all.getByRole('heading', { level: 1, name: 'Two charts' })).toBeVisible();
-  await expect(chart(2).getByRole('heading')).toHaveText('TEST001');
+  await expect(chart(2).getByRole('heading')).toHaveText('TESTONE');
   await expect(page.getByText(/on paper/)).toHaveCount(0);
 });
 
 test('compare, styles, volume over a range, and an alert on the line somebody drew', async ({ page }) => {
   test.setTimeout(180_000);
   await registerAndVerify(page, newPerson('tools'));
-  await page.goto('/trade?symbol=TEST001');
+  await page.goto('/trade?symbol=TESTONE');
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Stock or index').fill('NIFTY');
   await page.getByRole('dialog').getByRole('button', { name: 'Compare', exact: true }).click();
@@ -157,7 +157,7 @@ test('compare, styles, volume over a range, and an alert on the line somebody dr
   await expect(card.getByText('The alert is on.', { exact: false })).toBeVisible();
   const kept = await list();
   expect(kept.used).toBe(1);
-  expect(kept.alerts[0]).toMatchObject({ symbol: 'TEST001', kind: expect.stringMatching(/^LINE_/) });
+  expect(kept.alerts[0]).toMatchObject({ symbol: 'TESTONE', kind: expect.stringMatching(/^LINE_/) });
   const said = Number((await card.getByText(/Your line stands at/).innerText()).match(/at ([\d,.]+\d) now/)![1]!.replace(/,/g, ''));
   expect(kept.alerts[0]!.lineNow).toBeCloseTo(said, 1);
   await picture(page, 'tools');
@@ -187,7 +187,7 @@ test('compare, styles, volume over a range, and an alert on the line somebody dr
   const file = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Save picture' }).click();
   const saved = await file;
-  expect(saved.suggestedFilename()).toBe('TEST001-1D.png');
+  expect(saved.suggestedFilename()).toBe('TESTONE-1D.png');
   if (PICTURES) await saved.saveAs(`${PICTURES}/saved-picture.png`);
   await page.reload();
   await menu.click();
@@ -198,7 +198,7 @@ test('compare, styles, volume over a range, and an alert on the line somebody dr
   // The alert is listed with its line; its price cannot be typed, its side can.
   await page.goto('/notifications?view=alerts');
   await expect(page.getByRole('table', { name: 'My alerts' })).toContainText(/Price goes (above|below) my line, now /);
-  await page.getByRole('button', { name: 'Edit the alert on TEST001' }).click();
+  await page.getByRole('button', { name: 'Edit the alert on TESTONE' }).click();
   await expect(page.getByText('The line you drew stands at', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Pause' }).click();
   await expect(page.getByRole('table', { name: 'My alerts' })).toContainText('Paused');
@@ -209,7 +209,7 @@ test('on a phone the three pages fit the width', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await registerAndVerify(page, newPerson('chartphone'));
   for (const open of ['replay', 'several', 'tools']) {
-    await page.goto(`/trade?symbol=TEST001&open=${open}`);
+    await page.goto(`/trade?symbol=TESTONE&open=${open}`);
     await expect(page.locator('[data-chart-engine="vela"]').first()).toBeVisible({ timeout: 30_000 });
     await page.waitForTimeout(700);
     expect(await page.evaluate(() => document.documentElement.scrollWidth), open).toBeLessThanOrEqual(390);

@@ -21,14 +21,14 @@ import { TRADE_VIEWS, contractTitle, readTrade, type TradeView } from '@/lib/tra
 import { LAYOUTS, panelsAt, type Place, type TradePanel } from '@/lib/trade/layout';
 import type { List } from './Blotter';
 import { Chain } from './Chain';
-import { ChartPart } from './ChartPart';
 import { Layouts, PanelBox, PlaceBox, useDragging } from './Places';
 import { SidePart } from './SideParts';
 import { Ticket } from './Ticket';
 import { ContractFacts, Details, StrategyView, Technicals } from './Views';
 import { useChain, useInstrument, type Instrument } from './useTrade';
 
-// Every page fetches the page behind each link of the rail beforehand; these two come with the open page.
+// Every page fetches the page behind each link of the rail beforehand; these come with the open page.
+const ChartPart = dynamic(() => import('./ChartPart').then((m) => m.ChartPart), { loading: () => <Skeleton className="h-[540px] w-full" /> });
 const Blotter = dynamic(() => import('./Blotter').then((m) => m.Blotter), { loading: () => <Skeleton className="h-[180px] w-full" /> });
 const Replay = dynamic(() => import('./Replay').then((m) => m.Replay), { loading: () => <Skeleton className="m-5 h-[520px]" /> });
 const SeveralCharts = dynamic(() => import('./SeveralCharts').then((m) => m.SeveralCharts), { loading: () => <Skeleton className="m-5 h-[520px]" /> });

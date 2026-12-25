@@ -174,11 +174,13 @@ describe.skipIf(!URL)('price alerts (real Postgres)', () => {
   });
 
   it('an alert on a line follows the line, says where it stood, and is changed on the chart only', async () => {
-    const from = new Date(Date.now() - 60_000).toISOString();
+    // The stamp of today's daily candle, also when it is still night.
+    const from = `${new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10)}T00:00:00.000Z`;
     const line = (over = {}) => alerts.create(me, { symbol: SYMBOL, kind: 'LINE_ABOVE', value: 110, line: { from, step: 0 }, ...over });
     await expect(alerts.create(me, { symbol: SYMBOL, kind: 'LINE_ABOVE', value: 110 })).rejects.toMatchObject({ status: 400 });
     await expect(alerts.create(me, { symbol: SYMBOL, kind: 'ABOVE', value: 110, line: { from, step: 0 } })).rejects.toMatchObject({ status: 400 });
     await expect(line({ line: { from: '2020-01-01T00:00:00Z', step: 0 } })).rejects.toMatchObject({ status: 400 });
+    await expect(line({ line: { from: new Date(Date.now() + 2 * 86_400_000).toISOString(), step: 0 } })).rejects.toMatchObject({ status: 400 });
     await expect(line({ value: 90 })).rejects.toMatchObject({ status: 400 });
     const made = await line();
     expect(made).toMatchObject({ kind: 'LINE_ABOVE', lineNow: 110, state: 'ACTIVE' });
