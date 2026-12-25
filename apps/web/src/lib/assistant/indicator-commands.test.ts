@@ -61,6 +61,7 @@ describe('indicator commands', () => {
     expect(actions('draw support and resistance')).toContainEqual({
       type: 'chartIndicator',
       indicator: 'support-resistance',
+      op: 'draw',
     });
   });
 
@@ -74,14 +75,16 @@ describe('indicator commands', () => {
     expect(actions('draw support and resistance at a 0.3% tolerance')).toContainEqual({
       type: 'chartIndicator',
       indicator: 'support-resistance',
+      op: 'draw',
     });
   });
 
-  it('clears only the indicator layer', () => {
-    expect(actions('clear the levels')).toEqual([{ type: 'chartClearDrawings', tag: 'indicator' }]);
-    expect(actions('remove support and resistance')).toEqual([
-      { type: 'chartClearDrawings', tag: 'indicator' },
-    ]);
+  it('takes off the levels and nothing else, one side at a time when one is named', () => {
+    const off = { type: 'chartIndicator', indicator: 'support-resistance', op: 'remove' };
+    expect(actions('clear the levels')).toEqual([off]);
+    expect(actions('remove support and resistance')).toEqual([off]);
+    expect(actions('Remove all resistance drawings.')).toEqual([{ ...off, side: 'resistance' }]);
+    expect(actions('hide the support zones')).toEqual([{ ...off, side: 'support' }]);
   });
 
   it.each([
@@ -142,7 +145,11 @@ describe('one side of support and resistance', () => {
   it.each([
     ['where is resistance at', 'resistance'], ['where is the support?', 'support'], ['draw support', 'support'], ['mark the resistance', 'resistance'],
     ['draw support and resistance', undefined], ['where are support and resistance', undefined], ['mark the key levels', undefined],
-  ])('%s', (text, role) => expect(actions(text).at(-1)).toEqual({ type: 'chartIndicator', indicator: 'support-resistance', ...(role ? { role } : {}) }));
+  ])('%s', (text, side) => {
+    const action = actions(text).at(-1);
+    expect(action).toMatchObject({ type: 'chartIndicator', indicator: 'support-resistance', op: 'draw' });
+    expect(action && 'side' in action ? action.side : undefined).toBe(side);
+  });
 
   it('people who help are another support', () => {
     for (const text of ['where is customer support', 'where can I contact support']) expect(typesOf(text), text).not.toContain('chartIndicator');

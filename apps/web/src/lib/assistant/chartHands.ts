@@ -1,8 +1,13 @@
-import { runStudy, type IndicatorLines } from '../charts/studies/run';
-import { STUDY_FACTS, STUDY_NEEDS, type StudyId } from '../charts/studies/catalogue';
+import { runStudy, SEES, type IndicatorLines } from '../charts/studies/run';
+import { usualRange } from '../charts/studies/bars';
+import { finishedBars, marketDay } from '../charts/studies/kit';
+import type { Candle } from '@startova/types';
+import { drawnLevels, explainEnd, explainLevel, levelsFor, levelsInWords, levelSource, noLevels, STRENGTH_RULE, toLevelDrawings } from '../charts/levelDrawings';
+import { judgeZone, LEAST_BARS, readLevels, SIDES, type LevelRequest, type Side } from '../charts/levels';
+import { appliedLayerNames } from '../charts/appliedLayers';
+import { STUDY_FACTS, STUDY_NEEDS, STUDY_WORDS, type StudyId } from '../charts/studies/catalogue';
 import { loadFacts } from '../charts/studies/facts';
 import { DETECTORS } from '../charts/detectors';
-import { ZONES_SOURCE, highLowZones, zoneDrawings, zoneInWords } from '../charts/supportZones';
 import type { VisibleRange } from '../charts/fvg';
 import { candleTime, type ChartDrawing } from '../charts/drawings';
 import { motionWanted } from '../charts/motion/usePlay';
@@ -10,7 +15,6 @@ import { MAIN_LINE, readIndicator } from '../charts/indicatorReadings';
 import { rememberStep, takeReplaced, takeStep, type TaraStep } from '../charts/taraSteps';
 import { AVERAGE_TYPES, VELA_INDICATOR_ALIASES, averageLength, getVelaController, libraryIndicator, velaIndicatorLabel, type VelaChartController } from '../charts/vela/chartControl';
 import { CHART_TOOLS, TARA_TOOLS, searchChart } from '../charts/vela/chartTools';
-import { marketDay } from '../charts/studies/kit';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import type { AssistantAction } from './types';
 
@@ -90,6 +94,18 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
     answer(`I need an open Trade chart before I can ${action.op === 'add' ? 'add' : 'remove'} ${label}.`, ['No interactive Vela chart registered for the active chart']);
     return;
   }
+  if (action.op === 'remove' && action.indicator === 'all') {
+    const there = Array.from(new Set(ctrl.listIndicators()));
+    const lengths = ctrl.averages(), removed = there.flatMap((type) => {
+      const own = lengths.filter((a) => a.type === type);
+      return own.length ? own.map((a) => ({ type, inputs: a.length ? { length: a.length } : undefined, label: nameOf(type, a.length) })) : [{ type, label: velaIndicatorLabel(type) }];
+    });
+    for (const t of there) ctrl.removeIndicator(t);
+    lastGone = there.some((t) => t === 'volume' || t === 'vpvr') ? 'volume' : null;
+    if (removed.length) rememberStep({ seriesKey: key, removed });
+    answer(there.length ? `Taken off: ${there.map(velaIndicatorLabel).join(', ')}. Drawings stay.` : 'There is no indicator on this chart.', [`Removed ${there.length} indicators`]);
+    return;
+  }
   const { type, inputs } = libraryIndicator(action.indicator);
   if (action.op === 'remove') {
     const { removed } = ctrl.removeIndicator(type);
@@ -121,7 +137,10 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
 
   // Three averages can be read. For a fourth, the oldest one makes room, and it is said.
   const there = average && length ? ctrl.averages() : [];
-  const settings = { ...inputs, ...(length ? { length } : {}), ...(action.percent ? { percent: action.percent } : {}) };
+  // The library hides moves under 5%, which is every move of an index within a day. A few usual bars of this chart are the measure instead.
+  const smallest = action.indicator === 'zigzag' ? zigzagPercent(chartSeries?.candles ?? []) : null;
+  if (smallest) ctrl.removeIndicator(type);
+  const settings = { ...(smallest ? { deviation: smallest } : {}), ...inputs, ...(length ? { length } : {}), ...(action.percent ? { percent: action.percent } : {}) };
   const res = ctrl.addIndicator(type, Object.keys(settings).length ? settings : undefined);
   if (!res.ok || !res.id) {
     answer(`Couldn't add ${info.title}: ${res.error ?? 'unknown error'}.`, [`Failed to add ${type}`]);
@@ -144,6 +163,12 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
     [res.isNew ? `Added ${type}` : `${type} was on the chart already`, 'Read the values the chart shows'],
     { draws, disclaimer: true },
   );
+}
+
+/** The smallest move the zigzag shows, in percent of the price: the size of a turn everywhere else (`turns`). */
+export function zigzagPercent(candles: readonly Candle[]): number | null {
+  const last = candles.at(-1)?.close, usual = usualRange(candles);
+  return last && usual > 0 ? Math.max(0.05, Math.round((22_000 * usual) / last) / 100) : null;
 }
 
 /** The indicators of the last set on a chart. The next set takes their place. */
@@ -179,9 +204,10 @@ export async function lookFor(study: StudyId, answer: Answer): Promise<void> {
   const { chartContext } = store();
   const wanted = STUDY_FACTS[study];
   const facts = wanted ? await loadFacts(wanted, chartContext?.symbol ?? '') : undefined;
+  const view = SEES.has(study) ? await settledView(seriesKey) : undefined;
   if (store().chartSeries?.seriesKey !== seriesKey) return gone(study, answer);
   const before = drawingsOn(seriesKey);
-  const result = runStudy(study, { candles, lastPrice: series.lastPrice, drawings: before, fresh: chartContext?.fresh ?? 'none', now: new Date(), lines, venue: chartContext?.venue, facts });
+  const result = runStudy(study, { candles, lastPrice: series.lastPrice, drawings: before, fresh: chartContext?.fresh ?? 'none', now: new Date(), lines, venue: chartContext?.venue, facts, view });
   const drew = result.drawings.length > 0, hands = getVelaController(seriesKey), moving = motionWanted();
   const played = drew && result.replayFrom !== undefined && moving && !!hands;
   if (played) await hands?.replay(candleTime(candles[result.replayFrom!]!), REPLAY_MS);
@@ -197,7 +223,8 @@ export async function lookFor(study: StudyId, answer: Answer): Promise<void> {
   store().replaceChartDrawingsBySource(seriesKey, study, result.drawings);
   // A set has no drawing of ours: the star shows its first line instead.
   const shows = drew || (isSet && !!follow[0] && !!hands?.follow(follow[0]));
-  answer(!played && result.sayStill ? result.sayStill : result.say, result.steps, { draws: shows, disclaimer: true });
+  const also = study === 'explain' ? onChart(seriesKey, before.filter((d) => d.source !== study)) : null;
+  answer((!played && result.sayStill ? result.sayStill : result.say) + (also ? ` ${also}` : ''), result.steps, { draws: shows, disclaimer: true });
 }
 
 /** The library drawings she placed, by chart. For as long as the page is open; later they are the person's like any other. */
@@ -347,40 +374,143 @@ export async function detectOn({ detector, request }: Extract<AssistantAction, {
   answer(summary, steps, { draws: drawings.length > 0, disclaimer: true });
 }
 
-/** Support and resistance: the zones at the lowest and the highest prices on screen. */
-export async function zonesOn({ indicator, role }: Extract<AssistantAction, { type: 'chartIndicator' }>, answer: Answer): Promise<void> {
-  const open = barsToDrawOn(answer);
-  if (!open) return foundNothing(indicator);
-  const { seriesKey } = open;
-  const view = await settledView(seriesKey);
-  const series = store().chartSeries;
-  if (series?.seriesKey !== seriesKey) return gone(indicator, answer);
-  const before = drawingsOn(seriesKey);
-  const zones = view && highLowZones(series.candles, view);
-  if (!zones) {
-    foundNothing(indicator);
-    if (hasDrawn(seriesKey, ZONES_SOURCE)) rememberStep({ seriesKey, before });
-    store().replaceChartDrawingsBySource(seriesKey, ZONES_SOURCE, []);
-    answer(view ? 'There are too few candles on your screen, or price did not move. Zoom out a little and ask me again.' : 'I cannot see which part of the chart is on screen. Ask me again in a moment.', ['No zones drawn']);
-    return;
-  }
-  const wanted = role ? [zones[role]] : [zones.support, zones.resistance];
-  // Asked for one side, the other one stays as it was drawn.
-  const kept = role ? before.filter((d) => d.source === ZONES_SOURCE && !d.id.startsWith(`${ZONES_SOURCE}:${role}`)) : [];
-  foundSomething(indicator);
-  rememberStep({ seriesKey, before });
-  store().replaceChartDrawingsBySource(seriesKey, ZONES_SOURCE, [...kept, ...wanted.flatMap((z) => zoneDrawings(z, series.candles))]);
-  const bars = series.candles.filter((c) => candleTime(c) >= view.from && candleTime(c) <= view.to).length;
-  answer(wanted.map(zoneInWords).join(' '), [`Read the ${bars} bars on screen`, 'A zone is as high as one usual bar'], { draws: true, disclaimer: true });
+/** What is on the chart already: her layers, the indicators, and what the person drew. */
+function onChart(seriesKey: string, drawings: readonly ChartDrawing[]): string | null {
+  const ctrl = getVelaController(seriesKey), placed = ctrl ? herTools(seriesKey, ctrl) : [], own = (ctrl?.toolsOn().length ?? 0) - placed.length;
+  const names = [...appliedLayerNames(drawings), ...placed.map((d) => CHART_TOOLS.find((t) => t.id === d.type)?.label ?? d.type), ...Array.from(new Set(ctrl?.listIndicators() ?? [])).map(velaIndicatorLabel)];
+  if (own) names.push(own === 1 ? 'one drawing of yours' : `${own} drawings of yours`);
+  return names.length ? `On the chart now: ${names.join(', ')}.` : null;
 }
 
-export function ownDrawings(op: 'clear' | 'undo' | 'keep', answer: Answer): void {
+/** Take the drawing of one study off, and nothing else. */
+export function studyOff(study: StudyId, answer: Answer): void {
+  const key = store().chartSeries?.seriesKey, name = STUDY_WORDS[study].name;
+  if (key && !hasDrawn(key, study)) {
+    // One with this name from the chart's own tools, a pitchfork the person drew, is meant then.
+    const plain = (x: string) => x.toLowerCase().replace(/[^a-z]/g, ''), tool = Array.from(TARA_TOOLS.values()).find((t) => plain(t.label) === plain(name));
+    if (tool && getVelaController(key)?.toolsOn().some((d) => d.type === tool.id)) return void handTool({ type: 'chartTool', tool: tool.id, op: 'remove' }, answer);
+  }
+  if (!key || !hasDrawn(key, study)) { answer(`${name}: I have not drawn that on this chart.`, ['None of it here']); return; }
+  rememberStep({ seriesKey: key, before: drawingsOn(key) });
+  store().replaceChartDrawingsBySource(key, study, []);
+  answer(`${name}: gone. Everything else stays.`, [`Removed the ${study} drawing`]);
+}
+
+// --- support and resistance ------------------------------------------------
+
+/** How the levels were asked for last, and on which page. On another chart of that page they are measured again. */
+let asked: { request: LevelRequest; route: string } | null = null;
+/** Charts she is measuring right now. */
+const measuring = new Set<string>();
+const route = () => (typeof window === 'undefined' ? '' : window.location.pathname);
+const both = (sides: readonly Side[]) => (sides.length > 1 ? 'support and resistance' : sides[0]!);
+
+/** The finished bars and the part of them on screen, or null after saying why there is none. */
+async function levelBars(sides: readonly Side[], answer: Answer) {
+  const fail = () => { for (const s of sides) foundNothing(levelSource(s)); return null; };
+  const open = barsToDrawOn(answer);
+  if (!open) return fail();
+  const { seriesKey } = open;
+  const view = await settledView(seriesKey), { chartSeries: series, chartContext } = store();
+  if (series?.seriesKey !== seriesKey) { fail(); gone(levelSource(sides[0]!), answer); return null; }
+  if (!view) { answer('I cannot see which part of the chart is on screen, so I drew nothing. Ask me again in a moment.', ['The chart did not say what it shows']); return fail(); }
+  const candles = finishedBars({ candles: series.candles, fresh: chartContext?.fresh ?? 'none', now: new Date() });
+  return { seriesKey, candles, read: readLevels(candles, view) };
+}
+
+async function drawLevels(sides: readonly Side[], request: LevelRequest, answer: Answer, lead = ''): Promise<void> {
+  const at = store().chartSeries?.seriesKey;
+  if (at) measuring.add(at);
+  try {
+    const bars = await levelBars(sides, answer);
+    if (!bars) return;
+    const { seriesKey, candles, read } = bars, before = drawingsOn(seriesKey);
+    const none = !('zones' in read), had = sides.some((s) => hasDrawn(seriesKey, levelSource(s)));
+    if (!none || had) rememberStep({ seriesKey, before });
+    let drew = false;
+    for (const side of sides) {
+      const { stand, broken } = none ? { stand: [], broken: [] } : levelsFor(read, side, request);
+      // Also when there is nothing: older zones must not stay under an answer that says no.
+      store().replaceChartDrawingsBySource(seriesKey, levelSource(side), toLevelDrawings([...stand, ...broken], candles));
+      if (stand.length || broken.length) { foundSomething(levelSource(side)); drew = true; } else foundNothing(levelSource(side));
+    }
+    asked = { request, route: route() };
+    if (none) { answer(lead + noLevels(read, LEAST_BARS), ['Too little on screen to measure']); return; }
+    answer(lead + levelsInWords(read, sides, request), [`Read the ${read.to - read.from + 1} finished bars on screen`, `Found ${sides.map((s) => `${read.zones.filter((z) => z.side === s).length} ${s}`).join(' and ')}, ${read.broken.filter((z) => sides.includes(z.side)).length} broken`, STRENGTH_RULE], { draws: drew, disclaimer: true });
+  } finally {
+    if (at) measuring.delete(at);
+  }
+}
+
+async function explainLevels(sides: readonly Side[], answer: Answer): Promise<void> {
+  const seriesKey = store().chartSeries?.seriesKey;
+  // Asked about a level before one is drawn: then it is drawn first.
+  if (seriesKey && !sides.some((s) => drawnLevels(drawingsOn(seriesKey), s).length)) await drawLevels(sides, { scope: 'main' }, () => {});
+  const bars = await levelBars(sides, answer);
+  if (!bars) return;
+  const { candles, read } = bars, there = sides.flatMap((s) => drawnLevels(drawingsOn(bars.seriesKey), s));
+  if (!('zones' in read) || !there.length) { answer('zones' in read ? `There is no ${both(sides)} on this chart to explain.` : noLevels(read, LEAST_BARS), ['No level to read']); return; }
+  const zones = there.map((d) => judgeZone(candles, d.side, d.top, d.bottom, read));
+  answer(`${zones.map((z) => explainLevel(z, candles, read)).join('\n\n')}\n\n${explainEnd}`, [`Read ${zones.length} drawn ${zones.length === 1 ? 'level' : 'levels'} again on the bars of now`, STRENGTH_RULE], { disclaimer: true });
+}
+
+function levelsOff(sides: readonly Side[], answer: Answer): void {
+  const key = store().chartSeries?.seriesKey;
+  // The nearest one and the check of one are drawings of that side too.
+  const owned = sides.flatMap((s) => [levelSource(s), `nearest-${s}`, `${s}-check`]);
+  const before = key ? drawingsOn(key) : [];
+  if (!key || !before.some((d) => d.source && owned.includes(d.source))) { answer(`There is no ${both(sides)} of mine on this chart.`, ['None of these drawings here']); return; }
+  rememberStep({ seriesKey: key, before });
+  for (const source of owned) store().replaceChartDrawingsBySource(key, source, []);
+  const left = SIDES.filter((s) => !sides.includes(s) && hasDrawn(key, levelSource(s)));
+  answer(`${both(sides)[0]!.toUpperCase()}${both(sides).slice(1)} is off the chart.${left.length ? ` ${left[0]![0]!.toUpperCase()}${left[0]!.slice(1)} stays.` : ''}`, [`Removed ${before.length - drawingsOn(key).length} shapes`]);
+}
+
+export async function levels({ op = 'draw', side, scope = 'main', count }: Extract<AssistantAction, { type: 'chartIndicator' }>, answer: Answer): Promise<void> {
+  const sides = side ? [side] : SIDES;
+  if (op === 'remove') return levelsOff(sides, answer);
+  if (op === 'explain') return explainLevels(sides, answer);
+  if (op === 'draw') return drawLevels(sides, { scope, count }, answer);
+  // Again: the sides that are there, the way they were asked for. After a change of chart nothing is there yet.
+  const key = store().chartSeries?.seriesKey, there = key ? SIDES.filter((s) => hasDrawn(key, levelSource(s))) : [];
+  return drawLevels(side || !there.length ? (carried ?? sides) : there, asked?.request ?? { scope }, answer);
+}
+
+/** The sides that were on the chart before it changed, until they are measured on the new one. */
+let carried: readonly Side[] | null = null;
+
+/**
+ * Levels belong to their bars. When the instrument or the candle time changes, the old ones
+ * go with the old bars, and the same sides are measured on the new chart.
+ */
+export function followLevels(answer: Answer): () => void {
+  return useWorkspaceStore.subscribe((now, was) => {
+    const key = now.chartSeries?.seriesKey, old = was.chartDrawings;
+    if (!key || !old || old.seriesKey === key || now.chartDrawings?.seriesKey === old.seriesKey) return;
+    const sides = SIDES.filter((s) => old.drawings.some((d) => d.source === levelSource(s)));
+    if (!sides.length || !asked || asked.route !== route()) return;
+    carried = sides;
+    const { request } = asked;
+    void (async () => {
+      // A request in words may be on its way for the same chart. It goes first.
+      await wait(900);
+      while (measuring.has(key)) await wait(100);
+      const { chartSeries, chartContext } = store(), mine = chartSeries?.seriesKey === key;
+      if (carried === sides) carried = null;
+      if (!mine || !chartContext?.drawable || sides.some((s) => hasDrawn(key, levelSource(s)))) return;
+      await drawLevels(sides, request, answer, `The chart is ${chartContext.symbol} on ${chartContext.timeframe} now, so I measured again. `);
+    })();
+  });
+}
+
+export function ownDrawings(op: 'clear' | 'undo' | 'keep' | 'list', answer: Answer): void {
   const { chartSeries, chartContext, setChartDrawings } = store();
   const key = chartSeries?.seriesKey;
   if (!key) { answer('There is no chart open that I drew on.', ['No series published by the chart']); return; }
   const ctrl = getVelaController(chartContext?.seriesKey);
   const here = drawingsOn(key);
 
+  if (op === 'list') { answer(onChart(key, here) ?? 'Nothing is drawn on this chart, and no indicator is on.', ['Read the drawings and indicators of this chart']); return; }
   if (op === 'clear') {
     const kept = here.filter((d) => d.tag === 'user');
     const placed = ctrl ? herTools(key, ctrl).map((d) => d.id) : [];
@@ -402,6 +532,11 @@ export function ownDrawings(op: 'clear' | 'undo' | 'keep', answer: Answer): void
   for (const { id } of step.added ?? []) ctrl?.removeById(id);
   if (step.replaced) ctrl?.addIndicator(step.replaced.type, step.replaced.inputs);
   if (step.before) setChartDrawings(key, step.before);
+  if (step.removed) {
+    for (const { type, inputs } of step.removed) ctrl?.addIndicator(type, inputs);
+    answer(`Back on the chart: ${step.removed.map((r) => r.label).join(', ')}. Colours and other settings are the usual ones.`, [`Added ${step.removed.length} indicators again`]);
+    return;
+  }
   if (step.tools) {
     ctrl?.removeTools(step.tools);
     answer('I took back what I placed last.', ['Removed the last tool I placed']);

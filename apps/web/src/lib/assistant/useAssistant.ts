@@ -25,7 +25,7 @@ import type { QuoteAsk } from './quotes';
 import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
 import { fetchMarketAnalysis, formatObservation, observationSteps } from './analysis';
 import { rememberStep } from '../charts/taraSteps';
-import { detectOn, findInChart, handTool, indicatorOn, lookFor, nothingFor, ownDrawings, zonesOn, type Answer } from './chartHands';
+import { detectOn, findInChart, followLevels, handTool, indicatorOn, levels, lookFor, nothingFor, ownDrawings, studyOff, type Answer } from './chartHands';
 import { fetchBreadth, fetchFiiDii, fetchParticipantOi } from '../sentinel/nse';
 import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
@@ -324,12 +324,14 @@ function workspaceSnapshot(): WorkspaceSnapshot {
       new Set((s.chartDrawings?.drawings ?? []).flatMap((d) => (d.source ? [d.source] : []))),
     ),
     nothingFor: nothingFor(),
-    chartOnScreen: s.chartSeries !== null,
+    chartOnScreen: s.chartSeries !== null || s.chartContext?.surface === 'embed',
     chartSeriesKey: s.chartContext?.seriesKey ?? null,
     chartDrawable: s.chartContext?.drawable ?? false,
     drawingsSeriesKey: s.chartDrawings?.seriesKey ?? null,
     velaControllerSeriesKey: getVelaController(s.chartContext?.seriesKey)?.seriesKey ?? null,
     velaIndicators: getVelaController(s.chartContext?.seriesKey)?.listIndicators() ?? [],
+    narration: s.assistantMode,
+    motion: s.assistantMotion,
     toolsOn: getVelaController(s.chartContext?.seriesKey)?.toolsOn().map((d) => d.type) ?? [],
     armedTool: getVelaController(s.chartContext?.seriesKey)?.armedTool() ?? null,
   };
@@ -407,6 +409,8 @@ export function useAssistant() {
   const toggleSidebar = useWorkspaceStore((s) => s.toggleSidebar);
   const addWorkspaceTab = useWorkspaceStore((s) => s.addWorkspaceTab);
   const setChartTimeframe = useWorkspaceStore((s) => s.setChartTimeframe);
+  const setAssistantMode = useWorkspaceStore((s) => s.setAssistantMode);
+  const setAssistantMotion = useWorkspaceStore((s) => s.setAssistantMotion);
   const clearChartDrawings = useWorkspaceStore((s) => s.clearChartDrawings);
 
   const [turns, setTurns] = useState<AssistantTurn[]>([GREETING]);
@@ -453,8 +457,13 @@ export function useAssistant() {
   const turnsRef = useRef(turns);
   turnsRef.current = turns;
 
+  // Another instrument or candle time: the levels she drew are measured again on it.
+  useEffect(() => followLevels((text, steps, more) => setTurns((prev) => [...prev, { id: turnId(), role: 'assistant', intent: 'command', text, steps, ...more }])), []);
+
   /** Work on the chart that takes a moment: moving closer, an indicator, an answer of the server. */
   const workRef = useRef<Array<Promise<void>>>([]);
+  /** How many plans ran. A check that comes after a newer one would judge the wrong chart. */
+  const plansRef = useRef(0);
 
   /**
    * The only place an action becomes a side effect. Exhaustive over
@@ -604,7 +613,8 @@ export function useAssistant() {
            * and those are different for the whole second it takes a route to
            * mount and its candles to arrive.
            */
-          if (!useWorkspaceStore.getState().chartSeries) router.push('/trade');
+          // A TradingView window is a chart too: nothing can be drawn on it, and she says so there.
+          if (!useWorkspaceStore.getState().chartSeries && useWorkspaceStore.getState().chartContext?.surface !== 'embed') router.push('/trade');
           break;
         case 'chartDetect':
           // Run in the hands, not in the resolver: only they have the bars, and know
@@ -612,10 +622,18 @@ export function useAssistant() {
           workRef.current.push(detectOn(action, answer));
           break;
         case 'chartIndicator':
-          workRef.current.push(zonesOn(action, answer));
+          // In the hands for the same reason: the levels are measured on the bars on screen.
+          workRef.current.push(levels(action, answer));
+          break;
+        case 'setNarration':
+          setAssistantMode(action.mode);
+          break;
+        case 'setMotion':
+          setAssistantMotion(action.on);
           break;
         case 'chartStudy':
-          workRef.current.push(lookFor(action.study, answer));
+          if (action.op === 'remove') studyOff(action.study, answer);
+          else workRef.current.push(lookFor(action.study, answer));
           break;
         case 'taraDrawings':
           ownDrawings(action.op, answer);
@@ -752,6 +770,8 @@ export function useAssistant() {
     [
       router,
       setChartTimeframe,
+      setAssistantMode,
+      setAssistantMotion,
       clearChartDrawings,
       setSelectedSymbol,
       setCommandPaletteOpen,
@@ -825,6 +845,7 @@ export function useAssistant() {
    */
   const runPlan = useCallback(
     (plan: MultiStepPlan) => {
+      plansRef.current += 1;
       const navStep = plan.steps.find((s) => s.action.type === 'navigate');
       const tfStep = plan.steps.find((s) => s.action.type === 'chartTimeframe');
       const targetHref = navStep?.action.type === 'navigate' ? navStep.action.href : null;
@@ -873,14 +894,17 @@ export function useAssistant() {
   const verifyPlan = useCallback(
     async (turnIdToPatch: string, steps: PlanStep[], extraLines: string[] = []) => {
       if (typeof window === 'undefined') return;
+      const plans = plansRef.current;
       // Read back what is true when the work is done, not while she is still at it.
       const work = workRef.current.splice(0);
       await Promise.race([Promise.allSettled(work), new Promise((r) => setTimeout(r, LONGEST_WORK_MS))]);
       window.setTimeout(() => {
         const snap = workspaceSnapshot();
+        // Something newer has changed the chart since: then a step is told without a tick or a cross.
+        const check = (a: AssistantAction) => (plansRef.current === plans ? verifyAction(a, snap) : null);
         const verified = steps.map((s) => {
           if (s.status === 'failed' || s.status === 'pending') return s;
-          const v = verifyAction(s.action, snap);
+          const v = check(s.action);
           return v && !v.ok
             ? { ...s, status: 'failed' as const, error: v.detail }
             : s;
@@ -895,7 +919,7 @@ export function useAssistant() {
               : traceLine(
                   s.describe,
                   s.status === 'failed' ? 'failed' : 'done',
-                  s.status === 'failed' ? null : verifyAction(s.action, snap),
+                  s.status === 'failed' ? null : check(s.action),
                   s.error,
                 ),
           ),
@@ -914,7 +938,8 @@ export function useAssistant() {
               ...t,
               text: nextText,
               rawSteps: trace,
-              steps: t.steps?.length ? trace : t.steps,
+              // Told again in the mode of the person, or the explanations of teaching would go.
+              steps: t.steps?.length ? narrate(useWorkspaceStore.getState().assistantMode, trace, steps.map((x) => x.action)) : t.steps,
               planSteps: t.planSteps ? verified : undefined,
             };
           }),

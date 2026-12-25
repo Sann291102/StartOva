@@ -63,7 +63,6 @@ export default defineConfig({
       // whether "should I buy NIFTY at this price" is answered with a number or
       // refused, and it is pure and framework-free by design (types.ts).
       'src/lib/assistant/**/*.test.ts',
-      'src/lib/charts/supportZones.test.ts',
       // The line under Tara's input reads only what GET /ai/usage counted.
       'src/lib/query/useAiUsage.test.ts',
       // No screen imports lib/mock/*: invented prices must not come back as a
@@ -138,6 +137,9 @@ export default defineConfig({
       // and the failure modes (a gap mitigated by the candle that created it,
       // a bearish gap tested with the bullish rule) look correct on screen.
       'src/lib/charts/fvg.test.ts',
+      // Support and resistance: what turned price on screen, and what was closed through.
+      'src/lib/charts/levels.test.ts',
+      'src/lib/charts/levelDrawings.test.ts',
       // The bot's reasoning, mapped onto bars. Same rule as the two specs
       // above, with a sharper edge: lightweight-charts silently DROPS a marker
       // whose time has no bar, so an unsnapped decision renders nothing — and

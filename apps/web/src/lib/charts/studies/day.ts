@@ -140,7 +140,8 @@ const openInterest: Finder = ({ candles, facts }) => {
   if (!calls || !puts) return nothing('I have no open interest for this chart. Only stocks and indices with options have it.', 'No option chain');
   const pen = pens('open-interest', candles), from = Math.max(0, candles.length - 60);
   return {
-    drawings: [pen.level(calls.strike, from, `Most call OI ${price(calls.strike)}`, 'bearish'), pen.level(puts.strike, from, `Most put OI ${price(puts.strike)}`, 'bullish')],
+    // One line for one strike: two would lie on each other, and one name would be hidden.
+    drawings: calls.strike === puts.strike ? [pen.level(calls.strike, from, `Most call and put OI ${price(calls.strike)}`)] : [pen.level(calls.strike, from, `Most call OI ${price(calls.strike)}`, 'bearish'), pen.level(puts.strike, from, `Most put OI ${price(puts.strike)}`, 'bullish')],
     say: `The most call contracts are open at ${price(calls.strike)} and the most put contracts at ${price(puts.strike)}, for the nearest expiry. This shows positions, not where price will go.`,
     steps: [`Read ${plural(all.length, 'strike')} of the option chain`],
   };

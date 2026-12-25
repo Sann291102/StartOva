@@ -1,5 +1,7 @@
 import { INDICATORS } from '@startova/indicators';
 import { DETECTORS } from './detectors';
+import { levelSource } from './levelDrawings';
+import { SIDES } from './levels';
 import { isStudyId, STUDY_WORDS } from './studies/catalogue';
 import type { ChartDrawing } from './drawings';
 
@@ -96,9 +98,11 @@ export function appliedLayers(drawings: readonly ChartDrawing[] | null | undefin
     ...Array.from(bySource, ([source, count]): AppliedLayer => {
       const id = catalogueId(source);
       const spec = catalogue[id];
+      // Support and resistance are drawn, and removed, one by one.
+      const side = SIDES.find((s) => source === levelSource(s));
       return {
         key: source,
-        label: isStudyId(id) ? STUDY_WORDS[id].name : spec ? asNoun(spec.label) : fallbackLabel(id),
+        label: isStudyId(id) ? STUDY_WORDS[id].name : side ? fallbackLabel(side) : spec ? asNoun(spec.label) : fallbackLabel(id),
         kind: 'indicator',
         count,
       };

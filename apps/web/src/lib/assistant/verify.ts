@@ -1,6 +1,8 @@
 import { NAV_ALIASES } from '@/components/shell/nav-config';
 import { libraryIndicator } from '@/lib/charts/vela/chartControl';
 import type { AssistantAction } from './types';
+import { levelSource } from '../charts/levelDrawings';
+import { SIDES } from '../charts/levels';
 
 /**
  * Did the action actually happen?
@@ -74,6 +76,10 @@ export interface WorkspaceSnapshot {
   nothingFor?: readonly string[];
   /** Active native Vela indicator types reported by the mounted chart. */
   velaIndicators: readonly string[];
+  /** Teaching, normal or silent. */
+  narration?: string;
+  /** The moving star is switched on. */
+  motion?: boolean;
 }
 
 export interface Verification {
@@ -148,6 +154,12 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
             detail: `Asked for ${action.timeframe}, chart is on ${snap.chartTimeframe ?? 'nothing'}`,
           };
 
+    case 'setNarration':
+      return snap.narration === undefined ? null : snap.narration === action.mode ? { ok: true, detail: `Mode is ${action.mode}` } : { ok: false, detail: `Mode is still ${snap.narration}` };
+
+    case 'setMotion':
+      return snap.motion === undefined ? null : { ok: snap.motion === action.on, detail: snap.motion ? 'the star is on' : 'the star is off' };
+
     case 'setTheme':
       return snap.theme === action.theme
         ? { ok: true, detail: `Theme is ${action.theme}` }
@@ -178,7 +190,16 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
         ? { ok: true, detail: 'a chart is on screen' }
         : { ok: false, detail: 'no chart is on screen yet' };
 
-    case 'chartIndicator':
+    case 'chartIndicator': {
+      const sides = action.side ? [action.side] : SIDES;
+      const there = sides.filter((s) => snap.drawingSources.includes(levelSource(s)));
+      if (action.op === 'remove') {
+        return there.length && snap.drawingsSeriesKey === snap.chartSeriesKey
+          ? { ok: false, detail: `${there.join(' and ')} is still on the chart` }
+          : { ok: true, detail: `${sides.join(' and ')} is off the chart` };
+      }
+      // Looked and drew nothing, on any chart: the answer beside it says why.
+      if (!there.length && sides.every((s) => snap.nothingFor?.includes(levelSource(s)))) return { ok: true, detail: 'nothing drawn, see the answer' };
       if (!snap.chartOnScreen || !snap.chartDrawable) {
         return {
           ok: false,
@@ -191,20 +212,16 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
           detail: `${action.indicator} did not land on the active chart`,
         };
       }
-      if (snap.nothingFor?.includes(action.indicator)) return { ok: true, detail: 'looked, nothing to draw' };
-      // Checked by SOURCE and by exact match. Several indicators share the
-      // 'indicator' tag, so a tag check would report success because some
-      // OTHER indicator is on the chart; a prefix match would report success
-      // because an older run of this one is, even though this run refused
-      // and cleared it.
-      return snap.drawingSources.includes(action.indicator)
-        ? { ok: true, detail: `${action.indicator} is on the chart` }
-        : {
-            ok: false,
-            detail: `${action.indicator} drew nothing`,
-          };
+      // Side by side: resistance that landed says nothing about support. "Again" and
+      // "explain" take the sides that were there, so one of them is enough.
+      const missing = sides.filter((s) => !there.includes(s) && !snap.nothingFor?.includes(levelSource(s)));
+      const ok = action.op === 'again' || action.op === 'explain' ? missing.length < sides.length : !missing.length;
+      if (!ok) return { ok: false, detail: `${missing.join(' and ')} is not on the chart` };
+      return { ok: true, detail: there.length ? `${there.join(' and ')} ${there.length > 1 ? 'are' : 'is'} on the chart` : 'looked, nothing to draw' };
+    }
 
     case 'chartStudy': {
+      if (action.op === 'remove') return snap.drawingSources.includes(action.study) ? { ok: false, detail: 'it is still on the chart' } : { ok: true, detail: 'it is off the chart' };
       // Nothing to draw is a finished step: the answer beside it says why.
       if (snap.nothingFor?.includes(action.study)) return { ok: true, detail: 'nothing drawn, see the answer' };
       if (!snap.chartOnScreen || !snap.chartDrawable) return { ok: false, detail: 'the chart on screen cannot be drawn on' };
@@ -263,6 +280,7 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
       if (snap.chartSeriesKey && snap.velaControllerSeriesKey !== snap.chartSeriesKey) {
         return { ok: false, detail: 'active chart controller does not match the chart on screen' };
       }
+      if (action.indicator === 'all') return snap.velaIndicators.length ? { ok: false, detail: `${snap.velaIndicators.join(', ')} still on the chart` } : { ok: true, detail: 'no indicator is on the chart' };
       const present = snap.velaIndicators.includes(libraryIndicator(action.indicator).type);
       if (action.op === 'add') {
         if (snap.nothingFor?.includes(action.indicator)) return { ok: true, detail: 'not added, see the answer' };

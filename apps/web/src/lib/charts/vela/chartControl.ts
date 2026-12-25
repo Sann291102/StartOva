@@ -137,7 +137,7 @@ export const VELA_INDICATOR_ALIASES: readonly IndicatorName[] = [
   { id: 'choppiness-index', label: 'Choppiness', aliases: ['choppiness index', 'choppiness'], ask: /\btrending or (choppy|sideways|ranging)\b|\bis (it|this|the market) choppy\b/i },
   { id: 'donchian-channels', label: 'Donchian Channels', aliases: ['donchian channels', 'donchian'], ask: /\b20[\s-](bar|day|candle) high and low\b/i },
   { id: 'keltner-channels', label: 'Keltner Channels', aliases: ['keltner channels', 'keltner'] },
-  { id: 'parabolic-sar', label: 'Parabolic SAR', aliases: ['parabolic sar', 'psar', 'sar'] },
+  { id: 'parabolic-sar', label: 'Parabolic SAR', aliases: ['parabolic sar', 'psar', 'sar'], ask: /\b(?:add|show|put|draw)\s+(?:me\s+)?the\s+(?:sar\s+)?dots\b/i },
   { id: '52-week-high-low', label: '52-week high and low', aliases: ['52-week high and low', '52 week high and low', '52-week high low'], ask: /\b52[\s-]?weeks?\b.*\b(high|low)s?\b/i },
   { id: 'zigzag', label: 'Zigzag', aliases: ['zigzag', 'zig zag'], ask: /\b(join|connect)\b.*\bswings?\b/i },
   { id: 'volume', label: 'Volume', aliases: ['volume'] },

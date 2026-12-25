@@ -3,6 +3,8 @@ import type { DrawingTag } from '../charts/drawings';
 import type { DetectorId } from '../charts/detectors';
 import type { FvgRequest } from '../charts/fvg';
 import type { StudyId } from '../charts/studies/catalogue';
+import type { LevelWish } from './levelRequest';
+import type { NarrationMode } from './narration';
 import type { IndicatorId } from '@startova/indicators';
 import type { QuoteAsk } from './quotes';
 import type { FlowAsk } from './flows';
@@ -120,19 +122,27 @@ export type AssistantAction =
    * `IndicatorId` is a closed union, so this action cannot express an
    * indicator that does not exist. That is deliberate: it is the same
    * absence-is-the-enforcement posture as `safety.ts`'s missing order tier.
+   *
+   * `op` is what to do with the levels (`draw` when it is missing), `side` which of the two
+   * (both when missing), `scope` and `count` how many. None of them is a price.
    */
-  | { type: 'chartIndicator'; indicator: IndicatorId; /** Only this side; the other one stays as it is. */ role?: 'support' | 'resistance' }
+  | ({ type: 'chartIndicator'; indicator: IndicatorId } & Partial<LevelWish>)
   /**
    * Look for one thing on the chart in front of the person and draw it, or say why there
    * is nothing to draw. Like `chartIndicator`, it names what to look for and nothing else:
    * the finder (`lib/charts/studies/run.ts`) gets every price and bar from the chart.
    */
-  | { type: 'chartStudy'; study: StudyId }
+  | { type: 'chartStudy'; study: StudyId; /** Take its drawing off instead. */ op?: 'remove' }
   /**
    * Tara's own drawings as a whole: take them all away, take back the last request, or
    * bring back the average she took away. Never what the person drew (tag `user`).
+   * `list` changes nothing: it says what is on the chart.
    */
-  | { type: 'taraDrawings'; op: 'clear' | 'undo' | 'keep' }
+  | { type: 'taraDrawings'; op: 'clear' | 'undo' | 'keep' | 'list' }
+  /** How much she explains: teaching, normal or silent. The same setting as in her panel. */
+  | { type: 'setNarration'; mode: NarrationMode }
+  /** Draw with the moving star, or all at once. The same switch as in her panel. */
+  | { type: 'setMotion'; on: boolean }
   /** Erase one producer's drawings. Tag-scoped — there is no "clear the chart". */
   | { type: 'chartClearDrawings'; tag: DrawingTag }
   /**
