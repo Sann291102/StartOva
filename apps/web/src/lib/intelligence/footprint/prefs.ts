@@ -41,6 +41,23 @@ export function setFootprintPrefs(change: Partial<FootprintPrefs>): void {
 }
 export const useFootprintPrefs = () => useSyncExternalStore((l) => { listeners.add(l); return () => listeners.delete(l); }, now, () => FIRST);
 
+/** What the footprint has to know of a stock of the stage. */
+export interface SectorStock { symbol: string; sector: string | null; volumeRatio?: number | null }
+
+/**
+ * The charts of one stock that was pressed on the stage: itself, then others of its sector.
+ * Recorded ones come first, because only they have a footprint, and among equals the one
+ * with the most volume against its usual. Never a stock of another sector to fill a place.
+ */
+export function chartsFor(symbol: string, stocks: readonly SectorStock[], instruments: FootprintStatus['instruments']): FootprintChart[] {
+  const known = new Map<string, string>();
+  for (const i of instruments) if (!known.has(i.symbol) || i.exchange === 'NSE') known.set(i.symbol, i.key);
+  const sector = stocks.find((s) => s.symbol === symbol)?.sector ?? null;
+  const others = sector === null ? [] : stocks.filter((s) => s.sector === sector && s.symbol !== symbol);
+  const near = [...others].sort((a, b) => Number(known.has(b.symbol)) - Number(known.has(a.symbol)) || (b.volumeRatio ?? 0) - (a.volumeRatio ?? 0) || (a.symbol < b.symbol ? -1 : 1));
+  return [symbol, ...near.map((s) => s.symbol)].slice(0, CHARTS).map((s): FootprintChart => ({ key: known.get(s) ?? `NSE:${s}`, minutes: 5 }));
+}
+
 /** The chosen charts that are still recorded; empty places get the next stocks: first one company on both exchanges, then others. */
 export function chartsToShow(chosen: readonly FootprintChart[], instruments: FootprintStatus['instruments']): FootprintChart[] {
   const known = new Set(instruments.map((i) => i.key));

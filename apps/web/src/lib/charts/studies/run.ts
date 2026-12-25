@@ -108,7 +108,9 @@ function levelCheck(role: 'support' | 'resistance'): Finder {
     const { candles, drawings, lastPrice } = input;
     const now = lastPrice ?? candles.at(-1)?.close ?? 0;
     const drawn = drawings
-      .filter((d): d is LevelDrawing => d.kind === 'level' && d.tag === 'indicator' && d.direction === (role === 'support' ? 'bullish' : 'bearish'))
+      .filter((d) => d.tag === 'indicator' && d.direction === (role === 'support' ? 'bullish' : 'bearish'))
+      // Of a zone, the far side counts: price has to come through all of it.
+      .flatMap((d) => (d.kind === 'level' ? [{ price: d.price }] : d.kind === 'zone' ? [{ price: role === 'support' ? d.bottom : d.top }] : []))
       .sort((a, b) => Math.abs(a.price - now) - Math.abs(b.price - now))[0];
     if (!drawn) return nothing(`I have not drawn a ${role} on this chart. Say “draw support and resistance” first, then ask me again.`, `No ${role} among my drawings`);
     // The newest bar still moves while prices arrive, and only a close counts.

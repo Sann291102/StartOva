@@ -1,14 +1,16 @@
 'use client';
 
 import dynamic from 'next/dynamic';
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, Dialog, LineIcon, SegmentedControl, SelectInput, Skeleton, Tag, TextInput, Unavailable, cn } from '@startova/ui';
 import { VelaErrorBoundary } from '@/components/charts/vela/VelaErrorBoundary';
 import { VELA_ATTRIBUTION_URL } from '@/lib/charts/vela/symbolSafety';
 import { fmt } from '@/lib/format';
 import { chartId, useFootprintBars, useFootprintSeries, useFootprintStatus, type FootprintChart as Choice, type FootprintMinutes, type FootprintStatus } from '@/lib/intelligence/footprint/api';
-import { MINUTES, RATIOS, STEPS, chartsToShow, setFootprintPrefs, useFootprintPrefs } from '@/lib/intelligence/footprint/prefs';
-import { compact, signed, type FootprintSeriesBar } from '@/lib/intelligence/footprint/rows';
+import { MINUTES, RATIOS, STEPS, chartsFor, chartsToShow, setFootprintPrefs, useFootprintPrefs } from '@/lib/intelligence/footprint/prefs';
+import { compact, signed, type FootprintCandleBar, type FootprintSeriesBar } from '@/lib/intelligence/footprint/rows';
+import type { StageBar, StageStock } from '@/lib/intelligence/stage/model';
+import { useStageBarsRead } from '../new/useStageDay';
 import { CandleCard, beside } from './CandleCard';
 
 const Chart = dynamic(() => import('./FootprintChart'), { ssr: false, loading: () => <Skeleton className="h-full w-full" /> });
@@ -57,37 +59,74 @@ export function FootprintTools({ testData }: { testData: boolean }) {
   );
 }
 
-/** `/intelligence?view=footprint`: four charts, or one of them alone. The server decides who may see it. */
-export function Footprint({ shade, phone }: { shade: string; phone: boolean }) {
+interface Props {
+  shade: string;
+  phone: boolean;
+  /** The stock whose line was pressed on the stage; null shows the person's own charts. */
+  stock: string | null;
+  stocks: readonly StageStock[];
+  /** The stocks of the stage are still being read. */
+  waiting: boolean;
+  onAll: () => void;
+  onOpen: (symbol: string) => void;
+}
+
+/**
+ * `/intelligence?view=footprint`: four charts, or one of them alone. With `&stock=` it is that
+ * stock and others of its sector, and the person's own four stay as they are. The server
+ * decides who may see it.
+ */
+export function Footprint({ shade, phone, stock, stocks, waiting, onAll, onOpen }: Props) {
   const list = useFootprintStatus();
   const prefs = useFootprintPrefs();
-  const charts = chartsToShow(prefs.charts, list.data?.instruments ?? []);
-  const bars = useFootprintBars(charts);
+  // Chosen once: the busiest of a sector changes all the time, and charts must not trade places.
+  const [picked, setPicked] = useState<Choice[] | null>(null);
+  const ready = stock !== null && !!list.data && !waiting;
+  useEffect(() => { if (ready && !picked) setPicked(chartsFor(stock!, stocks, list.data!.instruments)); }, [ready, picked, stock, stocks, list.data]);
+  const charts = stock === null ? chartsToShow(prefs.charts, list.data?.instruments ?? []) : picked ?? [];
+  const known = useMemo(() => new Set(list.data?.instruments.map((i) => i.key)), [list.data]);
+  const bars = useFootprintBars(charts.filter((c) => known.has(c.key)));
+  const other = charts.filter((c) => !known.has(c.key)).map((c) => c.key.slice(4));
+  const normal = useStageBarsRead(other, other.length > 0);
   const [alone, setAlone] = useState<number | null>(null);
   const [picking, setPicking] = useState<number | null>(null);
 
-  if (list.isPending) return <Skeleton className="min-h-[560px] w-full flex-1" />;
-  if (!list.data || list.data.instruments.length === 0) {
+  if (list.isPending || (stock !== null && !!list.data && !picked)) return <Skeleton className="min-h-[560px] w-full flex-1" />;
+  // The normal candles of a pressed stock come from the stage, so they are there without the recorder.
+  if (!list.data || (stock === null && list.data.instruments.length === 0)) {
     return <Unavailable className="py-6" reason={list.data?.feed.state === 'unreachable' || !list.data ? 'The footprint recorder does not answer right now. Nothing is drawn in its place.' : 'No stock is recorded yet.'} onRetry={() => void list.refetch()} busy={list.isFetching} />;
   }
   // The newest answer knows the state best; a failed read keeps the charts and says that they stand still.
   const status = bars.data?.status ?? list.data;
   const { instruments } = list.data;
-  const change = (at: number, next: Partial<Choice>) => setFootprintPrefs({ charts: charts.map((c, i) => (i === at ? { ...c, ...next } : c)) });
+  const change = (at: number, next: Partial<Choice>) => {
+    const changed = charts.map((c, i) => (i === at ? { ...c, ...next } : c));
+    if (stock === null) setFootprintPrefs({ charts: changed }); else setPicked(changed);
+  };
+  const sector = stock === null ? null : stocks.find((s) => s.symbol === stock)?.sector ?? null;
   const one = phone ? Math.min(alone ?? 0, charts.length - 1) : alone;
   const shown = one === null ? charts.map((_, i) => i) : [one];
 
   return (
     <div data-testid="footprint" data-feed={status.feed.state} data-market={status.marketOpen ? 'open' : 'closed'} className="stage-amber flex flex-1 flex-col">
+      {stock !== null && (
+        <div className="flex flex-wrap items-center gap-2 pb-2 text-[13px]" data-testid="fp-of-stock" data-stock={stock}>
+          <h2 className="mr-1 text-[15px] font-semibold">{stock}{sector && charts.length > 1 && <span className="font-normal text-muted"> with {charts.length - 1} more of {sector}</span>}</h2>
+          <Button variant="outline" size="sm" onClick={() => onOpen(stock)}>Record of {stock}</Button>
+          <Button variant="outline" size="sm" onClick={onAll}>My own charts</Button>
+        </div>
+      )}
       {phone && (
         <div role="group" aria-label="Your charts" className="grid grid-cols-4 gap-1.5 pb-2">
           {charts.map((c, i) => <button key={i} type="button" aria-pressed={i === one} onClick={() => setAlone(i)} className="min-h-[48px] min-w-0 rounded-control border border-border2 px-1 text-center text-[12px] leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"><b className="block truncate">{c.key.slice(4)}</b>{c.key.slice(0, 3)}</button>)}
         </div>
       )}
-      <div className={cn('grid min-h-0 flex-1 gap-2.5', one === null ? 'grid-cols-2 max-[1000px]:grid-cols-1' : 'grid-cols-1')}>
+      <div className={cn('grid min-h-0 flex-1 gap-2.5', one === null && charts.length > 1 ? 'grid-cols-2 max-[1000px]:grid-cols-1' : 'grid-cols-1')}>
         {shown.map((i) => {
-          const c = charts[i]!, ins = instruments.find((x) => x.key === c.key)!;
-          return <Tile key={`${i}|${chartId(c)}`} chart={c} instrument={ins} recorded={bars.isPlaceholderData ? bars.data?.series[chartId(c)] : bars.data ? bars.data.series[chartId(c)] ?? [] : undefined} status={status} broken={bars.isError} steps={prefs.steps} ratio={prefs.ratio} shade={shade} phone={phone} alone={one !== null} onMinutes={(minutes) => change(i, { minutes })} onPick={() => setPicking(i)} onAlone={() => setAlone(alone === null ? i : null)} />;
+          const c = charts[i]!, symbol = c.key.slice(4);
+          const ins = instruments.find((x) => x.key === c.key) ?? { key: c.key, exchange: 'NSE' as const, symbol, name: symbol, tickSize: 0.05, lastTradeAt: null };
+          const plain = known.has(c.key) ? undefined : normal.waiting ? null : candlesOf(normal.bars.get(symbol));
+          return <Tile key={`${i}|${chartId(c)}`} chart={c} instrument={ins} plain={plain} recorded={!known.has(c.key) ? NONE : bars.isPlaceholderData ? bars.data?.series[chartId(c)] : bars.data ? bars.data.series[chartId(c)] ?? [] : undefined} status={status} broken={bars.isError} steps={prefs.steps} ratio={prefs.ratio} shade={shade} phone={phone} alone={one !== null} onMinutes={(minutes) => change(i, { minutes })} onPick={() => setPicking(i)} onAlone={() => setAlone(alone === null ? i : null)} />;
         })}
       </div>
       <Legend ratio={prefs.ratio} />
@@ -96,8 +135,19 @@ export function Footprint({ shade, phone }: { shade: string; phone: boolean }) {
   );
 }
 
-function Tile({ chart, instrument, recorded, status, broken, steps, ratio, shade, phone, alone, onMinutes, onPick, onAlone }: { chart: Choice; instrument: Instrument; recorded: FootprintSeriesBar[] | undefined; status: FootprintStatus; broken: boolean; steps: number | null; ratio: number; shade: string; phone: boolean; alone: boolean; onMinutes: (m: FootprintMinutes) => void; onPick: () => void; onAlone: () => void }) {
-  const { bars, waiting } = useFootprintSeries(chart, recorded);
+const NONE: FootprintSeriesBar[] = [];
+/** The candles of the stage, in the shape of this view. The same list stays the same, so that a chart is not drawn again. */
+const shapes = new WeakMap<readonly StageBar[], FootprintCandleBar[]>();
+function candlesOf(bars: readonly StageBar[] | undefined): FootprintCandleBar[] {
+  if (!bars) return NONE;
+  const kept = shapes.get(bars) ?? bars.map((b) => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c, volume: b.v }));
+  shapes.set(bars, kept);
+  return kept;
+}
+
+function Tile({ chart, instrument, plain: normal, recorded, status, broken, steps, ratio, shade, phone, alone, onMinutes, onPick, onAlone }: { chart: Choice; instrument: Instrument; /** Set for a stock that is not recorded: its normal candles, null while they are read. */ plain?: readonly FootprintCandleBar[] | null; recorded: FootprintSeriesBar[] | undefined; status: FootprintStatus; broken: boolean; steps: number | null; ratio: number; shade: string; phone: boolean; alone: boolean; onMinutes: (m: FootprintMinutes) => void; onPick: () => void; onAlone: () => void }) {
+  const { bars, waiting } = useFootprintSeries(chart, recorded, normal);
+  const unrecorded = normal !== undefined;
   const [rows, setRows] = useState(false);
   // Zoomed out, a click opens the footprint of that candle alone. Zoomed in, all of them are open.
   const [open, setOpen] = useState<number | null>(null);
@@ -110,7 +160,7 @@ function Tile({ chart, instrument, recorded, status, broken, steps, ratio, shade
   const sums = last?.rows.reduce((n, r) => ({ sold: n.sold + r[1], bought: n.bought + r[2] }), { sold: 0, bought: 0 });
   // Nothing recorded: the real candles of the last session stand there until the first footprint comes.
   const plain = !waiting && !last, newest = bars[bars.length - 1];
-  const note = say(status, broken, last?.time);
+  const note = unrecorded ? { tag: status.feed.state === 'unreachable' ? 'No footprint now' : 'Not recorded', tone: 'plain' as const, text: null } : say(status, broken, last?.time);
   const bar = at < 0 ? null : bars[at]!;
   // Where the rows are on the chart itself, a card would only repeat them.
   const alreadyOpen = (b: FootprintSeriesBar | undefined) => rows && !!b?.rows.length;
@@ -124,17 +174,17 @@ function Tile({ chart, instrument, recorded, status, broken, steps, ratio, shade
         <span className={cn('whitespace-nowrap text-[12px] text-muted', (plain ? !newest : rows || waiting) && 'ml-auto')} data-testid="fp-state">
           {note?.tag ? <Tag tone={note.tone}>{note.tag}</Tag> : last ? `Live, ${clock(status.now, true)}` : 'Recording'}
         </span>
-        <SegmentedControl label="Candle length" value={String(chart.minutes)} onChange={(v) => onMinutes(Number(v) as FootprintMinutes)} options={MINUTES.map((m) => ({ value: String(m), label: `${m}m` }))} className="[&_button]:!min-h-[28px] [&_button]:!px-2.5 [&_button]:!py-0 [&_button]:text-[12px] max-[760px]:[&_button]:!min-h-[44px]" />
+        {unrecorded ? <span className="whitespace-nowrap text-[12px] text-muted">5m</span> : <SegmentedControl label="Candle length" value={String(chart.minutes)} onChange={(v) => onMinutes(Number(v) as FootprintMinutes)} options={MINUTES.map((m) => ({ value: String(m), label: `${m}m` }))} className="[&_button]:!min-h-[28px] [&_button]:!px-2.5 [&_button]:!py-0 [&_button]:text-[12px] max-[760px]:[&_button]:!min-h-[44px]" />}
         {!phone && <Button variant="outline" className="!min-h-[30px] !px-2 !py-0" onClick={onAlone} aria-label={alone ? 'Show all four charts' : `Show ${symbol} on ${exchange} alone`} title={alone ? 'Show all four' : 'Show alone'}>{alone ? <LineIcon name="close" /> : <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>}</Button>}
       </header>
       {note?.text && <p role="status" data-testid="fp-note" className={cn('mb-1 rounded-control px-2.5 py-1 text-[12.5px]', note.tone === 'amber' ? 'bg-amber-bg text-amber' : 'bg-hover')}>{note.text}</p>}
-      {plain && newest && <p data-testid="fp-plain" className="mb-1 rounded-control bg-hover px-2.5 py-1 text-[12.5px]">Normal candles of {day(newest.time)}. No footprint was recorded then; it starts {status.marketOpen ? 'with the next trade' : 'when the market opens'}.</p>}
+      {plain && newest && <p data-testid="fp-plain" className="mb-1 rounded-control bg-hover px-2.5 py-1 text-[12.5px]">{unrecorded ? `Normal candles of ${day(newest.time)}. ${status.feed.state === 'unreachable' ? 'The footprint recorder does not answer.' : `StartOva records no footprint of ${symbol}.`}` : `Normal candles of ${day(newest.time)}. No footprint was recorded then; it starts ${status.marketOpen ? 'with the next trade' : 'when the market opens'}.`}</p>}
       <div className="relative min-h-0 flex-1">
         {waiting ? <Skeleton className="absolute inset-0" />
           : !newest ? (
             <div data-testid="fp-empty" className="absolute inset-0 grid place-content-center justify-items-center gap-1.5 px-6 text-center">
               <b className="text-[16px]">No footprint for {symbol} yet</b>
-              <p className="max-w-[44ch] text-[13px] text-muted">{status.marketOpen ? 'The recording starts with the next trade.' : 'The recording starts when the market opens.'} Volume from before cannot be split into sold and bought.</p>
+              <p className="max-w-[44ch] text-[13px] text-muted">{unrecorded ? 'It is not recorded, and its normal candles cannot be read right now.' : <>{status.marketOpen ? 'The recording starts with the next trade.' : 'The recording starts when the market opens.'} Volume from before cannot be split into sold and bought.</>}</p>
             </div>
           ) : (
             <VelaErrorBoundary>

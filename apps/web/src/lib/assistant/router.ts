@@ -67,6 +67,7 @@ const CAPABILITY_REPLY = [
   '',
   '**I draw on the chart you have open,** while you watch:',
   '• "draw support and resistance", "draw the trend line", "is this a double top?", "mark the fair value gaps"',
+  '• "search for momentum indicators", "add a fixed range volume profile", "anchored VWAP from today", "remove volume"',
   '• "add RSI", "add the 50 EMA", "where did MACD cross?", "show the value area"',
   '• "mark yesterday\'s high and low", "mark the first 30 minutes", "explain this chart", "undo that"',
   '• If the bars do not show what you ask for, I say so and draw nothing.',

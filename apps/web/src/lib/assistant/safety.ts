@@ -78,6 +78,8 @@ function isConsequential(a: AssistantAction): string | null {
     case 'chartStudy':
     case 'taraDrawings':
     case 'velaIndicator':
+    case 'chartTool':
+    case 'chartFind':
     case 'chartTimeframe':
     case 'analyzeMarket':
       // Read-only: it fetches measurements and appends a turn. It changes
