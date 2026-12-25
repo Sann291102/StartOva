@@ -54,6 +54,7 @@ export * from './providers/dhan/upstream-guard';
 export * from './providers/dhan/degraded-chain';
 // What the option chain page can still show while Dhan does not answer.
 export * from './providers/dhan/saved-chains';
+export * from './providers/dhan/closing-chain';
 // Binance — crypto only, public/keyless, read-only. Unlike the Dhan provider
 // this needs no secret and no persistent subscription set, so it is consumed
 // directly by services/api rather than through the standalone feed bridge.

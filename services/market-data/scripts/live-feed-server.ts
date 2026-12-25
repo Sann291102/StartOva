@@ -11,7 +11,12 @@ import {
   DhanCredential,
   DhanMarketFeed,
   candleFetchDays,
+  ClosingChains,
+  closeOf,
   ContractExpiries,
+  type DailyBars,
+  lastCloseBefore,
+  nearestStrikes,
   loadScripMasterCsv,
   OptionLegLedger,
   DEFAULT_SILENCE_TIMEOUT_MS,
@@ -1696,8 +1701,24 @@ const OPTION_CHAIN_MIN_GAP_MS = 3_100;
 const OPTION_STREAM_STRIKES = 15;
 const OPTION_QUEUE_MAX_WAIT_MS = Number(process.env.DHAN_OPTION_QUEUE_MAX_WAIT_MS ?? 3_500);
 
+/** Whether Dhan's last answer to an option chain request was a fault. */
+let optionChainDown = false;
+
 function queueDhanCall<T>(fn: () => Promise<T>, consumer = 'unknown'): Promise<T> {
-  return dhanCoordinator.schedule('optionchain', fn, consumer);
+  return dhanCoordinator.schedule(
+    'optionchain',
+    async () => {
+      try {
+        const answer = await fn();
+        optionChainDown = false;
+        return answer;
+      } catch (err) {
+        optionChainDown = true;
+        throw err;
+      }
+    },
+    consumer,
+  );
 }
 
 /**
@@ -1840,6 +1861,14 @@ async function fetchOptionChain(u: OptionUnderlying, expiry: string): Promise<{ 
 const candleGuard = new UpstreamGuard<CandleJson[]>({
   ttlMs: CANDLE_CACHE_TTL_MS,
   isOpen: () => upstreamBreaker('charts'),
+});
+
+/**
+ * Closing chains put together from the contracts' daily bars, for the page to
+ * show while Dhan's option chain is down. See `closing-chain.ts`.
+ */
+const closingChains = new ClosingChains({
+  onFault: (err) => console.warn(`[option-chain] no closing chain: ${err instanceof Error ? err.message.slice(0, 200) : String(err)}`),
 });
 
 /** Reference data, so its own long TTL. Same guard, same fault damping. */
@@ -2380,6 +2409,26 @@ async function main(): Promise<void> {
       if (hit) return hit;
     }
     return null;
+  }
+
+  /** The last close of the strikes around the price, from Dhan's charts, as far as it is there. */
+  function closingChain(underlying: string, expiry: string, spot: number | null, consumer: string) {
+    if (spot === null) return { chain: null, building: false };
+    const prefix = `${underlying}|${expiry}|`;
+    const strikes = () => {
+      const listed: number[] = [];
+      for (const key of optionContractIndex.keys()) if (key.startsWith(prefix)) listed.push(Number(key.split('|')[2]));
+      return nearestStrikes(listed, spot);
+    };
+    const now = Date.now();
+    const fromDate = istYmd(new Date(now - 10 * 86_400_000));
+    const toDate = istYmd(new Date(now));
+    return closingChains.ask(`${underlying}|${expiry}`, strikes, async (strike, type) => {
+      const contract = optionContractIndex.get(`${prefix}${strike}|${type}`);
+      if (!contract) return null;
+      const body = { securityId: contract.securityId, exchangeSegment: contract.exchangeSegment, instrument: contract.instrument, expiryCode: 0, oi: true, fromDate, toDate };
+      return (await dhanCoordinator.schedule('charts', () => dhanPost('/charts/historical', body), consumer)) as DailyBars | null;
+    });
   }
 
   /** Websocket slots already spent, so re-requesting a chain doesn't re-send
@@ -3260,21 +3309,26 @@ async function main(): Promise<void> {
         );
         return;
       }
-      // `saved=1`: the last chain Dhan sent, whatever its age, for the page to
-      // show with its time. Asks Dhan nothing. It stays in its own field and
+      // `saved=1`: what the page can show, with its time, while there is no chain:
+      // the last one Dhan sent, or, while Dhan's option chain is down, the last
+      // close from its charts when that is newer. It stays in its own field and
       // `strikes` stays empty, so no reader that prices from `strikes` can take
       // an old premium for a current one.
       if (url.searchParams.get('saved') === '1') {
         const iso = normaliseExpiry(requestedExpiry);
-        const saved = iso === null ? null : savedChains.get(symbol, iso, tradingDateIso());
-        res.end(
-          JSON.stringify({
-            spot: null,
-            strikes: [],
-            requestedExpiry: requestedExpiry || null,
-            saved: saved && { spot: saved.spot, strikes: saved.strikes, chainAt: isoAt(saved.at) },
-          }),
-        );
+        const sent = iso === null || iso < tradingDateIso() ? null : savedChains.get(symbol, iso, tradingDateIso());
+        const answer = (saved: object | null, building: boolean) =>
+          res.end(JSON.stringify({ spot: null, strikes: [], requestedExpiry: requestedExpiry || null, saved, building }));
+        const asSent = sent && { spot: sent.spot, strikes: sent.strikes, chainAt: isoAt(sent.at), closingOf: null };
+        if (iso === null || iso < tradingDateIso() || !optionChainDown || (sent && sent.at >= lastCloseBefore(Date.now()))) {
+          answer(asSent, false);
+          return;
+        }
+        const name = symbol.trim().toUpperCase();
+        const spot = toQuoteView(lastPrices.get(indexBySymbol.has(name) ? `index:${name}` : `stock:${name}`)).ltp;
+        const { chain, building } = closingChain(name, iso, spot, consumer);
+        const newer = chain && chain.strikes.length > 0 && (!sent || sent.at < closeOf(chain.day));
+        answer(newer ? { spot, strikes: chain.strikes, chainAt: isoAt(closeOf(chain.day)), closingOf: chain.day } : asSent, building);
         return;
       }
       const underlying = resolveOptionUnderlying(symbol);
