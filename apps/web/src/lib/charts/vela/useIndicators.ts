@@ -10,7 +10,10 @@ import { keptIndicators, savePersistedIndicators } from './symbolSafety';
 
 export interface IndicatorInfo { type: string; title: string }
 
-const entriesOn = (chart: Vela) => chart.indicators().filter((h) => h.nativeType).map(entryOf);
+/** The second line of a comparison is no indicator of the person: it is neither kept nor taken away here. */
+const COMPARE = 'compare';
+const ownOn = (chart: Vela) => chart.indicators().filter((h) => h.nativeType && h.nativeType !== COMPARE);
+const entriesOn = (chart: Vela) => ownOn(chart).map(entryOf);
 
 /**
  * The indicators of one chart: which exist, which are on, and switching them. What
@@ -30,7 +33,7 @@ export function useIndicators(chart: Vela | null, person: string, instrument: st
     const read = () => {
       if (restoring || gone) return;
       try {
-        setOn(chart.presentNativeIndicators());
+        setOn(chart.presentNativeIndicators().filter((t) => t !== COMPARE));
         const now = entriesOn(chart);
         // A chart that is taken down removes its indicators one by one. That is not
         // the person's choice, so a change counts only when the chart outlives it.
@@ -47,7 +50,7 @@ export function useIndicators(chart: Vela | null, person: string, instrument: st
       // An instrument without a choice of its own keeps what is on the chart.
       const want = keptIndicators(person, instrument) ?? (here.length ? here : start.current);
       restoring = true;
-      chart.indicators().filter((h) => h.nativeType && !want.includes(entryOf(h))).forEach((h) => h.remove());
+      ownOn(chart).filter((h) => !want.includes(entryOf(h))).forEach((h) => h.remove());
       for (const entry of want) {
         const { type, inputs } = fromEntry(entry);
         try { if (!here.includes(entry)) chart.addNativeIndicator(type, inputs ? { inputs } : undefined); } catch { /* not possible for this instrument */ }

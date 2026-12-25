@@ -53,7 +53,7 @@ describe.skipIf(!DATABASE_URL)('the daily history job (real Postgres)', () => {
     vi.stubEnv('DHAN_LIVE_URL', `http://127.0.0.1:${(bridge.address() as AddressInfo).port}`);
     // Read after the address is known: the price service takes it when it is loaded.
     const [{ DailyHistoryService: Job }, { MarketPriceService }] = await Promise.all([import('./daily-history.service'), import('../sim/market-price.service')]);
-    make = () => new Job(prisma, { register: () => undefined, isLeader: () => leads } as never, new MarketPriceService(prisma));
+    make = () => new Job(prisma, { register: () => undefined, isLeader: () => leads } as never, new MarketPriceService(prisma), { keep: async () => 0 } as never);
   }, 60_000);
 
   const clean = async () => {

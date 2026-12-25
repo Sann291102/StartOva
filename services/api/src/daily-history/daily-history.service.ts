@@ -5,6 +5,7 @@ import { LeaderElectionService } from '../common/leader-election';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketPriceService } from '../sim/market-price.service';
 import { structureUniverse } from '../workstation/market-intel';
+import { CompanyEventsService } from './company-events.service';
 import { type DailyBar, type DailyFigures, dayKey, figuresOf, pastWasRewritten } from './daily-figures';
 
 export const DAILY_HISTORY_JOB = 'api-daily-history';
@@ -84,6 +85,7 @@ export class DailyHistoryService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly leader: LeaderElectionService,
     private readonly prices: MarketPriceService,
+    private readonly events: CompanyEventsService,
   ) {}
 
   onModuleInit(): void {
@@ -102,6 +104,7 @@ export class DailyHistoryService implements OnModuleInit, OnModuleDestroy {
     if (this.running || Date.now() < this.restUntil || !this.leader.isLeader(DAILY_HISTORY_JOB)) return;
     const session = indianMarketState(now);
     if (session.state === 'PRE_OPEN' || session.state === 'OPENING' || session.state === 'ACTIVE_MARKET') return;
+    await this.events.keep().catch((err: unknown) => this.logger.warn(`board meetings: ${message(err)}`));
     await this.pass(now).catch((err: unknown) => this.logger.warn(`daily history: ${message(err)}`));
   }
 

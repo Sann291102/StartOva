@@ -35,6 +35,10 @@ export const ALLOWED_PREFERENCE_KEYS = [
   'research',
   /** The Trade page: open panels, their places and the time of a candle. */
   'layout',
+  /** Several charts side by side: how many, of what, and what moves together. */
+  'charts',
+  /** What a person wrote while replaying a chart. */
+  'replay',
 ] as const;
 
 export type PreferenceKey = (typeof ALLOWED_PREFERENCE_KEYS)[number];

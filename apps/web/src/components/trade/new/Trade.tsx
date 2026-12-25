@@ -30,6 +30,9 @@ import { useChain, useInstrument, type Instrument } from './useTrade';
 
 // Every page fetches the page behind each link of the rail beforehand; these two come with the open page.
 const Blotter = dynamic(() => import('./Blotter').then((m) => m.Blotter), { loading: () => <Skeleton className="h-[180px] w-full" /> });
+const Replay = dynamic(() => import('./Replay').then((m) => m.Replay), { loading: () => <Skeleton className="m-5 h-[520px]" /> });
+const SeveralCharts = dynamic(() => import('./SeveralCharts').then((m) => m.SeveralCharts), { loading: () => <Skeleton className="m-5 h-[520px]" /> });
+const ChartTools = dynamic(() => import('./ChartTools').then((m) => m.ChartTools), { loading: () => <Skeleton className="m-5 h-[520px]" /> });
 const YourPosition = dynamic(() => import('./YourPosition').then((m) => m.YourPosition));
 
 /**
@@ -89,7 +92,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   // One form for one contract: another one starts empty.
   const ticketKey = `${symbol}|${contract?.orderSymbol ?? contract?.strike ?? ''}|${contract?.type ?? ''}`;
   const ticket = <Ticket key={ticketKey} instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} firstSide={side} onSide={() => { setExtra((x) => ({ ...x, orderTicket: true })); set({ action: null }); }} onSee={see} page={phone} />;
-  const chart = <ChartPart instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} lines={lines} onOrder={order} />;
+  const chart = <ChartPart instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} lines={lines} onOrder={order} compare={address.compare} tool={params.get('tool')} onCompare={(s) => set({ compare: s })} onTool={() => set({ tool: null })} onPage={(p) => set({ open: p, order: null, action: null }, true)} />;
   const chain = (short: boolean) => <Chain key={symbol} instrument={instrument} firstExpiry={contract?.expiry ?? params.get('expiry')} short={short} />;
 
   const panel = (kind: TradePanel): ReactNode => {
@@ -100,6 +103,11 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
     return <SidePart kind={kind} symbol={symbol} />;
   };
   const place = (at: Exclude<Place, 'main'>, skip: TradePanel[] = []) => panelsAt(layout, at).filter((p) => !skip.includes(p.kind)).map((p) => <PanelBox key={p.kind} kind={p.kind} place={at}>{panel(p.kind)}</PanelBox>);
+
+  const back = () => set({ open: null, tool: null }, true);
+  if (address.page === 'replay') return <Replay instrument={instrument} onBack={back} onStock={(s) => set({ symbol: s, compare: null }, true)} />;
+  if (address.page === 'several') return <SeveralCharts onBack={back} />;
+  if (address.page === 'tools') return <ChartTools instrument={instrument} compare={address.compare} onCompare={(s) => set({ compare: s })} onBack={back} onTool={(tool) => set({ open: null, view: null, tool }, true)} />;
 
   if (phone && address.ordering) {
     return (

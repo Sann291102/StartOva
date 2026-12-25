@@ -3,7 +3,7 @@
 import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Change, DataTable, Field, Section, SelectInput, Skeleton, TextInput, Toggle, UiLink, Unavailable } from '@startova/ui';
-import { KINDS, changeAlert, createAlert, deleteAlert, fetchAlerts, readValue, ruleText, shortTime, type AlertKind, type PriceAlert } from '@/lib/alerts';
+import { KINDS, LINE_KINDS, changeAlert, createAlert, deleteAlert, fetchAlerts, isLine, readValue, ruleText, shortTime, type AlertKind, type PriceAlert } from '@/lib/alerts';
 import { ApiError } from '@/lib/api';
 import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
@@ -49,6 +49,7 @@ function Form({ alert, symbol: first, symbols, priceOf, full, onDone }: { alert:
   const [byEmail, setByEmail] = useState(alert?.byEmail ?? false);
   const [made, setMade] = useState<string | null>(null);
   const value = readValue(typed);
+  const line = !!alert && isLine(alert.kind);
   const name = symbol.trim().toUpperCase();
   const price = priceOf(name);
   /** Set at the press itself: the second click of a double click comes before the page is drawn again. */
@@ -65,7 +66,7 @@ function Form({ alert, symbol: first, symbols, priceOf, full, onDone }: { alert:
   function submit(e: FormEvent) {
     e.preventDefault();
     if (value === null || !name) return;
-    if (alert) run(() => changeAlert(alert.id, { kind, value, byEmail, ...(alert.state === 'SENT' ? { paused: false } : {}) }));
+    if (alert) run(() => changeAlert(alert.id, { kind, byEmail, ...(line ? {} : { value }), ...(alert.state === 'SENT' ? { paused: false } : {}) }));
     else run(() => createAlert({ symbol: name, kind, value, byEmail }), () => { setMade(name); setTyped(''); });
   }
   return (
@@ -77,10 +78,10 @@ function Form({ alert, symbol: first, symbols, priceOf, full, onDone }: { alert:
           </Field>
         )}
         <datalist id="alert-symbols">{symbols.map((s) => <option key={s} value={s} />)}</datalist>
-        <Field label="Tell me when">{(c) => <SelectInput {...c} value={kind} onChange={(e) => setKind(e.target.value as AlertKind)}>{KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</SelectInput>}</Field>
-        <Field label={kind === 'MOVE' ? 'Percent' : 'Price'} error={typed !== '' && value === null ? 'Type a number with at most two decimals.' : undefined}>
+        <Field label="Tell me when">{(c) => <SelectInput {...c} value={kind} onChange={(e) => setKind(e.target.value as AlertKind)}>{(line ? LINE_KINDS : KINDS).map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}</SelectInput>}</Field>
+        {line ? <p className="text-[13px] text-muted">The line you drew stands at {fmt(alert.lineNow ?? alert.value)} now. To move it, delete this alert and draw the line again on the chart.</p> : <Field label={kind === 'MOVE' ? 'Percent' : 'Price'} error={typed !== '' && value === null ? 'Type a number with at most two decimals.' : undefined}>
           {(c) => <TextInput {...c} inputMode="decimal" autoComplete="off" maxLength={14} value={typed} onChange={(e) => setTyped(e.target.value)} className="tabular-nums" />}
-        </Field>
+        </Field>}
         <Toggle label="Also by email" hint="To your confirmed address. In StartOva you always get it." checked={byEmail} onChange={setByEmail} />
         <Button type="submit" disabled={send.isPending || value === null || !name || (!alert && full)}>{send.isPending ? 'Saving…' : alert ? (alert.state === 'SENT' ? 'Save and turn on again' : 'Save') : 'Create alert'}</Button>
         {!alert && full && <p className="text-[12px] text-muted">All your alerts are in use. Delete one, or <UiLink href="/intelligence/plans" className="text-accent hover:underline">see plans</UiLink>.</p>}

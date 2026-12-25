@@ -1,3 +1,4 @@
+import { FIRST_CHARTS, readCharts, readNotes, type ManyCharts, type ReplayNote } from '../trade/charts';
 import { readLayout, type TradeLayout } from '../trade/layout';
 
 /**
@@ -258,6 +259,10 @@ export interface PreferenceSet {
   notifications: NotificationPreferences;
   privacy: PrivacyPreferences;
   layout: LayoutPreferences;
+  /** Several charts side by side, read by `components/trade/new/SeveralCharts.tsx`. */
+  charts: ManyCharts;
+  /** Written beside a replay, read by `components/trade/new/Replay.tsx`. */
+  replay: { notes: ReplayNote[] };
 }
 
 export type PreferenceKey = keyof PreferenceSet;
@@ -269,6 +274,8 @@ export const DEFAULT_PREFERENCES: PreferenceSet = {
   notifications: DEFAULT_NOTIFICATIONS,
   privacy: DEFAULT_PRIVACY,
   layout: DEFAULT_LAYOUT,
+  charts: FIRST_CHARTS,
+  replay: { notes: [] },
 };
 
 /** A 3- or 6-digit hex colour. Used to reject a stored value that has been
@@ -342,6 +349,8 @@ export function parsePreferences(raw: Record<string, unknown> | null | undefined
       productAnalytics: pickBool(p?.productAnalytics, DEFAULT_PRIVACY.productAnalytics),
     },
     layout: { trade: tradeLayout(asObject(asObject(raw?.layout)?.trade)) },
+    charts: readCharts(raw?.charts),
+    replay: { notes: readNotes(asObject(raw?.replay)?.notes) },
   };
 }
 
