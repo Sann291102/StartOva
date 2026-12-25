@@ -42,6 +42,9 @@ export function finishedDay(now: Date): string {
   return istDateKey(at);
 }
 
+/** The account's quota belongs to the live prices from the pre-open on. */
+const marketRuns = (now: Date) => ['PRE_OPEN', 'OPENING', 'ACTIVE_MARKET'].includes(indianMarketState(now).state);
+
 /** The session whose prices the screens show now: today from 09:00 IST on a trading day, else the trading day before. */
 export function shownSession(now: Date): number {
   const clock = istClockParts(now);
@@ -79,7 +82,7 @@ export class DailyHistoryService implements OnModuleInit, OnModuleDestroy {
   /** How often a name failed for a day. */
   private readonly tries = new Map<string, number>();
   /** Of this process alone, safe to lose. */
-  private cache: { at: number; figures: Map<string, DailyFigures> } | null = null;
+  private cache: { at: number; figures: Promise<Map<string, DailyFigures>> } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -102,14 +105,13 @@ export class DailyHistoryService implements OnModuleInit, OnModuleDestroy {
 
   private async tick(now = new Date()): Promise<void> {
     if (this.running || Date.now() < this.restUntil || !this.leader.isLeader(DAILY_HISTORY_JOB)) return;
-    const session = indianMarketState(now);
-    if (session.state === 'PRE_OPEN' || session.state === 'OPENING' || session.state === 'ACTIVE_MARKET') return;
+    if (marketRuns(now)) return;
     await this.events.keep().catch((err: unknown) => this.logger.warn(`board meetings: ${message(err)}`));
     await this.pass(now).catch((err: unknown) => this.logger.warn(`daily history: ${message(err)}`));
   }
 
   /** Reads what is due. Ends early when the market opens, the lease is lost, the process stops, or Dhan says "too many". */
-  async pass(now = new Date(), wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms).unref?.())): Promise<{ read: number; bars: number; failed: number }> {
+  async pass(now = new Date(), wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms).unref?.()), clock: () => Date = () => new Date()): Promise<{ read: number; bars: number; failed: number }> {
     this.running = true;
     const done = { read: 0, bars: 0, failed: 0 };
     try {
@@ -119,7 +121,7 @@ export class DailyHistoryService implements OnModuleInit, OnModuleDestroy {
       const rows = new Map((await this.prisma.dailyHistoryState.findMany({ where: { symbol: { in: universe } }, select: { symbol: true, readFor: true, reason: true } })).map((r) => [r.symbol, r]));
       const due = dueNames(universe, rows, day);
       for (const symbol of due) {
-        if (this.stopped || !this.leader.isLeader(DAILY_HISTORY_JOB) || indianMarketState(new Date()).state === 'ACTIVE_MARKET') break;
+        if (this.stopped || !this.leader.isLeader(DAILY_HISTORY_JOB) || marketRuns(clock())) break;
         if (done.read + done.failed > 0) await wait(paceMs());
         try {
           done.bars += await this.readOne(symbol, day);
@@ -208,8 +210,16 @@ export class DailyHistoryService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** The figures of every stored name, worked out once a minute at most. */
-  async figures(now = new Date()): Promise<Map<string, DailyFigures>> {
+  figures(now = new Date()): Promise<Map<string, DailyFigures>> {
     if (this.cache && Date.now() - this.cache.at < FIGURES_TTL_MS) return this.cache.figures;
+    // The reading itself is shared: many who ask together read once.
+    const figures = this.readFigures(now);
+    this.cache = { at: Date.now(), figures };
+    figures.catch(() => { this.cache = null; });
+    return figures;
+  }
+
+  private async readFigures(now: Date): Promise<Map<string, DailyFigures>> {
     const rows = await this.prisma.$queryRaw<Array<{ symbol: string; at: Date; open: number; high: number; low: number; close: number; volume: number }>>`
       SELECT i."symbol", c."bucketStart" AS at, c."open"::float8 AS open, c."high"::float8 AS high, c."low"::float8 AS low, c."close"::float8 AS close, c."volume"::float8 AS volume
       FROM "DailyHistoryState" s
@@ -226,7 +236,6 @@ export class DailyHistoryService implements OnModuleInit, OnModuleDestroy {
     const figures = new Map<string, DailyFigures>();
     const session = shownSession(now);
     for (const [symbol, list] of bars) { const f = figuresOf(list, session); if (f) figures.set(symbol, f); }
-    this.cache = { at: Date.now(), figures };
     return figures;
   }
 

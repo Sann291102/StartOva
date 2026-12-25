@@ -32,7 +32,9 @@ describe.skipIf(!DATABASE_URL)('the daily history job (real Postgres)', () => {
     return { timestamp, open: close, high: close + 2, low: close - 2, close, volume: 5000 };
   });
   let make: () => DailyHistoryService;
-  const pass = (s = make()) => s.pass(NOW, async () => undefined);
+  const pass = (s = make()) => s.pass(NOW, async () => undefined, () => clock);
+  /** The time of the exchange while a pass runs: Saturday, unless a test says otherwise. */
+  let clock = NOW;
   const state = (symbol: string) => prisma.dailyHistoryState.findUnique({ where: { symbol } });
   const mine = { instrument: { symbol: { startsWith: P } } };
 
@@ -121,6 +123,15 @@ describe.skipIf(!DATABASE_URL)('the daily history job (real Postgres)', () => {
     expect(asked).toEqual([`${A} 30`, `${A} 1095`]);
     expect(await prisma.candle.count({ where: { instrument: { symbol: A }, close: 20 } })).toBe(399);
     expect(await prisma.candle.count({ where: { instrument: { symbol: A }, close: 100 } })).toBe(0);
+  });
+
+  it('leaves Dhan to the live prices as soon as the pre-open begins', async () => {
+    clock = new Date('2026-12-28T09:01:00+05:30');
+    expect(await pass()).toEqual({ read: 0, bars: 0, failed: 0 });
+    clock = new Date('2026-12-28T09:16:00+05:30');
+    expect(await pass()).toEqual({ read: 0, bars: 0, failed: 0 });
+    clock = NOW;
+    expect(asked).toEqual([]);
   });
 
   it('a process that lost the lease reads nothing', async () => {

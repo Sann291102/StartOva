@@ -12,6 +12,7 @@ import type { LeaderElectionService } from '../common/leader-election';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import type { PrismaService } from '../prisma/prisma.service';
 import { BacktestAllowance, dailyRunLimit } from './backtest-allowance';
+import { BacktestChoices } from './backtest-choices';
 import { CompareBacktestsDto, CreateBacktestDto } from './backtest.controller';
 import { BacktestRunnerService, publicFailureReason } from './backtest-runner.service';
 import { BacktestService } from './backtest.service';
@@ -107,7 +108,7 @@ describe.skipIf(!DATABASE_URL)('backtest runs of a day (real Postgres)', () => {
     prisma = new PrismaClient({ datasources: { db: { url: DATABASE_URL } } });
     const p = prisma as unknown as PrismaService;
     allowance = new BacktestAllowance(p, new EntitlementsService(p));
-    backtests = new BacktestService(p, allowance);
+    backtests = new BacktestService(p, allowance, new BacktestChoices(p, { strategies: async () => [] } as never));
   });
 
   afterAll(async () => {
@@ -144,6 +145,12 @@ describe.skipIf(!DATABASE_URL)('backtest runs of a day (real Postgres)', () => {
     });
     expect(await prisma.backtest.count({ where: { userId: id } })).toBe(5);
     expect(await allowance.usage(id)).toMatchObject({ limit: 5, used: 5, remaining: 0 });
+  });
+
+  it('a strategy of the paper agents is refused, and nothing is saved or counted', async () => {
+    const id = await person();
+    await expect(backtests.create(id, { ...RUN, strategyId: 'agent-trend-momentum' })).rejects.toMatchObject({ status: 400 });
+    expect((await allowance.usage(id)).used).toBe(0);
   });
 
   it('a run that is refused for its settings is not counted', async () => {

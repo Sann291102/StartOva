@@ -279,6 +279,7 @@ export class BacktestController {
   }
 
   /** What can be tested: strategies, and the names with the days whose candles are stored. */
+  @Throttle(EXPENSIVE_LIMIT)
   @Get('choices')
   async choose() {
     const [strategies, names] = await Promise.all([this.choices.strategies(), this.choices.names()]);
@@ -290,7 +291,6 @@ export class BacktestController {
   @Throttle(EXPENSIVE_LIMIT)
   @Post()
   async create(@Req() req: AuthedRequest, @Body() body: CreateBacktestDto) {
-    await this.choices.assertAllowed(body.strategyId, body.timeframe);
     return this.backtests.create(req.user!.sub!, body);
   }
 

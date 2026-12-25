@@ -22,6 +22,7 @@ const TTL_MS = 5 * 60_000;
 export class BacktestChoices {
   /** Of this process alone, safe to lose. */
   private known: { at: number; list: StrategyChoice[] } | null = null;
+  private stored: { at: number; names: Promise<NameChoice[]> } | null = null;
 
   constructor(private readonly prisma: PrismaService, private readonly sentinel: SentinelBacktestClient) {}
 
@@ -34,7 +35,7 @@ export class BacktestChoices {
     return list;
   }
 
-  /** `null` is "any of them" and stays allowed. */
+  /** `null` is any teaching strategy; the replay leaves the agents out by itself. */
   async assertAllowed(strategyId: string | null | undefined, timeframe: string): Promise<void> {
     if (!strategyId) return;
     if (strategyId.startsWith('agent-')) throw new BadRequestException('There is no strategy with this name.');
@@ -43,7 +44,16 @@ export class BacktestChoices {
     if (known?.intradayOnly && timeframe === '1d') throw new BadRequestException(`${known.name} reads the hours of a day, so it cannot be tested on daily candles.`);
   }
 
-  async names(): Promise<NameChoice[]> {
+  /** Counts every stored candle, so all who ask within five minutes share one answer. */
+  names(): Promise<NameChoice[]> {
+    if (this.stored && Date.now() - this.stored.at < TTL_MS) return this.stored.names;
+    const names = this.readNames();
+    this.stored = { at: Date.now(), names };
+    names.catch(() => { this.stored = null; });
+    return names;
+  }
+
+  private async readNames(): Promise<NameChoice[]> {
     const rows = await this.prisma.$queryRaw<Array<{ symbol: string; name: string; type: string; timeframe: string; from: Date; to: Date; bars: bigint }>>`
       SELECT i."symbol", i."displayName" AS name, i."type"::text AS type, c."timeframe", MIN(c."bucketStart") AS "from", MAX(c."bucketStart") AS "to", COUNT(*) AS bars
       FROM "Candle" c JOIN "Instrument" i ON i."id" = c."instrumentId"

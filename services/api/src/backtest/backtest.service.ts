@@ -11,6 +11,7 @@ import {
   resolveConfig,
   type BacktestConfig,
 } from './backtest-config';
+import { BacktestChoices } from './backtest-choices';
 
 /**
  * The user-facing backtest surface: create, list, read, cancel.
@@ -47,6 +48,7 @@ export class BacktestService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly allowance: BacktestAllowance,
+    private readonly choices: BacktestChoices,
   ) {}
 
   /**
@@ -81,6 +83,9 @@ export class BacktestService {
       if (err instanceof BacktestConfigError) throw new BadRequestException(err.message);
       throw err;
     }
+
+    // After the defaults of a profile are filled in, so a strategy named there is checked too.
+    await this.choices.assertAllowed(cfg.strategyId, cfg.timeframe);
 
     // The hash is provisional at creation: the strategy and data versions are
     // only known once the run reads them, and the runner rewrites it then. It

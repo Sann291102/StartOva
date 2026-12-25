@@ -81,6 +81,17 @@ function makeReplay(): StrategyReplayService {
   return new StrategyReplayService(engine);
 }
 
+describe('a replay without a named strategy', () => {
+  it('considers the teaching strategies and none of the paper agents', () => {
+    const engine = new StrategyEngineService();
+    expect(engine.getStrategies().some((s) => s.enabled && s.agentTradable)).toBe(true);
+    const bars = makeBars(5);
+    const { considered } = new StrategyReplayService(engine).replay({ symbol: 'X', bars, dailyBars: makeDaily(bars), strategyId: null, minConfidence: 0, includeUnvalidated: true });
+    expect(considered.length).toBeGreaterThan(0);
+    expect(considered.filter((s) => s.id.startsWith('agent-'))).toEqual([]);
+  });
+});
+
 const OPTS = { strategyId: null, minConfidence: 0, includeUnvalidated: true };
 
 describe('StrategyReplayService — no look-ahead', () => {

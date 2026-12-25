@@ -9,13 +9,21 @@ import { REGULAR_CLOSE_MIN, REGULAR_OPEN_MIN, isHoliday, isTradingDay, istClockP
 const DAY = 86_400_000;
 const dayOf = (key: string) => Date.parse(`${key}T00:00:00Z`);
 
+/** Alerts live for months and are looked at every five seconds, so a count is made once. Of this process alone, safe to lose. */
+const counted = new Map<string, number>();
+
 /** Trading days after `from`, up to and including `to`. Both are days of India, YYYY-MM-DD. */
 export function sessionsBetween(from: string, to: string): number {
+  const key = `${from}|${to}`;
+  const known = counted.get(key);
+  if (known !== undefined) return known;
   let n = 0;
   for (let t = dayOf(from) + DAY; t <= dayOf(to); t += DAY) {
     const weekday = new Date(t).getUTCDay();
     if (weekday !== 0 && weekday !== 6 && !isHoliday(new Date(t).toISOString().slice(0, 10))) n += 1;
   }
+  if (counted.size >= 2_000) counted.clear();
+  counted.set(key, n);
   return n;
 }
 

@@ -178,13 +178,17 @@ export class StrategyReplayService {
    * Which strategies may fire. An unknown id is an error, not an empty result:
    * a backtest that silently considers nothing produces "this strategy never
    * fires", which is the same output as a strategy that genuinely never fires.
+   *
+   * Without an id it is any TEACHING strategy. The rules of StartOva's own paper
+   * agents are never among them: a run's trades carry the name of their strategy,
+   * and that is not for customers.
    */
   private resolveStrategies(strategyId: string | null): {
     definitions: StrategyDefinition[];
     summary: { id: string; name: string; version: string }[];
   } {
     const all = this.strategies.getStrategies().filter((s) => s.enabled);
-    const definitions = strategyId ? all.filter((s) => s.id === strategyId) : all;
+    const definitions = strategyId ? all.filter((s) => s.id === strategyId) : all.filter((s) => s.agentTradable !== true);
     if (strategyId && definitions.length === 0) {
       throw new Error(`Unknown or disabled strategy "${strategyId}".`);
     }
