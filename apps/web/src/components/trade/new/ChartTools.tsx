@@ -73,21 +73,18 @@ function Card({ title, text, children, className }: { title: string; text?: stri
   return <section aria-label={title} className={cn('min-w-0 rounded-card border border-border bg-card p-4', className)}><h2 className="text-[16px] font-semibold">{title}</h2>{text && <p className="pb-2 pt-1 text-[13px] text-muted">{text}</p>}{children}</section>;
 }
 
+const hasVolume = (candles: readonly Candle[]) => candles.some((c) => c.volume > 0);
 const nameOf = (symbol: string) => HEADLINE_INDICES.find((i) => i.symbol === symbol)?.name ?? symbol;
-/** What moved since the first candle that both have. */
-const moved = (candles: readonly Candle[], since: number) => { const first = candles.find((c) => timeOf(c) >= since), last = candles[candles.length - 1]; return first && last ? (last.close / first.close - 1) * 100 : null; };
-const signed = (n: number | null) => (n === null ? '' : ` ${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`);
 
 function CompareTwo({ instrument, candles, time, style, symbol, onSymbol }: Shown & { symbol: string | null; onSymbol: (symbol: string | null) => void }) {
   const [choosing, setChoosing] = useState(false);
   const { compare, missing } = useCompare(symbol, time);
-  const since = compare ? Math.max(timeOf(candles[0]!), timeOf(compare.candles[0]!)) : 0;
   return (
     <Card title="Compare two" text="Both start at 0% at the left edge, so you see which moved more.">
-      <p className="flex min-h-[28px] flex-wrap items-center gap-x-4 text-[13px]"><span><b>{instrument.name}</b>, {CHART_STYLES.find((s) => s.value === style)!.label.toLowerCase()}{compare && signed(moved(candles, since))}</span>{symbol && <span className="text-amber"><b>{nameOf(symbol)}</b>, line{compare && signed(moved(compare.candles, since))}</span>}
+      <p className="flex min-h-[28px] flex-wrap items-center gap-x-4 text-[13px]"><span><b>{instrument.name}</b>, {CHART_STYLES.find((s) => s.value === style)!.label.toLowerCase()}</span>{symbol && <span className="text-amber"><b>{nameOf(symbol)}</b>, line</span>}
         <span className="ml-auto flex gap-2">{symbol && <button type="button" onClick={() => onSymbol(null)} className="min-h-[24px] text-accent hover:underline max-[760px]:min-h-[44px]">Remove</button>}<button type="button" onClick={() => setChoosing(true)} className="min-h-[24px] text-accent hover:underline max-[760px]:min-h-[44px]">{symbol ? 'Change' : 'Choose the second one'}</button></span></p>
       {missing && <p className="text-[13px] text-muted">There are no {time} candles of {nameOf(symbol!)}.</p>}
-      <ChartFrame candles={candles} height={HEIGHT} compare={compare} priceStyle={style} fitKey={`compare|${instrument.symbol}|${time}`} intervalMinutes={TIMES[time].minutes} symbol={instrument.symbol} aria-label={`${instrument.symbol} compared`} />
+      <ChartFrame candles={candles} height={HEIGHT} compare={compare} priceStyle={style} fitKey={`compare|${instrument.symbol}|${time}`} intervalMinutes={TIMES[time].minutes} symbol={instrument.symbol} showVolume={hasVolume(candles)} aria-label={`${instrument.symbol} compared`} />
       <ChooseStock open={choosing} title={`Compare with ${instrument.name}`} action="Compare" not={instrument.symbol} onClose={() => setChoosing(false)} onChosen={onSymbol} />
     </Card>
   );
@@ -99,7 +96,7 @@ function Events({ instrument, candles, time, style, on, onChange }: Shown & { on
   return (
     <Card title="Events on the time line" text="Board meetings and news sit under the day they happened. Press one to read it.">
       <div className="flex min-h-[28px] flex-wrap items-center gap-x-4 text-[13px]"><Toggle label="Also on my chart" checked={on} onChange={onChange} /><span className="ml-auto text-muted" data-testid="chart-events">{failed ? 'The events cannot be loaded right now.' : count === null ? '' : count === 0 ? `No event is known for ${instrument.name}.` : `${count} known`}</span></div>
-      <ChartFrame candles={candles} height={HEIGHT} priceStyle={style} fitKey={`events|${instrument.symbol}|${time}`} intervalMinutes={TIMES[time].minutes} symbol={instrument.symbol} onChartReady={setChart} aria-label={`${instrument.symbol} with events`} />
+      <ChartFrame candles={candles} height={HEIGHT} priceStyle={style} fitKey={`events|${instrument.symbol}|${time}`} intervalMinutes={TIMES[time].minutes} symbol={instrument.symbol} showVolume={hasVolume(candles)} onChartReady={setChart} aria-label={`${instrument.symbol} with events`} />
     </Card>
   );
 }
@@ -134,13 +131,13 @@ function LineAlert({ instrument, candles, time, style }: Shown) {
   const week = time === '1W';
   return (
     <Card title="An alert on your own line" text="Draw a line. StartOva tells you when the price crosses it.">
-      <ChartFrame key={person} candles={candles} height={HEIGHT} priceStyle={style} fitKey={`${instrument.symbol}|${time}`} intervalMinutes={TIMES[time].minutes} symbol={instrument.symbol} showDrawingToolbar toolsOpen={false} persistenceScope={person} persistenceKey={`${instrument.symbol}|${time}`} onChartReady={setChart} aria-label={`${instrument.symbol} with my lines`} />
+      <ChartFrame key={person} candles={candles} height={HEIGHT} priceStyle={style} fitKey={`${instrument.symbol}|${time}`} intervalMinutes={TIMES[time].minutes} symbol={instrument.symbol} showVolume={hasVolume(candles)} showDrawingToolbar toolsOpen={false} persistenceScope={person} persistenceKey={`${instrument.symbol}|${time}`} onChartReady={setChart} aria-label={`${instrument.symbol} with my lines`} />
       <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border pt-2.5 text-[13px]" data-testid="line-alert">
         <Button variant="outline" disabled={!chart} onClick={() => chart?.drawings.setTool('trendline')}>Draw a line</Button>
         {week ? <span className="text-muted">Choose daily or shorter candles on the chart to set an alert.</span> : !line ? <span className="text-muted">Press it, then two places on the chart.</span> : (
           <>
-            {lines.length > 1 && <SelectInput aria-label="Which line" value={line.id} onChange={(e) => { setPicked(e.target.value); chart?.drawings.select(e.target.value); }}>{lines.map((l, i) => <option key={l.id} value={l.id}>{i === 0 ? 'The newest line' : `Line ${i + 1}`}{l.now ? `, now ${fmt(l.now.value)}` : ''}</option>)}</SelectInput>}
-            <SelectInput aria-label="Tell me when" value={kind} onChange={(e) => { setKind(e.target.value as AlertKind); send.reset(); }}><option value="LINE_ABOVE">Price goes above my line</option><option value="LINE_BELOW">Price goes below my line</option></SelectInput>
+            {lines.length > 1 && <SelectInput aria-label="Which line" className="!w-auto" value={line.id} onChange={(e) => { setPicked(e.target.value); chart?.drawings.select(e.target.value); }}>{lines.map((l, i) => <option key={l.id} value={l.id}>{i === 0 ? 'The newest line' : `Line ${i + 1}`}{l.now ? `, now ${fmt(l.now.value)}` : ''}</option>)}</SelectInput>}
+            <SelectInput aria-label="Tell me when" className="!w-auto" value={kind} onChange={(e) => { setKind(e.target.value as AlertKind); send.reset(); }}><option value="LINE_ABOVE">Price goes above my line</option><option value="LINE_BELOW">Price goes below my line</option></SelectInput>
             <Button disabled={!line.now || send.isPending || full} onClick={() => line.now && send.mutate(line.now)}>{send.isPending ? 'Saving…' : 'Set alert'}</Button>
             {list.data && <span className="text-muted">{list.data.used} of {list.data.limit} used</span>}
           </>
@@ -159,7 +156,7 @@ function Range({ instrument, candles, time, style }: Shown) {
   const times = useMemo(() => candles.map(timeOf), [candles]);
   const [from, setFrom] = useState(() => dayOf(times[Math.floor(times.length * 0.6)]!));
   const [to, setTo] = useState(() => dayOf(times[times.length - 1]!));
-  const volume = useMemo(() => candles.some((c) => c.volume > 0), [candles]);
+  const volume = hasVolume(candles);
   const [i, j] = [placeOfDay(times, from), placeOfDay(times, to)];
   const possible = volume && i < j;
   const now = useRef(candles);
@@ -179,7 +176,7 @@ function Range({ instrument, candles, time, style }: Shown) {
           {i >= j && <span role="alert" className="text-down-text">The first date must be before the second.</span>}
         </div>
       ) : <p className="pb-2 text-[13px]">{instrument.name} has no volume of its own. Open a stock to see this.</p>}
-      <ChartFrame candles={candles} height={HEIGHT} priceStyle={style} fitKey={`range|${instrument.symbol}|${time}`} intervalMinutes={TIMES[time].minutes} symbol={instrument.symbol} hasVolume={volume} onChartReady={setChart} aria-label={`${instrument.symbol}, volume over a range`} />
+      <ChartFrame candles={candles} height={HEIGHT} priceStyle={style} fitKey={`range|${instrument.symbol}|${time}`} intervalMinutes={TIMES[time].minutes} symbol={instrument.symbol} showVolume={volume} onChartReady={setChart} aria-label={`${instrument.symbol}, volume over a range`} />
     </Card>
   );
 }

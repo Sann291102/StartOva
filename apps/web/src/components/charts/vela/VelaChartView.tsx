@@ -627,6 +627,9 @@ function VelaChartInner({
     );
   }, [seriesType, priceStyle]);
 
+  // A daily candle ends with the session, not 24 hours after it began, so it has no countdown.
+  useEffect(() => { readyChart?.renderer.set('countdown', !!intervalMinutes); }, [readyChart, intervalMinutes]);
+
   // Sync logScale changes live.
   useEffect(() => {
     chartRef.current?.renderer.set('logScale', logScale);
