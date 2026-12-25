@@ -424,6 +424,18 @@ model Candle {
   @@index([instrumentId, timeframe, bucketStart])
 }
 
+/// How far the stored daily candles of a name go, and why there are none. Written by the daily history job.
+model DailyHistoryState {
+  symbol    String    @id
+  /// The session (YYYY-MM-DD, IST) the name was last read for.
+  readFor   String?
+  bars      Int       @default(0)
+  firstBar  DateTime?
+  lastBar   DateTime?
+  reason    String?
+  updatedAt DateTime  @updatedAt
+}
+
 model Order {
   id           String @id @default(uuid())
   userId       String

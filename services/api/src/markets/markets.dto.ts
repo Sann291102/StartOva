@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, IsArray, IsDefined, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsDefined, IsIn, IsNumber, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { MAX_ITEMS, SYMBOL_RE } from './watchlists.service';
 
 /** Letters, figures and ordinary signs on one line. */
@@ -83,6 +83,21 @@ export class ScanDto {
   @Bound(-100, 1000) gapMax?: number;
   @Bound(0, 100) rangeMin?: number;
   @Bound(0, 100) rangeMax?: number;
+  @Bound(0, 100) rsiMin?: number;
+  @Bound(0, 100) rsiMax?: number;
+  @Bound(0, 100) fromHighMax?: number;
+  @Bound(0, 10_000) fromLowMax?: number;
+  @Bound(0, 1000) volumeTimesMin?: number;
+
+  @ApiPropertyOptional({ enum: ['above', 'below'], description: 'The price against its average of 50 sessions.' })
+  @IsOptional()
+  @IsIn(['above', 'below'])
+  average50?: 'above' | 'below';
+
+  @ApiPropertyOptional({ enum: ['above', 'below'], description: 'The price against its average of 200 sessions.' })
+  @IsOptional()
+  @IsIn(['above', 'below'])
+  average200?: 'above' | 'below';
 
   @ApiPropertyOptional({ description: 'Only stocks of this watchlist of yours.' })
   @IsOptional()
