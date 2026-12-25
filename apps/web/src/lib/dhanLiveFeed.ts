@@ -374,6 +374,34 @@ export async function fetchDhanOptionChain(symbol: string, expiryIso: string): P
   }
 }
 
+/** What there is to show without a current chain, with the time its figures are from. */
+export interface SavedOptionChain extends DhanOptionChain {
+  chainAt: string;
+  /**
+   * The day, when these are closing figures from Dhan's charts: only the strikes
+   * around the price, without implied volatility and Greeks. Null for a whole
+   * chain Dhan sent.
+   */
+  closingOf?: string | null;
+}
+
+/**
+ * For the page to SHOW while there is no chain, always with its time. Never a
+ * price for an order or a position. `building`: closing figures are being
+ * collected, so asking again in some seconds is worth it.
+ */
+export async function fetchSavedOptionChain(symbol: string, expiryIso: string): Promise<{ saved: SavedOptionChain | null; building: boolean }> {
+  try {
+    const res = await fetch(`${DHAN_LIVE_URL}/optionchain?symbol=${encodeURIComponent(symbol)}&expiry=${encodeURIComponent(expiryIso)}&saved=1`);
+    if (!res.ok) return { saved: null, building: false };
+    const { saved, building } = (await res.json()) as { saved?: SavedOptionChain | null; building?: boolean };
+    const usable = saved && Array.isArray(saved.strikes) && saved.strikes.length > 0 && Number.isFinite(Date.parse(saved.chainAt));
+    return { saved: usable ? saved : null, building: building === true };
+  } catch {
+    return { saved: null, building: false };
+  }
+}
+
 /**
  * One listed option contract's identity, from the bridge's `/instrument/option`
  * route — the same `optionContractIndex` (built from Dhan's scrip master) that

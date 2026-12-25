@@ -67,6 +67,10 @@ export default defineConfig({
       // assert both halves: that the retained chain IS served for a live
       // expiry, and the three conditions under which it must not be.
       'src/providers/dhan/degraded-chain.spec.ts',
+      // 2026-12-25: Dhan answered 502 for hours and the option chain page was
+      // empty. The listed expiries and the last chain sent do not depend on it.
+      'src/providers/dhan/saved-chains.spec.ts',
+      'src/providers/dhan/closing-chain.spec.ts',
       // The shareholding register's parser. The panel it fills showed a
       // hardcoded "Promoters 50.13%" for every company in the market, so the
       // failure being guarded against is not a crash but a plausible number
