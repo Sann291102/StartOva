@@ -324,7 +324,7 @@ function workspaceSnapshot(): WorkspaceSnapshot {
       new Set((s.chartDrawings?.drawings ?? []).flatMap((d) => (d.source ? [d.source] : []))),
     ),
     nothingFor: nothingFor(),
-    chartOnScreen: s.chartSeries !== null,
+    chartOnScreen: s.chartSeries !== null || s.chartContext?.surface === 'embed',
     chartSeriesKey: s.chartContext?.seriesKey ?? null,
     chartDrawable: s.chartContext?.drawable ?? false,
     drawingsSeriesKey: s.chartDrawings?.seriesKey ?? null,
@@ -607,7 +607,8 @@ export function useAssistant() {
            * and those are different for the whole second it takes a route to
            * mount and its candles to arrive.
            */
-          if (!useWorkspaceStore.getState().chartSeries) router.push('/trade');
+          // A TradingView window is a chart too: nothing can be drawn on it, and she says so there.
+          if (!useWorkspaceStore.getState().chartSeries && useWorkspaceStore.getState().chartContext?.surface !== 'embed') router.push('/trade');
           break;
         case 'chartDetect':
           // Run in the hands, not in the resolver: only they have the bars, and know
@@ -917,7 +918,8 @@ export function useAssistant() {
               ...t,
               text: nextText,
               rawSteps: trace,
-              steps: t.steps?.length ? trace : t.steps,
+              // Told again in the mode of the person, or the explanations of teaching would go.
+              steps: t.steps?.length ? narrate(useWorkspaceStore.getState().assistantMode, trace, steps.map((x) => x.action)) : t.steps,
               planSteps: t.planSteps ? verified : undefined,
             };
           }),

@@ -190,6 +190,8 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
           ? { ok: false, detail: `${there.join(' and ')} is still on the chart` }
           : { ok: true, detail: `${sides.join(' and ')} is off the chart` };
       }
+      // Looked and drew nothing, on any chart: the answer beside it says why.
+      if (!there.length && sides.every((s) => snap.nothingFor?.includes(levelSource(s)))) return { ok: true, detail: 'nothing drawn, see the answer' };
       if (!snap.chartOnScreen || !snap.chartDrawable) {
         return {
           ok: false,

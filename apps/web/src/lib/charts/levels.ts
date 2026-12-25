@@ -140,7 +140,12 @@ function follow(candles: readonly Candle[], top: number, bottom: number, from: n
       if (clear || (peak >= 0 && c.high > candles[peak]!.high)) { peak = i; clear = false; }
     }
     if (c.low <= bottom - APART * unit && (peak < 0 || i > peak || c.close < c.open)) {
-      if (peak >= 0) turns.push({ bar: peak, price: candles[peak]!.high, away: way(candles, peak, 1, to) / unit, fast: way(candles, peak, 1, to, FAST_BARS) >= FAST * unit });
+      if (peak >= 0) {
+        const last = turns.at(-1), turn: Turn = { bar: peak, price: candles[peak]!.high, away: way(candles, peak, 1, to) / unit, fast: way(candles, peak, 1, to, FAST_BARS) >= FAST * unit };
+        // Bars beside each other are one visit, however far each of them swung: the furthest one stands for it.
+        if (!last || peak - last.bar > SWING_BARS) turns.push(turn);
+        else if (turn.price > last.price) turns[turns.length - 1] = turn;
+      }
       peak = -1;
       clear = true;
     }

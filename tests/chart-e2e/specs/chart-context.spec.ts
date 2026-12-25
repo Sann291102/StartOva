@@ -37,9 +37,9 @@ import {
 
 const SYMBOL = 'BTCUSDT';
 
-/** The levels headline, and the stated reasons an honest run draws nothing. */
-const LEVELS = /(\d+) levels? — /;
-const REFUSED = /not enough price history|turned at more than once|did not survive/;
+/** The levels in words, and the stated reasons an honest run draws nothing. */
+const LEVELS = /Resistance: [\d,.]+ to [\d,.]+/;
+const REFUSED = /before a level means anything|Price has hardly moved/;
 const DREW = /[✓✕] Mark support and resistance — /;
 
 test.describe('the chart Tara is reading', () => {
@@ -126,10 +126,10 @@ test.describe('the chart Tara is reading', () => {
     await askTara(page, 'draw support and resistance');
     const answer = await settledAnswer(page, DREW, REFUSED);
 
-    const drewLevels = LEVELS.test(answer) && Number(answer.match(LEVELS)?.[1] ?? 0) > 0;
+    const drewLevels = LEVELS.test(answer);
 
     if (drewLevels) {
-      await expect.poll(() => chartLine(page), { timeout: 20_000 }).toContain('Support and resistance');
+      await expect.poll(() => chartLine(page), { timeout: 20_000 }).toContain('Resistance, Support');
     } else {
       // An indicator that refused clears its own source and draws nothing, so
       // the line must go back to — or stay at — nothing applied. A stored
@@ -164,5 +164,11 @@ test.describe('the chart Tara is reading', () => {
     await askTara(page, 'Draw a trend line here');
     await expect(page.getByText('This chart comes from TradingView, so I can’t draw on it.')).toBeVisible();
     await expect(page).toHaveURL(/\/markets/);
+
+    await askTara(page, 'draw resistance');
+    await expect(page.getByText('This chart comes from TradingView, so I can’t draw on it.')).toHaveCount(2);
+    await page.waitForTimeout(1000);
+    await expect(page).toHaveURL(/\/markets/);
+    await expect(page.getByText('Verification failed')).toHaveCount(0);
   });
 });

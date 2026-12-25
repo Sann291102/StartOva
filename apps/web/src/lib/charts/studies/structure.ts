@@ -1,4 +1,5 @@
 import type { Candle } from '@startova/types';
+import { barsAgo } from '../levelDrawings';
 import { importantSwings, readLevels, SIDES, type LevelZone } from '../levels';
 import { turns, usualRange, type Swing } from './bars';
 import { nothing, pens, plural, price, type Finder } from './kit';
@@ -59,7 +60,7 @@ const breakouts: Finder = ({ candles, view }) => {
   if (!found.length) return nothing('No level on the part you see was closed through and left behind.', looked);
   const tell = (z: LevelZone) => {
     const up = z.side === 'resistance', edge = up ? z.top : z.bottom, b = z.brokenAt!;
-    return `${up ? 'Breakout' : 'Breakdown'} ${plural(read.to - b, 'bar')} ago: a close at ${price(candles[b]!.close)}, ${up ? 'above the resistance' : 'below the support'} ${price(edge)}, where price had turned ${z.turns.length === 1 ? 'once' : `${z.turns.length} times`}. ${z.retestAt === null ? 'Price has not come back to it and left again.' : 'Later price came back to it and left again on the new side, a retest.'}`;
+    return `${up ? 'Breakout' : 'Breakdown'} ${barsAgo(read.to - b)}: a close at ${price(candles[b]!.close)}, ${up ? 'above the resistance' : 'below the support'} ${price(edge)}, where price had turned ${z.turns.length === 1 ? 'once' : `${z.turns.length} times`}. ${z.retestAt === null ? 'Price has not come back to it and left again.' : 'Later price came back to it and left again on the new side, a retest.'}`;
   };
   return {
     drawings: found.flatMap((z) => {

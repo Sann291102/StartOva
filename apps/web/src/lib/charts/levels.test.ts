@@ -106,6 +106,15 @@ describe('a zone that was closed through is no level any more', () => {
   });
 });
 
+describe('what one visit is', () => {
+  it('bars beside each other that both swing far are one turn, not two', () => {
+    const bars = barsThrough([[0, 110], [12, 150], [24, 112], [36, 150], [50, 112]]);
+    // The bar after the second top goes back to it and falls away again.
+    const twice = bars.map((c, i) => (i === 37 ? { ...c, high: 150.5, low: 138 } : i === 36 ? { ...c, low: 138 } : c));
+    expect(of(read(twice), 'resistance')[0]!.turns.map((t) => t.bar)).toEqual(of(read(bars), 'resistance')[0]!.turns.map((t) => t.bar));
+  });
+});
+
 describe('only the bars on screen count', () => {
   it('nothing from before the view, and no price outside it', () => {
     const bars = barsThrough([[0, 300], [20, 400], [40, 100], [55, 150], [70, 112], [85, 150], [100, 118]]);

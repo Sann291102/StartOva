@@ -38,6 +38,8 @@ export function levelsFor(read: LevelsRead, side: Side, request: LevelRequest): 
 export const STRENGTH_RULE = 'Strong: price turned there three times or more. Medium: twice. Weak: once';
 const PAST_ONLY = 'These are places where price turned before. Nobody knows if it turns there again.';
 
+/** "by the newest bar", "14 bars ago". */
+export const barsAgo = (n: number) => (n === 0 ? 'by the newest bar' : `${plural(n, 'bar')} ago`);
 const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
 export function levelsInWords(read: LevelsRead, sides: readonly Side[], request: LevelRequest): string {
@@ -52,7 +54,7 @@ export function levelsInWords(read: LevelsRead, sides: readonly Side[], request:
     return `${cap(side)}: ${said.join('; ')}.${short}`;
   });
   const last = read.broken.find((z) => sides.includes(z.side));
-  const gone = last ? ` ${cap(last.side)} at ${span(last)} was closed through ${plural(read.to - last.brokenAt!, 'bar')} ago, so ${request.scope === 'all' && !request.count ? 'it is grey and ends there' : 'I left it out'}.` : '';
+  const gone = last ? ` ${cap(last.side)} at ${span(last)} was closed through ${barsAgo(read.to - last.brokenAt!)}, so ${request.scope === 'all' && !request.count ? 'it is grey and ends there' : 'I left it out'}.` : '';
   return `${lines.join(' ')}${gone} ${PAST_ONLY}`;
 }
 
@@ -76,11 +78,11 @@ export function explainLevel(z: LevelZone, candles: readonly Candle[], read: Pic
   const turns = z.turns.length
     ? `Price came ${up ? 'down' : 'up'} to it and turned ${up ? 'up' : 'down'} ${times(z.turns.length)}: ${list(z.turns.slice(-4).map((t) => `${price(t.price)} on ${when(candles, t.bar)}`))}${z.turns.length > 4 ? ', the newest four' : ''}.`
     : `It holds the ${up ? 'lowest' : 'highest'} price on screen, but price has not moved away from it yet.`;
-  if (z.brokenAt !== null) return `${name} It no longer counts: a bar closed ${beyond} ${edge} on ${when(candles, z.brokenAt)}, ${plural(read.to - z.brokenAt, 'bar')} ago. Until then: ${turns}${z.retestAt !== null ? ` Price came back to it on ${when(candles, z.retestAt)} and left again on the new side.` : ''}`;
+  if (z.brokenAt !== null) return `${name} It no longer counts: a bar closed ${beyond} ${edge} on ${when(candles, z.brokenAt)}, ${barsAgo(read.to - z.brokenAt).replace('by the', 'the')}. Until then: ${turns}${z.retestAt !== null ? ` Price came back to it on ${when(candles, z.retestAt)} and left again on the new side.` : ''}`;
   const fast = z.turns.filter((t) => t.fast).length;
   return [
     name, turns,
-    fast ? `${fast === z.turns.length ? 'Each time' : times(fast) === 'once' ? 'Once' : cap(times(fast))} it left fast, which people call ${up ? 'demand' : 'supply'}.` : '',
+    fast ? `${fast === z.turns.length ? (fast > 1 ? 'Each time it' : 'It') : `${cap(times(fast))} it`} left fast, which people call ${up ? 'demand' : 'supply'}.` : '',
     `It is ${z.side} because the last close, ${price(now)}, is ${(up ? now > z.top : now < z.bottom) ? (up ? 'above' : 'below') : 'inside'} it, and no close ${beyond} it has held${z.falseBreaks ? ` (${plural(z.falseBreaks, 'close')} went ${beyond} and came back)` : ''}.`,
     `I call it ${z.strength}, because of ${plural(z.turns.length, 'turn')}.`,
     `A close ${beyond} ${edge} would end it.`,
