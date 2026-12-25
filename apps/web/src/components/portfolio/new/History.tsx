@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, DataTable, KeyValue, SegmentedControl, SelectInput, Skeleton, TextInput, UiLink, Unavailable } from '@startova/ui';
-import { Money, WhoTag, chartHref } from '@/components/account/parts';
+import { Money, WhoTag, orderChart } from '@/components/account/parts';
 import { HISTORY_RANGES, firstDay, type HistoryRange } from '@/lib/account/overview';
 import { PRODUCT, moment, whoOf } from '@/lib/account/words';
 import { fmt, inr } from '@/lib/format';
@@ -61,7 +61,7 @@ export function History() {
         <>
           <DataTable caption="Closed trades" rows={data.rows} rowKey={(t) => t.id} empty={<span className="text-[13px] text-muted">{range === 'month' && !by && !search ? 'Nothing was closed this month.' : 'No closed trades like this.'}</span>} columns={[
             { key: 'closed', label: 'Closed', cell: (t) => moment(t.executedAt) },
-            { key: 'name', label: 'Contract', align: 'left', cell: (t) => <UiLink href={chartHref(t.symbol)} className="font-semibold hover:underline">{t.displayName}</UiLink> },
+            { key: 'name', label: 'Contract', align: 'left', cell: (t) => <UiLink href={orderChart(t.orderId, t.symbol, t)} className="font-semibold hover:underline">{t.displayName}</UiLink> },
             // The closing order sold a long position and bought back a short one.
             { key: 'side', label: 'Side', align: 'left', hideOnPhone: true, cell: (t) => (t.side === 'SELL' ? 'Long' : 'Short') },
             { key: 'product', label: 'Product', align: 'left', hideOnPhone: true, cell: (t) => PRODUCT[t.productType] },

@@ -38,7 +38,7 @@ const LEAST = 500;
  * "Trade-Chart", "Trade-Indicators" and "Trade-Contract"). It shows real candles
  * or says why there are none.
  */
-export function ChartPart({ instrument, contract, contractPrice, lines, onOrder }: { instrument: Instrument; contract: TradeContract | null; contractPrice: number | null; lines?: ChartPriceLine[]; onOrder: (side: 'buy' | 'sell') => void }) {
+export function ChartPart({ instrument, contract, contractPrice, lines, most, onOrder }: { instrument: Instrument; contract: TradeContract | null; contractPrice: number | null; lines?: ChartPriceLine[]; /** The most height it takes on the page, when another chart stands under it. */ most?: number; onOrder: (side: 'buy' | 'sell') => void }) {
   const phone = usePhone();
   const time = useWorkspaceStore(openTime);
   const setTime = useWorkspaceStore((s) => s.setChartTimeframe);
@@ -92,7 +92,7 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder 
     window.addEventListener('resize', read);
     return () => { watch.disconnect(); window.removeEventListener('resize', read); };
   }, [full, phone]);
-  const tall = full ? Math.max(280, screen - (phone ? 190 : 124)) : phone ? 330 : room;
+  const tall = full ? Math.max(280, screen - (phone ? 190 : 124)) : phone ? 330 : Math.min(room, most ?? room);
   const order = useCallback((side: 'buy' | 'sell') => { setFull(false); onOrder(side); }, [onOrder]);
 
   const times = <SegmentedControl label="Time of one candle" value={time} onChange={setTime} options={CHART_TIMEFRAMES.map((value) => ({ value, label: value }))} />;

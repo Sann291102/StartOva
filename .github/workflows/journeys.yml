@@ -55,6 +55,7 @@ jobs:
       WORKSTATION_MARKET_DISPLAY: 'on'
       WORKSTATION_STRUCTURE_SCAN: 'on'
       PAPER_EXECUTION_ENABLED: 'true'
+      INSTITUTIONAL_TRADERS: 'on'
       # One machine signs up a dozen people within minutes.
       RATE_LIMIT_AUTH_PER_MIN: '30'
       RATE_LIMIT_OTP_PER_MIN: '30'
@@ -113,7 +114,7 @@ jobs:
         run: >-
           npx playwright test every-route accessibility frame.spec public-pages.spec design-foundation core-path account-overview coupons-retired
           home-data-truth home-workspace markets-research.spec intelligence-pricing intelligence-sidebar
-          trade.spec tara-fvg tara-levels portfolio.spec alerts.spec settings.spec billing-pages intelligence-stage stage-light learning-v2 learning-library profile-settings sentinel-retired terms-consent
+          trade.spec tara-fvg tara-levels portfolio.spec alerts.spec settings.spec billing-pages intelligence-stage institutional-traders stage-light learning-v2 learning-library profile-settings sentinel-retired terms-consent
           admin-console admin-broadcast-confirm admin-intelligence-ops admin-learning-quality admin-paper-book
       - name: Server logs
         if: failure()

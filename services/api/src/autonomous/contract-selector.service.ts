@@ -127,6 +127,16 @@ export class ContractSelectorService {
   }
 
   /**
+   * A long option on any stock or index with a listed chain, by the same rules:
+   * the nearest expiry at least a day away, the liquid strike nearest to price, and
+   * the reward floor applied to the premium. The institutional options trader uses
+   * it for F&O stocks, which the brain's own market list does not name.
+   */
+  resolveOption(symbol: string, plan: LevelPlan, now: Date = new Date()): Promise<ContractOutcome> {
+    return this.viaOptions({ symbol: symbol.toUpperCase() }, plan, now);
+  }
+
+  /**
    * A future or spot instrument: the analysed instrument IS the traded one.
    *
    * The 1:3 was already proven in this price space by `deriveLevels`, so there
@@ -165,7 +175,7 @@ export class ContractSelectorService {
   }
 
   /** An index expressed through a long option. */
-  private async viaOptions(spec: TradableSpec, plan: LevelPlan, now: Date): Promise<ContractOutcome> {
+  private async viaOptions(spec: Pick<TradableSpec, 'symbol'>, plan: LevelPlan, now: Date): Promise<ContractOutcome> {
     const expiry = await this.pickExpiry(spec.symbol, now);
     if (!expiry) {
       return {

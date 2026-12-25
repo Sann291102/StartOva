@@ -549,4 +549,108 @@ const fvgFilled = template({
   },
 });
 
-export const SMC_TEMPLATES: QuestionTemplate[] = [smcOrder, smcNextStep, displacement, smcLimits, locateOrderBlock, obBounds, obStatusQ, fvgIdentify, fvgBounds, fvgWidth, fvgFilled];
+// ------------------------------------------------- the rulebook, seven steps
+
+type SweepWord = 'A sweep' | 'A break, not a sweep' | 'Too shallow to count';
+const sweepWord = (d: { pool: number; atr: number; low: number; close: number }): SweepWord => (d.close <= d.pool ? 'A break, not a sweep' : d.pool - d.low > 0.25 * d.atr ? 'A sweep' : 'Too shallow to count');
+
+const stepsSweep = template({
+  id: 'steps-sweep-measure',
+  lessonId: 'institutional-steps',
+  objectiveId: 'steps-measure',
+  format: 'multiple-choice',
+  difficulties: [1, 2, 3],
+  generate(rng, difficulty) {
+    const atr = rng.real(2, 20, 1), pool = rng.real(300, 2400, 1), kind = rng.int(0, 2), need = 0.25 * atr;
+    const under = kind === 2 ? need * rng.real(0.2, difficulty === 3 ? 0.85 : 0.6, 2) : need * rng.real(difficulty === 3 ? 1.2 : 1.6, 4, 2);
+    const low = round(pool - under), close = kind === 1 ? round(pool - under * rng.real(0.2, 0.7, 2)) : round(pool + atr * rng.real(0.1, 0.5, 2));
+    const d = { pool, atr, low, close }, answer = sweepWord(d);
+    const why: Record<SweepWord, string> = {
+      'A sweep': `The candle went ${num(round(pool - low))} under, more than 0.25 × ${num(atr, 1)} = ${num(need)}, and closed back above.`,
+      'A break, not a sweep': `The close of ${num(close)} is not back above ${num(pool, 1)}.`,
+      'Too shallow to count': `The candle went only ${num(round(pool - low))} under; the rule asks for more than 0.25 × ${num(atr, 1)} = ${num(need)}.`,
+    };
+    return mcq(
+      { templateId: this.id, objectiveId: this.objectiveId, difficulty, prompt: 'By the measure of the lesson, what is this candle?', scenario: `Two lows stand at ${num(pool, 1)}. ATR is ${num(atr, 1)}. The next candle has a low of ${num(low)} and closes at ${num(close)}.`, explanation: why[answer], data: d },
+      { text: answer, explanation: why[answer] },
+      (Object.keys(why) as SweepWord[]).filter((w) => w !== answer).map((w) => ({ text: w, explanation: `Not here. ${why[answer]}` })),
+    );
+  },
+  solve(q) {
+    return keyOf(q, sweepWord(q.data as { pool: number; atr: number; low: number; close: number }));
+  },
+});
+
+const stepsMove = template({
+  id: 'steps-move-size',
+  lessonId: 'institutional-steps',
+  objectiveId: 'steps-measure',
+  format: 'numeric',
+  difficulties: [1, 2, 3],
+  generate(rng, difficulty) {
+    const atr = rng.real(2, 20, 1), open = rng.real(300, 2400, difficulty === 1 ? 0 : 1), answer = round(open + 1.5 * atr);
+    return numeric(
+      { templateId: this.id, objectiveId: this.objectiveId, difficulty, prompt: 'A move up starts at this open. What is the lowest close, within six candles, at which it counts as a strong move?', scenario: `The first candle opens at ${num(open, 1)}. ATR is ${num(atr, 1)}.`, explanation: `1.5 × ${num(atr, 1)} = ${num(1.5 * atr)}, added to ${num(open, 1)}.`, data: { atr, open } },
+      answer, 0.02, undefined,
+      [{ value: round(open + atr), explanation: 'That is one ATR. The rule asks for one and a half.' }, { value: round(open - 1.5 * atr), explanation: 'That is the measure for a move down.' }],
+    );
+  },
+  solve(q) {
+    const { atr, open } = q.data as { atr: number; open: number };
+    return round(open + 1.5 * atr);
+  },
+});
+
+const REACHED = [
+  { s: 'Equal lows were swept, a strong move followed, and a candle has just closed above the last swing high.', a: 'Waiting for the return to the block' },
+  { s: 'Equal lows were swept and price closed back above them. No strong move has followed yet.', a: 'Waiting for a strong move' },
+  { s: 'A sweep and a strong move are done. No candle has closed above the last swing high.', a: 'Waiting for a break of structure' },
+  { s: 'Every step up to the break of structure is done. Price has now traded back into the block for the first time.', a: 'All steps are done' },
+  { s: 'Structure broke after the sweep, and then price traded under the low of the sweep.', a: 'The setup has ended' },
+  { s: 'After the strong move, price came back into the block before any candle closed above the last swing high.', a: 'The setup has ended' },
+  { s: 'Structure broke after the sweep, and then a candle closed below the bottom of the block.', a: 'The setup has ended' },
+] as const;
+
+const stepsState = template({
+  id: 'steps-state-of-setup',
+  lessonId: 'institutional-steps',
+  objectiveId: 'steps-state',
+  format: 'multiple-choice',
+  difficulties: [1, 2, 3],
+  generate(rng, difficulty) {
+    const item = rng.pick(REACHED), level = rng.real(300, 2400, 1), all = Array.from(new Set(REACHED.map((r) => r.a)));
+    return mcq(
+      { templateId: this.id, objectiveId: this.objectiveId, difficulty, prompt: 'Where does this setup stand in the rulebook?', scenario: `The equal lows are at ${num(level, 1)}. ${item.s}`, explanation: `${item.a}. The steps count only in their order: liquidity, sweep, strong move, break of structure, order block, first return.`, data: { s: item.s } },
+      { text: item.a, explanation: 'Correct.' },
+      rng.shuffle(all.filter((a) => a !== item.a)).slice(0, 3).map((text) => ({ text, explanation: 'The steps described do not lead there.' })),
+    );
+  },
+  solve(q) {
+    return keyOf(q, REACHED.find((r) => r.s === (q.data as { s: string }).s)!.a);
+  },
+});
+
+const PROOF_STATEMENTS = [
+  { s: 'an order block shows which institution traded there.', t: false, why: 'It is a candle before a fast move. It names nobody.' },
+  { s: 'the published FII and DII cash figures describe the whole market, not one stock.', t: true, why: 'They are totals of a finished day.' },
+  { s: 'a setup is complete on the candle that breaks structure.', t: false, why: 'The first return to the block has not happened yet.' },
+  { s: 'a fair value gap is recorded but not required.', t: true, why: 'Step five is extra evidence in the rulebook.' },
+  { s: 'a missing reading counts as agreement.', t: false, why: 'A missing reading counts for nothing.' },
+] as const;
+
+const stepsProof = template({
+  id: 'steps-proof-tf',
+  lessonId: 'institutional-steps',
+  objectiveId: 'steps-limits',
+  format: 'true-false',
+  difficulties: [1, 2, 3],
+  generate(rng, difficulty) {
+    const item = rng.pick(PROOF_STATEMENTS);
+    return trueFalse({ templateId: this.id, objectiveId: this.objectiveId, difficulty, prompt: `True or false: ${item.s}`, explanation: item.why, data: { s: item.s } }, item.t, item.why);
+  },
+  solve(q) {
+    return PROOF_STATEMENTS.find((x) => x.s === (q.data as { s: string }).s)!.t ? 'true' : 'false';
+  },
+});
+
+export const SMC_TEMPLATES: QuestionTemplate[] = [smcOrder, smcNextStep, displacement, smcLimits, locateOrderBlock, obBounds, obStatusQ, fvgIdentify, fvgBounds, fvgWidth, fvgFilled, stepsSweep, stepsMove, stepsState, stepsProof];

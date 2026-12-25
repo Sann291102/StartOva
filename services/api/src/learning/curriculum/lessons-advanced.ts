@@ -296,6 +296,59 @@ export const ADVANCED_LESSONS: Lesson[] = [
     commonMistakes: ['Using candle 2’s range as the gap.', 'Comparing candle 1’s close with candle 3’s open.'],
   },
   {
+    id: 'institutional-steps',
+    track: 'advanced',
+    topic: 'smart-money-concepts',
+    title: 'Seven steps, in order: how the institutional traders read a chart',
+    summary: 'The one rulebook StartOva’s institutional traders follow, step by step, with the measure behind each step and what ends a setup.',
+    minutes: 15,
+    prerequisites: ['order-blocks', 'fair-value-gaps'],
+    objectives: [
+      { id: 'steps-measure', text: 'Apply the measures of a sweep and of a strong move in ATR.', concept: 'displacement' },
+      { id: 'steps-state', text: 'Say which step a setup has reached, or what ended it.', concept: 'smart-money-concepts' },
+      { id: 'steps-limits', text: 'Separate what a price pattern shows from what institutional data shows.', concept: 'smart-money-concepts' },
+    ],
+    sections: [
+      {
+        heading: 'Why the order matters',
+        paragraphs: [
+          'Each step on its own is common. A sweep happens every day, and so does a gap. The rulebook counts a setup only when the steps follow one another: liquidity, sweep, strong move, break of structure, order block, and then the first return.',
+          'The candle that breaks structure is step four. It is never the end of the sequence, because the return has not happened yet.',
+        ],
+        illustration: 'seven-steps',
+      },
+      {
+        heading: 'The measure of each step',
+        paragraphs: ['ATR is the average size of recent candles. Measuring in ATR lets one rule fit a stock at ₹400 and an index at 24,000.'],
+        points: [
+          '1. Liquidity: two or more lows within 0.25 ATR of each other, or the low of the day before.',
+          '2. Sweep: a candle trades more than 0.25 ATR below them and closes back above.',
+          '3. Strong move: price leaves by at least 1.5 ATR within six candles.',
+          '4. Break of structure: a candle closes above the last confirmed swing high.',
+          '5. Fair value gap: recorded when the move leaves one, and not required.',
+          '6. Order block: the last down candle before the move, from its high to its low.',
+          '7. Return: the first time price trades back into the block.',
+        ],
+      },
+      {
+        heading: 'What ends a setup',
+        paragraphs: ['A setup ends when price trades past the end of the sweep, when a candle closes through the block, when price comes back before structure broke, or when the trading day is over. A swing is confirmed two candles after it forms, so nothing on the chart is moved afterwards.'],
+      },
+      {
+        heading: 'Patterns are not proof',
+        paragraphs: [
+          'Order blocks and gaps are shapes in price. They do not show who traded. Figures such as FII and DII flows and open interest come from institutions, but they describe the whole market, often a day late.',
+          'StartOva therefore shows the two apart, and tests the whole rulebook on past candles after costs before it is trusted.',
+        ],
+      },
+    ],
+    keyTerms: [
+      { term: 'ATR', meaning: 'The usual size of a recent candle, with the gaps between candles counted.' },
+      { term: 'Confirmed swing', meaning: 'A high or low with two smaller candles closed on each side.' },
+    ],
+    commonMistakes: ['Treating the breakout candle as the return.', 'Calling a close below the lows a sweep.', 'Reading an order block as evidence of who traded.'],
+  },
+  {
     id: 'risk-advanced',
     track: 'advanced',
     topic: 'risk-management',

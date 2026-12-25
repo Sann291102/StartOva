@@ -323,6 +323,10 @@ export default defineConfig({
       'src/paper-execution/paper-engine-parity.spec.ts',
       // Skipped unless TEST_DATABASE_URL names a throwaway database.
       'src/paper-execution/zone-lifecycle.spec.ts',
+      // The institutional traders: switches, watcher, test on past candles, readings, entry, and who sees which price.
+      // The .db one takes a setup from the candles to the click on a real database (needs TEST_DATABASE_URL).
+      'src/institutional/institutional.spec.ts',
+      'src/institutional/institutional.db.spec.ts',
       // The agent paper book (M4-B phase 4): pure aggregation, bounds and read-only boundary.
       'src/paper-execution/zone-book.spec.ts',
       // M4-B orphaned-position recovery rules.

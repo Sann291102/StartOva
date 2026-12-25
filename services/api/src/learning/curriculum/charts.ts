@@ -266,6 +266,25 @@ function volatility(): ChartSpec {
   return quiet.spec('ATR averages how far price travels per bar, gaps included. It measures movement, not direction.');
 }
 
+/** The seven steps, on candles the rulebook itself reads as one complete long setup (asserted in the lesson's spec). */
+function sevenSteps(): ChartSpec {
+  const s = new Script(107, seededRng(14), 0);
+  const quiet = 15;
+  for (let i = 0; i < quiet; i++) s.bar(i % 2 ? 106.6 : 107, { o: i % 2 ? 107 : 106.6, h: i % 2 ? 108 : 107.9, l: i % 2 ? 106 : 106.1 });
+  const rows: Array<[o: number, h: number, l: number, c: number, mark?: string]> = [
+    [106, 106.6, 104.8, 105], [105, 105.4, 102.6, 103], [103, 103.4, 100.1, 101], [101, 103.6, 100.8, 103.2], [103.2, 105, 102.8, 104.6],
+    [104.6, 105.2, 103.8, 104], [104, 104.3, 102, 102.4], [102.4, 102.8, 100, 100.9, '1 Equal lows'], [100.9, 102.9, 100.7, 102.4], [102.4, 102.8, 101.2, 101.5],
+    [101.5, 101.8, 98.2, 100.8, '2 Sweep, closed back'], [100.8, 101.6, 100.3, 100.6], [100.6, 103.6, 100.5, 103.4, '3 Strong move'], [103.4, 106.8, 103.2, 106.5, '4 Structure breaks'],
+    [106.5, 108, 105.9, 107.6], [107.6, 108.2, 106.4, 106.8], [106.8, 107, 104.6, 104.9], [104.9, 105.1, 102.6, 102.9], [102.9, 103.2, 101.2, 102.6, '7 First return'],
+    [102.6, 104.6, 102.3, 104.4], [104.4, 106.2, 104, 105.9],
+  ];
+  const above = ['3 Strong move', '4 Structure breaks'];
+  for (const [o, h, l, c, mark] of rows) s.bar(c, { o, h, l, ...(mark ? { mark, below: !above.includes(mark) } : {}) });
+  s.note({ kind: 'zone', top: 105.9, bottom: 103.6, from: quiet + 13, to: quiet + 17, label: '5 Fair value gap', tone: 'neutral' });
+  s.note({ kind: 'zone', top: 101.6, bottom: 100.3, from: quiet + 11, to: quiet + 18, label: '6 Order block', tone: 'neutral' });
+  return s.spec('The seven steps of the rulebook on one stretch of candles. A short is the same picture upside down.');
+}
+
 const BUILDERS: Record<string, () => ChartSpec> = {
   'candle-anatomy': candleAnatomy,
   'candle-patterns': candlePatterns,
@@ -275,6 +294,7 @@ const BUILDERS: Record<string, () => ChartSpec> = {
   'structure-break': structureBreak,
   'liquidity-sweep': liquiditySweep,
   'smc-sequence': smcSequence,
+  'seven-steps': sevenSteps,
   'order-block': orderBlock,
   'fair-value-gap': fairValueGap,
   'risk-reward': riskReward,

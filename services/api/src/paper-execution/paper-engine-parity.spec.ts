@@ -430,6 +430,7 @@ describe('structure: one fill model, one simulated OMS', () => {
   const entries = [
     'paper-execution/paper-execution.service.ts',
     'paper-execution/zone-execution.service.ts',
+    'paper-execution/institutional-execution.service.ts',
     'autonomous/autonomous-execution.service.ts',
   ];
   const managers = ['paper-execution/position-manager.service.ts', 'autonomous/autonomous-position-manager.service.ts'];
@@ -466,7 +467,7 @@ describe('ownership: each profile has exactly one executor', () => {
     for (const agent of DEFAULT_ALLOWED_AGENTS) expect(NON_SCHEDULER_AGENTS).not.toContain(agent);
   });
 
-  it('the Path A scheduler serves its own agents and skips the other two', () => {
+  it('the Path A scheduler serves its own agents and skips the others', () => {
     for (const agent of DEFAULT_ALLOWED_AGENTS) {
       expect(classifyAgentOwnership(agent)).toEqual({ schedulerServes: true, claimedBy: null, orphanedByCasing: false });
     }

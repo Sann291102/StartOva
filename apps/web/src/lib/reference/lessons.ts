@@ -16,5 +16,6 @@ export const LESSON_NAMES: ReadonlyArray<{ id: string; title: string }> = [
   { id: 'smc-framework', title: 'Smart Money Concepts: the sequence' },
   { id: 'order-blocks', title: 'Order blocks' },
   { id: 'fair-value-gaps', title: 'Fair value gaps' },
+  { id: 'institutional-steps', title: 'Seven steps, in order: how the institutional traders read a chart' },
   { id: 'risk-advanced', title: 'Expectancy, drawdown and losing streaks' },
 ];

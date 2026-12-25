@@ -11,6 +11,8 @@ const AGENT_NAMES: Record<string, string> = {
   'autonomous-position-manager': 'Position Manager',
   'trader-ceo': 'Trader CEO',
   'zone-structure': 'Zone Trading Agent',
+  'institutional-stocks': 'Institutional Stock Trader',
+  'institutional-options': 'Institutional Options Trader',
   'sentinel-alpha': 'Sentinel Alpha Agent',
   'sentinel-beta': 'Sentinel Beta Agent',
   'sentinel-gamma': 'Sentinel Gamma Agent',

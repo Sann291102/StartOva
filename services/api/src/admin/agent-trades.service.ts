@@ -7,6 +7,8 @@ import { ExecutionControlService } from '../paper-execution/execution-control.se
 import { AUTONOMOUS_AGENT } from '../paper-execution/execution-ownership';
 import { rejectCheckLabel } from '../paper-execution/execution-policy';
 import { PositionManagerService } from '../paper-execution/position-manager.service';
+import { institutionalOn, paperMode } from '../institutional/switches';
+import { INSTITUTIONAL_AGENTS, institutionalCheckLabel } from '../paper-execution/institutional-execution';
 import { ZONE_AGENT, zoneCheckLabel } from '../paper-execution/zone-execution';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketPriceService } from '../sim/market-price.service';
@@ -401,7 +403,7 @@ export class AgentTradesService {
         agent: g.agent,
         agentName: agentName(g.agent),
         checkId: g.checkId,
-        label: g.checkId ? (g.agent === ZONE_AGENT ? zoneCheckLabel(g.checkId) : rejectCheckLabel(g.checkId)) : null,
+        label: g.checkId ? (g.agent === ZONE_AGENT ? zoneCheckLabel(g.checkId) : INSTITUTIONAL_AGENTS.includes(g.agent) ? institutionalCheckLabel(g.checkId) : rejectCheckLabel(g.checkId)) : null,
         count: g._count._all,
         lastAt: g._max.at?.toISOString() ?? null,
         lastReason: samples.find((s) => s.agent === g.agent && s.checkId === g.checkId)?.reason ?? null,
@@ -419,6 +421,7 @@ function envOn(name: string): boolean {
 function agentSwitchOn(agent: string): boolean {
   if (agent === AUTONOMOUS_AGENT) return autonomousExecutionEnabled() && envOn('AUTONOMOUS_OBSERVER_ENABLED');
   if (agent === ZONE_AGENT) return envOn('PAPER_EXECUTION_ENABLED') && envOn('ZONE_PAPER_EXECUTION');
+  if (INSTITUTIONAL_AGENTS.includes(agent)) return envOn('PAPER_EXECUTION_ENABLED') && institutionalOn() && paperMode() !== 'off';
   return envOn('PAPER_EXECUTION_ENABLED');
 }
 

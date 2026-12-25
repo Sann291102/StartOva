@@ -1,5 +1,6 @@
 import { buildOptionSymbol } from '@/lib/oms';
 import { resolveExpiry } from '@/lib/options/expiry';
+import { readSetupRef, type SetupRef } from './setup';
 
 /**
  * What `/trade` shows, read from its address. Reload, Back, a sent link and Tara
@@ -32,6 +33,8 @@ export interface TradeAddress {
   contract: TradeContract | null;
   side: 'BUY' | 'SELL' | null;
   strategy: string | null;
+  /** The agent's trade whose setup is drawn. */
+  setup: SetupRef | null;
   /** The order page of a phone. */
   ordering: boolean;
   /** The page that chooses the layout. */
@@ -69,6 +72,7 @@ export function readTrade(params: { get(name: string): string | null }, now: num
     contract,
     side: action === 'buy' ? 'BUY' : action === 'sell' ? 'SELL' : null,
     strategy: params.get('strategy'),
+    setup: readSetupRef(params.get('setup')),
     ordering: params.get('order') === '1',
     layouts: params.get('layouts') === '1',
   };

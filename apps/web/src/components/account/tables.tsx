@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { Button, DataTable, Tag, UiLink, buttonClasses, cn, type DataColumn } from '@startova/ui';
 import { PRODUCT, STATUS, TYPE, clockSeconds, moment, nameOf, openerOf, priceOf, sideOf, whoOf } from '@/lib/account/words';
 import { fmt, inr } from '@/lib/format';
-import type { OrderDto, PositionDto, TradeDto } from '@/lib/oms';
-import { Money, WhoTag, chartHref } from './parts';
+import type { OrderAttribution, OrderDto, PositionDto, TradeDto } from '@/lib/oms';
+import { Money, WhoTag, orderChart, positionChart } from './parts';
 
 /** The lists of the paper account. Trade and Portfolio draw the same rows with their own last column. */
 
@@ -23,7 +23,7 @@ export function PositionsTable({ rows, action, selected, onSelect, maxHeight, em
         <button type="button" aria-pressed={selected === p.id} onClick={() => onSelect(p)} className={cn('-ml-px block min-h-[44px] w-full border-l-[3px] py-1 pl-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', selected === p.id ? 'border-accent' : 'border-transparent')}>
           <b className="block font-semibold">{p.displayName}</b><span className="text-[12px] text-muted">{PRODUCT[p.productType]}</span>
         </button>
-      ) : <UiLink href={chartHref(p.symbol)} className="font-semibold hover:underline">{p.displayName}</UiLink>),
+      ) : <UiLink href={positionChart(p)} className="font-semibold hover:underline">{p.displayName}</UiLink>),
     },
     { key: 'side', label: 'Side', align: 'left', cell: (p) => <Side quantity={p.quantity} /> },
     { key: 'quantity', label: 'Quantity', cell: (p) => Math.abs(p.quantity) },
@@ -51,7 +51,7 @@ export function PositionLines({ rows, onExit, onModify, empty = NO_POSITIONS }: 
           <div className="flex gap-2 pt-2.5">
             <Button variant="danger" aria-label={`Exit ${p.displayName}`} onClick={() => onExit(p)}>Exit</Button>
             <Button variant="outline" aria-label={`Modify ${p.displayName}`} onClick={() => onModify(p)}>Modify</Button>
-            <UiLink href={chartHref(p.symbol)} className={buttonClasses({ variant: 'outline' })}>Chart</UiLink>
+            <UiLink href={positionChart(p)} className={buttonClasses({ variant: 'outline' })}>Chart</UiLink>
           </div>
         </li>
       ))}
@@ -60,7 +60,7 @@ export function PositionLines({ rows, onExit, onModify, empty = NO_POSITIONS }: 
 }
 
 const tone: Partial<Record<OrderDto['status'], string>> = { FILLED: 'text-up-text', REJECTED: 'text-down-text', CANCELLED: 'text-muted', EXPIRED: 'text-muted' };
-const orderName = (r: { instrument?: { displayName: string; symbol: string }; instrumentId: string }) => (r.instrument ? <UiLink href={chartHref(r.instrument.symbol)} className="font-semibold hover:underline">{r.instrument.displayName}</UiLink> : <b>{nameOf(r)}</b>);
+const orderName = (r: OrderAttribution & { id: string; orderId?: string; instrument?: { displayName: string; symbol: string }; instrumentId: string }) => (r.instrument ? <UiLink href={orderChart(r.orderId ?? r.id, r.instrument.symbol, r)} className="font-semibold hover:underline">{r.instrument.displayName}</UiLink> : <b>{nameOf(r)}</b>);
 
 export function OrdersTable({ rows, action, maxHeight, empty }: { rows: readonly OrderDto[]; action: (o: OrderDto) => ReactNode; maxHeight?: number; empty: string }) {
   return (

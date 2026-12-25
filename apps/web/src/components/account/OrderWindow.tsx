@@ -6,7 +6,7 @@ import { wrongCount } from '@/lib/account/position';
 import { PRODUCT, STATUS, TYPE, isWaiting, moment, nameOf, whoOf } from '@/lib/account/words';
 import { fmt, inr } from '@/lib/format';
 import { cancelOrder, modifyOrder, type OrderDto } from '@/lib/oms';
-import { Money, chartHref, useAction } from './parts';
+import { Money, orderChart, useAction } from './parts';
 
 /** An order that waits for a price can be changed; a partly filled one can only be cancelled. */
 export const changeable = (o: OrderDto) => isWaiting(o) && o.status !== 'PARTIALLY_FILLED' && o.type !== 'MARKET';
@@ -52,7 +52,7 @@ function Window({ order: o, onClose }: { order: OrderDto; onClose: () => void })
       <>
         {edit && <Button disabled={busy || !ready} onClick={() => void save()}>{busy ? 'Working…' : 'Save the change'}</Button>}
         {isWaiting(o) && <Button variant="danger" disabled={busy} onClick={() => void run(() => cancelOrder(o.id)).then((ok) => { if (ok) onClose(); })}>Cancel order</Button>}
-        {o.instrument && <UiLink href={chartHref(o.instrument.symbol)} className={buttonClasses({ variant: 'outline' })}>See on chart</UiLink>}
+        {o.instrument && <UiLink href={orderChart(o.id, o.instrument.symbol, o)} className={buttonClasses({ variant: 'outline' })}>See on chart</UiLink>}
         <Button variant="outline" disabled={busy} onClick={onClose}>Close</Button>
       </>
     }>

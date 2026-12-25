@@ -42,6 +42,7 @@ export * from './trailing';
 export * from './option-premium';
 export * from './decision';
 export * from './engine';
+export * from './institutional';
 
 // Fixtures are exported deliberately. They are how a known setup is replayed
 // through the real core into the real paper executor without touching a

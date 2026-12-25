@@ -6270,3 +6270,97 @@ model OptionPositioningSnapshot {
   @@unique([symbol, tradingDate])
   @@index([tradingDate])
 }
+
+/// The setup an agent traded, as it stood at the moment of the decision: one row per
+/// agent trade, read only from candles that had closed by then. Append-only: a database
+/// trigger refuses UPDATE and DELETE, so a chart always draws what was decided.
+/// `plan` and the prices of `steps` are shown to the owner's admin accounts only.
+model SetupRecord {
+  id                String   @id @default(uuid())
+  /// 'intent:<ExecutionIntent.id>' or 'brain:<AutonomousTrade.id>'. A plain reference: the record outlives the trade.
+  tradeKey     String   @unique
+  agent        String
+  strategyId   String
+  strategyName String
+  ruleVersion  String
+  /// The stock or index the setup was found on; the contract stands in `contract`.
+  symbol       String
+  /// Candle time the setup was read on: '5m' | '15m'
+  timeframe    String
+  /// 'long' | 'short', of the stock or index
+  side         String
+  decidedAt    DateTime
+  /// Open time of the newest closed candle at the decision.
+  candleAt     DateTime
+  /// [{ key, label, result, text, at, to?, points?, price?, top?, bottom? }], times in epoch ms
+  steps        Json
+  /// { entry, stop, target } in the prices of the stock or index; stop and target are null when the agent planned on the contract alone
+  plan         Json
+  /// { symbol, optionType, strike, expiry, entry, stop, target } when a contract was traded; else null
+  contract     Json?
+  /// Institutional and indicator readings at that moment, each with its own date.
+  proof        Json?
+  createdAt    DateTime @default(now())
+
+  @@index([symbol, decidedAt])
+}
+
+/// A setup the institutional watcher follows, one row per sweep. The row moves on
+/// with each closed candle until it is returned to, traded or ended.
+model InstitutionalSetup {
+  id           String    @id @default(uuid())
+  /// symbol | side | sweep candle | rule version
+  setupKey     String    @unique
+  symbol       String
+  /// 'STOCK' | 'INDEX'
+  kind         String
+  /// 'long' | 'short'
+  side         String
+  ruleVersion  String
+  /// 'swept' | 'moved' | 'waiting_return' | 'returned' | 'ended'
+  state        String
+  endedReason  String?
+  sweepAt      DateTime
+  /// Open time of the newest closed candle it was judged on.
+  candleAt     DateTime
+  /// Open time of the candle that came back into the block.
+  returnedAt   DateTime?
+  stepsDone    Int
+  steps        Json
+  /// Server-only: { atr, extreme, blockTop, blockBottom, nextPool }
+  levels       Json
+  biggerResult String
+  proof        Json?
+  /// What the plan would have done without an order, so watching is measured too:
+  /// 'open' | 'target' | 'stop' | 'session_end' | 'no_plan'
+  watchResult  String?
+  watchR       Decimal?  @db.Decimal(8, 3)
+  /// { entry, stop, target } of that plan (server-only)
+  watchPlan    Json?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @default(now()) @updatedAt
+
+  @@index([state, candleAt])
+  @@index([sweepAt])
+  @@index([symbol, sweepAt])
+}
+
+/// One test of the institutional rulebook on past candles, with costs. The newest
+/// finished row of the current rule version decides whether agents may trade it.
+model InstitutionalMeasurement {
+  id          String    @id @default(uuid())
+  ruleVersion String
+  /// 'running' | 'done' | 'failed'
+  status      String
+  symbols     Int       @default(0)
+  read        Int       @default(0)
+  fromDay     String?
+  toDay       String?
+  passed      Boolean?
+  report      Json?
+  error       String?
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+
+  @@index([ruleVersion, startedAt])
+}

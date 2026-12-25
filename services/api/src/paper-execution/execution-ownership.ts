@@ -49,6 +49,7 @@
  */
 
 import { autonomousIndianSpecs } from '@startova/market-data';
+import { INSTITUTIONAL_AGENTS } from './institutional-execution';
 import { ZONE_AGENT } from './zone-execution';
 
 /** The agent identity `AutonomousExecutionService` (Path B) trades under. */
@@ -86,7 +87,8 @@ export function autonomousAccountLists(): { allowedSymbols: string[]; allowedAge
 // `ZONE_AGENT` (M4-B) is run by `ZoneExecutionService` from evidence records.
 // Path A must never offer its profile to `runProfile`, which would ask
 // Sentinel for an index-option read on a profile that trades stocks.
-export const NON_SCHEDULER_AGENTS: readonly string[] = [AUTONOMOUS_AGENT, ZONE_AGENT];
+// The institutional traders are run by `InstitutionalExecutionService` from their own setups.
+export const NON_SCHEDULER_AGENTS: readonly string[] = [AUTONOMOUS_AGENT, ZONE_AGENT, ...INSTITUTIONAL_AGENTS];
 
 export interface AgentOwnership {
   /** Whether `ExecutionSchedulerService` should run this profile at all. */

@@ -5,7 +5,7 @@ import { Button, KeyValue, SegmentedControl, Skeleton, Tag, UiLink, Unavailable,
 import { Ask, type Asked } from '@/components/account/Ask';
 import { ManagePosition, type ManageTab } from '@/components/account/ManagePosition';
 import { OrderWindow, changeable } from '@/components/account/OrderWindow';
-import { Money, RowAction, chartHref, useAccount } from '@/components/account/parts';
+import { Money, RowAction, positionChart, useAccount } from '@/components/account/parts';
 import { NO_POSITIONS, OrderLines, OrdersTable, PositionLines, PositionsTable, Price, Result, TradeLines, TradesTable } from '@/components/account/tables';
 import { storyOf } from '@/lib/account/position';
 import { dayKey, isWaiting, nameOf, sideOf } from '@/lib/account/words';
@@ -173,7 +173,7 @@ function Chosen({ position: p, orders, trades, onExit, onManage }: { position: P
           <Button variant="outline" onClick={() => onManage('part')}>Modify</Button>
           <Button variant="outline" onClick={() => onManage('add')}>Add quantity</Button>
           <Button variant="outline" onClick={() => onManage('exits')}>My own exits</Button>
-          <UiLink href={chartHref(p.symbol)} className={buttonClasses({ variant: 'outline' })}>See on chart</UiLink>
+          <UiLink href={positionChart(p)} className={buttonClasses({ variant: 'outline' })}>See on chart</UiLink>
         </div>
       </div>
     </div>

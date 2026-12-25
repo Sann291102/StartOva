@@ -1,0 +1,130 @@
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { expect, test, type Page } from '@playwright/test';
+import { API, accessToken, grantIntelligence, newPerson, registerAndVerify } from './helpers';
+
+/**
+ * An agent's trade, opened from the Portfolio: Tara draws its setup without being
+ * asked, on the stock itself or on both the contract and its index. And the tab
+ * "Institutional Traders", with the agents at work.
+ *
+ * Against a RUNNING isolated stack whose prices are TEST DATA. Everything in the app
+ * is real. An agent trades only in market hours, so its decision is written into the
+ * throwaway database here, around an order the real paper engine fills.
+ */
+const FEED = process.env.E2E_BRIDGE_URL, DB = process.env.DATABASE_URL;
+test.skip(process.env.E2E_FEED_STATE !== 'up' || !FEED || !DB, 'needs the TEST DATA feed and the throwaway database');
+test.use({ actionTimeout: 15_000 });
+const SLOW = { timeout: 30_000 };
+
+const repo = createRequire(resolve(__dirname, '../../../package.json'));
+const { PrismaClient } = repo('@prisma/client') as typeof import('@prisma/client');
+const prisma = new PrismaClient({ datasources: { db: { url: DB } } });
+test.beforeAll(async ({ request }) => { for (const s of ['TESTTWO', 'NIFTY']) await request.get(`${FEED}/test/setup?symbol=${s}`); });
+test.afterAll(async ({ request }) => { for (const s of ['TESTTWO', 'NIFTY']) await request.get(`${FEED}/test/setup?symbol=${s}&off=1`); await prisma.$disconnect(); });
+
+/** Noon of the newest trading day: the candle on which price came back in the test candles. */
+function returnedAt(): number {
+  const day = new Date(Date.now() + 19_800_000).toISOString().slice(0, 10);
+  let t = Date.parse(`${day}T12:00:00+05:30`);
+  while ([0, 6].includes(new Date(t + 19_800_000).getUTCDay()) || t + 300_000 > Date.now()) t -= 86_400_000;
+  return t;
+}
+
+async function person(page: Page, tag: string, admin: boolean) {
+  await registerAndVerify(page, newPerson(tag));
+  const token = await accessToken(page), headers = { Authorization: `Bearer ${token}` };
+  await grantIntelligence(page.request, token);
+  expect((await page.request.put(`${API}/discipline/rules`, { headers, data: { maxMinutes: 1440, maxTrades: 50, maxLoss: 500_000 } })).status()).toBe(200);
+  const me = (await (await page.request.get(`${API}/auth/me`, { headers })).json()) as { id: string };
+  if (admin) await prisma.user.update({ where: { id: me.id }, data: { isAdmin: true } });
+  return { id: me.id, headers };
+}
+
+/** A paper trade of an agent on this account: the order is the engine's, the decision is written as the agent writes it. */
+async function agentTrade(page: Page, who: Awaited<ReturnType<typeof person>>, t: { agent: string; symbol: string; contract: string; quantity: number; option: 'CE' | null; stop: number; target: number }) {
+  const placed = await page.request.post(`${API}/sim/orders`, { headers: who.headers, data: { symbol: t.contract, side: 'BUY', type: 'MARKET', productType: t.option ? 'NRML' : 'CNC', quantity: t.quantity } });
+  expect(placed.status(), await placed.text()).toBe(201);
+  const order = (await placed.json()) as { id: string; instrumentId: string; avgFillPrice: string }, paid = Number(order.avgFillPrice), at = new Date(returnedAt() + 320_000);
+  const profile = await prisma.executionProfile.create({ data: { name: `${t.agent}-${order.id}`, agent: t.agent, symbol: t.symbol, accountUserId: who.id, accountScope: 'USER_PAPER', environment: 'PAPER', enabled: false } });
+  const intent = await prisma.executionIntent.create({
+    data: {
+      profileId: profile.id, idempotencyKey: order.id, status: 'FILLED', agent: t.agent, strategyId: 'agent-smc-structure-shift', strategyName: 'Smart Money Structure Shift', symbol: t.symbol, underlyingSpot: 24_000, side: 'BUY', instrumentKind: t.option ? 'OPTION' : 'EQUITY', optionType: t.option, bias: 'bullish',
+      contractSymbol: t.contract, lots: 1, quantity: t.quantity, productType: t.option ? 'NRML' : 'CNC', orderType: 'MARKET', plannedEntryPrice: paid, stopPrice: paid * t.stop, targetPrice: paid * t.target, decidedAt: at,
+    },
+  });
+  await prisma.order.update({ where: { id: order.id }, data: { executionIntentId: intent.id, placedByAgent: t.agent } });
+  await prisma.executionPosition.create({
+    data: { intentId: intent.id, profileId: profile.id, userId: who.id, instrumentId: order.instrumentId, contractSymbol: t.contract, productType: t.option ? 'NRML' : 'CNC', symbol: t.symbol, optionType: t.option, state: 'EXITING', quantity: t.quantity, initialQuantity: t.quantity, entryPrice: paid, entryAt: at, stopPrice: paid * t.stop, targetPrice: paid * t.target, highWaterPrice: paid, lowWaterPrice: paid },
+  });
+  return { order, intent, paid };
+}
+
+/** What Tara has on the open chart, by its labels. */
+const drawn = (page: Page) => page.getByRole('list', { name: 'Drawn on the chart' }).getByRole('listitem').allTextContents();
+
+const expiry = async (page: Page) => ((await (await page.request.get(`${FEED}/optionchain/expirylist?symbol=NIFTY`)).json()) as { expiries: string[] }).expiries[0]!;
+
+test('a NIFTY 50 option of an agent, opened from the Portfolio: the contract with its position, NIFTY with the setup', async ({ page }) => {
+  const me = await person(page, 'agentoption', true), day = await expiry(page);
+  const chain = (await (await page.request.get(`${FEED}/optionchain?symbol=NIFTY&expiry=${day}`)).json()) as { spot: number };
+  const strike = Math.round(chain.spot / 50) * 50;
+  await agentTrade(page, me, { agent: 'sentinel-alpha', symbol: 'NIFTY', contract: `NIFTY:${day.replace(/-/g, '')}:${strike}:CE`, quantity: 75 * 65, option: 'CE', stop: 0.8, target: 1.5 });
+  await page.goto('/portfolio?view=positions');
+  await page.getByRole('table', { name: 'Open positions' }).getByRole('link').first().click();
+  await expect(page).toHaveURL(/\/trade\?.*strike=.*setup=position/);
+  const story = page.getByTestId('agent-setup');
+  await expect(story).toHaveAttribute('data-status', 'ok', SLOW);
+  await expect(story).toContainText('Sentinel Alpha Agent');
+  await expect(story.getByRole('list', { name: 'Steps of the setup' }).getByRole('listitem').first()).toContainText('Break of structure');
+  // The contract: its own premium levels and the moments of the setup.
+  await expect.poll(() => drawn(page), SLOW).toEqual(expect.arrayContaining([expect.stringMatching(/^Long, target /), expect.stringMatching(/^Stop /), 'Break of structure']));
+  // NIFTY beside it, with the setup itself.
+  const under = page.getByTestId('setup-underlying');
+  await under.scrollIntoViewIfNeeded();
+  await expect(under).toHaveAttribute('data-shapes', /^[2-9]/, SLOW);
+  await expect(under.locator('canvas').first()).toBeVisible();
+  // The order leads to the same setup.
+  await page.goto('/portfolio?view=orders');
+  await page.getByRole('table', { name: 'Orders' }).getByRole('link').first().click();
+  await expect(page).toHaveURL(/setup=order/);
+  await expect(page.getByTestId('agent-setup')).toHaveAttribute('data-status', 'ok', SLOW);
+});
+
+test('a stock trade shows moments alone to a customer, and says plainly when a trade has no agent', async ({ page }) => {
+  const me = await person(page, 'agentstock', false);
+  await agentTrade(page, me, { agent: 'institutional-stocks', symbol: 'TESTTWO', contract: 'TESTTWO', quantity: 5, option: null, stop: 0.9137, target: 1.2791 });
+  await page.goto('/portfolio?view=positions');
+  await page.getByRole('table', { name: 'Open positions' }).getByRole('link', { name: /TESTTWO/ }).click();
+  const story = page.getByTestId('agent-setup');
+  await expect(story).toHaveAttribute('data-prices', 'false', SLOW);
+  await expect(story).toContainText('the agent’s own levels are not shown');
+  await expect.poll(() => drawn(page), SLOW).toContain('Break of structure');
+  expect((await drawn(page)).filter((l) => /target|^Stop/.test(l))).toEqual([]);
+  // By hand: no setup in the address, and the route says why there is none.
+  const own = await page.request.post(`${API}/sim/orders`, { headers: me.headers, data: { symbol: 'TESTONE', side: 'BUY', type: 'MARKET', productType: 'CNC', quantity: 1 } });
+  const order = (await own.json()) as { id: string };
+  expect(await (await page.request.get(`${API}/setups/order/${order.id}`, { headers: me.headers })).json()).toMatchObject({ status: 'none', reason: 'not_an_agent' });
+});
+
+test('the tab “Institutional Traders” shows the agents at work and each setup step by step', async ({ page }) => {
+  await person(page, 'insttab', false);
+  await page.goto('/intelligence');
+  await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Institutional Traders' }).click();
+  const view = page.getByTestId('inst-view');
+  await expect(view).toHaveAttribute('data-status', 'ok', SLOW);
+  await expect(view.getByTestId('inst-agent')).toHaveCount(5);
+  await expect(view.locator('[data-agent="institutional-watcher"]')).toHaveAttribute('data-state', 'working', SLOW);
+  await expect.poll(async () => { await page.reload(); await expect(view).toBeVisible(SLOW); return view.locator('[data-testid="inst-setup"][data-symbol="NIFTY"][data-state="returned"]').count(); }, { timeout: 90_000 }).toBe(1);
+  // A customer gets no paper trades, no results of the test, and no price of a setup.
+  await expect(page.getByTestId('inst-trades')).toHaveCount(0);
+  await expect(page.getByTestId('inst-test')).toHaveCount(0);
+  await view.locator('[data-testid="inst-setup"][data-symbol="NIFTY"][data-state="returned"]').click();
+  const panel = page.getByTestId('inst-setup-panel');
+  await expect(panel.getByRole('listitem').filter({ hasText: 'Order block' }).first()).toContainText('Done');
+  await expect(panel).not.toContainText('Entry, if traded');
+  // The agents that were there before keep their place.
+  await page.keyboard.press('Escape');
+  await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Agents', exact: true }).click();
+  await expect(page.getByTestId('intel-agents-view')).toBeVisible();
+});
