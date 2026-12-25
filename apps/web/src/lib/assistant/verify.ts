@@ -70,6 +70,9 @@ export interface WorkspaceSnapshot {
   /** The `seriesKey` of the mounted Vela controller, or null. */
   velaControllerSeriesKey: string | null;
   /** Studies and indicators that had nothing to draw when they ran last; the answer said why. */
+  /** The library's drawings on the chart, by tool, and the tool in the person's hand. */
+  toolsOn?: string[];
+  armedTool?: string | null;
   nothingFor?: readonly string[];
   /** Active native Vela indicator types reported by the mounted chart. */
   velaIndicators: readonly string[];
@@ -260,6 +263,15 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
       return snap.drawingTags.includes(action.tag)
         ? { ok: false, detail: `${action.tag} drawings are still on the chart` }
         : { ok: true, detail: `${action.tag} drawings are cleared` };
+
+    case 'chartFind':
+      return null;
+    case 'chartTool':
+      if (action.op !== 'draw') return null;
+      if (!snap.velaControllerSeriesKey) return { ok: false, detail: 'no interactive chart is mounted' };
+      if (snap.nothingFor?.includes(action.tool)) return { ok: true, detail: 'nothing to draw, see the answer' };
+      if (snap.armedTool === action.tool) return { ok: true, detail: 'the tool is ready, click on the chart' };
+      return snap.toolsOn?.includes(action.tool) ? { ok: true, detail: 'it is on the chart' } : { ok: false, detail: 'it is not on the chart' };
 
     case 'velaIndicator': {
       if (!snap.velaControllerSeriesKey) {

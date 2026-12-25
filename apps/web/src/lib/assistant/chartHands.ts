@@ -1,6 +1,6 @@
 import { runStudy, SEES, type IndicatorLines } from '../charts/studies/run';
 import { usualRange } from '../charts/studies/bars';
-import { finishedBars } from '../charts/studies/kit';
+import { finishedBars, marketDay } from '../charts/studies/kit';
 import type { Candle } from '@startova/types';
 import { drawnLevels, explainEnd, explainLevel, levelsFor, levelsInWords, levelSource, noLevels, STRENGTH_RULE, toLevelDrawings } from '../charts/levelDrawings';
 import { judgeZone, LEAST_BARS, readLevels, SIDES, type LevelRequest, type Side } from '../charts/levels';
@@ -13,7 +13,8 @@ import { candleTime, type ChartDrawing } from '../charts/drawings';
 import { motionWanted } from '../charts/motion/usePlay';
 import { MAIN_LINE, readIndicator } from '../charts/indicatorReadings';
 import { rememberStep, takeReplaced, takeStep, type TaraStep } from '../charts/taraSteps';
-import { AVERAGE_TYPES, averageLength, getVelaController, libraryIndicator, velaIndicatorLabel, type VelaChartController } from '../charts/vela/chartControl';
+import { AVERAGE_TYPES, VELA_INDICATOR_ALIASES, averageLength, getVelaController, libraryIndicator, velaIndicatorLabel, type VelaChartController } from '../charts/vela/chartControl';
+import { CHART_TOOLS, TARA_TOOLS, searchChart } from '../charts/vela/chartTools';
 import { useWorkspaceStore } from '../store/workspaceStore';
 import type { AssistantAction } from './types';
 
@@ -100,6 +101,7 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
       return own.length ? own.map((a) => ({ type, inputs: a.length ? { length: a.length } : undefined, label: nameOf(type, a.length) })) : [{ type, label: velaIndicatorLabel(type) }];
     });
     for (const t of there) ctrl.removeIndicator(t);
+    lastGone = there.some((t) => t === 'volume' || t === 'vpvr') ? 'volume' : null;
     if (removed.length) rememberStep({ seriesKey: key, removed });
     answer(there.length ? `Taken off: ${there.map(velaIndicatorLabel).join(', ')}. Drawings stay.` : 'There is no indicator on this chart.', [`Removed ${there.length} indicators`]);
     return;
@@ -107,7 +109,9 @@ export async function indicatorOn(action: Extract<AssistantAction, { type: 'vela
   const { type, inputs } = libraryIndicator(action.indicator);
   if (action.op === 'remove') {
     const { removed } = ctrl.removeIndicator(type);
-    answer(removed > 0 ? `Removed ${label}.` : `${label} wasn't on the chart.`, [`Removed ${removed} instance(s) of ${type}`]);
+    if (type === 'volume' || type === 'vpvr') lastGone = 'volume';
+    else if (removed) lastGone = null;
+    answer(`${removed > 0 ? `Removed ${label}.` : `${label} wasn't on the chart.`}${type === 'vpvr' ? rangeProfileLeft(ctrl, key) : ''}`, [`Removed ${removed} instance(s) of ${type}`]);
     return;
   }
 
@@ -223,6 +227,117 @@ export async function lookFor(study: StudyId, answer: Answer): Promise<void> {
   answer((!played && result.sayStill ? result.sayStill : result.say) + (also ? ` ${also}` : ''), result.steps, { draws: shows, disclaimer: true });
 }
 
+/** The library drawings she placed, by chart. For as long as the page is open; later they are the person's like any other. */
+const hers = new Map<string, Array<{ id: string; type: string }>>();
+const herTools = (key: string, ctrl: VelaChartController) => {
+  const there = new Set(ctrl.toolsOn().map((d) => d.id));
+  return (hers.get(key) ?? []).filter((d) => there.has(d.id));
+};
+/** What the last removal was about, for "I still see it". */
+let lastGone: 'volume' | null = null;
+
+/** Tells of a range profile that stays because the person drew it. Empty when there is none. */
+function rangeProfileLeft(ctrl: VelaChartController, key: string): string {
+  const mine = new Set(herTools(key, ctrl).map((d) => d.id));
+  return ctrl.toolsOn().some((d) => d.type === 'fixedrangevp' && !mine.has(d.id)) ? ' The range profile that is left is a drawing you made. Say “remove the fixed range volume profile” to take it away too.' : '';
+}
+
+/** All that shows volume on the chart: the bars below, the profile at the right, and range profiles of hers. */
+function removeVolume(ctrl: VelaChartController, key: string, answer: Answer): void {
+  const gone: string[] = [];
+  if (ctrl.removeIndicator('volume').removed) gone.push('the volume bars');
+  if (ctrl.removeIndicator('vpvr').removed) gone.push('the volume profile at the right');
+  const drawn = herTools(key, ctrl).filter((d) => d.type === 'fixedrangevp');
+  if (drawn.length) { ctrl.removeTools(drawn.map((d) => d.id)); gone.push('the range profile I drew'); }
+  lastGone = 'volume';
+  const left = rangeProfileLeft(ctrl, key);
+  const list = gone.length > 1 ? `${gone.slice(0, -1).join(', ')} and ${gone.at(-1)}` : gone[0];
+  answer(`${list ? `Removed ${list}.` : left ? 'No volume indicator is on.' : 'There is no volume on this chart.'}${left}`, [`Removed ${gone.length} of the volume displays`]);
+}
+
+const clock = (time: number) => new Date(time * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+
+/** A drawing tool of the library: placed where the bars tell her the place, otherwise put in the person's hand. */
+export async function handTool({ tool, op, from }: Extract<AssistantAction, { type: 'chartTool' }>, answer: Answer): Promise<void> {
+  const key = store().chartContext?.seriesKey;
+  const ctrl = getVelaController(key);
+  if (!ctrl || !key) { foundNothing(tool); answer('I need an open Trade chart for that.', ['No interactive chart']); return; }
+
+  if (op === 'still') {
+    if (lastGone === 'volume' && (ctrl.listIndicators().some((i) => i === 'volume' || i === 'vpvr') || ctrl.toolsOn().some((d) => d.type === 'fixedrangevp'))) return removeVolume(ctrl, key, answer);
+    const there = [...ctrl.listIndicators().map(velaIndicatorLabel), ...Array.from(new Set(ctrl.toolsOn().map((d) => CHART_TOOLS.find((x) => x.id === d.type)?.label ?? d.type))), ...(drawingsOn(key).some((d) => d.tag !== 'user') ? ['my drawings'] : [])];
+    answer(there.length ? `On the chart now: ${there.join(', ')}. Tell me which one to remove.` : 'I see no indicator and no drawing on this chart any more.', ['Read what is on the chart']);
+    return;
+  }
+  if (op === 'remove' && tool === 'volume') return removeVolume(ctrl, key, answer);
+
+  const spec = TARA_TOOLS.get(tool);
+  if (!spec) return;
+  if (op === 'remove') {
+    // Named by its name, so it is meant, whoever drew it. The chart's own undo brings it back.
+    const ids = ctrl.toolsOn().filter((d) => d.type === tool).map((d) => d.id);
+    ctrl.removeTools(ids);
+    answer(ids.length ? `Removed ${ids.length === 1 ? 'the' : `${ids.length} drawings of the`} ${spec.label}.` : `There is no ${spec.label} on this chart.`, [`Removed ${ids.length} of ${tool}`]);
+    return;
+  }
+
+  if (!spec.place) {
+    if (!ctrl.armTool(tool)) { foundNothing(tool); answer(`I could not take the ${spec.label} tool.`, ['The chart did not take the tool']); return; }
+    foundSomething(tool);
+    answer(`The ${spec.label} tool is ready. Click on the chart where it should go.`, [`Tool in hand: ${tool}`]);
+    return;
+  }
+
+  const open = barsToDrawOn(answer);
+  if (!open) return foundNothing(tool);
+  const view = await settledView(open.seriesKey);
+  const series = store().chartSeries;
+  if (series?.seriesKey !== open.seriesKey || getVelaController(key) !== ctrl) return gone(tool, answer);
+  const all = series.candles, venue = store().chartContext?.venue;
+  const day = marketDay(all.at(-1)!.timestamp, venue);
+  const bars = from === 'day' ? all.filter((c) => marketDay(c.timestamp, venue) === day) : all.filter((c) => !view || (candleTime(c) >= view.from && candleTime(c) <= view.to));
+  const nothing = (text: string, step: string) => { foundNothing(tool); answer(text, [step]); };
+  if (bars.length < 2) return nothing(from === 'day' ? 'The last day has only one bar on this chart. Take a smaller candle time and ask me again.' : 'There are too few bars on screen for that.', `${bars.length} bars`);
+  const start = spec.place === 'range' || from === undefined || from === 'day' || from === 'screen' ? bars[0]! : bars.reduce((a, b) => (from === 'low' ? (b.low < a.low ? b : a) : b.high > a.high ? b : a));
+  const covered = spec.place === 'range' ? bars : all.filter((c) => c.timestamp >= start.timestamp);
+  if (tool !== 'datepricerange' && !covered.some((c) => c.volume > 0)) return nothing('This chart has no traded volume, an index has none of its own. Open a stock, an option or a future and ask me again.', 'No volume in the bars');
+
+  const last = bars.at(-1)!;
+  const anchors = spec.place === 'range'
+    ? [{ time: candleTime(start), price: start.open }, { time: candleTime(last), price: last.close }]
+    : [{ time: candleTime(start), price: from === 'high' ? start.high : start.low }];
+  // Asked again, the newer one takes the place of hers.
+  const old = herTools(key, ctrl).filter((d) => d.type === tool).map((d) => d.id);
+  const id = ctrl.placeTool(tool, anchors);
+  if (!id) return nothing(`The chart did not take the ${spec.label}.`, 'Not placed');
+  if (old.length) ctrl.removeTools(old);
+  hers.set(key, [...herTools(key, ctrl), { id, type: tool }]);
+  foundSomething(tool);
+  rememberStep({ seriesKey: key, tools: [id] });
+  const span = `${bars.length} bars, ${clock(candleTime(start))} to ${clock(candleTime(last))}`;
+  const say = tool === 'fixedrangevp'
+    ? `The volume profile covers ${from === 'day' ? 'the last day' : 'the part you see'}: ${span}. It shows how much was traded at each price, estimated from the bars.`
+    : tool === 'anchoredvwap'
+      ? `The anchored VWAP starts at ${from === 'low' ? 'the lowest bar on screen' : from === 'high' ? 'the highest bar on screen' : from === 'day' ? 'the first bar of the last day' : 'the first bar you see'}, ${clock(candleTime(start))}. It is the average price since then, weighted by volume.`
+      : `Measured from ${span}: from ${start.open.toLocaleString('en-IN', { maximumFractionDigits: 2 })} to ${last.close.toLocaleString('en-IN', { maximumFractionDigits: 2 })}.`;
+  answer(`${say} You can drag it to another place.`, [`Placed ${tool} on ${covered.length} bars`], { draws: false, disclaimer: true });
+}
+
+/** "Search for momentum indicators": the same list as the search above the chart. */
+export async function findInChart(words: string, answer: Answer): Promise<void> {
+  const ctrl = getVelaController(store().chartContext?.seriesKey);
+  const all = (await ctrl?.availableIndicators())?.filter((i) => i.supported);
+  if (!ctrl || !all?.length) { answer('Open a chart in Trade first, then I can search what it has.', ['No interactive chart']); return; }
+  if (!words) {
+    answer(`This chart has ${all.length} indicators and ${CHART_TOOLS.length} drawing tools. Tell me a name or a group: trend, momentum, volatility, volume, levels. You can also type in the search above the chart.`, [`Read ${all.length} indicators`]);
+    return;
+  }
+  const names = (type: string) => VELA_INDICATOR_ALIASES.filter((e) => (e.type ?? e.id) === type).flatMap((e) => [e.label, ...e.aliases]);
+  const hits = searchChart(words, all, TARA_TOOLS.values(), names);
+  const first = hits.slice(0, 8).map((h) => (h.kind === 'tool' ? `${h.label} (drawing tool)` : h.label));
+  answer(hits.length ? `For “${words}” I found ${first.join(', ')}${hits.length > first.length ? ` and ${hits.length - first.length} more` : ''}. Say “add ${hits[0]!.label}” and I put it on the chart.` : `This chart has nothing called “${words}”. Say “which indicators do you have” to hear the groups.`, [`Searched ${all.length} indicators and ${TARA_TOOLS.size} tools, found ${hits.length}`]);
+}
+
 /** The part of the chart on screen, once it stands still: a chart that was just opened still moves to its bars. */
 async function settledView(seriesKey: string): Promise<VisibleRange | null> {
   let last: VisibleRange | null = null;
@@ -261,8 +376,8 @@ export async function detectOn({ detector, request }: Extract<AssistantAction, {
 
 /** What is on the chart already: her layers, the indicators, and what the person drew. */
 function onChart(seriesKey: string, drawings: readonly ChartDrawing[]): string | null {
-  const ctrl = getVelaController(seriesKey), own = ctrl?.toolsOn().length ?? 0;
-  const names = [...appliedLayerNames(drawings), ...Array.from(new Set(ctrl?.listIndicators() ?? [])).map(velaIndicatorLabel)];
+  const ctrl = getVelaController(seriesKey), placed = ctrl ? herTools(seriesKey, ctrl) : [], own = (ctrl?.toolsOn().length ?? 0) - placed.length;
+  const names = [...appliedLayerNames(drawings), ...placed.map((d) => CHART_TOOLS.find((t) => t.id === d.type)?.label ?? d.type), ...Array.from(new Set(ctrl?.listIndicators() ?? [])).map(velaIndicatorLabel)];
   if (own) names.push(own === 1 ? 'one drawing of yours' : `${own} drawings of yours`);
   return names.length ? `On the chart now: ${names.join(', ')}.` : null;
 }
@@ -270,6 +385,11 @@ function onChart(seriesKey: string, drawings: readonly ChartDrawing[]): string |
 /** Take the drawing of one study off, and nothing else. */
 export function studyOff(study: StudyId, answer: Answer): void {
   const key = store().chartSeries?.seriesKey, name = STUDY_WORDS[study].name;
+  if (key && !hasDrawn(key, study)) {
+    // One with this name from the chart's own tools, a pitchfork the person drew, is meant then.
+    const plain = (x: string) => x.toLowerCase().replace(/[^a-z]/g, ''), tool = Array.from(TARA_TOOLS.values()).find((t) => plain(t.label) === plain(name));
+    if (tool && getVelaController(key)?.toolsOn().some((d) => d.type === tool.id)) return void handTool({ type: 'chartTool', tool: tool.id, op: 'remove' }, answer);
+  }
   if (!key || !hasDrawn(key, study)) { answer(`${name}: I have not drawn that on this chart.`, ['None of it here']); return; }
   rememberStep({ seriesKey: key, before: drawingsOn(key) });
   store().replaceChartDrawingsBySource(key, study, []);
@@ -393,10 +513,11 @@ export function ownDrawings(op: 'clear' | 'undo' | 'keep' | 'list', answer: Answ
   if (op === 'list') { answer(onChart(key, here) ?? 'Nothing is drawn on this chart, and no indicator is on.', ['Read the drawings and indicators of this chart']); return; }
   if (op === 'clear') {
     const kept = here.filter((d) => d.tag === 'user');
-    if (kept.length === here.length) { answer('I have nothing on this chart. Drawings you made yourself stay as they are.', ['None of my drawings here']); return; }
-    rememberStep({ seriesKey: key, before: here });
-    setChartDrawings(key, kept);
-    answer('My drawings are gone. The ones you made yourself stay.', [`Removed ${here.length - kept.length} shapes`]);
+    const placed = ctrl ? herTools(key, ctrl).map((d) => d.id) : [];
+    if (placed.length) ctrl!.removeTools(placed);
+    if (kept.length === here.length && !placed.length) { answer('I have nothing on this chart. Drawings you made yourself stay as they are.', ['None of my drawings here']); return; }
+    if (kept.length < here.length) { rememberStep({ seriesKey: key, before: here }); setChartDrawings(key, kept); }
+    answer('My drawings are gone. The ones you made yourself stay.', [`Removed ${here.length - kept.length + placed.length} shapes`]);
     return;
   }
   if (op === 'keep') {
@@ -414,6 +535,11 @@ export function ownDrawings(op: 'clear' | 'undo' | 'keep' | 'list', answer: Answ
   if (step.removed) {
     for (const { type, inputs } of step.removed) ctrl?.addIndicator(type, inputs);
     answer(`Back on the chart: ${step.removed.map((r) => r.label).join(', ')}. Colours and other settings are the usual ones.`, [`Added ${step.removed.length} indicators again`]);
+    return;
+  }
+  if (step.tools) {
+    ctrl?.removeTools(step.tools);
+    answer('I took back what I placed last.', ['Removed the last tool I placed']);
     return;
   }
   const off = (step.added ?? []).map((a) => a.label).join(' and ');

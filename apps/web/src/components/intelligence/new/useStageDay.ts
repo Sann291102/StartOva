@@ -50,7 +50,10 @@ export type StageRead = ReturnType<typeof useStageDay>;
 
 const EMPTY = new Map<string, StageBar[]>();
 /** The day's candles of a few stocks. The stage shows six at a time, the page of one stock one. */
-export function useStageBars(symbols: readonly string[], on: boolean): Map<string, StageBar[]> {
+export const useStageBars = (symbols: readonly string[], on: boolean): Map<string, StageBar[]> => useStageBarsRead(symbols, on).bars;
+
+/** The same, and whether the first answer is still to come. */
+export function useStageBarsRead(symbols: readonly string[], on: boolean): { bars: Map<string, StageBar[]>; waiting: boolean } {
   const wanted = useCalm([...symbols].sort().join(), 180);
   const q = useQuery({
     queryKey: intelligenceKeys.stageCandles(wanted),
@@ -60,11 +63,12 @@ export function useStageBars(symbols: readonly string[], on: boolean): Map<strin
     placeholderData: keepPreviousData,
     retry: 1,
   });
-  return useMemo(() => {
+  const bars = useMemo(() => {
     if (q.data?.status !== 'ok') return EMPTY;
     return new Map(q.data.stocks.map((s) => {
       const open = Date.parse(`${s.session}T09:15:00+05:30`);
       return [s.symbol, s.bars.map(([slot, o, h, l, c, v]) => ({ t: open + slot! * 300_000, o: o!, h: h!, l: l!, c: c!, v: v! }))];
     }));
   }, [q.data]);
+  return { bars, waiting: on && symbols.length > 0 && (q.isPending || q.isPlaceholderData) };
 }

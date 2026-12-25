@@ -16,6 +16,8 @@ export interface TaraStep {
   added?: Array<{ id: string; label: string }>;
   /** The indicators it took off. */
   removed?: PutBack[];
+  /** Tools of the chart library she placed. */
+  tools?: string[];
   /** The average that had to go for it. */
   replaced?: PutBack;
 }

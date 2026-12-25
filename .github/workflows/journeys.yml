@@ -113,7 +113,7 @@ jobs:
         run: >-
           npx playwright test every-route accessibility frame.spec public-pages.spec design-foundation core-path account-overview coupons-retired
           home-data-truth home-workspace markets-research.spec intelligence-pricing intelligence-sidebar
-          trade.spec tara-fvg tara-levels portfolio.spec alerts.spec settings.spec billing-pages intelligence-stage learning-v2 learning-library profile-settings sentinel-retired terms-consent
+          trade.spec tara-fvg tara-levels portfolio.spec alerts.spec settings.spec billing-pages intelligence-stage stage-light learning-v2 learning-library profile-settings sentinel-retired terms-consent
           admin-console admin-broadcast-confirm admin-intelligence-ops admin-learning-quality admin-paper-book
       - name: Server logs
         if: failure()

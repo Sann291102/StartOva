@@ -2,7 +2,7 @@
  * TEST DATA price feed for the journeys that need a price and no provider:
  * three TEST stocks (TESTONE stays at 100), the index and sector names the screens
  * look for with round made-up values, always "open", in the shapes of the live-feed
- * bridge. The prices never move, so a journey can say to the paisa what a paper
+ * bridge. The prices never move unless a journey moves one, so a journey can say to the paisa what a paper
  * account must hold.
  *
  * Run: node test-feed.mjs [port] [many] [closed], and point DHAN_LIVE_URL and FEED_PROXY_TARGET
@@ -15,7 +15,10 @@ import { createServer } from 'node:http';
 
 const port = Number(process.argv[2] ?? 4640);
 const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
-const quote = (symbol, ltp, before = ltp) => ({
+/** Prices a journey has set itself, with `/test/price?symbol=TESTONE&ltp=101`; without `ltp` the fixed one is back. */
+const set = new Map();
+const quote = (symbol, fixed, before = fixed) => quoteAt(symbol, set.get(symbol) ?? fixed, before);
+const quoteAt = (symbol, ltp, before) => ({
   instrumentId: symbol, symbol, displayName: `Test data ${symbol}`, ltp,
   change: ltp - before, changePct: ((ltp - before) / before) * 100,
   open: before, high: Math.max(ltp, before), low: Math.min(ltp, before), close: before, previousClose: before,
@@ -158,6 +161,11 @@ createServer((req, res) => {
   };
   if (url.pathname === '/status') return json({ marketOpen: openNow, feedStatus: 'connected', display });
   if (url.pathname === '/health') return json({ status: 'ok', reason: null, marketOpen: openNow, feedStatus: 'connected', feedReason: null, lastTickAgeMs: 0, credential: { healthy: true, lastFault: null }, display });
+  if (url.pathname === '/test/price') {
+    const ltp = Number(url.searchParams.get('ltp'));
+    if (ltp > 0) set.set(url.searchParams.get('symbol'), ltp); else set.delete(url.searchParams.get('symbol'));
+    return json({ set: Object.fromEntries(set) });
+  }
   if (url.pathname === '/quotes') return json(snapshot());
   if (url.pathname === '/companyinfo') return json({ info: company((url.searchParams.get('symbol') ?? '').toUpperCase()) });
   if (url.pathname === '/instrument') {

@@ -40,6 +40,9 @@ import type { FlowAsk } from './flows';
  * — there is no escape hatch that lets a command run arbitrary code, and
  * deliberately no `placeOrder`/`modifyOrder`/`cancelOrder` variant.
  */
+/** Where a placed tool begins: what is on screen, the last day, or the lowest or highest bar on screen. */
+export type ToolFrom = 'screen' | 'day' | 'low' | 'high';
+
 export type AssistantAction =
   | { type: 'navigate'; href: string }
   /**
@@ -79,6 +82,13 @@ export type AssistantAction =
    * `request` says how many and which; without it the detector's own default holds.
    */
   | { type: 'chartDetect'; detector: DetectorId; request?: FvgRequest }
+  /**
+   * A drawing tool of the chart library. `draw` places it where that can be measured, and
+   * otherwise puts it in the person's hand. `still` answers "I still see it" after a removal.
+   */
+  | { type: 'chartTool'; tool: string; op: 'draw' | 'remove' | 'still'; from?: ToolFrom }
+  /** Look through the indicators and tools of the chart. Changes nothing. */
+  | { type: 'chartFind'; words: string }
   /**
    * Put a chart on screen WITHOUT choosing which instrument goes on it.
    *

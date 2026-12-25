@@ -5,6 +5,7 @@ import type { Vela } from '@luxalgo/vela';
 import type { CandleInterval } from '@startova/types';
 import { Button, Dialog, FreshnessStamp, SegmentedControl, Skeleton, TextInput, Unavailable, cn } from '@startova/ui';
 import { ChartFrame } from '@/components/charts/ChartFrame';
+import { ChartSearch } from './ChartSearch';
 import type { ChartPriceLine } from '@/lib/charts/types';
 import { inGroups, useIndicators, type IndicatorInfo } from '@/lib/charts/vela/useIndicators';
 import { fmt } from '@/lib/format';
@@ -120,6 +121,7 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder 
               ))}
             </div>
             {indicators}
+            <ChartSearch chart={chart} all={all} on={on} toggle={toggle} />
             <span className="ml-auto">{screenButton}</span>
           </>
         )}

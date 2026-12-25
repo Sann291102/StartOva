@@ -260,6 +260,69 @@ test('indicators and the time of a candle are still there after a reload, and Ta
   await expect(window.getByRole('checkbox', { name: 'Ichimoku Cloud' })).toBeChecked();
 });
 
+test('the search above the chart finds indicators and drawing tools, and Tara uses the same ones', async ({ page }) => {
+  test.setTimeout(240_000);
+  await trader(page, 'tradesearch');
+  await page.setViewportSize({ width: 1536, height: 864 });
+  await page.goto('/trade?symbol=TESTTWO');
+  const plot = page.locator('[data-chart-engine="vela"]').first();
+  await expect(plot.locator('canvas').first()).toBeVisible({ timeout: 60_000 });
+  const search = page.getByRole('combobox', { name: 'Search indicators and drawing tools' });
+  const quick = page.getByRole('group', { name: 'Indicators' });
+  const on = (name: string, is: boolean) => expect(quick.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', String(is), { timeout: 15_000 });
+  /** The tools drawn on the chart, as this browser keeps them. */
+  const drawn = () => page.evaluate(() => Object.values({ ...localStorage }).join(' ').match(/fixedrangevp|anchoredvwap/g)?.length ?? 0);
+
+  // In the one row above the chart: a second one would take its height from the chart.
+  expect(Math.abs((await search.boundingBox())!.y - (await quick.boundingBox())!.y)).toBeLessThan(6);
+  await search.fill('bb');
+  await expect(page.getByRole('option').first()).toContainText('Bollinger');
+  await search.press('Enter');
+  await on('Bollinger', true);
+  await search.fill('zzzz');
+  await expect(page.getByText('Nothing here is called “zzzz”.')).toBeVisible();
+  await search.fill('fixed range');
+  await page.getByRole('option', { name: /^Fixed Range Volume Profile/ }).click();
+  await expect(page.getByTestId('chart-tool-armed')).toContainText('Fixed Range Volume Profile: click on the chart');
+  const box = (await plot.boundingBox())!;
+  await page.mouse.click(box.x + box.width * 0.3, box.y + box.height * 0.5);
+  await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.4);
+  await expect.poll(drawn).toBe(1);
+  await expect(page.getByTestId('chart-tool-armed')).toHaveCount(0);
+
+  await page.locator('header').getByRole('button', { name: 'Ask Tara' }).click();
+  const talk = page.locator('[aria-live="polite"]').last();
+  const ask = async (text: string, answer: RegExp) => {
+    const before = (await talk.innerText()).length;
+    await page.getByRole('textbox', { name: 'Message Tara' }).fill(text);
+    await page.getByRole('textbox', { name: 'Message Tara' }).press('Enter');
+    await expect.poll(async () => (await talk.innerText()).slice(before).replace(/\s+/g, ' '), { timeout: 30_000 }).toMatch(answer);
+  };
+  await ask('search for momentum indicators', /For “momentum” I found .*Momentum/);
+  await ask('draw fixed range volume profile', /The volume profile covers the part you see: \d+ bars/);
+  await expect.poll(drawn).toBe(2);
+  await ask('add anchored vwap from the low', /The anchored VWAP starts at the lowest bar on screen/);
+  await expect.poll(drawn).toBe(3);
+  await ask('undo that', /I took back what I placed last/);
+  await expect.poll(drawn).toBe(2);
+  await ask('add volume profile', /The volume profile is on the chart/);
+  await on('VPVR', true);
+
+  // All of the volume goes; what the person drew stays until it is named.
+  await ask('remove volume', /Removed the volume bars, the volume profile at the right and the range profile I drew\. The range profile that is left is a drawing you made/);
+  await on('Volume', false);
+  await on('VPVR', false);
+  await expect.poll(drawn).toBe(1);
+  await ask('I still see it', /is a drawing you made/);
+  await ask('remove the fixed range volume profile', /Removed the Fixed Range Volume Profile/);
+  await expect.poll(drawn).toBe(0);
+  await ask('add volume profile', /The volume profile is on the chart/);
+  await ask('remove draw volume from right side', /Removed Volume Profile/);
+  await on('VPVR', false);
+  await ask('give me the gann fan tool', /The Gann Fan tool is ready\. Click on the chart/);
+  await expect(page.getByTestId('chart-tool-armed')).toContainText('Gann Fan');
+});
+
 test('a phone: the page fits, and an order has its own page with Back', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await trader(page, 'tradephone');

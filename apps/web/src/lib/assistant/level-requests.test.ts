@@ -51,6 +51,8 @@ describe('other ways to say it', () => {
     ['show the retest', [{ type: 'chartStudy', study: 'break-retest' }]],
     ['remove the trend line', [{ type: 'chartStudy', study: 'trend-line', op: 'remove' }]],
     ['remove all indicators', [{ type: 'velaIndicator', indicator: 'all', op: 'remove' }]],
+    ['remove volume', [{ type: 'chartTool', tool: 'volume', op: 'remove' }]],
+    ['add a fixed range volume profile and draw support', [{ type: 'chartTool', tool: 'fixedrangevp', op: 'draw' }, level({ op: 'draw', side: 'support' })]],
     ['clear the chart', [{ type: 'taraDrawings', op: 'clear' }]],
     ['what is drawn on this chart', [{ type: 'taraDrawings', op: 'list' }]],
     ['switch to teaching mode', [{ type: 'setNarration', mode: 'teaching' }]],

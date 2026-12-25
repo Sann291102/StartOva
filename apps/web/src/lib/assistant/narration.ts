@@ -101,6 +101,10 @@ export function explainAction(a: AssistantAction): string | null {
       return 'What I draw and what you draw are kept apart, so clearing or undoing mine never touches yours.';
     case 'chartClearDrawings':
       return 'Drawings are grouped by what produced them, so clearing one group leaves anything you drew yourself exactly where it was.';
+    case 'chartTool':
+      return 'These are the chart’s own drawing tools, the same as in the bar at its left. What I place you can move, change or delete like a drawing of yours.';
+    case 'chartFind':
+      return 'I look through the same list as the search above the chart.';
     case 'velaIndicator':
       return 'Built-in indicators run directly on the bars in front of you and stay synced with the chart legend, so you can tweak or remove them manually anytime.';
     case 'chartTimeframe':
