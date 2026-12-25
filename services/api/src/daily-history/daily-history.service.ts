@@ -41,6 +41,14 @@ export function finishedDay(now: Date): string {
   return istDateKey(at);
 }
 
+/** The session whose prices the screens show now: today from 09:00 IST on a trading day, else the trading day before. */
+export function shownSession(now: Date): number {
+  const clock = istClockParts(now);
+  let at = now;
+  if (!isTradingDay(at) || clock.hour < 9) do at = new Date(at.getTime() - DAY); while (!isTradingDay(at));
+  return Date.parse(`${istDateKey(at)}T00:00:00Z`);
+}
+
 export interface HistoryRow { symbol: string; readFor: string | null; reason: string | null }
 /** Names whose newest finished session was not asked for yet. Names never read come last, so one new name never delays the day. */
 export function dueNames(universe: readonly string[], rows: ReadonlyMap<string, HistoryRow>, day: string): string[] {
@@ -197,7 +205,7 @@ export class DailyHistoryService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** The figures of every stored name, worked out once a minute at most. */
-  async figures(): Promise<Map<string, DailyFigures>> {
+  async figures(now = new Date()): Promise<Map<string, DailyFigures>> {
     if (this.cache && Date.now() - this.cache.at < FIGURES_TTL_MS) return this.cache.figures;
     const rows = await this.prisma.$queryRaw<Array<{ symbol: string; at: Date; open: number; high: number; low: number; close: number; volume: number }>>`
       SELECT i."symbol", c."bucketStart" AS at, c."open"::float8 AS open, c."high"::float8 AS high, c."low"::float8 AS low, c."close"::float8 AS close, c."volume"::float8 AS volume
@@ -213,7 +221,8 @@ export class DailyHistoryService implements OnModuleInit, OnModuleDestroy {
       bars.set(r.symbol, list);
     }
     const figures = new Map<string, DailyFigures>();
-    for (const [symbol, list] of bars) { const f = figuresOf(list); if (f) figures.set(symbol, f); }
+    const session = shownSession(now);
+    for (const [symbol, list] of bars) { const f = figuresOf(list, session); if (f) figures.set(symbol, f); }
     this.cache = { at: Date.now(), figures };
     return figures;
   }

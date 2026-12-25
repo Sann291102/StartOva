@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { type DailyBar, figuresOf, pastWasRewritten, rsi } from './daily-figures';
-import { dailyHistoryEnabled, dueNames, finishedDay, paceMs } from './daily-history.service';
+import { dailyHistoryEnabled, dueNames, finishedDay, paceMs, shownSession } from './daily-history.service';
 
 const DAY = 86_400_000;
 const end = Date.UTC(2026, 11, 24);
@@ -15,9 +15,17 @@ describe('figures of the stored days', () => {
     const f = figuresOf(bars(400, (i) => 100 + i))!;
     expect(f.day).toBe('2026-12-24');
     expect(f.before).toEqual({ w1: 492, m1: 469, m3: 408, y1: 134 });
-    expect(f).toMatchObject({ high52: 500, low52: 134, sma50: 474.5, sma200: 399.5, volume20: 1000 });
+    expect(f).toMatchObject({ high52: 499, low52: 134, sma50: 474.5, sma200: 399.5, volume20: 1000 });
     expect(f.line).toHaveLength(30);
     expect(f.line[29]).toBe(499);
+  });
+
+  it('says the same before and after the candle of the day on the screen is stored', () => {
+    const [with_, without] = [bars(400, (i) => 100 + i), bars(400, (i) => 100 + i).slice(0, -1)];
+    const [a, b] = [figuresOf(with_, end)!, figuresOf(without, end)!];
+    expect(a.before).toEqual(b.before);
+    // The high of the day itself (500) is not in it: that is what makes it a new high.
+    expect([a.high52, b.high52, a.low52, a.volume20]).toEqual([499, 499, b.low52, b.volume20]);
   });
 
   it('takes the last session before a day without trading', () => {
@@ -55,6 +63,10 @@ describe('when and what is read', () => {
     expect(at('2026-12-24T16:01:00')).toBe('2026-12-24');
     expect(at('2026-12-25T18:00:00')).toBe('2026-12-24'); // Christmas, the exchange is shut
     expect(at('2026-12-27T10:00:00')).toBe('2026-12-24'); // Sunday
+  });
+  it('shows the session of today only once trading can begin', () => {
+    const shown = (iso: string) => new Date(shownSession(new Date(`${iso}+05:30`))).toISOString().slice(0, 10);
+    expect([shown('2026-12-28T08:30:00'), shown('2026-12-28T09:00:00'), shown('2026-12-27T12:00:00')]).toEqual(['2026-12-24', '2026-12-28', '2026-12-24']);
   });
   it('asks for the day of known names first, new names after, and nobody twice', () => {
     const rows = new Map(['A', 'B', 'C'].map((symbol) => [symbol, { symbol, readFor: symbol === 'B' ? 'today' : 'before', reason: null }]));
