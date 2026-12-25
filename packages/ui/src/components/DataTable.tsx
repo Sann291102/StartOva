@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../lib/cn';
 
 export interface DataColumn<Row> {
@@ -84,6 +84,18 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, sort, onSort, m
     };
   }, [windowed]);
 
+  // A table wider than its place is moved with the arrow keys, so it can be reached with Tab. One that fits is no stop.
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const look = new ResizeObserver(() => setWide(el.scrollWidth > el.clientWidth + 1));
+    look.observe(el);
+    if (el.firstElementChild) look.observe(el.firstElementChild);
+    return () => look.disconnect();
+  }, [rows.length === 0]);
+  const moves = maxHeight != null || wide;
+
   const from = windowed ? Math.max(0, Math.min(sorted.length - 1, Math.floor(view.top / view.row)) - SPARE) : 0;
   const to = windowed ? Math.min(sorted.length, from + Math.ceil(view.height / view.row) + 2 * SPARE) : sorted.length;
 
@@ -104,7 +116,7 @@ export function DataTable<Row>({ caption, columns, rows, rowKey, sort, onSort, m
 
   if (rows.length === 0 && empty != null) return <div className={cn('py-3 text-[14px] text-text', className)}>{empty}</div>;
   return (
-    <div ref={box} tabIndex={maxHeight != null ? 0 : undefined} role={maxHeight != null ? 'region' : undefined} aria-label={maxHeight != null ? caption : undefined} className={cn('overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', className)} style={{ maxHeight }}>
+    <div ref={box} tabIndex={moves ? 0 : undefined} role={moves ? 'region' : undefined} aria-label={moves ? caption : undefined} className={cn('overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', className)} style={{ maxHeight }}>
       <table aria-rowcount={sorted.length + 1} className="w-full border-separate border-spacing-0 tabular-nums text-text" style={{ fontSize: 'var(--row-font)' }}>
         <caption className="sr-only">{caption}</caption>
         <thead>

@@ -2188,6 +2188,14 @@ model NeuralSynapse {
 // *process* is the admin deployment. This row proves the *person*. Neither is
 // sufficient alone, which is the same two-factor shape `AdminGuard` already
 // enforces for the product-admin path — see AdminAccessGuard.
+/// One session of the console that was locked or signed out before its time. A copy of its cookie opens nothing.
+model EndedOperatorSession {
+  id      String   @id
+  endedAt DateTime @default(now())
+
+  @@index([endedAt])
+}
+
 model OperatorAccount {
   id             String    @id @default(uuid())
   email          String    @unique
@@ -2211,6 +2219,8 @@ model OperatorAccount {
   // the first line.
   failedAttempts Int       @default(0)
   lockedUntil    DateTime?
+  // Sessions that began earlier are over: set when the password changes.
+  sessionsFrom   DateTime?
   lastSeenAt     DateTime?
   lastLoginIp    String?
   createdAt      DateTime  @default(now())

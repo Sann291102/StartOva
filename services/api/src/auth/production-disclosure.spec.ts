@@ -21,6 +21,7 @@ const created: unknown[] = [];
 function prisma(): PrismaService {
   return {
     otp: {
+      count: async () => 0,
       findFirst: async () => null,
       updateMany: async () => ({ count: 0 }),
       create: async (args: unknown) => {

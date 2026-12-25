@@ -33,7 +33,7 @@ export function HowToUse() {
   const cell = 'border-b border-border py-2 pr-4 align-top';
   return (
     <SettingsPage title="How to use" lead="What each page does, and where it stops.">
-      <Section title="Getting started"><ol className="flex list-decimal flex-col gap-2 pl-5">{steps.map(([what, how]) => <li key={what}><b>{what}</b> {how}</li>)}</ol></Section>
+      <Section title="Getting started"><ol className="flex list-decimal flex-col gap-2 pl-5">{steps.map(([what, how]) => <li key={what} className="[&_a]:underline"><b>{what}</b> {how}</li>)}</ol></Section>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[520px] text-left text-[13px]">
           <caption className="sr-only">What each page does, and where it stops</caption>

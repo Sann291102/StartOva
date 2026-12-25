@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Optional, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ArrayMaxSize, IsArray, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { EXPENSIVE_LIMIT } from '../common/throttling';
 import { AuthGuard } from '../auth/auth.guard';
 import { CapabilityGuard, RequiresCapability } from '../entitlements/capability.guard';
@@ -13,17 +14,16 @@ import { SentinelRetiredGuard } from './sentinel-retired';
 type AuthedRequest = { user: { sub: string } };
 
 /**
- * DOCUMENTATION MODELS ONLY — see the equivalent note in
- * `entitlements.controller.ts`. The handlers keep their inline `@Body()` types
- * so the global `ValidationPipe` continues to skip them; these classes exist to
- * give the generated reference a real schema and are attached with
- * `@ApiBody({ type })`.
+ * The bodies of these routes, checked by the global ValidationPipe: 400 for a wrong type, a missing field or too much
+ * text, and fields that are not named here are dropped.
  */
 class ObserveBody {
   @ApiProperty({ required: false, default: 'NIFTY', example: 'NIFTY' })
+  @IsOptional() @IsString() @MaxLength(64)
   symbol?: string;
 
   @ApiProperty({ required: false, description: 'Free-text context for this observation.' })
+  @IsOptional() @IsString() @MaxLength(8000)
   context?: string;
 
   @ApiProperty({
@@ -33,56 +33,71 @@ class ObserveBody {
       'Demo/paper bridge. Client-side simulator trades, used for THIS call only and never persisted. ' +
       'A brokerage-linked account omits these — its trades are read from Postgres instead.',
   })
+  @IsOptional() @IsArray() @ArrayMaxSize(2000)
   clientTrades?: unknown[];
 
   @ApiProperty({ required: false, type: [Object], description: 'As `clientTrades`, for open positions.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(2000)
   clientPositions?: unknown[];
 
   @ApiProperty({ required: false, enum: ['auto', 'manual'], default: 'auto' })
+  @IsOptional() @IsIn(['auto', 'manual'])
   strategyMode?: 'auto' | 'manual';
 
   @ApiProperty({ required: false, type: [String], description: 'Strategy ids to focus on when `strategyMode` is manual.' })
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @IsString({ each: true }) @MaxLength(100, { each: true })
   selectedStrategyIds?: string[];
 
   @ApiProperty({ required: false, deprecated: true, description: 'Singular predecessor of `selectedStrategyIds`.' })
+  @IsOptional() @IsString() @MaxLength(100)
   selectedStrategyId?: string;
 
   @ApiProperty({ required: false, description: 'Override the confidence gate for this call.', example: 0.7 })
+  @IsOptional() @IsNumber() @Min(0) @Max(100)
   confidenceThreshold?: number;
 }
 
 class ExplainBody {
   @ApiProperty({ example: 'Why did NIFTY reverse at the open?' })
+  @IsString() @MinLength(1) @MaxLength(4000)
   question!: string;
 
   @ApiProperty({ required: false })
+  @IsOptional() @IsString() @MaxLength(8000)
   context?: string;
 }
 
 class BrainSearchBody {
   @ApiProperty({ example: 'opening range breakout' })
+  @IsString() @MinLength(1) @MaxLength(1000)
   query!: string;
 
   @ApiProperty({ required: false, description: 'Restrict the search to one memory namespace.' })
+  @IsOptional() @IsString() @MaxLength(100)
   namespace?: string;
 
   @ApiProperty({ required: false, example: 20 })
+  @IsOptional() @IsInt() @Min(1) @Max(100)
   limit?: number;
 }
 
 class MarketCloseReviewBody {
   @ApiProperty({ required: false, default: 'NIFTY', example: 'NIFTY' })
+  @IsOptional() @IsString() @MaxLength(64)
   symbol?: string;
 }
 
 class JournalEntryBody {
   @ApiProperty({ description: 'The entry itself.' })
+  @IsString() @MinLength(1) @MaxLength(10000)
   content!: string;
 
   @ApiProperty({ required: false, example: 'calm' })
+  @IsOptional() @IsString() @MaxLength(60)
   mood?: string;
 
   @ApiProperty({ required: false, type: [String] })
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsString({ each: true }) @MaxLength(60, { each: true })
   tags?: string[];
 }
 
@@ -121,28 +136,8 @@ export class SentinelController {
   @Post('observe')
   async observe(
     @Req() req: AuthedRequest,
-    @Body()
-    body: {
-      symbol?: string;
-      context?: string;
-      // Demo/paper-account bridge: apps/terminal runs its own client-side
-      // paper-trading simulator, so its trades never land in this service's
-      // Trade/Position tables. When supplied, these take priority over the
-      // DB-derived history for THIS call only — nothing is persisted from
-      // them. A real brokerage-linked account never sends these; its trades
-      // already live in Postgres and are read there instead.
-      clientTrades?: unknown[];
-      clientPositions?: unknown[];
-      // Phase 3 strategy focus — auto (default) or one or more manually
-      // selected educational strategies, plus an optional confidence-
-      // threshold override.
-      strategyMode?: 'auto' | 'manual';
-      /** Phase 2 (multi-strategy) — preferred over `selectedStrategyId`. */
-      selectedStrategyIds?: string[];
-      /** @deprecated singular predecessor of `selectedStrategyIds`. */
-      selectedStrategyId?: string;
-      confidenceThreshold?: number;
-    },
+    // `clientTrades` and `clientPositions` are the paper bridge of a browser simulator: used for this call only, never stored.
+    @Body() body: ObserveBody,
   ) {
     const result = await this.sentinel.observe(
       req.user.sub,
@@ -168,7 +163,7 @@ export class SentinelController {
 
   @ApiBody({ type: ExplainBody })
   @Post('explain')
-  async explain(@Req() req: AuthedRequest, @Body() body: { question: string; context?: string }) {
+  async explain(@Req() req: AuthedRequest, @Body() body: ExplainBody) {
     // Shares the one daily AI allowance with Tara and Research (owner
     // decision D6). Only an answer a model produced (`live`) is counted;
     // Sentinel does not report token counts for it.
@@ -187,7 +182,7 @@ export class SentinelController {
   /** Knowledge Center — query surface over the Brain's accumulated memory. */
   @ApiBody({ type: BrainSearchBody })
   @Post('brain/search')
-  async brainSearch(@Req() req: AuthedRequest, @Body() body: { query: string; namespace?: string; limit?: number }) {
+  async brainSearch(@Req() req: AuthedRequest, @Body() body: BrainSearchBody) {
     const result = await this.sentinel.brainSearch(req.user.sub, body.query, body.namespace, body.limit);
     await this.entitlements.recordUsage(req.user.sub, 'ai_requests');
     return result;
@@ -223,7 +218,7 @@ export class SentinelController {
   /** Module 11 — end-of-day review of the session Sentinel narrated. */
   @ApiBody({ type: MarketCloseReviewBody, required: false })
   @Post('market-close/review')
-  marketCloseReview(@Req() req: AuthedRequest, @Body() body: { symbol?: string }) {
+  marketCloseReview(@Req() req: AuthedRequest, @Body() body: MarketCloseReviewBody) {
     return this.sentinel.marketCloseReview(req.user.sub, body?.symbol ?? 'NIFTY');
   }
 
@@ -239,7 +234,7 @@ export class SentinelController {
 
   @ApiBody({ type: JournalEntryBody })
   @Post('journal')
-  addJournal(@Req() req: AuthedRequest, @Body() body: { content: string; mood?: string; tags?: string[] }) {
+  addJournal(@Req() req: AuthedRequest, @Body() body: JournalEntryBody) {
     return this.sentinel.addJournal(req.user.sub, body);
   }
 }

@@ -10,6 +10,7 @@ import {
   type TelemetryBatch,
 } from '@startova/ai-core';
 import { TelemetryService } from './telemetry.service';
+import { PlainObjectPipe } from '../common/plain-object.pipe';
 
 const MIN_TOKEN_LENGTH = 24;
 /** Ceiling per kind per batch. The forwarder caps at 2 000; this is the server's own limit. */
@@ -137,7 +138,7 @@ export class TelemetryIngestController {
   @SkipThrottle({ global: true, route: true })
   @Post(TELEMETRY_INGEST_PATH.replace(/^\//, ''))
   @HttpCode(202)
-  ingest(@Headers('x-service-token') token: string | undefined, @Body() body: Partial<TelemetryBatch>) {
+  ingest(@Headers('x-service-token') token: string | undefined, @Body(new PlainObjectPipe(null)) body: Partial<TelemetryBatch>) {
     const claimed = typeof body?.source === 'string' ? body.source : '';
     const allowed = sourcesForToken(token);
     const link = connectionById(`${claimed}->api:telemetry`);

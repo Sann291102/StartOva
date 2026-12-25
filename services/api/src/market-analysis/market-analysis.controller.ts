@@ -1,18 +1,19 @@
 import { Body, Controller, Post, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 import { EXPENSIVE_LIMIT } from '../common/throttling';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { MarketAnalysisApiService } from './market-analysis.service';
 
 /**
- * DOCUMENTATION MODEL ONLY — same convention as `assistant.controller.ts`: the
- * handler keeps its inline `@Body()` type so the global ValidationPipe skips
- * it, and this class gives the generated reference a real schema.
+ * The bodies of these routes, checked by the global ValidationPipe: 400 for a wrong type, a missing field or too much
+ * text, and fields that are not named here are dropped.
  */
 class AnalyseBody {
   @ApiProperty({ example: 'NIFTY', description: 'The instrument to measure.' })
+  @IsString() @MaxLength(64)
   symbol!: string;
 
   @ApiProperty({
@@ -20,12 +21,14 @@ class AnalyseBody {
     example: '15m',
     description: 'Chart interval to measure on: 1m, 5m, 15m, 1H, 1D, 1W. Defaults to 15m.',
   })
+  @IsOptional() @IsString() @MaxLength(32)
   timeframe?: string;
 
   @ApiProperty({
     required: false,
     description: 'Also read the CE and PE legs at the money, on the same bars.',
   })
+  @IsOptional() @IsBoolean()
   includeContracts?: boolean;
 }
 
@@ -81,7 +84,7 @@ export class MarketAnalysisController {
   @UseGuards(AuthGuard)
   @Post()
   async analyse(
-    @Body() body: { symbol?: string; timeframe?: string; includeContracts?: boolean },
+    @Body() body: AnalyseBody,
   ) {
     const symbol = typeof body?.symbol === 'string' ? body.symbol.trim().slice(0, 32) : '';
     const timeframe =

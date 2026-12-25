@@ -88,7 +88,7 @@ describe('what each operator role may do', () => {
 
 describe('every admin write is recorded, with a reason', () => {
   /** These say in the code that they need none, or not always. Adding one is a decision, so it is listed here too. */
-  const WITHOUT = ['POST /admin/billing/webhooks/:eventId/retry', 'POST /admin/cognition/run', 'POST /admin/email-templates/:key/test-send', 'POST /admin/execution/halt', 'POST /admin/execution/learning/run', 'POST /admin/execution/learning/validate', 'POST /admin/execution/profiles/:id/run', 'POST /admin/learning-quality/:templateId/seen', 'POST /admin/notebook/reconcile', 'POST /admin/notebook/refresh', 'POST /admin/notifications/cleanup', 'POST /admin/session/run'];
+  const WITHOUT = ['POST /admin/billing/webhooks/:eventId/retry', 'POST /admin/cognition/run', 'POST /admin/email-templates/:key/test-send', 'POST /admin/execution/halt', 'POST /admin/execution/learning/run', 'POST /admin/execution/learning/validate', 'POST /admin/execution/profiles/:id/run', 'POST /admin/learning-quality/:templateId/seen', 'POST /admin/me/end-session', 'POST /admin/notebook/reconcile', 'POST /admin/notebook/refresh', 'POST /admin/notifications/cleanup', 'POST /admin/session/run'];
   const READS = ['POST /admin/email-templates/:key/preview'];
   const actor = { id: 'operator:op', email: 'op@example.com', role: 'owner' };
   const db = () => {

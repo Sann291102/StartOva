@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
+import { IsIn, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
 import { AiQuotaExceededException } from '../ai-usage/ai-quota.exception';
 import { AuthGuard } from '../auth/auth.guard';
 import { EXPENSIVE_LIMIT } from '../common/throttling';
@@ -40,9 +41,11 @@ type SseResponse = {
 /** Documentation models only — the handlers keep their inline types. */
 class AskBody {
   @ApiProperty({ example: 'What is NIFTY doing today?' })
+  @IsString() @MaxLength(4000)
   text!: string;
 
   @ApiProperty({ required: false, enum: ['text', 'voice'], example: 'voice' })
+  @IsOptional() @IsIn(['text', 'voice'])
   inputMode?: 'text' | 'voice';
 
   @ApiProperty({
@@ -50,11 +53,13 @@ class AskBody {
     description: 'What the user is looking at, so deictic questions ("explain this") resolve.',
     example: { route: '/trade', symbol: 'NIFTY', timeframe: '15m', indicators: ['EMA20', 'VWAP'] },
   })
+  @IsOptional() @IsObject()
   pageContext?: PageContext;
 }
 
 class PersonaBody {
   @ApiProperty({ example: 'Nova', maxLength: 24 })
+  @IsString() @MaxLength(200)
   name!: string;
 }
 
@@ -93,7 +98,7 @@ export class AiController {
       'Stateless. The landing page calls this so a user is not told their name was rejected only after creating an account. This is a convenience, not the enforcement point — the same filter runs again on every write.',
   })
   @ApiBody({ type: PersonaBody })
-  validate(@Body() body: { name?: unknown }) {
+  validate(@Body() body: PersonaBody) {
     const check = validatePersonaName(body?.name);
     return check.ok
       ? { ok: true, name: check.name }
@@ -111,7 +116,7 @@ export class AiController {
   @UseGuards(AuthGuard)
   @ApiBearerAuth(SECURITY.bearer)
   @ApiBody({ type: PersonaBody })
-  setPersona(@Req() req: AuthedRequest, @Body() body: { name?: unknown }) {
+  setPersona(@Req() req: AuthedRequest, @Body() body: PersonaBody) {
     return this.persona.set(req.user.sub, body?.name);
   }
 
@@ -127,7 +132,7 @@ export class AiController {
       'Runs the full pipeline: understand, route, gather data, reason, compliance-gate, respond. Every response has passed the server-side advice boundary — including responses to requests that arrive here directly rather than through the UI.',
   })
   @ApiBody({ type: AskBody })
-  async ask(@Req() req: AuthedRequest, @Body() body: { text?: unknown; inputMode?: unknown; pageContext?: unknown }) {
+  async ask(@Req() req: AuthedRequest, @Body() body: AskBody) {
     const text = body?.text;
     if (typeof text !== 'string' || text.trim().length === 0) {
       throw new BadRequestException('text is required');
@@ -158,7 +163,7 @@ export class AiController {
   async chat(
     @Req() req: AuthedRequest,
     @Res() res: SseResponse,
-    @Body() body: { text?: unknown; inputMode?: unknown; pageContext?: unknown },
+    @Body() body: AskBody,
   ) {
     const text = body?.text;
     if (typeof text !== 'string' || text.trim().length === 0) {

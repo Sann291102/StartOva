@@ -118,7 +118,7 @@ export function Frame({ children }: { children: ReactNode }) {
         <header className="z-30 flex shrink-0 items-center gap-2.5 border-b border-border bg-card px-4 py-2">
           <Link href="/" prefetch={false} aria-label="StartOva console, overview" className="shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"><StartOvaLogo height={27} title="" /></Link>
           <Tag tone="accent">Admin</Tag>
-          <button type="button" onClick={() => setSearch(true)} aria-label="Search pages and customers" className={buttonClasses({ variant: 'outline', className: 'ml-3.5 min-w-0 max-w-[440px] flex-[1_1_200px] !justify-start !bg-bg !text-muted max-[760px]:hidden' })}>
+          <button type="button" onClick={() => setSearch(true)} className={buttonClasses({ variant: 'outline', className: 'ml-3.5 min-w-0 max-w-[440px] flex-[1_1_200px] !justify-start !bg-bg !text-muted max-[760px]:hidden' })}>
             <Icon size={16} d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM16 16l5 5" /><span className="flex-1 truncate text-left">Search pages and customers</span><Tag className="max-[1000px]:hidden">Ctrl K</Tag>
           </button>
           <span className="flex-1" />
@@ -135,7 +135,7 @@ export function Frame({ children }: { children: ReactNode }) {
             </button>
             {groups.map((g, i) => <div key={g[0]!.href}>{i > 0 && <span className="mx-1 my-1.5 block h-px bg-border" />}<ul className="flex flex-col gap-0.5">{g.map((p) => <RailItem key={p.href} place={p} active={p === place} open={open} may={may} />)}</ul></div>)}
           </nav>
-          <main id="page" tabIndex={-1} className="min-w-0 flex-1 overflow-auto outline-none">
+          <main id="page" tabIndex={0} className="min-w-0 flex-1 overflow-auto focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent">
             {me.data ? <MeContext.Provider value={me.data}>{allowed ? children : <Refused />}</MeContext.Provider> : <div className="p-5">{me.error ? <Unavailable reason="The server does not answer, so the console cannot open." detail={me.error} onRetry={me.refresh} busy={me.busy} /> : <Skeleton className="h-[240px] w-full" />}</div>}
           </main>
         </div>

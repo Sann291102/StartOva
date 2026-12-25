@@ -67,6 +67,17 @@ export async function loginOperator(email: string, password: string): Promise<Op
   };
 }
 
+/**
+ * End this session on the server. It never keeps anybody from leaving: when the server does not answer, the cookie goes
+ * all the same, and a copy of it lives at most until its 12 hours are over.
+ */
+export async function endOperatorSession(assertion: string): Promise<void> {
+  const token = process.env.ADMIN_API_TOKEN;
+  if (!token || !assertion) return;
+  const res = await fetch(`${API_URL}/admin/me/end-session`, { method: 'POST', headers: { 'x-admin-token': token, 'x-operator-assertion': assertion }, cache: 'no-store', signal: AbortSignal.timeout(5_000) }).catch(() => null);
+  if (!res?.ok) console.warn(`a console session was not ended on the server (${res?.status ?? 'no answer'})`);
+}
+
 function safeJson(text: string): Record<string, unknown> | null {
   try {
     return JSON.parse(text) as Record<string, unknown>;

@@ -50,7 +50,7 @@ describe('asking for a reset code in production', () => {
 describe('trying codes for an address', () => {
   const answer = async (row: object | null) => {
     const service = Object.create(OtpService.prototype) as OtpService;
-    Object.assign(service, { prisma: { otp: { findFirst: async () => row, update: async () => undefined } } });
+    Object.assign(service, { prisma: { otp: { findFirst: async () => row, updateMany: async () => ({ count: ((row as { attempts?: number } | null)?.attempts ?? 0) < 5 ? 1 : 0 }) } } });
     return service.verify('a@example.com', 'password_reset', '123456').catch((e: Error) => e.message);
   };
   it('says the same with no code, a wrong code and a code used up by wrong tries', async () => {

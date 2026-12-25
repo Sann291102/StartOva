@@ -31,7 +31,7 @@ export function LiveLine({ now }: { now: Now }) {
     <div role="status" aria-label="Right now" className="-mx-5 flex flex-wrap items-center gap-x-6 gap-y-1 border-b border-border bg-accent-bg px-5 py-2 text-[12px] max-[760px]:-mx-4 max-[760px]:px-4">
       <span className="flex items-center gap-2"><Orb tone={now.ticks == null ? 'none' : now.ticks > 0 ? 'good' : 'wait'} beat={!!now.ticks} /><b className="font-semibold tabular-nums">{now.ticks == null ? 'Prices not measured' : `${count(now.ticks)} prices a minute`}</b></span>
       <span className="flex items-center gap-2"><Orb tone={!now.processes ? 'none' : now.down.length === 0 && now.known.length > 0 ? 'good' : now.known.length === 0 ? 'none' : 'wait'} />{!now.processes ? 'Services not measured' : `${now.up} of ${now.known.length} services up`}</span>
-      {now.down.map((p) => <span key={p.id} className="flex items-center gap-2 text-down-text"><Orb tone="bad" />{p.name ?? p.id} is not answering</span>)}
+      {now.down.map((p) => <span key={p.id} className="flex items-center gap-2 font-semibold"><Orb tone="bad" />{p.name ?? p.id} is not answering</span>)}
       <span className="flex items-center gap-2"><Orb tone={halted === undefined ? 'none' : halted ? 'bad' : 'good'} />{halted === undefined ? 'New paper entries: not known' : halted ? 'New paper entries halted' : 'New paper entries allowed'}</span>
       <span className="ml-auto text-muted">{market?.reason.replace(/^[A-Z_]+\s+[—-]\s+/, '') ?? ''}</span>
     </div>

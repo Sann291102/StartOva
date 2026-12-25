@@ -33,7 +33,7 @@ export function Strategies({ strategies, articles }: { strategies: StrategyTile[
               {shown.map((s) => (
                 <div key={s.id}>
                   <Tile small href={`/learning/strategy/${s.id}`} name={s.name} picture={<Shape legs={s.legs} name={s.name} />} under={`${s.tier.charAt(0).toUpperCase()}${s.tier.slice(1)}, ${s.legs.length} ${s.legs.length === 1 ? 'part' : 'parts'}`} />
-                  <button type="button" aria-label={`See ${s.name} on a chart`} onClick={() => setDraw(s)} className="relative min-h-[24px] pb-1.5 text-[12px] text-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">Draw it on a chart</button>
+                  <button type="button" aria-label={`Draw it on a chart: ${s.name}`} onClick={() => setDraw(s)} className="relative min-h-[24px] pb-1.5 text-[12px] text-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">Draw it on a chart</button>
                 </div>
               ))}
             </div>

@@ -1,5 +1,6 @@
-import { Body, Controller, ForbiddenException, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, NotFoundException, Param, Post, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiBody, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { IsInt, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { LearningApiService } from './learning.service';
@@ -8,34 +9,39 @@ import { LearningProgressService } from './learning-progress.service';
 type AuthedRequest = { user: { sub: string; email?: string } };
 
 /**
- * DOCUMENTATION MODELS ONLY — see the equivalent note in
- * `entitlements.controller.ts`. Attached with `@ApiBody({ type })`; the handler
- * signatures keep their inline types and their runtime behaviour.
+ * The bodies of these routes, checked by the global ValidationPipe: 400 for a wrong type, a missing field or too much
+ * text, and fields that are not named here are dropped.
  *
  * `lessonId` is `courseId::conceptId` throughout — the course half is what
  * decides access, which is why every one of these carries it.
  */
 class AskTeacherBody {
   @ApiProperty({ example: 'options-101::greeks', description: '`courseId::conceptId`.' })
+  @IsString() @MinLength(1) @MaxLength(300)
   lessonId!: string;
 
   @ApiProperty({ example: 'Why does theta accelerate near expiry?' })
+  @IsString() @MaxLength(4000)
   question!: string;
 }
 
 class LessonRefBody {
   @ApiProperty({ example: 'options-101::greeks', description: '`courseId::conceptId`.' })
+  @IsString() @MinLength(1) @MaxLength(300)
   lessonId!: string;
 }
 
 class RecordQuizBody {
   @ApiProperty({ example: 'options-101::greeks', description: '`courseId::conceptId`.' })
+  @IsString() @MinLength(1) @MaxLength(300)
   lessonId!: string;
 
   @ApiProperty({ description: 'Questions answered correctly.', example: 8 })
+  @IsInt() @Min(0) @Max(1000)
   score!: number;
 
   @ApiProperty({ description: 'Questions in the quiz.', example: 10 })
+  @IsInt() @Min(0) @Max(1000)
   total!: number;
 }
 
@@ -156,7 +162,7 @@ export class LearningController {
 
   @ApiBody({ type: AskTeacherBody })
   @Post('teacher')
-  async teacher(@Req() req: AuthedRequest, @Body() body: { lessonId: string; question: string }) {
+  async teacher(@Req() req: AuthedRequest, @Body() body: AskTeacherBody) {
     await this.enforce(req, courseIdOf(body.lessonId));
     return this.learning.askTeacher(body.lessonId, body.question ?? '');
   }
@@ -173,16 +179,16 @@ export class LearningController {
 
   @ApiBody({ type: LessonRefBody })
   @Post('progress/lesson-complete')
-  async completeLesson(@Req() req: AuthedRequest, @Body() body: { lessonId: string }) {
-    await this.enforce(req, courseIdOf(body.lessonId));
+  async completeLesson(@Req() req: AuthedRequest, @Body() body: LessonRefBody) {
+    await this.enforceLesson(req, body.lessonId);
     await this.progress.completeLesson(req.user.sub, body.lessonId);
     return { ok: true };
   }
 
   @ApiBody({ type: RecordQuizBody })
   @Post('progress/quiz')
-  async recordQuiz(@Req() req: AuthedRequest, @Body() body: { lessonId: string; score: number; total: number }) {
-    await this.enforce(req, courseIdOf(body.lessonId));
+  async recordQuiz(@Req() req: AuthedRequest, @Body() body: RecordQuizBody) {
+    await this.enforceLesson(req, body.lessonId);
     await this.progress.recordQuiz(req.user.sub, body.lessonId, body.score, body.total);
     return { ok: true };
   }
@@ -204,7 +210,7 @@ export class LearningController {
   /** Admin "Regenerate Lesson": clear the generation cache, then re-fetch. */
   @ApiBody({ type: LessonRefBody })
   @Post('admin/regenerate')
-  async adminRegenerate(@Req() req: AuthedRequest, @Body() body: { lessonId: string }) {
+  async adminRegenerate(@Req() req: AuthedRequest, @Body() body: LessonRefBody) {
     await this.requireAdmin(req);
     await this.learning.refreshKnowledge();
     return this.learning.getLesson(body.lessonId);
@@ -213,11 +219,18 @@ export class LearningController {
   // --------------------------------------------------------------- internals
 
   /** Throws Forbidden (with the upgrade payload) when the user cannot access the course. */
-  private async enforce(req: AuthedRequest, courseId: string): Promise<void> {
-    const result = (await this.learning.getCourse(courseId)) as { found: boolean; course?: { id: string; free: boolean } };
+  private async enforce(req: AuthedRequest, courseId: string): Promise<CourseLite> {
+    const result = (await this.learning.getCourse(courseId)) as { found: boolean; course?: CourseLite };
     if (!result.found || !result.course) throw new ForbiddenException({ message: 'Unknown course', locked: true });
     const access = await this.learning.access(req.user.sub, req.user.email, result.course);
     if (!access.allowed) throw new ForbiddenException(this.learning.lockedPayload());
+    return result.course;
+  }
+
+  /** What is written to a person's progress is a lesson of that course, or the row would grow with every made-up name. */
+  private async enforceLesson(req: AuthedRequest, lessonId: string): Promise<void> {
+    const course = await this.enforce(req, courseIdOf(lessonId));
+    if (!course.lessons.some((l) => l.id === lessonId)) throw new NotFoundException('This course has no such lesson.');
   }
 
   private async requireAdmin(req: AuthedRequest): Promise<void> {

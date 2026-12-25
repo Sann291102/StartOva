@@ -43,8 +43,8 @@ export function AccountMenu({ plan }: { plan: PlanLine }) {
       align="right"
       panelClassName="w-[236px] rounded-card border-border2 p-2 shadow-elev2"
       trigger={({ open, toggle }) => (
-        <button type="button" onClick={toggle} aria-expanded={open} aria-label={`Your account, ${personName(user)}`} className={cn(round, 'bg-fill text-fill-on')}>
-          {personInitials(user)}
+        <button type="button" onClick={toggle} aria-expanded={open} className={cn(round, 'bg-fill text-fill-on')}>
+          <span className="sr-only">Your account, {personName(user)}</span><span aria-hidden="true">{personInitials(user)}</span>
         </button>
       )}
     >

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
-import { createHash, randomInt } from 'crypto';
+import { randomInt, scrypt, timingSafeEqual } from 'crypto';
 import { OtpPurpose } from '@prisma/client';
 import { mayDiscloseDevSecrets } from '../common/dev-disclosure';
 import { primaryFrontendUrl } from '../common/frontend-url';
@@ -20,7 +20,7 @@ import { EmailService } from '../mail/email.service';
  *    a 10-minute expiry, a hard cap of MAX_ATTEMPTS verifications per code,
  *    and invalidation of prior live codes whenever a new one is issued (so
  *    requesting repeatedly cannot widen the set of currently-valid codes).
- *  · TIMING / REPLAY. Codes are stored hashed and compared by hash lookup,
+ *  · TIMING / REPLAY. Codes are stored as a slow, salted hash and compared in constant time,
  *    and a consumed row is marked rather than deleted so a replay is
  *    distinguishable from an expiry.
  *
@@ -35,6 +35,11 @@ const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
 /** Throttle: refuse to mint a second code within this window. */
 const RESEND_COOLDOWN_MS = 60 * 1000;
+/**
+ * Codes for one address or number in 24 hours. Limits per caller do not stop somebody with many addresses of their own;
+ * this one does: at most 10 x 5 guesses a day in a million, and no flood of paid messages to one phone.
+ */
+const MAX_CODES_PER_DAY = 10;
 
 const SUBJECTS: Record<OtpPurpose, string> = {
   login: 'Your StartOva sign-in code',
@@ -96,13 +101,20 @@ export class OtpService {
       where: {
         destination,
         purpose,
-        consumedAt: null,
+        // A code used up by wrong tries counts as well, or guessing would never have to wait. One that was right does not.
+        OR: [{ consumedAt: null }, { attempts: { gte: MAX_ATTEMPTS } }],
         createdAt: { gt: new Date(Date.now() - RESEND_COOLDOWN_MS) },
       },
       orderBy: { createdAt: 'desc' },
     });
     if (recent) {
       throw new BadRequestException('A code was just sent. Please wait a minute before requesting another.');
+    }
+
+    const today = await this.prisma.otp.count({ where: { destination, purpose, createdAt: { gt: new Date(Date.now() - 86_400_000) } } });
+    if (today >= MAX_CODES_PER_DAY) {
+      this.logger.warn(`no more ${purpose} codes for one destination today (${today} in 24 hours)`);
+      throw new BadRequestException('Too many codes were asked for today. Please try again tomorrow.');
     }
 
     // Supersede any still-live code for this destination+purpose.
@@ -113,7 +125,7 @@ export class OtpService {
 
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await this.prisma.otp.create({
-      data: { destination, purpose, codeHash: this.hash(code), expiresAt: new Date(Date.now() + CODE_TTL_MS) },
+      data: { destination, purpose, codeHash: await this.hash(code, destination), expiresAt: new Date(Date.now() + CODE_TTL_MS) },
     });
 
     const minutes = Math.round(CODE_TTL_MS / 60000);
@@ -153,6 +165,8 @@ export class OtpService {
    */
   async verify(rawDestination: string, purpose: OtpPurpose, code: string): Promise<void> {
     const destination = this.normalise(rawDestination, purpose);
+    // Done first and always: how long the answer takes says nothing about whether there is a code.
+    const typed = await this.hash(code.trim(), destination);
     const row = await this.prisma.otp.findFirst({
       where: { destination, purpose, consumedAt: null },
       orderBy: { createdAt: 'desc' },
@@ -161,18 +175,17 @@ export class OtpService {
     if (!row || row.expiresAt < new Date()) {
       throw new BadRequestException('That code is invalid or has expired.');
     }
-    if (row.attempts >= MAX_ATTEMPTS) {
-      // Burn it — an attacker must pay the cooldown to get another target.
-      await this.prisma.otp.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
-      // The same words as for a wrong code: only an address with an account has a code to use up.
-      throw new BadRequestException('That code is invalid or has expired.');
-    }
-    if (row.codeHash !== this.hash(code.trim())) {
-      await this.prisma.otp.update({ where: { id: row.id }, data: { attempts: { increment: 1 } } });
+    // The try is counted before the code is looked at, in one statement: guesses sent together cannot share a count.
+    // The same words as for a wrong code: only an address with an account has a code to use up.
+    const counted = await this.prisma.otp.updateMany({ where: { id: row.id, consumedAt: null, attempts: { lt: MAX_ATTEMPTS } }, data: { attempts: { increment: 1 } } });
+    if (counted.count === 0 || !same(row.codeHash, typed)) {
       throw new BadRequestException('That code is invalid or has expired.');
     }
 
-    await this.prisma.otp.update({ where: { id: row.id }, data: { consumedAt: new Date() } });
+    // One code opens one door: of two right answers at the same moment only the first counts. The try is given back, so
+    // a right code never looks like one that was used up by guessing.
+    const used = await this.prisma.otp.updateMany({ where: { id: row.id, consumedAt: null }, data: { consumedAt: new Date(), attempts: { decrement: 1 } } });
+    if (used.count === 0) throw new BadRequestException('That code is invalid or has expired.');
   }
 
   /**
@@ -185,7 +198,13 @@ export class OtpService {
     return SMS_PURPOSES.has(purpose) ? raw.replace(/\s+/g, '') : raw.trim().toLowerCase();
   }
 
-  private hash(code: string): string {
-    return createHash('sha256').update(code).digest('hex');
+  /** Slow on purpose and different for each address: a million possible codes are nothing for a fast hash. */
+  private hash(code: string, destination: string): Promise<string> {
+    return new Promise((done, fail) => scrypt(code, `otp:${destination}`, 32, (err, key) => (err ? fail(err) : done(key.toString('hex')))));
   }
+}
+
+function same(a: string, b: string): boolean {
+  const [x, y] = [Buffer.from(a), Buffer.from(b)];
+  return x.length === y.length && timingSafeEqual(x, y);
 }

@@ -15,6 +15,7 @@ import { AppModule } from './app.module';
 import { RuntimeMarkerService } from './common/runtime-marker.service';
 import { requireProductionSettings } from './common/production-settings';
 import { AllExceptionsFilter } from './common/all-exceptions.filter';
+import { StorableTextPipe } from './common/storable-text';
 import { isAllowedOrigin } from './common/frontend-url';
 import { SWAGGER_PATH, isSwaggerEnabled, setupSwagger } from './swagger/swagger.setup';
 
@@ -150,7 +151,7 @@ async function bootstrap() {
     // AllExceptionsFilter.
     exposedHeaders: ['Retry-After', 'X-Request-Id'],
   });
-  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+  app.useGlobalPipes(new StorableTextPipe(), new ValidationPipe({ whitelist: true, transform: true }));
 
   /**
    * Every unhandled error becomes an HTTP response HERE, and nowhere else.

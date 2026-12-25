@@ -8,6 +8,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ResearchService } from '../../research/research.service';
 import { MarketPriceService } from '../../sim/market-price.service';
 import { MarketIntelService, marketDisplayEnabled } from '../../workstation/market-intel.service';
+import { IntelligenceAccessService } from '../../workstation/intelligence-access.service';
 import { WorkstationService } from '../../workstation/workstation.service';
 import { HybridKnowledgeService, type KnowledgeKind } from '../knowledge/hybrid-knowledge.service';
 import {
@@ -206,6 +207,9 @@ export function validateRequestedUiAction(raw: unknown): Record<string, unknown>
   }
 }
 
+/** What the Intelligence screen sells: these answer only a person who may open it. */
+const INTELLIGENCE_TOOLS: ReadonlySet<string> = new Set(['get_structure_findings', 'get_previous_analysis']);
+
 /**
  * Tara AI's scoped, read-only (+ safe UI action request) tool registry.
  *
@@ -232,6 +236,7 @@ export class TaraToolsService {
     private readonly knowledge: HybridKnowledgeService,
     @Optional() private readonly livePrices?: MarketPriceService,
     @Optional() private readonly entitlements?: EntitlementsService,
+    @Optional() private readonly access?: IntelligenceAccessService,
   ) {
     this.registerAll();
     this.specsCache = this.registry.specsFor(this.listNames());
@@ -297,6 +302,11 @@ export class TaraToolsService {
             return envelope;
           }
         }
+        if (INTELLIGENCE_TOOLS.has(name) && !(await this.mayReadIntelligence(runCtx.userId))) {
+          envelope = unavailableEnvelope(name, 'entitlements', 'This is a part of StartOva Intelligence, which is not open on this account.', { status: 'restricted' });
+          this.recordTrace(runCtx, envelope, Date.now() - started);
+          return envelope;
+        }
         const raw = await withTimeout(
           this.registry.invoke(name, args, {
             userId: runCtx.userId,
@@ -320,6 +330,11 @@ export class TaraToolsService {
 
     this.recordTrace(runCtx, envelope, Date.now() - started);
     return envelope;
+  }
+
+  /** Decided where the Intelligence screen is decided, so Tara tells nobody what that screen would refuse. */
+  private async mayReadIntelligence(userId: string | null | undefined): Promise<boolean> {
+    return !!userId && !!this.access && (await this.access.decide(userId)).allowed;
   }
 
   private recordTrace(runCtx: ToolRunContext, env: ToolEnvelope<unknown>, durationMs: number): void {
@@ -560,8 +575,10 @@ export class TaraToolsService {
         description: 'Get market breadth (advances, declines, unchanged) and top bullish/bearish strength leaders.',
         inputSchema: { type: 'object', properties: {} },
       },
-      handler: async () => {
+      handler: async (_args, ctx) => {
         const intel = await this.marketIntel.intel();
+        // Rising and falling stocks are on Markets for everybody; the ranked lists are the Intelligence screen.
+        const ranked = await this.mayReadIntelligence(ctx.userId);
         if (intel.status !== 'ok') {
           return unavailableEnvelope(
             'get_market_breadth',
@@ -576,6 +593,7 @@ export class TaraToolsService {
           {
             breadth: intel.breadth,
             label: intel.breadth.label,
+            ...(ranked && {
             topStrength: intel.boards.bull.rows.slice(0, 5).map((r) => ({
               symbol: r.symbol,
               changePct: r.changePct,
@@ -586,6 +604,7 @@ export class TaraToolsService {
               changePct: r.changePct,
               rank: r.rank,
             })),
+            }),
           },
           { asOf: intel.snapshotAt, freshness: intel.stale ? 'stale' : intel.marketOpen ? 'live' : 'closed' },
         );
@@ -936,14 +955,16 @@ export class TaraToolsService {
           required: ['query'],
         },
       },
-      handler: async (args) => {
+      handler: async (args, ctx) => {
         const query = typeof args.query === 'string' ? args.query.trim() : '';
         if (!query) {
           return unavailableEnvelope('search_knowledge_and_research', 'validation', 'Query is required.');
         }
-        const kinds = Array.isArray(args.kinds)
+        const asked = Array.isArray(args.kinds)
           ? (args.kinds.filter((k) => k === 'concept' || k === 'prior_analysis') as KnowledgeKind[])
           : undefined;
+        // Concepts are for everybody; earlier structure analyses are the Intelligence screen.
+        const kinds: KnowledgeKind[] | undefined = (await this.mayReadIntelligence(ctx.userId)) ? asked : ['concept'];
         const result = await this.knowledge.search(query, {
           kinds,
           limit: Math.min(Math.max(1, Math.floor(Number(args.limit) || 6)), 10),

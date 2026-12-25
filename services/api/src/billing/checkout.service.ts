@@ -260,6 +260,7 @@ export class CheckoutService {
     rawCode: string | undefined,
     subtotalMinor: number,
     currency: string,
+    oneTime: boolean,
   ): Promise<{ promoId: string; code: string; discountMinor: number } | null> {
     const code = rawCode?.trim();
     if (!code) return null;
@@ -267,7 +268,7 @@ export class CheckoutService {
       code,
       active: true,
       limit: 1,
-      expand: ['data.promotion.coupon'],
+      expand: ['data.promotion.coupon', 'data.promotion.coupon.applies_to'],
     });
     const promo = found.data[0];
     if (!promo || !promo.active) throw new BadRequestException('Invalid or expired promotion code.');
@@ -283,6 +284,13 @@ export class CheckoutService {
       ? await this.gateway.stripe.coupons.retrieve(rawCoupon)
       : rawCoupon;
     if (!coupon || !coupon.valid) throw new BadRequestException('This promotion code is no longer valid.');
+
+    // A pass is a single payment that Stripe does not count as a use of the code. So a code with a limit that only Stripe
+    // enforces is refused here, instead of being good for everybody and for ever.
+    const limits = promo.restrictions;
+    if (oneTime && (promo.max_redemptions != null || coupon.max_redemptions != null || promo.customer || limits?.first_time_transaction || limits?.minimum_amount != null || coupon.applies_to?.products?.length)) {
+      throw new BadRequestException('This promotion code cannot be used for this purchase.');
+    }
 
     let discountMinor = 0;
     if (coupon.percent_off != null) {
@@ -304,7 +312,7 @@ export class CheckoutService {
     try {
       const customerId = await this.customers.ensureCustomer(userId);
       if (item.kind === 'one_time') {
-        const promo = await this.resolvePromotionCode(promotionCode, item.amountMinor, item.currency);
+        const promo = await this.resolvePromotionCode(promotionCode, item.amountMinor, item.currency, true);
         const discounted = Math.max(50, item.amountMinor - (promo?.discountMinor ?? 0));
         try {
           const calc = await this.calculateOneTimeTax(customerId, item, promo ? discounted : item.amountMinor);
@@ -348,7 +356,7 @@ export class CheckoutService {
       }
       const price = await this.prices.resolve(item);
       const charge = chargeFor(item, address.country);
-      const promo = await this.resolvePromotionCode(promotionCode, charge.amountMinor, charge.currency);
+      const promo = await this.resolvePromotionCode(promotionCode, charge.amountMinor, charge.currency, false);
       let taxFallback = false;
       const createPreview = (automaticTax: boolean) =>
         this.gateway.stripe.invoices.createPreview({
@@ -421,7 +429,7 @@ export class CheckoutService {
 
     const customerId = await this.customers.ensureCustomer(userId);
     if (input.paymentMethodId) await this.paymentMethods.ownedPaymentMethod(userId, input.paymentMethodId);
-    const promo = input.promotionCode ? await this.resolvePromotionCode(input.promotionCode, charge.amountMinor, charge.currency) : null;
+    const promo = input.promotionCode ? await this.resolvePromotionCode(input.promotionCode, charge.amountMinor, charge.currency, item.kind === 'one_time') : null;
 
     const order = await this.prisma.billingOrder.create({
       data: {
@@ -485,7 +493,7 @@ export class CheckoutService {
           userId: order.userId,
           itemId: item.id,
           taxCalculationId: calc?.id ?? '',
-          ...(promo ? { promotionCode: promo.code } : {}),
+          ...(promo ? { promotionCode: promo.code, discountMinor: String(promo.discountMinor) } : {}),
         },
         // Explicit consent only. Unticked → the card is used once and is not
         // attached to the customer or reusable.
@@ -863,7 +871,9 @@ export class CheckoutService {
       try {
         const pi = await this.gateway.stripe.paymentIntents.retrieve(order.stripePaymentIntentId!);
         if (!['requires_payment_method', 'requires_confirmation'].includes(pi.status)) continue;
-        const calc = await this.calculateOneTimeTax(customerId, item);
+        // What was promised with a code stays promised when the address changes.
+        const off = Number(pi.metadata?.discountMinor) || 0;
+        const calc = await this.calculateOneTimeTax(customerId, item, off > 0 ? Math.max(50, item.amountMinor - off) : item.amountMinor);
         await this.gateway.stripe.paymentIntents.update(pi.id, {
           amount: calc.amount_total,
           metadata: { ...pi.metadata, taxCalculationId: calc.id ?? '' },

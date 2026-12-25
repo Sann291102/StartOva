@@ -1,12 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
-import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
+import { API, accessToken, askSentinelFor, grantIntelligence, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
 
 /**
  * M6 live push, against a RUNNING isolated stack. Nothing is stubbed: the
  * notices come from the API's own stream, driven by real runs.
  *
  * It proves:
- *   - the screen connects and says so; a Sentinel run the subscriber starts
+ *   - the screen connects and says so; a Sentinel run for the subscriber
  *     reaches the screen as a pushed notice (the agent roster is re-read
  *     within seconds, while its timer is down to once a minute);
  *   - the stream refuses a signed-out caller (401) and a customer without
@@ -31,14 +31,6 @@ async function subscriber(page: Page, tag: string) {
   const token = await accessToken(page);
   await grantIntelligence(page.request, token);
   return { token, person };
-}
-
-async function askSentinel(page: Page, token: string) {
-  return page.request.post(`${API}/sentinel-intelligence/reason`, {
-    headers: { Authorization: `Bearer ${token}` },
-    data: { symbol: 'NIFTY', timeframe: '15m', query: 'How is NIFTY structured on the 15 minute chart?' },
-    timeout: 180_000,
-  });
 }
 
 /** Reads one stream from the test process until `until` matches a frame or the time runs out. */
@@ -91,11 +83,11 @@ test.describe('Live updates (M6)', () => {
     await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Agents' }).click();
     await expect(page.getByTestId('intel-roster').getByTestId('intel-agent').first()).toBeVisible();
 
-    // A run the subscriber starts: its notice makes the screen re-read the roster within seconds.
+    // A run for the subscriber: its notice makes the screen re-read the roster within seconds.
     // While live, the roster's own timer is once a minute, so a re-read this soon is the push.
-    const asked = await askSentinel(page, token);
-    test.skip(asked.status() >= 500, `Sentinel is not reachable from this stack (HTTP ${asked.status()})`);
-    expect(asked.status(), await asked.text()).toBeLessThan(300);
+    const asked = await askSentinelFor(page.request, token);
+    test.skip(!asked || asked.status() >= 500, `Sentinel is not reachable from this stack (${asked ? `HTTP ${asked.status()}` : 'E2E_SENTINEL_URL not set'})`);
+    expect(asked!.status(), await asked!.text()).toBeLessThan(300);
     const askedAt = Date.now();
     const reread = await page.waitForResponse((r) => r.url().includes('/workstation/agents') && r.request().method() === 'GET', { timeout: 15_000 });
     expect(reread.status()).toBe(200);
@@ -165,8 +157,8 @@ test.describe('Live updates (M6)', () => {
     const servers = API2 ? [API, API2] : [API];
     const listening = servers.map((base) => readStream(base, token, (event) => event === 'agents', 120_000));
     await new Promise((r) => setTimeout(r, 3_000));
-    const asked = await askSentinel(page, token);
-    test.skip(asked.status() >= 500, `Sentinel is not reachable from this stack (HTTP ${asked.status()})`);
+    const asked = await askSentinelFor(page.request, token);
+    test.skip(!asked || asked.status() >= 500, `Sentinel is not reachable from this stack (${asked ? `HTTP ${asked.status()}` : 'E2E_SENTINEL_URL not set'})`);
     const results = await Promise.all(listening);
     for (const [i, r] of results.entries()) {
       expect(r.status, `stream on ${servers[i]}`).toBe(200);

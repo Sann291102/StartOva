@@ -107,3 +107,19 @@ export async function grantPlan(request: APIRequestContext, token: string, planC
   const caps = await request.get(`${API}/entitlements/me`, { headers: { Authorization: `Bearer ${token}` } });
   expect(((await caps.json()) as { capabilities: string[] }).capabilities).toContain('sentinel');
 }
+
+/**
+ * One real question to Sentinel for this person, asked the way the API asks: at the internal service, with the stack's
+ * own service token. Customers have no such route since AI Sentinel was retired. Null when the stack has no Sentinel.
+ */
+export async function askSentinelFor(request: APIRequestContext, token: string) {
+  const sentinel = process.env.E2E_SENTINEL_URL;
+  const key = process.env.E2E_SERVICE_TOKEN;
+  if (!sentinel || !key) return null;
+  const { id: userId } = (await (await request.get(`${API}/auth/me`, { headers: { Authorization: `Bearer ${token}` } })).json()) as { id: string };
+  return request.post(`${sentinel}/intelligence/reason`, {
+    headers: { 'x-service-token': key },
+    data: { userId, symbol: 'NIFTY', timeframe: '15m', query: 'How is NIFTY structured on the 15 minute chart?' },
+    timeout: 180_000,
+  });
+}

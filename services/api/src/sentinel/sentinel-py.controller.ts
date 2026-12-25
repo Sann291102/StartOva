@@ -16,6 +16,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationService } from '../notification/notification.service';
 import { istDateKey } from '../discipline/market-calendar';
+import { PlainObjectPipe } from '../common/plain-object.pipe';
 
 /**
  * Inbound ingress for the Python Sentinel service (services/sentinel-py).
@@ -58,7 +59,7 @@ export class SentinelPyController {
   ) {}
 
   @Post('notify')
-  async notify(@Headers('x-service-token') token: string | undefined, @Body() body: NotifyBody) {
+  async notify(@Headers('x-service-token') token: string | undefined, @Body(new PlainObjectPipe()) body: NotifyBody) {
     // The sentinel-py → API link, measured where it lands. A rejected token or
     // a server-side failure is a failing link; a 400 for a malformed body is a
     // working link carrying a bad message.
