@@ -109,20 +109,23 @@ test('a stock trade shows moments alone to a customer, and says plainly when a t
 
 test('the tab “Institutional Traders” shows the agents at work and each setup step by step', async ({ page }) => {
   await person(page, 'insttab', false);
+  // The scan reads once per closed candle, so a setup of the day is written as the watcher writes it (that it does is tested in services/api).
+  const at = returnedAt(), step = (key: string, label: string, i: number) => ({ key, label, result: 'pass', text: `${label} was seen.`, at: at - (6 - i) * 300_000, price: 9_876.5 });
+  await prisma.institutionalSetup.deleteMany({ where: { symbol: 'JOURNEY' } });
+  await prisma.institutionalSetup.create({ data: { setupKey: `JOURNEY|${Date.now()}`, symbol: 'JOURNEY', kind: 'STOCK', side: 'long', ruleVersion: 'institutional-v1', state: 'returned', sweepAt: new Date(Math.max(at, Date.now() - 60_000)), candleAt: new Date(at), returnedAt: new Date(at), stepsDone: 4, steps: [step('sweep', 'Sweep', 1), step('structure', 'Break of structure', 3), step('order_block', 'Order block', 2), step('return', 'Return to the block', 6)], levels: { extreme: 9_876.5 }, biggerResult: 'pass' } });
   await page.goto('/intelligence');
   await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Institutional Traders' }).click();
   const view = page.getByTestId('inst-view');
   await expect(view).toHaveAttribute('data-status', 'ok', SLOW);
   await expect(view.getByTestId('inst-agent')).toHaveCount(5);
-  await expect(view.locator('[data-agent="institutional-watcher"]')).toHaveAttribute('data-state', 'working', SLOW);
-  await expect.poll(async () => { await page.reload(); await expect(view).toBeVisible(SLOW); return view.locator('[data-testid="inst-setup"][data-symbol="NIFTY"][data-state="returned"]').count(); }, { timeout: 90_000 }).toBe(1);
   // A customer gets no paper trades, no results of the test, and no price of a setup.
   await expect(page.getByTestId('inst-trades')).toHaveCount(0);
   await expect(page.getByTestId('inst-test')).toHaveCount(0);
-  await view.locator('[data-testid="inst-setup"][data-symbol="NIFTY"][data-state="returned"]').click();
+  await view.locator('[data-testid="inst-setup"][data-symbol="JOURNEY"]').click(SLOW);
   const panel = page.getByTestId('inst-setup-panel');
   await expect(panel.getByRole('listitem').filter({ hasText: 'Order block' }).first()).toContainText('Done');
   await expect(panel).not.toContainText('Entry, if traded');
+  await expect(page.locator('body')).not.toContainText('9,876');
   // The agents that were there before keep their place.
   await page.keyboard.press('Escape');
   await page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Agents', exact: true }).click();

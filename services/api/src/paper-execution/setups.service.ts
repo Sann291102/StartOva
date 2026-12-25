@@ -96,7 +96,8 @@ export class SetupsService implements OnModuleInit, OnModuleDestroy {
   }
 
   private async barsAt(symbol: string, at: Date): Promise<Bar[] | null> {
-    const raw = await this.scan.fetchCandles(symbol, (Date.now() - at.getTime()) / DAY + 8);
+    // A trade of today asks for the scan's own eight days, which the bridge has already: no further call to the broker.
+    const raw = await this.scan.fetchCandles(symbol, Math.floor((Date.now() - at.getTime()) / DAY) + 8);
     if (raw === null || raw === 'credential') return null;
     const bars = closedBy(raw, at.getTime()).sort((a, b) => a.t - b.t);
     return bars.length ? bars : null;

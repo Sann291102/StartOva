@@ -40,8 +40,11 @@ export class InstitutionalViewService {
     const [all, admin] = await Promise.all([this.kept.value.catch((err) => { this.kept = null; throw err; }), this.setups.isAdmin(userId)]);
     const { owner, setups, ...shared } = all;
     const prices = (s: SetupStep): SetupStep => { const { price: _p, top: _t, bottom: _b, ...rest } = s; return rest; };
+    // Why the traders may or may not trade is the owner's business; everybody else reads what they do.
+    const mode = shared.gate.allowed ? 'Trading on paper.' : 'Watching only, no trades.';
+    const seen = admin ? shared : { ...shared, gate: { ...shared.gate, code: shared.gate.allowed ? 'open' : 'watch_only', text: mode }, agents: shared.agents.map((a) => (a.doing === shared.gate.text ? { ...a, doing: mode } : a)) };
     return {
-      ...shared, admin,
+      ...seen, admin,
       setups: setups.map(({ watch, levels, ...s }) => (admin ? { ...s, watch, levels } : { ...s, steps: s.steps.map(prices), watch: null, levels: null })),
       owner: admin ? owner : null,
     };

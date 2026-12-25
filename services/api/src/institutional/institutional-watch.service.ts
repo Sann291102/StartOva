@@ -29,8 +29,6 @@ export class InstitutionalWatchService implements OnModuleInit, OnModuleDestroy 
   private readonly queue = new Map<string, { symbol: string; bars: Bar[]; block: { top: number; bottom: number } | null; since: Date }>();
   private lastPrune = 0;
   readonly status: WatchStatus = { at: null, candleAt: null, read: 0, error: null, proofAt: null, waiting: 0 };
-  /** Told when a setup has just been returned to, so a trader need not wait for its next tick. */
-  onReturned: (() => void) | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -69,7 +67,6 @@ export class InstitutionalWatchService implements OnModuleInit, OnModuleDestroy 
       if (marketOpen && (f.state === 'waiting_return' || f.state === 'returned')) {
         this.queue.set(saved.id, { symbol, bars, block: f.levels.blockTop !== null && f.levels.blockBottom !== null ? { top: f.levels.blockTop, bottom: f.levels.blockBottom } : null, since: new Date(f.sweepAt) });
       }
-      if (f.state === 'returned') this.onReturned?.();
     }
     this.status.waiting = this.queue.size;
   }

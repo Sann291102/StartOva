@@ -16,6 +16,7 @@ import type { MarketIntelService } from '../workstation/market-intel.service';
 import type { StructureScanService } from '../workstation/structure-scan.service';
 import { InstitutionalMeasureService } from './institutional-measure.service';
 import { InstitutionalProofService } from './institutional-proof.service';
+import { InstitutionalViewService } from './institutional-view.service';
 import { InstitutionalWatchService } from './institutional-watch.service';
 import { entryGate } from './switches';
 import { setupCandles } from './test-candles';
@@ -195,5 +196,19 @@ describe.skipIf(!DATABASE_URL)('institutional traders, from the candles to the c
     expect(t).toMatchObject({ passed: false, read: 2, symbols: 2 });
     expect(t!.report.conditions.map((c) => c.key)).toEqual(['enough', 'above_zero', 'beats_random', 'steps_help']);
     expect(entryGate(t, { INSTITUTIONAL_TRADERS: 'on', PAPER_EXECUTION_ENABLED: 'true', INSTITUTIONAL_PAPER_EXECUTION: 'measured' } as NodeJS.ProcessEnv).code).toBe('test_not_passed');
+  });
+
+  it('the tab: an admin account sees trades and prices, everybody else the agents and the steps alone', async () => {
+    const view = new InstitutionalViewService(prisma, watch, measure, { ofTheDay: async () => [] } as unknown as InstitutionalProofService, traders, setups);
+    const admin = await view.overview(owner), other = await view.overview(stranger);
+    expect(admin.owner!.trades.some((t) => t.contract === CALL)).toBe(true);
+    expect(admin.owner!.test!.passed).toBe(false);
+    expect(other.owner).toBeNull();
+    const mine = other.setups.filter((s) => s.symbol === STOCK || s.symbol === INDEX);
+    expect(mine.length).toBeGreaterThan(0);
+    for (const s of mine) { expect(s).toMatchObject({ watch: null, levels: null }); for (const p of s.steps) expect(p).not.toHaveProperty('price'); }
+    expect(JSON.stringify(mine)).not.toMatch(/101\.6|98\.2|100\.3/);
+    expect(other.gate.text).toBe('Watching only, no trades.');
+    expect(other.agents.map((a) => a.id)).toEqual(['institutional-watcher', 'institutional-analyst', 'institutional-tester', 'institutional-stocks', 'institutional-options']);
   });
 });
