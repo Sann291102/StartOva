@@ -38,8 +38,8 @@ import {
 const SYMBOL = 'BTCUSDT';
 
 /** The levels headline, and the stated reasons an honest run draws nothing. */
-const LEVELS = /(\d+) levels? — /;
-const REFUSED = /not enough price history|turned at more than once|did not survive/;
+const LEVELS = /(Support|Resistance) is [\d,.]+ to [\d,.]+/;
+const REFUSED = /too few candles on your screen|cannot see which part of the chart/;
 const DREW = /[✓✕] Mark support and resistance — /;
 
 test.describe('the chart Tara is reading', () => {
@@ -126,7 +126,7 @@ test.describe('the chart Tara is reading', () => {
     await askTara(page, 'draw support and resistance');
     const answer = await settledAnswer(page, DREW, REFUSED);
 
-    const drewLevels = LEVELS.test(answer) && Number(answer.match(LEVELS)?.[1] ?? 0) > 0;
+    const drewLevels = LEVELS.test(answer);
 
     if (drewLevels) {
       await expect.poll(() => chartLine(page), { timeout: 20_000 }).toContain('Support and resistance');

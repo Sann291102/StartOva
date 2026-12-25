@@ -63,6 +63,7 @@ export default defineConfig({
       // whether "should I buy NIFTY at this price" is answered with a number or
       // refused, and it is pure and framework-free by design (types.ts).
       'src/lib/assistant/**/*.test.ts',
+      'src/lib/charts/supportZones.test.ts',
       // The line under Tara's input reads only what GET /ai/usage counted.
       'src/lib/query/useAiUsage.test.ts',
       // No screen imports lib/mock/*: invented prices must not come back as a
