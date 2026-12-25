@@ -117,7 +117,10 @@ test('without motion: nothing goes on moving for a person who asked for that', a
   await grantIntelligence(page.request, await accessToken(page));
   const moving: string[] = [];
   for (const path of ['/', ...INSIDE]) {
+    // Said again for each page and looked up in it: the browser of a long run was seen to forget the wish half way.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto(baseURL! + path);
+    expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), `${path}: the browser asks for no motion`).toBe(true);
     await page.waitForTimeout(1200);
     moving.push(...(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running' && a.effect && (a.effect.getComputedTiming().iterations === Infinity || Number(a.effect.getComputedTiming().activeDuration) > 1000)).map((a) => `${(a as CSSAnimation).animationName ?? 'animation'} on ${((a.effect as KeyframeEffect).target as Element | null)?.outerHTML.slice(0, 100)}`))).map((m) => `${path}: ${m}`));
   }
