@@ -14,7 +14,7 @@ const LOGO_FILE = 'startova.png';
 const LOGO_TYPE = 'image/png';
 const LOGO_SRC = `cid:${LOGO_CID}`;
 
-/** The logo as an `<img>`. Its alt text is the letter it stands for, so the name still reads whole with pictures off. */
+/** The logo as an `<img>`. Its alt text is the letter it stands for. */
 export function logoImg(style: string): string {
   return `<img src="${LOGO_SRC}" width="${LOGO_IMAGE.width}" height="${LOGO_IMAGE.height}" alt="S" style="${style}">`;
 }
