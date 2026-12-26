@@ -42,6 +42,24 @@ const ist = (hh: number, mm: number) =>
   new Date(Date.UTC(2026, 7, 3, hh - 5, mm - 30));
 
 describe('IST conversion primitives', () => {
+  it('names the same IST day as the Intl calendar, on every hour of three years', () => {
+    const intl = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    // Step of 59 minutes, so both sides of IST midnight (18:30 UTC) are hit.
+    for (let t = Date.UTC(2024, 0, 1); t < Date.UTC(2027, 0, 1); t += 59 * 60_000) {
+      const at = new Date(t);
+      if (istDateKey(at) !== intl.format(at)) throw new Error(`differs at ${at.toISOString()}`);
+    }
+  });
+
+  it('refuses an invalid date instead of naming a day', () => {
+    expect(() => istDateKey(new Date(Number.NaN))).toThrow(RangeError);
+  });
+
   it('formats the IST wall clock regardless of the host zone', () => {
     expect(istTimeLabel(ist(10, 30))).toBe('10:30');
     expect(istTimeLabel(new Date('2026-08-03T00:00:00Z'))).toBe('05:30'); // UTC+5:30

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '@startova/types';
 import { StrategyEngineService } from '../intelligence/strategy-engine.service';
-import { StrategyReplayService, hashDefinitions, priorDailyBar } from './strategy-replay.service';
+import { StrategyReplayService, hashDefinitions, priorDailyBars } from './strategy-replay.service';
 
 /**
  * The look-ahead suite.
@@ -165,11 +165,42 @@ describe('StrategyReplayService — no look-ahead', () => {
       { timestamp: new Date('2026-05-05T00:00:00Z'), open: 2, high: 3, low: 1.5, close: 2.5, volume: 10 },
       { timestamp: new Date('2026-05-06T00:00:00Z'), open: 3, high: 4, low: 2.5, close: 3.5, volume: 10 },
     ];
-    // A decision on 05-06 may use 05-05, and must not use 05-06.
-    expect(priorDailyBar(daily, '2026-05-06')?.close).toBe(2.5);
-    expect(priorDailyBar(daily, '2026-05-05')?.close).toBe(1.5);
-    // Nothing before the first stored day.
-    expect(priorDailyBar(daily, '2026-05-04')).toBeNull();
+    const closes = (keys: string[]) => priorDailyBars(daily, keys).map((d) => d?.close ?? null);
+    // Nothing before the first stored day. A decision on 05-06 may use 05-05,
+    // and must not use 05-06. Every bar of one day gets the same prior day.
+    expect(closes(['2026-05-04', '2026-05-05', '2026-05-05', '2026-05-06'])).toEqual([null, 1.5, 1.5, 2.5]);
+    // A day after a gap in the daily history still gets the newest one before it.
+    expect(closes(['2026-05-20'])).toEqual([3.5]);
+  });
+
+  it('reads the daily history a fixed number of times, not once for every bar', () => {
+    const bars = makeBars(30);
+    const daily = makeDaily(bars);
+    let reads = 0;
+    const counted = daily.map((d) => ({
+      ...d,
+      get timestamp() {
+        reads += 1;
+        return d.timestamp;
+      },
+    }));
+    makeReplay().replay({ symbol: 'NIFTY', bars, dailyBars: counted, ...OPTS });
+    expect(bars.length).toBeGreaterThan(20 * daily.length);
+    expect(reads).toBeLessThanOrEqual(2 * daily.length);
+  });
+
+  it('gives every signal the prior day a fresh lookup names, across a whole run', () => {
+    const bars = makeBars(12);
+    const daily = makeDaily(bars);
+    const replay = makeReplay();
+    const whole = replay.replay({ symbol: 'NIFTY', bars, dailyBars: daily, ...OPTS });
+    // A later daily bar must never matter: drop the ones each day may not see.
+    for (const s of whole.signals.filter((_, i) => i % 40 === 0)) {
+      const day = bars[s.barIndex].timestamp.toISOString().slice(0, 10);
+      const known = daily.filter((d) => d.timestamp.toISOString().slice(0, 10) < day);
+      const alone = replay.replay({ symbol: 'NIFTY', bars: bars.slice(0, s.barIndex + 1), dailyBars: known, ...OPTS });
+      expect(alone.signals.find((x) => x.barIndex === s.barIndex)?.rulesMatched).toEqual(s.rulesMatched);
+    }
   });
 
   it('is deterministic — the same input replays to byte-identical output', () => {
