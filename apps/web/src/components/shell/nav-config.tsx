@@ -98,10 +98,7 @@ export const NAV_ITEMS: NavItem[] = [
       { href: '/learning/progress', label: 'Progress' },
     ],
   },
-  // Badged SOON and honest about it: the engine in services/api/src/backtest
-  // has no screen, so `/backtesting` is a page that says so and points at what
-  // does exist.
-  { href: '/backtesting', label: 'Backtesting', icon: BacktestingIcon, comingSoon: true, group: 'primary' },
+  { href: '/backtesting', label: 'Backtesting', icon: BacktestingIcon, group: 'primary' },
   // Research is the existing /research workspace, unchanged. There is no
   // separate "Analytics" page in apps/web to rename — `services/analytics` and
   // `lib/analytics.ts` are a telemetry service and a click logger, neither of

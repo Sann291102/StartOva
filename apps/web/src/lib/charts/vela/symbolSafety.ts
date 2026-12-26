@@ -1,3 +1,5 @@
+import { chartDay } from '@/lib/hooks/liveCandle';
+
 /**
  * Safety, attribution, keyboard-focus, and local-persistence helpers shared by
  * all StartOva Vela chart surfaces.
@@ -49,7 +51,8 @@ export function loadPersistedDrawings(scope: string, seriesKey: string): unknown
     adopt(velaDrawingsStorageKey(scope, seriesKey), velaDrawingsStorageKey('local', seriesKey));
     const raw = window.localStorage.getItem(velaDrawingsStorageKey(scope, seriesKey));
     if (!raw) return null;
-    return JSON.parse(raw) as unknown;
+    // Drawn before daily candles stood on their own day: each end goes with its candle.
+    return JSON.parse(raw, (key, value: unknown) => (key === 'time' && typeof value === 'number' ? chartDay(value) : value)) as unknown;
   } catch {
     return null;
   }

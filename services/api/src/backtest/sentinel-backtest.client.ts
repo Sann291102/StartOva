@@ -81,6 +81,13 @@ export class SentinelBacktestClient {
     return (process.env.SENTINEL_SERVICE_URL ?? 'http://localhost:4010').replace(/\/$/, '');
   }
 
+  /** The strategies the engine knows. A quick question, unlike a replay. */
+  async strategies(): Promise<Array<{ id: string; name: string; rules?: string[]; enabled?: boolean; agentTradable?: boolean }>> {
+    const res = await fetch(`${this.baseUrl}/strategies`, { headers: { 'x-service-token': process.env.SENTINEL_SERVICE_TOKEN ?? '' }, signal: AbortSignal.timeout(5_000) }).catch(() => null);
+    if (!res?.ok) throw new ServiceUnavailableException('The strategies cannot be read right now.');
+    return res.json() as Promise<Array<{ id: string; name: string }>>;
+  }
+
   private get timeoutMs(): number {
     // Minutes, not seconds: a replay walks every bar in the window through the
     // full strategy engine. Nothing is waiting on it interactively — the caller

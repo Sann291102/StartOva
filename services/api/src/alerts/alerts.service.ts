@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import type { PriceAlert, Prisma } from '@prisma/client';
+import { istDateKey } from '@startova/market-data';
 import { LeaderElectionService } from '../common/leader-election';
 import { nonOverlapping } from '../common/non-overlapping';
 import { EntitlementsService } from '../entitlements/entitlements.service';
@@ -7,7 +8,7 @@ import { EmailService } from '../mail/email.service';
 import { NotificationService } from '../notification/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketPriceService, type LiveQuoteRead } from '../sim/market-price.service';
-import { alertText, alertTitle, isMet, valueOf, type AlertKind } from './alert-rules';
+import { alertText, alertTitle, isLine, isMet, levelNow, valueOf, type AlertKind, type AlertRule } from './alert-rules';
 
 const JOB = 'price-alerts';
 const POLL_MS = 5_000;
@@ -24,6 +25,7 @@ export interface AlertInput {
   symbol: string;
   kind: AlertKind;
   value: number;
+  line?: { from: string; step: number; minutes?: number };
   byEmail?: boolean;
 }
 export interface AlertChange {
@@ -33,6 +35,8 @@ export interface AlertChange {
   paused?: boolean;
 }
 
+/** A line is read from a chart that is open now, so its candle is never old. A long holiday fits in. */
+const LINE_DAYS = 15;
 const refuseMet = (symbol: string, now: string) => new BadRequestException(`${symbol} is there already, at ${now}. Choose a value it has not reached.`);
 
 /**
@@ -74,16 +78,17 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
   }
 
   async create(userId: string, input: AlertInput) {
+    const rule = newRule(input);
     const quote = await this.quoteOf(input.symbol);
-    this.refuseIfMet(input.symbol, input.kind, input.value, quote);
+    this.refuseIfMet(input.symbol, input.kind, levelNow(rule), quote);
     const { displayName } = await this.prices.resolveInstrument(input.symbol);
     const limit = await this.limitFor(userId);
     const alert = await this.prisma.$transaction(async (tx) => {
       await this.takePlace(tx, userId, limit);
       if ((await tx.priceAlert.count({ where: { userId } })) >= MOST_ROWS) throw new ConflictException('Delete some of your sent alerts first.');
       // Pressed twice, or sent again after an answer that never arrived.
-      if (await tx.priceAlert.findFirst({ where: { userId, symbol: input.symbol, kind: input.kind, value: input.value, state: { not: 'SENT' } }, select: { id: true } })) throw new ConflictException('You have this alert already.');
-      return tx.priceAlert.create({ data: { userId, symbol: input.symbol, name: displayName, kind: input.kind, value: input.value, byEmail: input.byEmail ?? false } });
+      if (await tx.priceAlert.findFirst({ where: { userId, symbol: input.symbol, kind: input.kind, value: input.value, lineFrom: rule.lineFrom, lineStep: rule.lineStep, lineMinutes: rule.lineMinutes, state: { not: 'SENT' } }, select: { id: true } })) throw new ConflictException('You have this alert already.');
+      return tx.priceAlert.create({ data: { userId, symbol: input.symbol, name: displayName, ...rule, byEmail: input.byEmail ?? false } });
     });
     return toDto(alert);
   }
@@ -94,9 +99,12 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
     if (!old) throw new NotFoundException('Alert not found');
     const kind = input.kind ?? (old.kind as AlertKind);
     const value = input.value ?? Number(old.value);
+    const line = isLine(old.kind as AlertKind);
+    if (line !== isLine(kind)) throw new BadRequestException(line ? 'This alert stands on your line. Make a new one for a price.' : 'Draw a line on the chart for this kind of alert.');
+    if (line && value !== Number(old.value)) throw new BadRequestException('The price of a line cannot be typed. Draw the line again on the chart.');
     const rule = kind !== old.kind || value !== Number(old.value);
     const state = input.paused ? 'PAUSED' : input.paused === false || rule ? 'ACTIVE' : old.state;
-    if (state === 'ACTIVE' && (rule || old.state !== 'ACTIVE')) this.refuseIfMet(old.symbol, kind, value, await this.quoteOf(old.symbol));
+    if (state === 'ACTIVE' && (rule || old.state !== 'ACTIVE')) this.refuseIfMet(old.symbol, kind, levelNow({ ...ruleOf(old), kind, value }), await this.quoteOf(old.symbol));
     const limit = await this.limitFor(userId);
     const alert = await this.prisma.$transaction(async (tx) => {
       if (old.state === 'SENT' && state !== 'SENT') await this.takePlace(tx, userId, limit);
@@ -162,6 +170,7 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
 
   /** Looks at every alert that is on, with one read of the bridge. */
   async pass(): Promise<number> {
+    const now = new Date();
     let after: string | undefined;
     let sent = 0;
     for (;;) {
@@ -170,7 +179,7 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
       const quotes = new Map((await this.prices.liveQuotes([...new Set(alerts.map((a) => a.symbol))])).map((q) => [q.symbol, q]));
       for (const alert of alerts) {
         const quote = quotes.get(alert.symbol);
-        if (!quote || !isMet(alert.kind as AlertKind, Number(alert.value), quote)) continue;
+        if (!quote || !isMet(alert.kind as AlertKind, levelNow(ruleOf(alert), now), quote)) continue;
         try {
           if (await this.send(alert, quote)) sent += 1;
         } catch (err) {
@@ -186,8 +195,9 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
   private async send(alert: PriceAlert, quote: LiveQuoteRead): Promise<boolean> {
     const kind = alert.kind as AlertKind;
     const now = valueOf(kind, quote)!;
-    const title = alertTitle(alert.symbol, kind, Number(alert.value));
-    const body = alertText(kind, now, alert.createdAt);
+    const level = levelNow(ruleOf(alert));
+    const title = alertTitle(alert.symbol, kind, level);
+    const body = alertText(kind, now, alert.createdAt, level);
     const message = await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.priceAlert.updateMany({
         where: { id: alert.id, state: 'ACTIVE', round: alert.round, kind: alert.kind, value: alert.value },
@@ -208,6 +218,18 @@ export class AlertsService implements OnModuleInit, OnModuleDestroy {
   }
 }
 
+const ruleOf = (a: PriceAlert): AlertRule => ({ kind: a.kind as AlertKind, value: Number(a.value), lineFrom: a.lineFrom, lineStep: a.lineStep, lineMinutes: a.lineMinutes });
+
+/** What is stored of a new alert. A line belongs to the two line kinds and to no other. */
+function newRule({ kind, value, line }: AlertInput, now = Date.now()): AlertRule {
+  if (isLine(kind) !== !!line) throw new BadRequestException(line ? 'A line belongs to an alert on a line.' : 'Draw a line on the chart for this kind of alert.');
+  if (!line) return { kind, value, lineFrom: null, lineStep: null, lineMinutes: null };
+  const from = new Date(line.from);
+  // The candle of today carries 05:30, and somebody may be awake before that.
+  if (!(istDateKey(from) <= istDateKey(new Date(now)) && from.getTime() >= now - LINE_DAYS * 86_400_000)) throw new BadRequestException('The chart is too old for this alert. Load it again.');
+  return { kind, value, lineFrom: from, lineStep: line.step, lineMinutes: line.minutes ?? null };
+}
+
 function toDto(a: PriceAlert) {
   return {
     id: a.id,
@@ -215,6 +237,8 @@ function toDto(a: PriceAlert) {
     name: a.name,
     kind: a.kind,
     value: Number(a.value),
+    /** Where a line stands now; null for every other kind. */
+    lineNow: isLine(a.kind as AlertKind) ? levelNow(ruleOf(a)) : null,
     state: a.state,
     byEmail: a.byEmail,
     sentAt: a.sentAt?.toISOString() ?? null,

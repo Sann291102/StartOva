@@ -130,6 +130,9 @@ export default defineConfig({
       // past does not move, because a look-ahead leak makes results better and
       // so has no visible symptom to assert on directly.
       'src/backtest/strategy-replay.spec.ts',
+      // The replay on its own thread: the same answer, and a service that keeps
+      // working while it runs.
+      'src/backtest/replay-runner.spec.ts',
       // Coverage analysis: what a window actually contained. A half-covered
       // backtest is a different backtest, not a shorter one.
       'src/backtest/historical-bars.spec.ts',

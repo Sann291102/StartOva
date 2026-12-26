@@ -47,6 +47,7 @@ import { ControlModule } from './control/control.module';
 import { GraphModule } from './graph/graph.module';
 import { AiModule } from './ai/ai.module';
 import { WorkstationModule } from './workstation/workstation.module';
+import { DailyHistoryModule } from './daily-history/daily-history.module';
 import { MarketsModule } from './markets/markets.module';
 import { FootprintModule } from './footprint/footprint.module';
 import { IntelligenceAdminModule } from './intelligence-admin/intelligence-admin.module';
@@ -118,6 +119,7 @@ import { HealthController } from './health.controller';
     // Read-only customer projection for the StartOva Intelligence screen.
     WorkstationModule,
     MarketsModule,
+    DailyHistoryModule,
     FootprintModule,
     // Admin-only Intelligence views (chart with prices and paper trades).
     IntelligenceAdminModule,

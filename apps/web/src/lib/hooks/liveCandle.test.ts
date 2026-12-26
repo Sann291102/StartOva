@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '@startova/types';
-import { bucketStart, istDayStart, mergeLiveCandle } from './liveCandle';
+import { bucketStart, chartDay, forChart, istDayStart, mergeLiveCandle } from './liveCandle';
 
 /**
  * The reported bug, reproduced with the real numbers from the screenshot.
@@ -38,6 +38,18 @@ const DAILY_HISTORY = [
   candle(Date.parse('2026-08-09T18:30:00.000Z'), 24581.25, 24620.95, 24511.1, 24583.8),
   candle(IST_MIDNIGHT_11_AUG, 24575.1, 24576.85, 24429.25, 24471.7),
 ];
+
+describe('the day of a daily candle on a chart', () => {
+  it('is its day in India, not the day before', () => {
+    expect(new Date(chartDay(IST_MIDNIGHT_12_AUG)).toISOString()).toBe('2026-08-12T00:00:00.000Z');
+    expect(forChart(DAILY_HISTORY, '1d')!.map((c) => c.timestamp.toISOString().slice(0, 10))).toEqual(['2026-08-10', '2026-08-11']);
+  });
+  it('is left alone when it is one already, and no other length is touched', () => {
+    expect(chartDay(Date.parse('2026-08-12T00:00:00Z'))).toBe(Date.parse('2026-08-12T00:00:00Z'));
+    expect(forChart(DAILY_HISTORY, '5m')).toBe(DAILY_HISTORY);
+    expect(forChart(null, '1d')).toBeNull();
+  });
+});
 
 describe('the reported mismatch', () => {
   it("ends the series at the live price, not at yesterday's close", () => {

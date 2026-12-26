@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { BacktestAllowance } from './backtest-allowance';
+import { BacktestChoices } from './backtest-choices';
 import { BacktestAnalysisService } from './backtest-analysis.service';
 import { BacktestController } from './backtest.controller';
 import { BacktestRunnerService } from './backtest-runner.service';
@@ -41,6 +42,7 @@ import { SentinelBacktestClient } from './sentinel-backtest.client';
   providers: [
     BacktestService,
     BacktestAllowance,
+    BacktestChoices,
     BacktestRunnerService,
     BacktestAnalysisService,
     SentinelBacktestClient,

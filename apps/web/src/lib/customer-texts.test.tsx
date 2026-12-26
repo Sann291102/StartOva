@@ -3,7 +3,6 @@ import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import BacktestingPage from '@/app/(workspace)/backtesting/page';
 
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 
@@ -29,10 +28,4 @@ describe('customer texts', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('Backtesting says there is no screen yet, and does not deny the engine on the server', () => {
-    const text = renderToStaticMarkup(<BacktestingPage />).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
-    expect(text).toContain('You cannot run a backtest from the website yet');
-    expect(text).not.toMatch(/no backtesting engine/i);
-    expect(text).not.toMatch(/repository|UserStrategy/);
-  });
 });

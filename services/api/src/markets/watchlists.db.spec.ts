@@ -24,7 +24,7 @@ describe.skipIf(!DATABASE_URL)('watchlists and saved scans (real Postgres)', () 
     await prisma.$connect();
     lists = new WatchlistsService(prisma);
     const feed = { feed: async () => ({ stocks: [{ symbol: 'TESTONE', ltp: 100 }, { symbol: 'TESTTWO', ltp: 200 }] }) } as unknown as MarketIntelService;
-    scans = new ScansService(prisma, feed, { sectorOf: async () => new Map([['TESTONE', 'Test sector']]) } as unknown as SectorMapService);
+    scans = new ScansService(prisma, feed, { sectorOf: async () => new Map([['TESTONE', 'Test sector']]) } as unknown as SectorMapService, { figures: async () => new Map() } as never);
   }, 60_000);
   beforeEach(async () => {
     me = await person();

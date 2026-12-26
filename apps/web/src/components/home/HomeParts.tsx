@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { Change, DataTable, KeyValue, RankedBars, Section, Skeleton, UiLink, Unavailable, buttonClasses, cn, type DataColumn } from '@startova/ui';
+import { DayLine } from '@/components/markets/DayLine';
 import { StockName, tradeHref } from '@/components/markets/StockName';
 import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { fetchCryptoQuotes, fetchFxQuotes } from '@/lib/externalMarkets';
@@ -10,6 +11,7 @@ import { usePrices } from '@/lib/hooks/usePrices';
 import { usePaths } from '@/lib/learning-v2/api';
 import { contractHref, contractName } from '@/lib/markets/contracts';
 import { rankSectors } from '@/lib/markets/homeSummary';
+import { volumeTimes } from '@/lib/markets/daily';
 import { eachOnce, known, valueCr } from '@/lib/markets/stocks';
 import { useFreshness } from '@/lib/markets/useFreshness';
 import { useNamesIn } from '@/lib/markets/useNamesIn';
@@ -17,6 +19,7 @@ import { newsTime } from '@/lib/news';
 import { fetchTradeHistory } from '@/lib/oms';
 import { qk } from '@/lib/query/keys';
 import { LIVE_POLL_MS, liveQueryOptions } from '@/lib/query/live';
+import { useDaily } from '@/lib/query/useDaily';
 import { useNews } from '@/lib/query/useNews';
 import { usePortfolioSummary, usePositions } from '@/lib/query/usePortfolio';
 import { useSectors } from '@/lib/query/useSectors';
@@ -33,12 +36,15 @@ interface Mover { quote: DhanLiveQuote; list: string }
 /** What moved most today. The last column only names the list a stock is on. */
 export function Movers() {
   const { stocks, status } = usePrices();
+  const { names } = useDaily();
   const fresh = useFreshness();
   const all = eachOnce(stocks);
   if (status === 'loading') return <Wait lines={10} />;
   if (status === 'unreachable') return <div className="col-span-2"><Unavailable reason="Live prices are unavailable right now, so nothing can be ranked." /></div>;
   const by = (list: string, of: (q: DhanLiveQuote) => number | null, n: number): Mover[] =>
     all.map((quote) => ({ quote, n: of(quote) })).filter((m): m is { quote: DhanLiveQuote; n: number } => known(m.n) && m.n > 0).sort((a, b) => b.n - a.n).slice(0, n).map(({ quote }) => ({ quote, list }));
+  // Twice an ordinary day or more. Without the stored days there is no such list, and the losers fill the table.
+  const unusual = by('Unusual volume', (q) => { const t = volumeTimes(q, names[q.symbol]); return t !== null && t >= 2 ? t : null; }, 3);
   const columns: DataColumn<Mover>[] = [
     { key: 'stock', label: 'Stock', cell: (m) => <StockName symbol={m.quote.symbol} quote={m.quote} fresh={fresh} /> },
     { key: 'last', label: 'Last', cell: (m) => (known(m.quote.ltp) ? fmt(m.quote.ltp) : 'No price') },
@@ -50,7 +56,7 @@ export function Movers() {
   return (
     <>
       {table('Stocks that rose most, and those with the most money traded', [...by('Top gainers', (q) => q.changePct, 7), ...by('Most traded', valueCr, 3)], 'No stock is up today.')}
-      {table('Stocks that fell most', by('Top losers', (q) => (known(q.changePct) ? -q.changePct : null), 10), 'No stock is down today.')}
+      {table(unusual.length > 0 ? 'Stocks that fell most, and those with unusual volume' : 'Stocks that fell most', [...by('Top losers', (q) => (known(q.changePct) ? -q.changePct : null), 10 - unusual.length), ...unusual], 'No stock is down today.')}
     </>
   );
 }
@@ -59,6 +65,7 @@ export function Movers() {
 export function HomeWatchlist() {
   const { data, isPending, isError } = useWatchlists();
   const { quotes, stocks, etfs, commodities } = usePrices();
+  const { names, has } = useDaily();
   const fresh = useFreshness();
   const list = data?.lists[0];
   const price = new Map([...(quotes ?? []), ...(stocks ?? []), ...(etfs ?? []), ...(commodities ?? [])].map((q) => [q.symbol, q]));
@@ -71,8 +78,9 @@ export function HomeWatchlist() {
           {list.items.slice(0, 10).map((i) => {
             const q = i.contract ? undefined : price.get(i.symbol);
             return (
-              <li key={i.id} className="grid min-h-[30px] grid-cols-[minmax(0,1fr)_auto_76px] items-center gap-3 border-b border-border text-[13px]">
+              <li key={i.id} className={cn('grid min-h-[30px] items-center gap-3 border-b border-border text-[13px]', has ? 'grid-cols-[minmax(0,1fr)_76px_auto_76px]' : 'grid-cols-[minmax(0,1fr)_auto_76px]')}>
                 {i.contract ? <UiLink href={contractHref(i.symbol, i.contract)} className="truncate font-semibold hover:underline">{contractName(i.symbol, i.contract)}</UiLink> : <span className="truncate"><StockName symbol={i.symbol} quote={q} fresh={fresh} /></span>}
+                {has && <span>{!i.contract && <DayLine closes={names[i.symbol]?.line} name={i.symbol} width={74} />}</span>}
                 <span className="tabular-nums">{known(q?.ltp) ? fmt(q.ltp) : i.contract ? 'On its chart' : 'No price'}</span>
                 <Change value={q?.changePct} className="text-right" />
               </li>

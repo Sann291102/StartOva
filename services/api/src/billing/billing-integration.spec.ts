@@ -560,6 +560,30 @@ online('Stripe test mode: customer, cards, checkout, tax, refunds', () => {
     expect(qUs.subtotalMinor).toBe(499);
   }, T);
 
+  it('subscription: a bank that asks for its code is not a failed payment; a declined card is', async () => {
+    const { res } = await verifiedUser('sub3ds');
+    await customerSvc.putAddress(res.user.id, 'billing', US_ADDRESS);
+    const created = await checkout.create(res.user.id, { itemId: 'learning_monthly', idempotencyKey: randomUUID() });
+    const order = await prisma.billingOrder.findUniqueOrThrow({ where: { id: created.orderId } });
+    const failedNow = async () => {
+      const inv = await stripe().invoices.retrieve(order.stripeInvoiceId!, { expand: ['payments'] });
+      const e = signed(eventFor('invoice.payment_failed', inv));
+      await webhooks.handle(e.raw, e.header);
+    };
+    const failedMails = () => prisma.emailDeliveryLog.count({ where: { userId: res.user.id, templateKey: 'payment_failed' } });
+    const pi = await stripe().paymentIntents.confirm(order.stripePaymentIntentId!, { payment_method: 'pm_card_threeDSecure2Required', return_url: 'https://example.com/r' });
+    expect(pi.status).toBe('requires_action');
+    await failedNow();
+    expect((await checkout.getOrder(res.user.id, created.orderId)).status).toBe('pending');
+    expect(await failedMails()).toBe(0);
+
+    await expect(stripe().paymentIntents.confirm(order.stripePaymentIntentId!, { payment_method: 'pm_card_visa_chargeDeclined', return_url: 'https://example.com/r' })).rejects.toThrow();
+    await failedNow();
+    expect((await checkout.getOrder(res.user.id, created.orderId)).status).toBe('failed');
+    await waitFor(async () => (await failedMails()) === 1);
+    await stripe().subscriptions.cancel(order.stripeSubscriptionId!);
+  }, T);
+
   it('subscription: first invoice paid by webhook activates the plan until the period end; refund ends it', async () => {
     const { res } = await verifiedUser('sub');
     await customerSvc.putAddress(res.user.id, 'billing', US_ADDRESS);

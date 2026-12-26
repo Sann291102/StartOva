@@ -4,30 +4,35 @@ import type { NotificationItem } from './notifications';
 
 /** Price alerts the person sets, and the words of the page Alerts. */
 
-export type AlertKind = 'ABOVE' | 'BELOW' | 'MOVE';
+export type AlertKind = 'ABOVE' | 'BELOW' | 'MOVE' | 'LINE_ABOVE' | 'LINE_BELOW';
 export interface PriceAlert {
   id: string;
   symbol: string;
   name: string;
   kind: AlertKind;
   value: number;
+  /** Where a line of the person stands now. Null for every other kind. */
+  lineNow: number | null;
   state: 'ACTIVE' | 'PAUSED' | 'SENT';
   byEmail: boolean;
   sentAt: string | null;
   sentValue: string | null;
   createdAt: string;
 }
-export interface AlertInput { symbol: string; kind: AlertKind; value: number; byEmail: boolean }
+export interface AlertInput { symbol: string; kind: AlertKind; value: number; byEmail: boolean; line?: { from: string; step: number; minutes?: number } }
 
 export const fetchAlerts = (): Promise<{ alerts: PriceAlert[]; used: number; limit: number }> => api('/alerts');
 export const createAlert = (body: AlertInput): Promise<PriceAlert> => api('/alerts', { method: 'POST', body: JSON.stringify(body) });
-export const changeAlert = (id: string, body: Partial<Omit<AlertInput, 'symbol'>> & { paused?: boolean }): Promise<PriceAlert> => api(`/alerts/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
+export const changeAlert = (id: string, body: Partial<Omit<AlertInput, 'symbol' | 'line'>> & { paused?: boolean }): Promise<PriceAlert> => api(`/alerts/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
 export const deleteAlert = (id: string): Promise<void> => api(`/alerts/${id}`, { method: 'DELETE' });
 
 export const KINDS: ReadonlyArray<{ value: AlertKind; label: string }> = [
   { value: 'ABOVE', label: 'Price goes above' }, { value: 'BELOW', label: 'Price goes below' }, { value: 'MOVE', label: 'Moves more than % in a day' },
 ];
-export const ruleText = (a: Pick<PriceAlert, 'kind' | 'value'>) => (a.kind === 'MOVE' ? `Moves ${a.value}% or more in a day` : `Price goes ${a.kind === 'ABOVE' ? 'above' : 'below'} ${fmt(a.value)}`);
+/** An alert on a line is made on the chart; here its side can be changed, never its price. */
+export const LINE_KINDS: ReadonlyArray<{ value: AlertKind; label: string }> = [{ value: 'LINE_ABOVE', label: 'Price goes above my line' }, { value: 'LINE_BELOW', label: 'Price goes below my line' }];
+export const isLine = (kind: AlertKind) => LINE_KINDS.some((k) => k.value === kind);
+export const ruleText = (a: Pick<PriceAlert, 'kind' | 'value'> & { lineNow?: number | null }) => (isLine(a.kind) ? `Price goes ${a.kind === 'LINE_ABOVE' ? 'above' : 'below'} my line${a.lineNow != null ? `, now ${fmt(a.lineNow)}` : ''}` : a.kind === 'MOVE' ? `Moves ${a.value}% or more in a day` : `Price goes ${a.kind === 'ABOVE' ? 'above' : 'below'} ${fmt(a.value)}`);
 
 /** A typed value with at most two decimals, or null. */
 export function readValue(typed: string): number | null {

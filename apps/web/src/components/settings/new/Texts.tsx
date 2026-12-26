@@ -19,7 +19,7 @@ const PAGES: ReadonlyArray<[href: string, name: string, does: string, stops: str
   ['/calendar', 'Calendar', 'Board meetings from the exchange', 'No economic releases'],
   ['/learning', 'Learning', 'Lessons, quizzes, strategies', 'Education, not advice'],
   ['/notifications', 'Alerts', 'Messages and your own price alerts', 'Price and move of the day only'],
-  ['/backtesting', 'Backtesting', 'Planned', 'Not built yet'],
+  ['/backtesting', 'Backtesting', 'A rule on past candles', 'Simulated, one stock at a time'],
   ['/community', 'Community', 'Planned', 'Not built yet'],
 ];
 
