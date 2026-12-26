@@ -84,12 +84,53 @@ test('the landing page sells StartOva Intelligence in rupees and no longer names
   expect(text).not.toMatch(/Sentinel/);
 });
 
+test('a customer without the plan is shown what it is before it is sold', async ({ page }) => {
+  test.setTimeout(180_000);
+  await registerAndVerify(page, newPerson('offer'));
+  await page.goto('/intelligence');
+  await passDisciplineGate(page);
+  const offer = page.getByTestId('intel-locked');
+  await expect(offer).toHaveAttribute('data-reason', 'no_sentinel', { timeout: 30_000 });
+  // Nothing of the workstation itself, only pictures that say they are samples.
+  await expect(page.getByTestId('intel-screen')).toHaveCount(0);
+
+  // The order block: each step says what the app would say.
+  for (const [key, state] of [['rests', 'No setup now'], ['leaves', 'Waiting for retest'], ['returns', 'Retest in progress'], ['holds', 'Watching'], ['breaks', 'Invalidated']] as const) {
+    await offer.locator(`[data-testid="offer-block-step"][data-key="${key}"]`).click();
+    await expect(page.getByTestId('offer-block-words')).toContainText(state);
+  }
+
+  // The footprint is promised exactly where this server has one.
+  const auth = { Authorization: `Bearer ${await accessToken(page)}` };
+  expect((await page.request.get(`${API}/footprint/offered`)).status()).toBe(401);
+  const { offered } = await (await page.request.get(`${API}/footprint/offered`, { headers: auth })).json();
+  await expect(page.getByTestId('offer-footprint')).toHaveCount(offered ? 1 : 0);
+  await expect(offer.getByRole('heading', { level: 1 })).toContainText(offered ? 'Five live screens' : 'Four live screens');
+  await expect(offer.getByRole('navigation', { name: 'The screens' }).getByRole('link')).toHaveCount(offered ? 5 : 4);
+  if (offered) {
+    const outlined = () => page.getByTestId('offer-footprint').locator('[data-imbalance]').count();
+    const usual = await outlined();
+    await page.getByTestId('offer-footprint').getByRole('button', { name: '2x' }).click();
+    expect(await outlined()).toBeGreaterThan(usual);
+  }
+
+  // The prices are those of the list, and nothing can be bought where payments are off.
+  for (const [id, term, , price] of INTEL) {
+    const card = offer.getByTestId(`pass-${id}`);
+    await expect(card).toContainText(term);
+    await expect(card.getByTestId('pass-price')).toContainText(rupees(price));
+    await expect(card.getByRole('button')).toBeDisabled();
+  }
+  await expect(offer).not.toContainText('existing subscribers');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test('a customer without the plan sees all eight passes, and the add-on is not on sale', async ({ page }) => {
   test.setTimeout(180_000);
   await registerAndVerify(page, newPerson('pricing-ui'));
   await page.goto('/intelligence');
   await passDisciplineGate(page);
-  const link = page.getByRole('link', { name: 'See StartOva Intelligence plans' });
+  const link = page.getByRole('link', { name: 'All plans and the add-on' });
   await expect(link).toBeVisible({ timeout: 30_000 });
   await link.click();
   await expect(page).toHaveURL(/\/intelligence\/plans/);

@@ -37,6 +37,16 @@ services:
     volumes:
       - startova-pgadmin-data:/var/lib/pgadmin
 
+  # The local inbox: every email the API sends on this machine, and none leaves it.
+  # Read them at http://localhost:8025. Settings: EMAIL_* in .env.example.
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: startova-mailpit
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:1025:1025'
+      - '127.0.0.1:8025:8025'
+
 volumes:
   startova-postgres-data:
     name: startova-postgres-data

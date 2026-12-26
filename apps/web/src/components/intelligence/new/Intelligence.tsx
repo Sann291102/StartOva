@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Button, LineIcon, Locked, SegmentedControl, SelectInput, Skeleton, Tag, Unavailable, cn } from '@startova/ui';
+import { Button, LineIcon, SegmentedControl, SelectInput, Skeleton, Tag, Unavailable, cn } from '@startova/ui';
 import { FilterText } from '@/components/markets/FilterText';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePhone } from '@/lib/hooks/usePhone';
@@ -12,7 +12,8 @@ import { missingHistory } from '@/lib/intelligence/stage/response';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { Footprint, FootprintTools } from '../footprint/Footprint';
-import { useFootprintAccess, useFootprintStatus } from '@/lib/intelligence/footprint/api';
+import { useFootprintAccess, useFootprintOffered, useFootprintStatus } from '@/lib/intelligence/footprint/api';
+import { Offer } from '../offer/Offer';
 import { Agents } from './Agents';
 import { Focus } from './Focus';
 import { Stage } from './Stage';
@@ -46,18 +47,24 @@ export function Intelligence() {
   const access = useIntelligenceAccess(ready);
   if (!ready || access.isPending) return <Ground><Skeleton className="h-10 w-full" /><Skeleton className="mt-4 h-[520px] w-full" /></Ground>;
   if (access.isError) return <Ground testId="intel-access-unavailable"><h1 className="pb-3 text-[20px] font-bold">StartOva Intelligence</h1><Unavailable reason="Your access could not be checked right now." onRetry={() => void access.refetch()} busy={access.isFetching} /></Ground>;
+  // Nobody has bought or been refused anything yet: show what it is, and what it costs.
+  if (access.data.reason === 'no_sentinel') return <BeforeBuying />;
   if (!access.data.allowed) {
     return (
       <Ground testId="intel-locked" reason={access.data.reason}>
         <h1 className="text-[20px] font-bold">StartOva Intelligence</h1>
         <p className="max-w-[60ch] pb-4 pt-2 text-[14px]">Every F&amp;O stock of the day in one picture, what the agents saw on closed candles, and why. It explains the market; it never tells you what to buy or sell.</p>
-        {access.data.reason === 'no_sentinel'
-          ? <div className="max-w-[420px]"><Locked reason={<span data-testid="intel-locked-reason">{access.data.text}</span>} href="/intelligence/plans" action="See StartOva Intelligence plans" /></div>
-          : <p className="flex items-center gap-2 text-[14px] font-semibold"><LineIcon name="lock" /><span data-testid="intel-locked-reason">{access.data.text}</span></p>}
+        <p className="flex items-center gap-2 text-[14px] font-semibold"><LineIcon name="lock" /><span data-testid="intel-locked-reason">{access.data.text}</span></p>
       </Ground>
     );
   }
   return <Screen />;
+}
+
+/** Waits for one answer, so that the page never promises a screen and then takes it back. */
+function BeforeBuying() {
+  const footprint = useFootprintOffered();
+  return footprint.isPending ? <Ground><Skeleton className="h-10 w-full" /><Skeleton className="mt-4 h-[520px] w-full" /></Ground> : <Offer footprint={footprint.data?.offered === true} />;
 }
 
 function Ground({ children, testId, reason }: { children: ReactNode; testId?: string; reason?: string }) {

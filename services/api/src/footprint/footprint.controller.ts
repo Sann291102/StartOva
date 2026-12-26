@@ -7,6 +7,7 @@ import { IsIn, IsString, Matches, MaxLength } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { IntelligenceAccessGuard } from '../workstation/intelligence-access.guard';
+import { marketDisplayEnabled } from '../workstation/market-intel.service';
 import { FootprintAccessService, FootprintGuard, type FootprintAccess } from './footprint.access';
 import { FootprintService, type ChartRequest } from './footprint.service';
 
@@ -92,5 +93,14 @@ export class FootprintAccessController {
     const decision = await this.access.decide(req.user.sub);
     // Where nothing is recorded, a subscriber gets no empty view. A recorder that is only down keeps it.
     return decision.available && (await this.footprint.isOff()) ? { available: false, reason: 'off' } : decision;
+  }
+
+  /**
+   * Whether this server has a Footprint view to give. The page before buying asks, so that
+   * nobody is sold a view that is not there. The same for everyone; it opens nothing.
+   */
+  @Get('offered')
+  async offered(): Promise<{ offered: boolean }> {
+    return { offered: marketDisplayEnabled() && !(await this.footprint.isOff()) };
   }
 }
