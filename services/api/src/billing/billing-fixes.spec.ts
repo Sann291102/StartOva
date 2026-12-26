@@ -256,6 +256,113 @@ describe('Billing & Entitlements fixes', () => {
     });
   });
 
+  describe('BillingFulfilmentService.onInvoicePaymentFailed', () => {
+    // For a subscription Stripe sends `invoice.payment_failed` the moment the bank asks for its one-time code,
+    // before the customer has had a chance to type it.
+    function setup(opts: { piStatus: string; billingReason: string }) {
+      const order = { id: 'ord-1', userId: 'u1', itemId: 'learning_monthly', kind: 'subscription', status: 'pending', currency: 'inr', totalMinor: 49900 };
+      const prisma = {
+        billingOrder: { findUnique: vi.fn().mockResolvedValue(order), upsert: vi.fn().mockResolvedValue(order), update: vi.fn().mockResolvedValue(order) },
+        subscription: { findFirst: vi.fn().mockResolvedValue(null) },
+        auditEvent: { create: vi.fn().mockResolvedValue({}) },
+        user: { findUnique: vi.fn().mockResolvedValue({ email: 'u1@example.com', firstName: 'Ada' }) },
+      };
+      const invoice = {
+        id: 'in_1',
+        billing_reason: opts.billingReason,
+        status: 'open',
+        currency: 'inr',
+        subtotal: 49900,
+        total: 49900,
+        payments: { data: [{ payment: { payment_intent: 'pi_1' } }] },
+        parent: { subscription_details: { subscription: 'sub_1' } },
+      } as unknown as Stripe.Invoice;
+      const gateway = {
+        enabled: true,
+        stripe: {
+          invoices: { retrieve: vi.fn().mockResolvedValue(invoice) },
+          subscriptions: { retrieve: vi.fn().mockResolvedValue({ id: 'sub_1', customer: 'cus_1', metadata: { userId: 'u1', itemId: 'learning_monthly', orderId: 'ord-1' } }) },
+          paymentIntents: { retrieve: vi.fn().mockResolvedValue({ id: 'pi_1', status: opts.piStatus }) },
+        },
+      };
+      const email = { dispatch: vi.fn() };
+      const svc = new BillingFulfilmentService(
+        prisma as never,
+        gateway as never,
+        { markPastDue: vi.fn() } as never,
+        email as never,
+        { create: vi.fn().mockResolvedValue({}) } as never,
+        { userIdForCustomer: vi.fn().mockResolvedValue('u1') } as never,
+      );
+      return { svc, invoice, prisma, email };
+    }
+
+    it.each(['requires_action', 'processing', 'succeeded'])('leaves a first payment that is %s alone and tells nobody it failed', async (piStatus) => {
+      const { svc, invoice, prisma, email } = setup({ piStatus, billingReason: 'subscription_create' });
+      await svc.onInvoicePaymentFailed(invoice);
+      expect(prisma.billingOrder.update).not.toHaveBeenCalled();
+      expect(email.dispatch).not.toHaveBeenCalled();
+    });
+
+    it('marks a first payment the bank declined as failed, and says so', async () => {
+      const { svc, invoice, prisma, email } = setup({ piStatus: 'requires_payment_method', billingReason: 'subscription_create' });
+      await svc.onInvoicePaymentFailed(invoice);
+      expect(prisma.billingOrder.update).toHaveBeenCalledWith({ where: { id: 'ord-1' }, data: expect.objectContaining({ status: 'failed' }) });
+      expect(email.dispatch).toHaveBeenCalledWith('payment_failed', 'u1@example.com', expect.anything(), { userId: 'u1' });
+    });
+
+    it('still reports a renewal that waits for the bank: the customer is not there to answer it', async () => {
+      const { svc, invoice, prisma, email } = setup({ piStatus: 'requires_action', billingReason: 'subscription_cycle' });
+      await svc.onInvoicePaymentFailed(invoice);
+      expect(prisma.billingOrder.update).toHaveBeenCalledWith({ where: { id: 'ord-1' }, data: expect.objectContaining({ status: 'failed' }) });
+      expect(email.dispatch).toHaveBeenCalledWith('payment_failed', 'u1@example.com', expect.anything(), { userId: 'u1' });
+    });
+  });
+
+  describe('CheckoutService.confirm', () => {
+    function setup(dbStatus: string, piStatus: string) {
+      const row = { id: 'ord-1', userId: 'u1', itemId: 'intelligence_daily', kind: 'one_time', status: dbStatus, paymentStatus: null, stripePaymentIntentId: 'pi_1', stripeInvoiceId: null, createdAt: new Date(), paidAt: null };
+      const updateMany = vi.fn().mockResolvedValue({ count: 1 });
+      const prisma = { billingOrder: { findUnique: vi.fn().mockResolvedValue(row), updateMany, update: vi.fn() } };
+      const retrieve = vi.fn().mockResolvedValue({ id: 'pi_1', status: piStatus });
+      const svc = new CheckoutService(
+        prisma as never,
+        { enabled: true, stripe: { paymentIntents: { retrieve } } } as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        {} as never,
+        { onBillingAddressChanged: vi.fn() } as never,
+      );
+      return { svc, prisma, updateMany, retrieve };
+    }
+
+    it('takes back "failed" when a second try with another card went through', async () => {
+      const { svc, updateMany } = setup('failed', 'succeeded');
+      await svc.confirm('u1', 'ord-1');
+      expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { paymentStatus: 'succeeded', status: 'processing' } }));
+    });
+
+    it('keeps "failed" while Stripe still has no payment', async () => {
+      const { svc, updateMany } = setup('failed', 'requires_payment_method');
+      await svc.confirm('u1', 'ord-1');
+      expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { paymentStatus: 'requires_payment_method' } }));
+    });
+
+    it('never writes over an order the webhook marked paid in the meantime', async () => {
+      const { svc, prisma, updateMany } = setup('pending', 'succeeded');
+      await svc.confirm('u1', 'ord-1');
+      expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'ord-1', status: { in: ['pending', 'processing', 'failed'] } } }));
+      expect(prisma.billingOrder.update).not.toHaveBeenCalled();
+    });
+
+    it('does not ask Stripe about an order that is over', async () => {
+      const { svc, retrieve } = setup('refunded', 'succeeded');
+      await svc.confirm('u1', 'ord-1');
+      expect(retrieve).not.toHaveBeenCalled();
+    });
+  });
+
   describe('CheckoutService.quote & changePlan', () => {
     const baseCustomerProfile = { onBillingAddressChanged: vi.fn() };
 
