@@ -464,6 +464,11 @@ export default defineConfig({
       // same answers as the sentinel-py detectors it was ported from, on one
       // shared TEST DATA fixture that tests/test_structure_parity.py also reads.
       'src/workstation/structure-parity.spec.ts',
+      // The offline history study: its C++ copy of the structure rules answers exactly
+      // like the engine above, and its statistics call luck luck. Needs a C++ compiler.
+      'scripts/structure-history/engine.spec.ts',
+      'scripts/structure-history/study.spec.ts',
+      'scripts/structure-history/history.spec.ts',
       // Telemetry attribution: an operator principal must never be written
       // into a column that foreign-keys to `User`. A `createMany` batch throws
       // as a whole, so this one mistake discarded unrelated rows too.
