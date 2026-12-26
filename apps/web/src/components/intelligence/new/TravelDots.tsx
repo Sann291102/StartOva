@@ -39,7 +39,7 @@ function lamp(colour: string, scale: number): HTMLCanvasElement {
   pen.globalCompositeOperation = 'source-over';
   disc(CORE, colour, 1);
   // Its bright middle, which also shows it on the bar of the same colour.
-  light(CORE * 0.9, 'white', 0.85);
+  light(CORE * 0.95, 'white', 0.55);
   return el;
 }
 
@@ -78,6 +78,8 @@ export function TravelDots({ frame: f, day, k, scale, panels, lit, set, filtered
     if (!el || !pen) return undefined;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
     const gap = gapOf(f);
+    // As many lines on a phone, on a fifth of the room.
+    const size = f.w < 500 ? 0.8 : 1;
     const lamps = new Map<string, HTMLCanvasElement>();
     let request = 0;
     let drawn = 0;
@@ -97,15 +99,15 @@ export function TravelDots({ frame: f, day, k, scale, panels, lit, set, filtered
         if (!l) lamps.set(colour, (l = lamp(colour, by)));
         return l;
       }) as [HTMLCanvasElement, HTMLCanvasElement];
-      const put = (d: Dot, strength: number, size: number) => {
+      const put = (d: Dot, strength: number, of: number) => {
         pen.globalAlpha = d.light * strength;
-        pen.drawImage(d.up ? up : down, d.x - GLOW * size, d.y - GLOW * size, GLOW * 2 * size, GLOW * 2 * size);
+        pen.drawImage(d.up ? up : down, d.x - GLOW * of, d.y - GLOW * of, GLOW * 2 * of, GLOW * 2 * of);
       };
       for (const w of all) {
         const on = w.symbol === one;
         // As the lines do: beside a lit line, or beside the stocks a step is about, the others step back.
-        const strength = on ? 1 : one !== null ? 0.22 : some && !some.has(w.symbol) ? 0.22 : 1;
-        for (const d of calm.matches ? [dotAt(w, w.end)] : dotsOn(w, t, gap)) put(d, strength, on ? 1.5 : 1);
+        const strength = on ? 1 : one !== null || (some && !some.has(w.symbol)) ? 0.16 : 1;
+        for (const d of calm.matches ? [{ ...dotAt(w, w.end), light: 1 }] : dotsOn(w, t, gap)) put(d, strength, (on ? 1.5 : 1) * size);
       }
       pen.globalAlpha = 1;
     };
@@ -119,19 +121,19 @@ export function TravelDots({ frame: f, day, k, scale, panels, lit, set, filtered
     const wake = () => { drawn = 0; if (!request) request = requestAnimationFrame(step); };
     draw.current = wake;
 
-    const size = new ResizeObserver(() => {
+    const fit = new ResizeObserver(() => {
       const ratio = Math.min(2, window.devicePixelRatio || 1);
       el.width = Math.round(el.clientWidth * ratio);
       el.height = Math.round(el.clientHeight * ratio);
       lamps.clear();
       wake();
     });
-    size.observe(el);
+    fit.observe(el);
     // A picture that is scrolled away costs nothing.
     const view = new IntersectionObserver(([e]) => { seen = !!e?.isIntersecting; if (seen) wake(); });
     view.observe(el);
     calm.addEventListener('change', wake);
-    return () => { cancelAnimationFrame(request); size.disconnect(); view.disconnect(); calm.removeEventListener('change', wake); draw.current = () => undefined; };
+    return () => { cancelAnimationFrame(request); fit.disconnect(); view.disconnect(); calm.removeEventListener('change', wake); draw.current = () => undefined; };
   }, [f]);
 
   useEffect(() => { draw.current(); });

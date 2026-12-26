@@ -285,13 +285,17 @@ function Picture({ frame: f, day, k, lit, set, filtered, loud, playing, onHover,
   const curves = useMemo(() => {
     let up = '';
     let down = '';
+    // While the day is not over: from the last price straight on to the curves, so that a dot always has a line under it.
+    const on = { up: '', down: '' };
+    const from = s.x(k);
     now.order.forEach((i, n) => {
       if (filtered && set && !set.has(day.stocks[i]!.symbol)) return;
       const v = day.at(i, k)!;
       const d = gather(f, s.y(v), barY(f, n, of));
       if (v >= 0) up += d; else down += d;
+      if (from < f.x1 - 1) on[v >= 0 ? 'up' : 'down'] += `M${from.toFixed(1)} ${s.y(v).toFixed(1)}H${f.x1}`;
     });
-    return { up, down };
+    return { up, down, on };
   }, [now, day, k, f, s, of, filtered, set]);
   const chosen = useMemo(() => (set ? day.stocks.map((q, i) => (set.has(q.symbol) ? lines[i] : '')).join('') : ''), [set, day.stocks, lines]);
 
@@ -363,7 +367,7 @@ function Picture({ frame: f, day, k, lit, set, filtered, loud, playing, onHover,
           <path d={still.middle} fill="none" stroke="var(--text)" strokeWidth={desk ? 3.2 : 2.4} strokeLinejoin="round" opacity={index >= 0 ? 0.35 : 1} />
           {index >= 0 && <path d={lines[index]} fill="none" stroke={v !== null && v < 0 ? 'var(--red)' : 'var(--green)'} strokeWidth="3" strokeLinejoin="round" />}
         </g>
-        <g fill="none" strokeWidth="1" opacity={dim && !filtered ? 0.08 : filtered ? 0.5 : 0.26}><path d={curves.up} stroke="var(--green)" /><path d={curves.down} stroke="var(--red)" /></g>
+        <g fill="none" strokeWidth="1" opacity={dim && !filtered ? 0.08 : filtered ? 0.5 : 0.26}><path d={curves.up} stroke="var(--green)" /><path d={curves.down} stroke="var(--red)" />{dots && <g opacity=".6"><path d={curves.on.up} stroke="var(--green)" /><path d={curves.on.down} stroke="var(--red)" /></g>}</g>
 
         {/* The bar: every stock in order, the strongest at the top. */}
         <rect x={f.barX} y={f.top} width={f.barW} height={Math.max(0, upTo - f.top)} fill="var(--green)" />
