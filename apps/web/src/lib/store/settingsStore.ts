@@ -19,6 +19,8 @@ interface SettingsState {
    *  Surfaces that must not save over an un-loaded document check this. */
   loaded: boolean;
   loading: boolean;
+  /** The last read did not get an answer. */
+  failed: boolean;
   /** Per-key save state, so one section's spinner is not another's. */
   saveState: Partial<Record<PreferenceKey, SaveState>>;
   /** Per-key error text from the last failed save. */
@@ -60,12 +62,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   prefs: DEFAULT_PREFERENCES,
   loaded: false,
   loading: false,
+  failed: false,
   saveState: {},
   saveError: {},
 
   hydrate: async () => {
     if (get().loading) return;
-    set({ loading: true });
+    set({ loading: true, failed: false });
     try {
       const raw = (await api('/auth/preferences')) as Record<string, unknown>;
       set({ prefs: parsePreferences(raw), loaded: true, loading: false });
@@ -73,11 +76,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       // A failed load is not a reason to show a user someone else's defaults
       // as though they were theirs — `loaded` stays false, and the sections
       // that can save check it before offering to.
-      set({ loading: false });
+      set({ loading: false, failed: true });
     }
   },
 
-  reset: () => set({ prefs: DEFAULT_PREFERENCES, loaded: false, saveState: {}, saveError: {} }),
+  reset: () => set({ prefs: DEFAULT_PREFERENCES, loaded: false, failed: false, saveState: {}, saveError: {} }),
 
   update: async (key, patch) => {
     const next = { ...get().prefs[key], ...patch } as PreferenceSet[typeof key];

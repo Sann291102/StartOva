@@ -8,7 +8,10 @@ import { DESK, PER_SIDE, PHONE, SLOTS, bandPath, barY, candlePaths, curveTo, gat
 import { slotOf, type StageBar, type StageStock } from '@/lib/intelligence/stage/model';
 import { marketStory, type Step } from '@/lib/intelligence/stage/story';
 import { useArrival } from '@/lib/intelligence/stage/arrival';
+import { dotColours, hasLine } from '@/lib/intelligence/stage/flow';
+import { useSettingsStore } from '@/lib/store/settingsStore';
 import { LineLight } from './LineLight';
+import { TravelDots } from './TravelDots';
 import { useStageBars } from './useStageDay';
 
 const MOMENT_MS = 72;
@@ -99,11 +102,18 @@ export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, 
   const [pages, setPages] = useState({ bull: 0, bear: 0 });
   const [side, setSide] = useState<'bull' | 'bear'>('bull');
   const [all, setAll] = useState(false);
-  useEffect(() => { setPin(found); setPages({ bull: 0, bear: 0 }); }, [found, filter]);
+  // A panel that a search takes away under the pointer does not say that the pointer has left it.
+  useEffect(() => { setHover(null); setPin(found); setPages({ bull: 0, bear: 0 }); }, [found, filter]);
 
   const lead = useMemo(() => leaders(day, keep), [day, keep]);
   const page = { bull: Math.min(pages.bull, Math.max(0, Math.ceil(lead.bull.length / PER_SIDE) - 1)), bear: Math.min(pages.bear, Math.max(0, Math.ceil(lead.bear.length / PER_SIDE) - 1)) };
   const shown = { bull: lead.bull.slice(page.bull * PER_SIDE, (page.bull + 1) * PER_SIDE), bear: lead.bear.slice(page.bear * PER_SIDE, (page.bear + 1) * PER_SIDE) };
+  /** Which stock stands in which panel; a phone has none in the picture. */
+  const { bull: bullPage, bear: bearPage } = page;
+  const panels = useMemo(() => new Map(phone ? [] : SLOTS.flatMap((slot, n): Array<[string, Slot]> => {
+    const q = lead[slot.side][(slot.side === 'bull' ? bullPage : bearPage) * PER_SIDE + (n % PER_SIDE)];
+    return q ? [[q.symbol, slot]] : [];
+  })), [phone, lead, bullPage, bearPage]);
   const bars = useStageBars(phone ? [] : [...shown.bull.slice(0, 3), ...shown.bear.slice(0, 3)].map((s) => s.symbol), !phone && day.slots > 0);
   const lit = guide ? (lead.bull.find((s) => s.checks) ?? lead.bull[0])?.symbol ?? null : (hover ?? pin);
   const line = dark ? 'white' : 'black';
@@ -147,7 +157,7 @@ export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, 
       {pin !== null && <Button variant="outline" size="sm" className="min-w-0 !px-3 !text-[13px]" data-testid="stage-line-open" onClick={() => onLine(pin)}><span className="truncate">{lineOpens === 'footprint' ? 'Footprint' : 'Record'} of {pin}</span></Button>}
     </>
   );
-  const shared = { day, k, lit, set, filtered: keep !== null, loud, playing: player.playing, onHover: setHover, onPin: (s: string | null) => setPin(s), onLine, arrivals, onDrag: player.drag };
+  const shared = { day, k, lit, set, filtered: keep !== null, loud, playing: player.playing, onHover: setHover, onPin: (s: string | null) => setPin(s), onLine, arrivals, panels, onDrag: player.drag };
 
   if (phone) {
     const list = lead[side];
@@ -242,13 +252,17 @@ interface PictureProps {
   onLine: (symbol: string) => void;
   /** Rises with every new price of the lit stock. */
   arrivals: number;
+  /** The panels of the stocks that have one. */
+  panels: ReadonlyMap<string, Slot>;
   onDrag: (k: number) => void;
   children?: React.ReactNode;
 }
 
 /** The lines of all stocks, the middle one, and the bar that counts them. */
-function Picture({ frame: f, day, k, lit, set, filtered, loud, playing, onHover, onPin, onLine, arrivals, onDrag, children }: PictureProps) {
+function Picture({ frame: f, day, k, lit, set, filtered, loud, playing, onHover, onPin, onLine, arrivals, panels, onDrag, children }: PictureProps) {
   const id = useId();
+  const looks = useSettingsStore((q) => q.prefs.appearance);
+  const dots = dotColours(looks);
   const desk = f === DESK;
   const s = useMemo(() => scaleOf(day, f), [day, f]);
   const lines = useMemo(() => day.stocks.map((_, i) => linePath(day, i, s, f)), [day, s, f]);
@@ -272,13 +286,17 @@ function Picture({ frame: f, day, k, lit, set, filtered, loud, playing, onHover,
   const curves = useMemo(() => {
     let up = '';
     let down = '';
+    // While the day is not over: from the last price straight on to the curves, so that a dot always has a line under it.
+    const on = { up: '', down: '' };
+    const from = s.x(k);
     now.order.forEach((i, n) => {
       if (filtered && set && !set.has(day.stocks[i]!.symbol)) return;
       const v = day.at(i, k)!;
       const d = gather(f, s.y(v), barY(f, n, of));
       if (v >= 0) up += d; else down += d;
+      if (from < f.x1 - 1 && hasLine(day.stocks[i]!, k)) on[v >= 0 ? 'up' : 'down'] += `M${from.toFixed(1)} ${s.y(v).toFixed(1)}H${f.x1}`;
     });
-    return { up, down };
+    return { up, down, on };
   }, [now, day, k, f, s, of, filtered, set]);
   const chosen = useMemo(() => (set ? day.stocks.map((q, i) => (set.has(q.symbol) ? lines[i] : '')).join('') : ''), [set, day.stocks, lines]);
 
@@ -350,7 +368,7 @@ function Picture({ frame: f, day, k, lit, set, filtered, loud, playing, onHover,
           <path d={still.middle} fill="none" stroke="var(--text)" strokeWidth={desk ? 3.2 : 2.4} strokeLinejoin="round" opacity={index >= 0 ? 0.35 : 1} />
           {index >= 0 && <path d={lines[index]} fill="none" stroke={v !== null && v < 0 ? 'var(--red)' : 'var(--green)'} strokeWidth="3" strokeLinejoin="round" />}
         </g>
-        <g fill="none" strokeWidth="1" opacity={dim && !filtered ? 0.08 : filtered ? 0.5 : 0.26}><path d={curves.up} stroke="var(--green)" /><path d={curves.down} stroke="var(--red)" /></g>
+        <g fill="none" strokeWidth="1" opacity={dim && !filtered ? 0.08 : filtered ? 0.5 : 0.26}><path d={curves.up} stroke="var(--green)" /><path d={curves.down} stroke="var(--red)" />{dots && <g opacity=".6"><path d={curves.on.up} stroke="var(--green)" /><path d={curves.on.down} stroke="var(--red)" /></g>}</g>
 
         {/* The bar: every stock in order, the strongest at the top. */}
         <rect x={f.barX} y={f.top} width={f.barW} height={Math.max(0, upTo - f.top)} fill="var(--green)" />
@@ -369,9 +387,6 @@ function Picture({ frame: f, day, k, lit, set, filtered, loud, playing, onHover,
         <text x={desk ? f.x1 : f.left} y={desk ? 143 : 12} textAnchor={desk ? 'end' : 'start'} fontWeight={desk ? 400 : 700} fill={desk ? 'var(--muted)' : 'var(--text)'}>Middle stock {move(now.middle)}</text>
 
         {now.middle !== null && index < 0 && <circle cx={x} cy={s.y(now.middle)} r={desk ? 5 : 4} fill="var(--text)" stroke="var(--bg)" strokeWidth="1.5" />}
-        {desk && now.middle !== null && index < 0 && !set && day.slots > 4 && <Halo x={early ? x + 10 : Math.min(x - 8, f.x1 - 6)} y={s.y(now.middle) - 9} end={!early}>Middle stock {move(now.middle)}</Halo>}
-        {desk && index < 0 && !set && day.last > 60 && k > 60 && day.moment(44).q1 !== null && <Halo x={s.x(44)} y={s.y(day.moment(44).q1!) - 7} middle light>Middle half of all stocks</Halo>}
-        {twoSectors(day, k, set, index, s, desk)}
 
         {children}
 
@@ -388,6 +403,15 @@ function Picture({ frame: f, day, k, lit, set, filtered, loud, playing, onHover,
         <rect x={f.left} y={f.top} width={f.barX - f.left} height={f.bottom - f.top} fill="transparent" className={index >= 0 ? 'cursor-pointer' : undefined} data-testid="stage-lines" onPointerMove={pick} onPointerDown={(e) => press(e, pick)} onPointerLeave={() => onHover(null)} onClick={release} />
         <rect x={f.barX} y={f.top} width={f.barW} height={f.bottom - f.top} fill="transparent" className={index >= 0 ? 'cursor-pointer' : undefined} onPointerMove={onBar} onPointerDown={(e) => press(e, onBar)} onPointerLeave={() => onHover(null)} onClick={release} />
       </svg>
+      {dots && <TravelDots frame={f} day={day} k={k} scale={s} panels={panels} lit={lit} set={set} filtered={filtered} colours={dots} />}
+      {/* Words of the picture that the dots must not cover. */}
+      {desk && index < 0 && (
+        <svg viewBox={`0 0 ${f.w} ${f.h}`} className="pointer-events-none absolute inset-x-0 top-0 w-full overflow-visible">
+          {now.middle !== null && !set && day.slots > 4 && <Halo x={early ? x + 10 : Math.min(x - 8, f.x1 - 6)} y={s.y(now.middle) - 9} end={!early}>Middle stock {move(now.middle)}</Halo>}
+          {!set && day.last > 60 && k > 60 && day.moment(44).q1 !== null && <Halo x={s.x(44)} y={s.y(day.moment(44).q1!) - 7} middle light>Middle half of all stocks</Halo>}
+          {twoSectors(day, k, set, index, s, desk)}
+        </svg>
+      )}
       <label className="contents">{range('Time of day')}
         <input type="range" min={0} max={day.last} step={1} value={k} onChange={(e) => onDrag(Number(e.target.value))} aria-valuetext={`${day.label(k)}, ${now.up} up, ${now.down} down`} disabled={day.last === 0} className="stage-time"
           style={{ left: `calc(var(--u)*${f.x0 - 7})`, top: `calc(var(--u)*${f.stripY - 4})`, width: `calc(var(--u)*${s.x(day.last) - f.x0 + 14})`, height: `calc(var(--u)*${f.stripH + 8})` }} />
@@ -565,7 +589,7 @@ function Guide({ day, stock, line, opens, onClose, phone }: { day: StageDay; sto
   const busy = stock?.profile ? stock.profile.rising.map((r, n) => r + stock.profile!.falling[n]!) : null;
   const top = busy ? busy.indexOf(Math.max(...busy)) / busy.length : null;
   const items: Array<[string, string, string]> = [
-    ['One line is one stock', `It starts at yesterday’s close, the ${line} line. Green means above it, red means below. A light on the line: a new price has arrived. Press the line for its ${opens}.`, stock && first !== null ? `${stock.symbol} was at ${move(first)} by ${day.label(0)} and is at ${move(stock.pct)} ${day.live ? 'now' : 'at the close'}.` : ''],
+    ['One line is one stock', `It starts at yesterday’s close, the ${line} line. Green means above it, red means below. The small dots travel the way each price has gone today, and on to its stock. A larger light on the line you point at: a new price has arrived. Press the line for its ${opens}.`, stock && first !== null ? `${stock.symbol} was at ${move(first)} by ${day.label(0)} and is at ${move(stock.pct)} ${day.live ? 'now' : 'at the close'}.` : ''],
     ['Bold line: the middle stock', 'Half of all stocks did better, half did worse. The shaded band holds the middle half.', `The middle stock is at ${move(end.middle)}.`],
     ['The bar counts them', 'Lines gather here in order, the strongest at the top.', `${end.up} up and ${end.down} down.${i >= 0 && end.place[i]! >= 0 ? ` ${stock!.symbol} is ${nth(end.place[i]! + 1)} from the top.` : ''}`],
     ['A curve leads to each panel', 'The three strongest and three weakest get a chart, the next sixteen on each side a tile. A tile stacks prices from the day’s low, at the bottom, to its high. A longer bar means more was traded there: green in candles that rose, red in candles that fell.', top !== null ? `${stock!.symbol} traded most in the ${top < 0.34 ? 'lower' : top < 0.67 ? 'middle' : 'upper'} third of its day.` : ''],
@@ -583,7 +607,7 @@ function Guide({ day, stock, line, opens, onClose, phone }: { day: StageDay; sto
           </li>
         ))}
       </ol>
-      <p className="text-[12px] text-muted">More about one stock: press its panel. <UiLink href="/intelligence?view=list" className="text-accent hover:underline">All of them as a list</UiLink></p>
+      <p className="text-[12px] text-muted">More about one stock: press its panel. <UiLink href="/intelligence?view=list" className="text-accent hover:underline">All of them as a list</UiLink>. <UiLink href="/settings/appearance" className="text-accent hover:underline">Change the colours of the dots, or take them away</UiLink>.</p>
     </section>
   );
 }
