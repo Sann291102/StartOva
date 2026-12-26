@@ -147,7 +147,7 @@ export function StockPeek({ stock, spot, minutes, onMinutes, recorded, marketOpe
         <div className={cn(card, 'flex flex-col')} data-testid="stage-peek-candle" data-time={bar.time} data-rows={bar.rows.length} style={{ width: px(SIDE_W), height: px(CARD.h), padding: `${px(7)} ${px(8)}` }}>
           <div className="flex items-center justify-between leading-[1.3]">
             <b>{clock(bar.time)} to {clock(bar.time + minutes * 60_000)}</b>
-            {late ? <Tag tone="amber" className="stage-amber ml-auto mr-1">Not live</Tag> : marketOpen && bar === newest && bar.time + minutes * 60_000 > (instrument ? live?.now ?? Date.now() : Date.now()) && <span className="ml-auto mr-1 text-muted" style={{ fontSize: px(11) }}>still growing</span>}
+            {late ? <Tag tone="amber" className="stage-amber ml-auto mr-1">Not live</Tag> : (instrument ? live?.marketOpen : marketOpen) && bar === newest && bar.time + minutes * 60_000 > (instrument ? live?.now ?? Date.now() : Date.now()) && <span className="ml-auto mr-1 text-muted" style={{ fontSize: px(11) }}>still growing</span>}
             <button type="button" onClick={() => setPicked(null)} aria-label="Close this candle" className="grid h-6 w-6 place-items-center rounded-tag hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"><LineIcon name="close" /></button>
           </div>
           <Candle bar={bar} tick={instrument?.tickSize ?? 0.05} why={!recorded || (status && !instrument) ? `StartOva records no footprint of ${symbol}.` : live?.feed.state === 'unreachable' || read.isError ? 'The footprint recorder does not answer.' : !status || (read.isPending && !!instrument) ? 'Loading the footprint.' : 'No footprint was recorded for this candle.'} />

@@ -425,7 +425,7 @@ function Picture({ frame: f, day, k, lit, set, block, filtered, loud, playing, o
         <path d={still.strip.up} fill="var(--green)" /><path d={still.strip.down} fill="var(--red)" />
         {desk && <text x={f.barX} y={f.stripY + 13} fill="var(--muted)"><tspan>Stocks up and down</tspan><tspan x={f.barX} dy="15">at each candle</tspan></text>}
 
-        {desk && <Steps day={day} k={k} f={f} zero={s.zero} />}
+        {desk && <Steps day={day} k={k} f={f} s={s} lit={index} />}
         <text x={desk ? f.barX : f.w} y={desk ? 24 : f.stripY + 14} textAnchor={desk ? 'start' : 'end'} fontSize={desk ? 22.5 : 15} fontWeight="700" fill="var(--text)" data-testid="stage-clock">{day.label(k)}</text>
         {desk
           ? <text x={f.barX} y="42" fontWeight="700" data-testid="stage-count"><tspan fill="var(--up-text)">{now.up} up</tspan><tspan fill="var(--muted)"> · </tspan><tspan fill="var(--down-text)">{now.down} down</tspan></text>
@@ -529,15 +529,16 @@ function phoneZero(f: Frame, zero: number, b: Block): string {
   return `M${f.left} ${zero.toFixed(1)}H${f.x1}C${f.x1 + 26} ${zero.toFixed(1)} ${f.barX - 26} ${split.toFixed(1)} ${f.barX} ${split.toFixed(1)}h${f.barW}`;
 }
 
-/** How many stocks sit in each half percent at this moment: inside the graph, in the corner on the left with more room. */
-function Steps({ day, k, f, zero }: { day: StageDay; k: number; f: Frame; zero: number }) {
+/** How many stocks sit in each half percent at this moment: inside the graph, in the corner on the left with more room. It steps back for a lit line that goes through it. */
+function Steps({ day, k, f, s, lit }: { day: StageDay; k: number; f: Frame; s: Scale; lit: number }) {
   const bins = new Array<number>(18).fill(0);
   day.stocks.forEach((_, i) => { const v = day.at(i, k); if (v !== null && v !== 0) bins[Math.max(0, Math.min(17, Math.floor(v / 0.5) + 9))]! += 1; });
   const most = Math.max(1, ...bins);
-  const top = zero - f.top >= f.bottom - zero ? f.top : f.bottom - 84;
+  const top = s.zero - f.top >= f.bottom - s.zero ? f.top : f.bottom - 84;
   const x = f.left + 12;
+  const crossed = lit >= 0 && !!day.stocks[lit]!.path?.some((v, j) => v !== null && j <= k && s.x(j) < x + 150 && s.y(v) > top && s.y(v) < top + 84);
   return (
-    <g data-testid="stage-steps">
+    <g data-testid="stage-steps" opacity={crossed ? 0.25 : 1}>
       <title>Stocks by % move, in half-percent steps</title>
       <text x={x} y={top + 16} fill="var(--muted)">Stocks by % move</text>
       {bins.map((n, j) => <rect key={j} x={x + j * 8} y={top + 66 - (n / most) * 38} width="7" height={(n / most) * 38} fill={j > 8 ? 'var(--green)' : 'var(--red)'} />)}

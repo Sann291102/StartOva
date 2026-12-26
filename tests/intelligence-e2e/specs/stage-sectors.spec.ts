@@ -198,21 +198,27 @@ test('a mouse that rests on a stock opens its chart, with the newest candle on t
     const { available } = (await (await page.request.get(`${API}/footprint/access`, { headers })).json()) as { available: boolean };
     if (!available) return;
     const answer = (await (await page.request.get(`${API}/footprint/bars?charts=NSE:TESTTWO:15`, { headers })).json()) as { charts: Array<{ bars: Array<{ time: number; rows: [number, number, number][] }> }> };
-    const last = answer.charts[0]?.bars.at(-1);
+    const [before, last] = answer.charts[0]?.bars.slice(-2) ?? [];
     await page.goto('/intelligence?q=TESTTWO');
     await page.locator('a[data-symbol="TESTTWO"]').hover({ timeout: 60_000 });
     await expect(peek(page)).toHaveAttribute('data-symbol', 'TESTTWO');
     await peek(page).getByRole('button', { name: '15m', exact: true }).click();
     const day = (t: number) => new Date(t + 19_800_000).toISOString().slice(0, 10);
     const time = Number(await candle(page).getAttribute('data-time'));
-    if (!last || day(last.time) !== day(time)) return;
+    if (!before || !last || day(before.time) !== day(time)) return;
     await expect(page.getByTestId('stage-peek-rows')).toBeVisible();
     await expect(candle(page)).toContainText('Sides are estimated.');
     await expect(peek(page)).toContainText('TEST DATA');
-    if (Number(await candle(page).getAttribute('data-time')) !== last.time) return; // a live demo has gone on meanwhile
-    const [sold, bought] = last.rows.reduce(([a, b], r) => [a + r[1], b + r[2]], [0, 0]);
-    const cells = await page.getByTestId('stage-peek-rows').locator('tbody tr').evaluateAll((rows) => rows.map((r) => Array.from(r.querySelectorAll('td')).map((c) => Number(c.textContent!.replaceAll(',', '')))));
-    expect(cells.length).toBeLessThanOrEqual(8);
-    if (test.info().retry === 0 && !(await page.getByText('still growing').isVisible())) expect(cells.reduce((n, c) => [n[0]! + c[0]!, n[1]! + c[1]!], [0, 0])).toEqual([sold, bought]);
+    const cells = async () => page.getByTestId('stage-peek-rows').locator('tbody tr').evaluateAll((rows) => rows.map((r) => Array.from(r.querySelectorAll('td')).map((c) => Number(c.textContent!.replaceAll(',', '')))));
+    const sums = async () => (await cells()).reduce((n, c) => [n[0]! + c[0]!, n[1]! + c[1]!], [0, 0]);
+    const recorded = (b: { rows: [number, number, number][] }) => b.rows.reduce(([x, y], r) => [x + r[1], y + r[2]], [0, 0]);
+    expect((await cells()).length).toBeLessThanOrEqual(8);
+    // The newest candle of a live demo goes on growing; the one before it is finished.
+    if (time === last.time) (await sums()).forEach((n, i) => expect(n).toBeGreaterThanOrEqual(recorded(last)[i]!));
+    const plot = await boxOf(page.getByTestId('stage-peek-plot'));
+    const slot = (before.time - Date.parse(`${day(before.time)}T09:15:00+05:30`)) / 900_000;
+    await page.mouse.click(plot.x + (plot.width * (slot + 0.5)) / 25, plot.y + plot.height / 2);
+    await expect(candle(page)).toHaveAttribute('data-time', String(before.time));
+    expect(await sums()).toEqual(recorded(before));
   });
 });
