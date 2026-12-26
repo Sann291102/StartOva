@@ -49,6 +49,110 @@ test('choices are kept in the account and hold on another device', async ({ page
   await context.close();
 });
 
+/** What a person chose earlier. None of it is a default, so a lost choice shows. */
+const EARLIER = {
+  general: { landingRoute: '/portfolio', numberFormat: 'en-US', dateFormat: 'yyyy-mm-dd', density: 'compact' },
+  trading: { defaultProductType: 'CNC', defaultQuantityUnit: 'qty', defaultLots: 5, confirmBeforeOrder: true },
+  notifications: { categories: { trade: true, portfolio: false, sentinel: true, research: false, learning: true, broker: false, billing: true, announcement: false }, sound: false, eodSummary: false },
+  appearance: { theme: 'light', candleUp: '#2f80ed', candleDown: '#f2994a', hollowUpCandles: true, showChartGrid: false, showCrosshair: false, stageDots: 'off', dotUp: '#2f80ed', dotDown: '#f2994a' },
+};
+type Headers = Record<string, string>;
+async function choseEarlier(page: Page, headers: Headers) {
+  for (const [part, value] of Object.entries(EARLIER)) expect((await page.request.post(`${API}/auth/preferences/${part}`, { headers, data: { value } })).ok(), part).toBe(true);
+}
+const inAccount = async (page: Page, headers: Headers) => (await page.request.get(`${API}/auth/preferences`, { headers })).json();
+
+/** The account is slow: its real answer is held back until `answer()`. `sent` is every choice the page tried to save. */
+async function slowAccount(page: Page) {
+  let answer = () => {};
+  const held = new Promise<void>((done) => { answer = done; });
+  const sent: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/auth/preferences/')) sent.push(new URL(r.url()).pathname); });
+  await page.route((url) => url.pathname.endsWith('/auth/preferences'), async (route) => { await held; await route.continue().catch(() => {}); });
+  /** Opens a page and comes back when it is waiting for the account. */
+  const open = async (path: string) => { await Promise.all([page.waitForRequest((r) => r.url().endsWith('/auth/preferences')), page.goto(path)]); };
+  return { answer, sent, open };
+}
+
+const PAGES = [
+  { path: '/settings/preferences', part: 'general', field: 'Numbers', early: 'en-IN', then: 'Date', to: 'mm-dd-yyyy', key: 'dateFormat' },
+  { path: '/settings/trading', part: 'trading', field: 'Product', early: 'NRML', then: 'Lots to start with', to: '3', key: 'defaultLots' },
+] as const;
+for (const { path, part, field, early, then, to, key } of PAGES) {
+  test(`${path}: a choice before the account has answered loses nothing`, async ({ page }) => {
+    const { headers } = await person(page, 'setslow');
+    await choseEarlier(page, headers);
+    const account = await slowAccount(page);
+    await account.open(path);
+    await expect.soft(page.getByLabel(field, { exact: true })).toBeDisabled();
+    // Harder than a person can: the change is made although the field is shut.
+    await page.getByLabel(field, { exact: true }).selectOption(early, { force: true });
+    await page.waitForTimeout(500);
+    expect.soft(account.sent, 'nothing is saved over what is not known yet').toEqual([]);
+    account.answer();
+
+    await expect(page.getByLabel(field, { exact: true })).toBeEnabled();
+    expect(await inAccount(page, headers)).toMatchObject(EARLIER);
+    await page.getByLabel(then, { exact: true }).selectOption(to);
+    await expect(page.getByText('Saved to your account')).toBeVisible();
+    expect(await inAccount(page, headers)).toMatchObject({ ...EARLIER, [part]: { ...EARLIER[part], [key]: key === 'defaultLots' ? Number(to) : to } });
+  });
+}
+
+test('/settings/notifications: a choice before the account has answered loses nothing', async ({ page }) => {
+  const { headers } = await person(page, 'setslowmsg');
+  await choseEarlier(page, headers);
+  const account = await slowAccount(page);
+  await account.open('/settings/notifications');
+  const learning = page.getByRole('switch', { name: 'Learning' });
+  await expect.soft(learning).toBeDisabled();
+  await learning.click({ force: true });
+  await page.waitForTimeout(500);
+  expect.soft(account.sent, 'nothing is saved over what is not known yet').toEqual([]);
+  account.answer();
+
+  await expect(learning).toBeEnabled();
+  await expect(page.getByRole('switch', { name: 'Portfolio' })).not.toBeChecked();
+  expect(await inAccount(page, headers)).toMatchObject(EARLIER);
+  await learning.uncheck();
+  await expect(page.getByText('Saved to your account')).toBeVisible();
+  expect(await inAccount(page, headers)).toMatchObject({ ...EARLIER, notifications: { ...EARLIER.notifications, categories: { ...EARLIER.notifications.categories, learning: false } } });
+});
+
+test('the theme in the top bar, chosen before the account has answered, keeps the candle colours', async ({ page }) => {
+  const { headers } = await person(page, 'setslowtheme');
+  await choseEarlier(page, headers);
+  const account = await slowAccount(page);
+  await account.open('/settings/preferences');
+  await page.getByRole('button', { name: 'Change theme' }).click();
+  await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await page.waitForTimeout(500);
+  account.answer();
+  await expect(page.getByLabel('Numbers', { exact: true })).toBeEnabled();
+  const { appearance } = await inAccount(page, headers);
+  expect({ ...appearance, theme: 'any' }).toEqual({ ...EARLIER.appearance, theme: 'any' });
+});
+
+test('without a connection the choices say so, stay shut, and come back with "Try again"', async ({ page }) => {
+  const { headers } = await person(page, 'setnoline');
+  await choseEarlier(page, headers);
+  for (const [path, control] of [['/settings/preferences', page.getByLabel('Numbers', { exact: true })], ['/settings/trading', page.getByLabel('Product', { exact: true })], ['/settings/notifications', page.getByRole('switch', { name: 'Learning' })], ['/settings/appearance', page.getByRole('switch', { name: 'Show grid' })], ['/settings/privacy', page.getByRole('switch', { name: 'Send anonymous usage' })]] as const) {
+    const account = await slowAccount(page);
+    await account.open(path);
+    // A real lost connection: the request leaves the page and finds no network.
+    await page.context().setOffline(true);
+    account.answer();
+    await expect(page.getByText('Your choices could not be read right now'), path).toBeVisible();
+    await expect(control, path).toBeDisabled();
+    await page.context().setOffline(false);
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(control, path).toBeEnabled();
+    await expect(page.getByText('Your choices could not be read right now')).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  }
+  expect(await inAccount(page, headers)).toMatchObject(EARLIER);
+});
+
 test('a changed password signs the other device out at once and keeps this one', async ({ page }) => {
   const { who } = await person(page, 'setsecure');
   const context = await page.context().browser()!.newContext();

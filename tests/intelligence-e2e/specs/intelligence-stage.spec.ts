@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { bannedWording } from '../../../services/api/src/workstation/evidence-record';
 import { API, accessToken, grantIntelligence, newPerson, passDisciplineGate, registerAndVerify } from './helpers';
 
@@ -120,6 +120,48 @@ test('the stage counts what the server sent, and every part of it leads to one s
     await row.getByRole('cell').nth(4).click();
     await expect(page.getByTestId('intel-focus')).toHaveAttribute('data-symbol', there);
   });
+});
+
+/** How well the words of a button stand out from its ground, as WCAG counts it. 4.5 is the least for small text. */
+const contrast = (button: Locator) => button.evaluate((el) => {
+  const light = (colour: string) => {
+    const [r, g, b] = colour.match(/[\d.]+/g)!.slice(0, 3).map((c) => { const v = Number(c) / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const { color, backgroundColor } = getComputedStyle(el);
+  const [low, high] = [light(color), light(backgroundColor)].sort((a, b) => a - b) as [number, number];
+  return (high + 0.05) / (low + 0.05);
+});
+
+test('a chosen button can be read with the pointer on it, on the light and on the dark stage', async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 900 });
+  await subscriber(page, 'stagehover');
+  await page.goto('/intelligence');
+  await passDisciplineGate(page);
+  await expect(page.getByTestId('intel-stage')).toBeVisible({ timeout: 60_000 });
+  // The second step where the day has one; a day without candles has only "Your turn".
+  const second = page.getByRole('button', { name: /^2\. / });
+  if (await second.count()) await second.click();
+  await page.getByRole('button', { name: 'Show every line' }).click();
+
+  for (const shade of ['light', 'dark']) {
+    if (shade === 'dark') await page.getByTestId('stage-shade').click();
+    await expect(page.getByTestId('intel-screen')).toHaveAttribute('data-stage', shade);
+    await page.getByRole('button', { name: 'How to read this' }).click();
+    const chosen: Array<[string, Locator]> = [
+      ['step', page.locator('button[aria-current="step"]')],
+      ['pressed', page.getByRole('button', { name: 'Show every line' })],
+      ['opened', page.getByRole('button', { name: 'Close the guide' }).and(page.locator('[aria-expanded="true"]'))],
+      ['view', page.getByRole('navigation', { name: 'View' }).getByRole('link', { name: 'Stage' })],
+    ];
+    for (const [what, button] of chosen) {
+      await button.hover();
+      // The ground changes over a moment; before that every button would pass.
+      await page.waitForTimeout(500);
+      expect.soft(await contrast(button), `${what}, ${shade}`).toBeGreaterThan(4.5);
+    }
+    await page.keyboard.press('Escape');
+  }
 });
 
 test('one stock: what the server recorded in plain words, pinned to my watch; on a phone too', async ({ page }) => {

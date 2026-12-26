@@ -36,6 +36,10 @@ interface SettingsState {
    * back on failure — the alternative (leave the new value on screen after a
    * 4xx) is the exact "says Saved, saved nothing" behaviour this whole area
    * has to avoid.
+   *
+   * Refused, with nothing sent, until the account has answered: before that
+   * the values here are the defaults, and a patch merged into them would save
+   * the defaults over everything else the person had chosen in that document.
    */
   update: <K extends PreferenceKey>(key: K, patch: Partial<PreferenceSet[K]>) => Promise<boolean>;
   /** Replace one document wholesale — used by "Reset to default". */
@@ -83,6 +87,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   reset: () => set({ prefs: DEFAULT_PREFERENCES, loaded: false, failed: false, saveState: {}, saveError: {} }),
 
   update: async (key, patch) => {
+    if (!get().loaded) return false;
     const next = { ...get().prefs[key], ...patch } as PreferenceSet[typeof key];
     return get().replace(key, next);
   },
