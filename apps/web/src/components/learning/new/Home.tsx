@@ -37,7 +37,7 @@ export function Home() {
     <LearningPage at="/learning">
       {now && (
         <div className="flex flex-wrap items-center gap-6 border-b border-border py-[18px]" data-testid="learning-now" data-lesson={now.id}>
-          <div className="max-w-full flex-[0_1_330px] max-[760px]:hidden"><Picture name={now.title} /></div>
+          <div className="max-w-full flex-[0_1_330px] max-[760px]:hidden"><Picture name={now.title} lesson={now.id} /></div>
           <div className="min-w-0 flex-[1_1_320px]">
             <span className="text-[12px] text-muted">{started ? 'Continue where you left off' : 'Start here'}</span>
             <h2 className="text-[24px] font-bold leading-8">{now.title}</h2>
@@ -62,14 +62,14 @@ export function Home() {
       {others.length > 0 && (
         <Section title="Recommended next" meta="From what you have read and answered" className="pb-4" data-testid="learning-recommendations">
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(230px,100%),1fr))] gap-[18px]">
-            {others.map((r) => <Tile key={r.lessonId} href={`/learning/lessons/${r.lessonId}`} name={r.title} under={<>{under(by.get(r.lessonId)!)}<span className="block">{r.reason}</span></>} locked={r.locked} />)}
+            {others.map((r) => <Tile key={r.lessonId} href={`/learning/lessons/${r.lessonId}`} name={r.title} lesson={r.lessonId} under={<>{under(by.get(r.lessonId)!)}<span className="block">{r.reason}</span></>} locked={r.locked} />)}
           </div>
         </Section>
       )}
 
       <Section title={`All ${lessons.length} lessons`} className="pb-4" actions={<SegmentedControl label="Topic" value={topic} onChange={setTopic} options={[{ value: 'All', label: 'All' }, ...names.map((t) => ({ value: t, label: t }))]} />}>
         <div className={grid}>
-          {shown.map((l) => <Tile key={l.id} small href={`/learning/lessons/${l.id}`} name={l.title} under={under(l)} locked={l.locked} data-testid={`learning-lesson-${l.id}`} />)}
+          {shown.map((l) => <Tile key={l.id} small href={`/learning/lessons/${l.id}`} name={l.title} lesson={l.id} under={under(l)} locked={l.locked} data-testid={`learning-lesson-${l.id}`} />)}
         </div>
         <p className="pt-1 text-[12px] text-muted">The pictures are drawings, not market data.{lessons.some((l) => l.locked) && <> Lessons with a lock need Learning Pro or StartOva Intelligence. <UiLink href="/intelligence/plans" className="text-accent hover:underline">See the plans</UiLink></>}</p>
       </Section>

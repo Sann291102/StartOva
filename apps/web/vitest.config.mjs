@@ -181,6 +181,9 @@ export default defineConfig({
       'src/lib/intelligence/chart.test.ts',
       // M6 live push: SSE parsing, backoff, which panels each notice re-reads.
       'src/lib/intelligence/live.test.ts',
+      // The page before buying: what its sample pictures claim is what the engine finds in them.
+      'src/lib/intelligence/offer/*.test.ts',
+      'src/components/intelligence/offer/*.test.tsx',
       // Market stage: slots, gaps, volume split, ranking and panel geometry.
       'src/lib/intelligence/stage/stage.test.ts',
       'src/lib/intelligence/stage/day.test.ts',
@@ -252,6 +255,8 @@ export default defineConfig({
       // name their instrument, dates and source; and the quiz input parser
       // refuses ambiguous numbers rather than grading a guess.
       'src/components/learning-v2/**/*.test.tsx',
+      // Every lesson has its own drawing, in the colours of the theme.
+      'src/components/learning/new/*.test.tsx',
       'src/lib/learning-v2/**/*.test.ts',
     ],
     environment: 'node',

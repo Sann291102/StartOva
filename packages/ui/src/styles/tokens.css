@@ -67,6 +67,8 @@
   --candle-down: var(--red);
   --amber: #8a5600;
   --amber-bg: #fdf3e3;
+  /* Amber as a filled shape in a drawing. --amber is for text and is too brown for a coin. */
+  --amber-fill: #c27a08;
   --navy: #1a2b4a;
   --hover: #edf1f8;
   --shadow: 0 10px 30px rgba(16, 24, 40, 0.14);
@@ -197,6 +199,7 @@
   --candle-down: var(--red);
   --amber: #f0a53c;
   --amber-bg: #3a2d14;
+  --amber-fill: var(--amber);
   --navy: #e2e8f0;
   --hover: #182642;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
@@ -272,6 +275,7 @@
   --candle-down: var(--red);
   --amber: #ffca28;
   --amber-bg: #332400;
+  --amber-fill: var(--amber);
   --navy: #ffffff;
   --hover: #1a1a1a;
   --shadow: 0 0 0 1px #ffffff;
