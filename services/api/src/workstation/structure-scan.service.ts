@@ -23,6 +23,7 @@ import { BOARD_SIZE, computeMarketIntel, structureIndexUniverse, structureUniver
 import { MarketIntelService } from './market-intel.service';
 import { PIPELINE_SYSTEM, PIPELINE_TRIGGER, PipelineTally, type SymbolOutcome } from './pipeline-run';
 import { SectorMapService } from './sector-map.service';
+import { blocksOf } from './stage-blocks';
 import { StageService } from './stage.service';
 import {
   CANDLE_MS,
@@ -562,6 +563,8 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       // Context read with the structure (no prices): sector, relative volume, trend.
       meta: { sector, rvol, tf: { m15: tfs.m15.trend, h1: tfs.h1.trend }, rulesVersion: CONTEXT_RULES_VERSION },
       context,
+      // The order block of each side with its edges, for the window of the stage. Read by GET /workstation/stage/blocks alone.
+      blocks: blocksOf(r),
     });
     const zoneSides = (['bull', 'bear'] as const).filter((s) => r[s].ob !== 'none');
     const outcome = {

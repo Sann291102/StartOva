@@ -251,6 +251,17 @@ export class WorkstationController {
   }
 
   /**
+   * The order block of every stock on both sides, for the small window of the
+   * stage: its two edges, when it formed, and whether the price came back. The
+   * one customer route that carries a zone's edges (owner, 2026-12-26); no
+   * entry, stop, target or instruction. Market-wide and the same for every caller.
+   */
+  @Get('stage/blocks')
+  stageBlocks() {
+    return this.stageData.blocks();
+  }
+
+  /**
    * Milestone 4: the evidence record for one symbol, per side: the open
    * record's latest entry and its history (newest first, at most 50), or what
    * the latest scan shows when nothing is recorded. Describes price structure

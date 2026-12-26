@@ -3,10 +3,10 @@ import { API, accessToken, grantIntelligence, newPerson, registerAndVerify } fro
 
 /**
  * The dots that travel on the lines of the stage, the light of a new price on the line under
- * the pointer, and what a press on the line opens, on a RUNNING isolated stack
+ * the pointer, the order block of that stock, and what a press on the line opens, on a RUNNING isolated stack
  * with the TEST DATA prices of `test-feed.mjs`. This journey moves a price itself, because
  * the light says that one has arrived; the dots travel without one. With the footprint demo behind the
- * API (FOOTPRINT_FEED_URL) the stock has a footprint; without it, its normal candles.
+ * API (FOOTPRINT_FEED_URL) a stock also has a footprint.
  */
 const FEED = process.env.E2E_BRIDGE_URL;
 test.skip(process.env.E2E_FEED_STATE !== 'up' || !FEED, 'needs the TEST DATA feed');
@@ -14,7 +14,8 @@ test.skip(process.env.E2E_FEED_STATE !== 'up' || !FEED, 'needs the TEST DATA fee
 const price = (page: Page, ltp?: number) => page.request.get(`${FEED}/test/price?symbol=TESTONE${ltp ? `&ltp=${ltp}` : ''}`);
 const lit = (page: Page) => page.getByTestId('stage-lit');
 const light = (page: Page) => page.getByTestId('stage-light');
-const tiles = (page: Page) => page.getByTestId('fp-tile');
+const dots = (page: Page) => page.getByTestId('stage-dots');
+const block = (page: Page) => page.getByTestId('stage-block');
 
 async function subscriber(page: Page, tag: string) {
   await registerAndVerify(page, newPerson(tag));
@@ -36,7 +37,6 @@ async function overALine(page: Page): Promise<{ x: number; y: number }> {
   throw new Error('no line lights up');
 }
 
-const dots = (page: Page) => page.getByTestId('stage-dots');
 /** Where a colour is on the layer of the dots now, in units of the screen: the middle of each dot from left to right, and how high it is. */
 const placesOf = (page: Page, colour: string) => dots(page).evaluate((el: HTMLCanvasElement, c: string) => {
   const { data, width, height } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height);
@@ -140,7 +140,44 @@ test('a dot travels on every line although no price comes, green lines and red l
   await expect(dots(page)).toHaveCount(0);
 });
 
-test('a press on a line opens the footprint of that stock with others of its sector', async ({ page }) => {
+test('the pointer on a stock shows its order block, and another stock another one', async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
+  const headers = await subscriber(page, 'block');
+  expect((await page.request.get(`${API}/workstation/stage/blocks`)).status(), 'nobody without a login').toBe(401);
+  const answer = (await (await page.request.get(`${API}/workstation/stage/blocks`, { headers })).json()) as { status: string; stocks: Array<Record<'bull' | 'bear', { status: string; top: number; bottom: number } | null> & { symbol: string }> };
+  expect(answer.status).toBe('ok');
+  await page.goto('/intelligence');
+  await overALine(page);
+
+  /** What the window must say for the stock it names. */
+  const check = async () => {
+    const symbol = (await lit(page).getAttribute('data-symbol'))!;
+    await expect(block(page)).toHaveAttribute('data-symbol', symbol);
+    const side = (await block(page).getAttribute('data-side')) as 'bull' | 'bear';
+    const row = answer.stocks.find((s) => s.symbol === symbol);
+    await expect(block(page)).toHaveAttribute('data-block', row ? (row[side]?.status ?? 'none') : 'ok');
+    const zone = row?.[side];
+    if (zone) await expect(block(page)).toContainText(`${zone.bottom.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} to `);
+    const [win, all] = [(await block(page).boundingBox())!, (await page.getByTestId('intel-stage').boundingBox())!];
+    expect(win.x).toBeGreaterThanOrEqual(all.x - 1);
+    expect(win.x + win.width).toBeLessThanOrEqual(all.x + all.width + 1);
+    return symbol;
+  };
+  const first = await check();
+  const panels = page.locator('a.stage-panel');
+  const seen = new Set([first]);
+  for (let n = 0; n < Math.min(4, await panels.count()); n += 1) { await panels.nth(n).hover(); seen.add(await check()); }
+  expect(seen.size).toBeGreaterThan(1);
+  // No advice in it, and it is gone with the pointer.
+  await expect(block(page)).not.toContainText(/\b(buy|sell|entry|stop|target)\b/i);
+  await page.mouse.move(5, 5);
+  await expect(block(page)).toHaveCount(0);
+  // By keyboard: the panel that has the focus.
+  await panels.first().focus();
+  await check();
+});
+
+test('a press on a line opens everything about that stock', async ({ page }) => {
   await page.setViewportSize({ width: 1536, height: 864 });
   const headers = await subscriber(page, 'lineopen');
   await page.goto('/intelligence');
@@ -149,35 +186,33 @@ test('a press on a line opens the footprint of that stock with others of its sec
   const at = await overALine(page);
   const symbol = (await lit(page).getAttribute('data-symbol'))!;
   await page.mouse.click(at.x, at.y);
-
-  if (!available) {
-    await expect(page.getByTestId('intel-focus')).toHaveAttribute('data-symbol', symbol);
-    return;
-  }
-  await expect(page).toHaveURL(new RegExp(`view=footprint&stock=${symbol}$`));
-  await expect(tiles(page).first()).toHaveAttribute('data-key', `NSE:${symbol}`, { timeout: 30_000 });
-  const stage = (await (await page.request.get(`${API}/workstation/stage`, { headers })).json()) as { stocks: Array<{ symbol: string; sector: string | null }> };
-  const sectorOf = (s: string) => stage.stocks.find((x) => x.symbol === s)?.sector ?? null;
-  const shown = (await tiles(page).evaluateAll((all) => all.map((t) => t.getAttribute('data-key')!))).map((k) => k.slice(4));
-  expect(shown.length).toBeLessThanOrEqual(4);
-  expect(new Set(shown).size).toBe(shown.length);
-  for (const other of shown.slice(1)) expect(sectorOf(other), other).toBe(sectorOf(symbol));
-
-  // The person's own charts were not touched, and Back leads to the stage.
-  expect(await page.evaluate(() => localStorage.getItem('startova.footprint'))).toBeNull();
-  await page.getByRole('button', { name: 'My own charts' }).click();
-  await expect(page).toHaveURL(/view=footprint$/);
-  await page.goBack();
-  await page.getByRole('button', { name: `Record of ${symbol}` }).click();
+  await expect(page).toHaveURL(new RegExp(`/intelligence\\?symbol=${symbol}$`));
   await expect(page.getByTestId('intel-focus')).toHaveAttribute('data-symbol', symbol);
-  await page.goBack();
+
+  // Its footprint is one press further, where one is recorded.
+  const footprint = page.getByTestId('intel-focus').getByRole('button', { name: 'Footprint', exact: true });
+  await expect(footprint).toHaveCount(available ? 1 : 0);
+  if (available) {
+    await footprint.click();
+    await expect(page).toHaveURL(new RegExp(`view=footprint&stock=${symbol}$`));
+    const tiles = page.getByTestId('fp-tile');
+    await expect(tiles.first()).toHaveAttribute('data-key', `NSE:${symbol}`, { timeout: 30_000 });
+    // Beside it stand others of its sector, each once.
+    const stage = (await (await page.request.get(`${API}/workstation/stage`, { headers })).json()) as { stocks: Array<{ symbol: string; sector: string | null }> };
+    const sectorOf = (s: string) => stage.stocks.find((x) => x.symbol === s)?.sector ?? null;
+    const shown = (await tiles.evaluateAll((all) => all.map((t) => t.getAttribute('data-key')!))).map((k) => k.slice(4));
+    expect(shown.length).toBeLessThanOrEqual(4);
+    expect(new Set(shown).size).toBe(shown.length);
+    for (const other of shown.slice(1)) expect(sectorOf(other), other).toBe(sectorOf(symbol));
+    await page.goBack();
+  }
   await page.goBack();
   await expect(page.getByTestId('intel-stage')).toBeVisible();
 
   // Without a mouse: a stock that is searched for has a button of its own.
   await page.goto(`/intelligence?q=${symbol}`);
   await page.getByTestId('stage-line-open').press('Enter');
-  await expect(page).toHaveURL(new RegExp(`stock=${symbol}`));
+  await expect(page.getByTestId('intel-focus')).toHaveAttribute('data-symbol', symbol);
 });
 
 test('by touch, the first tap lights the line and the second opens it', async ({ browser }) => {
@@ -197,7 +232,8 @@ test('by touch, the first tap lights the line and the second opens it', async ({
   }
   const symbol = (await lit(page).getAttribute('data-symbol'))!;
   await expect(page).toHaveURL(/\/intelligence$/);
+  await expect(block(page), 'the first tap shows its order block').toHaveAttribute('data-symbol', symbol);
   await page.touchscreen.tap(at.x, at.y);
-  await expect(page).toHaveURL(new RegExp(`(stock|symbol)=${symbol}`));
+  await expect(page).toHaveURL(new RegExp(`symbol=${symbol}`));
   await context.close();
 });

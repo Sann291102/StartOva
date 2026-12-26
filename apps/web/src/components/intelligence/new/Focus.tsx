@@ -25,7 +25,7 @@ const closed = (iso: string | null | undefined) => (iso ? time(new Date(Date.par
  * It shows what was seen on closed candles; it names no zone, level, entry, stop or
  * target, and says what would change the record, never what to do.
  */
-export function Focus({ symbol, waiting, day, marketOpen, onBack, onOpen, dark, foot, phone }: { symbol: string; /** The stage has not answered yet: nothing is said about the stock before. */ waiting: boolean; day: StageDay; foot: React.ReactNode; marketOpen: boolean; onBack: () => void; onOpen: (symbol: string) => void; dark: React.ReactNode; phone: boolean }) {
+export function Focus({ symbol, waiting, day, marketOpen, onBack, onOpen, onFootprint, dark, foot, phone }: { /** Absent where no footprint is recorded. */ onFootprint?: () => void; symbol: string; /** The stage has not answered yet: nothing is said about the stock before. */ waiting: boolean; day: StageDay; foot: React.ReactNode; marketOpen: boolean; onBack: () => void; onOpen: (symbol: string) => void; dark: React.ReactNode; phone: boolean }) {
   const i = day.stocks.findIndex((s) => s.symbol === symbol);
   const stock = i >= 0 ? day.stocks[i]! : null;
   const evidence = useEvidence(symbol);
@@ -56,6 +56,7 @@ export function Focus({ symbol, waiting, day, marketOpen, onBack, onOpen, dark, 
         {stock?.state && <Tag data-testid="intel-focus-state">{stock.state}</Tag>}
         <span className="ml-auto flex flex-wrap items-center gap-2">
           <Button variant="outline" aria-pressed={pinned} disabled={toggle.isPending || !pins.data} onClick={() => toggle.mutate({ symbol, pinned })}>{pinned ? 'Take off my watch' : 'Pin to my watch'}</Button>
+          {onFootprint && <Button variant="outline" onClick={onFootprint}>Footprint</Button>}
           <UiLink href={`/trade?symbol=${encodeURIComponent(symbol)}`} className={buttonClasses()}>Open in Trade</UiLink>{dark}
         </span>
       </header>

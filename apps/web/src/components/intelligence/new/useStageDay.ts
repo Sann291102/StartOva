@@ -6,6 +6,7 @@ import { ApiError, api } from '@/lib/api';
 import { usePrices } from '@/lib/hooks/usePrices';
 import { intelligenceKeys } from '@/lib/intelligence/api';
 import { liveInterval } from '@/lib/intelligence/live';
+import type { StageBlocksResponse, StockBlocks } from '@/lib/intelligence/stage/blocks';
 import { dayOf } from '@/lib/intelligence/stage/day';
 import type { StageBar, StageStock } from '@/lib/intelligence/stage/model';
 import { mergeStage, type StageCandlesResponse, type StageResponse } from '@/lib/intelligence/stage/response';
@@ -47,6 +48,23 @@ export function useStageDay(on: boolean) {
   return { q, res, ok, day };
 }
 export type StageRead = ReturnType<typeof useStageDay>;
+
+export interface BlocksRead { state: 'loading' | 'error' | 'ok'; of: ReadonlyMap<string, StockBlocks> }
+const NO_BLOCKS: ReadonlyMap<string, StockBlocks> = new Map();
+/** The order block of every stock, read once for the whole picture, so that a window opens at once. */
+export function useStageBlocks(on: boolean): BlocksRead {
+  const q = useQuery({
+    queryKey: intelligenceKeys.stageBlocks,
+    queryFn: () => api('/workstation/stage/blocks') as Promise<StageBlocksResponse>,
+    enabled: on,
+    refetchInterval: liveInterval(READ_MS),
+    retry: 1,
+  });
+  return useMemo(() => {
+    const of = q.data?.status === 'ok' ? new Map(q.data.stocks.map((s) => [s.symbol, s])) : NO_BLOCKS;
+    return { state: q.data ? 'ok' : q.isError ? 'error' : 'loading', of };
+  }, [q.data, q.isError]);
+}
 
 const EMPTY = new Map<string, StageBar[]>();
 /** The day's candles of a few stocks. The stage shows six at a time, the page of one stock one. */
