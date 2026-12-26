@@ -34,8 +34,8 @@ export function useFootprintOffered() {
   return useQuery({ queryKey: ['intelligence', 'footprint', 'offered'], queryFn: () => api('/footprint/offered') as Promise<{ offered: boolean }>, staleTime: 5 * 60_000, retry: 1 });
 }
 
-export function useFootprintStatus() {
-  return useQuery({ queryKey: ['intelligence', 'footprint', 'status'], queryFn: () => api('/footprint/status') as Promise<FootprintStatus>, staleTime: 60_000, retry: 1 });
+export function useFootprintStatus(enabled = true) {
+  return useQuery({ queryKey: ['intelligence', 'footprint', 'status'], queryFn: () => api('/footprint/status') as Promise<FootprintStatus>, enabled, staleTime: 60_000, retry: 1 });
 }
 
 const LIVE_MS = 2_000;

@@ -15,7 +15,8 @@
 import { createServer } from 'node:http';
 
 const port = Number(process.argv[2] ?? 4640);
-const today = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+/** `TEST_DAY=2026-12-24` with `closed` stands still on a finished day, to go with the footprint demo of that day. */
+const today = () => process.env.TEST_DAY ?? new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
 /** Prices a journey has moved, by symbol. */
 const moved = new Map();
 const quote = (symbol, fixed, before = fixed) => quoteAt(symbol, moved.get(symbol)?.ltp ?? fixed, before);
@@ -69,11 +70,21 @@ const move = (q) => {
   if (!m) return q;
   return { ...q, ltp: m.ltp, change: m.ltp - q.previousClose, changePct: ((m.ltp - q.previousClose) / q.previousClose) * 100, updatedAt: new Date(Date.now() - (m.old ? 20 * 60_000 : 0)).toISOString() };
 };
+/**
+ * With `TEST_FOOTPRINT=<address of the footprint demo>` the first stocks trade what the demo
+ * trades (its finished day, as `TEST_DAY`), so that a footprint fits its candle.
+ */
+const demo = new Map();
+for (const s of process.env.TEST_FOOTPRINT ? ['TESTONE', 'TESTTWO', 'TESTTHREE'] : []) {
+  const { candles } = await (await fetch(`${process.env.TEST_FOOTPRINT}/footprint/candles?key=NSE:${s}&tf=5`)).json();
+  demo.set(s, candles.filter((c) => c.time >= Date.parse(`${today()}T09:15:00+05:30`)).map(({ time, ...c }) => ({ timestamp: time, ...c })));
+}
+const FIRST = [['TESTONE', 100, 100], ['TESTTWO', 252.5, 250], ['TESTTHREE', 49.5, 50]].map(([s, ltp, before]) => (demo.has(s) ? [s, demo.get(s).at(-1).close, Math.round(demo.get(s)[0].open * 0.985)] : [s, ltp, before]));
 const snapshot = () => ({
   marketOpen: openNow,
   indices: [quote('NIFTY', 10_100, 10_000), quote('BANKNIFTY', 19_800, 20_000), quote('SENSEX', 30_000), quote('FINNIFTY', 9_090, 9_000), quote('INDIAVIX', 10)],
   sectors: [quote('NIFTYIT', 5_100, 5_000), quote('NIFTYPHARMA', 4_950, 5_000)],
-  stocks: [quote('TESTONE', 100), quote('TESTTWO', 252.5, 250), quote('TESTTHREE', 49.5, 50), ...crowd('TEST', 205)].map(move), etfs: crowd('TESTETF', 40),
+  stocks: [...FIRST.map(([s, ltp, before]) => quote(s, ltp, before)), ...crowd('TEST', 205)].map(move), etfs: crowd('TESTETF', 40),
   commodities: many ? [quote('GOLD', 96_550, 96_250), quote('SILVER', 91_205, 91_590), quote('CRUDEOIL', 6_124, 6_056), quote('NATURALGAS', 248.3, 253.1), quote('COPPER', 850)] : [], display,
 });
 
@@ -143,7 +154,7 @@ const sessions = (symbol) => {
   const ends = back.map((_, n) => before * (1 + 0.012 * wave(i + n * 3)));
   ends[back.length - 1] = before;
   const past = back.flatMap((d, n) => day(d, n ? ends[n - 1] : before * 0.99, ends[n]));
-  return [...past, ...day(0, open, ltp)].filter((c) => c.timestamp + 300_000 <= Date.now());
+  return [...past, ...(demo.get(symbol) ?? day(0, open, ltp))].filter((c) => c.timestamp + 300_000 <= Date.now());
 };
 
 /** Sixty completed days that swing one percent around the fixed price; with `many` a year, and shorter candles too. */

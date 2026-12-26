@@ -20,9 +20,11 @@ export interface Frame {
   /** The strip of moments under the lines. */
   stripY: number;
   stripH: number;
+  /** The bar has a block for every sector; without, it is one block of all stocks by place. */
+  sectors?: boolean;
 }
-export const DESK: Frame = { w: 1452, h: 650, left: 46, x0: 62, x1: 440, barX: 505, barW: 46, top: 172, bottom: 590, stripY: 596, stripH: 20 };
-export const PHONE: Frame = { w: 358, h: 296, left: 34, x0: 42, x1: 262, barX: 312, barW: 46, top: 24, bottom: 254, stripY: 264, stripH: 18 };
+export const DESK: Frame = { w: 1452, h: 650, left: 46, x0: 52, x1: 472, barX: 510, barW: 88, top: 54, bottom: 595, stripY: 602, stripH: 16, sectors: true };
+export const PHONE: Frame = { w: 358, h: 296, left: 34, x0: 42, x1: 262, barX: 312, barW: 46, top: 24, bottom: 254, stripY: 264, stripH: 18, sectors: false };
 
 export interface Slot {
   side: 'bull' | 'bear';
@@ -136,15 +138,15 @@ export function gather(f: Frame, from: number, to: number): string {
 }
 export const curveTo = (from: number, slot: Slot): string => {
   const x = DESK.barX + DESK.barW;
-  return `M${x} ${from.toFixed(1)}C${x + 46} ${from.toFixed(1)} ${PANEL_X - 44} ${slot.arrive.toFixed(1)} ${PANEL_X} ${slot.arrive.toFixed(1)}${slot.tail}`;
+  const reach = (PANEL_X - x) * 0.52;
+  return `M${x} ${from.toFixed(1)}C${(x + reach).toFixed(1)} ${from.toFixed(1)} ${(PANEL_X - reach).toFixed(1)} ${slot.arrive.toFixed(1)} ${PANEL_X} ${slot.arrive.toFixed(1)}${slot.tail}`;
 };
-/** The line between the green and the red half, from yesterday's close to the panels. */
-export const zeroPath = (zero: number, split: number) =>
-  `M${DESK.left} ${zero.toFixed(1)}H${DESK.x1}C${DESK.x1 + 34} ${zero.toFixed(1)} ${DESK.barX - 34} ${split.toFixed(1)} ${DESK.barX} ${split.toFixed(1)}H${DESK.barX + DESK.barW}C${DESK.barX + DESK.barW + 50} ${split.toFixed(1)} ${PANEL_X - 46} 325 ${PANEL_X} 325H${DESK.w}`;
+/** Yesterday's close under the lines, and the line between the rising and the falling panels. */
+export const zeroPath = (zero: number) => `M${DESK.left} ${zero.toFixed(1)}H${DESK.x1}M${PANEL_X} 325H${DESK.w}`;
 
 /** Candles inside a box, up to slot `until`. The scale is that of the whole day, so nothing jumps while it plays. */
-export function candlePaths(bars: readonly StageBar[], slotOf: (t: number) => number | null, until: number, box: { x: number; y: number; w: number; h: number }, low: number, high: number): { up: string; down: string } {
-  const step = box.w / SESSION_SLOTS;
+export function candlePaths(bars: readonly StageBar[], slotOf: (t: number) => number | null, until: number, box: { x: number; y: number; w: number; h: number }, low: number, high: number, slots = SESSION_SLOTS): { up: string; down: string } {
+  const step = box.w / slots;
   const body = Math.max(1, step * 0.68);
   const y = (v: number) => box.y + ((high - v) / (high - low || 1)) * box.h;
   let up = '';

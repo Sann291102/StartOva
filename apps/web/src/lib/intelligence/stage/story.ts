@@ -69,7 +69,7 @@ export function marketStory(day: StageDay): Step[] {
   const n = day.stocks.length;
   const end = day.moment(last);
   const when = day.live ? 'now' : 'at the close';
-  const free = (title: string): Step => ({ name: 'Your turn', from: last, to: last, free: true, title, text: 'Point at a line, the bar or a panel: all three light up together. Drag the strip under the lines to any moment of the day.' });
+  const free = (title: string): Step => ({ name: 'Your turn', from: last, to: last, free: true, title, text: 'Point at a line, a sector or a panel: all of it lights up together. Drag the strip under the lines to any moment of the day.' });
   if (day.slots < 2) return [free(`${end.up} of ${n} stocks are above yesterday’s close`)];
 
   const line = Array.from({ length: last + 1 }, (_, k) => day.moment(k).middle);

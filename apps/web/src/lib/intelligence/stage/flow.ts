@@ -1,6 +1,7 @@
 import type { AppearancePreferences } from '@/lib/settings/preferences';
 import type { StageDay } from './day';
-import { barY, curveTo, gather, type Frame, type Scale, type Slot } from './draw';
+import { barOf } from './bar';
+import { curveTo, gather, type Frame, type Scale, type Slot } from './draw';
 import type { StageStock } from './model';
 
 /**
@@ -56,10 +57,11 @@ export const hasLine = (q: StageStock, k: number) => !!q.path && q.path.some((v,
 
 /** The way of every stock that has a place at moment `k`. `panels` says which stocks have a panel, and where. */
 export function waysOf(day: StageDay, k: number, s: Scale, f: Frame, panels: ReadonlyMap<string, Slot>): Way[] {
-  const now = day.moment(k);
+  const bar = barOf(day, k, f);
   return day.stocks.flatMap((q, i) => {
     const v = day.at(i, k);
-    if (v === null || now.place[i]! < 0) return [];
+    const place = bar.y[i] ?? null;
+    if (v === null || place === null) return [];
     const points: number[] = [];
     let length = 0;
     const to = (x: number, y: number) => {
@@ -77,7 +79,6 @@ export function waysOf(day: StageDay, k: number, s: Scale, f: Frame, panels: Rea
       if (day.live && k === day.last) to(s.x(k), s.y(v));
     }
     const end = length;
-    const place = barY(f, now.place[i]!, now.order.length);
     // From the end of the line straight on to where the curves begin.
     to(f.x1, s.y(v));
     const turn = length;
@@ -91,8 +92,9 @@ export function waysOf(day: StageDay, k: number, s: Scale, f: Frame, panels: Rea
 
 /** The distance between two dots of one line: less than the shortest line, so that none is ever empty. */
 export const gapOf = (f: Frame) => (f.barX - f.left) * 0.95 - 2 * FADE;
-/** The curves to the panels are short. Between two dots that come through the bar, this many more leave it. */
+/** The curves to the panels are short. Between two dots that come through the bar, this many more leave it; on the shortest ones enough that there is always one. */
 const MORE = 3;
+const MORE_ON_SHORT = 9;
 
 /** Where in its turn a line is, from 0 to 1: always the same for the same name, so the dots do not walk in a row. */
 function phaseOf(symbol: string): number {
@@ -122,10 +124,11 @@ export function dotAt(w: Way, way: number): Dot {
 export function dotsOn(w: Way, ms: number, gap: number): Dot[] {
   const dots: Dot[] = [];
   const first = ((ms * SPEED) / 1000 + phaseOf(w.symbol) * gap) % gap;
-  for (let n = -MORE; ; n += 1) {
-    const way = first + (n * gap) / (MORE + 1);
+  const more = w.length - w.out < gap / (MORE + 1) ? MORE_ON_SHORT : MORE;
+  for (let n = -more; ; n += 1) {
+    const way = first + (n * gap) / (more + 1);
     if (way > w.length) return dots;
-    const through = n % (MORE + 1) === 0;
+    const through = n % (more + 1) === 0;
     if (way < (through ? 0 : w.out)) continue;
     const dot = dotAt(w, way);
     if (!through) dot.light = Math.min(dot.light, (way - w.out) / FADE);
