@@ -73,14 +73,17 @@ interface Props {
   /** This server records footprints, and this person may see them. */
   recorded: boolean;
   marketOpen: boolean;
+  /** The 5-minute candle the strip of moments stands on, when that is not the newest one. */
+  at: number | null;
 }
 
 /**
  * The day of one stock beside its place on the stage, and on the right the footprint of its
- * newest candle, or of the one that is clicked. What was sold and bought is shown only where
- * it was recorded; it is never worked out from a candle.
+ * newest candle, or of the one that is clicked. With the strip of moments on an earlier one
+ * the candle is that of the moment, and the words say that the chart has the whole day. What
+ * was sold and bought is shown only where it was recorded; it is never worked out from a candle.
  */
-export function StockPeek({ stock, spot, minutes, onMinutes, recorded, marketOpen }: Props) {
+export function StockPeek({ stock, spot, minutes, onMinutes, recorded, marketOpen, at: moment }: Props) {
   const { symbol } = stock;
   const status = useFootprintStatus(recorded).data;
   const instrument = status?.instruments.find((i) => i.key === `NSE:${symbol}`);
@@ -91,10 +94,11 @@ export function StockPeek({ stock, spot, minutes, onMinutes, recorded, marketOpe
   const plain = day.bars.get(symbol);
   const bars = useMemo(() => peekBars(plain ?? [], rows, minutes), [plain, rows, minutes]);
 
-  /** The candle on the right: the newest one goes on with the market; null after it was closed. */
-  const [picked, setPicked] = useState<number | 'newest' | null>('newest');
+  /** The candle on the right: that of the moment on the stage goes on with it; null after it was closed. */
+  const [picked, setPicked] = useState<number | 'stage' | null>('stage');
   const newest = bars[bars.length - 1];
-  const bar = picked === 'newest' ? newest : bars.find((b) => b.time === picked);
+  const own = (moment === null ? undefined : bars.find((b) => peekSlot(b.time, minutes) === Math.floor(moment / (minutes / 5)))) ?? newest;
+  const bar = picked === 'stage' ? own : bars.find((b) => b.time === picked);
 
   const before = stock.previousClose;
   const [low, high] = [Math.min(before, stock.ltp, ...bars.map((b) => b.low)), Math.max(before, stock.ltp, ...bars.map((b) => b.high))];
@@ -112,7 +116,7 @@ export function StockPeek({ stock, spot, minutes, onMinutes, recorded, marketOpe
     const r = e.currentTarget.getBoundingClientRect();
     const n = Math.floor(((e.clientX - r.left) / r.width) * slots);
     const hit = bars.find((b) => peekSlot(b.time, minutes) === n);
-    if (hit) setPicked(hit === newest ? 'newest' : hit.time);
+    if (hit) setPicked(hit === own ? 'stage' : hit.time);
   };
   const style: Record<string, string> = {
     '--p': 'max(1px, var(--u))',
@@ -128,10 +132,10 @@ export function StockPeek({ stock, spot, minutes, onMinutes, recorded, marketOpe
       <div className={card} style={{ width: px(CARD.w), height: px(CARD.h) }}>
         <div className="absolute inset-x-0 top-0 flex items-start justify-between" style={{ padding: `${px(7)} ${px(12)}` }}>
           <div className="min-w-0 leading-[1.3]">
-            <p className="flex items-baseline gap-1.5 font-bold" style={{ fontSize: px(14) }}>{symbol}<Change value={stock.pct} />{live?.testData && instrument && <Tag tone="accent">TEST DATA</Tag>}</p>
-            <p className="text-muted" style={{ fontSize: px(11.5) }}>{!today && `${date(newest!.time)}. `}{bars.length > 0 ? 'Click another candle to change it' : day.waiting ? 'Loading the candles' : 'No candles read'}</p>
+            <p className="flex items-baseline gap-1.5 font-bold" style={{ fontSize: px(14) }}>{symbol}<Change value={stock.pct} />{moment !== null && <span className="font-normal text-muted" style={{ fontSize: px(11.5) }}>{marketOpen ? 'now' : 'at the close'}</span>}{live?.testData && instrument && <Tag tone="accent">TEST DATA</Tag>}</p>
+            <p className="text-muted" style={{ fontSize: px(11.5) }}>{!today && `${date(newest!.time)}. `}{bars.length > 0 ? `${moment === null ? '' : 'The whole day. '}Click another candle to change it` : day.waiting ? 'Loading the candles' : 'No candles read'}</p>
           </div>
-          <SegmentedControl label="Candle length" value={String(minutes)} onChange={(v) => { setPicked('newest'); onMinutes(Number(v) as PeekMinutes); }} options={[{ value: '5', label: '5m' }, { value: '15', label: '15m' }]} className="shrink-0 [&_button]:!min-h-[24px] [&_button]:!px-2.5 [&_button]:!py-0 [&_button]:!text-[12px]" />
+          <SegmentedControl label="Candle length" value={String(minutes)} onChange={(v) => { setPicked('stage'); onMinutes(Number(v) as PeekMinutes); }} options={[{ value: '5', label: '5m' }, { value: '15', label: '15m' }]} className="shrink-0 [&_button]:!min-h-[24px] [&_button]:!px-2.5 [&_button]:!py-0 [&_button]:!text-[12px]" />
         </div>
         <svg viewBox={`0 0 ${CARD.w} ${CARD.h}`} className="absolute inset-0 h-full w-full" fontSize="11.5" role="img" aria-label={`${bars.length} candles of ${minutes} minutes`} pointerEvents="none">
           {bar && <rect data-testid="stage-peek-at" x={PLOT.x + peekSlot(bar.time, minutes) * step} y={PLOT.y - 4} width={step} height={PLOT.h + 8} fill="var(--border)" opacity=".75" />}
@@ -150,7 +154,7 @@ export function StockPeek({ stock, spot, minutes, onMinutes, recorded, marketOpe
             {late ? <Tag tone="amber" className="stage-amber ml-auto mr-1">Not live</Tag> : (instrument ? live?.marketOpen : marketOpen) && bar === newest && bar.time + minutes * 60_000 > (instrument ? live?.now ?? Date.now() : Date.now()) && <span className="ml-auto mr-1 text-muted" style={{ fontSize: px(11) }}>still growing</span>}
             <button type="button" onClick={() => setPicked(null)} aria-label="Close this candle" className="grid h-6 w-6 place-items-center rounded-tag hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"><LineIcon name="close" /></button>
           </div>
-          <Candle bar={bar} tick={instrument?.tickSize ?? 0.05} why={!recorded || (status && !instrument) ? `StartOva records no footprint of ${symbol}.` : live?.feed.state === 'unreachable' || read.isError ? 'The footprint recorder does not answer.' : !status || (read.isPending && !!instrument) ? 'Loading the footprint.' : 'No footprint was recorded for this candle.'} />
+          <Candle bar={bar} tick={instrument?.tickSize ?? 0.05} why={!recorded || (status && !instrument) ? `StartOva records no footprint of ${symbol}.` : live?.feed.state === 'unreachable' || read.isError ? 'The footprint recorder does not answer.' : !status || (!!instrument && (read.isPending || read.isPlaceholderData)) ? 'Loading the footprint.' : 'No footprint was recorded for this candle.'} />
         </div>
       )}
     </section>

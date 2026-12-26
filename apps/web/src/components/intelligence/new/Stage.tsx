@@ -141,7 +141,7 @@ export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, 
   // The chart of the stock under a mouse that rests. It stays where it opened while the prices move the panels.
   const [minutes, setMinutes] = useState<PeekMinutes>(15);
   const under = useRef<string | null>(null);
-  const point = (s: string | null, on: string | null = null) => { under.current = on === null ? s : null; setHover(s); setBlock(on); };
+  const point = useCallback((s: string | null, on: string | null = null) => { under.current = on === null ? s : null; setHover(s); setBlock(on); }, []);
   const peek = usePeek(phone || guide || player.playing, (s): Spot => {
     const slot = panels.get(s);
     if (slot) return slot.side === 'bull' ? { x: slot.x, top: slot.y + slot.h + 8 } : { x: slot.x, bottom: slot.y - 8 };
@@ -255,7 +255,7 @@ export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, 
               <h2 aria-live="polite" className="whitespace-nowrap font-bold tracking-tight" style={{ fontSize: `calc(var(--u)*${Math.min(21, 1150 / words.title.length).toFixed(1)})` }} data-testid="stage-headline">{words.title}</h2>
               <p aria-live={pointed ? 'off' : 'polite'} className="text-[length:calc(var(--u)*12.2)]" data-testid="stage-text">{pointed ?? words.text}{keep && <> <button type="button" onClick={onClear} className="pointer-events-auto font-semibold text-accent hover:underline">Clear filters</button></>}</p>
             </div>
-            {peek.open && peeked && <StockPeek key={peek.open.symbol} stock={peeked} spot={peek.open.spot} minutes={minutes} onMinutes={setMinutes} recorded={lineOpens === 'footprint'} marketOpen={fresh} />}
+            {peek.open && peeked && <StockPeek key={peek.open.symbol} stock={peeked} spot={peek.open.spot} minutes={minutes} onMinutes={setMinutes} recorded={lineOpens === 'footprint'} marketOpen={fresh} at={k < day.last ? k : null} />}
             <div className={head} style={at(0)}>
               <b className="text-up-text">▲ Bullish Strength</b>{paging('bull', lead.bull.length)}
               <span className="ml-auto text-muted">Tiles: where in the day’s range it traded, low to high.</span>
@@ -386,6 +386,8 @@ function Picture({ frame: f, day, k, lit, set, block, filtered, loud, playing, o
   /** Where the lit stock is on the bar. */
   const stop = index >= 0 ? bar.y[index] ?? null : null;
   const early = x < f.left + (f.x1 - f.left) * 0.4;
+  /** A block steps back beside the one that the pointer is about. */
+  const fades = (n: number) => (index >= 0 ? bar.block[index] !== n : block >= 0 && block !== n);
   const range = (name: string) => <span className="sr-only">{name}</span>;
   return (
     <div className="relative">
@@ -418,7 +420,7 @@ function Picture({ frame: f, day, k, lit, set, block, filtered, loud, playing, o
         {block >= 0 && <g fill="none" strokeWidth="1.2" opacity=".7"><path d={curves.of.up} stroke="var(--green)" /><path d={curves.of.down} stroke="var(--red)" /></g>}
 
         {/* The bar: a block for every sector on a desk, on a phone one of all stocks. The strongest at the top. */}
-        {bar.blocks.map((b, n) => <Count key={b.name} b={b} f={f} faded={index >= 0 ? bar.block[index] !== n : block >= 0 && block !== n} at={index >= 0 && bar.block[index] === n ? stop : null} />)}
+        {bar.blocks.map((b, n) => <Count key={b.name} b={b} f={f} faded={fades(n)} at={index >= 0 && bar.block[index] === n ? stop : null} />)}
         <path d={desk ? zeroPath(s.zero) : phoneZero(f, s.zero, bar.blocks[0]!)} fill="none" stroke="var(--text)" strokeWidth="1.6" />
 
         {/* How many stood above and below at each candle, with the handle of the slider on it. */}
@@ -449,11 +451,12 @@ function Picture({ frame: f, day, k, lit, set, block, filtered, loud, playing, o
       </svg>
       {dots && <TravelDots frame={f} day={day} k={k} scale={s} panels={panels} lit={lit} set={set} filtered={filtered} colours={dots} />}
       {/* Words of the picture that the dots must not cover. */}
-      {desk && index < 0 && (
+      {desk && (
         <svg viewBox={`0 0 ${f.w} ${f.h}`} className="pointer-events-none absolute inset-x-0 top-0 w-full overflow-visible">
-          {now.middle !== null && !set && <Halo x={early ? x + 10 : Math.min(x - 8, f.x1 - 6)} y={s.y(now.middle) - 9} end={!early}>Middle stock {move(now.middle)}</Halo>}
-          {!set && day.last > 60 && k > 60 && day.moment(44).q1 !== null && <Halo x={s.x(44)} y={s.y(day.moment(44).q1!) - 7} middle light>Middle half of all stocks</Halo>}
-          {block < 0 && twoSectors(day, k, set, index, s, desk)}
+          {bar.blocks.map((b, n) => b.name !== ALL && <Words key={b.name} b={b} f={f} faded={fades(n)} />)}
+          {index < 0 && now.middle !== null && !set && <Halo x={early ? x + 10 : Math.min(x - 8, f.x1 - 6)} y={s.y(now.middle) - 9} end={!early}>Middle stock {move(now.middle)}</Halo>}
+          {index < 0 && !set && day.last > 60 && k > 60 && day.moment(44).q1 !== null && <Halo x={s.x(44)} y={s.y(day.moment(44).q1!) - 7} middle light>Middle half of all stocks</Halo>}
+          {index < 0 && block < 0 && twoSectors(day, k, set, index, s, desk)}
         </svg>
       )}
       <label className="contents">{range('Time of day')}
@@ -487,19 +490,13 @@ function twoSectors(day: StageDay, k: number, set: ReadonlySet<string> | null, i
   });
 }
 
-/** One block of the bar with how many of its stocks are up and down, and the place of the lit one under the words. */
+/** One block of the bar, its rising stocks over its falling ones, and the place of the lit one. */
 function Count({ b, f, faded, at }: { b: Block; f: Frame; faded: boolean; at: number | null }) {
   const desk = f === DESK;
   const each = b.h / Math.max(1, b.of);
   const upTo = b.y + b.up * each;
   const downFrom = b.y + b.h - b.down * each;
   const middle = f.barX + f.barW / 2;
-  const [left, right] = [f.barX + 6, f.barX + f.barW - 6];
-  const y = b.y + b.h / 2;
-  const tall = b.h >= 31;
-  const name = shortName(b.name, tall ? 13 : 11);
-  /** What the count leaves for the name in a low block: a long one is set a little closer. */
-  const free = right - left - 5 - `${b.up}/${b.of}`.length * 6;
   return (
     <g data-testid="stage-sector" data-name={b.name} data-up={b.up} data-down={b.down} data-of={b.of} data-faded={faded || undefined}>
       <title>{`${b.name}: ${b.up} up, ${b.down} down of ${b.of}`}</title>
@@ -509,15 +506,26 @@ function Count({ b, f, faded, at }: { b: Block; f: Frame; faded: boolean; at: nu
         <rect x={f.barX} y={downFrom} width={f.barW} height={Math.max(0, b.y + b.h - downFrom)} fill="var(--red)" />
       </g>
       {at !== null && <rect data-testid="stage-stop" x={f.barX - 2} y={at - 1.5} width={f.barW + 4} height="3" fill="var(--text)" stroke="var(--bg)" strokeWidth=".8" />}
-      {b.name !== ALL ? (
-        // On a block that steps back, light words are read on the light and on the dark stage.
-        <g fill={faded ? 'var(--on-faded)' : 'var(--bg)'}>
-          <text x={left} y={tall ? y - 1.5 : y + 4.2} fontSize={tall ? 12.5 : 11.5} fontWeight="700" textLength={!tall && name.length * 6.4 > free ? free : undefined} lengthAdjust="spacingAndGlyphs">{name}</text>
-          {tall ? <text x={left} y={y + 12.5} fontSize="11.5">{b.up} up, {b.down} down</text> : <text x={right} y={y + 4.2} fontSize="11.5" textAnchor="end">{b.up}/{b.of}</text>}
-        </g>
-      ) : ([[b.up, 'up', b.y, upTo], [b.down, 'down', downFrom, b.y + b.h]] as const).map(([n, word, from, to]) => to - from > 40 && (
+      {b.name === ALL && ([[b.up, 'up', b.y, upTo], [b.down, 'down', downFrom, b.y + b.h]] as const).map(([n, word, from, to]) => to - from > 40 && (
         <g key={word} textAnchor="middle" fill="var(--bg)"><text x={middle} y={(from + to) / 2} fontSize={desk ? 20 : 17} fontWeight="700">{n}</text><text x={middle} y={(from + to) / 2 + 17}>{word}</text></g>
       ))}
+    </g>
+  );
+}
+
+/** The name of a sector on its block, and how many of it are up and down. */
+function Words({ b, f, faded }: { b: Block; f: Frame; faded: boolean }) {
+  const [left, right] = [f.barX + 6, f.barX + f.barW - 6];
+  const y = b.y + b.h / 2;
+  const tall = b.h >= 31;
+  const name = shortName(b.name, tall ? 13 : 11);
+  /** What the count leaves for the name in a low block: a long one is set a little closer. */
+  const free = right - left - 5 - `${b.up}/${b.of}`.length * 6;
+  return (
+    // On a block that steps back, light words are read on the light and on the dark stage.
+    <g fill={faded ? 'var(--on-faded)' : 'var(--bg)'}>
+      <text x={left} y={tall ? y - 1.5 : y + 4.2} fontSize={tall ? 12.5 : 11.5} fontWeight="700" textLength={!tall && name.length * 6.4 > free ? free : undefined} lengthAdjust="spacingAndGlyphs">{name}</text>
+      {tall ? <text x={left} y={y + 12.5} fontSize="11.5">{b.up} up, {b.down} down</text> : <text x={right} y={y + 4.2} fontSize="11.5" textAnchor="end">{b.up}/{b.of}</text>}
     </g>
   );
 }
