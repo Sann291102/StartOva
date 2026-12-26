@@ -250,6 +250,8 @@ export default defineConfig({
       // name their instrument, dates and source; and the quiz input parser
       // refuses ambiguous numbers rather than grading a guess.
       'src/components/learning-v2/**/*.test.tsx',
+      // Every lesson has its own drawing, in the colours of the theme.
+      'src/components/learning/new/*.test.tsx',
       'src/lib/learning-v2/**/*.test.ts',
     ],
     environment: 'node',
