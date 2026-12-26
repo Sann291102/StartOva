@@ -102,6 +102,13 @@ describe('email template registry', () => {
   });
 });
 
+/** What a reader sees: the text between the tags, and a picture's alt text in its place. */
+const words = (html: string) =>
+  html
+    .split('<')
+    .map((piece) => (piece.startsWith('img ') ? (piece.split('alt="')[1]?.split('"')[0] ?? '') : '') + piece.slice(piece.indexOf('>') + 1))
+    .join('');
+
 describe('the StartOva look, on every email', () => {
   const when = '16 Nov 2026, 10:05 UTC';
   const payment = { email: 'asha@example.com', itemLabel: 'StartOva Intelligence (30 days)', amountLabel: '$53.29', when };
@@ -121,7 +128,7 @@ describe('the StartOva look, on every email', () => {
   });
 
   it.each(everyEmail)('%s carries the S logo and only the name StartOva', (_name, out) => {
-    const seen = out.html.replace(/<img[^>]*\balt="([^"]*)"[^>]*>/g, '$1').replace(/<[^>]+>/g, '');
+    const seen = words(out.html);
     expect(out.html.split(`src="cid:${LOGO_CID}"`)).toHaveLength(2);
     // With pictures off, the logo's alt text still completes the name.
     expect(seen).toContain('StartOva');
