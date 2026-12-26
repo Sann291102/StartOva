@@ -298,6 +298,8 @@
  * light and dark themes, dark in high contrast or when the person asks for it. */
 .stage {
   color-scheme: light;
+  /* Words on a block that steps back: light on the light and on the dark stage. */
+  --on-faded: #fbfcfc;
   --bg: #fbfcfc;
   --card: #ffffff;
   --text: #101715;

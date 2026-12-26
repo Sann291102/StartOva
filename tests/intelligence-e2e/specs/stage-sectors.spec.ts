@@ -197,11 +197,11 @@ test('a mouse that rests on a stock opens its chart, with the newest candle on t
   await test.step('where a footprint was recorded, it has what was sold and bought at each price', async () => {
     const { available } = (await (await page.request.get(`${API}/footprint/access`, { headers })).json()) as { available: boolean };
     if (!available) return;
-    const answer = (await (await page.request.get(`${API}/footprint/bars?charts=NSE:TESTONE:15`, { headers })).json()) as { charts: Array<{ bars: Array<{ time: number; rows: [number, number, number][] }> }> };
+    const answer = (await (await page.request.get(`${API}/footprint/bars?charts=NSE:TESTTWO:15`, { headers })).json()) as { charts: Array<{ bars: Array<{ time: number; rows: [number, number, number][] }> }> };
     const last = answer.charts[0]?.bars.at(-1);
-    await page.goto('/intelligence?q=TESTONE');
-    await page.locator('a[data-symbol="TESTONE"]').hover({ timeout: 60_000 });
-    await expect(peek(page)).toHaveAttribute('data-symbol', 'TESTONE');
+    await page.goto('/intelligence?q=TESTTWO');
+    await page.locator('a[data-symbol="TESTTWO"]').hover({ timeout: 60_000 });
+    await expect(peek(page)).toHaveAttribute('data-symbol', 'TESTTWO');
     await peek(page).getByRole('button', { name: '15m', exact: true }).click();
     const day = (t: number) => new Date(t + 19_800_000).toISOString().slice(0, 10);
     const time = Number(await candle(page).getAttribute('data-time'));
