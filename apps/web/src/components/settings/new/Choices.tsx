@@ -4,8 +4,9 @@ import { useRef, useState } from 'react';
 import { Field, Section, Tag, Toggle, UiLink, cn } from '@startova/ui';
 import { ResetBalance } from '@/components/account/ResetBalance';
 import { CandlePreview } from '@/components/settings/CandlePreview';
+import { DotPreview } from '@/components/settings/DotPreview';
 import { api } from '@/lib/api';
-import { CANDLE_PAIRS as PAIRS, LANDING_ROUTES, type NotificationCategory, type ThemePreference } from '@/lib/settings/preferences';
+import { CANDLE_PAIRS as PAIRS, LANDING_ROUTES, type NotificationCategory, type StageDots, type ThemePreference } from '@/lib/settings/preferences';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { Choice, Line, Saved, SettingsPage, choices } from './parts';
@@ -69,13 +70,18 @@ const THEMES: ReadonlyArray<{ value: ThemePreference; name: string; about: strin
   { value: 'dark', name: 'Dark', about: 'Always dark', left: 'dark', right: 'dark' }, { value: 'high-contrast', name: 'High contrast', about: 'Easiest to read', left: 'high-contrast', right: 'high-contrast' },
 ];
 
+const DOTS: ReadonlyArray<{ value: StageDots; label: string }> = [
+  { value: 'line', label: 'Same as the line: green and red' }, { value: 'candles', label: 'Same as my candles' }, { value: 'own', label: 'My own colours' }, { value: 'off', label: 'No dots' },
+];
+
 export function Appearance() {
   const p = useSettingsStore((s) => s.prefs.appearance);
   const update = useSettingsStore((s) => s.update);
-  const busy = useSettingsStore((s) => s.saveState.appearance === 'saving');
+  // Before the account has answered, a choice would be put back, and would save the defaults over the rest.
+  const busy = useSettingsStore((s) => !s.loaded || s.saveState.appearance === 'saving');
   const pair = PAIRS.find((x) => x.up === p.candleUp.toLowerCase() && x.down === p.candleDown.toLowerCase());
   const [own, setOwn] = useState(false);
-  const colour = (label: string, key: 'candleUp' | 'candleDown') => (
+  const colour = (label: string, key: 'candleUp' | 'candleDown' | 'dotUp' | 'dotDown') => (
     <Field label={label}>{(c) => <input {...c} type="color" defaultValue={p[key]} key={p[key]} onBlur={(e) => { if (e.target.value !== p[key]) void update('appearance', { [key]: e.target.value }); }} className="h-[38px] w-full rounded-control border border-border2 bg-card p-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent" />}</Field>
   );
   return (
@@ -99,6 +105,15 @@ export function Appearance() {
             <Toggle label="Hollow rising candles" checked={p.hollowUpCandles} disabled={busy} onChange={(hollowUpCandles) => void update('appearance', { hollowUpCandles })} />
             <Toggle label="Show grid" checked={p.showChartGrid} disabled={busy} onChange={(showChartGrid) => void update('appearance', { showChartGrid })} />
             <Toggle label="Show crosshair" checked={p.showCrosshair} disabled={busy} onChange={(showCrosshair) => void update('appearance', { showCrosshair })} />
+          </div>
+        </div>
+      </Section>
+      <Section title="Dots on the stock lines">
+        <div className="grid items-start gap-x-10 gap-y-4 min-[760px]:grid-cols-2">
+          <DotPreview looks={p} />
+          <div className="flex flex-col gap-3">
+            <Choice label="Dot colours" hint="The dots that travel along every line in StartOva Intelligence." disabled={busy} value={p.stageDots} options={DOTS} onChange={(stageDots) => void update('appearance', { stageDots })} />
+            {p.stageDots === 'own' && <div className="grid grid-cols-2 gap-3">{colour('On green lines', 'dotUp')}{colour('On red lines', 'dotDown')}</div>}
           </div>
         </div>
       </Section>

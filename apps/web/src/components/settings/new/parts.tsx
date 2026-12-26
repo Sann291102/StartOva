@@ -11,7 +11,7 @@ export const SETTINGS = [
   { href: '/settings', label: 'Overview', about: '' },
   { href: '/settings/account', label: 'Security', about: 'Password, signed-in devices' },
   { href: '/settings/preferences', label: 'Preferences', about: 'Number and date formats, first page, table rows' },
-  { href: '/settings/appearance', label: 'Appearance', about: 'Theme and candle colours' },
+  { href: '/settings/appearance', label: 'Appearance', about: 'Theme, candle and dot colours' },
   { href: '/settings/trading', label: 'Trading', about: 'What the ticket opens with, and confirmations' },
   { href: '/settings/notifications', label: 'Notifications', about: 'What reaches you and how' },
   { href: '/settings/privacy', label: 'Privacy', about: 'What is stored, export, delete' },

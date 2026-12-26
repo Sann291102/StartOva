@@ -99,6 +99,9 @@ export const CANDLE_PAIRS = [
   { value: 'blue', label: 'Blue and orange, easier for colour blindness', up: '#2f80ed', down: '#f2994a' },
 ] as const;
 
+const STAGE_DOTS = ['line', 'candles', 'own', 'off'] as const;
+export type StageDots = (typeof STAGE_DOTS)[number];
+
 export interface AppearancePreferences {
   theme: ThemePreference;
   /** Bullish candle body/wick colour. Applied to `--candle-up` on the document
@@ -113,6 +116,12 @@ export interface AppearancePreferences {
   showChartGrid: boolean;
   /** Crosshair mode: normal (magnet-free) or hidden. Read by TradeChart. */
   showCrosshair: boolean;
+  /** Colours of the dots that travel on the lines of the Intelligence stage: those of the
+   *  lines, those of the candles, `dotUp` and `dotDown`, or no dots at all. Read by
+   *  `dotColours` in `lib/intelligence/stage/flow.ts`. */
+  stageDots: StageDots;
+  dotUp: string;
+  dotDown: string;
 }
 
 export const DEFAULT_APPEARANCE: AppearancePreferences = {
@@ -122,6 +131,9 @@ export const DEFAULT_APPEARANCE: AppearancePreferences = {
   hollowUpCandles: false,
   showChartGrid: true,
   showCrosshair: true,
+  stageDots: 'line',
+  dotUp: DEFAULT_CANDLE_UP,
+  dotDown: DEFAULT_CANDLE_DOWN,
 };
 
 // ---------------------------------------------------------------------------
@@ -321,6 +333,9 @@ export function parsePreferences(raw: Record<string, unknown> | null | undefined
       hollowUpCandles: pickBool(a?.hollowUpCandles, DEFAULT_APPEARANCE.hollowUpCandles),
       showChartGrid: pickBool(a?.showChartGrid, DEFAULT_APPEARANCE.showChartGrid),
       showCrosshair: pickBool(a?.showCrosshair, DEFAULT_APPEARANCE.showCrosshair),
+      stageDots: pickEnum(a?.stageDots, STAGE_DOTS, DEFAULT_APPEARANCE.stageDots),
+      dotUp: pickColor(a?.dotUp, DEFAULT_APPEARANCE.dotUp),
+      dotDown: pickColor(a?.dotDown, DEFAULT_APPEARANCE.dotDown),
     },
     trading: {
       defaultProductType: pickEnum(t?.defaultProductType, ['MIS', 'CNC', 'NRML'] as const, DEFAULT_TRADING.defaultProductType),

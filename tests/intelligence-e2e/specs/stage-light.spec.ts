@@ -2,9 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 import { API, accessToken, grantIntelligence, newPerson, registerAndVerify } from './helpers';
 
 /**
- * The light on a line of the stage, and what a press on the line opens, on a RUNNING
- * isolated stack with the TEST DATA prices of `test-feed.mjs`. This journey moves a price
- * itself, because the light says that one has arrived. With the footprint demo behind the
+ * The dots that travel on the lines of the stage, the light of a new price on the line under
+ * the pointer, and what a press on the line opens, on a RUNNING isolated stack
+ * with the TEST DATA prices of `test-feed.mjs`. This journey moves a price itself, because
+ * the light says that one has arrived; the dots travel without one. With the footprint demo behind the
  * API (FOOTPRINT_FEED_URL) the stock has a footprint; without it, its normal candles.
  */
 const FEED = process.env.E2E_BRIDGE_URL;
@@ -35,6 +36,20 @@ async function overALine(page: Page): Promise<{ x: number; y: number }> {
   throw new Error('no line lights up');
 }
 
+const dots = (page: Page) => page.getByTestId('stage-dots');
+/** Where a colour is on the layer of the dots now, in units of the screen: the middle of each dot from left to right, and how high it is. */
+const placesOf = (page: Page, colour: string) => dots(page).evaluate((el: HTMLCanvasElement, c: string) => {
+  const { data, width, height } = el.getContext('2d')!.getImageData(0, 0, el.width, el.height);
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) as [number, number, number];
+  const by = el.clientWidth / width;
+  const found: Array<{ x: number; y: number }> = [];
+  for (let y = 0; y < height; y += 1) for (let x = 0; x < width; x += 1) {
+    const i = (y * width + x) * 4;
+    if (data[i + 3]! > 240 && Math.abs(data[i]! - r) < 70 && Math.abs(data[i + 1]! - g) < 70 && Math.abs(data[i + 2]! - b) < 70 && !found.some((d) => Math.abs(d.x - x * by) < 9 && Math.abs(d.y - y * by) < 9)) found.push({ x: x * by, y: y * by });
+  }
+  return found.sort((a, z) => a.x - z.x);
+}, colour);
+
 test.afterEach(async ({ page }) => { await price(page); });
 
 test('a light runs when a price arrives, and only then', async ({ page }) => {
@@ -63,6 +78,66 @@ test('a light runs when a price arrives, and only then', async ({ page }) => {
   const still = await place();
   await page.waitForTimeout(500);
   expect(await place()).toBe(still);
+});
+
+test('a dot travels on every line although no price comes, green lines and red lines each in their own colour', async ({ page }) => {
+  await page.setViewportSize({ width: 1536, height: 864 });
+  const headers = await subscriber(page, 'dots');
+  await page.goto('/settings/appearance');
+  await expect(page.getByLabel('Dot colours')).toHaveValue('line');
+  // Two colours nothing else on the page has, chosen the way a person does.
+  const [green, red] = ['#00aaff', '#ff00aa'];
+  await page.getByLabel('Dot colours').selectOption('own');
+  for (const [label, colour] of [['On green lines', green], ['On red lines', red]] as const) {
+    await page.getByLabel(label).fill(colour);
+    const kept = page.waitForResponse((r) => r.url().includes('/auth/preferences/appearance') && r.request().method() === 'POST');
+    await page.getByLabel(label).blur();
+    expect((await kept).ok()).toBe(true);
+    await expect(page.getByLabel(label)).toHaveValue(colour);
+  }
+
+  await page.goto('/intelligence');
+  await expect(dots(page)).toBeVisible({ timeout: 60_000 });
+  await page.mouse.move(5, 5);
+  const { stocks } = (await (await page.request.get(`${API}/workstation/stage`, { headers })).json()) as { stocks: unknown[] };
+  await expect(dots(page), 'every stock has its dots').toHaveAttribute('data-lines', String(stocks.length));
+  // At every place from left to right the dots of green lines are above those of red lines.
+  const lowest = new Map<number, number>();
+  const highest = new Map<number, number>();
+  for (let n = 0; n < 12; n += 1) {
+    for (const d of await placesOf(page, green)) lowest.set(Math.round(d.x / 12), Math.max(lowest.get(Math.round(d.x / 12)) ?? 0, d.y));
+    for (const d of await placesOf(page, red)) highest.set(Math.round(d.x / 12), Math.min(highest.get(Math.round(d.x / 12)) ?? 9_999, d.y));
+    await page.waitForTimeout(150);
+  }
+  expect(lowest.size).toBeGreaterThan(5);
+  expect(highest.size).toBeGreaterThan(5);
+  lowest.forEach((y, place) => expect(y, `at ${place * 12}`).toBeLessThan((highest.get(place) ?? 9_999) + 10));
+
+  // One stock alone, whose price stands still: its dots go to the right.
+  await page.goto('/intelligence?q=TESTTWO');
+  await expect(dots(page)).toHaveAttribute('data-lines', '1', { timeout: 60_000 });
+  await expect(light(page), 'no price has come').toHaveCount(0);
+  await expect.poll(async () => {
+    const before = await placesOf(page, green);
+    await page.waitForTimeout(400);
+    const after = await placesOf(page, green);
+    return before.some((a) => after.some((b) => b.x - a.x > 12 && b.x - a.x < 90));
+  }, { timeout: 15_000 }).toBe(true);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.waitForTimeout(300);
+  const still = await placesOf(page, green);
+  expect(still.length, 'one dot, at the end of the line').toBe(1);
+  await page.waitForTimeout(500);
+  expect(await placesOf(page, green), 'less motion is no motion').toEqual(still);
+
+  await page.goto('/settings/appearance');
+  const kept = page.waitForResponse((r) => r.url().includes('/auth/preferences/appearance') && r.request().method() === 'POST');
+  await page.getByLabel('Dot colours').selectOption('off');
+  expect((await kept).ok()).toBe(true);
+  await page.goto('/intelligence');
+  await expect(page.getByTestId('stage-lines')).toBeVisible({ timeout: 60_000 });
+  await expect(dots(page)).toHaveCount(0);
 });
 
 test('a press on a line opens the footprint of that stock with others of its sector', async ({ page }) => {
