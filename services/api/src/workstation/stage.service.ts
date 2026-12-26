@@ -5,15 +5,20 @@ import { rankedUniverse, type MarketIntelDisabled, type MarketIntelUnavailable }
 import { MarketIntelService, marketDisplayEnabled } from './market-intel.service';
 import { buildStage, readBars, sessionBars, type StageBar, type StageOk, type StageRecord, type StageRow } from './stage';
 import { SectorMapService } from './sector-map.service';
+import { stageBlocks, type StageStockBlocks } from './stage-blocks';
 import type { Candle } from './structure-engine';
 import { structureScanEnabled, type SnapshotRow } from './structure-view';
 
 /** How long one read of the store is shared between callers. Per process and safe to lose. */
 const ROWS_TTL_MS = 3_000;
+/** Order blocks change with a closed candle, not with a price. */
+const BLOCKS_TTL_MS = 10_000;
 
 export type StageCandles =
   | { status: 'ok'; stocks: { symbol: string; session: string; lastClosedAt: string; bars: StageBar[] }[] }
   | MarketIntelDisabled;
+
+export type StageBlocks = { status: 'ok'; stocks: StageStockBlocks[] } | MarketIntelDisabled;
 
 interface StoreRead {
   rows: StageRow[];
@@ -33,6 +38,7 @@ export class StageService {
   private readonly logger = new Logger(StageService.name);
   private cache: (StoreRead & { at: number }) | null = null;
   private inflight: Promise<StoreRead> | null = null;
+  private blocksCache: { at: number; answer: Promise<StageStockBlocks[]> } | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -70,6 +76,23 @@ export class StageService {
         return bars ? [{ symbol: r.symbol, session: r.session, lastClosedAt: r.lastClosedAt.toISOString(), bars }] : [];
       }),
     };
+  }
+
+  /** The order block of every stock on both sides, once for everybody. Same display gate as every market route. */
+  async blocks(): Promise<StageBlocks> {
+    if (!marketDisplayEnabled()) return (await this.market.intel()) as MarketIntelDisabled;
+    if (!this.blocksCache || Date.now() - this.blocksCache.at >= BLOCKS_TTL_MS) {
+      const answer = this.readBlocks();
+      this.blocksCache = { at: Date.now(), answer };
+      // A failed read is not kept: the next caller asks again.
+      answer.catch(() => { if (this.blocksCache?.answer === answer) this.blocksCache = null; });
+    }
+    return { status: 'ok', stocks: await this.blocksCache.answer };
+  }
+
+  private async readBlocks(): Promise<StageStockBlocks[]> {
+    const snaps = await this.prisma.structureSnapshot.findMany({ select: { symbol: true, ruleVersion: true, lastClosedAt: true, scannedAt: true, evidence: true } });
+    return stageBlocks(snaps);
   }
 
   /**

@@ -195,6 +195,7 @@ export type MarketIntel =
 export const intelligenceKeys = {
   market: (rows: 'top' | 'all' = 'top') => ['intelligence', 'market', rows] as const,
   stage: ['intelligence', 'stage'] as const,
+  stageBlocks: ['intelligence', 'stage-blocks'] as const,
   stageCandles: (symbols: string) => ['intelligence', 'stage-candles', symbols] as const,
   pipeline: ['intelligence', 'pipeline'] as const,
   agents: ['intelligence', 'agents'] as const,

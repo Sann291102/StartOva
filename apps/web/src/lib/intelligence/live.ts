@@ -118,7 +118,7 @@ export function liveInterval(ms: number): () => number {
 
 const PASS_KEYS = ['pipeline', 'decisions', 'core', 'agents', 'evidence', 'chart', 'market'];
 /** A pass announces every step; the stage's closed candles are complete only when it has finished. */
-const STAGE_KEYS = ['stage', 'stage-candles'];
+const STAGE_KEYS = ['stage', 'stage-candles', 'stage-blocks'];
 const AGENT_KEYS = ['agents', 'core', 'activity', 'agent'];
 
 function invalidate(client: QueryClient, groups: readonly string[]): void {
