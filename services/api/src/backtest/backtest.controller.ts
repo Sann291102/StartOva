@@ -24,6 +24,7 @@ import { EXPENSIVE_LIMIT } from '../common/throttling';
 import { SECURITY } from '../swagger/swagger.setup';
 import { BacktestAllowance } from './backtest-allowance';
 import { BacktestAnalysisService } from './backtest-analysis.service';
+import { BacktestChoices } from './backtest-choices';
 import { BacktestService } from './backtest.service';
 
 /** The bar sizes the replay service accepts. */
@@ -268,6 +269,7 @@ export class BacktestController {
     private readonly backtests: BacktestService,
     private readonly analysis: BacktestAnalysisService,
     private readonly allowance: BacktestAllowance,
+    private readonly choices: BacktestChoices,
   ) {}
 
   /** Today's runs: how many the plan gives, how many are used, when they reset. */
@@ -276,11 +278,19 @@ export class BacktestController {
     return this.allowance.usage(req.user!.sub!);
   }
 
+  /** What can be tested: strategies, and the names with the days whose candles are stored. */
+  @Throttle(EXPENSIVE_LIMIT)
+  @Get('choices')
+  async choose() {
+    const [strategies, names] = await Promise.all([this.choices.strategies(), this.choices.names()]);
+    return { strategies, names };
+  }
+
   /** Queue a historical simulation. Returns immediately with a QUEUED row, or
    *  429 `backtest_runs_exhausted` when the day's runs are used. */
   @Throttle(EXPENSIVE_LIMIT)
   @Post()
-  create(@Req() req: AuthedRequest, @Body() body: CreateBacktestDto) {
+  async create(@Req() req: AuthedRequest, @Body() body: CreateBacktestDto) {
     return this.backtests.create(req.user!.sub!, body);
   }
 

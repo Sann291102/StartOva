@@ -26,7 +26,7 @@ const MAX_BARS = 200_000;
 const MAX_WINDOW_DAYS = 3_650;
 
 /** Bumped when a change here could move which bars a replay sees. */
-export const SCAN_VERSION = '1.0.0';
+export const SCAN_VERSION = '1.1.0';
 
 @Injectable()
 export class BacktestScanService {
@@ -115,6 +115,7 @@ export class BacktestScanService {
     const result = bars.length
       ? this.replay.replay({
           symbol: instrument.symbol,
+          timeframe: req.timeframe,
           bars,
           dailyBars,
           strategyId: req.strategyId,

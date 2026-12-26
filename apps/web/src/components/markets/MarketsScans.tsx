@@ -10,12 +10,14 @@ import { fmt } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePhone } from '@/lib/hooks/usePhone';
 import { usePrices } from '@/lib/hooks/usePrices';
-import { FIGURES, READY, inWords, readConditions, writeConditions, type ScanConditions } from '@/lib/markets/scans';
+import { AVERAGES, FIGURES, READY, inWords, readConditions, writeConditions, type ScanConditions } from '@/lib/markets/scans';
 import { useFreshness } from '@/lib/markets/useFreshness';
 import { qk } from '@/lib/query/keys';
+import { useDaily } from '@/lib/query/useDaily';
 import { useSectors } from '@/lib/query/useSectors';
 import { useChangeWatchlists, useWatchlists } from '@/lib/query/useWatchlists';
 import { useSessionStore } from '@/lib/store/sessionStore';
+import { DayLine } from './DayLine';
 import { StockName } from './StockName';
 
 interface ScanRow {
@@ -27,7 +29,14 @@ interface ScanRow {
   valueCr: number | null;
   gapPct: number | null;
   rangePct: number | null;
+  vs50Pct: number | null;
+  vs200Pct: number | null;
+  rsi: number | null;
+  belowHighPct: number | null;
+  aboveLowPct: number | null;
+  volumeTimes: number | null;
 }
+const fmtDay = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 type Saved = { scans: Array<{ id: string; name: string; conditions: ScanConditions }>; max: number };
 
 /** Board "Markets-Scans". The server searches; the page only asks and shows. */
@@ -48,8 +57,10 @@ export function MarketsScans() {
   const [to, setTo] = useState('');
 
   const conditions = readConditions(params);
-  const count = ['sector', 'list', ...FIGURES.map((f) => f.key)].filter((k) => params.get(k)).length;
-  const asMap = params.get('show') === 'map';
+  const { names, has, day } = useDaily();
+  const count = ['sector', 'list', ...FIGURES.map((f) => f.key), ...AVERAGES.map((a) => a.key)].filter((k) => params.get(k)).length;
+  const show = ['map', 'technical'].find((v) => v === params.get('show')) ?? 'table';
+  const asMap = show === 'map';
   const scan = useQuery({
     queryKey: qk.markets.scan(conditions),
     queryFn: () => api('/markets/scan', { method: 'POST', body: JSON.stringify(conditions) }) as Promise<{ of: number; rows: ScanRow[] }>,
@@ -81,6 +92,20 @@ export function MarketsScans() {
     { key: 'gap', label: 'Gap at open', hideOnPhone: true, sortBy: (r) => r.gapPct, cell: (r) => <Change value={r.gapPct} /> },
     { key: 'range', label: "Place in day's range", hideOnPhone: true, sortBy: (r) => r.rangePct, cell: (r) => (r.rangePct === null ? '–' : `${Math.round(r.rangePct)}%`) },
   ];
+  const times = (r: ScanRow) => (r.volumeTimes === null ? '–' : `${r.volumeTimes.toFixed(1)} times`);
+  const history: DataColumn<ScanRow>[] = [
+    { key: 'times', label: 'Vs usual', sortBy: (r) => r.volumeTimes, cell: times },
+    { key: 'rsi', label: 'RSI', sortBy: (r) => r.rsi, cell: (r) => (r.rsi === null ? '–' : r.rsi.toFixed(1)) },
+    { key: 'line', label: '30 days', align: 'left', hideOnPhone: true, cell: (r) => <DayLine closes={names[r.symbol]?.line} name={r.symbol} /> },
+  ];
+  const technical: DataColumn<ScanRow>[] = [
+    ...columns.filter((c) => ['stock', 'price', 'change'].includes(c.key)), history[1]!,
+    { key: 'vs50', label: 'From 50-day average', sortBy: (r) => r.vs50Pct, cell: (r) => <Change value={r.vs50Pct} /> },
+    { key: 'vs200', label: 'From 200-day average', hideOnPhone: true, sortBy: (r) => r.vs200Pct, cell: (r) => <Change value={r.vs200Pct} /> },
+    { key: 'high', label: 'Below 52-week high', hideOnPhone: true, sortBy: (r) => r.belowHighPct, cell: (r) => (r.belowHighPct === null ? '–' : `${r.belowHighPct.toFixed(1)}%`) },
+    { key: 'low', label: 'Above 52-week low', hideOnPhone: true, sortBy: (r) => r.aboveLowPct, cell: (r) => (r.aboveLowPct === null ? '–' : `${r.aboveLowPct.toFixed(1)}%`) },
+    history[0]!,
+  ];
   const label = 'flex items-center justify-end gap-2.5 text-[12px] text-muted max-[760px]:justify-between';
   const small = '!min-h-[30px] !w-[150px] !py-1 !text-[13px] max-[760px]:!min-h-[44px] max-[760px]:!w-[190px]';
   return (
@@ -109,7 +134,7 @@ export function MarketsScans() {
             {sectors.map((s) => <option key={s}>{s}</option>)}
           </SelectInput>
         </label>
-        {FIGURES.map((f) => {
+        {FIGURES.filter((f) => has || !('history' in f) || params.get(f.key)).map((f) => {
           const value = params.get(f.key) ?? '';
           return (
             <label key={f.key} className={label}>{f.label}
@@ -121,6 +146,11 @@ export function MarketsScans() {
             </label>
           );
         })}
+        {AVERAGES.filter((a) => has || params.get(a.key)).map((a) => (
+          <label key={a.key} className={label}>{a.label}
+            <SelectInput value={conditions[a.key] ?? ''} onChange={(e) => set({ [a.key]: e.target.value })} className={small}><option value="">Any</option><option value="above">Price above it</option><option value="below">Price below it</option></SelectInput>
+          </label>
+        ))}
         <label className={label}>My lists
           <SelectInput value={params.get('list') ?? ''} onChange={(e) => set({ list: e.target.value })} className={small}>
             <option value="">Any</option>
@@ -131,13 +161,13 @@ export function MarketsScans() {
       </details>
 
       <div className="flex flex-wrap items-center gap-2.5 pb-2">
-        <SegmentedControl label="Show the result as" value={asMap ? 'map' : 'table'} onChange={(v) => set({ show: v === 'map' ? 'map' : null })} options={[{ value: 'table', label: 'Overview' }, { value: 'map', label: 'Map' }]} />
+        <SegmentedControl label="Show the result as" value={show} onChange={(v) => set({ show: v === 'table' ? null : v })} options={[{ value: 'table', label: 'Overview' }, ...(has ? [{ value: 'technical', label: 'Technical' }] : []), { value: 'map', label: 'Map' }]} />
         <b role="status" className="text-[13px]">{behind ? 'Searching…' : old ? `${old.rows.length} of ${old.of} match` : ''}</b>
         {rows.length > 0 && !scan.isError && !behind && (
           <span className="ml-auto flex flex-wrap gap-2.5">
             <Button variant="outline" onClick={() => { change.reset(); setTo(lists?.lists[0]?.id ?? ''); setAdding(true); }}>Add all to a list</Button>
             {rows.length > 1 && <UiLink href={`/research/compare?symbols=${rows.slice(0, 4).map((r) => encodeURIComponent(r.symbol)).join(',')}`} className={buttonClasses({ variant: 'outline' })}>Compare{rows.length > 4 ? ' the first 4' : ''}</UiLink>}
-            <Button variant="outline" onClick={() => saveCsv('startova-scan', ['Stock', 'Name', 'Sector', 'Price', 'Change %', 'Value, crore', 'Gap at open %', "Place in day's range %"], rows.map((r) => [r.symbol, r.name, r.sector, r.price, r.changePct, r.valueCr, r.gapPct, r.rangePct]))}>Export</Button>
+            <Button variant="outline" onClick={() => saveCsv('startova-scan', ['Stock', 'Name', 'Sector', 'Price', 'Change %', 'Value, crore', 'Gap at open %', "Place in day's range %", 'Volume against usual, times', 'RSI 14', 'From 50-day average %', 'From 200-day average %', 'Below 52-week high %', 'Above 52-week low %'], rows.map((r) => [r.symbol, r.name, r.sector, r.price, r.changePct, r.valueCr, r.gapPct, r.rangePct, r.volumeTimes, r.rsi, r.vs50Pct, r.vs200Pct, r.belowHighPct, r.aboveLowPct]))}>Export</Button>
           </span>
         )}
       </div>
@@ -151,9 +181,9 @@ export function MarketsScans() {
       ) : asMap ? (
         <><SectorMapKey className="overflow-x-auto pb-3" /><TileMap label={`${rows.length} stocks of this scan by sector`} groups={bySector(rows.map((r) => ({ symbol: r.symbol, sector: r.sector, changePct: r.changePct, size: Math.max(r.valueCr ?? 0, 1) })))} onOpen={(s) => window.location.assign(`/trade?symbol=${encodeURIComponent(s)}`)} /></>
       ) : (
-        <DataTable caption="Stocks that match" columns={columns} rows={rows} rowKey={(r) => r.symbol} maxHeight="max(360px, calc(100dvh - 420px))" className={behind ? 'opacity-55' : undefined} />
+        <DataTable caption="Stocks that match" columns={show === 'technical' && has ? technical : has ? [...columns.filter((c) => c.key !== 'gap' && c.key !== 'range'), ...history] : columns} rows={rows} rowKey={(r) => r.symbol} maxHeight="max(360px, calc(100dvh - 420px))" className={behind ? 'opacity-55' : undefined} />
       )}
-      <p className="pt-2.5 text-[12px] text-muted">A scan only describes. It has no buy or sell result. Averages, RSI, 52-week ranges and usual volume need a stored daily history, which does not exist yet. Company-number filters are left out because there is no source for them.</p>
+      <p className="pt-2.5 text-[12px] text-muted">A scan only describes. It has no buy or sell result. {day ? `Averages, RSI, 52 weeks and usual volume are from daily candles up to ${fmtDay(day)}. Volume of a running day is compared with whole days.` : 'Averages, RSI, 52-week ranges and usual volume appear when the server has collected the daily candles.'} Company-number filters are left out because there is no source for them.</p>
 
       <Dialog open={naming} title="Save scan" onClose={() => setNaming(false)} busy={save.isPending} actions={<><Button disabled={!name.trim() || save.isPending} onClick={() => save.mutate()}>{saved.data?.scans.some((s) => s.name === name.trim()) ? 'Replace scan' : 'Save scan'}</Button><Button variant="outline" onClick={() => setNaming(false)}>Not now</Button></>}>
         <Field label="Name" hint="The same name again replaces the scan." error={save.error?.message}>{(p) => <TextInput {...p} autoFocus value={name} maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && name.trim()) save.mutate(); }} />}</Field>

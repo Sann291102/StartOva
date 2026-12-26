@@ -10,8 +10,10 @@ import { fmt, inr } from '@/lib/format';
 import { usePrices } from '@/lib/hooks/usePrices';
 import { usePhone } from '@/lib/hooks/usePhone';
 import { displayLabels } from '@/lib/markets/displayLabel';
+import { daySides, type Sides } from '@/lib/markets/daily';
 import { breadthOf, fmtAsOfIst, latestUpdate, rankSectors } from '@/lib/markets/homeSummary';
 import { eachOnce, known } from '@/lib/markets/stocks';
+import { useDaily } from '@/lib/query/useDaily';
 import { sectorTone, shutWords } from '@/lib/markets/tone';
 import { useMoment } from '@/lib/markets/useMoment';
 import { usePortfolioSummary } from '@/lib/query/usePortfolio';
@@ -89,6 +91,8 @@ function DeskHome() {
   const { stocks, sectorOf, loading } = useMapData();
   const live = status === 'live' || status === 'closed';
   const breadth = live ? breadthOf(stocks) : null;
+  const { names, has, day } = useDaily();
+  const sides = useMemo(() => (live && has ? daySides(stocks, names) : null), [live, has, stocks, names]);
   const moment = useMoment();
   const tiles = useMemo(() => mapStocks(stocks, sectorOf, moment).sort((a, b) => b.size - a.size).slice(0, ON_HOME), [stocks, sectorOf, moment]);
   const heads = useMemo(() => [{ name: 'Most traded', text: `${tiles.length} of ${stocks.length} F&O stocks`, stocks: tiles }], [tiles, stocks.length]);
@@ -104,10 +108,15 @@ function DeskHome() {
       <div role="region" aria-label="Index overview" className="grid grid-cols-4 gap-2.5 max-[1000px]:grid-cols-2">
         {HOME_INDICES.map((i) => <IndexCard key={i.symbol} {...i} />)}
       </div>
-      <div className="mt-2.5 rounded-card border border-border bg-card px-3 py-2.5" data-testid="home-breadth">
+      <div className={cn('mt-2.5 grid gap-2.5', sides && 'grid-cols-4 max-[1000px]:grid-cols-2')}>
+      <div className="rounded-card border border-border bg-card px-3 py-2.5" data-testid="home-breadth">
         {breadth ? <BreadthBar up={breadth.up} unchanged={breadth.unchanged} down={breadth.down} group={`${breadth.counted} F&O stocks`} /> : <p className="text-[13px] text-muted">How many stocks rose is known when prices are there.</p>}
       </div>
-      {breadth && <p className="pt-2 text-[12px] text-muted">{breadth.counted} F&O stocks with a price today.</p>}
+      {sides && <SideBar left="New high" middle="52 weeks" right="New low" of={sides.highs} none="No new high or low today" />}
+      {sides && <SideBar left="Above" middle="50-day average" right="Below" of={sides.sma50} none="Too few stored days" />}
+      {sides && <SideBar left="Above" middle="200-day average" right="Below" of={sides.sma200} none="Too few stored days" />}
+      </div>
+      {breadth && <p className="pt-2 text-[12px] text-muted">{breadth.counted} F&O stocks with a price today.{sides && day && ` 52 weeks and averages are from daily candles up to ${new Date(`${day}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'long', timeZone: 'UTC' })}.`}</p>}
 
       <div className="grid grid-cols-[1fr_1fr_1.36fr] gap-6 pt-3 max-[1300px]:grid-cols-2">
         <Movers />
@@ -219,5 +228,22 @@ function FirstDay({ phone }: { phone: boolean }) {
         <HomeNews lines={4} />
       </div>
     </>
+  );
+}
+
+/** Two sides of the F&O stocks, as shares and as numbers. */
+function SideBar({ left, middle, right, of, none }: { left: string; middle: string; right: string; of: Sides; none: string }) {
+  const all = of.up + of.down;
+  const share = (n: number) => `${((n / all) * 100).toFixed(1)}%`;
+  return (
+    <div role="group" aria-label={`${left} and ${right.toLowerCase()}, ${middle}`} className="rounded-card border border-border bg-card px-3 py-2.5 text-[12px]">
+      <div className="flex justify-between gap-2"><span>{left}</span><span className="text-muted">{middle}</span><span>{right}</span></div>
+      {all === 0 ? <p className="pt-1 text-muted">{none}</p> : (
+        <>
+          <div className="flex justify-between py-1 tabular-nums"><span className="text-up-text">{share(of.up)} ({of.up})</span><span className="text-down-text">({of.down}) {share(of.down)}</span></div>
+          <div aria-hidden="true" className="flex h-1 gap-0.5">{of.up > 0 && <span className="bg-up" style={{ flex: of.up }} />}{of.down > 0 && <span className="bg-down" style={{ flex: of.down }} />}</div>
+        </>
+      )}
+    </div>
   );
 }

@@ -172,4 +172,29 @@ describe.skipIf(!URL)('price alerts (real Postgres)', () => {
     await feed.remove(unconfirmed, message.id);
     expect(await messages(unconfirmed)).toEqual([]);
   });
+
+  it('an alert on a line follows the line, says where it stood, and is changed on the chart only', async () => {
+    // The stamp of today's daily candle, also when it is still night.
+    const from = `${new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10)}T00:00:00.000Z`;
+    const line = (over = {}) => alerts.create(me, { symbol: SYMBOL, kind: 'LINE_ABOVE', value: 110, line: { from, step: 0 }, ...over });
+    await expect(alerts.create(me, { symbol: SYMBOL, kind: 'LINE_ABOVE', value: 110 })).rejects.toMatchObject({ status: 400 });
+    await expect(alerts.create(me, { symbol: SYMBOL, kind: 'ABOVE', value: 110, line: { from, step: 0 } })).rejects.toMatchObject({ status: 400 });
+    await expect(line({ line: { from: '2020-01-01T00:00:00Z', step: 0 } })).rejects.toMatchObject({ status: 400 });
+    await expect(line({ line: { from: new Date(Date.now() + 2 * 86_400_000).toISOString(), step: 0 } })).rejects.toMatchObject({ status: 400 });
+    await expect(line({ value: 90 })).rejects.toMatchObject({ status: 400 });
+    const made = await line();
+    expect(made).toMatchObject({ kind: 'LINE_ABOVE', lineNow: 110, state: 'ACTIVE' });
+    await expect(line()).rejects.toMatchObject({ status: 409 });
+    await expect(alerts.change(me, made.id, { value: 120 })).rejects.toMatchObject({ status: 400 });
+    await expect(alerts.change(me, made.id, { kind: 'ABOVE' })).rejects.toMatchObject({ status: 400 });
+    price = 109;
+    await alerts.pass();
+    expect(await messages(me)).toHaveLength(0);
+    price = 110.5;
+    await alerts.pass();
+    await alerts.pass();
+    const sent = await messages(me);
+    expect(sent.map((m) => m.title)).toEqual([`${SYMBOL} reached your line from below`]);
+    expect(sent[0].body).toContain('The price was 110.50, your line stood at 110.00.');
+  });
 });

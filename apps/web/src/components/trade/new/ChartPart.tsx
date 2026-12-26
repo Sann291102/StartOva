@@ -1,12 +1,15 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { createPortal } from 'react-dom';
 import type { Vela } from '@luxalgo/vela';
-import type { CandleInterval } from '@startova/types';
 import { Button, Dialog, FreshnessStamp, SegmentedControl, Skeleton, TextInput, Unavailable, cn } from '@startova/ui';
 import { ChartFrame } from '@/components/charts/ChartFrame';
 import { ChartSearch } from './ChartSearch';
+import { useChartEvents, useChartStyle, useCompare } from './useChartExtras';
 import type { ChartPriceLine } from '@/lib/charts/types';
+import { CHART_TOOLS } from '@/lib/charts/vela/chartTools';
 import { inGroups, useIndicators, type IndicatorInfo } from '@/lib/charts/vela/useIndicators';
 import { fmt } from '@/lib/format';
 import { useActiveChart } from '@/lib/hooks/useActiveChart';
@@ -15,19 +18,15 @@ import { useChartDrawings } from '@/lib/hooks/useChartDrawings';
 import { useOptionCandles } from '@/lib/hooks/useOptionCandles';
 import { usePhone } from '@/lib/hooks/usePhone';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { CHART_TIMEFRAMES, openTime, useWorkspaceStore, type ChartTimeframe } from '@/lib/store/workspaceStore';
-import type { TradeContract } from '@/lib/trade/address';
+import { CHART_TIMEFRAMES, openTime, useWorkspaceStore } from '@/lib/store/workspaceStore';
+import { useSettingsStore } from '@/lib/store/settingsStore';
+import type { ChartPage, TradeContract } from '@/lib/trade/address';
+import { TIMES, weekly } from '@/lib/trade/charts';
 import type { Instrument } from './useTrade';
 
-/** How far back each candle time reaches: the most the source answers in one question. */
-const TIMES: Record<ChartTimeframe, { interval: CandleInterval; days: number; minutes?: number }> = {
-  '1m': { interval: '1m', days: 5, minutes: 1 },
-  '5m': { interval: '5m', days: 30, minutes: 5 },
-  '15m': { interval: '15m', days: 60, minutes: 15 },
-  '1H': { interval: '1h', days: 90, minutes: 60 },
-  '1D': { interval: '1d', days: 365 },
-  '1W': { interval: '1d', days: 365 },
-};
+// They come with the open page, not with every page that has a link to this one.
+const ChartMenu = dynamic(() => import('./ChartMenu').then((m) => m.ChartMenu));
+const ChooseStock = dynamic(() => import('./ChooseStock').then((m) => m.ChooseStock));
 const QUICK = [['volume', 'Volume'], ['vpvr', 'VPVR'], ['vwap', 'VWAP'], ['bollinger-bands', 'Bollinger'], ['supertrend', 'SuperTrend'], ['rsi', 'RSI'], ['macd', 'MACD'], ['average-true-range', 'ATR']] as const;
 const FIRST = ['volume'];
 /** The least height of the chart beside the menu, in pixels. */
@@ -38,7 +37,7 @@ const LEAST = 500;
  * "Trade-Chart", "Trade-Indicators" and "Trade-Contract"). It shows real candles
  * or says why there are none.
  */
-export function ChartPart({ instrument, contract, contractPrice, lines, onOrder }: { instrument: Instrument; contract: TradeContract | null; contractPrice: number | null; lines?: ChartPriceLine[]; onOrder: (side: 'buy' | 'sell') => void }) {
+export function ChartPart({ instrument, contract, contractPrice, lines, onOrder, compare: second = null, tool = null, onCompare, onTool, onPage, bar = null }: { instrument: Instrument; contract: TradeContract | null; contractPrice: number | null; lines?: ChartPriceLine[]; onOrder: (side: 'buy' | 'sell') => void; compare?: string | null; /** A drawing tool to take in hand when the chart is there. */ tool?: string | null; onCompare?: (symbol: string | null) => void; onTool?: (tool: null) => void; onPage?: (page: ChartPage) => void; /** Room in the row above, for what the row of the chart has no room for. */ bar?: HTMLElement | null }) {
   const phone = usePhone();
   const time = useWorkspaceStore(openTime);
   const setTime = useWorkspaceStore((s) => s.setChartTimeframe);
@@ -52,7 +51,8 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder 
   const { interval, days, minutes } = TIMES[time];
   const own = useCandles(symbol, interval, days);
   const option = useOptionCandles(contract ? symbol : undefined, contract?.expiry ?? undefined, contract?.strike, contract?.type, interval, days);
-  const candles = contract ? option.candles : own.candles;
+  const read = contract ? option.candles : own.candles;
+  const candles = useMemo(() => (read && time === '1W' ? weekly(read) : read), [read, time]);
   const known = useSessionStore((s) => s.status !== 'idle' && s.status !== 'loading');
   // Drawings belong to a person, so the chart waits until it is known who that is.
   const waiting = !known || (contract ? option.status : own.status) === 'loading';
@@ -63,6 +63,18 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder 
 
   const drawings = useChartDrawings(key, candles, price);
   useActiveChart({ seriesKey: key, symbol: name, venue: instrument.venue, timeframe: time, surface: 'native', dataMode: price != null ? 'live' : 'historical', barCount: candles?.length ?? 0, drawable: !!candles?.length, fresh: instrument.fresh.state });
+  const style = useChartStyle();
+  const events = useSettingsStore((s) => s.prefs.charts.events);
+  useChartEvents(chart, events && !contract ? symbol : null);
+  const { compare, missing } = useCompare(contract ? null : second, time);
+  const [choosing, setChoosing] = useState(false);
+  useEffect(() => {
+    if (!chart || !tool) return;
+    if (CHART_TOOLS.some((t) => t.id === tool)) chart.drawings.setTool(tool);
+    onTool?.(null);
+    // `onTool` only takes the word out of the address.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chart, tool]);
   const { all, on, toggle } = useIndicators(chart, person, which, FIRST);
   const volume = useMemo(() => !!candles?.some((c) => c.volume > 0), [candles]);
   const possible = new Set(all.map((i) => i.type));
@@ -98,6 +110,14 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder 
   const times = <SegmentedControl label="Time of one candle" value={time} onChange={setTime} options={CHART_TIMEFRAMES.map((value) => ({ value, label: value }))} />;
   const indicators = <Button variant="outline" onClick={() => setPicking(true)} disabled={!chart || all.length === 0}>Indicators{all.length > 0 && `, ${all.length}`}</Button>;
   const screenButton = <Button variant="outline" aria-pressed={full} onClick={() => setFull(!full)}>{full ? 'Leave full screen' : 'Full screen'}</Button>;
+  const menu = <ChartMenu chart={chart} name={name} time={time} onOpen={contract ? undefined : onPage} />;
+  const above = full ? null : bar;
+  const extras = !contract && onCompare && (
+    <>
+      <Button variant="outline" aria-pressed={!!second} disabled={!chart} onClick={() => (second ? onCompare(null) : setChoosing(true))} title={second ? 'Press to take it off the chart' : undefined}>{second ? `Compare: ${second} ×` : 'Compare'}</Button>
+      <Button variant="outline" disabled={!chart} onClick={() => onPage?.('replay')}>Replay</Button>
+    </>
+  );
   return (
     <div className={cn(full && 'fixed inset-0 z-[90] overflow-auto bg-bg p-4')} data-testid="trade-chart">
       {full && (
@@ -121,11 +141,13 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder 
               ))}
             </div>
             {indicators}
+            {above ? createPortal(<>{extras}{menu}</>, above) : extras}
             <ChartSearch chart={chart} all={all} on={on} toggle={toggle} />
-            <span className="ml-auto">{screenButton}</span>
+            <span className="ml-auto flex gap-1.5">{!above && menu}{screenButton}</span>
           </>
         )}
       </div>
+      {second && <p role="status" className="pb-1.5 text-[12px] text-muted">{missing ? `There are no ${time} candles of ${second}.` : <>The scale is in percent: both start at 0% at the left edge. <b className="text-amber">{second}</b> is the line.</>}</p>}
       <div ref={box} style={{ minHeight: tall }}>
         {known && candles?.length ? (
           <ChartFrame
@@ -140,6 +162,9 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder 
             drawings={drawings}
             symbol={name}
             hasVolume={volume}
+            priceStyle={style}
+            compare={compare}
+            sourceSymbol={contract ? undefined : symbol}
             showDrawingToolbar
             toolsOpen={phone ? tools : true}
             registerAssistantControl
@@ -158,7 +183,8 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder 
           </div>
         )}
       </div>
-      {phone && <div className="flex flex-wrap gap-2 pt-2.5">{indicators}<Button variant="outline" aria-pressed={tools} onClick={() => setTools(!tools)} disabled={!chart}>{tools ? 'Close drawing' : 'Draw'}</Button>{screenButton}</div>}
+      {phone && <div className="flex flex-wrap gap-2 pt-2.5">{indicators}{extras}{menu}<Button variant="outline" aria-pressed={tools} onClick={() => setTools(!tools)} disabled={!chart}>{tools ? 'Close drawing' : 'Draw'}</Button>{screenButton}</div>}
+      {onCompare && choosing && <ChooseStock open title={`Compare with ${name}`} action="Compare" not={symbol} onClose={() => setChoosing(false)} onChosen={onCompare} />}
       <Picker open={picking} onClose={() => setPicking(false)} all={all} on={on} toggle={toggle} person={person} />
     </div>
   );

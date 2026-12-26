@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { MarketIntelService } from '../workstation/market-intel.service';
 import { SectorMapService } from '../workstation/sector-map.service';
+import { DailyHistoryService } from '../daily-history/daily-history.service';
 import { asRowNames, runScan, scanRows, type ScanConditions } from './scan';
 
 export const MAX_SAVED_SCANS = 20;
@@ -13,6 +14,7 @@ export class ScansService {
     private readonly prisma: PrismaService,
     private readonly market: MarketIntelService,
     private readonly sectors: SectorMapService,
+    private readonly history: DailyHistoryService,
   ) {}
 
   /** Reads the same quotes the browser gets, in the same display mode: the bridge delays them, not this. */
@@ -23,13 +25,14 @@ export class ScansService {
       if (!own) throw new NotFoundException('This list does not exist.');
       list = own.items.map((i) => i.symbol);
     }
-    const [feed, sectorOf] = await Promise.all([
+    const [feed, sectorOf, daily] = await Promise.all([
       this.market.feed().catch(() => {
         throw new ServiceUnavailableException('Live prices are not available right now, so nothing can be searched.');
       }),
       this.sectors.sectorOf(),
+      this.history.figures(),
     ]);
-    const all = scanRows(feed.stocks, sectorOf);
+    const all = scanRows(feed.stocks, sectorOf, daily);
     return { of: all.length, rows: runScan(all, conditions, list && asRowNames(feed.stocks, list)) };
   }
 

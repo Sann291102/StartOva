@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { Candle, CandleInterval } from '@startova/types';
 import { fetchDhanOptionCandles } from '../dhanLiveFeed';
+import { forChart } from './liveCandle';
 
 export type OptionCandlesStatus = 'loading' | 'live' | 'unavailable';
 
@@ -66,7 +67,7 @@ export function useOptionCandles(
           setReason('no-history');
           return;
         }
-        setCandles(raw.map((c) => ({ ...c, timestamp: new Date(c.timestamp) })));
+        setCandles(forChart(raw.map((c) => ({ ...c, timestamp: new Date(c.timestamp) })), interval));
         setStatus('live');
         setReason(null);
       })

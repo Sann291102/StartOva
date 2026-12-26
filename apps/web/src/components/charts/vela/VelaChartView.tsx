@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Vela, type MarketDataFeed, type MarketConfig, type OHLCV, type SymbolInfo } from '@luxalgo/vela';
+import { Vela, type BarRange, type MarketDataFeed, type MarketConfig, type OHLCV, type SymbolInfo } from '@luxalgo/vela';
 import type { Candle } from '@startova/types';
 import { cn } from '@startova/ui';
 import type { ChartDrawing } from '@/lib/charts/drawings';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import {
   buildVelaConfigPatch,
+  readCssToken,
   readStartOvaTheme,
 } from '@/lib/charts/vela/theme';
 import {
@@ -20,6 +21,7 @@ import {
   type VelaLevelSpec,
 } from '@/lib/charts/vela/levelOverlayLayer';
 import { chartMarkersToTimelineMarks } from '@/lib/charts/vela/marksAdapter';
+import { finerCandles } from '@/lib/charts/vela/finerCandles';
 import { candlesToVelaOhlcv } from '@/lib/charts/vela/timeframeMap';
 import {
   VELA_ATTRIBUTION_LABEL,
@@ -53,6 +55,12 @@ export interface VelaChartViewProps {
   liveLast?: number;
   fitKey?: string;
   seriesType?: 'candlestick' | 'area';
+  /** One of the styles of the chart (`CHART_STYLES`). Without it `seriesType` decides. */
+  priceStyle?: string;
+  /** A second instrument as a line, with candles of the same length. Both then stand on a scale of percent, from 0% at the left edge. */
+  compare?: { symbol: string; candles: Candle[] } | null;
+  /** The name the source of candles knows this chart by, so the Magnifier can ask for shorter ones. */
+  sourceSymbol?: string;
   drawings?: ChartDrawing[];
   /** Enable Vela's interactive 79-tool drawing toolbar (default false). */
   showDrawingToolbar?: boolean;
@@ -91,6 +99,12 @@ export class InlineSeriesFeed implements MarketDataFeed {
   private onBarCb: ((bar: OHLCV) => void) | null = null;
   private ticker: string;
   private volume: boolean;
+  private readonly others = new Map<string, OHLCV[]>();
+  private readonly otherCbs = new Map<string, (bar: OHLCV) => void>();
+  /** The length of the candles it holds, in the words of the library. */
+  timeframe = '';
+  /** Candles of another length, or none. */
+  finer: (timeframe: string, from: number) => Promise<OHLCV[]> = async () => [];
 
   constructor(initialBars: OHLCV[], ticker: string, volume: boolean) {
     this.bars = initialBars;
@@ -113,11 +127,31 @@ export class InlineSeriesFeed implements MarketDataFeed {
     this.onBarCb?.(bar);
   }
 
+  /** The candles of a second instrument, for the comparison. */
+  setOther(symbol: string, bars: OHLCV[] | null): void {
+    if (!bars) { this.others.delete(symbol); return; }
+    this.others.set(symbol, bars);
+    if (bars.length > 0) this.otherCbs.get(symbol)?.(bars[bars.length - 1]);
+  }
+
   async load(): Promise<OHLCV[]> {
     return this.bars;
   }
 
-  subscribe(_cfg: MarketConfig, onBar: (bar: OHLCV) => void): () => void {
+  /** What the comparison and the Magnifier ask for. Never the candles of this chart under another name or length. */
+  async loadRange(cfg: MarketConfig, range: BarRange): Promise<OHLCV[]> {
+    const other = cfg.symbol ? this.others.get(cfg.symbol) : undefined;
+    const from = range.from ?? 0, to = range.to ?? Infinity;
+    const bars = other ?? (cfg.symbol && cfg.symbol !== this.ticker ? [] : !cfg.timeframe || cfg.timeframe === this.timeframe ? this.bars : await this.finer(cfg.timeframe, from));
+    return bars.filter((b) => b.time >= from && b.time <= to);
+  }
+
+  subscribe(cfg: MarketConfig, onBar: (bar: OHLCV) => void): () => void {
+    const symbol = cfg.symbol;
+    if (symbol && this.others.has(symbol)) {
+      this.otherCbs.set(symbol, onBar);
+      return () => { if (this.otherCbs.get(symbol) === onBar) this.otherCbs.delete(symbol); };
+    }
     this.onBarCb = onBar;
     return () => {
       if (this.onBarCb === onBar) this.onBarCb = null;
@@ -166,6 +200,9 @@ function VelaChartInner({
   priceLines,
   markers,
   seriesType = 'candlestick',
+  priceStyle,
+  compare,
+  sourceSymbol,
   drawings,
   showDrawingToolbar = false,
   showIndicatorBar = false,
@@ -233,6 +270,7 @@ function VelaChartInner({
     const resolvedTheme = readStartOvaTheme();
     const appearance = useSettingsStore.getState().prefs.appearance;
     const feed = new InlineSeriesFeed(initialBars, symbol, showVolume || hasVolume);
+    feed.timeframe = tfStringFromMinutes(intervalMinutes);
     const renderer = new ReadingRenderer();
     feedRef.current = feed;
     rendererRef.current = renderer;
@@ -244,7 +282,7 @@ function VelaChartInner({
         timeframe: tfStringFromMinutes(intervalMinutes),
         live: true,
         theme: resolvedTheme.theme,
-        priceStyle: seriesType === 'area' ? 'area' : 'candles',
+        priceStyle: (priceStyle ?? (seriesType === 'area' ? 'area' : 'candles')) as 'candles',
         logScale,
         currentPriceLine: true,
         nativeBackend: 'auto',
@@ -304,6 +342,9 @@ function VelaChartInner({
     const uCreated = chart.on('drawing:created', persistNow);
     const uEdited = chart.on('drawing:edited', persistNow);
     const uRemoved = chart.on('drawing:removed', persistNow);
+    // An undone step and a group are part of the drawings too.
+    const uHistory = chart.on('drawing:history', persistNow);
+    const uGroups = chart.on('drawing:groups', persistNow);
 
     // Theme + candle-color observer (same contract as legacy TradeChart).
     const applyLiveTheme = () => {
@@ -333,6 +374,8 @@ function VelaChartInner({
       uCreated();
       uEdited();
       uRemoved();
+      uHistory();
+      uGroups();
       themeObserver.disconnect();
       onChartReady?.(null);
       setReadyChart(null);
@@ -546,11 +589,34 @@ function VelaChartInner({
     );
   }, [chartChrome]);
 
+  // The second instrument. Its candles are handed over first, then the line asks for them.
+  useEffect(() => {
+    if (compare?.candles.length) feedRef.current?.setOther(compare.symbol, candlesToVelaOhlcv(compare.candles));
+  }, [readyChart, compare]);
+  const compared = compare?.candles.length ? compare.symbol : null;
+  useEffect(() => {
+    if (!readyChart || !compared) return;
+    const feed = feedRef.current;
+    const line = readyChart.addNativeIndicator('compare', { inputs: { symbol: compared, color: readCssToken('--amber'), lineWidth: 2 } });
+    readyChart.renderer.set('scaleMode', 'percent');
+    return () => {
+      feed?.setOther(compared, null);
+      try { line.remove(); readyChart.renderer.set('scaleMode', 'price'); } catch { /* the chart is being taken down */ }
+    };
+  }, [readyChart, compared]);
+
+  // The Magnifier shows shorter candles of the same instrument, as far back as the source has them.
+  useEffect(() => {
+    const feed = feedRef.current;
+    if (!feed) return;
+    feed.finer = sourceSymbol ? (timeframe, from) => finerCandles(sourceSymbol, timeframe, from) : async () => [];
+  }, [readyChart, sourceSymbol]);
+
   // Live price-style switch (candles <-> area) — NO chart recreation!
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;
-    chart.renderer.set('priceStyle', seriesType === 'area' ? 'area' : 'candles');
+    chart.renderer.set('priceStyle', priceStyle ?? (seriesType === 'area' ? 'area' : 'candles'));
     const resolvedTheme = readStartOvaTheme();
     const appearance = useSettingsStore.getState().prefs.appearance;
     chart.renderer.applyConfig(
@@ -559,7 +625,10 @@ function VelaChartInner({
         timezone: 'Asia/Kolkata',
       }),
     );
-  }, [seriesType]);
+  }, [seriesType, priceStyle]);
+
+  // A daily candle ends with the session, not 24 hours after it began, so it has no countdown.
+  useEffect(() => { readyChart?.renderer.set('countdown', !!intervalMinutes); }, [readyChart, intervalMinutes]);
 
   // Sync logScale changes live.
   useEffect(() => {
@@ -594,6 +663,7 @@ function VelaChartInner({
     const sig = historySignature(nextBars, fitKey, intervalMinutes);
     barsRef.current = nextBars;
     feed.setBars(nextBars, symbol, showVolume || hasVolume);
+    feed.timeframe = tfStringFromMinutes(intervalMinutes);
 
     if (nextBars.length >= 2) {
       const dir = nextBars[nextBars.length - 1].close >= nextBars[0].close ? 'up' : 'down';

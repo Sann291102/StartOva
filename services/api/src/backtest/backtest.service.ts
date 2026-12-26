@@ -11,6 +11,7 @@ import {
   resolveConfig,
   type BacktestConfig,
 } from './backtest-config';
+import { BacktestChoices } from './backtest-choices';
 
 /**
  * The user-facing backtest surface: create, list, read, cancel.
@@ -47,6 +48,7 @@ export class BacktestService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly allowance: BacktestAllowance,
+    private readonly choices: BacktestChoices,
   ) {}
 
   /**
@@ -69,11 +71,21 @@ export class BacktestService {
 
     let cfg: BacktestConfig;
     try {
-      cfg = resolveConfig(await this.withProfileDefaults(userId, input));
+      const asked = await this.withProfileDefaults(userId, input);
+      // Left out, it is the instrument's own. A name nobody knows is told by its name, not by a missing field.
+      if (!asked.exchange && asked.symbol) {
+        const own = await this.prisma.instrument.findUnique({ where: { symbol: asked.symbol.toUpperCase() }, select: { exchange: true } });
+        if (!own) throw new BacktestConfigError(`No instrument is known by the symbol "${asked.symbol}".`);
+        asked.exchange = own.exchange;
+      }
+      cfg = resolveConfig(asked);
     } catch (err) {
       if (err instanceof BacktestConfigError) throw new BadRequestException(err.message);
       throw err;
     }
+
+    // After the defaults of a profile are filled in, so a strategy named there is checked too.
+    await this.choices.assertAllowed(cfg.strategyId, cfg.timeframe);
 
     // The hash is provisional at creation: the strategy and data versions are
     // only known once the run reads them, and the runner rewrites it then. It
@@ -352,7 +364,5 @@ const LIST_FIELDS = {
 } satisfies Prisma.BacktestSelect;
 
 function stripUndefined<T extends object>(obj: T): Partial<T> {
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(obj)) if (v !== undefined) out[k] = v;
-  return out as Partial<T>;
+  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
 }

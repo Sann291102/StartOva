@@ -13,7 +13,7 @@ import { AlertsIcon, SearchIcon } from './icons';
 import { NAV_ITEMS, activeNavHref } from './nav-config';
 
 /** Places whose pages carry their own main heading. The others get theirs from here until they are redesigned. */
-const OWN_HEADING = new Set(['/dashboard', '/markets', '/research', '/news', '/calendar', '/trade', '/intelligence', '/learning', '/portfolio', '/notifications', '/community', '/settings', '/profile']);
+const OWN_HEADING = new Set(['/dashboard', '/markets', '/research', '/news', '/calendar', '/trade', '/intelligence', '/learning', '/portfolio', '/notifications', '/backtesting', '/community', '/settings', '/profile']);
 
 /** Shown where there is room; a phone has the same things in its bar and under "More". */
 const wide = 'max-[760px]:hidden';
