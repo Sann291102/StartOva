@@ -21,7 +21,7 @@ export interface Frame {
   stripY: number;
   stripH: number;
   /** The bar has a block for every sector; without, it is one block of all stocks by place. */
-  sectors: boolean;
+  sectors?: boolean;
 }
 export const DESK: Frame = { w: 1452, h: 650, left: 46, x0: 52, x1: 472, barX: 510, barW: 88, top: 54, bottom: 595, stripY: 602, stripH: 16, sectors: true };
 export const PHONE: Frame = { w: 358, h: 296, left: 34, x0: 42, x1: 262, barX: 312, barW: 46, top: 24, bottom: 254, stripY: 264, stripH: 18, sectors: false };
