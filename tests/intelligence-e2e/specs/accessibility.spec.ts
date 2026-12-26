@@ -53,6 +53,15 @@ async function sweep(page: Page, base: string, paths: string[]): Promise<string[
 test.describe('no serious fault in dark, light and high contrast', () => {
   test.use({ reducedMotion: 'reduce' });
 
+  // The page before buying is a different page on the same address, and only somebody without a pass sees it.
+  test('Intelligence before buying', async ({ page }) => {
+    test.setTimeout(120_000);
+    await registerAndVerify(page, newPerson('a11y-offer'));
+    await page.goto('/intelligence');
+    await expect(page.getByTestId('intel-locked')).toHaveAttribute('data-reason', 'no_sentinel', { timeout: 30_000 });
+    expect(await faults(page, '/intelligence before buying')).toEqual([]);
+  });
+
   test('the public pages and all pages of a customer', async ({ page, baseURL }) => {
     test.setTimeout(600_000);
     const found = await sweep(page, baseURL!, OUTSIDE);

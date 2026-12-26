@@ -103,7 +103,7 @@ export const ACCESS_TEXT: Record<AccessReason, string> = {
   addon_plan: 'Included with your Intelligence add-on.',
   existing_sentinel: 'Included for existing subscribers, at no extra cost.',
   addon_required: 'Intelligence is an add-on for new subscribers. It is not on sale yet.',
-  no_sentinel: 'Intelligence is in preview for existing subscribers.',
+  no_sentinel: 'Intelligence opens with a StartOva Intelligence pass.',
 };
 
 /** Limits for an admin grant or revoke. */
