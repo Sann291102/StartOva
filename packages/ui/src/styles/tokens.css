@@ -302,6 +302,8 @@
  * light and dark themes, dark in high contrast or when the person asks for it. */
 .stage {
   color-scheme: light;
+  /* Words on a block that steps back: light on the light and on the dark stage. */
+  --on-faded: #fbfcfc;
   --bg: #fbfcfc;
   --card: #ffffff;
   --text: #101715;
@@ -379,6 +381,10 @@
 .stage-walk:focus-visible {
   outline: none;
 }
+/* The places go from sector to sector there: the mark of the stock shows where it is, not a thumb. */
+.stage-walk.by-sector:focus-visible {
+  outline: 2px solid var(--accent);
+}
 .stage-time::-webkit-slider-runnable-track {
   background: none;
   height: 100%;
@@ -431,6 +437,12 @@
 }
 .stage-walk:focus-visible::-moz-range-thumb {
   opacity: 1;
+}
+.stage-walk.by-sector::-webkit-slider-thumb {
+  opacity: 0 !important;
+}
+.stage-walk.by-sector::-moz-range-thumb {
+  opacity: 0 !important;
 }
 .stage-panel {
   cursor: pointer;

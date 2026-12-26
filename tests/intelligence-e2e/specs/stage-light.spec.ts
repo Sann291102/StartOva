@@ -99,18 +99,34 @@ test('a dot travels on every line although no price comes, green lines and red l
   await page.goto('/intelligence');
   await expect(dots(page)).toBeVisible({ timeout: 60_000 });
   await page.mouse.move(5, 5);
-  const { stocks } = (await (await page.request.get(`${API}/workstation/stage`, { headers })).json()) as { stocks: unknown[] };
+  const { stocks } = (await (await page.request.get(`${API}/workstation/stage`, { headers })).json()) as { stocks: Array<{ history: { status: string } }> };
   await expect(dots(page), 'every stock has its dots').toHaveAttribute('data-lines', String(stocks.length));
-  // At every place from left to right the dots of green lines are above those of red lines.
+  // At every place of the graph the dots of green lines are above those of red lines. After it the lines go to their sectors, which hold both.
   const lowest = new Map<number, number>();
   const highest = new Map<number, number>();
+  const [area, layer] = [(await page.getByTestId('stage-lines').boundingBox())!, (await dots(page).boundingBox())!];
+  const end = area.x - layer.x + area.width * 0.91;
+  const seen = { green: new Set<number>(), red: new Set<number>() };
   for (let n = 0; n < 12; n += 1) {
-    for (const d of await placesOf(page, green)) lowest.set(Math.round(d.x / 12), Math.max(lowest.get(Math.round(d.x / 12)) ?? 0, d.y));
-    for (const d of await placesOf(page, red)) highest.set(Math.round(d.x / 12), Math.min(highest.get(Math.round(d.x / 12)) ?? 9_999, d.y));
+    for (const d of await placesOf(page, green)) {
+      const place = Math.round(d.x / 12);
+      seen.green.add(place);
+      if (d.x < end) lowest.set(place, Math.max(lowest.get(place) ?? 0, d.y));
+    }
+    for (const d of await placesOf(page, red)) {
+      const place = Math.round(d.x / 12);
+      seen.red.add(place);
+      if (d.x < end) highest.set(place, Math.min(highest.get(place) ?? 9_999, d.y));
+    }
     await page.waitForTimeout(150);
   }
-  expect(lowest.size).toBeGreaterThan(5);
-  expect(highest.size).toBeGreaterThan(5);
+  expect(seen.green.size).toBeGreaterThan(5);
+  expect(seen.red.size).toBeGreaterThan(5);
+  // A stock without candles has no line in the graph: its dots begin where the curves do.
+  if (stocks.some((s) => s.history.status === 'ok')) {
+    expect(lowest.size).toBeGreaterThan(5);
+    expect(highest.size).toBeGreaterThan(5);
+  }
   lowest.forEach((y, place) => expect(y, `at ${place * 12}`).toBeLessThan((highest.get(place) ?? 9_999) + 10));
 
   // One stock alone, whose price stands still: its dots go to the right.

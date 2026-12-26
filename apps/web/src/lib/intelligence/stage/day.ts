@@ -96,5 +96,9 @@ export function nth(n: number): string {
   return `${n}${teens ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')}`;
 }
 
+export const rupees = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Whole rupees where the paise say nothing. */
+export const whole = (n: number) => (n < 200 ? rupees(n) : Math.round(n).toLocaleString('en-IN'));
+
 /** "+1.20%", "−0.40%", "0.00%". */
 export const move = (v: number | null, digits = 2): string => (v === null ? 'not known' : `${v >= 0.5 / 10 ** digits ? '+' : v <= -0.5 / 10 ** digits ? '−' : ''}${Math.abs(v).toFixed(digits)}%`);
