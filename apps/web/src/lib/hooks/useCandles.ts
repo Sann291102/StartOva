@@ -6,7 +6,7 @@ import { fetchDhanCandles } from '../dhanLiveFeed';
 import { fetchCryptoCandles } from '../externalMarkets';
 import { instrumentBySymbol } from '../instruments/catalog';
 import { useDhanLiveFeed } from './useDhanLiveFeed';
-import { mergeLiveCandle } from './liveCandle';
+import { forChart, mergeLiveCandle } from './liveCandle';
 
 /**
  * How often the closed-bar history is refetched while a chart is mounted.
@@ -189,7 +189,7 @@ export function useCandles(
   }, [symbol, quotes, stocks, etfs, commodities]);
 
   const merged = useMemo(
-    () => mergeLiveCandle(candles, quote, interval),
+    () => forChart(mergeLiveCandle(candles, quote, interval), interval),
     [candles, quote, interval],
   );
 

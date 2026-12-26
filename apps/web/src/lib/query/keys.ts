@@ -87,6 +87,7 @@ export const qk = {
   markets: {
     all: ['markets'] as const,
     sectors: () => ['markets', 'sectors'] as const,
+    daily: () => ['markets', 'daily'] as const,
     cash: () => ['markets', 'cash'] as const,
     watchlists: () => ['markets', 'watchlists'] as const,
     scan: (conditions: object) => ['markets', 'scan', conditions] as const,

@@ -153,7 +153,7 @@ const candles = (symbol, interval = '1d', price = null) => {
   if (!base) return [];
   if (many && interval === '5m' && price === null) return sessions(symbol.toUpperCase());
   if (many) {
-    const [n, ms] = { '1m': [375, 60_000], '5m': [225, 300_000], '15m': [200, 900_000], '1h': [180, 3_600_000] }[interval] ?? [260, 86_400_000];
+    const [n, ms] = { '1m': [375, 60_000], '5m': [225, 300_000], '15m': [200, 900_000], '1h': [180, 3_600_000] }[interval] ?? [420, 86_400_000];
     const end = interval === '1d' ? Date.parse(`${today()}T00:00:00+05:30`) : Math.floor(Date.now() / ms) * ms;
     const wide = interval === '1d' ? 1 : 0.25;
     const swing = (i) => Math.sin(i / 23) * 4 + Math.sin(i / 7) * 1.5 + wave(i) * 0.8;

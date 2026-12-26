@@ -35,6 +35,9 @@ export default defineConfig({
       'src/common/route-guards.spec.ts',
       // Markets: watchlists, scans and what their routes accept. The .db one needs TEST_DATABASE_URL.
       'src/markets/scan.spec.ts',
+      'src/daily-history/company-events.db.spec.ts',
+      'src/daily-history/daily-figures.spec.ts',
+      'src/daily-history/daily-history.db.spec.ts',
       'src/markets/watchlists.db.spec.ts',
       // The footprint: the Intelligence subscription, and a server that may show market data.
       'src/footprint/footprint.spec.ts',
@@ -119,6 +122,7 @@ export default defineConfig({
       // UNKNOWN by definition, while hiding delisted equities).
       'src/universe/universe.service.spec.ts',
       'src/alerts/alerts.db.spec.ts',
+      'src/alerts/line-time.spec.ts',
       'src/auth/account-status.db.spec.ts',
       'src/auth/otp-limits.db.spec.ts',
       'src/backtest/execution-simulator.spec.ts',

@@ -27,6 +27,17 @@ describe('scan', () => {
     expect(runScan(scanRows(stocks, new Map()), { listId: 'x' }, asRowNames(stocks, ['ZOMATO', 'GONE'])).map((r) => r.symbol)).toEqual(['ETERNAL']);
   });
 
+  it('searches the stored history: averages, RSI, 52 weeks, usual volume; a new high of today counts', () => {
+    const f = { day: '2026-12-24', before: { w1: null, m1: null, m3: null, y1: null }, high52: 111, low52: 55, sma50: 100, sma200: 120, rsi14: 64, volume20: 400_000, line: [] };
+    const [row] = scanRows([quote('A')], new Map(), new Map([['A', f]]));
+    expect(row).toMatchObject({ vs50Pct: 10, rsi: 64, volumeTimes: 2.5, aboveLowPct: 100 });
+    expect(row.vs200Pct).toBeCloseTo(-8.33, 1);
+    // Today's high of 112 is above the stored 111.
+    expect(row.belowHighPct).toBeCloseTo(1.79, 1);
+    const found = (c: Parameters<typeof runScan>[1]) => runScan([row, ...rows], c).length;
+    expect([found({ average50: 'above' }), found({ average50: 'below' }), found({ average200: 'below' }), found({ rsiMin: 60, rsiMax: 70 }), found({ fromHighMax: 2 }), found({ fromHighMax: 1 }), found({ volumeTimesMin: 2 })]).toEqual([1, 0, 1, 1, 1, 0, 1]);
+  });
+
   it('never matches an unknown figure, not even against zero or less', () => {
     const found = (c: Parameters<typeof runScan>[1]) => runScan(rows, c).map((r) => r.symbol);
     expect(found({})).toEqual(['A', 'NEW']);

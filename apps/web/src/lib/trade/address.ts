@@ -14,6 +14,9 @@ export const TRADE_VIEWS: ReadonlyArray<{ value: TradeView; label: string }> = [
   { value: 'details', label: 'Details' },
 ];
 
+export const CHART_PAGES = ['replay', 'several', 'tools'] as const;
+export type ChartPage = (typeof CHART_PAGES)[number];
+
 export interface TradeContract {
   strike: number;
   type: 'CE' | 'PE';
@@ -36,6 +39,10 @@ export interface TradeAddress {
   ordering: boolean;
   /** The page that chooses the layout. */
   layouts: boolean;
+  /** A page of the chart itself: a replay, several charts, or its tools. */
+  page: ChartPage | null;
+  /** The second instrument on the chart. */
+  compare: string | null;
 }
 
 const SYMBOL = /^[A-Z0-9&_.\-/ ]{1,40}$/i;
@@ -63,6 +70,7 @@ export function readTrade(params: { get(name: string): string | null }, now: num
     };
   }
   const action = params.get('action');
+  const second = params.get('compare')?.trim().toUpperCase();
   return {
     symbol,
     view,
@@ -71,6 +79,8 @@ export function readTrade(params: { get(name: string): string | null }, now: num
     strategy: params.get('strategy'),
     ordering: params.get('order') === '1',
     layouts: params.get('layouts') === '1',
+    page: contract ? null : (CHART_PAGES.find((p) => p === params.get('open')) ?? null),
+    compare: !contract && second && SYMBOL.test(second) && second !== symbol ? second : null,
   };
 }
 

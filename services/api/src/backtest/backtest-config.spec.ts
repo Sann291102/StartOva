@@ -122,3 +122,10 @@ describe('configurationHash', () => {
     expect(configurationHash(cfg, 'sv1', 'dv1', '9.9.9')).not.toBe(configurationHash(cfg, 'sv1', 'dv1', '1.0.0'));
   });
 });
+
+describe('a test on daily candles', () => {
+  const day = { symbol: 'RELIANCE', exchange: 'NSE', timeframe: '1d', startAt: '2026-01-01', endAt: '2026-12-01' };
+  it('holds over nights, without shorts', () => expect(resolveConfig(day)).toMatchObject({ productType: 'CNC', intradayOnly: false, allowShort: false, timeoutBars: 20 }));
+  it('cannot be closed at the end of each day', () => expect(() => resolveConfig({ ...day, productType: 'MIS', intradayOnly: true })).toThrow(/whole day/));
+  it('leaves tests inside a day as they were', () => expect(resolveConfig({ ...day, timeframe: '15m' })).toMatchObject({ productType: 'MIS', intradayOnly: true, allowShort: true }));
+});

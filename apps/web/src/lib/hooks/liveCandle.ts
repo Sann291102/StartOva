@@ -83,6 +83,20 @@ export function istDayStart(ms: number): number {
 }
 
 /**
+ * The time a daily candle has on a chart: 00:00 UTC of its day in India.
+ *
+ * The source stamps it at midnight in India, which is still the day before in UTC, and the
+ * chart reads the day of a daily candle in UTC. Unchanged, every daily candle carried the
+ * date of the day before. The stored candles use the same stamp. Any other time stays.
+ */
+export const chartDay = (ms: number): number => (ms % DAY_MS === DAY_MS - IST_OFFSET_MS ? ms + IST_OFFSET_MS : ms);
+
+/** Daily candles with the time a chart needs; shorter ones as they are. */
+export function forChart(candles: Candle[] | null, interval: CandleInterval): Candle[] | null {
+  return candles && interval === '1d' ? candles.map((c) => ({ ...c, timestamp: new Date(chartDay(c.timestamp.getTime())) })) : candles;
+}
+
+/**
  * Snap `ms` down to the intraday grid the existing series already sits on.
  *
  * The phase is taken from the last real candle rather than from the epoch,

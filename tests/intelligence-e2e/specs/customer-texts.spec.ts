@@ -15,7 +15,7 @@ test('Backtesting, Help and Research speak to the customer', async ({ page, requ
 
   await page.goto('/backtesting');
   await passDisciplineGate(page);
-  await expect(page.getByText('You cannot run a backtest from the website yet')).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('heading', { name: 'Backtesting', level: 1 })).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('main').first()).not.toContainText('repository');
 
   await page.goto('/settings/help');

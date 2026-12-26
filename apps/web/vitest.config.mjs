@@ -41,6 +41,7 @@ export default defineConfig({
     include: [
       // The /feed proxy allowlist — the boundary in front of an unauthenticated bridge.
       'feed-proxy-routes.spec.mjs',
+      'src/lib/backtests.test.ts',
       // Which device features our pages may use.
       'security-headers.spec.mjs',
       // The footer link registry. Same rule as the line above: a mistake here
@@ -195,6 +196,7 @@ export default defineConfig({
       'src/lib/markets/quoteDisplay.test.ts',
       'src/lib/markets/homeSummary.test.ts',
       // Task 9B: the words a customer sees about the price source and delay.
+      'src/lib/markets/daily.test.ts',
       'src/lib/markets/markets.test.ts',
       // The sector map: one colour rule, old and missing prices, the sector figure, every stock drawn.
       'src/lib/markets/tone.test.tsx',

@@ -424,6 +424,30 @@ model Candle {
   @@index([instrumentId, timeframe, bucketStart])
 }
 
+/// How far the stored daily candles of a name go, and why there are none. Written by the daily history job.
+model DailyHistoryState {
+  symbol    String    @id
+  /// The session (YYYY-MM-DD, IST) the name was last read for.
+  readFor   String?
+  bars      Int       @default(0)
+  firstBar  DateTime?
+  lastBar   DateTime?
+  reason    String?
+  updatedAt DateTime  @updatedAt
+}
+
+/// Board meetings as the exchange announced them. Its own list drops a meeting after its day.
+model CompanyEvent {
+  symbol    String
+  /// YYYY-MM-DD, India.
+  day       String
+  purpose   String
+  company   String?
+  createdAt DateTime @default(now())
+
+  @@id([symbol, day, purpose])
+}
+
 model Order {
   id           String @id @default(uuid())
   userId       String
@@ -1328,8 +1352,12 @@ model PriceAlert {
   userId    String
   symbol    String
   name      String
-  kind      String // ABOVE | BELOW | MOVE (percent of the day, up or down)
+  kind      String // ABOVE | BELOW | MOVE (percent of the day, up or down) | LINE_ABOVE | LINE_BELOW
   value     Decimal   @db.Decimal(14, 2)
+  /// Only for a line: `value` is its price at the candle `lineFrom`, and it moves `lineStep` with every candle of `lineMinutes` (null: daily).
+  lineFrom    DateTime?
+  lineStep    Float?
+  lineMinutes Int?
   state     String    @default("ACTIVE") // ACTIVE | PAUSED | SENT
   round     Int       @default(1)
   byEmail   Boolean   @default(false)
@@ -1533,6 +1561,7 @@ model NewsEvent {
 
   @@index([eventType, publishedAt])
   @@index([publishedAt])
+  @@index([symbols], type: Gin)
 }
 
 // What a one-time code is allowed to do. A code minted to log in must never

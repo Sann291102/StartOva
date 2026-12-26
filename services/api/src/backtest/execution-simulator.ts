@@ -234,7 +234,7 @@ export function simulate(
         // getting filled stays a line a reader can see and question.
         const entryPrice = bar.o;
         const stop = computeStop(bars, i, side, entryPrice, cfg);
-        const quantity = sizePosition({
+        let quantity = sizePosition({
           cfg,
           equityNow: cash + blockedMargin + unrealized(open, bar.c),
           price: entryPrice,
@@ -242,6 +242,7 @@ export function simulate(
           lotSize,
         });
 
+        if (cfg.sizingMode === 'RISK_PCT' && quantity > 0) quantity = affordable(quantity, instrument, side, cfg, entryPrice, cash);
         if (quantity <= 0) {
           skips.push({ barIndex: i, kind: 'SKIPPED', reason: 'Position size rounded to zero at this price.' });
         } else {
@@ -587,4 +588,17 @@ export function round4(n: number): number {
 }
 function fmt(n: number): string {
   return `₹${round2(n).toLocaleString('en-IN')}`;
+}
+
+/**
+ * "Risk 1%" is the most that may be lost, not an order to spend money that is not there. With a near stop the full size
+ * can cost more than the account holds; then fewer are bought, and less is at risk. Whole lots, as always.
+ */
+function affordable(wanted: number, instrument: Parameters<typeof safeMargin>[0], side: Parameters<typeof safeMargin>[1], cfg: BacktestConfig, price: number, cash: number): number {
+  const lot = Math.max(1, instrument.lotSize);
+  const one = safeMargin(instrument, side, cfg, price, lot);
+  if (one === null || one <= 0) return wanted;
+  const cost = one + price * lot * (cfg.feeRate + cfg.slippageRate);
+  // A rupee is kept back, because each part is rounded by itself.
+  return Math.min(wanted, Math.max(0, Math.floor((cash - 1) / cost)) * lot);
 }

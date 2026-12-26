@@ -388,3 +388,18 @@ describe('a backtest never touches the OMS', () => {
     );
   });
 });
+
+describe('risk of one percent with a near stop', () => {
+  const run = (over: Partial<BacktestConfig>) => simulate(bars([{}, {}, { h: 103, c: 102 }]), [signal(0)], cfg({ sizingMode: 'RISK_PCT', sizingValue: 1, stopPct: 0.001, productType: 'CNC', allowShort: false, initialCapital: 100_000, feeRate: 0.0003, slippageRate: 0.0005, ...over }), INSTRUMENT);
+  it('buys what the money allows, and does not leave the trade out', () => {
+    // 1% of 1,00,000 over a stop of 0.10 would be 10,000 units, ten times the account.
+    const [trade] = run({}).trades;
+    expect(trade.entryQuantity).toBeGreaterThan(990);
+    expect(trade.entryQuantity * trade.entryPrice).toBeLessThanOrEqual(100_000);
+  });
+  it('still refuses a fixed size that is too dear', () => {
+    const r = run({ sizingMode: 'FIXED_QUANTITY', sizingValue: 5_000 });
+    expect(r.trades).toHaveLength(0);
+    expect(r.skips[0].reason).toMatch(/Insufficient funds/);
+  });
+});
