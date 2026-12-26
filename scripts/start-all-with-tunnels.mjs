@@ -274,41 +274,76 @@ async function waitUntilReady(svc) {
   return { ready: false, reason: `did not become ready within ${READY_TIMEOUT_MS / 1000}s` };
 }
 
-async function startCloudflareTunnel(svc) {
-  console.log(`[TUNNEL] Creating Cloudflare tunnel for ${svc.name} (: ${svc.port})...`);
+async function startCloudflareTunnel(svc, maxRetries = 2) {
   const logPath = join(LOGS_DIR, `tunnel-${svc.id}.log`);
-  writeFileSync(logPath, '');
 
-  const proc = spawn('cloudflared', ['tunnel', '--logfile', logPath, '--url', `http://localhost:${svc.port}`], {
-    shell: false,
-    env: process.env,
-  });
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    const label = maxRetries > 1 ? ` (attempt ${attempt}/${maxRetries})` : '';
+    console.log(`[TUNNEL] Creating Cloudflare tunnel for ${svc.name} (: ${svc.port})${label}...`);
+    writeFileSync(logPath, '');
 
-  proc.on('error', (err) => {
-    console.warn(`[TUNNEL ERROR] Cloudflare tunnel for ${svc.name} failed: ${err.message}`);
-  });
+    const proc = spawn('cloudflared', ['tunnel', '--logfile', logPath, '--url', `http://localhost:${svc.port}`], {
+      shell: false,
+      env: process.env,
+    });
 
-  processes.push({ name: `tunnel-${svc.id}`, proc });
+    let exited = false;
+    let exitCode = null;
+    let exitSignal = null;
+    let stderrBuf = '';
 
-  // Poll log file for tunnel URL
-  const maxAttempts = 40; // 20 seconds
-  for (let i = 0; i < maxAttempts; i++) {
-    await new Promise((r) => setTimeout(r, 500));
-    try {
-      if (existsSync(logPath)) {
-        const content = readFileSync(logPath, 'utf8');
-        const match = content.match(/https:\/\/[a-zA-Z0-9-]+\.trycloudflare\.com/);
-        if (match) {
-          const url = match[0];
-          tunnelUrls[svc.id] = url;
-          console.log(`[TUNNEL READY] ${svc.name} -> ${url}`);
-          return url;
+    proc.stderr?.on('data', (chunk) => {
+      stderrBuf += chunk.toString('utf8');
+      if (stderrBuf.length > 2048) stderrBuf = stderrBuf.slice(-2048);
+    });
+
+    proc.on('error', (err) => {
+      console.warn(`[TUNNEL ERROR] Cloudflare tunnel for ${svc.name} failed: ${err.message}`);
+      exited = true;
+    });
+
+    proc.on('exit', (code, signal) => {
+      exited = true;
+      exitCode = code;
+      exitSignal = signal;
+    });
+
+    processes.push({ name: `tunnel-${svc.id}`, proc });
+
+    // Poll log file for tunnel URL (up to 30s per attempt, failing fast on early exit)
+    const maxAttempts = 60; // 30 seconds
+    for (let i = 0; i < maxAttempts; i++) {
+      await new Promise((r) => setTimeout(r, 500));
+      try {
+        if (existsSync(logPath)) {
+          const content = readFileSync(logPath, 'utf8');
+          const match = content.match(/https:\/\/[a-zA-Z0-9-]+\.trycloudflare\.com/);
+          if (match) {
+            const url = match[0];
+            tunnelUrls[svc.id] = url;
+            console.log(`[TUNNEL READY] ${svc.name} -> ${url}`);
+            return url;
+          }
         }
+      } catch {}
+
+      if (exited) {
+        const detail = stderrBuf.trim() ? `: ${stderrBuf.trim().split(/\r?\n/).slice(-2).join(' | ')}` : '';
+        console.warn(`[TUNNEL EXIT] Cloudflare tunnel for ${svc.name} exited early (code ${exitCode}, signal ${exitSignal})${detail}`);
+        break;
       }
-    } catch {}
+    }
+
+    if (!exited) {
+      console.warn(`[TUNNEL TIMEOUT] Could not retrieve tunnel URL for ${svc.name} within 30s.`);
+      try { proc.kill(); } catch {}
+    }
+
+    if (attempt < maxRetries) {
+      await new Promise((r) => setTimeout(r, 1500));
+    }
   }
 
-  console.warn(`[TUNNEL TIMEOUT] Could not retrieve tunnel URL for ${svc.name} within 20s.`);
   return null;
 }
 
@@ -504,7 +539,9 @@ async function main() {
   }
   console.log('\n[WAITING] Starting Cloudflare tunnels for public endpoints...\n');
   const tunnelServices = SERVICES.filter((s) => s.tunnel && serviceState.get(s.id)?.ready);
-  await Promise.all(tunnelServices.map((svc) => startCloudflareTunnel(svc)));
+  for (const svc of tunnelServices) {
+    await startCloudflareTunnel(svc);
+  }
 
   // Save tunnels mapping
   writeFileSync(join(LOGS_DIR, 'tunnels.json'), JSON.stringify(tunnelUrls, null, 2));
@@ -515,7 +552,9 @@ async function main() {
   for (const svc of SERVICES) {
     const state = serviceState.get(svc.id);
     if (state?.ready) {
-      const tunnel = tunnelUrls[svc.id] || '(Internal Service)';
+      const tunnel = svc.tunnel
+        ? (tunnelUrls[svc.id] || `(Tunnel unavailable — check .logs/tunnel-${svc.id}.log)`)
+        : '(Internal Service)';
       console.log(`* ${svc.name} — READY`);
       console.log(`  Local:     http://localhost:${svc.port}`);
       console.log(`  Tunnel:    ${tunnel}`);
