@@ -495,8 +495,9 @@ export function fill(template: string, vars: Record<string, string>, key: string
   });
 }
 
+/** The logo's purple to blue. Mail apps that draw no gradient (Outlook on Windows) show the solid purple. */
 function ctaButton(label: string, url: string): string {
-  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 20px;"><tr><td style="border-radius:8px;background:${BRAND.accent};">
+  return `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 20px;"><tr><td bgcolor="${BRAND.purple}" style="border-radius:8px;background-color:${BRAND.purple};background-image:linear-gradient(135deg,${BRAND.purple},${BRAND.blue});">
 <a href="${esc(url)}" style="display:inline-block;padding:12px 22px;font-size:14px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:8px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">${esc(label)}</a>
 </td></tr></table>`;
 }

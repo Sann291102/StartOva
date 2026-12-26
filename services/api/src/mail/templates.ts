@@ -10,24 +10,29 @@
  *  · NO template engine, NO external asset. Email clients (Gmail, Outlook,
  *    Apple Mail) strip <style> blocks, <link>ed CSS and remote fonts
  *    unpredictably, so everything is inline styles on a table skeleton — the
- *    only layout email clients agree on. The logo is CSS text, not an image,
- *    so there is nothing to host and nothing to be blocked as a tracking pixel.
+ *    only layout email clients agree on. The S of the name is the logo, sent
+ *    with the message (`email-logo.ts`), so there is nothing to host and
+ *    nothing to be blocked as a tracking pixel. The other letters are text:
+ *    they stay readable when a mail app turns the card dark.
  *  · TEXT IS NOT OPTIONAL. Every builder produces a real plain-text body, not
  *    a stripped-HTML afterthought — it is what SMS-to-email gateways, screen
  *    readers and spam filters actually read.
- *  · The palette mirrors the app's teal/ink identity so an email reads as the
- *    same product as the workspace it came from.
+ *  · The palette is the logo's purple and blue (packages/ui tokens.css) so an
+ *    email reads as the same product as the workspace it came from.
  */
 
 import { primaryFrontendUrl } from '../common/frontend-url';
+import { logoImg } from './email-logo';
 
 /** The one place the product's outward identity is spelled. */
 const BRAND = {
   name: 'StartOva',
-  tagline: 'Setup',
-  // App teal. Kept as a hex literal (not a CSS var) — email clients have no
-  // access to the app's stylesheet.
-  accent: '#0f9e8e',
+  // The app's light-theme tokens, as hex literals (not CSS vars) — email
+  // clients have no access to the app's stylesheet.
+  purple: '#7c3aed', // --brand-from, --fill
+  blue: '#0284c7', // --brand-to
+  accent: '#6d28d9', // --accent, for links
+  up: '#067a67', // --up-text: a gain is a market colour, never the brand's
   ink: '#0b1220',
   muted: '#5b6b7a',
   bg: '#f4f6f8',
@@ -58,6 +63,19 @@ function esc(value: unknown): string {
 }
 
 /**
+ * The name in the header: the S logo, then "tartOva" with "Ova" going from the
+ * logo's purple to its blue. One colour a letter, because mail apps do not
+ * paint a gradient on text.
+ */
+function wordmark(): string {
+  const letters = 'font-size:23px;line-height:27px;font-weight:800;letter-spacing:-.02em;';
+  return `<table role="img" aria-label="${BRAND.name}" cellpadding="0" cellspacing="0"><tr>
+<td style="padding:0;vertical-align:bottom;">${logoImg(`display:block;border:0;${letters}color:${BRAND.purple};`)}</td>
+<td style="padding:0;vertical-align:bottom;white-space:nowrap;${letters}color:${BRAND.ink};">tart<span style="color:${BRAND.purple};">O</span><span style="color:#435fda;">v</span><span style="color:${BRAND.blue};">a</span></td>
+</tr></table>`;
+}
+
+/**
  * The shell every email shares: centred card, wordmark header, muted footer.
  * `bodyHtml` is trusted markup the caller has already escaped; `preheader` is
  * the grey snippet inbox previews show before the body (kept short and factual).
@@ -76,7 +94,7 @@ function layout(opts: { preheader: string; heading: string; bodyHtml: string }):
 <tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;width:100%;background:${BRAND.card};border:1px solid ${BRAND.border};border-radius:12px;overflow:hidden;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
 <tr><td style="padding:22px 28px;border-bottom:1px solid ${BRAND.border};">
-<span style="font-size:18px;font-weight:800;letter-spacing:-.02em;color:${BRAND.ink};">${BRAND.name}</span><span style="font-size:18px;font-weight:800;color:${BRAND.accent};">·${BRAND.tagline}</span>
+${wordmark()}
 </td></tr>
 <tr><td style="padding:28px 28px 8px;">
 <h1 style="margin:0 0 14px;font-size:19px;line-height:1.3;color:${BRAND.ink};font-weight:700;">${esc(opts.heading)}</h1>
@@ -87,7 +105,7 @@ ${opts.bodyHtml}
 You are receiving this because this address is registered with ${BRAND.name}.
 Questions? <a href="mailto:${BRAND.supportEmail}" style="color:${BRAND.accent};text-decoration:none;">${BRAND.supportEmail}</a>.
 </p>
-<p style="margin:8px 0 0;font-size:11px;color:${BRAND.muted};">${BRAND.name} · ${BRAND.tagline} — educational market analytics. Not investment advice.</p>
+<p style="margin:8px 0 0;font-size:11px;color:${BRAND.muted};">${BRAND.name} — educational market analytics. Not investment advice.</p>
 </td></tr>
 </table>
 </td></tr>
@@ -206,7 +224,7 @@ export function eodSummary(opts: {
 }): BuiltEmail {
   const money = (n?: number) =>
     n === undefined ? '—' : `${opts.currency}${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
-  const pnlColor = (opts.dayPnl ?? 0) >= 0 ? BRAND.accent : '#c0392b';
+  const pnlColor = (opts.dayPnl ?? 0) >= 0 ? BRAND.up : '#c0392b';
 
   const stat = (label: string, value: string, color = BRAND.ink) =>
     `<td style="padding:12px 14px;background:${BRAND.bg};border:1px solid ${BRAND.border};border-radius:10px;">

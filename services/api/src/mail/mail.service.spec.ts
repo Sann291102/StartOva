@@ -1,4 +1,6 @@
+import { createServer, type AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LOGO_CID } from './email-logo';
 import { MailService, parseMailFrom } from './mail.service';
 
 /**
@@ -54,7 +56,7 @@ describe('MailService', () => {
   describe('sendgrid mode', () => {
     beforeEach(() => {
       process.env.SENDGRID_API_KEY = 'SG.test-key';
-      process.env.MAIL_FROM = 'StartOva · Setup <admin@startova.example>';
+      process.env.MAIL_FROM = 'StartOva <admin@startova.example>';
     });
 
     it('POSTs to the v3 API with a bearer key and the parsed sender', async () => {
@@ -70,7 +72,7 @@ describe('MailService', () => {
 
       const body = JSON.parse(init.body);
       expect(body.personalizations).toEqual([{ to: [{ email: 'u@example.com' }] }]);
-      expect(body.from).toEqual({ email: 'admin@startova.example', name: 'StartOva · Setup' });
+      expect(body.from).toEqual({ email: 'admin@startova.example', name: 'StartOva' });
       // SendGrid requires ascending MIME preference — plain text first.
       expect(body.content.map((c: { type: string }) => c.type)).toEqual(['text/plain', 'text/html']);
     });
@@ -84,6 +86,20 @@ describe('MailService', () => {
       const body = JSON.parse(fetchSpy.mock.calls[0][1].body);
       expect(body.content).toHaveLength(1);
       expect(body.content[0].type).toBe('text/plain');
+    });
+
+    it('attaches the logo inline when the page shows it, and only then', async () => {
+      const fetchSpy = vi.fn().mockResolvedValue({ ok: true, status: 202, text: async () => '' });
+      vi.stubGlobal('fetch', fetchSpy);
+
+      await new MailService().send('u@example.com', 'S', 'body', `<img src="cid:${LOGO_CID}">`);
+      await new MailService().send('u@example.com', 'S', 'body', '<p>no logo</p>');
+
+      const [withLogo, without] = fetchSpy.mock.calls.map(([, init]) => JSON.parse(init.body));
+      expect(withLogo.attachments).toEqual([
+        { content: expect.stringMatching(/^iVBOR/), type: 'image/png', filename: 'startova.png', disposition: 'inline', content_id: LOGO_CID },
+      ]);
+      expect(without).not.toHaveProperty('attachments');
     });
 
     it('NEVER returns a preview when the provider rejects the send', async () => {
@@ -128,12 +144,58 @@ describe('MailService', () => {
       expect(fetchSpy).toHaveBeenCalledOnce();
     });
   });
+
+  describe('smtp mode', () => {
+    it('sends the logo as an inline part the page points at', async () => {
+      const server = await mailbox();
+      process.env.SMTP_HOST = '127.0.0.1';
+      process.env.SMTP_PORT = String(server.port);
+
+      const res = await new MailService().send('u@example.com', 'S', 'body', `<img src="cid:${LOGO_CID}">`);
+      await server.close();
+
+      expect(res.delivered).toBe(true);
+      const message = server.received();
+      expect(message).toContain('multipart/related');
+      expect(message).toContain(`Content-ID: <${LOGO_CID}>`);
+      expect(message).toMatch(/Content-Type: image\/png; name=startova\.png/);
+      expect(message).toMatch(/Content-Disposition: inline; filename=startova\.png/);
+    });
+  });
 });
+
+/** A mail server on this machine that accepts one message and keeps it. */
+async function mailbox() {
+  let message = '';
+  let inBody = false;
+  const server = createServer((socket) => {
+    socket.write('220 test\r\n');
+    socket.on('data', (chunk) => {
+      const text = chunk.toString();
+      if (inBody) {
+        message += text;
+        if (!message.endsWith('\r\n.\r\n')) return;
+        inBody = false;
+        socket.write('250 kept\r\n');
+      } else if (/^DATA/i.test(text)) {
+        inBody = true;
+        socket.write('354 go on\r\n');
+      } else if (/^QUIT/i.test(text)) socket.end('221 bye\r\n');
+      else socket.write('250 ok\r\n');
+    });
+  });
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+  return {
+    port: (server.address() as AddressInfo).port,
+    received: () => message,
+    close: () => new Promise((done) => server.close(done)),
+  };
+}
 
 describe('parseMailFrom', () => {
   it('splits RFC 5322 form into name and address', () => {
-    expect(parseMailFrom('StartOva · Setup <admin@startova.example>')).toEqual({
-      name: 'StartOva · Setup',
+    expect(parseMailFrom('StartOva <admin@startova.example>')).toEqual({
+      name: 'StartOva',
       email: 'admin@startova.example',
     });
   });
@@ -143,7 +205,7 @@ describe('parseMailFrom', () => {
   });
 
   it('strips surrounding quotes from a display name', () => {
-    expect(parseMailFrom('"StartOva, Setup" <a@b.com>')).toEqual({ name: 'StartOva, Setup', email: 'a@b.com' });
+    expect(parseMailFrom('"StartOva, Support" <a@b.com>')).toEqual({ name: 'StartOva, Support', email: 'a@b.com' });
   });
 
   it('omits the name rather than sending an empty one', () => {
