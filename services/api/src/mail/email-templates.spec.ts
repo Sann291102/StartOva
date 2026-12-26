@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { EMAIL_TEMPLATES, listTemplates, placeholdersOf, renderTemplate, TemplateRenderError, type EmailTemplateKey } from './email-templates';
 import { resolveMailConfig } from './mail-config';
 import { isTransientMailError } from './mail.service';
+import { MailTemplates } from './templates';
+import { LOGO_CID, withInlineLogo } from './email-logo';
 
 const KEYS = Object.keys(EMAIL_TEMPLATES) as EmailTemplateKey[];
 
@@ -97,6 +99,65 @@ describe('email template registry', () => {
         for (const e of emails) expect(e, `${key}: ${e}`).toMatch(/@example\.com$/);
       }
     }
+  });
+});
+
+/** What a reader sees: the text between the tags, and a picture's alt text in its place. */
+const words = (html: string) =>
+  html
+    .split('<')
+    .map((piece) => (piece.startsWith('img ') ? (piece.split('alt="')[1]?.split('"')[0] ?? '') : '') + piece.slice(piece.indexOf('>') + 1))
+    .join('');
+
+describe('the StartOva look, on every email', () => {
+  const when = '16 Nov 2026, 10:05 UTC';
+  const payment = { email: 'asha@example.com', itemLabel: 'StartOva Intelligence (30 days)', amountLabel: '$53.29', when };
+  const everyEmail: Array<[string, { subject: string; text: string; html: string }]> = [
+    ...KEYS.map((key): [string, { subject: string; text: string; html: string }] => [key, renderTemplate(key, EMAIL_TEMPLATES[key].sample)]),
+    ['otpCode', MailTemplates.otpCode({ code: '123456', purpose: 'login', minutes: 10 })],
+    ['loginAlert', MailTemplates.loginAlert({ email: 'asha@example.com', method: 'password', when })],
+    ['passwordChanged', MailTemplates.passwordChanged({ email: 'asha@example.com', when })],
+    ['eodSummary', MailTemplates.eodSummary({ email: 'asha@example.com', dateLabel: '16 Nov 2026', currency: '₹', portfolioValue: 100000, dayPnl: 250, orders: [] })],
+    ['paymentProcessing', MailTemplates.paymentProcessing(payment)],
+    ['paymentReceipt', MailTemplates.paymentReceipt({ ...payment, paymentId: 'pay_sample' })],
+    ['paymentFailed', MailTemplates.paymentFailed(payment)],
+  ];
+
+  it('checks every builder there is', () => {
+    expect(everyEmail).toHaveLength(KEYS.length + Object.keys(MailTemplates).length);
+  });
+
+  it.each(everyEmail)('%s carries the S logo and only the name StartOva', (_name, out) => {
+    const seen = words(out.html);
+    expect(out.html.split(`src="cid:${LOGO_CID}"`)).toHaveLength(2);
+    // With pictures off, the logo's alt text still completes the name.
+    expect(seen).toContain('StartOva');
+    for (const part of [out.subject, out.text, seen]) expect(part).not.toMatch(/·\s*Setup|StartOva\s+Setup/i);
+  });
+
+  it.each(everyEmail)('%s uses the brand purple and blue, not teal', (_name, out) => {
+    expect(out.html).not.toMatch(/#0f9e8e/i);
+    expect(out.html).toMatch(/#7c3aed/i);
+    expect(out.html).toMatch(/#0284c7/i);
+  });
+
+  it('gives the button the logo gradient over a solid purple, for clients without gradients', () => {
+    const { html } = renderTemplate('payment_successful', EMAIL_TEMPLATES.payment_successful.sample);
+    expect(html).toMatch(/bgcolor="#7c3aed" style="[^"]*background-color:#7c3aed;background-image:linear-gradient\(135deg,#7c3aed,#0284c7\)/);
+  });
+
+  it('keeps gain and loss in the market colours, not the brand colour', () => {
+    const day = (dayPnl: number) =>
+      MailTemplates.eodSummary({ email: 'asha@example.com', dateLabel: '16 Nov 2026', currency: '₹', portfolioValue: 100000, dayPnl, orders: [] }).html;
+    expect(day(250)).toMatch(/color:#067a67;[^>]*>\+₹250</);
+    expect(day(-250)).toMatch(/color:#c0392b;[^>]*>₹-250</);
+  });
+
+  it('puts the logo inside the page for a preview, where there is no attachment', () => {
+    const { html } = renderTemplate('welcome', EMAIL_TEMPLATES.welcome.sample);
+    const preview = withInlineLogo(html);
+    expect(preview).not.toContain('cid:');
+    expect(preview).toMatch(/<img src="data:image\/png;base64,iVBOR/);
   });
 });
 

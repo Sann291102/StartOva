@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as nodemailer from 'nodemailer';
+import { sendgridLogo, smtpLogo } from './email-logo';
 import { resolveMailConfig, type MailProvider } from './mail-config';
 
 /**
@@ -80,7 +81,7 @@ const SENDGRID_ENDPOINT = 'https://api.sendgrid.com/v3/mail/send';
 const SEND_TIMEOUT_MS = 10_000;
 
 /**
- * `MAIL_FROM` is authored in RFC 5322 form (`StartOva · Setup <admin@x.com>`)
+ * `MAIL_FROM` is authored in RFC 5322 form (`StartOva <admin@x.com>`)
  * because that is what SMTP takes verbatim. SendGrid wants the display name
  * and the address as separate JSON fields, so it is split here rather than
  * asking operators to maintain a second env var that can disagree with the
@@ -146,7 +147,7 @@ export class MailService {
 
     try {
       if (this.mode === 'sendgrid') await this.sendViaSendgrid(to, subject, text, html);
-      else await this.transport!.sendMail({ from: this.from, to, subject, text, html });
+      else await this.transport!.sendMail({ from: this.from, to, subject, text, html, ...smtpLogo(html) });
       this.logger.log(`sent "${subject}" to ${to}`);
       return { delivered: true };
     } catch (err) {
@@ -186,6 +187,7 @@ export class MailService {
           { type: 'text/plain', value: text },
           ...(html ? [{ type: 'text/html', value: html }] : []),
         ],
+        ...sendgridLogo(html),
       }),
       signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
     });
