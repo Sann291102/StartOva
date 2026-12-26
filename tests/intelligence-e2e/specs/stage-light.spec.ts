@@ -101,12 +101,15 @@ test('a dot travels on every line although no price comes, green lines and red l
   await page.mouse.move(5, 5);
   const { stocks } = (await (await page.request.get(`${API}/workstation/stage`, { headers })).json()) as { stocks: unknown[] };
   await expect(dots(page), 'every stock has its dots').toHaveAttribute('data-lines', String(stocks.length));
-  // At every place from left to right the dots of green lines are above those of red lines.
+  // At every place of the graph the dots of green lines are above those of red lines. After it the lines go to their sectors, which hold both.
   const lowest = new Map<number, number>();
   const highest = new Map<number, number>();
+  const [area, layer] = [(await page.getByTestId('stage-lines').boundingBox())!, (await dots(page).boundingBox())!];
+  const end = area.x - layer.x + area.width * 0.91;
+  const inGraph = async (colour: string) => (await placesOf(page, colour)).filter((d) => d.x < end);
   for (let n = 0; n < 12; n += 1) {
-    for (const d of await placesOf(page, green)) lowest.set(Math.round(d.x / 12), Math.max(lowest.get(Math.round(d.x / 12)) ?? 0, d.y));
-    for (const d of await placesOf(page, red)) highest.set(Math.round(d.x / 12), Math.min(highest.get(Math.round(d.x / 12)) ?? 9_999, d.y));
+    for (const d of await inGraph(green)) lowest.set(Math.round(d.x / 12), Math.max(lowest.get(Math.round(d.x / 12)) ?? 0, d.y));
+    for (const d of await inGraph(red)) highest.set(Math.round(d.x / 12), Math.min(highest.get(Math.round(d.x / 12)) ?? 9_999, d.y));
     await page.waitForTimeout(150);
   }
   expect(lowest.size).toBeGreaterThan(5);
