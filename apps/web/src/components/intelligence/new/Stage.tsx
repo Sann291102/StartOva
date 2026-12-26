@@ -8,7 +8,7 @@ import { DESK, PER_SIDE, PHONE, SLOTS, bandPath, barY, candlePaths, curveTo, gat
 import { slotOf, type StageBar, type StageStock } from '@/lib/intelligence/stage/model';
 import { marketStory, type Step } from '@/lib/intelligence/stage/story';
 import { useArrival } from '@/lib/intelligence/stage/arrival';
-import { dotColours } from '@/lib/intelligence/stage/flow';
+import { dotColours, hasLine } from '@/lib/intelligence/stage/flow';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { LineLight } from './LineLight';
 import { TravelDots } from './TravelDots';
@@ -294,7 +294,7 @@ function Picture({ frame: f, day, k, lit, set, filtered, loud, playing, onHover,
       const v = day.at(i, k)!;
       const d = gather(f, s.y(v), barY(f, n, of));
       if (v >= 0) up += d; else down += d;
-      if (from < f.x1 - 1) on[v >= 0 ? 'up' : 'down'] += `M${from.toFixed(1)} ${s.y(v).toFixed(1)}H${f.x1}`;
+      if (from < f.x1 - 1 && hasLine(day.stocks[i]!, k)) on[v >= 0 ? 'up' : 'down'] += `M${from.toFixed(1)} ${s.y(v).toFixed(1)}H${f.x1}`;
     });
     return { up, down, on };
   }, [now, day, k, f, s, of, filtered, set]);

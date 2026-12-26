@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Field, Section, Tag, Toggle, UiLink, cn } from '@startova/ui';
+import { Field, Section, Tag, Toggle, UiLink, Unavailable, cn } from '@startova/ui';
 import { ResetBalance } from '@/components/account/ResetBalance';
 import { CandlePreview } from '@/components/settings/CandlePreview';
 import { DotPreview } from '@/components/settings/DotPreview';
@@ -79,6 +79,7 @@ export function Appearance() {
   const update = useSettingsStore((s) => s.update);
   // Before the account has answered, a choice would be put back, and would save the defaults over the rest.
   const busy = useSettingsStore((s) => !s.loaded || s.saveState.appearance === 'saving');
+  const { failed, loading, hydrate } = useSettingsStore();
   const pair = PAIRS.find((x) => x.up === p.candleUp.toLowerCase() && x.down === p.candleDown.toLowerCase());
   const [own, setOwn] = useState(false);
   const colour = (label: string, key: 'candleUp' | 'candleDown' | 'dotUp' | 'dotDown') => (
@@ -86,6 +87,7 @@ export function Appearance() {
   );
   return (
     <SettingsPage title="Appearance" lead="How StartOva looks and how your charts are painted." needs="keep how StartOva looks">
+      {failed && <Unavailable reason="Your choices could not be read right now, so they cannot be changed. Nothing is lost." onRetry={() => void hydrate()} busy={loading} />}
       <Section title="Theme" meta="Applies at once" actions={<Saved part="appearance" />}>
         <div role="group" aria-label="Theme" className="grid gap-3 min-[420px]:grid-cols-2 min-[1200px]:grid-cols-4">
           {THEMES.map((t) => (

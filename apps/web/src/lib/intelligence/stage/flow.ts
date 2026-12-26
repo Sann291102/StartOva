@@ -1,6 +1,7 @@
 import type { AppearancePreferences } from '@/lib/settings/preferences';
 import type { StageDay } from './day';
 import { barY, curveTo, gather, type Frame, type Scale, type Slot } from './draw';
+import type { StageStock } from './model';
 
 /**
  * The dots that travel on the lines of the stage. A dot retraces what the price of its
@@ -50,6 +51,9 @@ function follow(path: string, to: (x: number, y: number) => void) {
   }
 }
 
+/** Whether a stock has a line of the day at moment `k`: without one it is only on the bar. */
+export const hasLine = (q: StageStock, k: number) => !!q.path && q.path.some((v, j) => v !== null && j <= k);
+
 /** The way of every stock that has a place at moment `k`. `panels` says which stocks have a panel, and where. */
 export function waysOf(day: StageDay, k: number, s: Scale, f: Frame, panels: ReadonlyMap<string, Slot>): Way[] {
   const now = day.moment(k);
@@ -63,7 +67,7 @@ export function waysOf(day: StageDay, k: number, s: Scale, f: Frame, panels: Rea
       if (n > 0) length += Math.hypot(x - points[n - 3]!, y - points[n - 2]!);
       points.push(x, y, length);
     };
-    if (q.path) {
+    if (q.path && hasLine(q, k)) {
       to(f.left, s.zero);
       // A missing candle is a gap in the line. The dot passes over it; nothing is drawn there.
       for (let j = 0; j <= Math.min(k, day.slots - 1); j += 1) {

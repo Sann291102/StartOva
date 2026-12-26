@@ -3,7 +3,7 @@ import { DEFAULT_APPEARANCE, parsePreferences } from '@/lib/settings/preferences
 import { dayOf } from './day';
 import { DESK, PHONE, SLOTS, scaleOf, type Slot } from './draw';
 import type { StageStock } from './model';
-import { dotColours, dotsOn, gapOf, waysOf, type Way } from './flow';
+import { dotColours, dotsOn, gapOf, hasLine, waysOf, type Way } from './flow';
 
 const stock = (symbol: string, path: Array<number | null> | null, pct = path?.[path.length - 1] ?? 0) =>
   ({ symbol, sector: null, ltp: 100 + pct, previousClose: 100, pct, path, profile: null, state: null, checks: null }) as unknown as StageStock;
@@ -85,6 +85,10 @@ describe('the dots on the lines', () => {
   it('starts at the curve when a stock has no line, and leaves out one without a place', () => {
     expect(of(waysAt(74), 'NOLINE').points[0]).toBe(DESK.x1);
     expect(waysAt(10).some((w) => w.symbol === 'NOLINE')).toBe(false);
+    // Neither has one that only got its name on the list: a path without a single candle.
+    const empty = dayOf([...stocks, stock('EMPTY', full(() => null as unknown as number), 0.7)], true);
+    expect(of(waysOf(empty, empty.last, scaleOf(empty, DESK), DESK, none), 'EMPTY').points[0]).toBe(DESK.x1);
+    expect([hasLine(stocks[0]!, 0), hasLine(stocks[3]!, 74), hasLine(empty.stocks[4]!, 75)]).toEqual([true, false, false]);
   });
 
   it('comes up at the start of the line and goes out at its end', () => {
