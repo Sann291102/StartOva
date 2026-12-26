@@ -5,6 +5,7 @@ import { IsObject, IsOptional } from 'class-validator';
 import { OTP_LIMIT } from '../common/throttling';
 import { SECURITY } from '../swagger/swagger.setup';
 import { EmailService } from '../mail/email.service';
+import { withInlineLogo } from '../mail/email-logo';
 import { EMAIL_TEMPLATES, listTemplates, renderTemplate, TemplateRenderError, type EmailTemplateKey } from '../mail/email-templates';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminAccessGuard } from './admin-access.guard';
@@ -72,7 +73,7 @@ export class AdminEmailTemplatesController {
     const k = templateOr404(key);
     try {
       const rendered = renderTemplate(k, { ...EMAIL_TEMPLATES[k].sample, ...cleanVars(dto?.vars) });
-      return { key: k, version: rendered.version, subject: rendered.subject, html: rendered.html, text: rendered.text };
+      return { key: k, version: rendered.version, subject: rendered.subject, html: withInlineLogo(rendered.html), text: rendered.text };
     } catch (err) {
       if (err instanceof TemplateRenderError) throw new BadRequestException(err.message);
       throw err;
