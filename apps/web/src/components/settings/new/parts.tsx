@@ -2,7 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { usePathname } from 'next/navigation';
-import { Field, SelectInput, UiLink, buttonClasses, cn } from '@startova/ui';
+import { Field, SelectInput, UiLink, Unavailable, buttonClasses, cn } from '@startova/ui';
 import type { PreferenceKey } from '@/lib/settings/preferences';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useSettingsStore } from '@/lib/store/settingsStore';
@@ -50,6 +50,26 @@ export function SettingsPage({ title, lead, needs, children }: { title: string; 
         : children}
     </div>
   );
+}
+
+/**
+ * The choices of one part, and whether they are shut. Until the account has answered they are
+ * only the defaults: a choice made then would be put back, and saved over the rest.
+ */
+export function useChoices<K extends PreferenceKey>(part: K) {
+  const p = useSettingsStore((s) => s.prefs[part]);
+  const update = useSettingsStore((s) => s.update);
+  const busy = useSettingsStore((s) => !s.loaded || s.saveState[part] === 'saving');
+  return { p, update, busy };
+}
+
+/** Why the choices of a page stay shut when the account did not answer, and the way to ask again. */
+export function Unread() {
+  const failed = useSettingsStore((s) => s.failed);
+  const loading = useSettingsStore((s) => s.loading);
+  const hydrate = useSettingsStore((s) => s.hydrate);
+  if (!failed) return null;
+  return <Unavailable reason="Your choices could not be read right now, so they cannot be changed. Nothing is lost." onRetry={() => void hydrate()} busy={loading} />;
 }
 
 /** Whether the last choice of this part reached the account. Only the server's answer says "Saved". */

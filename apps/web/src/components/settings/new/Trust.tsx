@@ -8,8 +8,7 @@ import { ApiError, api, apiForThisSession } from '@/lib/api';
 import { buildAccountExport, downloadFile, toCsv, todayStamp } from '@/lib/settings/export';
 import { fetchHoldings, fetchOrders, fetchPositions, fetchTrades } from '@/lib/oms';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { useSettingsStore } from '@/lib/store/settingsStore';
-import { Line, Saved, SettingsPage } from './parts';
+import { Line, Saved, SettingsPage, Unread, useChoices } from './parts';
 
 const said = (err: unknown) => (err instanceof ApiError && err.status < 500 && err.message ? err.message : 'It did not work. Try again in a moment.');
 const when = (iso: string, time = true) => new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', ...(time ? { hour: '2-digit', minute: '2-digit' } : {}), timeZone: 'Asia/Kolkata' });
@@ -97,9 +96,7 @@ const FILES = [
 export function Privacy() {
   // Opens the part the address names, once the page is there.
   useEffect(() => { document.getElementById(window.location.hash.slice(1))?.scrollIntoView(); }, []);
-  const p = useSettingsStore((s) => s.prefs.privacy);
-  const update = useSettingsStore((s) => s.update);
-  const busy = useSettingsStore((s) => s.saveState.privacy === 'saving');
+  const { p, update, busy } = useChoices('privacy');
   const file = useMutation({
     mutationFn: async (id: string) => {
       if (id === 'all') { downloadFile(`startova-account-${todayStamp()}.json`, JSON.stringify(await buildAccountExport(), null, 2), 'application/json'); return 'Your file is ready.'; }
@@ -112,6 +109,7 @@ export function Privacy() {
   });
   return (
     <SettingsPage title="Privacy" lead="What StartOva holds, what you can take, and how to close the account." needs="see what is stored">
+      <Unread />
       <Section title="Product analytics" actions={<Saved part="privacy" />}><Toggle label="Send anonymous usage" hint="Shows which parts get used. Server security logs are kept either way." checked={p.productAnalytics} disabled={busy} onChange={(productAnalytics) => void update('privacy', { productAnalytics })} /></Section>
       <Section title="What is stored">
         <KeyValue items={[['Identity', 'Email, linked Google or phone. Passwords only as hashes.'], ['Activity', 'Paper orders, positions, lessons, messages, alerts'], ['Security', 'Sign-ins and password changes, with address'], ['Broker', 'Access token, never shown']].map(([label, text]) => ({ label, value: <span className="font-normal">{text}</span> }))} />

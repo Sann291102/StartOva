@@ -348,10 +348,12 @@
   --amber: #8a3f06;
   --amber-bg: #fff3e0;
 }
-/* On the stage a chosen button is the strongest thing beside the picture. */
+/* On the stage a chosen button is the strongest thing beside the picture, also with the pointer
+   on it: each of these has to outweigh a hover class (.x:hover), or its light words stand on the
+   light ground of the hover. */
 .stage button[aria-pressed='true'],
 .stage button[aria-expanded='true'],
-.stage [aria-current='step'],
+.stage button[aria-current='step'],
 .stage [data-view-tabs] [aria-current='page'] {
   background: var(--text);
   color: var(--bg);
