@@ -102,7 +102,8 @@ export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, 
   const [pages, setPages] = useState({ bull: 0, bear: 0 });
   const [side, setSide] = useState<'bull' | 'bear'>('bull');
   const [all, setAll] = useState(false);
-  useEffect(() => { setPin(found); setPages({ bull: 0, bear: 0 }); }, [found, filter]);
+  // A panel that a search takes away under the pointer does not say that the pointer has left it.
+  useEffect(() => { setHover(null); setPin(found); setPages({ bull: 0, bear: 0 }); }, [found, filter]);
 
   const lead = useMemo(() => leaders(day, keep), [day, keep]);
   const page = { bull: Math.min(pages.bull, Math.max(0, Math.ceil(lead.bull.length / PER_SIDE) - 1)), bear: Math.min(pages.bear, Math.max(0, Math.ceil(lead.bear.length / PER_SIDE) - 1)) };
