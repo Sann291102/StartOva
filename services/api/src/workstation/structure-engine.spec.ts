@@ -8,6 +8,7 @@ import {
   closedCandles,
   fairValueGaps,
   latestBreak,
+  sessionKey,
   sessionVwap,
   swingPivots,
   sweeps,
@@ -30,6 +31,12 @@ function quiet(n: number, p: number): Array<[number, number, number, number]> {
 }
 
 describe('structure engine: inputs', () => {
+  it('names the IST day on both sides of IST midnight, whatever was asked before', () => {
+    const lastMs = Date.parse('2026-12-18T18:29:59.999Z');
+    expect([lastMs, lastMs + 1, lastMs].map(sessionKey)).toEqual(['2026-12-18', '2026-12-19', '2026-12-18']);
+    expect(() => sessionKey(Number.NaN)).toThrow(RangeError);
+  });
+
   it('drops the forming candle, duplicates and impossible bars', () => {
     const c = series([
       [10, 11, 9, 10.5],

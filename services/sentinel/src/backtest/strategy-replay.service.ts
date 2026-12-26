@@ -122,6 +122,7 @@ export class StrategyReplayService {
     // session has no next-bar fill inside that session, and reaching into the
     // next session's open would be a fill nobody could have got.
     const sessionKeys = bars.map((b) => istDateKey(b.timestamp));
+    const priorDays = priorDailyBars(dailyBars, sessionKeys);
 
     let windowStart = 0;
     for (let i = warmup; i < bars.length; i++) {
@@ -136,9 +137,8 @@ export class StrategyReplayService {
       while (windowStart < i && bars[windowStart].timestamp.getTime() < floor) windowStart++;
 
       const view = bars.slice(windowStart, i + 1);
-      const priorDay = priorDailyBar(dailyBars, sessionKeys[i]);
 
-      const snapshot = composeSnapshot(symbol, view, priorDay, {
+      const snapshot = composeSnapshot(symbol, view, priorDays[i], {
         vix: null,
         breadthRatio: null,
         optionChain: null,
@@ -200,19 +200,22 @@ export class StrategyReplayService {
 }
 
 /**
- * The newest daily bar STRICTLY BEFORE `sessionKey`.
+ * For each session key, the newest daily bar STRICTLY BEFORE it.
  *
  * Strictly, because the same day's daily bar contains that day's high, low and
  * close — handing it to a 09:20 decision is the purest form of look-ahead this
  * engine could commit, and it would silently improve every CPR strategy.
+ *
+ * Both lists ascend, so one walk answers for every bar. Looking each bar up from
+ * the start made the cost grow with bars times days.
  */
-export function priorDailyBar(dailyBars: Candle[], sessionKey: string): Candle | null {
-  let found: Candle | null = null;
-  for (const d of dailyBars) {
-    if (istDateKey(d.timestamp) >= sessionKey) break;
-    found = d;
-  }
-  return found;
+export function priorDailyBars(dailyBars: Candle[], sessionKeys: string[]): (Candle | null)[] {
+  const dailyKeys = dailyBars.map((d) => istDateKey(d.timestamp));
+  let next = 0;
+  return sessionKeys.map((key) => {
+    while (next < dailyKeys.length && dailyKeys[next] < key) next++;
+    return dailyBars[next - 1] ?? null;
+  });
 }
 
 /**

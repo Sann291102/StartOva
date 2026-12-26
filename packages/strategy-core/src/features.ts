@@ -212,8 +212,12 @@ export function composeSnapshot(
 export function sessionSlice(candles: Candle[]): Candle[] {
   const last = candles[candles.length - 1];
   if (!last) return [];
-  const day = last.timestamp.toDateString();
-  return candles.filter((c) => c.timestamp.toDateString() === day);
+  // The day's two ends, worked out once: naming the day of every candle as text
+  // took a fifth of a whole backtest.
+  const at = last.timestamp;
+  const from = new Date(at.getFullYear(), at.getMonth(), at.getDate()).getTime();
+  const to = new Date(at.getFullYear(), at.getMonth(), at.getDate() + 1).getTime();
+  return candles.filter((c) => c.timestamp.getTime() >= from && c.timestamp.getTime() < to);
 }
 
 /** Opening range from the first 30 minutes of the session. */
