@@ -1,15 +1,14 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Field, Section, Tag, Toggle, UiLink, Unavailable, cn } from '@startova/ui';
+import { Field, Section, Tag, Toggle, UiLink, cn } from '@startova/ui';
 import { ResetBalance } from '@/components/account/ResetBalance';
 import { CandlePreview } from '@/components/settings/CandlePreview';
 import { DotPreview } from '@/components/settings/DotPreview';
 import { api } from '@/lib/api';
 import { CANDLE_PAIRS as PAIRS, LANDING_ROUTES, type NotificationCategory, type StageDots, type ThemePreference } from '@/lib/settings/preferences';
 import { useSessionStore } from '@/lib/store/sessionStore';
-import { useSettingsStore } from '@/lib/store/settingsStore';
-import { Choice, Line, Saved, SettingsPage, choices } from './parts';
+import { Choice, Line, Saved, SettingsPage, Unread, choices, useChoices } from './parts';
 
 /** Every choice is kept in the account at once; there is no page to save. */
 
@@ -46,11 +45,10 @@ function Level() {
 }
 
 export function Preferences() {
-  const p = useSettingsStore((s) => s.prefs.general);
-  const update = useSettingsStore((s) => s.update);
-  const busy = useSettingsStore((s) => s.saveState.general === 'saving');
+  const { p, update, busy } = useChoices('general');
   return (
     <SettingsPage title="Preferences" lead="How StartOva behaves and what it opens on." needs="set your preferences">
+      <Unread />
       <Section title="StartOva" actions={<Saved part="general" />}>
         <div className={choices}>
           <Choice label="First page after sign-in" disabled={busy} value={p.landingRoute} options={LANDING_ROUTES} onChange={(landingRoute) => void update('general', { landingRoute })} />
@@ -75,11 +73,7 @@ const DOTS: ReadonlyArray<{ value: StageDots; label: string }> = [
 ];
 
 export function Appearance() {
-  const p = useSettingsStore((s) => s.prefs.appearance);
-  const update = useSettingsStore((s) => s.update);
-  // Before the account has answered, a choice would be put back, and would save the defaults over the rest.
-  const busy = useSettingsStore((s) => !s.loaded || s.saveState.appearance === 'saving');
-  const { failed, loading, hydrate } = useSettingsStore();
+  const { p, update, busy } = useChoices('appearance');
   const pair = PAIRS.find((x) => x.up === p.candleUp.toLowerCase() && x.down === p.candleDown.toLowerCase());
   const [own, setOwn] = useState(false);
   const colour = (label: string, key: 'candleUp' | 'candleDown' | 'dotUp' | 'dotDown') => (
@@ -87,7 +81,7 @@ export function Appearance() {
   );
   return (
     <SettingsPage title="Appearance" lead="How StartOva looks and how your charts are painted." needs="keep how StartOva looks">
-      {failed && <Unavailable reason="Your choices could not be read right now, so they cannot be changed. Nothing is lost." onRetry={() => void hydrate()} busy={loading} />}
+      <Unread />
       <Section title="Theme" meta="Applies at once" actions={<Saved part="appearance" />}>
         <div role="group" aria-label="Theme" className="grid gap-3 min-[420px]:grid-cols-2 min-[1200px]:grid-cols-4">
           {THEMES.map((t) => (
@@ -124,11 +118,10 @@ export function Appearance() {
 }
 
 export function Trading() {
-  const p = useSettingsStore((s) => s.prefs.trading);
-  const update = useSettingsStore((s) => s.update);
-  const busy = useSettingsStore((s) => s.saveState.trading === 'saving');
+  const { p, update, busy } = useChoices('trading');
   return (
     <SettingsPage title="Trading" lead="What the order ticket opens with, and how much it asks before sending." needs="set what the ticket opens with">
+      <Unread />
       <Section title="Order ticket" actions={<Saved part="trading" />}>
         <div className={choices}>
           <Choice label="Product" hint="Intraday closes the same day. Delivery needs full cash." disabled={busy} value={p.defaultProductType} options={[{ value: 'MIS', label: 'Intraday (MIS)' }, { value: 'CNC', label: 'Delivery (CNC)' }, { value: 'NRML', label: 'Normal (NRML)' }]} onChange={(defaultProductType) => void update('trading', { defaultProductType })} />
@@ -151,11 +144,10 @@ const KINDS: ReadonlyArray<[NotificationCategory, string, string]> = [
 ];
 
 export function Notifications() {
-  const p = useSettingsStore((s) => s.prefs.notifications);
-  const update = useSettingsStore((s) => s.update);
-  const busy = useSettingsStore((s) => s.saveState.notifications === 'saving');
+  const { p, update, busy } = useChoices('notifications');
   return (
     <SettingsPage title="Notifications" lead="Which messages reach you, and how." needs="choose what reaches you">
+      <Unread />
       <Section title="In StartOva" actions={<Saved part="notifications" />}>
         {KINDS.map(([kind, label, hint]) => <Toggle key={kind} label={label} hint={hint} checked={p.categories[kind]} disabled={busy} onChange={(on) => void update('notifications', { categories: { ...p.categories, [kind]: on } })} />)}
         <Toggle label="Sound" hint="A short chime while StartOva is open" checked={p.sound} disabled={busy} onChange={(sound) => void update('notifications', { sound })} />
