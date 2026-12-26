@@ -79,7 +79,8 @@ export class BillingFulfilmentService {
   ): Promise<boolean> {
     const res = await tx.billingOrder.updateMany({
       where: { id: orderId, status: { notIn: ['paid', 'refunded', 'partially_refunded'] } },
-      data: { ...data, status: 'paid', paidAt: new Date() } as never,
+      // An earlier try may have been declined; its reason does not belong on a paid order.
+      data: { ...data, status: 'paid', paidAt: new Date(), failureReason: null } as never,
     });
     return res.count === 1;
   }
@@ -405,6 +406,19 @@ export class BillingFulfilmentService {
     await this.sendPaidEmails(fulfilledOrder, item, periodEnd, piId, !isFirst);
   }
 
+  /**
+   * Stripe sends `invoice.payment_failed` for a first invoice as soon as the
+   * bank asks for its one-time code (3-D Secure), while the customer is still
+   * typing it. That is not a failure: the payment is judged by where it stands
+   * now. A renewal is different, because nobody is there to answer the bank.
+   */
+  private async firstPaymentStillOpen(invoice: Stripe.Invoice): Promise<boolean> {
+    const piId = firstInvoicePaymentIntentId(invoice);
+    if (!piId) return false;
+    const pi = await this.gateway.stripe.paymentIntents.retrieve(piId);
+    return ['requires_action', 'processing', 'succeeded'].includes(pi.status);
+  }
+
   async onInvoicePaymentFailed(eventInvoice: Stripe.Invoice) {
     const subId = this.subscriptionIdOf(eventInvoice);
     if (!subId || !eventInvoice.id) return;
@@ -413,6 +427,7 @@ export class BillingFulfilmentService {
     const item = billingItem(stripeSub.metadata?.itemId ?? '');
     const userId = stripeSub.metadata?.userId || (await this.customers.userIdForCustomer(idOf(stripeSub.customer)));
     if (!item || !userId) return;
+    if (invoice.billing_reason === 'subscription_create' && (await this.firstPaymentStillOpen(invoice))) return;
     const order =
       (await this.prisma.billingOrder.findUnique({ where: { stripeInvoiceId: invoice.id } })) ??
       (await this.prisma.billingOrder.upsert({

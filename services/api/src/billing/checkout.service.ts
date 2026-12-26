@@ -26,6 +26,9 @@ import {
   type BillingItem,
 } from './billing.catalog';
 
+/** Orders whose payment may still go through. */
+const OPEN_ORDER: BillingOrder['status'][] = ['pending', 'processing', 'failed'];
+
 export interface TaxLine {
   label: string;
   amountMinor: number;
@@ -674,22 +677,31 @@ export class CheckoutService {
    * the payment stands. It refreshes the RAW Stripe status for display
    * (`processing`, `requires_action`, ...) but never marks an order paid:
    * that only happens when the signed webhook arrives.
+   *
+   * "failed" is asked about again, because the same payment can still go
+   * through: a declined card, then another one. The write is limited to open
+   * orders, so it never covers a "paid" that arrived while Stripe was asked.
    */
   async confirm(userId: string, orderId: string) {
     const order = await this.prisma.billingOrder.findUnique({ where: { id: orderId } });
     if (!order || order.userId !== userId) throw new NotFoundException('Order not found.');
-    if (order.status === 'pending' || order.status === 'processing') {
+    if (OPEN_ORDER.includes(order.status)) {
+      const open = { id: order.id, status: { in: [...OPEN_ORDER] } };
       try {
         if (order.stripePaymentIntentId) {
           const pi = await this.gateway.stripe.paymentIntents.retrieve(order.stripePaymentIntentId);
-          const status = pi.status === 'processing' || pi.status === 'succeeded' ? 'processing' : order.status;
-          await this.prisma.billingOrder.update({ where: { id: order.id }, data: { paymentStatus: pi.status, status } });
+          const underWay = pi.status === 'processing' || pi.status === 'succeeded';
+          await this.prisma.billingOrder.updateMany({ where: open, data: { paymentStatus: pi.status, ...(underWay ? { status: 'processing' as const } : {}) } });
         } else if (order.stripeInvoiceId) {
           const inv = await this.gateway.stripe.invoices.retrieve(order.stripeInvoiceId, { expand: ['payments'] });
           const piId = firstInvoicePaymentIntentId(inv);
-          await this.prisma.billingOrder.update({
-            where: { id: order.id },
-            data: { paymentStatus: inv.status ?? order.paymentStatus, ...(piId ? { stripePaymentIntentId: piId } : {}) },
+          await this.prisma.billingOrder.updateMany({
+            where: open,
+            data: {
+              paymentStatus: inv.status ?? order.paymentStatus,
+              ...(inv.status === 'paid' ? { status: 'processing' as const } : {}),
+              ...(piId ? { stripePaymentIntentId: piId } : {}),
+            },
           });
         }
       } catch (err) {
