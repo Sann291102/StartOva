@@ -11,7 +11,7 @@
     "test:sentinel": "vitest run --config vitest.sentinel.config.mjs"
   },
   "dependencies": {
-    "@luxalgo/vela": "0.11.4",
+    "@luxalgo/vela": "0.11.7",
     "@startova/indicators": "*",
     "@startova/types": "*",
     "@startova/ui": "*",
