@@ -3,6 +3,7 @@ import {
   DEFAULT_DHAN_CONNECTION_LIMIT,
   DEFAULT_PINNED_OPTION_RADIUS,
   DEFAULT_SLOT_HEADROOM,
+  FOOTPRINT_TIER,
   FootprintRecorder,
   allocateFootprintBudget,
   checkDhanProfile,
@@ -13,6 +14,7 @@ import {
   footprintSetting,
   inSession,
   sessionStart,
+  shouldRecenterAtm,
   type DhanFootprintInstrument,
   type DhanProfileCheck,
   type FeedStatusEvent,
@@ -26,9 +28,10 @@ import {
   type MarketTick,
   type ScripMasterRow,
 } from '@startova/market-data';
-import { prismaFootprintStore } from './store';
+import { prismaFootprintStore, saveFootprintCoverage, type StoredCoverageRow } from './store';
 
 const FLUSH_MS = 2_000;
+const COVERAGE_SYNC_MS = 60_000;
 /** Connected, but no packet for this long during market hours: something is wrong. */
 const SILENT_MS = 60_000;
 /** Dhan is asked about the token at most this often. */
@@ -57,12 +60,43 @@ export interface FootprintCoverageRecord {
   key: string;
   exchange: string;
   symbol: string;
+  name: string;
   instrumentType: string;
+  underlying: string | null;
+  expiry: string | null;
+  strike: number | null;
+  optionType: string | null;
   priorityTier: number | null;
   coverageState: FootprintCoverageState;
   coverageReason: string;
   lastTradeAt: number | null;
   lastPacketAt: number | null;
+}
+
+export interface FootprintCoverageFilter {
+  type?: string;
+  underlying?: string;
+  state?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface FootprintCoverageSnapshot {
+  source: string;
+  now: number;
+  marketOpen: boolean;
+  budget: FootprintBudgetSummary;
+  totals: {
+    discovered: number;
+    subscribed: number;
+    excluded: number;
+    unavailable: number;
+    byState: Record<string, number>;
+    byType: Record<string, number>;
+  };
+  matched: number;
+  items: FootprintCoverageRecord[];
 }
 
 /**
@@ -82,6 +116,10 @@ export class DhanFootprintHost implements FootprintSource {
   private readonly unavailable: Array<{ key: string; exchange: string; symbol: string; instrumentType: string; reason: string }>;
   private readonly prisma = new PrismaClient();
   private readonly timer: NodeJS.Timeout;
+  private readonly coverageTimer: NodeJS.Timeout;
+  private readonly atmCentre = new Map<string, number>();
+  private readonly pinnedKeysByUnderlying = new Map<string, string[]>();
+  private readonly pinnedRadius: number;
   private state: FootprintFeedState = 'connecting';
   private since: number | null = null;
   private lastPacketAt = 0;
@@ -93,6 +131,7 @@ export class DhanFootprintHost implements FootprintSource {
     const useDiscoverAll = !rawSymbols?.trim() || footprintDiscoverAll(rawSymbols);
     const headroom = envInt(process.env.FOOTPRINT_SLOT_HEADROOM, DEFAULT_SLOT_HEADROOM, 0);
     const pinnedRadius = envInt(process.env.FOOTPRINT_PINNED_OPTION_RADIUS, DEFAULT_PINNED_OPTION_RADIUS, 0);
+    this.pinnedRadius = pinnedRadius;
     const limit = envInt(process.env.FOOTPRINT_CONNECTION_LIMIT, DEFAULT_DHAN_CONNECTION_LIMIT, 1);
 
     let candidates: DhanFootprintInstrument[];
@@ -142,6 +181,9 @@ export class DhanFootprintHost implements FootprintSource {
     void this.recorder.load();
     void this.checkToken();
     this.timer = setInterval(() => void this.recorder.flush(), FLUSH_MS);
+    this.coverageTimer = setInterval(() => void this.syncCoverage(), COVERAGE_SYNC_MS);
+    this.coverageTimer.unref();
+    void this.syncCoverage();
   }
 
   get instruments(): readonly DhanFootprintInstrument[] {
@@ -238,6 +280,73 @@ export class DhanFootprintHost implements FootprintSource {
   }
 
   /**
+   * Dynamically recenters Tier 2 pinned current-expiry ATM ± N index options
+   * when live spot prices drift by at least one strike step. Never exceeds
+   * the connection slot budget.
+   */
+  recenterAtm(
+    rows: readonly ScripMasterRow[],
+    indexSpots: ReadonlyMap<string, number>,
+    currentTotalSubscribed: number,
+    onAdd: (instruments: DhanFootprintInstrument[]) => void,
+    onRemove: (refs: Array<{ exchangeSegment: string; securityId: string }>) => void,
+  ): void {
+    if (!indexSpots.size) return;
+    const candidatesToCheck = new Map<string, number>();
+    for (const [underlying, spot] of indexSpots) {
+      if (!Number.isFinite(spot) || spot <= 0) continue;
+      // Estimate strike step conservatively (50 for NIFTY/FINNIFTY, 100 for BANKNIFTY/SENSEX/BANKEX, 25 for MIDCPNIFTY).
+      const step = underlying === 'MIDCPNIFTY' ? 25 : underlying === 'NIFTY' || underlying === 'FINNIFTY' ? 50 : 100;
+      if (shouldRecenterAtm(this.atmCentre.get(underlying) ?? null, spot, step)) {
+        candidatesToCheck.set(underlying, spot);
+      }
+    }
+    if (!candidatesToCheck.size) return;
+
+    const discovered = discoverFootprintUniverse(rows, {
+      indexSpots: candidatesToCheck,
+      pinnedOptionRadius: this.pinnedRadius,
+    });
+    const toAdd: DhanFootprintInstrument[] = [];
+    const toRemoveRefs: Array<{ exchangeSegment: string; securityId: string }> = [];
+    let runningTotal = currentTotalSubscribed;
+
+    for (const [underlying, spot] of candidatesToCheck) {
+      const desired = discovered.pinnedIndexOptions.filter((o) => o.underlying === underlying);
+      if (!desired.length) continue;
+      const desiredKeys = new Set(desired.map((o) => o.key));
+      const previousKeys = this.pinnedKeysByUnderlying.get(underlying) ?? [];
+
+      const removedKeys = previousKeys.filter((k) => !desiredKeys.has(k));
+      for (const k of removedKeys) {
+        const inst = this.instrumentMap.get(k);
+        if (inst && inst.priorityTier === FOOTPRINT_TIER.PINNED_INDEX_OPTIONS) {
+          toRemoveRefs.push({ exchangeSegment: inst.exchangeSegment, securityId: inst.securityId });
+          runningTotal = Math.max(0, runningTotal - 1);
+        }
+      }
+      if (removedKeys.length) this.unregister(removedKeys);
+
+      const fresh = desired.filter((o) => !this.instrumentMap.has(o.key));
+      const room = this.availableSlots(runningTotal);
+      const allowed = fresh.slice(0, room);
+      if (allowed.length) {
+        this.register(allowed);
+        toAdd.push(...allowed);
+        runningTotal += allowed.length;
+      }
+      this.pinnedKeysByUnderlying.set(
+        underlying,
+        desired.filter((o) => this.instrumentMap.has(o.key)).map((o) => o.key),
+      );
+      this.atmCentre.set(underlying, spot);
+    }
+
+    if (toRemoveRefs.length) onRemove(toRemoveRefs);
+    if (toAdd.length) onAdd(toAdd);
+  }
+
+  /**
    * Honest per-instrument coverage snapshot: marks an instrument `RECORDING` ONLY
    * when actual trade-volume deltas have been received and recorded.
    */
@@ -264,8 +373,13 @@ export class DhanFootprintHost implements FootprintSource {
         key: inst.key,
         exchange: inst.exchange,
         symbol: inst.symbol,
-        instrumentType: inst.instrumentType ?? 'EQUITY',
-        priorityTier: inst.priorityTier ?? null,
+        name: inst.name,
+        instrumentType: inst.instrumentType,
+        underlying: inst.underlying ?? null,
+        expiry: inst.expiry ?? null,
+        strike: inst.strike ?? null,
+        optionType: inst.optionType ?? null,
+        priorityTier: inst.priorityTier,
         coverageState,
         coverageReason,
         lastTradeAt,
@@ -277,8 +391,13 @@ export class DhanFootprintHost implements FootprintSource {
         key: ex.item.key,
         exchange: ex.item.exchange,
         symbol: ex.item.symbol,
-        instrumentType: ex.item.instrumentType ?? 'EQUITY',
-        priorityTier: ex.item.priorityTier ?? null,
+        name: ex.item.name,
+        instrumentType: ex.item.instrumentType,
+        underlying: ex.item.underlying ?? null,
+        expiry: ex.item.expiry ?? null,
+        strike: ex.item.strike ?? null,
+        optionType: ex.item.optionType ?? null,
+        priorityTier: ex.item.priorityTier,
         coverageState: ex.coverageState,
         coverageReason: ex.coverageReason,
         lastTradeAt: null,
@@ -290,7 +409,12 @@ export class DhanFootprintHost implements FootprintSource {
         key: un.key,
         exchange: un.exchange,
         symbol: un.symbol,
+        name: un.symbol,
         instrumentType: un.instrumentType,
+        underlying: null,
+        expiry: null,
+        strike: null,
+        optionType: null,
         priorityTier: null,
         coverageState: 'UNAVAILABLE_PROVIDER',
         coverageReason: un.reason,
@@ -299,6 +423,79 @@ export class DhanFootprintHost implements FootprintSource {
       });
     }
     return out;
+  }
+
+  /** Summary + filtered/paginated coverage view for `/footprint/coverage`. */
+  coverageSnapshot(filter: FootprintCoverageFilter = {}): FootprintCoverageSnapshot {
+    const all = this.coverage();
+    const byState: Record<string, number> = {};
+    const byType: Record<string, number> = {};
+    for (const r of all) {
+      byState[r.coverageState] = (byState[r.coverageState] ?? 0) + 1;
+      byType[r.instrumentType] = (byType[r.instrumentType] ?? 0) + 1;
+    }
+    const typeF = filter.type?.trim().toUpperCase();
+    const underlyingF = filter.underlying?.trim().toUpperCase();
+    const stateF = filter.state?.trim().toUpperCase();
+    const qF = filter.q?.trim().toUpperCase();
+    const filtered = all.filter((r) => {
+      if (typeF && r.instrumentType !== typeF) return false;
+      if (underlyingF && (r.underlying ?? '').toUpperCase() !== underlyingF) return false;
+      if (stateF && r.coverageState !== stateF) return false;
+      if (qF && !r.symbol.includes(qF) && !r.name.toUpperCase().includes(qF) && !r.key.includes(qF)) return false;
+      return true;
+    });
+    const limit = Math.min(200, Math.max(1, filter.limit ?? 50));
+    const offset = Math.max(0, filter.offset ?? 0);
+    return {
+      source: this.name,
+      now: this.now(),
+      marketOpen: this.marketOpen(),
+      budget: this.budgetSummary,
+      totals: {
+        discovered: all.length,
+        subscribed: this.instrumentMap.size,
+        excluded: this.excluded.length,
+        unavailable: this.unavailable.length,
+        byState,
+        byType,
+      },
+      matched: filtered.length,
+      items: filtered.slice(offset, offset + limit),
+    };
+  }
+
+  private async syncCoverage(): Promise<void> {
+    try {
+      const records = this.coverage();
+      const rows: StoredCoverageRow[] = records.map((r) => {
+        const inst = this.instrumentMap.get(r.key);
+        const vol = this.recorder.volume(r.key);
+        return {
+          exchange: r.exchange,
+          symbol: r.symbol,
+          instrumentType: r.instrumentType,
+          underlying: r.underlying,
+          expiry: r.expiry,
+          strike: r.strike,
+          optionType: r.optionType,
+          securityId: inst?.securityId ?? null,
+          displayName: r.name,
+          lotSize: inst?.lotSize ?? null,
+          tickSize: inst?.tickSize ?? 0.05,
+          priorityTier: r.priorityTier ?? 4,
+          coverageState: r.coverageState,
+          coverageReason: r.coverageReason,
+          lastTradeAt: r.lastTradeAt,
+          lastPacketAt: r.lastPacketAt,
+          dayVolumeExchange: vol.exchange,
+          dayVolumeRecorded: vol.recorded,
+        };
+      });
+      await saveFootprintCoverage(this.prisma, this.name, rows);
+    } catch (err) {
+      console.warn(`[footprint] coverage sync failed: ${err instanceof Error ? err.message.split('\n').pop() : String(err)}`);
+    }
   }
 
   feed() {
@@ -322,6 +519,7 @@ export class DhanFootprintHost implements FootprintSource {
 
   async stop(): Promise<void> {
     clearInterval(this.timer);
+    clearInterval(this.coverageTimer);
     await this.recorder.flush();
     await this.prisma.$disconnect();
   }

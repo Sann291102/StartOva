@@ -7,7 +7,8 @@ import { AuthGuard } from '../auth/auth.guard';
 import { IntelligenceAccessGuard } from '../workstation/intelligence-access.guard';
 import type { PrismaService } from '../prisma/prisma.service';
 import { FootprintGuard, decideFootprint, type FootprintAccessService } from './footprint.access';
-import { BarsQuery, CandlesQuery, FootprintAccessController, FootprintController, MAX_CHARTS, readCharts } from './footprint.controller';
+import { CoverageQuery, BarsQuery, CandlesQuery, FootprintAccessController, FootprintController, MAX_CHARTS, readCharts } from './footprint.controller';
+import { FootprintRetentionService, footprintRetentionDays } from './footprint-retention.service';
 import { FootprintService } from './footprint.service';
 
 describe('who sees the footprint', () => {
@@ -39,11 +40,39 @@ describe('what the routes accept', () => {
     expect(bad(BarsQuery, { charts: Array(MAX_CHARTS).fill('BSE:RELIANCE:15:1798084500000').join(',') })).toBe(false);
     for (const charts of [Array(MAX_CHARTS + 1).fill(one).join(','), 'MCX:GOLD:5', 'NSE:A:3', 'NSE:a:5', "NSE:A';--:5", '', `${one},`]) expect(bad(BarsQuery, { charts })).toBe(true);
     expect(bad(CandlesQuery, { key: 'BSE:TCS', tf: '15' })).toBe(false);
+    expect(bad(CandlesQuery, { key: 'NSE_FNO:NIFTY-DEC2026-24000-CE', tf: '5' })).toBe(false);
+    expect(bad(BarsQuery, { charts: 'NSE_FNO:NIFTY-DEC2026-24000-CE:5,BSE_FNO:SENSEX-DEC2026-80000-PE:1' })).toBe(false);
     expect(bad(CandlesQuery, { key: 'BSE:TCS/../x', tf: '15' })).toBe(true);
     expect(bad(CandlesQuery, { key: 'BSE:TCS', tf: '60' })).toBe(true);
+    expect(bad(CoverageQuery, { type: 'OPTIDX', underlying: 'NIFTY', state: 'RECORDING', limit: '50', offset: '0' })).toBe(false);
+    expect(bad(CoverageQuery, { type: 'INVALID' })).toBe(true);
+    expect(bad(CoverageQuery, { limit: '500' })).toBe(true);
   });
   it('reads them', () => {
     expect(readCharts('NSE:A:5,BSE:A:1:1798084500000')).toEqual([{ key: 'NSE:A', timeframe: 5 }, { key: 'BSE:A', timeframe: 1, from: 1798084500000 }]);
+  });
+});
+
+describe('footprint retention policy', () => {
+  it('defaults to 30 days, accepts 0 to disable, and ignores invalid values', () => {
+    expect(footprintRetentionDays(undefined)).toBe(30);
+    expect(footprintRetentionDays('')).toBe(30);
+    expect(footprintRetentionDays('0')).toBe(0);
+    expect(footprintRetentionDays('14')).toBe(14);
+    expect(footprintRetentionDays('-5')).toBe(30);
+    expect(footprintRetentionDays('abc')).toBe(30);
+  });
+
+  it('prunes only when running on the leader replica', async () => {
+    const deleteMany = vi.fn().mockResolvedValue({ count: 12 });
+    const prisma = { footprintMinute: { deleteMany } } as unknown as PrismaService;
+    const follower = new FootprintRetentionService(prisma, { isLeader: () => false, register: vi.fn() } as never);
+    expect(await follower.pruneOnce(Date.parse('2026-12-29T00:00:00Z'))).toBe(0);
+    expect(deleteMany).not.toHaveBeenCalled();
+
+    const leader = new FootprintRetentionService(prisma, { isLeader: () => true, register: vi.fn() } as never);
+    expect(await leader.pruneOnce(Date.parse('2026-12-29T00:00:00Z'))).toBe(12);
+    expect(deleteMany).toHaveBeenCalledOnce();
   });
 });
 

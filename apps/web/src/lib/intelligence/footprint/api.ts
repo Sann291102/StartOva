@@ -10,6 +10,10 @@ import { mergeCandles, type FootprintCandleBar, type FootprintSeriesBar } from '
 export type FootprintMinutes = 1 | 5 | 15;
 export interface FootprintChart { key: string; minutes: FootprintMinutes }
 
+export type FootprintSegment = 'NSE' | 'BSE' | 'NSE_FNO' | 'BSE_FNO';
+export type FootprintInstrumentKind = 'EQUITY' | 'INDEX_FUT' | 'STOCK_FUT' | 'OPTIDX' | 'OPTSTK';
+export type FootprintCoverageState = 'RECORDING' | 'SUBSCRIBED_NO_TICKS' | 'UNSUBSCRIBED_BUDGET' | 'UNAVAILABLE_PROVIDER' | 'MARKET_CLOSED' | 'HIST_ONLY';
+
 /** Mirrors `FootprintScreenStatus` in services/api/src/footprint/footprint.service.ts. */
 export interface FootprintStatus {
   source: string;
@@ -18,7 +22,60 @@ export interface FootprintStatus {
   marketOpen: boolean;
   feed: { state: 'connected' | 'connecting' | 'disconnected' | 'auth' | 'unreachable'; since: number | null; reason: string | null };
   storage: { ok: boolean; reason: string | null };
-  instruments: { key: string; exchange: 'NSE' | 'BSE'; symbol: string; name: string; tickSize: number; lastTradeAt: number | null }[];
+  instruments: {
+    key: string;
+    exchange: FootprintSegment;
+    symbol: string;
+    name: string;
+    tickSize: number;
+    lastTradeAt: number | null;
+    instrumentType?: FootprintInstrumentKind;
+    underlying?: string;
+    expiry?: string;
+    strike?: number;
+    optionType?: 'CE' | 'PE';
+    coverageState?: FootprintCoverageState;
+    coverageReason?: string;
+  }[];
+}
+
+export interface FootprintCoverageResponse {
+  source: string;
+  now: number;
+  marketOpen: boolean;
+  budget: {
+    limit: number;
+    headroom: number;
+    usable: number;
+    reservedExternal: number;
+    subscribedCount: number;
+    excludedCount: number;
+  };
+  totals: {
+    discovered: number;
+    subscribed: number;
+    excluded: number;
+    unavailable: number;
+    byState: Record<string, number>;
+    byType: Record<string, number>;
+  };
+  matched: number;
+  items: {
+    key: string;
+    exchange: string;
+    symbol: string;
+    name: string;
+    instrumentType: string;
+    underlying: string | null;
+    expiry: string | null;
+    strike: number | null;
+    optionType: string | null;
+    priorityTier: number | null;
+    coverageState: FootprintCoverageState;
+    coverageReason: string;
+    lastTradeAt: number | null;
+    lastPacketAt: number | null;
+  }[];
 }
 interface BarsAnswer { status: FootprintStatus; charts: { key: string; timeframe: FootprintMinutes; bars: FootprintSeriesBar[] }[] }
 
@@ -36,6 +93,21 @@ export function useFootprintOffered() {
 
 export function useFootprintStatus(enabled = true) {
   return useQuery({ queryKey: ['intelligence', 'footprint', 'status'], queryFn: () => api('/footprint/status') as Promise<FootprintStatus>, enabled, staleTime: 60_000, retry: 1 });
+}
+
+export function useFootprintCoverage(params: { type?: string; underlying?: string; state?: string; q?: string; limit?: number; offset?: number }, enabled = true) {
+  const qs = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== '') qs.set(k, String(v));
+  }
+  const suffix = qs.size ? `?${qs.toString()}` : '';
+  return useQuery({
+    queryKey: ['intelligence', 'footprint', 'coverage', suffix],
+    queryFn: () => api(`/footprint/coverage${suffix}`) as Promise<FootprintCoverageResponse>,
+    enabled,
+    staleTime: 15_000,
+    retry: 1,
+  });
 }
 
 const LIVE_MS = 2_000;
