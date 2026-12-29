@@ -216,7 +216,7 @@ const INTELLIGENCE_TOOLS: ReadonlySet<string> = new Set(['get_structure_findings
 /**
  * Tara AI's scoped, read-only (+ safe UI action request) tool registry.
  *
- * All 15 blueprint tools live here behind `DefaultToolRegistry`. There is NO
+ * All 16 blueprint tools live here behind `DefaultToolRegistry`. There is NO
  * order placement, prefill, modification, cancellation, square-off, billing,
  * broker credential, account deletion, agent start/stop, or admin tool in this
  * registry by construction.
@@ -1110,13 +1110,22 @@ export class TaraToolsService {
         if (!FOOTPRINT_TFS.has(tfNum)) {
           return unavailableEnvelope('get_footprint_summary', 'footprint', 'Timeframe must be 1, 5, or 15 minutes.');
         }
-        const summary = await withTimeout(this.footprint.summary(key, tfNum as 1 | 5 | 15), TOOL_TIMEOUT_MS, 'footprint summary');
+        const summary = await this.footprint.summary(key, tfNum as 1 | 5 | 15);
         if (!summary.available) {
           return unavailableEnvelope('get_footprint_summary', 'footprint', summary.reason);
         }
+        const staleMs = Math.max(5 * 60_000, tfNum * 60_000 * 2);
+        const freshness: ToolFreshness =
+          summary.dataKind !== 'REALTIME_RECORDED'
+            ? 'unknown'
+            : !summary.marketOpen
+              ? 'closed'
+              : summary.dataAgeMs > staleMs
+                ? 'stale'
+                : 'live';
         return okEnvelope('get_footprint_summary', 'footprint', summary, {
           asOf: new Date(summary.latestBarTime).toISOString(),
-          freshness: summary.dataKind === 'REALTIME_RECORDED' ? 'live' : 'unknown',
+          freshness,
           note: summary.note,
         });
       },

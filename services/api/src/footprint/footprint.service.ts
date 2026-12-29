@@ -49,6 +49,9 @@ export type FootprintSummary =
       timeframe: FootprintTimeframe;
       sideMethod: 'ESTIMATED_TICK_RULE' | 'EXCHANGE_REPORTED';
       dataKind: 'REALTIME_RECORDED' | 'HISTORICAL_BACKFILL' | 'UNKNOWN';
+      testData: boolean;
+      marketOpen: boolean;
+      feedState: FootprintScreenStatus['feed']['state'];
       barsAnalyzed: number;
       latestBarTime: number;
       dataAgeMs: number;
@@ -125,24 +128,37 @@ export class FootprintService {
     let oiDeltaTotal = 0;
     let hasOiDelta = false;
     let latestOi: number | null = null;
-    let dataKind: 'REALTIME_RECORDED' | 'HISTORICAL_BACKFILL' | 'UNKNOWN' = 'UNKNOWN';
+    // Conservative provenance across the whole aggregated window: never mask UNKNOWN or HISTORICAL_BACKFILL rows.
+    let hasUnknownKind = false;
+    let hasBackfillKind = false;
+    let allExchangeReported = true;
 
     for (const r of visible) {
-      const levels = (r.levels as unknown as FootprintLevel[]) ?? [];
-      for (const l of levels) {
-        estimatedSellVolume += l.sellVolume;
-        estimatedBuyVolume += l.buyVolume;
-        levelTotals.set(l.price, (levelTotals.get(l.price) ?? 0) + l.sellVolume + l.buyVolume);
+      const rawLevels = Array.isArray(r.levels) ? r.levels : [];
+      for (const entry of rawLevels) {
+        if (!entry || typeof entry !== 'object') continue;
+        const l = entry as Partial<FootprintLevel>;
+        if (!Number.isFinite(l.price) || !Number.isFinite(l.buyVolume) || !Number.isFinite(l.sellVolume)) continue;
+        estimatedSellVolume += l.sellVolume!;
+        estimatedBuyVolume += l.buyVolume!;
+        levelTotals.set(l.price!, (levelTotals.get(l.price!) ?? 0) + l.sellVolume! + l.buyVolume!);
       }
       if (r.openInterest !== null) latestOi = r.openInterest;
       if (r.oiDelta !== null) {
         oiDeltaTotal += r.oiDelta;
         hasOiDelta = true;
       }
-      if (r.dataKind === 'REALTIME_RECORDED' || r.dataKind === 'HISTORICAL_BACKFILL') {
-        dataKind = r.dataKind;
-      }
+      if (r.dataKind === 'HISTORICAL_BACKFILL') hasBackfillKind = true;
+      else if (r.dataKind !== 'REALTIME_RECORDED') hasUnknownKind = true;
+      if (r.sideMethod !== 'EXCHANGE_REPORTED') allExchangeReported = false;
     }
+
+    const dataKind: 'REALTIME_RECORDED' | 'HISTORICAL_BACKFILL' | 'UNKNOWN' = hasUnknownKind
+      ? 'UNKNOWN'
+      : hasBackfillKind
+        ? 'HISTORICAL_BACKFILL'
+        : 'REALTIME_RECORDED';
+    const sideMethod: 'ESTIMATED_TICK_RULE' | 'EXCHANGE_REPORTED' = allExchangeReported ? 'EXCHANGE_REPORTED' : 'ESTIMATED_TICK_RULE';
 
     let pocPrice: number | null = null;
     let pocVol = -1;
@@ -163,10 +179,16 @@ export class FootprintService {
         high: Number(r.high),
         low: Number(r.low),
         close: Number(r.close),
-        levels: r.levels as unknown as FootprintLevel[],
+        levels: Array.isArray(r.levels) ? (r.levels as unknown as FootprintLevel[]) : [],
       })),
       timeframe,
     ).length;
+
+    const provenanceNote =
+      sideMethod === 'EXCHANGE_REPORTED'
+        ? 'Aggressor side reported by the exchange. Observational context only.'
+        : 'Buy/sell side split and delta are estimated via the tick rule from quote data; the exchange does not report aggressor side. Observational context only.';
+    const note = status.testData ? `TEST DATA: ${provenanceNote}` : provenanceNote;
 
     return {
       available: true,
@@ -174,8 +196,11 @@ export class FootprintService {
       exchange,
       symbol,
       timeframe,
-      sideMethod: latest.sideMethod === 'EXCHANGE_REPORTED' ? 'EXCHANGE_REPORTED' : 'ESTIMATED_TICK_RULE',
+      sideMethod,
       dataKind,
+      testData: status.testData,
+      marketOpen: status.marketOpen,
+      feedState: status.feed.state,
       barsAnalyzed,
       latestBarTime,
       dataAgeMs: Math.max(0, status.now - (latestBarTime + MINUTE)),
@@ -186,7 +211,7 @@ export class FootprintService {
       pocPrice,
       openInterest: latestOi,
       oiDelta: hasOiDelta ? oiDeltaTotal : null,
-      note: 'Buy/sell side split and delta are estimated via the tick rule from quote data; the exchange does not report aggressor side. Observational context only.',
+      note,
     };
   }
 
