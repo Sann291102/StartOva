@@ -53,6 +53,8 @@ function AutopilotBody({ s }: { s: AutopilotStatus }) {
     >
       {!s.access.allowed ? (
         <p className="text-[12.5px] text-slate-400" data-testid="intel-autopilot-no-access">{s.access.text}</p>
+      ) : s.addon?.held === false ? (
+        <p className="text-[12.5px] text-slate-400" data-testid="intel-autopilot-no-addon">{s.addon.text ?? 'Autonomous Paper Trading is an add-on to StartOva Intelligence. Add it from the Intelligence plans to let the agent trade your paper account.'}</p>
       ) : !s.consent.current ? (
         <div data-testid="intel-autopilot-terms" className="space-y-3 text-[12.5px]">
           <ul className="list-disc space-y-1.5 pl-5 text-slate-300">
