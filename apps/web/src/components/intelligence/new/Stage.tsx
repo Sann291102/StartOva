@@ -12,6 +12,7 @@ import { useArrival } from '@/lib/intelligence/stage/arrival';
 import { dotColours, hasLine } from '@/lib/intelligence/stage/flow';
 import { useSettingsStore } from '@/lib/store/settingsStore';
 import { LineLight } from './LineLight';
+import { ScannerSweep } from './ScannerSweep';
 import { StockPeek, usePeek, type PeekMinutes, type Spot } from './StockPeek';
 import { TravelDots } from './TravelDots';
 import { useStageBars } from './useStageDay';
@@ -103,6 +104,7 @@ export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, 
   const [block, setBlock] = useState<string | null>(null);
   const [pin, setPin] = useState<string | null>(null);
   const [loud, setLoud] = useState(false);
+  const [scanner, setScanner] = useState(true);
   const [pages, setPages] = useState({ bull: 0, bear: 0 });
   const [side, setSide] = useState<'bull' | 'bear'>('bull');
   const [all, setAll] = useState(false);
@@ -180,12 +182,13 @@ export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, 
         <>
           {steps.map((s, i) => <Button key={s.name} variant="outline" size="sm" className="!px-3 !text-[13px]" aria-current={player.current === i ? 'step' : undefined} onClick={() => player.go(i)}>{i + 1}. {s.name}</Button>)}
           <Button variant="outline" size="sm" className="!px-3 !text-[13px]" aria-pressed={loud} onClick={() => setLoud(!loud)}>Show every line</Button>
+          <Button variant="outline" size="sm" className="!px-3 !text-[13px]" aria-pressed={scanner} data-testid="stage-scanner-toggle" onClick={() => setScanner(!scanner)}>{scanner ? 'Scanner: ON' : 'Scanner: OFF'}</Button>
         </>
       )}
       {pin !== null && <Button variant="outline" size="sm" className="min-w-0 !px-3 !text-[13px]" data-testid="stage-line-open" onClick={() => onLine(pin)}><span className="truncate">{lineOpens === 'footprint' ? 'Footprint' : 'Record'} of {pin}</span></Button>}
     </>
   );
-  const shared = { day, k, lit, set, block: sector, filtered: keep !== null, loud, playing: player.playing, onHover: point, onPin: (s: string | null) => setPin(s), onLine, arrivals, panels, onDrag: player.drag };
+  const shared = { day, k, lit, set, block: sector, filtered: keep !== null, loud, playing: player.playing, scanner, onHover: point, onPin: (s: string | null) => setPin(s), onLine, arrivals, panels, onDrag: player.drag };
 
   if (phone) {
     const list = lead[side];
@@ -235,8 +238,8 @@ export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, 
   const at = (n: number): CSSProperties => ({ left: `calc(var(--u)*640)`, top: `calc(var(--u)*${n})` });
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="intel-stage" data-at={day.label(k)}>
-      <div className="overflow-x-auto overflow-y-hidden">
-        <div className="min-w-[1080px] [container-type:inline-size]">
+      <div className="flex min-h-0 flex-1 items-start justify-center overflow-x-auto overflow-y-hidden pb-1">
+        <div className="w-full min-w-[960px] [container-type:inline-size]">
           <div
             className="relative [--u:calc(100cqw/1452)]"
             onPointerMove={(e) => {
@@ -269,9 +272,9 @@ export function Stage({ day, keep, filter, found, dark, guide, onGuide, onOpen, 
           </div>
         </div>
       </div>
-      <div className="sticky bottom-0 z-[6] mt-auto flex min-h-[72px] flex-wrap items-center gap-[7px] border-t border-border bg-bg py-2 pr-[92px]">
+      <div className="sticky bottom-0 z-[6] mt-auto mb-2 flex min-h-[38px] flex-wrap items-center gap-[6px] border-t border-border bg-bg py-1 pr-[76px]">
         {buttons}
-        <span className="ml-auto text-right text-[12px] leading-snug text-muted">{foot}</span>
+        <span className="ml-auto text-right text-[11px] leading-tight text-muted">{foot}</span>
       </div>
     </div>
   );
@@ -286,6 +289,7 @@ interface PictureProps {
   filtered: boolean;
   loud: boolean;
   playing: boolean;
+  scanner: boolean;
   /** The block of the bar that is lit as a whole, or -1. */
   block: number;
   /** The stock under the pointer, and the block when the pointer is on the bar. */
@@ -301,7 +305,7 @@ interface PictureProps {
 }
 
 /** The lines of all stocks, the middle one, and the bar that counts them. */
-function Picture({ frame: f, day, k, lit, set, block, filtered, loud, playing, onHover, onPin, onLine, arrivals, panels, onDrag, children }: PictureProps) {
+function Picture({ frame: f, day, k, lit, set, block, filtered, loud, playing, scanner, onHover, onPin, onLine, arrivals, panels, onDrag, children }: PictureProps) {
   const id = useId();
   const looks = useSettingsStore((q) => q.prefs.appearance);
   const dots = dotColours(looks);
@@ -450,6 +454,7 @@ function Picture({ frame: f, day, k, lit, set, block, filtered, loud, playing, o
         <rect x={f.barX} y={f.top} width={f.barW} height={f.bottom - f.top} fill="transparent" className={index >= 0 ? 'cursor-pointer' : undefined} data-testid="stage-bar" onPointerMove={onBar} onPointerDown={(e) => press(e, onBar)} onPointerLeave={() => onHover(null)} onClick={release} />
       </svg>
       {dots && <TravelDots frame={f} day={day} k={k} scale={s} panels={panels} lit={lit} set={set} filtered={filtered} colours={dots} />}
+      {desk && <ScannerSweep enabled={scanner && !playing} zeroY={s.zero} />}
       {/* Words of the picture that the dots must not cover. */}
       {desk && (
         <svg viewBox={`0 0 ${f.w} ${f.h}`} className="pointer-events-none absolute inset-x-0 top-0 w-full overflow-visible">
@@ -602,7 +607,7 @@ function Tile({ g, q, v, colour }: { g: Slot; q: StageStock; v: number | null; c
   const p = q.profile && profilePaths(q.profile, { x: g.x + 6, y: g.y + 18, w: g.w - 12, h: g.h - 22 });
   return (
     <>
-      <text x={g.x + 6} y={g.y + 13} fontWeight="700" fill="var(--text)" textLength={q.symbol.length > 9 ? g.w - 62 : undefined} lengthAdjust="spacingAndGlyphs">{q.symbol}</text>
+      <text x={g.x + 6} y={g.y + 13} fontWeight="700" fill="var(--text)" textLength={q.symbol.length > 7 ? g.w - 58 : undefined} lengthAdjust="spacingAndGlyphs">{q.symbol}</text>
       <text x={g.x + g.w - 5} y={g.y + 13} textAnchor="end" fill={colour}>{v === null ? '–' : move(v)}</text>
       {p ? <><path d={p.up} fill="var(--green)" /><path d={p.down} fill="var(--red)" /></> : <text x={g.x + 6} y={g.y + 30} fontSize="11" fill="var(--muted)">No volume read</text>}
     </>
@@ -628,8 +633,8 @@ function Card({ g, q, v, colour, place, of, k, day, bars, end }: { g: Slot; q: S
   const inRange = lo !== null && hi !== null && Number.isFinite(lo) && Number.isFinite(hi) && hi > lo && price !== null ? Math.max(0, Math.min(1, (price - lo) / (hi - lo))) : null;
   return (
     <>
-      <text x={g.x + 10} y={g.y + 18} fontSize="15" fontWeight="700" fill="var(--text)">{q.symbol}</text>
-      <text x={g.x + 188} y={g.y + 18} textAnchor="end" fill="var(--muted)">{place >= 0 ? `${nth(place + 1)} of ${of}` : ''}</text>
+      <text x={g.x + 10} y={g.y + 18} fontSize="15" fontWeight="700" fill="var(--text)" textLength={q.symbol.length > 8 ? 104 : undefined} lengthAdjust="spacingAndGlyphs">{q.symbol}</text>
+      <text x={g.x + 188} y={g.y + 18} textAnchor="end" fontSize="11.5" fill="var(--muted)">{place >= 0 ? `${nth(place + 1)} of ${of}` : ''}</text>
       <text x={g.x + 10} y={g.y + 42} fontSize="21" fontWeight="700" fill={colour}>{v === null ? '–' : move(v)}</text>
       <text x={g.x + 188} y={g.y + 42} textAnchor="end" fill="var(--text)">{price === null ? '' : `₹${rupees(price)}`}</text>
       <text x={g.x + 10} y={g.y + 59} fill="var(--text)">{end ? (q.state ?? 'No setup now') : `At ${day.label(k)}`}</text>
@@ -638,8 +643,8 @@ function Card({ g, q, v, colour, place, of, k, day, bars, end }: { g: Slot; q: S
       <rect x={cx} y={top} width={cw} height={h} fill="var(--card)" />
       {c && bars.length > 0 ? <><path d={c.up} fill="var(--green)" stroke="var(--green)" strokeWidth=".7" /><path d={c.down} fill="var(--red)" stroke="var(--red)" strokeWidth=".7" /></> : <text x={cx + 8} y={top + 18} fill="var(--muted)">{q.path && !bars ? 'Loading the candles' : 'No candles read'}</text>}
       <path d={`M${cx} ${y(before).toFixed(1)}h${cw}`} stroke="var(--text)" strokeWidth="1.2" />
-      {inRange !== null && <><rect x={cx} y={g.y + g.h - 25} width={cw} height="4" fill="var(--border)" /><rect x={cx} y={g.y + g.h - 25} width={cw * inRange} height="4" fill={g.side === 'bull' ? 'var(--green)' : 'var(--red)'} /><rect x={cx + cw * inRange - 1.2} y={g.y + g.h - 28} width="2.4" height="10" fill="var(--text)" /><text x={cx} y={g.y + g.h - 7} fill="var(--muted)">Low {whole(lo!)}</text><text x={cx + cw} y={g.y + g.h - 7} textAnchor="end" fill="var(--muted)">High {whole(hi!)}</text></>}
-      <text x={cx + cw / 2} y={g.y + g.h - 7} textAnchor="middle" fill="var(--muted)">Prev close {whole(before)}</text>
+      {inRange !== null && <><rect x={cx} y={g.y + g.h - 25} width={cw} height="4" fill="var(--border)" /><rect x={cx} y={g.y + g.h - 25} width={cw * inRange} height="4" fill={g.side === 'bull' ? 'var(--green)' : 'var(--red)'} /><rect x={cx + cw * inRange - 1.2} y={g.y + g.h - 28} width="2.4" height="10" fill="var(--text)" /><text x={cx} y={g.y + g.h - 7} fontSize="11" fill="var(--muted)">Low {whole(lo!)}</text><text x={cx + cw} y={g.y + g.h - 7} fontSize="11" textAnchor="end" fill="var(--muted)">High {whole(hi!)}</text></>}
+      <text x={cx + cw / 2} y={g.y + g.h - 7} fontSize="11" textAnchor="middle" fill="var(--muted)">Prev {whole(before)}</text>
     </>
   );
 }
