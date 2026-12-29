@@ -1,9 +1,35 @@
-import type { PrismaClient } from '@prisma/client';
-import { summarizeBar, type FootprintDataKind, type FootprintLevel, type FootprintSideMethod, type FootprintStore } from '@startova/market-data';
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { summarizeBar, type FootprintCoverageState, type FootprintDataKind, type FootprintLevel, type FootprintSideMethod, type FootprintStore } from '@startova/market-data';
 
-const CHUNK = 100;
+const MINUTE_CHUNK = 200;
+const COVERAGE_CHUNK = 200;
 
-/** Rows of one source in `FootprintMinute`. */
+export interface StoredCoverageRow {
+  exchange: string;
+  symbol: string;
+  instrumentType: string;
+  underlying?: string | null;
+  expiry?: string | null;
+  strike?: number | null;
+  optionType?: string | null;
+  securityId?: string | null;
+  displayName: string;
+  lotSize?: number | null;
+  tickSize: number;
+  priorityTier: number;
+  coverageState: FootprintCoverageState;
+  coverageReason: string;
+  lastTradeAt: number | null;
+  lastPacketAt: number | null;
+  dayVolumeExchange: number | null;
+  dayVolumeRecorded: number;
+}
+
+/**
+ * Bulk parameterized upsert into `FootprintMinute` using Postgres
+ * `INSERT ... ON CONFLICT DO UPDATE`. Replaces N individual Prisma upserts
+ * with 1 round-trip per chunk of 200 rows.
+ */
 export function prismaFootprintStore(prisma: PrismaClient, source: string): FootprintStore {
   return {
     async load(from) {
@@ -26,32 +52,123 @@ export function prismaFootprintStore(prisma: PrismaClient, source: string): Foot
       }));
     },
     async save(rows) {
-      for (let i = 0; i < rows.length; i += CHUNK) {
-        await prisma.$transaction(
-          rows.slice(i, i + CHUNK).map(({ key, bar }) => {
-            const sep = key.indexOf(':');
-            const exchange = key.slice(0, sep);
-            const symbol = key.slice(sep + 1);
-            const { totalVolume, delta } = summarizeBar(bar);
-            const id = { source, exchange, symbol, minute: new Date(bar.time) };
-            const data = {
-              open: bar.open,
-              high: bar.high,
-              low: bar.low,
-              close: bar.close,
-              levels: bar.levels as unknown as object[],
-              sideMethod: bar.sideMethod ?? 'ESTIMATED_TICK_RULE',
-              dataKind: bar.dataKind ?? 'REALTIME_RECORDED',
-              totalVolume,
-              delta,
-              openInterest: bar.openInterest ?? null,
-              oiDelta: bar.oiDelta ?? null,
-              tradeCount: bar.tradeCount ?? 0,
-            };
-            return prisma.footprintMinute.upsert({ where: { source_exchange_symbol_minute: id }, create: { ...id, ...data }, update: data });
-          }),
-        );
+      if (!rows.length) return;
+      // Deduplicate by PK within a batch so Postgres ON CONFLICT DO UPDATE never hits
+      // "cannot affect row a second time" even if a caller passes duplicate minutes.
+      const deduped = [...new Map(rows.map((r) => [`${r.key}|${r.bar.time}`, r])).values()];
+      for (let i = 0; i < deduped.length; i += MINUTE_CHUNK) {
+        const chunk = deduped.slice(i, i + MINUTE_CHUNK);
+        const values = chunk.map(({ key, bar }) => {
+          const sep = key.indexOf(':');
+          const exchange = key.slice(0, sep);
+          const symbol = key.slice(sep + 1);
+          const { totalVolume, delta } = summarizeBar(bar);
+          const sideMethod = bar.sideMethod ?? 'ESTIMATED_TICK_RULE';
+          const dataKind = bar.dataKind ?? 'REALTIME_RECORDED';
+          return Prisma.sql`(
+            ${source},
+            ${exchange},
+            ${symbol},
+            ${new Date(bar.time)},
+            ${bar.open},
+            ${bar.high},
+            ${bar.low},
+            ${bar.close},
+            ${JSON.stringify(bar.levels)}::jsonb,
+            ${sideMethod},
+            ${dataKind},
+            ${totalVolume},
+            ${delta},
+            ${bar.openInterest ?? null}::integer,
+            ${bar.oiDelta ?? null}::integer,
+            ${bar.tradeCount ?? 0}::integer,
+            CURRENT_TIMESTAMP
+          )`;
+        });
+        await prisma.$executeRaw(Prisma.sql`
+          INSERT INTO "FootprintMinute" (
+            "source", "exchange", "symbol", "minute",
+            "open", "high", "low", "close", "levels",
+            "sideMethod", "dataKind", "totalVolume", "delta",
+            "openInterest", "oiDelta", "tradeCount", "updatedAt"
+          )
+          VALUES ${Prisma.join(values)}
+          ON CONFLICT ("source", "exchange", "symbol", "minute") DO UPDATE SET
+            "open" = EXCLUDED."open",
+            "high" = EXCLUDED."high",
+            "low" = EXCLUDED."low",
+            "close" = EXCLUDED."close",
+            "levels" = EXCLUDED."levels",
+            "sideMethod" = EXCLUDED."sideMethod",
+            "dataKind" = EXCLUDED."dataKind",
+            "totalVolume" = EXCLUDED."totalVolume",
+            "delta" = EXCLUDED."delta",
+            "openInterest" = EXCLUDED."openInterest",
+            "oiDelta" = EXCLUDED."oiDelta",
+            "tradeCount" = EXCLUDED."tradeCount",
+            "updatedAt" = CURRENT_TIMESTAMP
+        `);
       }
     },
   };
+}
+
+/** Bulk parameterized upsert into `FootprintInstrument` catalog/coverage table. */
+export async function saveFootprintCoverage(prisma: PrismaClient, source: string, rows: readonly StoredCoverageRow[]): Promise<void> {
+  if (!rows.length) return;
+  const deduped = [...new Map(rows.map((r) => [`${r.exchange}:${r.symbol}`, r])).values()];
+  for (let i = 0; i < deduped.length; i += COVERAGE_CHUNK) {
+    const chunk = deduped.slice(i, i + COVERAGE_CHUNK);
+    const values = chunk.map((r) =>
+      Prisma.sql`(
+        ${source},
+        ${r.exchange},
+        ${r.symbol},
+        ${r.instrumentType},
+        ${r.underlying ?? null},
+        ${r.expiry ? new Date(`${r.expiry}T00:00:00.000Z`) : null}::date,
+        ${r.strike ?? null}::numeric,
+        ${r.optionType ?? null},
+        ${r.securityId ?? null},
+        ${r.displayName},
+        ${r.lotSize ?? null}::integer,
+        ${r.tickSize},
+        ${r.priorityTier}::integer,
+        ${r.coverageState},
+        ${r.coverageReason},
+        ${r.lastTradeAt ? new Date(r.lastTradeAt) : null}::timestamp,
+        ${r.lastPacketAt ? new Date(r.lastPacketAt) : null}::timestamp,
+        ${r.dayVolumeExchange ?? null}::integer,
+        ${r.dayVolumeRecorded}::integer,
+        CURRENT_TIMESTAMP
+      )`,
+    );
+    await prisma.$executeRaw(Prisma.sql`
+      INSERT INTO "FootprintInstrument" (
+        "source", "exchange", "symbol", "instrumentType", "underlying",
+        "expiry", "strike", "optionType", "securityId", "displayName",
+        "lotSize", "tickSize", "priorityTier", "coverageState", "coverageReason",
+        "lastTradeAt", "lastPacketAt", "dayVolumeExchange", "dayVolumeRecorded", "updatedAt"
+      )
+      VALUES ${Prisma.join(values)}
+      ON CONFLICT ("source", "exchange", "symbol") DO UPDATE SET
+        "instrumentType" = EXCLUDED."instrumentType",
+        "underlying" = EXCLUDED."underlying",
+        "expiry" = EXCLUDED."expiry",
+        "strike" = EXCLUDED."strike",
+        "optionType" = EXCLUDED."optionType",
+        "securityId" = EXCLUDED."securityId",
+        "displayName" = EXCLUDED."displayName",
+        "lotSize" = EXCLUDED."lotSize",
+        "tickSize" = EXCLUDED."tickSize",
+        "priorityTier" = EXCLUDED."priorityTier",
+        "coverageState" = EXCLUDED."coverageState",
+        "coverageReason" = EXCLUDED."coverageReason",
+        "lastTradeAt" = EXCLUDED."lastTradeAt",
+        "lastPacketAt" = EXCLUDED."lastPacketAt",
+        "dayVolumeExchange" = EXCLUDED."dayVolumeExchange",
+        "dayVolumeRecorded" = EXCLUDED."dayVolumeRecorded",
+        "updatedAt" = CURRENT_TIMESTAMP
+    `);
+  }
 }

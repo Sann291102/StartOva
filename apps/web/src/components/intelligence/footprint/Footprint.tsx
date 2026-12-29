@@ -6,13 +6,17 @@ import { Button, Dialog, LineIcon, SegmentedControl, SelectInput, Skeleton, Tag,
 import { VelaErrorBoundary } from '@/components/charts/vela/VelaErrorBoundary';
 import { VELA_ATTRIBUTION_URL } from '@/lib/charts/vela/symbolSafety';
 import { fmt } from '@/lib/format';
-import { chartId, useFootprintBars, useFootprintSeries, useFootprintStatus, type FootprintChart as Choice, type FootprintMinutes, type FootprintStatus } from '@/lib/intelligence/footprint/api';
+import { chartId, useFootprintBars, useFootprintCoverage, useFootprintSeries, useFootprintStatus, type FootprintChart as Choice, type FootprintMinutes, type FootprintStatus } from '@/lib/intelligence/footprint/api';
 import { MINUTES, RATIOS, STEPS, chartsFor, chartsToShow, setFootprintPrefs, useFootprintPrefs } from '@/lib/intelligence/footprint/prefs';
 import { compact, signed, type FootprintCandleBar, type FootprintSeriesBar } from '@/lib/intelligence/footprint/rows';
 import type { StageBar, StageStock } from '@/lib/intelligence/stage/model';
 import { useStageBarsRead } from '../new/useStageDay';
 import { CandleCard, beside } from './CandleCard';
 
+const keyParts = (key: string) => {
+  const sep = key.indexOf(':');
+  return sep < 0 ? { exchange: 'NSE' as const, symbol: key } : { exchange: key.slice(0, sep) as Instrument['exchange'], symbol: key.slice(sep + 1) };
+};
 const Chart = dynamic(() => import('./FootprintChart'), { ssr: false, loading: () => <Skeleton className="h-full w-full" /> });
 type Instrument = FootprintStatus['instruments'][number];
 
@@ -86,7 +90,7 @@ export function Footprint({ shade, phone, stock, stocks, waiting, onAll, onOpen 
   const charts = stock === null ? chartsToShow(prefs.charts, list.data?.instruments ?? []) : picked ?? [];
   const known = useMemo(() => new Set(list.data?.instruments.map((i) => i.key)), [list.data]);
   const bars = useFootprintBars(charts.filter((c) => known.has(c.key)));
-  const other = charts.filter((c) => !known.has(c.key)).map((c) => c.key.slice(4));
+  const other = charts.filter((c) => !known.has(c.key)).map((c) => keyParts(c.key).symbol);
   const normal = useStageBarsRead(other, other.length > 0);
   const [alone, setAlone] = useState<number | null>(null);
   const [picking, setPicking] = useState<number | null>(null);
@@ -118,13 +122,13 @@ export function Footprint({ shade, phone, stock, stocks, waiting, onAll, onOpen 
       )}
       {phone && (
         <div role="group" aria-label="Your charts" className="grid grid-cols-4 gap-1.5 pb-2">
-          {charts.map((c, i) => <button key={i} type="button" aria-pressed={i === one} onClick={() => setAlone(i)} className="min-h-[48px] min-w-0 rounded-control border border-border2 px-1 text-center text-[12px] leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"><b className="block truncate">{c.key.slice(4)}</b>{c.key.slice(0, 3)}</button>)}
+          {charts.map((c, i) => { const p = keyParts(c.key); return <button key={i} type="button" aria-pressed={i === one} onClick={() => setAlone(i)} className="min-h-[48px] min-w-0 rounded-control border border-border2 px-1 text-center text-[12px] leading-tight focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"><b className="block truncate">{p.symbol}</b>{p.exchange}</button>; })}
         </div>
       )}
       <div className={cn('grid min-h-0 flex-1 gap-2.5', one === null && charts.length > 1 ? 'grid-cols-2 max-[1000px]:grid-cols-1' : 'grid-cols-1')}>
         {shown.map((i) => {
-          const c = charts[i]!, symbol = c.key.slice(4);
-          const ins = instruments.find((x) => x.key === c.key) ?? { key: c.key, exchange: 'NSE' as const, symbol, name: symbol, tickSize: 0.05, lastTradeAt: null };
+          const c = charts[i]!, { exchange, symbol } = keyParts(c.key);
+          const ins = instruments.find((x) => x.key === c.key) ?? { key: c.key, exchange, symbol, name: symbol, tickSize: 0.05, lastTradeAt: null };
           const plain = known.has(c.key) ? undefined : normal.waiting ? null : candlesOf(normal.bars.get(symbol));
           return <Tile key={`${i}|${chartId(c)}`} chart={c} instrument={ins} plain={plain} recorded={!known.has(c.key) ? NONE : bars.isPlaceholderData ? bars.data?.series[chartId(c)] : bars.data ? bars.data.series[chartId(c)] ?? [] : undefined} status={status} broken={bars.isError} steps={prefs.steps} ratio={prefs.ratio} shade={shade} phone={phone} alone={one !== null} onMinutes={(minutes) => change(i, { minutes })} onPick={() => setPicking(i)} onAlone={() => setAlone(alone === null ? i : null)} />;
         })}
@@ -212,24 +216,144 @@ function say(s: FootprintStatus, broken: boolean, last: number | undefined): { t
   return null;
 }
 
+type PickerTab = 'EQUITY' | 'INDEX_FUT' | 'OPTIONS' | 'COVERAGE';
+
 function Picker({ open, instruments, current, onClose, onPick }: { open: boolean; instruments: readonly Instrument[]; current: string | null; onClose: () => void; onPick: (key: string) => void }) {
+  const [tab, setTab] = useState<PickerTab>('EQUITY');
   const [text, setText] = useState('');
-  useEffect(() => { if (open) setText(''); }, [open]);
+  const [underlying, setUnderlying] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [optionSide, setOptionSide] = useState('');
+  useEffect(() => {
+    if (open) {
+      setText('');
+      setUnderlying('');
+      setExpiry('');
+      setOptionSide('');
+    }
+  }, [open]);
+
+  const coverage = useFootprintCoverage({ q: text.trim() || undefined, limit: 50 }, open && tab === 'COVERAGE');
   const q = text.trim().toUpperCase();
-  const found = instruments.filter((i) => !q || i.symbol.includes(q) || i.name.toUpperCase().includes(q) || i.key.includes(q));
+
+  const optionInstruments = useMemo(
+    () => instruments.filter((i) => i.instrumentType === 'OPTIDX' || i.instrumentType === 'OPTSTK'),
+    [instruments],
+  );
+  const underlyings = useMemo(
+    () => Array.from(new Set(optionInstruments.map((i) => i.underlying).filter((u): u is string => !!u))).sort(),
+    [optionInstruments],
+  );
+  const expiries = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          optionInstruments
+            .filter((i) => !underlying || i.underlying === underlying)
+            .map((i) => i.expiry)
+            .filter((e): e is string => !!e),
+        ),
+      ).sort(),
+    [optionInstruments, underlying],
+  );
+
+  const found = useMemo(() => {
+    return instruments
+      .filter((i) => {
+        if (tab === 'EQUITY' && i.instrumentType && i.instrumentType !== 'EQUITY') return false;
+        if (tab === 'INDEX_FUT' && i.instrumentType !== 'INDEX_FUT') return false;
+        if (tab === 'OPTIONS') {
+          if (i.instrumentType !== 'OPTIDX' && i.instrumentType !== 'OPTSTK') return false;
+          if (underlying && i.underlying !== underlying) return false;
+          if (expiry && i.expiry !== expiry) return false;
+          if (optionSide && i.optionType !== optionSide) return false;
+        }
+        return !q || i.symbol.includes(q) || i.name.toUpperCase().includes(q) || i.key.includes(q);
+      })
+      .slice(0, 150);
+  }, [instruments, tab, underlying, expiry, optionSide, q]);
+
+  const stateTone = (s?: string): 'accent' | 'amber' | 'plain' =>
+    s === 'RECORDING' ? 'accent' : s === 'UNSUBSCRIBED_BUDGET' || s === 'UNAVAILABLE_PROVIDER' ? 'amber' : 'plain';
+
   return (
-    <Dialog open={open} title="Choose a stock" onClose={onClose}>
-      <TextInput aria-label="Search the recorded stocks" placeholder="Name or symbol" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
-      <ul className="max-h-[320px] overflow-auto" data-testid="fp-found">
-        {found.map((i) => (
-          <li key={i.key}>
-            <button type="button" aria-current={i.key === current ? 'true' : undefined} onClick={() => onPick(i.key)} className={cn('flex min-h-[44px] w-full items-center gap-2.5 border-b border-border px-1 text-left hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', i.key === current && 'font-semibold text-accent')}>
-              <b className="min-w-[96px]">{i.symbol}</b><span className="min-w-0 flex-1 truncate text-[13px] text-muted">{i.name}</span><Tag>{i.exchange}</Tag>
-            </button>
-          </li>
+    <Dialog open={open} title="Choose an instrument" onClose={onClose}>
+      <div className="mb-2 flex flex-wrap gap-1.5" role="tablist" aria-label="Instrument category">
+        {(
+          [
+            ['EQUITY', 'Equities'],
+            ['INDEX_FUT', 'Index Futures'],
+            ['OPTIONS', 'Options'],
+            ['COVERAGE', 'Coverage'],
+          ] as const
+        ).map(([id, label]) => (
+          <Button key={id} variant={tab === id ? 'primary' : 'outline'} size="sm" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
+            {label}
+          </Button>
         ))}
-      </ul>
-      {found.length === 0 && <p className="text-[13px] text-muted">No recorded stock matches. {instruments.length} are recorded.</p>}
+      </div>
+      <TextInput aria-label="Search instruments" placeholder="Name, symbol or strike" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
+      {tab === 'OPTIONS' && (
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <SelectInput aria-label="Underlying" value={underlying} onChange={(e) => { setUnderlying(e.target.value); setExpiry(''); }}>
+            <option value="">All underlyings</option>
+            {underlyings.map((u) => <option key={u} value={u}>{u}</option>)}
+          </SelectInput>
+          <SelectInput aria-label="Expiry" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
+            <option value="">All expiries</option>
+            {expiries.map((ex) => <option key={ex} value={ex}>{ex}</option>)}
+          </SelectInput>
+          <SelectInput aria-label="Option side" value={optionSide} onChange={(e) => setOptionSide(e.target.value)}>
+            <option value="">CE & PE</option>
+            <option value="CE">CE (Call)</option>
+            <option value="PE">PE (Put)</option>
+          </SelectInput>
+        </div>
+      )}
+      {tab === 'COVERAGE' ? (
+        <div className="mt-2 max-h-[340px] space-y-2 overflow-auto text-[13px]" data-testid="fp-coverage">
+          {coverage.isPending && <Skeleton className="h-24 w-full" />}
+          {coverage.data && (
+            <>
+              <div className="grid grid-cols-2 gap-2 rounded-control border border-border px-2.5 py-2 text-[12px]">
+                <span>Slots: <b>{coverage.data.budget.subscribedCount}</b> / {coverage.data.budget.usable} (limit {coverage.data.budget.limit})</span>
+                <span>Excluded (budget): <b>{coverage.data.totals.excluded}</b></span>
+                <span>Unavailable: <b>{coverage.data.totals.unavailable}</b></span>
+                <span>Recording now: <b>{coverage.data.totals.byState.RECORDING ?? 0}</b></span>
+              </div>
+              <ul className="divide-y divide-border">
+                {coverage.data.items.map((item) => (
+                  <li key={item.key} className="flex flex-col gap-0.5 py-2">
+                    <div className="flex items-center gap-2">
+                      <b className="truncate">{item.symbol}</b>
+                      <Tag>{item.exchange}</Tag>
+                      <Tag tone={stateTone(item.coverageState)} className="ml-auto">{item.coverageState}</Tag>
+                    </div>
+                    <span className="text-[12px] text-muted">{item.coverageReason}</span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {coverage.isError && <p className="text-muted">Coverage status could not be loaded right now.</p>}
+        </div>
+      ) : (
+        <>
+          <ul className="mt-2 max-h-[320px] overflow-auto" data-testid="fp-found">
+            {found.map((i) => (
+              <li key={i.key}>
+                <button type="button" aria-current={i.key === current ? 'true' : undefined} onClick={() => onPick(i.key)} className={cn('flex min-h-[44px] w-full items-center gap-2.5 border-b border-border px-1 text-left hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', i.key === current && 'font-semibold text-accent')}>
+                  <b className="min-w-[110px] truncate">{i.symbol}</b>
+                  <span className="min-w-0 flex-1 truncate text-[13px] text-muted">{i.name}</span>
+                  {i.coverageState && <Tag tone={stateTone(i.coverageState)}>{i.coverageState}</Tag>}
+                  <Tag>{i.exchange}</Tag>
+                </button>
+              </li>
+            ))}
+          </ul>
+          {found.length === 0 && <p className="mt-2 text-[13px] text-muted">No matching instrument in this tab. {instruments.length} are currently subscribed.</p>}
+        </>
+      )}
     </Dialog>
   );
 }

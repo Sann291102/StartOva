@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagge
 import { Throttle } from '@nestjs/throttler';
 import { FOOTPRINT_TIMEFRAMES, type FootprintTimeframe } from '@startova/market-data';
 import { Type } from 'class-transformer';
-import { IsIn, IsString, Matches, MaxLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { IntelligenceAccessGuard } from '../workstation/intelligence-access.guard';
@@ -13,17 +13,18 @@ import { FootprintService, type ChartRequest } from './footprint.service';
 
 /** Charts on one screen. The screen asks for all of them in one request. */
 export const MAX_CHARTS = 4;
-const KEY = '(NSE|BSE):[A-Z0-9&_-]{1,30}';
+const KEY = '(NSE|BSE|NSE_FNO|BSE_FNO):[A-Z0-9&._-]{1,60}';
 const CHART = `${KEY}:(1|5|15)(:\\d{13})?`;
 const CHARTS_RE = new RegExp(`^${CHART}(,${CHART}){0,${MAX_CHARTS - 1}}$`);
 /** One request every two seconds per tab, with room for a few tabs. */
 const BARS_LIMIT = { route: { ttl: 60_000, limit: 150 } };
 const CANDLES_LIMIT = { route: { ttl: 60_000, limit: 60 } };
+const COVERAGE_LIMIT = { route: { ttl: 60_000, limit: 60 } };
 
 export class BarsQuery {
-  @ApiProperty({ description: `Up to ${MAX_CHARTS} charts, each EXCHANGE:SYMBOL:MINUTES, with the start of the oldest wanted candle (epoch ms) on an update.`, example: 'NSE:RELIANCE:5,BSE:RELIANCE:5:1798084500000' })
+  @ApiProperty({ description: `Up to ${MAX_CHARTS} charts, each EXCHANGE:SYMBOL:MINUTES, with the start of the oldest wanted candle (epoch ms) on an update.`, example: 'NSE:RELIANCE:5,NSE_FNO:NIFTY-DEC2026-24000-CE:5' })
   @IsString()
-  @MaxLength(250)
+  @MaxLength(400)
   @Matches(CHARTS_RE)
   charts!: string;
 }
@@ -38,6 +39,42 @@ export class CandlesQuery {
   @Type(() => Number)
   @IsIn([...FOOTPRINT_TIMEFRAMES])
   tf!: FootprintTimeframe;
+}
+
+export class CoverageQuery {
+  @IsOptional()
+  @IsString()
+  @IsIn(['EQUITY', 'INDEX_FUT', 'STOCK_FUT', 'OPTIDX', 'OPTSTK'])
+  type?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  @Matches(/^[A-Z0-9&._-]+$/)
+  underlying?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['RECORDING', 'SUBSCRIBED_NO_TICKS', 'UNSUBSCRIBED_BUDGET', 'UNAVAILABLE_PROVIDER', 'MARKET_CLOSED', 'HIST_ONLY'])
+  state?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  q?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(200)
+  limit?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  offset?: number;
 }
 
 export function readCharts(charts: string): ChartRequest[] {
@@ -61,10 +98,17 @@ export function readCharts(charts: string): ChartRequest[] {
 export class FootprintController {
   constructor(private readonly footprint: FootprintService) {}
 
-  /** The stocks that are recorded, and the state of market, feed and storage. */
+  /** The stocks and F&O contracts that are recorded, and the state of market, feed and storage. */
   @Get('status')
   status() {
     return this.footprint.status();
+  }
+
+  /** Transparent coverage summary and filtered/paginated instrument state. */
+  @Get('coverage')
+  @Throttle(COVERAGE_LIMIT)
+  coverage(@Query() q: CoverageQuery) {
+    return this.footprint.coverage(q);
   }
 
   @Get('bars')

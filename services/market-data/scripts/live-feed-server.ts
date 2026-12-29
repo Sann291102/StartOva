@@ -2895,8 +2895,40 @@ async function main(): Promise<void> {
       })
     : null;
   footprintRef = footprint;
+  const footprintOptionRows = footprint ? footprintRows.filter((r) => r.instrument === 'OPTIDX') : [];
   footprintRows = [];
   const feed = await startFeed(ALL_INSTRUMENTS, kindOf, footprint);
+  if (footprint && footprintOptionRows.length) {
+    const recenter = () => {
+      if (!isMarketOpen()) return;
+      const spots = new Map<string, number>();
+      for (const idx of ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'BANKEX'] as const) {
+        const ltp = lastPrices.get(`index:${idx}`)?.ltp;
+        if (ltp != null && Number.isFinite(ltp) && ltp > 0) spots.set(idx, ltp);
+      }
+      if (!spots.size) return;
+      const currentTotal = ALL_INSTRUMENTS.filter((i) => !footprint.owns(i)).length + footprint.instruments.length + optionLegs.size;
+      footprint.recenterAtm(
+        footprintOptionRows,
+        spots,
+        currentTotal,
+        (added) => {
+          Promise.resolve(feed.subscribe(added as never, 'full')).catch((err) => {
+            footprint.unregisterByRef(added);
+            console.error('[footprint] ATM subscribe failed:', err instanceof Error ? err.message : err);
+          });
+          console.log(`[footprint] pinned ${added.length} ATM index option legs`);
+        },
+        (removed) => {
+          Promise.resolve(feed.unsubscribe(removed as never)).catch((err) => {
+            console.error('[footprint] ATM unsubscribe failed:', err instanceof Error ? err.message : err);
+          });
+          console.log(`[footprint] released ${removed.length} drifted ATM index option legs`);
+        },
+      );
+    };
+    setInterval(recenter, 30_000).unref();
+  }
 
   // -- Credential watch ------------------------------------------------------
   // Every 30 s: if the token in .env is not the one we hold, re-read the

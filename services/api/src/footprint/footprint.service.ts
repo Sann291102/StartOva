@@ -60,6 +60,20 @@ export class FootprintService {
     return { status, charts };
   }
 
+  /** Transparent coverage report from the bridge, showing why any instrument is excluded. */
+  async coverage(params: { type?: string; underlying?: string; state?: string; q?: string; limit?: number; offset?: number }) {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== '') qs.set(k, String(v));
+    }
+    try {
+      return await this.ask(`coverage${qs.size ? `?${qs.toString()}` : ''}`);
+    } catch (err) {
+      this.logger.warn(`footprint coverage: ${(err as Error).message}`);
+      throw new BadGatewayException('The footprint coverage cannot be loaded right now.');
+    }
+  }
+
   /** Ordinary candles, for the time before the recording and while zoomed out. */
   async candles(key: string, timeframe: FootprintTimeframe): Promise<{ candles: FootprintCandle[] }> {
     const status = await this.status();
