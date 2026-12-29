@@ -42,13 +42,16 @@ function Body({ s }: { s: AutopilotStatus }) {
     if (FIELDS.some((f) => wrong(f.key))) return;
     act.mutate({ kind: 'limits', mandate: Object.fromEntries(FIELDS.map((f) => [f.key, Number(form[f.key])])) as unknown as AutopilotMandate });
   };
-  const word = !s.access.allowed ? 'Paused, add-on needed' : !s.consent.current ? 'Off' : s.running ? 'Running' : 'Paused';
+  const hasAddon = s.addon?.held !== false;
+  const word = !s.access.allowed || !hasAddon ? 'Paused, add-on needed' : !s.consent.current ? 'Off' : s.running ? 'Running' : 'Paused';
 
   return (
     <Section title="Paper autopilot" meta={<span data-testid="intel-autopilot-word">{word}</span>} data-testid="intel-autopilot">
       <p className="pb-3 text-[12px] text-muted">Lets the agent open and close simulated trades inside your limits. Paper only, virtual money.</p>
       {!s.access.allowed ? (
         <p className="text-[13px]" data-testid="intel-autopilot-no-access">{s.access.text} <UiLink href="/intelligence/plans" className="text-accent hover:underline">See the plans</UiLink></p>
+      ) : !hasAddon ? (
+        <p className="text-[13px]" data-testid="intel-autopilot-no-addon">{s.addon?.text ?? 'Autonomous Paper Trading is an add-on to StartOva Intelligence. Add it from the Intelligence plans to let the agent trade your paper account.'} <UiLink href="/intelligence/plans" className="text-accent hover:underline">See the plans</UiLink></p>
       ) : !s.consent.current ? (
         <div className="text-[13px]" data-testid="intel-autopilot-terms">
           <ul className="list-disc space-y-1.5 pl-5">{s.terms.text.map((t) => <li key={t}>{t}</li>)}</ul>
