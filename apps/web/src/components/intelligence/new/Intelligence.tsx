@@ -149,9 +149,9 @@ function Screen() {
   const missing = missingHistory(res);
   const tools = !symbol && view !== 'agents' && view !== 'footprint';
   return (
-    <div data-testid="intel-screen" data-stage={dark ? 'dark' : 'light'} className={cn('stage flex min-h-[calc(100dvh-83px)] flex-col px-3.5 max-[760px]:px-4 max-[760px]:pb-32', full && 'fixed inset-0 z-40 overflow-auto')}>
+    <div data-testid="intel-screen" data-stage={dark ? 'dark' : 'light'} className={cn('stage flex min-h-[calc(100dvh-83px)] flex-col px-2 max-[760px]:px-4 max-[760px]:pb-32', full && 'fixed inset-0 z-40 overflow-auto')}>
       {!symbol && (
-        <div className="flex flex-wrap items-center gap-[7px] pb-1.5 pt-2 min-[761px]:[&_input]:!min-h-[34px] min-[761px]:[&_input]:!py-1 min-[761px]:[&_select]:!min-h-[34px] min-[761px]:[&_select]:!py-1 [&_input]:!text-[13px] [&_select]:!text-[13px]">
+        <div className="flex flex-wrap items-center gap-[7px] pb-1 pt-1 min-[761px]:[&_input]:!min-h-[32px] min-[761px]:[&_input]:!py-0.5 min-[761px]:[&_select]:!min-h-[32px] min-[761px]:[&_select]:!py-0.5 [&_input]:!text-[13px] [&_select]:!text-[13px]">
           <h1 className="mr-1 text-[18px] font-bold leading-7">StartOva Intelligence</h1>
           <nav aria-label="View" data-view-tabs className="inline-flex overflow-hidden rounded-control border border-border2">
             {views.map(([v, label]) => (
