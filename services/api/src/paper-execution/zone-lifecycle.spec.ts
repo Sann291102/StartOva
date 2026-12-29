@@ -744,7 +744,9 @@ describe.skipIf(!DATABASE_URL)('the zone agent lifecycle on the existing paper e
     const day = 86_400_000;
     const now = new Date(marketHours(12 * 60).getTime() + 2 * day);
     await new Promise((r) => setTimeout(r, 300)); // the ledger is written fire-and-forget
-    const book = await new ZoneBookService(prisma, control, zone).book(7, now);
+    // `marketHours()` jumps up to 7 days ahead and `+ 2 * day` reaches up to 9 days from today,
+    // so a 7-day window drops rows created with real `new Date()` on Mondays/Tuesdays.
+    const book = await new ZoneBookService(prisma, control, zone).book(14, now);
     const count = (id: string) => book.recovery.counts.find((c) => c.checkId === id)?.count ?? 0;
     expect(count('orphan-adopted')).toBeGreaterThanOrEqual(2); // RAISE, PART
     expect(count('orphan-unowned')).toBeGreaterThanOrEqual(2); // LINK, LOOSE
