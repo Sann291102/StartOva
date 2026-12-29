@@ -223,11 +223,13 @@ function Picker({ open, instruments, current, onClose, onPick }: { open: boolean
   const [text, setText] = useState('');
   const [underlying, setUnderlying] = useState('');
   const [expiry, setExpiry] = useState('');
+  const [optionSide, setOptionSide] = useState('');
   useEffect(() => {
     if (open) {
       setText('');
       setUnderlying('');
       setExpiry('');
+      setOptionSide('');
     }
   }, [open]);
 
@@ -264,11 +266,12 @@ function Picker({ open, instruments, current, onClose, onPick }: { open: boolean
           if (i.instrumentType !== 'OPTIDX' && i.instrumentType !== 'OPTSTK') return false;
           if (underlying && i.underlying !== underlying) return false;
           if (expiry && i.expiry !== expiry) return false;
+          if (optionSide && i.optionType !== optionSide) return false;
         }
         return !q || i.symbol.includes(q) || i.name.toUpperCase().includes(q) || i.key.includes(q);
       })
       .slice(0, 150);
-  }, [instruments, tab, underlying, expiry, q]);
+  }, [instruments, tab, underlying, expiry, optionSide, q]);
 
   const stateTone = (s?: string): 'accent' | 'amber' | 'plain' =>
     s === 'RECORDING' ? 'accent' : s === 'UNSUBSCRIBED_BUDGET' || s === 'UNAVAILABLE_PROVIDER' ? 'amber' : 'plain';
@@ -291,7 +294,7 @@ function Picker({ open, instruments, current, onClose, onPick }: { open: boolean
       </div>
       <TextInput aria-label="Search instruments" placeholder="Name, symbol or strike" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
       {tab === 'OPTIONS' && (
-        <div className="mt-2 grid grid-cols-2 gap-2">
+        <div className="mt-2 grid grid-cols-3 gap-2">
           <SelectInput aria-label="Underlying" value={underlying} onChange={(e) => { setUnderlying(e.target.value); setExpiry(''); }}>
             <option value="">All underlyings</option>
             {underlyings.map((u) => <option key={u} value={u}>{u}</option>)}
@@ -299,6 +302,11 @@ function Picker({ open, instruments, current, onClose, onPick }: { open: boolean
           <SelectInput aria-label="Expiry" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
             <option value="">All expiries</option>
             {expiries.map((ex) => <option key={ex} value={ex}>{ex}</option>)}
+          </SelectInput>
+          <SelectInput aria-label="Option side" value={optionSide} onChange={(e) => setOptionSide(e.target.value)}>
+            <option value="">CE & PE</option>
+            <option value="CE">CE (Call)</option>
+            <option value="PE">PE (Put)</option>
           </SelectInput>
         </div>
       )}

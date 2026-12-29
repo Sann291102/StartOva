@@ -53,8 +53,11 @@ export function prismaFootprintStore(prisma: PrismaClient, source: string): Foot
     },
     async save(rows) {
       if (!rows.length) return;
-      for (let i = 0; i < rows.length; i += MINUTE_CHUNK) {
-        const chunk = rows.slice(i, i + MINUTE_CHUNK);
+      // Deduplicate by PK within a batch so Postgres ON CONFLICT DO UPDATE never hits
+      // "cannot affect row a second time" even if a caller passes duplicate minutes.
+      const deduped = [...new Map(rows.map((r) => [`${r.key}|${r.bar.time}`, r])).values()];
+      for (let i = 0; i < deduped.length; i += MINUTE_CHUNK) {
+        const chunk = deduped.slice(i, i + MINUTE_CHUNK);
         const values = chunk.map(({ key, bar }) => {
           const sep = key.indexOf(':');
           const exchange = key.slice(0, sep);
@@ -113,8 +116,9 @@ export function prismaFootprintStore(prisma: PrismaClient, source: string): Foot
 /** Bulk parameterized upsert into `FootprintInstrument` catalog/coverage table. */
 export async function saveFootprintCoverage(prisma: PrismaClient, source: string, rows: readonly StoredCoverageRow[]): Promise<void> {
   if (!rows.length) return;
-  for (let i = 0; i < rows.length; i += COVERAGE_CHUNK) {
-    const chunk = rows.slice(i, i + COVERAGE_CHUNK);
+  const deduped = [...new Map(rows.map((r) => [`${r.exchange}:${r.symbol}`, r])).values()];
+  for (let i = 0; i < deduped.length; i += COVERAGE_CHUNK) {
+    const chunk = deduped.slice(i, i + COVERAGE_CHUNK);
     const values = chunk.map((r) =>
       Prisma.sql`(
         ${source},

@@ -120,6 +120,7 @@ export class DhanFootprintHost implements FootprintSource {
   private readonly atmCentre = new Map<string, number>();
   private readonly pinnedKeysByUnderlying = new Map<string, string[]>();
   private readonly pinnedRadius: number;
+  private syncBusy = false;
   private state: FootprintFeedState = 'connecting';
   private since: number | null = null;
   private lastPacketAt = 0;
@@ -466,6 +467,8 @@ export class DhanFootprintHost implements FootprintSource {
   }
 
   private async syncCoverage(): Promise<void> {
+    if (this.syncBusy) return;
+    this.syncBusy = true;
     try {
       const records = this.coverage();
       const rows: StoredCoverageRow[] = records.map((r) => {
@@ -495,6 +498,8 @@ export class DhanFootprintHost implements FootprintSource {
       await saveFootprintCoverage(this.prisma, this.name, rows);
     } catch (err) {
       console.warn(`[footprint] coverage sync failed: ${err instanceof Error ? err.message.split('\n').pop() : String(err)}`);
+    } finally {
+      this.syncBusy = false;
     }
   }
 
