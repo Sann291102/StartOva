@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FEED_CODE, parseFrame } from './dhan-binary-parser';
 import { parseScripMaster } from './dhan-scrip-master';
-import { checkDhanProfile, dhanFootprintTick, discoverFootprintUniverse, footprintInstruments, footprintSetting } from './dhan-footprint';
+import { checkDhanProfile, dhanFootprintTick, discoverFootprintUniverse, footprintInstruments, footprintSetting, pinnedStockOptionSetting } from './dhan-footprint';
 
 const NOW = new Date('2026-12-24T10:00:05+05:30');
 
@@ -107,6 +107,32 @@ describe('dynamic universe discovery (equities + F&O)', () => {
     // Missing major indices (BANKNIFTY, FINNIFTY, MIDCPNIFTY, SENSEX, BANKEX) are reported transparently.
     expect(out.unavailable.some((u) => u.reason.includes('BANKNIFTY'))).toBe(true);
     expect(out.unavailable.some((u) => u.reason.includes('SENSEX'))).toBe(true);
+  });
+
+  it('discovers OPTSTK ATM strikes for pinned liquid stocks like HDFCBANK and ICICIBANK', () => {
+    const stockOptRows = parseScripMaster([
+      HEAD,
+      'NSE,D,60001,OPTSTK,0,HDFCBANK-Dec2026-1700-CE,550.0,HDFCBANK 1700 CE,2026-12-31 14:30:00,1700.00000,CE,5.0000,M,OPTSTK,XX,HDFCBANK',
+      'NSE,D,60002,OPTSTK,0,HDFCBANK-Dec2026-1700-PE,550.0,HDFCBANK 1700 PE,2026-12-31 14:30:00,1700.00000,PE,5.0000,M,OPTSTK,XX,HDFCBANK',
+      'NSE,D,60003,OPTSTK,0,HDFCBANK-Dec2026-1900-CE,550.0,HDFCBANK 1900 CE,2026-12-31 14:30:00,1900.00000,CE,5.0000,M,OPTSTK,XX,HDFCBANK',
+      'NSE,D,60004,OPTSTK,0,ICICIBANK-Dec2026-1300-CE,700.0,ICICIBANK 1300 CE,2026-12-31 14:30:00,1300.00000,CE,5.0000,M,OPTSTK,XX,ICICIBANK',
+    ].join('\n')).rows;
+
+    const out = discoverFootprintUniverse(stockOptRows, {
+      pinnedStockUnderlyings: ['HDFCBANK', 'ICICIBANK'],
+      stockSpots: new Map([['HDFCBANK', 1702], ['ICICIBANK', 1298]]),
+      pinnedStockOptionRadius: 0,
+    });
+    expect(out.pinnedStockOptions.map((o) => o.symbol).sort()).toEqual([
+      'HDFCBANK-DEC2026-1700-CE',
+      'HDFCBANK-DEC2026-1700-PE',
+      'ICICIBANK-DEC2026-1300-CE',
+    ]);
+    expect(out.pinnedStockOptions.every((o) => o.instrumentType === 'OPTSTK' && o.priorityTier === 3)).toBe(true);
+    expect(pinnedStockOptionSetting(undefined)).toContain('HDFCBANK');
+    expect(pinnedStockOptionSetting(undefined)).toContain('ICICIBANK');
+    expect(pinnedStockOptionSetting(undefined)).toHaveLength(50);
+    expect(pinnedStockOptionSetting('NONE')).toEqual([]);
   });
 
   it('does not guess ATM strikes when live spot is missing', () => {

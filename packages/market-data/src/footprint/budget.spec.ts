@@ -4,6 +4,7 @@ import {
   DEFAULT_SLOT_HEADROOM,
   FOOTPRINT_TIER,
   allocateFootprintBudget,
+  pinnedOptionSlotReservation,
   selectAtmStrikes,
   shouldRecenterAtm,
   type FootprintBudgetCandidate,
@@ -102,6 +103,12 @@ describe('ATM strike selection & hysteresis', () => {
   it('clamps cleanly at edges of the chain', () => {
     expect(selectAtmStrikes(strikes, 23700, 2)).toEqual([23700, 23750, 23800]);
     expect(selectAtmStrikes(strikes, 24300, 2)).toEqual([24200, 24250, 24300]);
+  });
+
+  it('computes pinned option slot reservation for index and stock options', () => {
+    // 6 indices * (2*5+1) * 2 = 132; 15 stocks * (2*3+1) * 2 = 210; total = 342
+    expect(pinnedOptionSlotReservation(6, 5, 15, 3)).toBe(342);
+    expect(pinnedOptionSlotReservation(6, 5, 0, 3)).toBe(132);
   });
 
   it('recenters only once spot drifts by at least one strike step', () => {

@@ -1,6 +1,12 @@
 import type { ExchangeSegment } from '../../contracts/instrument-ref';
 import type { MarketTick } from '../../contracts/tick';
-import { DEFAULT_PINNED_OPTION_RADIUS, FOOTPRINT_TIER, selectAtmStrikes, type FootprintPriorityTier } from '../../footprint/budget';
+import {
+  DEFAULT_PINNED_OPTION_RADIUS,
+  DEFAULT_PINNED_STOCK_OPTION_RADIUS,
+  FOOTPRINT_TIER,
+  selectAtmStrikes,
+  type FootprintPriorityTier,
+} from '../../footprint/budget';
 import { FOOTPRINT_EXCHANGES, type FootprintExchange, type FootprintInstrumentType, type FootprintOptionSide, type FootprintSegment, type FootprintTick } from '../../footprint/footprint';
 import type { FootprintInstrument } from '../../footprint/recorder';
 import type { ScripMasterRow } from './dhan-scrip-master';
@@ -20,6 +26,68 @@ export interface DhanFootprintInstrument extends FootprintInstrument {
 
 /** Major Indian F&O indices prioritised for futures and always-on ATM ± 5 options. */
 export const MAJOR_FNO_INDICES = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'BANKEX'] as const;
+
+/** Liquid Indian F&O stocks (top 50) whose current-expiry ATM ± N options are pinned alongside major indices. */
+export const DEFAULT_PINNED_FNO_STOCKS = [
+  'HDFCBANK',
+  'ICICIBANK',
+  'RELIANCE',
+  'INFY',
+  'TCS',
+  'SBIN',
+  'AXISBANK',
+  'KOTAKBANK',
+  'LT',
+  'BHARTIARTL',
+  'ITC',
+  'BAJFINANCE',
+  'HINDUNILVR',
+  'MARUTI',
+  'SUNPHARMA',
+  'M&M',
+  'NTPC',
+  'POWERGRID',
+  'ULTRACEMCO',
+  'ASIANPAINT',
+  'HCLTECH',
+  'WIPRO',
+  'TECHM',
+  'TITAN',
+  'BAJAJFINSV',
+  'ADANIENT',
+  'ADANIPORTS',
+  'TATASTEEL',
+  'HINDALCO',
+  'JSWSTEEL',
+  'ONGC',
+  'COALINDIA',
+  'BPCL',
+  'GRASIM',
+  'DRREDDY',
+  'CIPLA',
+  'DIVISLAB',
+  'APOLLOHOSP',
+  'EICHERMOT',
+  'HEROMOTOCO',
+  'BAJAJ-AUTO',
+  'INDUSINDBK',
+  'SHRIRAMFIN',
+  'TRENT',
+  'BEL',
+  'HAL',
+  'SIEMENS',
+  'DLF',
+  'TATAPOWER',
+  'VEDL',
+] as const;
+
+/** Parses `FOOTPRINT_PINNED_OPTION_STOCKS` (comma-separated symbols, or `NONE` to disable). */
+export function pinnedStockOptionSetting(raw: string | undefined): string[] {
+  const trimmed = (raw ?? '').trim().toUpperCase();
+  if (trimmed === 'NONE' || trimmed === 'OFF') return [];
+  if (!trimmed) return [...DEFAULT_PINNED_FNO_STOCKS];
+  return [...new Set(trimmed.split(',').map((s) => s.trim()).filter(Boolean))];
+}
 
 const DEFAULT_STOCKS = 'RELIANCE,HDFCBANK,ICICIBANK,INFY,TCS,SBIN,BHARTIARTL,ITC,LT,AXISBANK';
 const SEGMENT: Record<FootprintExchange, ExchangeSegment> = { NSE: 'NSE_EQ', BSE: 'BSE_EQ' };
@@ -79,10 +147,16 @@ export interface DiscoverFootprintUniverseOptions {
   protectedSecurityIds?: ReadonlySet<string>;
   /** Exchanges to include for cash equities. Defaults to `['NSE', 'BSE']`. */
   equityExchanges?: readonly FootprintExchange[];
-  /** Live spot prices keyed by underlying symbol (e.g. `NIFTY`) for ATM ± N selection. */
+  /** Live (or last-known) spot prices keyed by underlying symbol (e.g. `NIFTY`) for ATM ± N selection. */
   indexSpots?: ReadonlyMap<string, number>;
+  /** Live (or last-known) spot prices keyed by stock symbol (e.g. `HDFCBANK`) for ATM ± N stock options. */
+  stockSpots?: ReadonlyMap<string, number>;
+  /** Stock underlyings whose current-expiry ATM ± N options should be pinned. Defaults to `DEFAULT_PINNED_FNO_STOCKS`. */
+  pinnedStockUnderlyings?: readonly string[];
   /** Strike radius around ATM for pinned current-expiry index options. Defaults to 5 (ATM ± 5). */
   pinnedOptionRadius?: number;
+  /** Strike radius around ATM for pinned current-expiry stock options. Defaults to 3 (ATM ± 3). */
+  pinnedStockOptionRadius?: number;
   /** Number of nearest expiries to include for index futures. Defaults to 2 (current + next). */
   indexFutureExpiries?: number;
   /** Explicit equity filter; when absent or `*`/`ALL`, all supported equities are discovered. */
@@ -93,7 +167,8 @@ export interface DiscoveredFootprintUniverse {
   equities: DhanFootprintInstrument[];
   indexFutures: DhanFootprintInstrument[];
   pinnedIndexOptions: DhanFootprintInstrument[];
-  /** Unavailable expected major indices with explicit reason (never silently dropped). */
+  pinnedStockOptions: DhanFootprintInstrument[];
+  /** Unavailable expected major indices/stocks with explicit reason (never silently dropped). */
   unavailable: Array<{ key: string; exchange: FootprintSegment; symbol: string; instrumentType: FootprintInstrumentType; reason: string }>;
   /** All candidates combined, ready for `allocateFootprintBudget()`. */
   candidates: DhanFootprintInstrument[];
@@ -113,8 +188,11 @@ export function discoverFootprintUniverse(
   const protectedIds = options.protectedSecurityIds ?? new Set<string>();
   const equityExchanges = new Set<FootprintExchange>(options.equityExchanges ?? FOOTPRINT_EXCHANGES);
   const pinnedRadius = options.pinnedOptionRadius ?? DEFAULT_PINNED_OPTION_RADIUS;
+  const pinnedStockRadius = options.pinnedStockOptionRadius ?? DEFAULT_PINNED_STOCK_OPTION_RADIUS;
+  const pinnedStockUnderlyings = options.pinnedStockUnderlyings ?? DEFAULT_PINNED_FNO_STOCKS;
   const futExpiriesCount = Math.max(1, options.indexFutureExpiries ?? 2);
   const indexSpots = options.indexSpots ?? new Map<string, number>();
+  const stockSpots = options.stockSpots ?? new Map<string, number>();
   const filterKeys = options.symbols && !footprintDiscoverAll(options.symbols) ? new Set(footprintSetting(options.symbols)) : null;
 
   const equities: DhanFootprintInstrument[] = [];
@@ -159,7 +237,7 @@ export function discoverFootprintUniverse(
         const list = futByUnderlying.get(underlying) ?? [];
         list.push(row);
         futByUnderlying.set(underlying, list);
-      } else if (row.instrument === 'OPTIDX' && row.strikePrice != null && row.optionType) {
+      } else if ((row.instrument === 'OPTIDX' || row.instrument === 'OPTSTK') && row.strikePrice != null && row.optionType) {
         const list = optByUnderlying.get(underlying) ?? [];
         list.push(row);
         optByUnderlying.set(underlying, list);
@@ -169,6 +247,7 @@ export function discoverFootprintUniverse(
 
   const indexFutures: DhanFootprintInstrument[] = [];
   const pinnedIndexOptions: DhanFootprintInstrument[] = [];
+  const pinnedStockOptions: DhanFootprintInstrument[] = [];
   const unavailable: DiscoveredFootprintUniverse['unavailable'] = [];
 
   // Process all discovered index futures (major indices ranked first, then any other FUTIDX).
@@ -269,12 +348,59 @@ export function discoverFootprintUniverse(
     }
   }
 
+  // Always-on current-expiry ATM ± N stock options for major liquid F&O stocks (HDFCBANK, ICICIBANK, etc.).
+  pinnedStockUnderlyings.forEach((rawStock, stockIdx) => {
+    const stock = rawStock.toUpperCase();
+    const optRows = optByUnderlying.get(stock)?.filter((r) => r.instrument === 'OPTSTK');
+    if (!optRows || !optRows.length) return;
+    const sortedExpiries = [...new Set(optRows.map((r) => isoDay(r.expiryDate!)))].sort();
+    const currentExpiry = sortedExpiries[0]!;
+    const currentRows = optRows.filter((r) => isoDay(r.expiryDate!) === currentExpiry);
+    const strikes = currentRows.map((r) => r.strikePrice!);
+    const spot = stockSpots.get(stock) ?? indexSpots.get(stock);
+    if (spot === undefined || !Number.isFinite(spot) || spot <= 0) {
+      unavailable.push({
+        key: `NSE_FNO:${stock}-${currentExpiry}-ATM`,
+        exchange: 'NSE_FNO',
+        symbol: `${stock}-${currentExpiry}-ATM`,
+        instrumentType: 'OPTSTK',
+        reason: `Live spot price for ${stock} is not yet available to select ATM ± ${pinnedStockRadius} strikes.`,
+      });
+      return;
+    }
+    const selected = new Set(selectAtmStrikes(strikes, spot, pinnedStockRadius));
+    for (const row of currentRows) {
+      if (!selected.has(row.strikePrice!)) continue;
+      const seg = row.exchangeSegment as FootprintSegment;
+      const symbol = row.tradingSymbol.toUpperCase();
+      const optionType: FootprintOptionSide = row.optionType!.toUpperCase().startsWith('C') ? 'CE' : 'PE';
+      pinnedStockOptions.push({
+        key: `${seg}:${symbol}`,
+        exchange: seg,
+        symbol,
+        name: row.displayName || row.symbolName,
+        tickSize: tickRupees(row.tickSize),
+        exchangeSegment: row.exchangeSegment,
+        securityId: row.securityId,
+        instrumentType: 'OPTSTK',
+        underlying: stock,
+        expiry: currentExpiry,
+        strike: row.strikePrice,
+        optionType,
+        lotSize: row.lotSize,
+        priorityTier: FOOTPRINT_TIER.ON_DEMAND_OPTIONS,
+        rank: stockIdx * 1000 + Math.abs(row.strikePrice! - spot),
+      });
+    }
+  });
+
   return {
     equities,
     indexFutures,
     pinnedIndexOptions,
+    pinnedStockOptions,
     unavailable,
-    candidates: [...indexFutures, ...pinnedIndexOptions, ...equities],
+    candidates: [...indexFutures, ...pinnedIndexOptions, ...pinnedStockOptions, ...equities],
   };
 }
 

@@ -23,7 +23,23 @@ export type FootprintPriorityTier = (typeof FOOTPRINT_TIER)[keyof typeof FOOTPRI
 export const DEFAULT_DHAN_CONNECTION_LIMIT = 5_000;
 export const DEFAULT_SLOT_HEADROOM = 150;
 export const DEFAULT_PINNED_OPTION_RADIUS = 5;
+export const DEFAULT_PINNED_STOCK_OPTION_RADIUS = 3;
 export const DEFAULT_ONDEMAND_OPTION_RADIUS = 15;
+
+/**
+ * Total WebSocket slots to keep reserved for pinned ATM ± radius CE/PE index and stock options
+ * so lower-priority Tier 4 equities cannot consume them before live spot prices arrive.
+ */
+export function pinnedOptionSlotReservation(
+  indexCount: number,
+  indexRadius: number,
+  stockCount = 0,
+  stockRadius = DEFAULT_PINNED_STOCK_OPTION_RADIUS,
+): number {
+  const indexLegs = Math.max(0, indexCount) * (2 * Math.max(0, indexRadius) + 1) * 2;
+  const stockLegs = Math.max(0, stockCount) * (2 * Math.max(0, stockRadius) + 1) * 2;
+  return indexLegs + stockLegs;
+}
 
 export interface FootprintBudgetCandidate {
   key: string;

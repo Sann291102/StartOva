@@ -2,9 +2,11 @@ import { PrismaClient } from '@prisma/client';
 import {
   DEFAULT_DHAN_CONNECTION_LIMIT,
   DEFAULT_PINNED_OPTION_RADIUS,
+  DEFAULT_PINNED_STOCK_OPTION_RADIUS,
   DEFAULT_SLOT_HEADROOM,
   FOOTPRINT_TIER,
   FootprintRecorder,
+  MAJOR_FNO_INDICES,
   allocateFootprintBudget,
   checkDhanProfile,
   dhanFootprintTick,
@@ -13,6 +15,8 @@ import {
   footprintInstruments,
   footprintSetting,
   inSession,
+  pinnedOptionSlotReservation,
+  pinnedStockOptionSetting,
   sessionStart,
   shouldRecenterAtm,
   type DhanFootprintInstrument,
@@ -113,13 +117,15 @@ export class DhanFootprintHost implements FootprintSource {
   private readonly keys = new Map<string, string>();
   private readonly keyToRef = new Map<string, string>();
   private readonly excluded: FootprintExcludedEntry<DhanFootprintInstrument>[];
-  private readonly unavailable: Array<{ key: string; exchange: string; symbol: string; instrumentType: string; reason: string }>;
+  private unavailable: Array<{ key: string; exchange: string; symbol: string; instrumentType: string; reason: string }>;
   private readonly prisma = new PrismaClient();
   private readonly timer: NodeJS.Timeout;
   private readonly coverageTimer: NodeJS.Timeout;
   private readonly atmCentre = new Map<string, number>();
   private readonly pinnedKeysByUnderlying = new Map<string, string[]>();
   private readonly pinnedRadius: number;
+  private readonly pinnedStockRadius: number;
+  readonly pinnedStockUnderlyings: readonly string[];
   private syncBusy = false;
   private state: FootprintFeedState = 'connecting';
   private since: number | null = null;
@@ -132,17 +138,34 @@ export class DhanFootprintHost implements FootprintSource {
     const useDiscoverAll = !rawSymbols?.trim() || footprintDiscoverAll(rawSymbols);
     const headroom = envInt(process.env.FOOTPRINT_SLOT_HEADROOM, DEFAULT_SLOT_HEADROOM, 0);
     const pinnedRadius = envInt(process.env.FOOTPRINT_PINNED_OPTION_RADIUS, DEFAULT_PINNED_OPTION_RADIUS, 0);
+    const pinnedStockRadius = envInt(process.env.FOOTPRINT_PINNED_STOCK_OPTION_RADIUS, DEFAULT_PINNED_STOCK_OPTION_RADIUS, 0);
+    const pinnedStockUnderlyings = pinnedStockOptionSetting(process.env.FOOTPRINT_PINNED_OPTION_STOCKS);
     this.pinnedRadius = pinnedRadius;
+    this.pinnedStockRadius = pinnedStockRadius;
+    this.pinnedStockUnderlyings = pinnedStockUnderlyings;
     const limit = envInt(process.env.FOOTPRINT_CONNECTION_LIMIT, DEFAULT_DHAN_CONNECTION_LIMIT, 1);
 
     let candidates: DhanFootprintInstrument[];
+    let deferredOptionReserve = 0;
     if (useDiscoverAll) {
       const discovered = discoverFootprintUniverse(options.rows, {
         protectedSecurityIds: options.protectedSecurityIds,
         pinnedOptionRadius: pinnedRadius,
+        pinnedStockOptionRadius: pinnedStockRadius,
+        pinnedStockUnderlyings,
       });
       candidates = discovered.candidates;
       this.unavailable = discovered.unavailable;
+      // Reserve capacity for pinned index & stock options so lower-priority Tier 4 equities
+      // do not consume their slots before spot prices arrive.
+      const totalOptionSlots = pinnedOptionSlotReservation(
+        MAJOR_FNO_INDICES.length,
+        pinnedRadius,
+        pinnedStockUnderlyings.length,
+        pinnedStockRadius,
+      );
+      const alreadyPinned = discovered.pinnedIndexOptions.length + discovered.pinnedStockOptions.length;
+      deferredOptionReserve = Math.max(0, totalOptionSlots - alreadyPinned);
     } else {
       const { instruments: explicit, missing } = footprintInstruments(options.rows, footprintSetting(rawSymbols));
       candidates = explicit;
@@ -156,7 +179,7 @@ export class DhanFootprintHost implements FootprintSource {
     const allocation = allocateFootprintBudget(candidates, {
       limit,
       headroom,
-      reservedExternal: options.reservedExternal ?? 0,
+      reservedExternal: (options.reservedExternal ?? 0) + deferredOptionReserve,
     });
     this.excluded = allocation.excluded;
     this.budgetSummary = allocation.summary;
@@ -281,9 +304,10 @@ export class DhanFootprintHost implements FootprintSource {
   }
 
   /**
-   * Dynamically recenters Tier 2 pinned current-expiry ATM ± N index options
-   * when live spot prices drift by at least one strike step. Never exceeds
-   * the connection slot budget.
+   * Dynamically recenters pinned current-expiry ATM ± N index options (Tier 2) and
+   * major liquid stock options (Tier 3) when live or last-known spot prices arrive
+   * or drift by at least one strike step. Evicts lowest-priority Tier 4 equities if
+   * needed so options are never starved by unwanted/lower-priority stocks.
    */
   recenterAtm(
     rows: readonly ScripMasterRow[],
@@ -291,37 +315,76 @@ export class DhanFootprintHost implements FootprintSource {
     currentTotalSubscribed: number,
     onAdd: (instruments: DhanFootprintInstrument[]) => void,
     onRemove: (refs: Array<{ exchangeSegment: string; securityId: string }>) => void,
+    stockSpots?: ReadonlyMap<string, number>,
   ): void {
-    if (!indexSpots.size) return;
-    const candidatesToCheck = new Map<string, number>();
+    const indexToCheck = new Map<string, number>();
     for (const [underlying, spot] of indexSpots) {
       if (!Number.isFinite(spot) || spot <= 0) continue;
       // Estimate strike step conservatively (50 for NIFTY/FINNIFTY, 100 for BANKNIFTY/SENSEX/BANKEX, 25 for MIDCPNIFTY).
       const step = underlying === 'MIDCPNIFTY' ? 25 : underlying === 'NIFTY' || underlying === 'FINNIFTY' ? 50 : 100;
       if (shouldRecenterAtm(this.atmCentre.get(underlying) ?? null, spot, step)) {
-        candidatesToCheck.set(underlying, spot);
+        indexToCheck.set(underlying, spot);
       }
     }
-    if (!candidatesToCheck.size) return;
+    const stocksToCheck = new Map<string, number>();
+    if (stockSpots) {
+      for (const [symbol, spot] of stockSpots) {
+        if (!Number.isFinite(spot) || spot <= 0) continue;
+        // Use ~1% move threshold so stock options recenter without churn.
+        const step = Math.max(1, spot * 0.01);
+        if (shouldRecenterAtm(this.atmCentre.get(symbol) ?? null, spot, step)) {
+          stocksToCheck.set(symbol, spot);
+        }
+      }
+    }
+    if (!indexToCheck.size && !stocksToCheck.size) return;
 
     const discovered = discoverFootprintUniverse(rows, {
-      indexSpots: candidatesToCheck,
+      indexSpots: indexToCheck,
+      stockSpots: stocksToCheck,
       pinnedOptionRadius: this.pinnedRadius,
+      pinnedStockOptionRadius: this.pinnedStockRadius,
+      pinnedStockUnderlyings: [...stocksToCheck.keys()],
     });
     const toAdd: DhanFootprintInstrument[] = [];
     const toRemoveRefs: Array<{ exchangeSegment: string; securityId: string }> = [];
     let runningTotal = currentTotalSubscribed;
 
-    for (const [underlying, spot] of candidatesToCheck) {
-      const desired = discovered.pinnedIndexOptions.filter((o) => o.underlying === underlying);
-      if (!desired.length) continue;
+    const evictTier4 = (needed: number): number => {
+      if (needed <= 0) return 0;
+      const tier4 = [...this.instrumentMap.values()]
+        .filter((i) => i.priorityTier === FOOTPRINT_TIER.REMAINING_EQUITIES)
+        .sort((a, b) => (b.rank ?? 0) - (a.rank ?? 0) || b.key.localeCompare(a.key));
+      const victims = tier4.slice(0, needed);
+      if (!victims.length) return 0;
+      const victimKeys = victims.map((v) => v.key);
+      for (const v of victims) {
+        toRemoveRefs.push({ exchangeSegment: v.exchangeSegment, securityId: v.securityId });
+        this.excluded.push({
+          item: v,
+          coverageState: 'UNSUBSCRIBED_BUDGET',
+          coverageReason: 'Released to make room for higher-priority pinned index/stock option strikes.',
+        });
+      }
+      this.unregister(victimKeys);
+      runningTotal = Math.max(0, runningTotal - victims.length);
+      return victims.length;
+    };
+
+    const applyGroup = (
+      underlying: string,
+      spot: number,
+      desired: DhanFootprintInstrument[],
+      tier: number,
+    ) => {
+      if (!desired.length) return;
       const desiredKeys = new Set(desired.map((o) => o.key));
       const previousKeys = this.pinnedKeysByUnderlying.get(underlying) ?? [];
 
       const removedKeys = previousKeys.filter((k) => !desiredKeys.has(k));
       for (const k of removedKeys) {
         const inst = this.instrumentMap.get(k);
-        if (inst && inst.priorityTier === FOOTPRINT_TIER.PINNED_INDEX_OPTIONS) {
+        if (inst && inst.priorityTier === tier) {
           toRemoveRefs.push({ exchangeSegment: inst.exchangeSegment, securityId: inst.securityId });
           runningTotal = Math.max(0, runningTotal - 1);
         }
@@ -329,18 +392,40 @@ export class DhanFootprintHost implements FootprintSource {
       if (removedKeys.length) this.unregister(removedKeys);
 
       const fresh = desired.filter((o) => !this.instrumentMap.has(o.key));
-      const room = this.availableSlots(runningTotal);
+      let room = this.availableSlots(runningTotal);
+      if (room < fresh.length) {
+        evictTier4(fresh.length - room);
+        room = this.availableSlots(runningTotal);
+      }
       const allowed = fresh.slice(0, room);
       if (allowed.length) {
         this.register(allowed);
         toAdd.push(...allowed);
         runningTotal += allowed.length;
       }
-      this.pinnedKeysByUnderlying.set(
-        underlying,
-        desired.filter((o) => this.instrumentMap.has(o.key)).map((o) => o.key),
-      );
+      const activeKeys = desired.filter((o) => this.instrumentMap.has(o.key)).map((o) => o.key);
+      this.pinnedKeysByUnderlying.set(underlying, activeKeys);
       this.atmCentre.set(underlying, spot);
+      if (activeKeys.length) {
+        this.unavailable = this.unavailable.filter((u) => !u.symbol.startsWith(`${underlying}-`) || !u.symbol.endsWith('-ATM'));
+      }
+    };
+
+    for (const [underlying, spot] of indexToCheck) {
+      applyGroup(
+        underlying,
+        spot,
+        discovered.pinnedIndexOptions.filter((o) => o.underlying === underlying),
+        FOOTPRINT_TIER.PINNED_INDEX_OPTIONS,
+      );
+    }
+    for (const [symbol, spot] of stocksToCheck) {
+      applyGroup(
+        symbol,
+        spot,
+        discovered.pinnedStockOptions.filter((o) => o.underlying === symbol),
+        FOOTPRINT_TIER.ON_DEMAND_OPTIONS,
+      );
     }
 
     if (toRemoveRefs.length) onRemove(toRemoveRefs);
