@@ -93,9 +93,11 @@ export default function FootprintChart({ symbol, minutes, bars, tick, steps, rat
       // Normal candles alone need no room for numbers: the last session as far as it fits.
       const plain = b.every((x) => !x.rows.length);
       const session = b.length - b.findIndex((x) => istDay(x.time) === istDay(b[b.length - 1]!.time));
-      const fit = plain ? Math.min(session, Math.floor(room / 7)) : Math.max(3, Math.floor(room / (room < 400 ? 70 : CANDLE_PX)));
+      const fit = plain ? Math.max(1, Math.min(session, Math.floor(room / 7))) : Math.max(3, Math.floor(room / (room < 400 ? 70 : CANDLE_PX)));
       // Half a candle more on the left, so the first one is whole.
-      chart.setVisibleRange({ from: b[Math.max(0, b.length - fit)]!.time - minutes * 30_000, to: b[b.length - 1]!.time + minutes * 36_000 });
+      const fromBar = b[Math.max(0, Math.min(b.length - 1, b.length - fit))]!;
+      const toBar = b[b.length - 1]!;
+      chart.setVisibleRange({ from: fromBar.time - minutes * 30_000, to: toBar.time + minutes * 36_000 });
     };
     const offLoad = chart.on('load:end', frame);
     const offClick = renderer.onClick((e) => now.current.onCandle(e.time));

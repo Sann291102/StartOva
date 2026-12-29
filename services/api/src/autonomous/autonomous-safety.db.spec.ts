@@ -44,7 +44,6 @@ if (/:5433\//.test(DATABASE_URL)) {
 
 const EMAIL = 'phase1-brain-safety@example.com';
 const PROFILE = 'phase1-autonomous-NIFTY';
-const CONTRACT = 'NIFTY:20261229:24500:CE';
 const LOT = 75;
 
 /** A weekday at 11:02 IST, inside the NSE session, so venue checks pass. */
@@ -55,6 +54,10 @@ function marketHours(): Date {
   return d;
 }
 const NOW = marketHours();
+// Always keep the test option contract 14 days ahead of NOW so it never expires on a calendar day.
+const EXPIRY = new Date(NOW.getTime() + 14 * 86_400_000);
+const EXPIRY_ISO = EXPIRY.toISOString().slice(0, 10);
+const CONTRACT = `NIFTY:${EXPIRY_ISO.replace(/-/g, '')}:24500:CE`;
 
 /** The Dhan bridge, replaced by a price the test sets. */
 let currentPrice = 150;
@@ -102,7 +105,7 @@ const contracts = {
       tradedSymbol: CONTRACT,
       optionType: 'CE' as const,
       strike: 24_500,
-      expiry: new Date('2026-12-29T10:00:00.000Z'),
+      expiry: new Date(`${EXPIRY_ISO}T10:00:00.000Z`),
       tradable: { entry: 150, stop: 120, target: 240, firstReward: 180, risk: 30, reward: 90, rr: 3 },
       premium: null,
       quotedSpreadPctOfMid: 0.4,
