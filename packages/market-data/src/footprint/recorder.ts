@@ -1,13 +1,22 @@
-import { FootprintSplitter, addTrade, mergeBars, sessionStart, type FootprintBar, type FootprintExchange, type FootprintTick, type FootprintTimeframe } from './footprint';
+import { FootprintSplitter, addTrade, mergeBars, sessionStart, type FootprintBar, type FootprintCoverageState, type FootprintExchange, type FootprintInstrumentType, type FootprintOptionSide, type FootprintSegment, type FootprintTick, type FootprintTimeframe } from './footprint';
 
-/** One stock on one exchange, as the picker shows it. */
+/** One stock or F&O contract on one exchange segment, as the picker and coverage catalog show it. */
 export interface FootprintInstrument {
   key: string;
-  exchange: FootprintExchange;
+  exchange: FootprintExchange | FootprintSegment;
   symbol: string;
   name: string;
   /** The smallest price step, in rupees. */
   tickSize: number;
+  instrumentType?: FootprintInstrumentType;
+  underlying?: string;
+  expiry?: string;
+  strike?: number;
+  optionType?: FootprintOptionSide;
+  lotSize?: number;
+  priorityTier?: number;
+  coverageState?: FootprintCoverageState;
+  coverageReason?: string;
 }
 
 export interface FootprintCandle {
@@ -86,12 +95,13 @@ export interface FootprintRecorderOptions {
  */
 export class FootprintRecorder {
   private readonly splitter = new FootprintSplitter();
-  private readonly keys: ReadonlySet<string>;
+  private readonly keys: Set<string>;
   private readonly bars = new Map<string, FootprintBar>();
   private readonly dirty = new Set<string>();
   private readonly lastTrade = new Map<string, number>();
+  private readonly lastPacket = new Map<string, number>();
   private readonly dayVolume = new Map<string, number>();
-  /** Shares in today's rows, kept as they come in: the status is asked for every second. */
+  /** Shares or contracts in today's rows, kept as they come in: the status is asked for every second. */
   private readonly recorded = new Map<string, number>();
   private day: number;
   private loaded = false;
@@ -103,15 +113,37 @@ export class FootprintRecorder {
     this.day = sessionStart(options.now());
   }
 
+  /** Dynamically add newly subscribed instruments (e.g. on-demand option legs). */
+  register(keys: readonly string[]): void {
+    for (const key of keys) this.keys.add(key);
+  }
+
+  /** Dynamically stop recording instruments that were unsubscribed or evicted. */
+  unregister(keys: readonly string[]): void {
+    for (const key of keys) this.keys.delete(key);
+  }
+
+  hasKey(key: string): boolean {
+    return this.keys.has(key);
+  }
+
   push(tick: FootprintTick): void {
     if (!this.keys.has(tick.key)) return;
+    this.lastPacket.set(tick.key, tick.tradedAt);
     this.dayVolume.set(tick.key, tick.dayVolume);
     const trade = this.splitter.push(tick);
     if (!trade) return;
     const day = sessionStart(trade.time);
     if (day > this.day) this.newDay(day);
     const id = `${trade.key}|${trade.time}`;
-    this.bars.set(id, addTrade(this.bars.get(id) ?? null, trade));
+    const existing = this.bars.get(id) ?? null;
+    const next = addTrade(existing, trade);
+    this.bars.set(id, {
+      ...next,
+      sideMethod: 'ESTIMATED_TICK_RULE',
+      dataKind: 'REALTIME_RECORDED',
+      tradeCount: (existing?.tradeCount ?? 0) + 1,
+    });
     this.dirty.add(id);
     this.count(trade.key, trade.sellVolume + trade.buyVolume);
     this.lastTrade.set(trade.key, tick.tradedAt);
@@ -124,6 +156,14 @@ export class FootprintRecorder {
 
   lastTradeAt(key: string): number | null {
     return this.lastTrade.get(key) ?? null;
+  }
+
+  lastPacketAt(key: string): number | null {
+    return this.lastPacket.get(key) ?? null;
+  }
+
+  hasTrades(key: string): boolean {
+    return (this.recorded.get(key) ?? 0) > 0;
   }
 
   volume(key: string): FootprintVolume {

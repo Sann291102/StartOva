@@ -114,6 +114,31 @@ describe('footprint recorder', () => {
     expect(volume(store.at(NSE, '10:00:00'))).toBe(100);
     expect(volume(store.at(NSE, '10:03:00'))).toBe(25);
   });
+
+  it('supports dynamic register/unregister and tracks packets vs actual trades honestly', async () => {
+    const { r, store, tick } = setup();
+    await r.load();
+    const opt = 'NSE_FNO:NIFTY-DEC2026-24000-CE';
+    expect(r.hasKey(opt)).toBe(false);
+    r.register([opt]);
+    expect(r.hasKey(opt)).toBe(true);
+    // First packet only sets baseline: packet seen, no trade delta yet.
+    tick('10:00:00', 500, 120, opt);
+    expect(r.lastPacketAt(opt)).toBe(at('10:00:00'));
+    expect(r.hasTrades(opt)).toBe(false);
+    // Second packet with volume increase records an actual trade marked ESTIMATED_TICK_RULE.
+    tick('10:00:05', 575, 121, opt);
+    expect(r.hasTrades(opt)).toBe(true);
+    await r.flush();
+    const saved = store.at(opt, '10:00:00');
+    expect(saved?.sideMethod).toBe('ESTIMATED_TICK_RULE');
+    expect(saved?.dataKind).toBe('REALTIME_RECORDED');
+    expect(saved?.tradeCount).toBe(1);
+    expect(volume(saved)).toBe(75);
+    // Unregister stops recording future ticks.
+    r.unregister([opt]);
+    expect(r.hasKey(opt)).toBe(false);
+  });
 });
 
 describe('demo source', () => {

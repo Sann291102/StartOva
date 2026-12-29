@@ -563,7 +563,7 @@ async function loadScripMaster(): Promise<ScripMasterRow[]> {
     downloadError: loaded.downloadError,
   };
   const csv = loaded.csv;
-  if (footprintRecorderOn()) footprintRows = parseScripMaster(csv, { segments: ['NSE_EQ', 'BSE_EQ'] }).rows;
+  if (footprintRecorderOn()) footprintRows = parseScripMaster(csv, { segments: ['NSE_EQ', 'BSE_EQ', 'NSE_FNO', 'BSE_FNO'] }).rows;
   // NSE_FNO/BSE_FNO are parsed purely to harvest per-underlying derivative
   // lot sizes (see derivativeLotSizeByUnderlying) — no contract rows are
   // retained past `resolveUniverse`, and nothing here is subscribed to the
@@ -1150,7 +1150,7 @@ let lttEncoding: string | null = null;
  *    renewal no longer needs a bridge restart.
  */
 interface FeedHandle {
-  subscribe(refs: unknown[], mode: 'quote'): Promise<void>;
+  subscribe(refs: unknown[], mode: 'quote' | 'full'): Promise<void>;
   unsubscribe(refs: unknown[]): Promise<void>;
   ensureToken(token: string): boolean;
   stop(): Promise<void>;
@@ -1282,9 +1282,18 @@ async function startFeed(
 
     feed
       .start()
-      // The footprint's stocks are asked for once, in `full` mode: it holds everything a quote does.
-      .then(() => feed.subscribe([...allInstruments.filter((i) => !footprint?.owns(i)), ...(pendingSubscriptions.splice(0) as never[])], 'quote'))
-      .then(() => (footprint ? feed.subscribe([...footprint.instruments], 'full') : undefined))
+      // The footprint's instruments are asked for once, in `full` mode: it holds everything a quote does.
+      // Guard the combined subscription count against Dhan's 5,000-per-connection hard limit.
+      .then(() => {
+        const pending = pendingSubscriptions.splice(0) as never[];
+        const quoteList = [...allInstruments.filter((i) => !footprint?.owns(i)), ...pending];
+        const remaining = Math.max(0, 5_000 - quoteList.length);
+        const fullList = footprint ? footprint.instruments.slice(0, remaining) : [];
+        if (footprint && fullList.length < footprint.instruments.length) {
+          console.warn(`[footprint] trimmed boot full subscriptions from ${footprint.instruments.length} to ${fullList.length} to stay within Dhan's 5,000-slot connection limit`);
+        }
+        return feed.subscribe(quoteList, 'quote').then(() => (fullList.length ? feed.subscribe([...fullList], 'full') : undefined));
+      })
       .catch((err) => console.error('feed failed to start:', err));
 
     return feed;
@@ -2509,6 +2518,8 @@ async function main(): Promise<void> {
     const raw = Number(process.env.DHAN_OPTION_LEG_IDLE_MS);
     return Number.isFinite(raw) && raw >= 60_000 ? raw : 30 * 60_000;
   })();
+  // Assigned once DhanFootprintHost boots below (after port check).
+  let footprintRef: DhanFootprintHost | null = null;
   setInterval(() => {
     const stale = optionLegs.sweep(Date.now(), OPTION_LEG_IDLE_MS);
     if (!stale.length) return;
@@ -2519,6 +2530,7 @@ async function main(): Promise<void> {
       // the REST price on the chain as if it were live.
       optionLtpBySecurityId.delete(id);
     }
+    footprintRef?.unregisterByRef(refs);
     Promise.resolve(feed.unsubscribe(refs as never)).catch((err) =>
       console.error('[dhan] option unsubscribe failed:', err instanceof Error ? err.message : err),
     );
@@ -2541,27 +2553,91 @@ async function main(): Promise<void> {
     const centre = spot ?? strikes[Math.floor(strikes.length / 2)].strike;
     const near = [...strikes].sort((a, b) => Math.abs(a.strike - centre) - Math.abs(b.strike - centre)).slice(0, OPTION_STREAM_STRIKES);
 
-    const wanted: Array<{ securityId: string; exchangeSegment: string }> = [];
+    const wanted: Array<{
+      securityId: string;
+      exchangeSegment: string;
+      tradingSymbol: string;
+      displayName: string;
+      instrument: string;
+      lotSize?: number;
+      tickSize?: number;
+      strike: number;
+      optionType: 'CE' | 'PE';
+    }> = [];
     for (const s of near) {
       for (const type of ['CE', 'PE'] as const) {
         const contract = optionContract(underlying, expiryIso, s.strike, type);
-        if (contract) wanted.push({ securityId: contract.securityId, exchangeSegment: contract.exchangeSegment });
+        if (contract) {
+          wanted.push({
+            securityId: contract.securityId,
+            exchangeSegment: contract.exchangeSegment,
+            tradingSymbol: contract.tradingSymbol,
+            displayName: contract.displayName,
+            instrument: contract.instrument,
+            lotSize: contract.lotSize,
+            tickSize: contract.tickSize,
+            strike: s.strike,
+            optionType: type,
+          });
+        }
       }
     }
     // Every leg in view is marked as still wanted; only the new ones are sent.
     const freshIds = new Set(optionLegs.touch(wanted.map((w) => w.securityId), Date.now()));
     const fresh = wanted.filter((w) => freshIds.has(w.securityId));
     if (!fresh.length) return;
-    for (const f of fresh) optionLegSegment.set(f.securityId, f.exchangeSegment);
+    // Enforce single-connection slot budget before subscribing/registering Tier 3 legs.
+    let toSubscribe = fresh;
+    if (footprintRef) {
+      const currentTotal =
+        ALL_INSTRUMENTS.filter((i) => !footprintRef!.owns(i)).length + footprintRef.instruments.length;
+      const room = footprintRef.availableSlots(currentTotal);
+      if (room <= 0) {
+        optionLegs.forget(fresh.map((f) => f.securityId));
+        console.warn(`[footprint] skipped ${fresh.length} on-demand option legs: connection budget full (${currentTotal} subscribed)`);
+        return;
+      }
+      if (fresh.length > room) {
+        const dropped = fresh.slice(room);
+        optionLegs.forget(dropped.map((f) => f.securityId));
+        toSubscribe = fresh.slice(0, room);
+        console.warn(`[footprint] capped on-demand option legs from ${fresh.length} to ${toSubscribe.length} (slot budget headroom)`);
+      }
+    }
+    for (const f of toSubscribe) optionLegSegment.set(f.securityId, f.exchangeSegment);
+    // Register newly streamed option contracts with the footprint recorder (Tier 3)
+    // and request `full` packets so bid/ask/OI are available for estimated side splits.
+    const mode = footprintRef ? 'full' : 'quote';
+    if (footprintRef) {
+      footprintRef.register(
+        toSubscribe.map((f) => ({
+          key: `${f.exchangeSegment}:${f.tradingSymbol.toUpperCase()}`,
+          exchange: f.exchangeSegment as 'NSE_FNO' | 'BSE_FNO',
+          symbol: f.tradingSymbol.toUpperCase(),
+          name: f.displayName,
+          tickSize: f.tickSize && f.tickSize > 0 ? f.tickSize / 100 : 0.05,
+          exchangeSegment: f.exchangeSegment as 'NSE_FNO' | 'BSE_FNO',
+          securityId: f.securityId,
+          instrumentType: (f.instrument === 'OPTIDX' ? 'OPTIDX' : 'OPTSTK') as 'OPTIDX' | 'OPTSTK',
+          underlying,
+          expiry: expiryIso,
+          strike: f.strike,
+          optionType: f.optionType,
+          lotSize: f.lotSize,
+          priorityTier: 3,
+        })),
+      );
+    }
     // Fire and forget: a failed subscribe must never fail the chain response
     // the user is waiting on — they still get REST prices, just not streaming.
-    Promise.resolve(feed.subscribe(fresh as never, 'quote')).catch((err) => {
-      optionLegs.forget(fresh.map((f) => f.securityId));
-      for (const f of fresh) optionLegSegment.delete(f.securityId);
+    Promise.resolve(feed.subscribe(toSubscribe as never, mode)).catch((err) => {
+      if (footprintRef) footprintRef.unregisterByRef(toSubscribe);
+      optionLegs.forget(toSubscribe.map((f) => f.securityId));
+      for (const f of toSubscribe) optionLegSegment.delete(f.securityId);
       console.error('[dhan] option subscribe failed:', err instanceof Error ? err.message : err);
     });
     // Counts only: the underlying and expiry come from the request.
-    console.log(`[dhan] streaming ${fresh.length} new option legs (${optionLegs.size} total)`);
+    console.log(`[dhan] streaming ${toSubscribe.length} new option legs in ${mode} mode (${optionLegs.size} total)`);
   }
 
   /** Overlay real-time websocket prices onto a REST chain payload. The REST
@@ -2797,9 +2873,15 @@ async function main(): Promise<void> {
   // against an account limit of five.
   await assertPortFree(PORT, process.env.DHAN_LIVE_HOST || '127.0.0.1');
 
+  // Protect every bridge equity so ALL_INSTRUMENTS stays covered in Tier 0 and never duplicates
+  // outside footprint's budget calculation. Indices, sectors and commodities stay external (quote-only).
+  const protectedSecurityIds = new Set([...stocks, ...etfs, ...cash, ...commodities].map((m) => `${m.exchangeSegment}:${m.securityId}`));
+  const reservedExternal = INDEX_INSTRUMENTS.length + sectors.length + commodities.length;
   const footprint = footprintRecorderOn()
     ? new DhanFootprintHost({
         rows: footprintRows,
+        protectedSecurityIds,
+        reservedExternal,
         marketOpen: isMarketOpen,
         token: () => dhanCredential.get(),
         // The same windows, cache and queue as /candles, so an NSE stock costs no second Dhan call.
@@ -2812,6 +2894,7 @@ async function main(): Promise<void> {
         },
       })
     : null;
+  footprintRef = footprint;
   footprintRows = [];
   const feed = await startFeed(ALL_INSTRUMENTS, kindOf, footprint);
 

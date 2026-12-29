@@ -6053,26 +6053,77 @@ model StageSession {
   bars         Json
 }
 
-/// Footprint: what was sold and bought at each price in one minute of one stock on
-/// one exchange. Written only by the live-feed bridge's recorder, whole rows at a
-/// time; longer candles are built from these on reading. The side is an estimate.
+/// Footprint: what was sold and bought at each price in one minute of one stock or
+/// F&O contract on one exchange segment. Written only by the live-feed bridge's
+/// recorder, whole rows at a time; longer candles are built from these on reading.
+/// `sideMethod` states plainly whether aggressor side is estimated or exchange-reported.
 model FootprintMinute {
   /// Who delivered the packets ('dhan', or 'demo' for test data): two sources never mix.
-  source    String
-  /// 'NSE' | 'BSE'
-  exchange  String
-  symbol    String
+  source       String
+  /// 'NSE' | 'BSE' | 'NSE_FNO' | 'BSE_FNO'
+  exchange     String
+  symbol       String
   /// Start of the minute.
-  minute    DateTime
-  open      Decimal  @db.Decimal(14, 4)
-  high      Decimal  @db.Decimal(14, 4)
-  low       Decimal  @db.Decimal(14, 4)
-  close     Decimal  @db.Decimal(14, 4)
+  minute       DateTime
+  open         Decimal  @db.Decimal(14, 4)
+  high         Decimal  @db.Decimal(14, 4)
+  low          Decimal  @db.Decimal(14, 4)
+  close        Decimal  @db.Decimal(14, 4)
   /// [{ price, sellVolume, buyVolume }], from the lowest price to the highest.
-  levels    Json
-  updatedAt DateTime @default(now()) @updatedAt
+  levels       Json
+  /// 'ESTIMATED_TICK_RULE' | 'EXCHANGE_REPORTED'. Dhan retail feed is always ESTIMATED_TICK_RULE.
+  sideMethod   String   @default("ESTIMATED_TICK_RULE")
+  /// 'REALTIME_RECORDED' | 'HISTORICAL_BACKFILL' | 'UNKNOWN'. Legacy rows default to UNKNOWN.
+  dataKind     String   @default("UNKNOWN")
+  /// Sum of volume-at-price recorded in this minute. Null for legacy rows not yet backfilled.
+  totalVolume  Int?
+  /// Derived metric: buyVolume - sellVolume (estimated when sideMethod is ESTIMATED_TICK_RULE). Null for legacy rows.
+  delta        Int?
+  /// Latest open interest seen in this minute (F&O only; null for cash equities).
+  openInterest Int?
+  /// Change in open interest within this minute (F&O only; null for cash equities).
+  oiDelta      Int?
+  /// Number of trade-volume updates recorded in this minute. Null for legacy rows.
+  tradeCount   Int?
+  updatedAt    DateTime @default(now()) @updatedAt
 
   @@id([source, exchange, symbol, minute])
+  @@index([minute])
+}
+
+/// Discovered footprint instrument catalog and live coverage state.
+/// Tracks every supported equity and F&O contract — including instruments excluded
+/// by provider subscription limits — so coverage gaps are never silent.
+model FootprintInstrument {
+  source            String
+  /// 'NSE' | 'BSE' | 'NSE_FNO' | 'BSE_FNO'
+  exchange          String
+  symbol            String
+  /// 'EQUITY' | 'INDEX_FUT' | 'STOCK_FUT' | 'OPTIDX' | 'OPTSTK'
+  instrumentType    String
+  underlying        String?
+  expiry            DateTime? @db.Date
+  strike            Decimal?  @db.Decimal(14, 4)
+  /// 'CE' | 'PE' for options; null otherwise.
+  optionType        String?
+  securityId        String?
+  displayName       String
+  lotSize           Int?
+  tickSize          Decimal   @db.Decimal(10, 4)
+  /// 0=protected bridge, 1=pinned index fut, 2=pinned index opt, 3=on-demand opt, 4=remaining equities.
+  priorityTier      Int       @default(4)
+  /// 'RECORDING' | 'SUBSCRIBED_NO_TICKS' | 'UNSUBSCRIBED_BUDGET' | 'UNAVAILABLE_PROVIDER' | 'MARKET_CLOSED' | 'HIST_ONLY'
+  coverageState     String    @default("SUBSCRIBED_NO_TICKS")
+  coverageReason    String    @default("")
+  lastTradeAt       DateTime?
+  lastPacketAt      DateTime?
+  dayVolumeExchange Int?
+  dayVolumeRecorded Int       @default(0)
+  updatedAt         DateTime  @default(now()) @updatedAt
+
+  @@id([source, exchange, symbol])
+  @@index([source, instrumentType, coverageState])
+  @@index([source, underlying, expiry])
 }
 
 /// StartOva Intelligence (milestone 4) evidence record: one row per ENTRY.

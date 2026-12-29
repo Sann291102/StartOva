@@ -101,6 +101,7 @@ export * from './display/display-policy';
 // calculation and the recorder know no vendor; providers/dhan/dhan-footprint is
 // the adapter that a licensed vendor will replace.
 export * from './footprint/footprint';
+export * from './footprint/budget';
 export * from './footprint/recorder';
 export * from './footprint/demo';
 export * from './providers/dhan/dhan-footprint';
