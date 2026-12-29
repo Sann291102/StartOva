@@ -2895,18 +2895,24 @@ async function main(): Promise<void> {
       })
     : null;
   footprintRef = footprint;
-  const footprintOptionRows = footprint ? footprintRows.filter((r) => r.instrument === 'OPTIDX') : [];
+  const footprintOptionRows = footprint ? footprintRows.filter((r) => r.instrument === 'OPTIDX' || r.instrument === 'OPTSTK') : [];
   footprintRows = [];
   const feed = await startFeed(ALL_INSTRUMENTS, kindOf, footprint);
   if (footprint && footprintOptionRows.length) {
     const recenter = () => {
-      if (!isMarketOpen()) return;
       const spots = new Map<string, number>();
       for (const idx of ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'BANKEX'] as const) {
-        const ltp = lastPrices.get(`index:${idx}`)?.ltp;
-        if (ltp != null && Number.isFinite(ltp) && ltp > 0) spots.set(idx, ltp);
+        const held = lastPrices.get(`index:${idx}`);
+        const price = held?.ltp && Number.isFinite(held.ltp) && held.ltp > 0 ? held.ltp : held?.prevClose;
+        if (price != null && Number.isFinite(price) && price > 0) spots.set(idx, price);
       }
-      if (!spots.size) return;
+      const stockSpots = new Map<string, number>();
+      for (const sym of footprint.pinnedStockUnderlyings) {
+        const held = lastPrices.get(`stock:${sym}`);
+        const price = held?.ltp && Number.isFinite(held.ltp) && held.ltp > 0 ? held.ltp : held?.prevClose;
+        if (price != null && Number.isFinite(price) && price > 0) stockSpots.set(sym, price);
+      }
+      if (!spots.size && !stockSpots.size) return;
       const currentTotal = ALL_INSTRUMENTS.filter((i) => !footprint.owns(i)).length + footprint.instruments.length + optionLegs.size;
       footprint.recenterAtm(
         footprintOptionRows,
@@ -2917,16 +2923,18 @@ async function main(): Promise<void> {
             footprint.unregisterByRef(added);
             console.error('[footprint] ATM subscribe failed:', err instanceof Error ? err.message : err);
           });
-          console.log(`[footprint] pinned ${added.length} ATM index option legs`);
+          console.log(`[footprint] pinned ${added.length} ATM index/stock option legs`);
         },
         (removed) => {
           Promise.resolve(feed.unsubscribe(removed as never)).catch((err) => {
             console.error('[footprint] ATM unsubscribe failed:', err instanceof Error ? err.message : err);
           });
-          console.log(`[footprint] released ${removed.length} drifted ATM index option legs`);
+          console.log(`[footprint] released ${removed.length} drifted option or lower-priority equity legs`);
         },
+        stockSpots,
       );
     };
+    setTimeout(recenter, 5_000).unref();
     setInterval(recenter, 30_000).unref();
   }
 

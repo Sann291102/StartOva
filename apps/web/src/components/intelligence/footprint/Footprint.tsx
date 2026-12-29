@@ -223,12 +223,14 @@ function Picker({ open, instruments, current, onClose, onPick }: { open: boolean
   const [text, setText] = useState('');
   const [underlying, setUnderlying] = useState('');
   const [expiry, setExpiry] = useState('');
+  const [strike, setStrike] = useState('');
   const [optionSide, setOptionSide] = useState('');
   useEffect(() => {
     if (open) {
       setText('');
       setUnderlying('');
       setExpiry('');
+      setStrike('');
       setOptionSide('');
     }
   }, [open]);
@@ -256,6 +258,18 @@ function Picker({ open, instruments, current, onClose, onPick }: { open: boolean
       ).sort(),
     [optionInstruments, underlying],
   );
+  const strikes = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          optionInstruments
+            .filter((i) => (!underlying || i.underlying === underlying) && (!expiry || i.expiry === expiry))
+            .map((i) => i.strike)
+            .filter((s): s is number => s !== undefined && Number.isFinite(s)),
+        ),
+      ).sort((a, b) => a - b),
+    [optionInstruments, underlying, expiry],
+  );
 
   const found = useMemo(() => {
     return instruments
@@ -266,12 +280,22 @@ function Picker({ open, instruments, current, onClose, onPick }: { open: boolean
           if (i.instrumentType !== 'OPTIDX' && i.instrumentType !== 'OPTSTK') return false;
           if (underlying && i.underlying !== underlying) return false;
           if (expiry && i.expiry !== expiry) return false;
+          if (strike && String(i.strike ?? '') !== strike) return false;
           if (optionSide && i.optionType !== optionSide) return false;
         }
-        return !q || i.symbol.includes(q) || i.name.toUpperCase().includes(q) || i.key.includes(q);
+        if (!q) return true;
+        return (
+          i.symbol.toUpperCase().includes(q) ||
+          i.name.toUpperCase().includes(q) ||
+          i.key.toUpperCase().includes(q) ||
+          (i.underlying?.toUpperCase().includes(q) ?? false) ||
+          (i.expiry?.toUpperCase().includes(q) ?? false) ||
+          (i.strike !== undefined && String(i.strike).includes(q)) ||
+          (i.optionType?.toUpperCase().includes(q) ?? false)
+        );
       })
       .slice(0, 150);
-  }, [instruments, tab, underlying, expiry, optionSide, q]);
+  }, [instruments, tab, underlying, expiry, strike, optionSide, q]);
 
   const stateTone = (s?: string): 'accent' | 'amber' | 'plain' =>
     s === 'RECORDING' ? 'accent' : s === 'UNSUBSCRIBED_BUDGET' || s === 'UNAVAILABLE_PROVIDER' ? 'amber' : 'plain';
@@ -283,7 +307,7 @@ function Picker({ open, instruments, current, onClose, onPick }: { open: boolean
           [
             ['EQUITY', 'Equities'],
             ['INDEX_FUT', 'Index Futures'],
-            ['OPTIONS', 'Options'],
+            ['OPTIONS', `Options${optionInstruments.length ? ` (${optionInstruments.length})` : ''}`],
             ['COVERAGE', 'Coverage'],
           ] as const
         ).map(([id, label]) => (
@@ -292,16 +316,20 @@ function Picker({ open, instruments, current, onClose, onPick }: { open: boolean
           </Button>
         ))}
       </div>
-      <TextInput aria-label="Search instruments" placeholder="Name, symbol or strike" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
+      <TextInput aria-label="Search instruments" placeholder="Name, symbol, expiry or strike (e.g. NIFTY, SENSEX, HDFCBANK, 24000)" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
       {tab === 'OPTIONS' && (
-        <div className="mt-2 grid grid-cols-3 gap-2">
-          <SelectInput aria-label="Underlying" value={underlying} onChange={(e) => { setUnderlying(e.target.value); setExpiry(''); }}>
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <SelectInput aria-label="Underlying" value={underlying} onChange={(e) => { setUnderlying(e.target.value); setExpiry(''); setStrike(''); }}>
             <option value="">All underlyings</option>
             {underlyings.map((u) => <option key={u} value={u}>{u}</option>)}
           </SelectInput>
-          <SelectInput aria-label="Expiry" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
+          <SelectInput aria-label="Expiry" value={expiry} onChange={(e) => { setExpiry(e.target.value); setStrike(''); }}>
             <option value="">All expiries</option>
             {expiries.map((ex) => <option key={ex} value={ex}>{ex}</option>)}
+          </SelectInput>
+          <SelectInput aria-label="Strike" value={strike} onChange={(e) => setStrike(e.target.value)}>
+            <option value="">All strikes</option>
+            {strikes.map((s) => <option key={s} value={String(s)}>{s}</option>)}
           </SelectInput>
           <SelectInput aria-label="Option side" value={optionSide} onChange={(e) => setOptionSide(e.target.value)}>
             <option value="">CE & PE</option>
@@ -344,14 +372,29 @@ function Picker({ open, instruments, current, onClose, onPick }: { open: boolean
               <li key={i.key}>
                 <button type="button" aria-current={i.key === current ? 'true' : undefined} onClick={() => onPick(i.key)} className={cn('flex min-h-[44px] w-full items-center gap-2.5 border-b border-border px-1 text-left hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', i.key === current && 'font-semibold text-accent')}>
                   <b className="min-w-[110px] truncate">{i.symbol}</b>
-                  <span className="min-w-0 flex-1 truncate text-[13px] text-muted">{i.name}</span>
+                  <span className="min-w-0 flex-1 truncate text-[13px] text-muted">
+                    {tab === 'OPTIONS' && i.strike !== undefined && i.optionType
+                      ? `${i.underlying ?? ''} ${i.strike} ${i.optionType}${i.expiry ? ` · ${i.expiry}` : ''}`
+                      : i.name}
+                  </span>
                   {i.coverageState && <Tag tone={stateTone(i.coverageState)}>{i.coverageState}</Tag>}
                   <Tag>{i.exchange}</Tag>
                 </button>
               </li>
             ))}
           </ul>
-          {found.length === 0 && <p className="mt-2 text-[13px] text-muted">No matching instrument in this tab. {instruments.length} are currently subscribed.</p>}
+          {found.length === 0 && (
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[13px] text-muted">
+              <span>
+                {tab === 'OPTIONS' && optionInstruments.length === 0
+                  ? `No option strikes are subscribed yet (${instruments.length} other instruments subscribed). Options are pinned once live or previous-close prices are available.`
+                  : `No matching instrument in this tab. ${instruments.length} are currently subscribed.`}
+              </span>
+              {tab === 'OPTIONS' && optionInstruments.length === 0 && (
+                <Button variant="outline" size="sm" onClick={() => setTab('COVERAGE')}>View Coverage</Button>
+              )}
+            </div>
+          )}
         </>
       )}
     </Dialog>
