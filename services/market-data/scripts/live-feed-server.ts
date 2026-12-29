@@ -2594,14 +2594,14 @@ async function main(): Promise<void> {
       const room = footprintRef.availableSlots(currentTotal);
       if (room <= 0) {
         optionLegs.forget(fresh.map((f) => f.securityId));
-        console.warn(`[footprint] skipped ${fresh.length} on-demand option legs for ${underlying}: connection budget full (${currentTotal} subscribed)`);
+        console.warn(`[footprint] skipped ${fresh.length} on-demand option legs: connection budget full (${currentTotal} subscribed)`);
         return;
       }
       if (fresh.length > room) {
         const dropped = fresh.slice(room);
         optionLegs.forget(dropped.map((f) => f.securityId));
         toSubscribe = fresh.slice(0, room);
-        console.warn(`[footprint] capped on-demand option legs for ${underlying} from ${fresh.length} to ${toSubscribe.length} (slot budget headroom)`);
+        console.warn(`[footprint] capped on-demand option legs from ${fresh.length} to ${toSubscribe.length} (slot budget headroom)`);
       }
     }
     for (const f of toSubscribe) optionLegSegment.set(f.securityId, f.exchangeSegment);
