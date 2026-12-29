@@ -73,6 +73,7 @@ export const TARA_TOOL_NAMES = [
   'get_sector_performance',
   'get_derivatives_summary',
   'get_structure_findings',
+  'get_footprint_summary',
   'get_chart_context',
   'compare_instruments',
   'get_company_research',
