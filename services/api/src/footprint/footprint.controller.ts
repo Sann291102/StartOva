@@ -20,6 +20,7 @@ const CHARTS_RE = new RegExp(`^${CHART}(,${CHART}){0,${MAX_CHARTS - 1}}$`);
 const BARS_LIMIT = { route: { ttl: 60_000, limit: 150 } };
 const CANDLES_LIMIT = { route: { ttl: 60_000, limit: 60 } };
 const COVERAGE_LIMIT = { route: { ttl: 60_000, limit: 60 } };
+const SUMMARY_LIMIT = { route: { ttl: 60_000, limit: 60 } };
 
 export class BarsQuery {
   @ApiProperty({ description: `Up to ${MAX_CHARTS} charts, each EXCHANGE:SYMBOL:MINUTES, with the start of the oldest wanted candle (epoch ms) on an update.`, example: 'NSE:RELIANCE:5,NSE_FNO:NIFTY-DEC2026-24000-CE:5' })
@@ -109,6 +110,13 @@ export class FootprintController {
   @Throttle(COVERAGE_LIMIT)
   coverage(@Query() q: CoverageQuery) {
     return this.footprint.coverage(q);
+  }
+
+  /** Read-only observational order-flow summary (side estimated via tick rule). */
+  @Get('summary')
+  @Throttle(SUMMARY_LIMIT)
+  summary(@Query() q: CandlesQuery) {
+    return this.footprint.summary(q.key, q.tf);
   }
 
   @Get('bars')

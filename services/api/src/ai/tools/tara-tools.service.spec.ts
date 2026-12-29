@@ -95,7 +95,7 @@ describe('TaraToolsService registry & boundaries', () => {
     const svc = makeToolsService();
     const names = svc.listNames();
     expect(names).toEqual([...TARA_TOOL_NAMES]);
-    expect(svc.specs().length).toBe(15);
+    expect(svc.specs().length).toBe(16);
 
     const forbidden = [
       'place_order',
@@ -133,7 +133,7 @@ describe('TaraToolsService registry & boundaries', () => {
     const world = { knowledge: { search } as never, marketIntel: { intel: async () => ({ status: 'ok', breadth: { label: 'Mixed' }, boards: { bull: { rows: [row] }, bear: { rows: [row] } }, snapshotAt: new Date().toISOString() }) } as never };
     const ask = (svc: TaraToolsService, tool: string) => svc.invoke(tool, { query: 'order block', kinds: ['prior_analysis'] }, { userId: 'u', traces: [] } as never);
     const free = makeToolsService(world, false);
-    for (const tool of ['get_structure_findings', 'get_previous_analysis']) expect((await ask(free, tool)).status, tool).toBe('restricted');
+    for (const tool of ['get_structure_findings', 'get_previous_analysis', 'get_footprint_summary']) expect((await ask(free, tool)).status, tool).toBe('restricted');
     const breadth = (await ask(free, 'get_market_breadth')) as unknown as { status: string; data: object };
     expect(breadth.status).toBe('ok');
     expect(Object.keys(breadth.data)).toEqual(['breadth', 'label']);

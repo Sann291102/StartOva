@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { EntitlementsModule } from '../entitlements/entitlements.module';
+import { FootprintModule } from '../footprint/footprint.module';
 import { MarketDataModule } from '../market-data/market-data.module';
 import { NewsModule } from '../news/news.module';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -33,6 +34,7 @@ import { TaraToolsService } from './tools/tara-tools.service';
   imports: [
     PrismaModule,
     MarketDataModule,
+    FootprintModule,
     SimModule,
     WorkstationModule,
     ResearchModule,

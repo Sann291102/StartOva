@@ -53,6 +53,104 @@ describe('what the routes accept', () => {
   });
 });
 
+describe('read-only footprint summary (PR 3)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('computes estimated buy/sell, delta, POC and F&O OI with explicit provenance', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ source: 'dhan', testData: false, now: Date.parse('2026-12-29T10:10:00Z'), marketOpen: true, feed: { state: 'connected', since: null, reason: null }, storage: { ok: true, reason: null }, instruments: [] }), { status: 200 })),
+    );
+    const prisma = {
+      footprintMinute: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            minute: new Date('2026-12-29T10:05:00Z'),
+            open: 120, high: 122, low: 119, close: 121,
+            levels: [{ price: 120, sellVolume: 100, buyVolume: 200 }, { price: 121, sellVolume: 50, buyVolume: 75 }],
+            sideMethod: 'ESTIMATED_TICK_RULE',
+            dataKind: 'REALTIME_RECORDED',
+            openInterest: 450000,
+            oiDelta: 1500,
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+
+    const out = await new FootprintService(prisma).summary('NSE_FNO:NIFTY-DEC2026-24000-CE', 5, Date.parse('2026-12-29T10:10:00Z'));
+    expect(out.available).toBe(true);
+    if (!out.available) return;
+    expect(out).toMatchObject({
+      key: 'NSE_FNO:NIFTY-DEC2026-24000-CE',
+      exchange: 'NSE_FNO',
+      symbol: 'NIFTY-DEC2026-24000-CE',
+      sideMethod: 'ESTIMATED_TICK_RULE',
+      dataKind: 'REALTIME_RECORDED',
+      totalVolume: 425,
+      estimatedBuyVolume: 275,
+      estimatedSellVolume: 150,
+      estimatedDelta: 125,
+      pocPrice: 120,
+      openInterest: 450000,
+      oiDelta: 1500,
+    });
+    expect(out.note).toMatch(/estimated via the tick rule/i);
+  });
+
+  it('reports unavailable plainly without inventing data when no rows exist', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ source: 'dhan', testData: false, now: Date.parse('2026-12-29T10:10:00Z'), marketOpen: true, feed: { state: 'connected', since: null, reason: null }, storage: { ok: true, reason: null }, instruments: [] }), { status: 200 })),
+    );
+    const prisma = { footprintMinute: { findMany: vi.fn().mockResolvedValue([]) } } as unknown as PrismaService;
+    const out = await new FootprintService(prisma).summary('NSE:UNKNOWN', 5);
+    expect(out.available).toBe(false);
+    if (out.available) return;
+    expect(out.reason).toContain('NSE:UNKNOWN');
+  });
+
+  it('downgrades mixed provenance to UNKNOWN, labels TEST DATA, and skips malformed levels', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ source: 'demo', testData: true, now: Date.parse('2026-12-29T10:10:00Z'), marketOpen: false, feed: { state: 'connected', since: null, reason: null }, storage: { ok: true, reason: null }, instruments: [] }), { status: 200 })),
+    );
+    const prisma = {
+      footprintMinute: {
+        findMany: vi.fn().mockResolvedValue([
+          {
+            minute: new Date('2026-12-29T10:04:00Z'),
+            open: 100, high: 101, low: 99, close: 100,
+            levels: [null, { price: 'bad', buyVolume: 5, sellVolume: 5 }, { price: 100, sellVolume: 10, buyVolume: 20 }],
+            sideMethod: 'ESTIMATED_TICK_RULE',
+            dataKind: 'UNKNOWN',
+            openInterest: null,
+            oiDelta: null,
+          },
+          {
+            minute: new Date('2026-12-29T10:05:00Z'),
+            open: 100, high: 102, low: 100, close: 102,
+            levels: 'not-an-array',
+            sideMethod: 'EXCHANGE_REPORTED',
+            dataKind: 'REALTIME_RECORDED',
+            openInterest: null,
+            oiDelta: null,
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+
+    const out = await new FootprintService(prisma).summary('NSE:RELIANCE', 5, Date.parse('2026-12-29T10:10:00Z'));
+    expect(out.available).toBe(true);
+    if (!out.available) return;
+    expect(out.dataKind).toBe('UNKNOWN');
+    expect(out.sideMethod).toBe('ESTIMATED_TICK_RULE');
+    expect(out.testData).toBe(true);
+    expect(out.marketOpen).toBe(false);
+    expect(out.totalVolume).toBe(30);
+    expect(out.note).toMatch(/^TEST DATA:/);
+  });
+});
+
 describe('footprint retention policy', () => {
   it('defaults to 30 days, accepts 0 to disable, and ignores invalid values', () => {
     expect(footprintRetentionDays(undefined)).toBe(30);

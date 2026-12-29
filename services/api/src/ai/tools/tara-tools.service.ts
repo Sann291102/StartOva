@@ -2,6 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DefaultToolRegistry, type ToolSpec } from '@startova/ai-core';
 import { marketStatusAt } from '@startova/market-data';
 import { EntitlementsService } from '../../entitlements/entitlements.service';
+import { FootprintService } from '../../footprint/footprint.service';
 import { MarketDataService } from '../../market-data/market-data.service';
 import { NewsService } from '../../news/news.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -45,6 +46,8 @@ export interface ToolRunContext {
 }
 
 const CANDLE_TIMEFRAMES = new Set(['1m', '5m', '15m', '1h', '1d']);
+const SAFE_FOOTPRINT_KEY_RE = /^(NSE|BSE|NSE_FNO|BSE_FNO):[A-Z0-9&._-]{1,60}$/;
+const FOOTPRINT_TFS = new Set([1, 5, 15]);
 const COMPARE_WINDOWS_DAYS: Record<string, number> = {
   '1d': 2,
   '5d': 7,
@@ -208,12 +211,12 @@ export function validateRequestedUiAction(raw: unknown): Record<string, unknown>
 }
 
 /** What the Intelligence screen sells: these answer only a person who may open it. */
-const INTELLIGENCE_TOOLS: ReadonlySet<string> = new Set(['get_structure_findings', 'get_previous_analysis']);
+const INTELLIGENCE_TOOLS: ReadonlySet<string> = new Set(['get_structure_findings', 'get_previous_analysis', 'get_footprint_summary']);
 
 /**
  * Tara AI's scoped, read-only (+ safe UI action request) tool registry.
  *
- * All 15 blueprint tools live here behind `DefaultToolRegistry`. There is NO
+ * All 16 blueprint tools live here behind `DefaultToolRegistry`. There is NO
  * order placement, prefill, modification, cancellation, square-off, billing,
  * broker credential, account deletion, agent start/stop, or admin tool in this
  * registry by construction.
@@ -237,6 +240,7 @@ export class TaraToolsService {
     @Optional() private readonly livePrices?: MarketPriceService,
     @Optional() private readonly entitlements?: EntitlementsService,
     @Optional() private readonly access?: IntelligenceAccessService,
+    @Optional() private readonly footprint?: FootprintService,
   ) {
     this.registerAll();
     this.specsCache = this.registry.specsFor(this.listNames());
@@ -251,6 +255,7 @@ export class TaraToolsService {
       'get_sector_performance',
       'get_derivatives_summary',
       'get_structure_findings',
+      'get_footprint_summary',
       'get_chart_context',
       'compare_instruments',
       'get_company_research',
@@ -1066,6 +1071,63 @@ export class TaraToolsService {
           },
           { asOf: core.lastRunAt ?? now.toISOString(), freshness: 'live' },
         );
+      },
+    });
+
+    // 16. get_footprint_summary (read-only observational order-flow evidence; Intelligence-gated)
+    this.registry.register({
+      spec: {
+        name: 'get_footprint_summary',
+        description:
+          'Read-only observational footprint summary (volume-at-price POC, estimated buy/sell volume and delta, F&O OI/OI delta) for an NSE/BSE equity or NSE_FNO/BSE_FNO contract. Aggressor side is estimated via tick rule; never a trade signal or recommendation.',
+        inputSchema: {
+          type: 'object',
+          properties: {
+            key: {
+              type: 'string',
+              description: 'Segment-qualified instrument key, e.g. NSE:RELIANCE or NSE_FNO:NIFTY-DEC2026-24000-CE',
+            },
+            timeframe: {
+              type: 'number',
+              description: 'Candle timeframe in minutes: 1, 5, or 15 (default 5)',
+            },
+          },
+          required: ['key'],
+        },
+      },
+      handler: async (args) => {
+        if (!marketDisplayEnabled()) {
+          return unavailableEnvelope('get_footprint_summary', 'footprint', 'Market data display is disabled on this server.', { status: 'restricted' });
+        }
+        if (!this.footprint) {
+          return unavailableEnvelope('get_footprint_summary', 'footprint', 'Footprint service is not configured.');
+        }
+        const key = typeof args.key === 'string' ? args.key.trim().toUpperCase() : '';
+        if (!SAFE_FOOTPRINT_KEY_RE.test(key)) {
+          return unavailableEnvelope('get_footprint_summary', 'footprint', 'Invalid footprint instrument key. Use EXCHANGE:SYMBOL (NSE, BSE, NSE_FNO, BSE_FNO).');
+        }
+        const tfNum = args.timeframe === undefined ? 5 : Number(args.timeframe);
+        if (!FOOTPRINT_TFS.has(tfNum)) {
+          return unavailableEnvelope('get_footprint_summary', 'footprint', 'Timeframe must be 1, 5, or 15 minutes.');
+        }
+        const summary = await this.footprint.summary(key, tfNum as 1 | 5 | 15);
+        if (!summary.available) {
+          return unavailableEnvelope('get_footprint_summary', 'footprint', summary.reason);
+        }
+        const staleMs = Math.max(5 * 60_000, tfNum * 60_000 * 2);
+        const freshness: ToolFreshness =
+          summary.dataKind !== 'REALTIME_RECORDED'
+            ? 'unknown'
+            : !summary.marketOpen
+              ? 'closed'
+              : summary.dataAgeMs > staleMs
+                ? 'stale'
+                : 'live';
+        return okEnvelope('get_footprint_summary', 'footprint', summary, {
+          asOf: new Date(summary.latestBarTime).toISOString(),
+          freshness,
+          note: summary.note,
+        });
       },
     });
 
