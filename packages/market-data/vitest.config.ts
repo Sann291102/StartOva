@@ -109,6 +109,7 @@ export default defineConfig({
       // Footprint: which side a trade was on, and every way volume could land on a
       // price it was not traded at (reconnect, opening auction, NSE against BSE).
       'src/footprint/footprint.spec.ts',
+      'src/footprint/budget.spec.ts',
       'src/footprint/recorder.spec.ts',
       'src/providers/dhan/dhan-footprint.spec.ts',
     ],

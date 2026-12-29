@@ -11,19 +11,37 @@
 
 export const FOOTPRINT_EXCHANGES = ['NSE', 'BSE'] as const;
 export type FootprintExchange = (typeof FOOTPRINT_EXCHANGES)[number];
+/** All exchange segments supported by the footprint pipeline (cash + F&O). */
+export const FOOTPRINT_SEGMENTS = ['NSE', 'BSE', 'NSE_FNO', 'BSE_FNO'] as const;
+export type FootprintSegment = (typeof FOOTPRINT_SEGMENTS)[number];
+export type FootprintInstrumentType = 'EQUITY' | 'INDEX_FUT' | 'STOCK_FUT' | 'OPTIDX' | 'OPTSTK';
+export type FootprintOptionSide = 'CE' | 'PE';
+/** Aggressor-side provenance. Dhan retail feed is always ESTIMATED_TICK_RULE. */
+export type FootprintSideMethod = 'ESTIMATED_TICK_RULE' | 'EXCHANGE_REPORTED';
+export type FootprintDataKind = 'REALTIME_RECORDED' | 'HISTORICAL_BACKFILL' | 'UNKNOWN';
+/** Live coverage state for every discovered instrument. Never blank or silent. */
+export type FootprintCoverageState =
+  | 'RECORDING'
+  | 'SUBSCRIBED_NO_TICKS'
+  | 'UNSUBSCRIBED_BUDGET'
+  | 'UNAVAILABLE_PROVIDER'
+  | 'MARKET_CLOSED'
+  | 'HIST_ONLY';
 export const FOOTPRINT_TIMEFRAMES = [1, 5, 15] as const;
 export type FootprintTimeframe = (typeof FOOTPRINT_TIMEFRAMES)[number];
 
-/** One packet of a source, for one stock on one exchange. */
+/** One packet of a source, for one stock or F&O contract on one exchange segment. */
 export interface FootprintTick {
-  /** `NSE:RELIANCE`. The exchange is part of it, so NSE and BSE never mix. */
+  /** `NSE:RELIANCE` or `NSE_FNO:NIFTY-Dec2026-24000-CE`. Segment is part of the key, so exchanges never mix. */
   key: string;
   price: number;
-  /** Shares traded since the start of the day, as the exchange counts them. */
+  /** Shares or contracts traded since the start of the day, as the exchange counts them. */
   dayVolume: number;
   /** Best bid and ask in this packet. Absent when that side of the book is empty. */
   bid?: number;
   ask?: number;
+  /** Open interest reported in this packet (F&O only). */
+  openInterest?: number;
   /** When the last trade happened, epoch ms. */
   tradedAt: number;
 }
@@ -35,6 +53,10 @@ export interface FootprintTrade {
   price: number;
   sellVolume: number;
   buyVolume: number;
+  /** Latest open interest on this trade packet (F&O only). */
+  openInterest?: number;
+  /** Change in open interest since the previous packet (F&O only). */
+  oiDelta?: number;
 }
 
 export interface FootprintLevel {
@@ -52,6 +74,16 @@ export interface FootprintBar {
   close: number;
   /** From the lowest price to the highest; a price without volume is absent. */
   levels: FootprintLevel[];
+  /** Provenance of buy/sell side split. Defaults to ESTIMATED_TICK_RULE when absent. */
+  sideMethod?: FootprintSideMethod;
+  /** Whether bar came from live recording or historical backfill. */
+  dataKind?: FootprintDataKind;
+  /** Latest open interest in this candle (F&O only). */
+  openInterest?: number;
+  /** Net change in open interest across this candle (F&O only). */
+  oiDelta?: number;
+  /** Count of trade-volume updates folded into this candle. */
+  tradeCount?: number;
 }
 
 const MINUTE = 60_000;
@@ -101,12 +133,16 @@ export class FootprintSplitter {
     if (volume <= 0) return null;
 
     const buy = isBuy(tick.price, was, direction);
+    const hasOi = tick.openInterest !== undefined;
+    const oiDelta = hasOi && was.openInterest !== undefined ? tick.openInterest! - was.openInterest : undefined;
     return {
       key: tick.key,
       time: Math.floor(tick.tradedAt / MINUTE) * MINUTE,
       price: tick.price,
       sellVolume: buy ? 0 : volume,
       buyVolume: buy ? volume : 0,
+      ...(hasOi ? { openInterest: tick.openInterest } : {}),
+      ...(oiDelta !== undefined ? { oiDelta } : {}),
     };
   }
 }
@@ -122,8 +158,30 @@ function isBuy(price: number, was: FootprintTick, direction: 1 | -1 | 0): boolea
 
 /** A new candle with the trade added; the given one is not changed. */
 export function addTrade(bar: FootprintBar | null, trade: FootprintTrade): FootprintBar {
-  const { price, sellVolume, buyVolume } = trade;
-  return mergeBars(bar, { time: bar?.time ?? trade.time, open: price, high: price, low: price, close: price, levels: [{ price, sellVolume, buyVolume }] });
+  const { price, sellVolume, buyVolume, openInterest, oiDelta } = trade;
+  const next: FootprintBar = {
+    time: bar?.time ?? trade.time,
+    open: price,
+    high: price,
+    low: price,
+    close: price,
+    levels: [{ price, sellVolume, buyVolume }],
+    ...(openInterest !== undefined ? { openInterest } : {}),
+    ...(oiDelta !== undefined ? { oiDelta } : {}),
+    ...(bar?.tradeCount !== undefined ? { tradeCount: 1 } : {}),
+  };
+  return mergeBars(bar, next);
+}
+
+/** Derived totals for one bar: volume-at-price sum and estimated delta. */
+export function summarizeBar(bar: FootprintBar): { totalVolume: number; delta: number } {
+  let totalVolume = 0;
+  let delta = 0;
+  for (const l of bar.levels) {
+    totalVolume += l.sellVolume + l.buyVolume;
+    delta += l.buyVolume - l.sellVolume;
+  }
+  return { totalVolume, delta };
 }
 
 /** Two parts of one candle, the earlier one first. */
@@ -134,6 +192,11 @@ export function mergeBars(first: FootprintBar | null, next: FootprintBar): Footp
     const row = rows.get(l.price);
     rows.set(l.price, row ? { price: l.price, sellVolume: row.sellVolume + l.sellVolume, buyVolume: row.buyVolume + l.buyVolume } : l);
   }
+  const hasOi = next.openInterest !== undefined || first.openInterest !== undefined;
+  const hasOiDelta = next.oiDelta !== undefined || first.oiDelta !== undefined;
+  const hasCount = next.tradeCount !== undefined || first.tradeCount !== undefined;
+  const sideMethod = first.sideMethod ?? next.sideMethod;
+  const dataKind = first.dataKind ?? next.dataKind;
   return {
     time: first.time,
     open: first.open,
@@ -141,6 +204,11 @@ export function mergeBars(first: FootprintBar | null, next: FootprintBar): Footp
     low: Math.min(first.low, next.low),
     close: next.close,
     levels: [...rows.values()].sort((a, b) => a.price - b.price),
+    ...(sideMethod ? { sideMethod } : {}),
+    ...(dataKind ? { dataKind } : {}),
+    ...(hasOi ? { openInterest: next.openInterest ?? first.openInterest } : {}),
+    ...(hasOiDelta ? { oiDelta: (first.oiDelta ?? 0) + (next.oiDelta ?? 0) } : {}),
+    ...(hasCount ? { tradeCount: (first.tradeCount ?? 0) + (next.tradeCount ?? 0) } : {}),
   };
 }
 

@@ -1,8 +1,14 @@
 import { PrismaClient } from '@prisma/client';
 import {
+  DEFAULT_DHAN_CONNECTION_LIMIT,
+  DEFAULT_PINNED_OPTION_RADIUS,
+  DEFAULT_SLOT_HEADROOM,
   FootprintRecorder,
+  allocateFootprintBudget,
   checkDhanProfile,
   dhanFootprintTick,
+  discoverFootprintUniverse,
+  footprintDiscoverAll,
   footprintInstruments,
   footprintSetting,
   inSession,
@@ -10,7 +16,10 @@ import {
   type DhanFootprintInstrument,
   type DhanProfileCheck,
   type FeedStatusEvent,
+  type FootprintBudgetSummary,
   type FootprintCandle,
+  type FootprintCoverageState,
+  type FootprintExcludedEntry,
   type FootprintFeedState,
   type FootprintSource,
   type FootprintTimeframe,
@@ -27,25 +36,50 @@ const PROFILE_EVERY_MS = 60_000;
 
 export const footprintRecorderOn = (env: NodeJS.ProcessEnv = process.env) => (env.FOOTPRINT_RECORDER ?? '').trim().toLowerCase() === 'on';
 
+const envInt = (raw: string | undefined, fallback: number, min = 0): number => {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min ? Math.floor(n) : fallback;
+};
+
 interface Options {
   rows: readonly ScripMasterRow[];
+  /** Security IDs already subscribed by the core live-feed bridge (Tier 0). */
+  protectedSecurityIds?: ReadonlySet<string>;
+  /** Number of slots on the connection used by non-footprint subscriptions (indices, sectors, commodities). */
+  reservedExternal?: number;
   /** Whether the exchange is open today, from the bridge's own calendar. */
   marketOpen: () => boolean;
   token: () => Promise<string | null>;
   candles: (instrument: DhanFootprintInstrument, timeframe: FootprintTimeframe) => Promise<Array<{ timestamp: number; open: number; high: number; low: number; close: number; volume: number }>>;
 }
 
+export interface FootprintCoverageRecord {
+  key: string;
+  exchange: string;
+  symbol: string;
+  instrumentType: string;
+  priorityTier: number | null;
+  coverageState: FootprintCoverageState;
+  coverageReason: string;
+  lastTradeAt: number | null;
+  lastPacketAt: number | null;
+}
+
 /**
  * The footprint inside the live-feed bridge. It opens no connection of its own:
- * Dhan allows five per account, so its stocks are asked for in `full` mode on the
- * one the bridge already holds.
+ * Dhan allows five per account (5,000 instruments per connection), so its
+ * instruments are allocated within that single connection budget in `full` mode.
  */
 export class DhanFootprintHost implements FootprintSource {
   readonly name = 'dhan';
   readonly testData = false;
-  readonly instruments: readonly DhanFootprintInstrument[];
   readonly recorder: FootprintRecorder;
-  private readonly keys: ReadonlyMap<string, string>;
+  readonly budgetSummary: FootprintBudgetSummary;
+  private readonly instrumentMap = new Map<string, DhanFootprintInstrument>();
+  private readonly keys = new Map<string, string>();
+  private readonly keyToRef = new Map<string, string>();
+  private readonly excluded: FootprintExcludedEntry<DhanFootprintInstrument>[];
+  private readonly unavailable: Array<{ key: string; exchange: string; symbol: string; instrumentType: string; reason: string }>;
   private readonly prisma = new PrismaClient();
   private readonly timer: NodeJS.Timeout;
   private state: FootprintFeedState = 'connecting';
@@ -55,15 +89,112 @@ export class DhanFootprintHost implements FootprintSource {
   private profileAt = 0;
 
   constructor(private readonly options: Options) {
-    const { instruments, missing } = footprintInstruments(options.rows, footprintSetting(process.env.FOOTPRINT_SYMBOLS));
-    this.instruments = instruments;
-    this.keys = new Map(instruments.map((i) => [`${i.exchangeSegment}:${i.securityId}`, i.key]));
-    if (missing.length) console.warn(`[footprint] not in Dhan's stock list, left out: ${missing.join(', ')}`);
-    console.log(`[footprint] recording ${instruments.length} stocks`);
-    this.recorder = new FootprintRecorder({ keys: instruments.map((i) => i.key), store: prismaFootprintStore(this.prisma, this.name), now: () => this.now(), log: (line) => console.log(line) });
+    const rawSymbols = process.env.FOOTPRINT_SYMBOLS;
+    const useDiscoverAll = !rawSymbols?.trim() || footprintDiscoverAll(rawSymbols);
+    const headroom = envInt(process.env.FOOTPRINT_SLOT_HEADROOM, DEFAULT_SLOT_HEADROOM, 0);
+    const pinnedRadius = envInt(process.env.FOOTPRINT_PINNED_OPTION_RADIUS, DEFAULT_PINNED_OPTION_RADIUS, 0);
+    const limit = envInt(process.env.FOOTPRINT_CONNECTION_LIMIT, DEFAULT_DHAN_CONNECTION_LIMIT, 1);
+
+    let candidates: DhanFootprintInstrument[];
+    if (useDiscoverAll) {
+      const discovered = discoverFootprintUniverse(options.rows, {
+        protectedSecurityIds: options.protectedSecurityIds,
+        pinnedOptionRadius: pinnedRadius,
+      });
+      candidates = discovered.candidates;
+      this.unavailable = discovered.unavailable;
+    } else {
+      const { instruments: explicit, missing } = footprintInstruments(options.rows, footprintSetting(rawSymbols));
+      candidates = explicit;
+      this.unavailable = missing.map((key) => {
+        const [exchange, symbol] = key.split(':') as [string, string];
+        return { key, exchange, symbol, instrumentType: 'EQUITY', reason: 'Not found in Dhan scrip master.' };
+      });
+      if (missing.length) console.warn(`[footprint] not in Dhan's stock list, left out: ${missing.join(', ')}`);
+    }
+
+    const allocation = allocateFootprintBudget(candidates, {
+      limit,
+      headroom,
+      reservedExternal: options.reservedExternal ?? 0,
+    });
+    this.excluded = allocation.excluded;
+    this.budgetSummary = allocation.summary;
+
+    for (const inst of allocation.subscribed) {
+      this.instrumentMap.set(inst.key, inst);
+      const ref = `${inst.exchangeSegment}:${inst.securityId}`;
+      this.keys.set(ref, inst.key);
+      this.keyToRef.set(inst.key, ref);
+    }
+
+    console.log(
+      `[footprint] allocated ${allocation.subscribed.length}/${allocation.summary.usable} slots ` +
+        `(excluded by budget: ${allocation.excluded.length}, unavailable: ${this.unavailable.length}, mode: ${useDiscoverAll ? 'discover-all' : 'explicit'})`,
+    );
+
+    this.recorder = new FootprintRecorder({
+      keys: [...this.instrumentMap.keys()],
+      store: prismaFootprintStore(this.prisma, this.name),
+      now: () => this.now(),
+      log: (line) => console.log(line),
+    });
     void this.recorder.load();
     void this.checkToken();
     this.timer = setInterval(() => void this.recorder.flush(), FLUSH_MS);
+  }
+
+  get instruments(): readonly DhanFootprintInstrument[] {
+    return [...this.instrumentMap.values()];
+  }
+
+  /** Remaining free slots inside the single connection budget (limit - headroom - current total). */
+  availableSlots(currentTotalSubscribed: number): number {
+    return Math.max(0, this.budgetSummary.limit - this.budgetSummary.headroom - currentTotalSubscribed);
+  }
+
+  /** Maximum number of instruments allowed on this connection (limit - headroom). */
+  get maxUsableSlots(): number {
+    return Math.max(0, this.budgetSummary.limit - this.budgetSummary.headroom);
+  }
+
+  /** Dynamically register newly subscribed instruments (e.g. on-demand option legs or pinned ATM strikes). */
+  register(instruments: readonly DhanFootprintInstrument[]): void {
+    const addedKeys: string[] = [];
+    for (const inst of instruments) {
+      if (this.instrumentMap.has(inst.key)) continue;
+      this.instrumentMap.set(inst.key, inst);
+      const ref = `${inst.exchangeSegment}:${inst.securityId}`;
+      this.keys.set(ref, inst.key);
+      this.keyToRef.set(inst.key, ref);
+      addedKeys.push(inst.key);
+    }
+    if (addedKeys.length) this.recorder.register(addedKeys);
+  }
+
+  /** Dynamically unregister evicted instruments (e.g. idle option legs). */
+  unregister(keys: readonly string[]): void {
+    const removed: string[] = [];
+    for (const key of keys) {
+      if (!this.instrumentMap.delete(key)) continue;
+      const ref = this.keyToRef.get(key);
+      if (ref) {
+        this.keys.delete(ref);
+        this.keyToRef.delete(key);
+      }
+      removed.push(key);
+    }
+    if (removed.length) this.recorder.unregister(removed);
+  }
+
+  /** Unregister by Dhan securityId + exchangeSegment (used by optionLegs.sweep()). */
+  unregisterByRef(refs: ReadonlyArray<{ exchangeSegment: string; securityId: string }>): void {
+    const keys: string[] = [];
+    for (const r of refs) {
+      const key = this.keys.get(`${r.exchangeSegment}:${r.securityId}`);
+      if (key) keys.push(key);
+    }
+    if (keys.length) this.unregister(keys);
   }
 
   owns(ref: { exchangeSegment?: string; securityId?: string }): boolean {
@@ -106,6 +237,70 @@ export class DhanFootprintHost implements FootprintSource {
     return this.options.marketOpen() && inSession(this.now());
   }
 
+  /**
+   * Honest per-instrument coverage snapshot: marks an instrument `RECORDING` ONLY
+   * when actual trade-volume deltas have been received and recorded.
+   */
+  coverage(): FootprintCoverageRecord[] {
+    const open = this.marketOpen();
+    const out: FootprintCoverageRecord[] = [];
+    for (const inst of this.instrumentMap.values()) {
+      const hasTrades = this.recorder.hasTrades(inst.key);
+      const lastTradeAt = this.recorder.lastTradeAt(inst.key);
+      const lastPacketAt = this.recorder.lastPacketAt(inst.key);
+      let coverageState: FootprintCoverageState;
+      let coverageReason: string;
+      if (hasTrades) {
+        coverageState = 'RECORDING';
+        coverageReason = 'Receiving and recording trade-volume deltas (side estimated via tick rule).';
+      } else if (!open) {
+        coverageState = 'MARKET_CLOSED';
+        coverageReason = 'Subscribed in full mode; waiting for market session to open.';
+      } else {
+        coverageState = 'SUBSCRIBED_NO_TICKS';
+        coverageReason = lastPacketAt ? 'Subscribed and receiving packets, but no trade-volume delta recorded yet.' : 'Subscribed in full mode; awaiting first trade packet.';
+      }
+      out.push({
+        key: inst.key,
+        exchange: inst.exchange,
+        symbol: inst.symbol,
+        instrumentType: inst.instrumentType ?? 'EQUITY',
+        priorityTier: inst.priorityTier ?? null,
+        coverageState,
+        coverageReason,
+        lastTradeAt,
+        lastPacketAt,
+      });
+    }
+    for (const ex of this.excluded) {
+      out.push({
+        key: ex.item.key,
+        exchange: ex.item.exchange,
+        symbol: ex.item.symbol,
+        instrumentType: ex.item.instrumentType ?? 'EQUITY',
+        priorityTier: ex.item.priorityTier ?? null,
+        coverageState: ex.coverageState,
+        coverageReason: ex.coverageReason,
+        lastTradeAt: null,
+        lastPacketAt: null,
+      });
+    }
+    for (const un of this.unavailable) {
+      out.push({
+        key: un.key,
+        exchange: un.exchange,
+        symbol: un.symbol,
+        instrumentType: un.instrumentType,
+        priorityTier: null,
+        coverageState: 'UNAVAILABLE_PROVIDER',
+        coverageReason: un.reason,
+        lastTradeAt: null,
+        lastPacketAt: null,
+      });
+    }
+    return out;
+  }
+
   feed() {
     const now = this.now();
     // While packets arrive the token works, whatever the last check said.
@@ -119,7 +314,7 @@ export class DhanFootprintHost implements FootprintSource {
   }
 
   async candles(key: string, timeframe: FootprintTimeframe): Promise<FootprintCandle[]> {
-    const instrument = this.instruments.find((i) => i.key === key);
+    const instrument = this.instrumentMap.get(key);
     if (!instrument) return [];
     const rows = await this.options.candles(instrument, timeframe);
     return rows.filter((c) => inSession(c.timestamp)).map(({ timestamp, open, high, low, close, volume }) => ({ time: timestamp, open, high, low, close, volume }));

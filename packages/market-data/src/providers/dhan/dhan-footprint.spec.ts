@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FEED_CODE, parseFrame } from './dhan-binary-parser';
 import { parseScripMaster } from './dhan-scrip-master';
-import { checkDhanProfile, dhanFootprintTick, footprintInstruments, footprintSetting } from './dhan-footprint';
+import { checkDhanProfile, dhanFootprintTick, discoverFootprintUniverse, footprintInstruments, footprintSetting } from './dhan-footprint';
 
 const NOW = new Date('2026-12-24T10:00:05+05:30');
 
@@ -52,8 +52,8 @@ describe('the list of stocks', () => {
   it('a plain name is the share on both exchanges, with the price step in rupees', () => {
     const { instruments, missing } = footprintInstruments(rows, footprintSetting('alpha'));
     expect(instruments).toEqual([
-      { key: 'NSE:ALPHA', exchange: 'NSE', symbol: 'ALPHA', name: 'Alpha Industries', tickSize: 0.1, exchangeSegment: 'NSE_EQ', securityId: '2885' },
-      { key: 'BSE:ALPHA', exchange: 'BSE', symbol: 'ALPHA', name: 'Alpha Industries', tickSize: 0.05, exchangeSegment: 'BSE_EQ', securityId: '500325' },
+      { key: 'NSE:ALPHA', exchange: 'NSE', symbol: 'ALPHA', name: 'Alpha Industries', tickSize: 0.1, exchangeSegment: 'NSE_EQ', securityId: '2885', instrumentType: 'EQUITY', priorityTier: 4 },
+      { key: 'BSE:ALPHA', exchange: 'BSE', symbol: 'ALPHA', name: 'Alpha Industries', tickSize: 0.05, exchangeSegment: 'BSE_EQ', securityId: '500325', instrumentType: 'EQUITY', priorityTier: 4 },
     ]);
     expect(missing).toEqual([]);
   });
@@ -64,9 +64,75 @@ describe('the list of stocks', () => {
     expect(missing).toEqual(['BSE:BETA', 'NSE:NOPE', 'BSE:NOPE']);
   });
 
-  it('is ten stocks when nothing is set, and never more than twenty', () => {
+  it('is ten stocks when nothing is set, and imposes no arbitrary 20-stock cap', () => {
     expect(footprintSetting(undefined)).toHaveLength(20);
-    expect(footprintSetting(Array.from({ length: 30 }, (_, i) => `S${i}`).join(','))).toHaveLength(40);
+    expect(footprintSetting(Array.from({ length: 30 }, (_, i) => `S${i}`).join(','))).toHaveLength(60);
+  });
+});
+
+describe('dynamic universe discovery (equities + F&O)', () => {
+  const fnoRows = parseScripMaster([
+    HEAD,
+    'NSE,E,2885,EQUITY,0,ALPHA,1.0,Alpha Industries,,,,10.0000,NA,ES,EQ,ALPHA INDUSTRIES LTD',
+    'BSE,E,500325,EQUITY,0,ALPHA,1.0,Alpha Industries,,,,5.0000,NA,ES,A,ALPHA INDUSTRIES LTD.',
+    'NSE,E,77,EQUITY,0,BETA,1.0,Beta,,,,5.0000,NA,ES,EQ,BETA LTD',
+    'NSE,D,40001,FUTIDX,0,NIFTY-Dec2026-FUT,75.0,NIFTY DEC FUT,2026-12-31 14:30:00,0.00000,XX,5.0000,M,FUTIDX,XX,NIFTY',
+    'NSE,D,40002,FUTIDX,0,NIFTY-Jan2027-FUT,75.0,NIFTY JAN FUT,2027-01-28 14:30:00,0.00000,XX,5.0000,M,FUTIDX,XX,NIFTY',
+    'NSE,D,40003,FUTIDX,0,NIFTY-Feb2027-FUT,75.0,NIFTY FEB FUT,2027-02-25 14:30:00,0.00000,XX,5.0000,M,FUTIDX,XX,NIFTY',
+    'NSE,D,50001,OPTIDX,0,NIFTY-Dec2026-23950-CE,75.0,NIFTY 23950 CE,2026-12-31 14:30:00,23950.00000,CE,5.0000,W,OPTIDX,XX,NIFTY',
+    'NSE,D,50002,OPTIDX,0,NIFTY-Dec2026-23950-PE,75.0,NIFTY 23950 PE,2026-12-31 14:30:00,23950.00000,PE,5.0000,W,OPTIDX,XX,NIFTY',
+    'NSE,D,50003,OPTIDX,0,NIFTY-Dec2026-24000-CE,75.0,NIFTY 24000 CE,2026-12-31 14:30:00,24000.00000,CE,5.0000,W,OPTIDX,XX,NIFTY',
+    'NSE,D,50004,OPTIDX,0,NIFTY-Dec2026-24000-PE,75.0,NIFTY 24000 PE,2026-12-31 14:30:00,24000.00000,PE,5.0000,W,OPTIDX,XX,NIFTY',
+    'NSE,D,50005,OPTIDX,0,NIFTY-Dec2026-24500-CE,75.0,NIFTY 24500 CE,2026-12-31 14:30:00,24500.00000,CE,5.0000,W,OPTIDX,XX,NIFTY',
+  ].join('\n')).rows;
+
+  it('discovers all equities, nearest two index futures, and pinned ATM options with clear unavailable reasons', () => {
+    const out = discoverFootprintUniverse(fnoRows, {
+      protectedSecurityIds: new Set(['NSE_EQ:2885']),
+      indexSpots: new Map([['NIFTY', 24005]]),
+      pinnedOptionRadius: 1,
+    });
+    expect(out.equities.map((e) => e.key)).toEqual(['NSE:ALPHA', 'BSE:ALPHA', 'NSE:BETA']);
+    expect(out.equities.find((e) => e.key === 'NSE:ALPHA')?.priorityTier).toBe(0);
+    expect(out.equities.find((e) => e.key === 'NSE:BETA')?.priorityTier).toBe(4);
+    expect(out.indexFutures).toHaveLength(2);
+    expect(out.indexFutures.map((f) => f.symbol)).toEqual(['NIFTY-DEC2026-FUT', 'NIFTY-JAN2027-FUT']);
+    expect(out.pinnedIndexOptions.map((o) => o.symbol).sort()).toEqual([
+      'NIFTY-DEC2026-23950-CE',
+      'NIFTY-DEC2026-23950-PE',
+      'NIFTY-DEC2026-24000-CE',
+      'NIFTY-DEC2026-24000-PE',
+      'NIFTY-DEC2026-24500-CE',
+    ]);
+    // Missing major indices (BANKNIFTY, FINNIFTY, MIDCPNIFTY, SENSEX, BANKEX) are reported transparently.
+    expect(out.unavailable.some((u) => u.reason.includes('BANKNIFTY'))).toBe(true);
+    expect(out.unavailable.some((u) => u.reason.includes('SENSEX'))).toBe(true);
+  });
+
+  it('does not guess ATM strikes when live spot is missing', () => {
+    const out = discoverFootprintUniverse(fnoRows, { pinnedOptionRadius: 5 });
+    expect(out.pinnedIndexOptions).toEqual([]);
+    expect(out.unavailable.some((u) => u.symbol.includes('NIFTY') && u.reason.includes('spot price'))).toBe(true);
+  });
+
+  it('forwards openInterest from FULL packets for F&O contracts', () => {
+    const oiBuf = Buffer.alloc(162);
+    oiBuf.writeUInt8(FEED_CODE.FULL, 0);
+    oiBuf.writeInt16LE(162, 1);
+    oiBuf.writeUInt8(2, 3); // NSE_FNO
+    oiBuf.writeInt32LE(50003, 4);
+    oiBuf.writeFloatLE(125.5, 8);
+    oiBuf.writeInt16LE(75, 12);
+    oiBuf.writeInt32LE(Date.parse('2026-12-24T10:00:04+05:30') / 1000, 14);
+    oiBuf.writeInt32LE(10_000, 22);
+    oiBuf.writeInt32LE(450_000, 34); // openInterest
+    oiBuf.writeInt32LE(100, 62);
+    oiBuf.writeInt32LE(100, 66);
+    oiBuf.writeFloatLE(125.4, 74);
+    oiBuf.writeFloatLE(125.6, 78);
+    const map = new Map([['NSE_FNO:50003', 'NSE_FNO:NIFTY-DEC2026-24000-CE']]);
+    const [t] = parseFrame(oiBuf, NOW).map((p) => (p.kind === 'tick' ? dhanFootprintTick(p.tick, map) : null));
+    expect(t).toMatchObject({ key: 'NSE_FNO:NIFTY-DEC2026-24000-CE', openInterest: 450_000, dayVolume: 10_000 });
   });
 });
 
