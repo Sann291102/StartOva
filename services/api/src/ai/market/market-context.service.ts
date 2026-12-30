@@ -68,6 +68,8 @@ export interface MarketEvidence {
   indices: EvidenceQuote[];
   /** Symbols mentioned in the question that no instrument matched. */
   unresolved: string[];
+  /** What the question itself names, with or without a price. The open page is not among them. */
+  named?: string[];
   provenance: EvidenceProvenance;
 }
 
@@ -90,6 +92,13 @@ const SYMBOL_ALIASES: Record<string, string> = {
   sensex: 'SENSEX',
 };
 
+/** Shares whose symbol is a word of everyday English. In small letters they are read as the word. */
+const PLAIN_WORDS = new Set(['IDEA', 'OIL', 'AMBER', 'PERSISTENT', 'PRESTIGE']);
+/** Shares and funds whose symbol is a word of the chart or of a sector. Those words are what people mean. */
+const JARGON = new Set(['LTF', 'ATL', 'AUTO', 'METAL', 'REALTY', 'INFRA', 'ENERGY', 'GOLD', 'SILVER', 'GLOBAL', 'FOCUS']);
+/** The exchange and not the company: "listed on BSE", "NSE and BSE". */
+const EXCHANGE = /\b(?:listed|list|trades?|traded|trading|quoted|available)\s+(?:on|at|in)\s+(?:the\s+)?(?:BSE|MCX)\b|\bNSE\s*(?:and|or|&|\/|,)\s*BSE\b|\bBSE\s*(?:and|or|&|\/|,)\s*NSE\b/gi;
+
 @Injectable()
 export class MarketContextService {
   private readonly log = new Logger(MarketContextService.name);
@@ -109,7 +118,8 @@ export class MarketContextService {
    * does not resolve as "nifty"), then a symbol lookup against the instrument
    * table for anything that looks like a ticker.
    */
-  async resolveSymbols(text: string): Promise<{ symbols: string[]; unresolved: string[] }> {
+  async resolveSymbols(question: string): Promise<{ symbols: string[]; unresolved: string[] }> {
+    const text = question.replace(EXCHANGE, ' ');
     const lower = ` ${text.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ')} `;
     const found = new Set<string>();
 
@@ -125,7 +135,7 @@ export class MarketContextService {
     // Uppercase tokens in the ORIGINAL text are candidate tickers ("RELIANCE").
     const candidates = Array.from(
       new Set((text.match(/\b[A-Z][A-Z0-9&-]{2,}\b/g) ?? []).map((t) => t.toUpperCase())),
-    ).filter((t) => !found.has(t));
+    ).filter((t) => !found.has(t) && !JARGON.has(t));
 
     const unresolved: string[] = [];
     if (candidates.length > 0) {
@@ -138,9 +148,23 @@ export class MarketContextService {
         if (matched.has(c)) found.add(c);
         else unresolved.push(c);
       }
+      // One the agents follow and the list of instruments does not have yet.
+      for (const symbol of unresolved.length ? await this.followed(unresolved) : []) { found.add(symbol); unresolved.splice(unresolved.indexOf(symbol), 1); }
+    }
+
+    // "titan", in small letters. Only the shares the agents follow: among all 2,700 too many are plain words.
+    if (found.size === 0) {
+      const small = Array.from(new Set((text.match(/\b[A-Za-z][a-z&-]{2,}\b/g) ?? []).map((t) => t.toUpperCase()))).filter((t) => !PLAIN_WORDS.has(t) && !JARGON.has(t)).slice(0, 40);
+      for (const symbol of small.length ? await this.followed(small) : []) found.add(symbol);
     }
 
     return { symbols: [...found], unresolved };
+  }
+
+  /** Those among the names that the Intelligence agents have a record of. */
+  private async followed(names: readonly string[]): Promise<string[]> {
+    const rows = await this.prisma.decisionRecord?.groupBy({ by: ['symbol'], where: { symbol: { in: [...names] } } });
+    return (rows ?? []).map((r) => r.symbol);
   }
 
   /**
@@ -149,8 +173,10 @@ export class MarketContextService {
    * Returns whatever is genuinely available. Missing data is reported as
    * missing — never substituted, never estimated.
    */
-  async gather(text: string, now: Date = new Date()): Promise<MarketEvidence> {
-    const { symbols, unresolved } = await this.resolveSymbols(text);
+  async gather(text: string, now: Date = new Date(), onPage?: string): Promise<MarketEvidence> {
+    const { symbols: named, unresolved } = await this.resolveSymbols(text);
+    // What the question names goes first. The open page is what it is about when it names nothing.
+    const symbols = [...new Set([...named, ...(onPage ? [onPage] : [])])];
 
     const [quotes, allIndices] = await Promise.all([
       symbols.length > 0 ? this.safeQuotes(symbols) : Promise.resolve([]),
@@ -172,6 +198,7 @@ export class MarketContextService {
       quotes: overlaid,
       indices,
       unresolved,
+      named,
       provenance: this.provenanceOf([...overlaid, ...indices], now),
     };
   }

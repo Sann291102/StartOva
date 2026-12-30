@@ -2,9 +2,13 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Logger,
+  NotFoundException,
   Param,
+  Patch,
   Post,
   Put,
   Query,
@@ -14,12 +18,14 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiBearerAuth, ApiBody, ApiOperation, ApiProperty, ApiTags } from '@nestjs/swagger';
-import { IsIn, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsBoolean, IsIn, IsNotEmpty, IsObject, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 import { AiQuotaExceededException } from '../ai-usage/ai-quota.exception';
 import { AuthGuard } from '../auth/auth.guard';
 import { EXPENSIVE_LIMIT } from '../common/throttling';
 import { SECURITY } from '../swagger/swagger.setup';
-import { ConversationService } from './conversation/conversation.service';
+import { ComplianceGate } from './compliance/compliance.gate';
+import { sanitizeChartReading, SYMBOL_RE } from './context/chart-reading';
+import { ConversationService, TITLE_MAX } from './conversation/conversation.service';
 import { OrchestratorService, type PageContext } from './orchestrator/orchestrator.service';
 import { PersonaService } from './persona/persona.service';
 import { SUGGESTED_NAMES, validatePersonaName } from './persona/persona-name.filter';
@@ -55,7 +61,52 @@ class AskBody {
   })
   @IsOptional() @IsObject()
   pageContext?: PageContext;
+
+  @ApiProperty({ required: false, description: 'Go on with this conversation of the caller. Without it, the newest of the day.' })
+  @IsOptional() @IsUUID()
+  conversationId?: string;
+
+  @ApiProperty({ required: false, description: 'Start another conversation with this question.' })
+  @IsOptional() @IsBoolean()
+  fresh?: boolean;
 }
+
+/** A turn the page answered by itself: a price, a drawing, a screen that was opened. */
+class LocalTurnBody {
+  @IsString() @IsNotEmpty() @MaxLength(1000)
+  text!: string;
+
+  @IsString() @IsNotEmpty() @MaxLength(6000)
+  reply!: string;
+
+  @IsIn(['command', 'quote', 'analysis', 'refusal'])
+  intent!: string;
+
+  @IsOptional() @IsUUID()
+  conversationId?: string;
+
+  @IsOptional() @IsBoolean()
+  fresh?: boolean;
+
+  @IsOptional() @IsString() @MaxLength(24)
+  symbol?: string;
+
+  @IsOptional() @IsIn(['1m', '5m', '15m', '1H', '1D', '1W'])
+  timeframe?: string;
+}
+
+class RenameBody {
+  @IsString() @IsNotEmpty() @MaxLength(TITLE_MAX)
+  title!: string;
+}
+
+class ThreadParams {
+  @IsUUID()
+  id!: string;
+}
+
+/** Writes nothing that costs money: a person who draws a lot, never a loop. */
+const THREAD_LIMIT = { route: { ttl: 60_000, limit: 60 } };
 
 class PersonaBody {
   @ApiProperty({ example: 'Nova', maxLength: 24 })
@@ -81,6 +132,7 @@ export class AiController {
     private readonly persona: PersonaService,
     private readonly conversations: ConversationService,
     private readonly orchestrator: OrchestratorService,
+    private readonly compliance: ComplianceGate,
   ) {}
 
   // ------------------------------------------------------------------ persona
@@ -147,6 +199,7 @@ export class AiController {
       text,
       inputMode,
       pageContext: sanitizePageContext(body?.pageContext),
+      thread: { conversationId: body.conversationId, fresh: body.fresh },
     });
   }
 
@@ -197,6 +250,7 @@ export class AiController {
         text,
         inputMode,
         pageContext: sanitizePageContext(body?.pageContext),
+        thread: { conversationId: body.conversationId, fresh: body.fresh },
       });
 
       if (clientClosed || res.writableEnded || res.destroyed) return;
@@ -255,9 +309,42 @@ export class AiController {
   @Get('conversations')
   @UseGuards(AuthGuard)
   @ApiBearerAuth(SECURITY.bearer)
-  @ApiOperation({ summary: 'Archived threads, newest first.' })
-  history(@Req() req: AuthedRequest, @Query('take') take?: string, @Query('skip') skip?: string) {
-    return this.conversations.history(req.user.sub, clampLimit(take, 30, 100), clampLimit(skip, 0, 10_000));
+  @ApiOperation({ summary: "The caller's conversations, the newest talk first. `q` looks in names and messages." })
+  history(@Req() req: AuthedRequest, @Query('take') take?: string, @Query('skip') skip?: string, @Query('q') q?: string) {
+    return this.conversations.history(req.user.sub, clampLimit(take, 30, 100), clampLimit(skip, 0, 10_000), typeof q === 'string' ? q : undefined);
+  }
+
+  @Post('conversations/turns')
+  @Throttle(THREAD_LIMIT)
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth(SECURITY.bearer)
+  @ApiOperation({ summary: 'Keep a turn the page answered by itself, so the conversation is whole. Costs no AI question.' })
+  async keepTurn(@Req() req: AuthedRequest, @Body() body: LocalTurnBody) {
+    const symbol = body.symbol && SYMBOL_RE.test(body.symbol.toUpperCase()) ? body.symbol.toUpperCase() : undefined;
+    const now = new Date(), asked = await this.conversations.append(req.user.sub, { role: 'user', content: body.text }, now, { conversationId: body.conversationId, fresh: body.fresh, symbol, timeframe: body.timeframe });
+    // The page wrote it, so it passes the same gate as every answer before it is kept.
+    const gated = this.compliance.guard(body.reply);
+    await this.conversations.append(req.user.sub, { role: 'assistant', content: gated.text, intent: body.intent, complianceVerdict: gated.verdict, provenance: { local: true } }, now, { conversationId: asked.conversationId });
+    return { conversationId: asked.conversationId };
+  }
+
+  @Patch('conversations/:id')
+  @Throttle(THREAD_LIMIT)
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth(SECURITY.bearer)
+  async rename(@Req() req: AuthedRequest, @Param() { id }: ThreadParams, @Body() { title }: RenameBody) {
+    if (!title.trim() || !(await this.conversations.rename(req.user.sub, id, title))) throw new NotFoundException('This conversation does not exist.');
+    return { ok: true };
+  }
+
+  @Delete('conversations/:id')
+  @HttpCode(204)
+  @Throttle(THREAD_LIMIT)
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth(SECURITY.bearer)
+  @ApiOperation({ summary: 'Take a conversation off the list. It is never read or continued again.' })
+  async remove(@Req() req: AuthedRequest, @Param() { id }: ThreadParams): Promise<void> {
+    if (!(await this.conversations.remove(req.user.sub, id))) throw new NotFoundException('This conversation does not exist.');
   }
 
   @Get('conversations/:id/messages')
@@ -322,6 +409,7 @@ function sanitizePageContext(raw: unknown): PageContext | undefined {
     timeframe: str(r.timeframe, 16),
     panel: str(r.panel, 48),
     ...(indicators?.length ? { indicators } : {}),
+    chart: sanitizeChartReading(r.chart),
   };
 
   return Object.values(ctx).some((v) => v !== undefined) ? ctx : undefined;

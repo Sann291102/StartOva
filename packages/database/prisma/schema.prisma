@@ -4983,18 +4983,24 @@ model AiConversation {
   // than joined so a rename does not retroactively rewrite what the user was
   // told they were talking to (AI-PERSONA.md §7).
   personaName   String?
+  // Its name in the list: the first question, until the person gives another one.
+  title         String?
+  // The chart it was last about, so the list can say so.
+  symbol        String?
+  timeframe     String?
   startedAt     DateTime             @default(now())
   lastMessageAt DateTime?
   archivedAt    DateTime?
+  // Taken off the list by the person. Never read, listed or continued after that.
+  deletedAt     DateTime?
   user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   messages      AiMessage[]
 
-  // One thread per user per trading day. This is the roll's correctness
-  // guarantee: a race between two concurrent first-messages-of-the-day can
-  // only ever produce one row, and the loser retries into it.
-  @@unique([userId, tradingDay])
+  // A day can hold several threads since 2026-12-30. Two first messages at the
+  // same moment still make one: the service creates under a lock of the user.
   @@index([userId, status])
   @@index([userId, tradingDay])
+  @@index([userId, deletedAt, lastMessageAt])
 }
 
 /// One turn in a conversation. A voice turn is stored as its transcript; the

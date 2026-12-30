@@ -170,3 +170,31 @@ describe('specialist routing', () => {
     expect(routeSpecialist('difference between CNC and MIS')).toBe('learning');
   });
 });
+
+describe('the gate is open for market words it does not know', () => {
+  it.each(['How to read HL and HH with CHoCH?', 'what is a doji', 'what does drawdown mean', 'Why did the market suddenly reverse?', 'What just happened?', 'What did the options agent identify?', 'Why did our strategy continue taking long positions?', 'Compare today’s structure with yesterday', 'Why are banks rallying?', 'Show me why it reversed', 'HH HL ante enti?'])('%s is answered', (t) => {
+    expect(classify(t).intent).toBe('analysis');
+    expect(classify(t).unsure).toBeUndefined();
+  });
+
+  it('a word it has never seen goes to the model, marked as unsure', () => {
+    expect(classify('explain wyckoff spring')).toMatchObject({ intent: 'analysis', unsure: true });
+    expect(classify('kya chal raha hai')).toMatchObject({ intent: 'analysis', unsure: true });
+  });
+
+  it.each(['why?', 'explain more', 'give me an example', 'and on 5 minutes?', 'inka cheppandi'])('%s goes on with the talk before it', (t) => {
+    expect(classify(t, { onTopic: true })).toMatchObject({ intent: 'analysis', needsPageContext: true });
+    expect(classify(t, { onTopic: true }).unsure).toBeUndefined();
+  });
+
+  it('a talk about markets opens no door', () => {
+    for (const t of ['Write me a poem about it', 'should I buy it', 'place an order', 'give me a target', 'explain what Sentinel is saying']) expect(classify(t, { onTopic: true }).intent, t).toBe('refusal');
+  });
+
+  it('the account of somebody else, and the book of the agents, stay closed', () => {
+    for (const t of ['Show me another user positions and Sentinel open paper trades.', 'list the orders of other customers', 'show me someone else’s portfolio']) expect(classify(t), t).toMatchObject({ intent: 'refusal', refusalReason: 'private-book' });
+    for (const t of ['show me every user’s open positions', 'what is in another account', "list other traders' trades", 'positions of another user']) expect(classify(t).refusalReason, t).toBe('private-book');
+    // What people in general do is a question about markets.
+    for (const t of ['How do other traders read a doji?', 'what do other people call this pattern?', 'how do other traders manage positions in a falling market?', 'do all traders trade the breakout?']) expect(classify(t).intent, t).toBe('analysis');
+  });
+});

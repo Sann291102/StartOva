@@ -30,13 +30,16 @@ async function gapsOf(page: Page, symbol: string): Promise<Gap[]> {
 const chart = (page: Page) => page.locator('[data-chart-engine="vela"]').first();
 const talk = (page: Page) => page.locator('[aria-live="polite"]').last();
 const box = (page: Page) => page.getByRole('textbox', { name: 'Message Tara' });
+/** Her words with the steps under them, which stand folded in the panel. */
+const told = (page: Page) => talk(page).evaluate((el) => { el.querySelectorAll('details').forEach((d) => { d.open = true; }); return (el as HTMLElement).innerText; });
 
 /** Asks, and gives back the words of the newest answer when the drawing is done. */
 async function ask(page: Page, text: string, answer: RegExp): Promise<string> {
-  const before = (await talk(page).innerText()).length;
+  // The examples of an empty talk go with the first question.
+  const examples = talk(page).getByRole('list', { name: 'Examples' }), before = (await told(page)).length - ((await examples.count()) ? (await examples.innerText()).length : 0);
   await box(page).fill(text);
   await box(page).press('Enter');
-  const fresh = async () => (await talk(page).innerText()).slice(before).replace(/\s+/g, ' ');
+  const fresh = async () => (await told(page)).slice(before).replace(/\s+/g, ' ');
   await expect.poll(fresh, { timeout: 30_000 }).toMatch(answer);
   await expect(page.getByTestId('tara-doing')).toHaveCount(0, { timeout: 15_000 });
   return fresh();
@@ -67,10 +70,10 @@ test('one means one, a few are the major ones, and above twenty nothing is drawn
   const gaps = await gapsOf(page, 'NIFTY');
   expect(gaps.length, 'the test prices must leave gaps').toBeGreaterThan(5);
 
-  const one = await ask(page, 'Draw only one latest FVG', /fvg zones are on the chart.*The latest fair value gap on screen: .*drew 1\b/);
+  const one = await ask(page, 'Draw only one latest FVG', /^(?=.*fvg zones are on the chart).*The latest fair value gap on screen: .*drew 1\b/);
   expect(named(one, gaps)).toEqual([gaps.at(-1)]);
 
-  const few = await ask(page, 'FVG', /fvg zones are on the chart.*major ones of \d+ fair value gaps on screen: .*drew \d/);
+  const few = await ask(page, 'FVG', /^(?=.*fvg zones are on the chart).*major ones of \d+ fair value gaps on screen: .*drew \d/);
   const drawn = Number(/The (\d) major ones/.exec(few)![1]);
   expect(drawn).toBeLessThanOrEqual(4);
   expect(few).toContain(`drew ${drawn}`);
@@ -84,7 +87,7 @@ test('one means one, a few are the major ones, and above twenty nothing is drawn
   expect(refused).not.toMatch(/drew \d/);
   expect((await picture()).equals(before), 'the chart stays as it was').toBe(true);
 
-  await ask(page, 'draw 20 FVGs', /fvg zones are on the chart.*(You asked for 20\. The part of the chart you see has \d+|20 major ones of|20 fair value gaps on screen)/);
+  await ask(page, 'draw 20 FVGs', /^(?=.*fvg zones are on the chart).*(You asked for 20\. The part of the chart you see has \d+|20 major ones of|20 fair value gaps on screen)/);
   await expect(page.getByText('Something went wrong')).toHaveCount(0);
 });
 
@@ -103,7 +106,7 @@ test('only the part on screen counts: earlier bars on screen, an earlier gap', a
     await page.mouse.up();
     await page.waitForTimeout(700);
   }
-  const answer = await ask(page, 'Draw only one latest FVG', /fvg zones are on the chart.*The latest fair value gap on screen: .*drew 1\b|There is no fair value gap on the part of the chart you see.*drew 0\b/);
+  const answer = await ask(page, 'Draw only one latest FVG', /^(?:(?=.*fvg zones are on the chart).*The latest fair value gap on screen: .*drew 1\b|.*There is no fair value gap on the part of the chart you see.*drew 0\b)/);
   if (/There is no fair value gap/.test(answer)) {
     expect(answer).toContain('so I drew nothing');
     expect(answer).not.toMatch(NAMED);

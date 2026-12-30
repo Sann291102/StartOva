@@ -4,7 +4,7 @@ import { ComplianceGate } from '../compliance/compliance.gate';
 import type { ConversationService } from '../conversation/conversation.service';
 import type { MarketContextService, MarketEvidence } from '../market/market-context.service';
 import type { PersonaService } from '../persona/persona.service';
-import { OrchestratorService } from './orchestrator.service';
+import { earlierTurn, OrchestratorService } from './orchestrator.service';
 
 const emptyEvidence: MarketEvidence = {
   quotes: [],
@@ -163,5 +163,19 @@ describe('OrchestratorService', () => {
     // Even after tool calls, ComplianceGate must block advisory output!
     expect(res.compliance.decision).toBe('block');
     expect(res.reply).toBe(ComplianceGate.BLOCKED_REPLY);
+  });
+});
+
+describe('an earlier turn in the prompt', () => {
+  const now = new Date('2026-12-24T09:00:00Z');
+  it('of just now is as it was said', () => expect(earlierTurn({ role: 'user', content: 'why?', createdAt: new Date('2026-12-24T08:50:00Z') }, now)).toBe('why?'));
+  it('of another hour says when, because its prices are old', () => {
+    const text = earlierTurn({ role: 'assistant', content: 'NIFTY is at 25,400.', createdAt: new Date('2026-12-23T09:00:00Z') }, now);
+    expect(text).toMatch(/^\[Said on 23 Dec.* 14:30 IST\. Prices and levels in it are of that time, not of now\.\]\nNIFTY is at 25,400\.$/);
+  });
+  it('that the page wrote is not taken for words of the model, and none is long', () => {
+    const text = earlierTurn({ role: 'assistant', content: 'x'.repeat(9_000), createdAt: now, provenance: { local: true } }, now);
+    expect(text).toMatch(/^\[Shown by the app itself, not said by you\.\]/);
+    expect(text.length).toBeLessThan(1_600);
   });
 });

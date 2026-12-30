@@ -6,7 +6,7 @@ import { bestFit, swings, type Swing } from './bars';
 import type { StudyId } from './catalogue';
 import { CANDLE_FINDERS } from './candlePatterns';
 import { DAY_FINDERS } from './day';
-import { dayName, finishedBars, indianDay, marketDay, nothing, plural, price, type Finder, type StudyInput, type StudyResult } from './kit';
+import { dayName, finishedBars, indianDay, marketDay, nothing, plural, price, shapesOf, type Finder, type StudyInput, type StudyResult } from './kit';
 import { LEVEL_FINDERS } from './levels';
 import { PATTERN_FINDERS } from './patterns';
 import { STRUCTURE_FINDERS } from './structure';
@@ -31,11 +31,13 @@ function lastSwing(kind: Swing['kind']): Finder {
     const looked = `Looked for a ${kind} with ${SWING_BARS} ${kind === 'low' ? 'higher lows' : 'lower highs'} on both sides, in ${plural(candles.length, 'bar')}`;
     if (!swing) return nothing(`There is no swing ${kind} on these bars yet. One needs ${SWING_BARS} bars on each side that do not go beyond it.`, looked);
     const time = candleTime(candles[swing.index]!), direction = kind === 'low' ? 'bullish' : 'bearish';
+    const drawings = [
+      note(id, `note:${time}`, { time, price: swing.price }, kind === 'low' ? 'below' : 'above', `Swing ${kind} ${price(swing.price)}`, direction),
+      level(id, `level:${time}`, swing.price, time, undefined, direction),
+    ];
     return {
-      drawings: [
-        note(id, `note:${time}`, { time, price: swing.price }, kind === 'low' ? 'below' : 'above', `Swing ${kind} ${price(swing.price)}`, direction),
-        level(id, `level:${time}`, swing.price, time, undefined, direction),
-      ],
+      drawings,
+      facts: [{ type: `Swing ${kind}`, direction, shapes: shapesOf(...drawings), settledAt: candleTime(candles[swing.index + SWING_BARS]!), settledBy: 'swing', points: [{ role: `Swing ${kind}`, price: swing.price, time }], seen: [`${SWING_BARS} bars on both sides did not go beyond it`], ends: [{ side: kind === 'low' ? 'below' : 'above', price: swing.price, by: 'close', makes: 'passed' }] }],
       say: `The last swing ${kind} is ${price(swing.price)}, ${plural(candles.length - 1 - swing.index, 'bar')} ago.`,
       steps: [looked, `Found it at bar ${swing.index + 1}`],
     };

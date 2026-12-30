@@ -11,7 +11,11 @@ import { MarketPriceService } from '../../sim/market-price.service';
 import { MarketIntelService, marketDisplayEnabled } from '../../workstation/market-intel.service';
 import { IntelligenceAccessService } from '../../workstation/intelligence-access.service';
 import { WorkstationService } from '../../workstation/workstation.service';
+import { CHECK_AGENT } from '../../workstation/pipeline-run';
+import type { ChartReading } from '../context/chart-reading';
 import { HybridKnowledgeService, type KnowledgeKind } from '../knowledge/hybrid-knowledge.service';
+import { agentObservations, askBridge, drawingMetadata, marketStructure, ownDecisions, quantContext } from './context-tools';
+import { DRAWABLE, drawAction } from './draw-tools';
 import {
   ALLOWED_UI_LAYOUTS,
   ALLOWED_UI_PANELS,
@@ -38,6 +42,7 @@ export interface ToolRunContext {
     timeframe?: string;
     panel?: string;
     indicators?: string[];
+    chart?: ChartReading;
   };
   /** Populated in-request when `execute_ui_action` validates a safe UI command. */
   requestedActions: RequestedUiAction[];
@@ -211,12 +216,12 @@ export function validateRequestedUiAction(raw: unknown): Record<string, unknown>
 }
 
 /** What the Intelligence screen sells: these answer only a person who may open it. */
-const INTELLIGENCE_TOOLS: ReadonlySet<string> = new Set(['get_structure_findings', 'get_previous_analysis', 'get_footprint_summary']);
+const INTELLIGENCE_TOOLS: ReadonlySet<string> = new Set(['get_structure_findings', 'get_previous_analysis', 'get_footprint_summary', 'get_agent_observations']);
 
 /**
  * Tara AI's scoped, read-only (+ safe UI action request) tool registry.
  *
- * All 16 blueprint tools live here behind `DefaultToolRegistry`. There is NO
+ * All tools of `TARA_TOOL_NAMES` live here behind `DefaultToolRegistry`. There is NO
  * order placement, prefill, modification, cancellation, square-off, billing,
  * broker credential, account deletion, agent start/stop, or admin tool in this
  * registry by construction.
@@ -257,6 +262,13 @@ export class TaraToolsService {
       'get_structure_findings',
       'get_footprint_summary',
       'get_chart_context',
+      'get_drawing_metadata',
+      'get_market_structure',
+      'get_quant_context',
+      'get_agent_observations',
+      'get_historical_decisions',
+      'create_chart_drawing',
+      'remove_chart_drawing',
       'compare_instruments',
       'get_company_research',
       'get_market_news',
@@ -269,6 +281,11 @@ export class TaraToolsService {
 
   specs(): ToolSpec[] {
     return this.specsCache;
+  }
+
+  /** Bars the database does not have come from where the charts get theirs. */
+  private askBars() {
+    return typeof this.marketIntel?.bridgeBase === 'function' ? askBridge(this.marketIntel.bridgeBase()) : undefined;
   }
 
   /** Create an isolated per-request tool context for audit traces & UI requests. */
@@ -773,7 +790,7 @@ export class TaraToolsService {
     this.registry.register({
       spec: {
         name: 'get_chart_context',
-        description: 'Read the active chart symbol, timeframe, route, and indicators currently open in the user workspace.',
+        description: 'Read the chart the user has open: symbol, timeframe, last bars, structure, breaks, levels, indicators, and what you drew on it.',
         inputSchema: { type: 'object', properties: {} },
       },
       handler: async (_args, ctx) => {
@@ -783,11 +800,48 @@ export class TaraToolsService {
           return unavailableEnvelope('get_chart_context', 'page-context', 'No active chart or workspace context reported.');
         }
         return okEnvelope('get_chart_context', 'page-context', pc, {
-          asOf: new Date().toISOString(),
-          freshness: 'live',
+          // The time of the bars, not of the question.
+          asOf: pc.chart?.dataAsOf ?? null,
+          freshness: !pc.chart ? 'unknown' : pc.chart.fresh === 'live' ? 'live' : pc.chart.fresh === 'closed' ? 'closed' : 'stale',
         });
       },
     });
+
+    // What the chart, the stored bars, the agents and the caller's own trades say (`context-tools.ts`).
+    const symbolArg = { symbol: { type: 'string' } };
+    this.registry.register({
+      spec: { name: 'get_drawing_metadata', description: 'Read the records of your own drawings on the open chart: the bars each stands on, the rule that found it, whether it still counts, and why one went. Use this for every question about a drawing.', inputSchema: { type: 'object', properties: {} } },
+      handler: async (_args, ctx) => drawingMetadata(this.getCtx(ctx.invocationId)?.pageContext?.chart),
+    });
+    this.registry.register({
+      spec: { name: 'get_market_structure', description: 'Structure, newest break, liquidity, day type and indicators of ANY stored instrument from finished bars. For one that is not on the chart, or for another timeframe.', inputSchema: { type: 'object', properties: { ...symbolArg, timeframe: { type: 'string', enum: ['5m', '15m', '1h', '1d'] } }, required: ['symbol'] } },
+      handler: (args) => marketStructure(this.prisma, args, new Date(), this.askBars()),
+    });
+    this.registry.register({
+      spec: { name: 'get_quant_context', description: 'Statistics of the past of one instrument from daily bars: volatility and where it stands in the year, size of the last move against a usual day, how often breakouts held (with the number of cases), past losses, relation to NIFTY. Counts, never a forecast.', inputSchema: { type: 'object', properties: symbolArg, required: ['symbol'] } },
+      handler: (args) => quantContext(this.prisma, args, new Date(), this.askBars()),
+    });
+    this.registry.register({
+      spec: { name: 'get_agent_observations', description: 'What each StartOva Intelligence agent found on one F&O stock, for and against, with their conflicts. No prices and no trades.', inputSchema: { type: 'object', properties: symbolArg, required: ['symbol'] } },
+      handler: (args) => agentObservations(this.prisma, args, CHECK_AGENT),
+    });
+    this.registry.register({
+      spec: { name: 'get_historical_decisions', description: "The user's OWN filled paper orders of the last days and, where an agent placed one on their account, the evidence it recorded for and against. Never another account and never the agents' own book.", inputSchema: { type: 'object', properties: { ...symbolArg, days: { type: 'number', minimum: 1, maximum: 30 } } } },
+      handler: (args, ctx) => (ctx.userId ? ownDecisions(this.prisma, ctx.userId, args) : Promise.resolve(unavailableEnvelope('get_historical_decisions', 'own-paper-orders', 'Nobody is signed in.'))),
+    });
+    for (const op of ['create', 'remove'] as const) {
+      const name = `${op}_chart_drawing` as const;
+      this.registry.register({
+        spec: { name, description: op === 'create' ? 'Ask the open chart to find and draw one thing. You name WHAT; the chart measures WHERE, and draws nothing when it is not there. You cannot give a price.' : 'Take one of your drawings off the open chart. Drawings of the user are never touched.', inputSchema: { type: 'object', properties: { what: { type: 'string', enum: [...DRAWABLE] } }, required: ['what'] } },
+        handler: async (args, ctx) => {
+          const run = this.getCtx(ctx.invocationId), action = drawAction(op, args.what);
+          if (!action) return unavailableEnvelope(name, 'chart-studies', 'That is not one of the things the chart can draw.', { status: 'restricted' });
+          if (!run?.pageContext?.chart) return unavailableEnvelope(name, 'page-context', 'No chart that can be drawn on is open.');
+          run.requestedActions.push({ action, status: 'requested' });
+          return okEnvelope(name, 'chart-studies', { action, status: 'requested' }, { asOf: run.pageContext.chart.dataAsOf, freshness: 'unknown', note: 'The chart measures and draws it after your answer. Do not name its price: the chart says it.' });
+        },
+      });
+    }
 
     // 9. compare_instruments
     this.registry.register({
@@ -871,12 +925,7 @@ export class TaraToolsService {
       },
       handler: async (args) => {
         if (!marketDisplayEnabled()) {
-          return unavailableEnvelope(
-            'get_derivatives_summary',
-            'workstation-market-intel',
-            'Derived derivatives intelligence is disabled on this deployment (WORKSTATION_MARKET_DISPLAY).',
-            { status: 'restricted' },
-          );
+          return unavailableEnvelope('get_company_research', 'research-service', 'Company figures are not shown on this deployment (WORKSTATION_MARKET_DISPLAY).', { status: 'restricted' });
         }
         const symbol = typeof args.symbol === 'string' ? args.symbol.trim().toUpperCase() : '';
         if (!SAFE_SYMBOL_RE.test(symbol)) {

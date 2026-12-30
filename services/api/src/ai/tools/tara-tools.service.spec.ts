@@ -91,11 +91,11 @@ function makeToolsService(overrides: Partial<{
 }
 
 describe('TaraToolsService registry & boundaries', () => {
-  it('registers all 15 approved blueprint tools and zero forbidden tools', () => {
+  it('registers every approved tool and zero forbidden tools', () => {
     const svc = makeToolsService();
     const names = svc.listNames();
     expect(names).toEqual([...TARA_TOOL_NAMES]);
-    expect(svc.specs().length).toBe(16);
+    expect(svc.specs().length).toBe(23);
 
     const forbidden = [
       'place_order',

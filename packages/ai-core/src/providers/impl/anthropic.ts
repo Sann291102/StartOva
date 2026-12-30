@@ -46,6 +46,17 @@ const DEFAULT_MODELS = {
 /** See `AnthropicConfig.timeoutMs` for why this is not optional in practice. */
 const DEFAULT_TIMEOUT_MS = 30_000;
 
+/**
+ * The Claude models that still take a temperature. From Sonnet 5 on a request with one is
+ * refused with a 400, so it is left out for every model that is not named here.
+ */
+const TAKES_TEMPERATURE = /^claude-(?:3|haiku-4|sonnet-4)/;
+/**
+ * Thinking counts as output on the newer models, and the caller asks for the length of the
+ * answer. Without this room the thinking uses it up and no answer comes.
+ */
+const THINKING_ROOM = 3_000;
+
 /** Anthropic Messages API adapter (primary LLM provider per config, never hardcoded). */
 export class AnthropicLlmProvider implements LlmProvider {
   readonly name = 'anthropic';
@@ -66,10 +77,10 @@ export class AnthropicLlmProvider implements LlmProvider {
 
     const body: Record<string, unknown> = {
       model,
-      max_tokens: request.maxTokens ?? 1024,
+      max_tokens: (request.maxTokens ?? 1024) + (TAKES_TEMPERATURE.test(model) ? 0 : THINKING_ROOM),
       messages: this.toAnthropicMessages(request.messages),
       ...(system ? { system } : {}),
-      ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
+      ...(request.temperature !== undefined && TAKES_TEMPERATURE.test(model) ? { temperature: request.temperature } : {}),
       ...(request.stopSequences ? { stop_sequences: request.stopSequences } : {}),
       ...(request.tools?.length
         ? {

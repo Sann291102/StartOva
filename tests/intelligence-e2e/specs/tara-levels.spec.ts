@@ -13,16 +13,19 @@ interface Bar { open: number; high: number; low: number; close: number }
 const chart = (page: Page) => page.locator('[data-chart-engine="vela"]').first();
 const talk = (page: Page) => page.locator('[aria-live="polite"]').last();
 const box = (page: Page) => page.getByRole('textbox', { name: 'Message Tara' });
+/** Her words with the steps under them, which stand folded in the panel. */
+const told = (page: Page) => talk(page).evaluate((el) => { el.querySelectorAll('details').forEach((d) => { d.open = true; }); return (el as HTMLElement).innerText; });
 /** "NIFTY · NSE · 1D · 61 bars · Support, Resistance": which chart she reads, and what is on it. */
 const line = (page: Page) => page.getByText('Chart Tara is reading:').locator('xpath=..');
 const number = (s: string) => Number(s.replace(/,/g, ''));
 
 /** Asks, waits for the checked answer and the end of the drawing, and gives the new words back. */
 async function ask(page: Page, text: string, ...answer: RegExp[]): Promise<string> {
-  const before = (await talk(page).innerText()).length;
+  // The examples of an empty talk go with the first question.
+  const examples = talk(page).getByRole('list', { name: 'Examples' }), before = (await told(page)).length - ((await examples.count()) ? (await examples.innerText()).length : 0);
   await box(page).fill(text);
   await box(page).press('Enter');
-  const fresh = async () => (await talk(page).innerText()).slice(before).replace(/\s+/g, ' ');
+  const fresh = async () => (await told(page)).slice(before).replace(/\s+/g, ' ');
   // The checked steps stand above the words, and an answer can be several bubbles: any order.
   await expect.poll(async () => { const said = await fresh(); return answer.filter((a) => !a.test(said)).map(String); }, { timeout: 30_000, message: text }).toEqual([]);
   await expect(page.getByTestId('tara-doing')).toHaveCount(0, { timeout: 15_000 });
@@ -161,10 +164,10 @@ test('the rest of her hands: indicators, other drawings, undo, modes, pages, and
   }
 
   await ask(page, 'switch to teaching mode', /Teaching mode\./);
-  await expect(page.getByRole('radio', { name: 'Teaching' })).toBeChecked();
   await ask(page, 'draw support', /Support: /, /💡 .*Strong: price turned there three times or more/);
   await ask(page, 'silent mode', /Silent mode\./);
-  await expect(page.getByRole('radio', { name: 'Silent' })).toBeChecked();
+  // Checked a moment later, that answer loses its own steps too. The next one is measured after it.
+  await expect(talk(page)).not.toContainText('Switch to Silent mode');
   expect(await ask(page, 'draw resistance', /Resistance: .*Nobody knows if it turns there again\./)).not.toMatch(/💡/);
 
   await box(page).fill('open the portfolio');

@@ -160,6 +160,16 @@ export const PopOutIcon = (p: IconProps) => (
     <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1h5" />
   </svg>
 );
+export const HistoryIcon = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <path d="M4 5v5h5M4.6 14a8 8 0 1 0 1.3-7.4L4 10M12 8v4.5l3 1.8" />
+  </svg>
+);
+export const SendIcon = (p: IconProps) => (
+  <svg {...base} {...p}>
+    <path d="M12 19V5M6 11l6-6 6 6" />
+  </svg>
+);
 export const PlusIcon = (p: IconProps) => (
   <svg {...base} {...p}>
     <path d="M12 5v14M5 12h14" />

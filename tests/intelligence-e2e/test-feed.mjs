@@ -3,7 +3,8 @@
  * three TEST stocks (TESTONE stays at 100), the index and sector names the screens
  * look for with round made-up values, always "open", in the shapes of the live-feed
  * bridge. A price moves only when a journey asks for it (`/test/price?symbol=TESTTWO&ltp=245`,
- * with `&old=1` for a price of twenty minutes ago, and without `ltp` to put it back), so a journey can say to the paisa what a paper
+ * with `&old=1` for a price of twenty minutes ago, and without `ltp` to put it back; its days follow a
+ * story with `/test/story?symbol=TESTTWO&part=rise`, then `&part=fall`, and without `part` no longer), so a journey can say to the paisa what a paper
  * account must hold.
  *
  * Run: node test-feed.mjs [port] [many] [closed], and point DHAN_LIVE_URL and FEED_PROXY_TARGET
@@ -157,11 +158,23 @@ const sessions = (symbol) => {
   return [...past, ...(demo.get(symbol) ?? day(0, open, ltp))].filter((c) => c.timestamp + 300_000 <= Date.now());
 };
 
+/** Days that rise in three steps, and then fall through the last low of the rise. In percent of the fixed price. */
+const STORY = { rise: [[0, 80], [10, 90], [17, 86], [28, 97], [36, 92], [48, 104], [55, 100], [59, 103]] };
+STORY.fall = [...STORY.rise, [66, 108], [78, 88], [84, 92], [94, 80], [99, 83]];
+const told = new Map();
+const storyBars = (base, corners) => {
+  const n = corners.at(-1)[0] + 1, midnight = Date.parse(`${today()}T00:00:00+05:30`);
+  const level = (i) => { const k = Math.max(1, corners.findIndex(([b]) => b >= i)), [a, p] = corners[k - 1], [b, q] = corners[k]; return (base * (p + ((q - p) * (Math.max(a, i) - a)) / (b - a))) / 100; };
+  // The same days in both parts: what comes later is added at the end, and moves nothing before it.
+  return Array.from({ length: n }, (_, i) => { const [open, close] = [level(i - 1), level(i)], wick = base * 0.003 * (1 + Math.abs(wave(i))); return { timestamp: midnight - (110 - i) * 86_400_000, open, close, high: Math.max(open, close) + wick, low: Math.min(open, close) - wick, volume: 1000 + i * 10 }; });
+};
+
 /** Sixty completed days that swing one percent around the fixed price; with `many` a year, and shorter candles too. */
 const candles = (symbol, interval = '1d', price = null) => {
   const { indices, sectors, stocks, etfs, commodities } = snapshot();
   const base = price ?? [...indices, ...sectors, ...stocks, ...(many ? [...etfs, ...commodities] : [])].find((q) => q.symbol === symbol.toUpperCase())?.previousClose;
   if (!base) return [];
+  if (interval === '1d' && told.has(symbol.toUpperCase())) return storyBars(base, STORY[told.get(symbol.toUpperCase())]);
   if (many && interval === '5m' && price === null) return sessions(symbol.toUpperCase());
   if (many) {
     const [n, ms] = { '1m': [375, 60_000], '5m': [225, 300_000], '15m': [200, 900_000], '1h': [180, 3_600_000] }[interval] ?? [420, 86_400_000];
@@ -199,6 +212,12 @@ createServer((req, res) => {
     if (ltp > 0) moved.set(symbol, { ltp, old: url.searchParams.get('old') === '1' });
     else moved.delete(symbol);
     return json({ moved: Object.fromEntries(moved) });
+  }
+  if (url.pathname === '/test/story') {
+    const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase(), part = url.searchParams.get('part') ?? '';
+    if (STORY[part]) told.set(symbol, part);
+    else told.delete(symbol);
+    return json({ told: Object.fromEntries(told) });
   }
   if (url.pathname === '/companyinfo') return json({ info: company((url.searchParams.get('symbol') ?? '').toUpperCase()) });
   if (url.pathname === '/instrument') {

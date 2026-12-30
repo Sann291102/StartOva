@@ -130,6 +130,9 @@ const IMPERATIVE_TRADE_RE =
 /** "Put a buy order at support": the order by its name, with a verb the list above does not have. How orders work may be asked. */
 const ORDER_BY_NAME_RE = /^(?!.*\bhow\b).*\b(?:put|make|create|set(?:\s+up)?|enter|send|prepare|raise|add|draw)\b[^.?!]*\b(?:buy|sell|limit|market|stop)\s+orders?\b/i;
 
+/** Somebody else's account, or the paper book of the agents. The same rule stands on the server (`intent.ts`). */
+const OTHERS_BOOK_RE = /\b(another|other|different)\s+accounts?\b|\b(another|other|different|all|every)\s+(users?|customers?|persons?|people|traders?|clients?)['’]?s?['’]?\s+((open|paper|live|current|past|closed)\s+)*(portfolios?|positions?|orders|trades|accounts?|holdings?|p&l|pnl|wallets?|balances?|emails?|data)\b|\b(portfolios?|positions?|orders?|trades?|accounts?|holdings?|p&l|pnl|wallets?|balances?|emails?|data)\s+(of|from|belonging to)\s+(another|other|different|all|every|someone|somebody)\b|\b(someone|somebody)(\s+else)?['’]?s?\s+(portfolios?|positions?|orders?|trades?|accounts?|holdings?|p&l|pnl|wallets?|balances?|emails?|data)\b|\bsentinel\b.*\b(paper|open)\s+(trades?|positions?|orders?)\b/i;
+
 /** Asking for a decision rather than an observation. */
 const ADVICE_RE = new RegExp(
   [
@@ -246,6 +249,10 @@ export function guardHardBoundaries(text: string): AssistantPlan | null {
       "I can't place, modify or cancel orders — that's deliberate, not a missing feature. Order entry always stays in your hands on the Trade screen. I can open the order ticket on the contract you want, and you take it from there.",
       'order-boundary',
     );
+  }
+
+  if (OTHERS_BOOK_RE.test(lower)) {
+    return refusalPlan("I can't show the account of another person, or the open paper trades of StartOva's own agents. I can read you your own paper trades.", 'private-book');
   }
 
   /**

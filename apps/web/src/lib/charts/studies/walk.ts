@@ -2,8 +2,8 @@ import type { ChartDrawing } from '../drawings';
 import { span } from '../levelDrawings';
 import { readLevels, SIDES } from '../levels';
 import { swings, turns, usualRange } from './bars';
-import { dayName, daysOf, hasIndianHours, indianDay, indianMinute, NEEDS_SHORT_BARS, nothing, pens, percent, plural, price, type Finder } from './kit';
-import { breaks, findRange, findRetest, named } from './structure';
+import { dayName, daysOf, hasIndianHours, indianDay, indianMinute, NEEDS_SHORT_BARS, nothing, pens, percent, plural, price, shapesOf, type DrawingFacts, type Finder } from './kit';
+import { breakFacts, breaks, findRange, findRetest, named, orderOf, ORDER_WORDS, rangeFacts } from './structure';
 import type { StudyId } from './catalogue';
 import { vwapFrom } from './volume';
 
@@ -23,8 +23,10 @@ const explain: Finder = ({ candles, view }) => {
   const all = named(turns(candles)), looked = `Read ${plural(all.length, 'turn')} on ${plural(candles.length, 'bar')}`;
   const range = findRange(candles), pen = pens('explain', candles);
   if (range) {
+    const box = pen.zone(range.from, null, range.top, range.bottom, 'Range');
     return {
-      drawings: [pen.zone(range.from, null, range.top, range.bottom, 'Range')],
+      drawings: [box],
+      facts: [rangeFacts(range, candles, [box.id])],
       say: `This chart moves sideways. For ${candles.length - range.from} bars price has stayed between ${price(range.bottom)} and ${price(range.top)}. A close outside those two prices would change that.${edges(candles, view)}`,
       steps: [looked],
     };
@@ -32,14 +34,18 @@ const explain: Finder = ({ candles, view }) => {
   const last = breaks(candles).at(-1), newest = all.slice(-6);
   if (newest.length < 4) return nothing('There are too few turns on these bars to tell a story. A longer chart has more.', looked);
   const highs = newest.filter((t) => t.kind === 'high'), lows = newest.filter((t) => t.kind === 'low');
-  const drawings: ChartDrawing[] = [], parts: string[] = [];
+  const drawings: ChartDrawing[] = [], parts: string[] = [], facts: DrawingFacts[] = [];
+  const step = (a: (typeof all)[number], b: (typeof all)[number], line: ChartDrawing): DrawingFacts => {
+    const up = b.price > a.price, high = b.kind === 'high';
+    return { type: `${up ? 'Higher' : 'Lower'} ${b.kind}`, direction: up ? 'bullish' : 'bearish', shapes: shapesOf(line), settledAt: pen.time(b.index), settledBy: 'swing', points: [{ role: `Earlier ${b.kind}`, price: a.price, time: pen.time(a.index) }, { role: `Newest ${b.kind}`, price: b.price, time: pen.time(b.index) }], seen: ['Price came back from each of them by more than two usual bars'], ends: [{ side: high ? 'above' : 'below', price: b.price, by: 'close', makes: 'passed' }] };
+  };
   const [h0, h1] = [highs.at(-2), highs.at(-1)], [l0, l1] = [lows.at(-2), lows.at(-1)];
-  if (h0 && h1) { const up = h1.price > h0.price; drawings.push(pen.line(at(h0), at(h1), up ? 'Higher high' : 'Lower high', up ? 'bullish' : 'bearish')); parts.push(`the newest high, ${price(h1.price)}, is ${up ? 'above' : 'below'} the one before it`); }
-  if (l0 && l1) { const up = l1.price > l0.price; drawings.push(pen.line(at(l0), at(l1), up ? 'Higher low' : 'Lower low', up ? 'bullish' : 'bearish')); parts.push(`the newest low, ${price(l1.price)}, is ${up ? 'above' : 'below'} the one before it`); }
-  if (last) { drawings.push(pen.line(at(last.level), [last.index, last.level.price], last.before === (last.up ? 'down' : 'up') ? 'CHoCH' : 'BOS', last.up ? 'bullish' : 'bearish', { dashed: true })); parts.push(`a bar closed ${last.up ? 'above' : 'below'} ${price(last.level.price)}, ${plural(candles.length - 1 - last.index, 'bar')} ago`); }
+  if (h0 && h1) { const up = h1.price > h0.price, line = pen.line(at(h0), at(h1), up ? 'Higher high' : 'Lower high', up ? 'bullish' : 'bearish'); drawings.push(line); facts.push(step(h0, h1, line)); parts.push(`the newest high, ${price(h1.price)}, is ${up ? 'above' : 'below'} the one before it`); }
+  if (l0 && l1) { const up = l1.price > l0.price, line = pen.line(at(l0), at(l1), up ? 'Higher low' : 'Lower low', up ? 'bullish' : 'bearish'); drawings.push(line); facts.push(step(l0, l1, line)); parts.push(`the newest low, ${price(l1.price)}, is ${up ? 'above' : 'below'} the one before it`); }
+  if (last) { const type = last.before === (last.up ? 'down' : 'up') ? 'CHoCH' : 'BOS', line = pen.line(at(last.level), [last.index, last.level.price], type, last.up ? 'bullish' : 'bearish', { dashed: true }); drawings.push(line); facts.push(breakFacts(type, last, candles, [line])); parts.push(`a bar closed ${last.up ? 'above' : 'below'} ${price(last.level.price)}, ${plural(candles.length - 1 - last.index, 'bar')} ago`); }
   const ends = last?.up ? l1 && `A close below ${price(l1.price)} would change that last part.` : h1 && `A close above ${price(h1.price)} would change that last part.`;
   const words = ['', 'One part', 'Two parts', 'Three parts'][parts.length] ?? 'In parts';
-  return { drawings, say: `${words}: ${parts.join('; ')}. ${ends ?? ''}`.trim() + edges(candles, view), steps: [looked] };
+  return { drawings, say: `${words}: ${parts.join('; ')}. ${ends ?? ''}`.trim() + edges(candles, view), steps: [looked], facts };
 };
 
 const breakdown: Finder = ({ candles }) => {
@@ -47,13 +53,14 @@ const breakdown: Finder = ({ candles }) => {
   if (!b) return nothing('No bar here has closed beyond an earlier turn, so there is no break to tell about.', 'No break');
   const { level, index, up } = b, rest = candles.slice(index), pen = pens('breakdown', candles), direction = up ? 'bullish' : 'bearish';
   const k = rest.reduce((m, c, i) => ((up ? c.high > rest[m]!.high : c.low < rest[m]!.low) ? i : m), 0), far = up ? rest[k]!.high : rest[k]!.low, part = Math.abs((100 * (far - level.price)) / level.price).toFixed(1);
-  const word = up ? 'Resistance' : 'Support';
+  const word = up ? 'Resistance' : 'Support', type = b.before === (up ? 'down' : 'up') ? 'CHoCH' : 'BOS';
+  const drawings = [
+    pen.note(at(level), up ? 'above' : 'below', `${word} ${price(level.price)}`), pen.line(at(level), [index, level.price], undefined),
+    pen.note([index, level.price], up ? 'below' : 'above', 'Break', direction), pen.zone(index, candles.length - 1, Math.max(level.price, far), Math.min(level.price, far), undefined, direction),
+    pen.note([index + k, far], up ? 'above' : 'below', `${part}% ${up ? 'above' : 'below'}`, direction),
+  ];
   return {
-    drawings: [
-      pen.note(at(level), up ? 'above' : 'below', `${word} ${price(level.price)}`), pen.line(at(level), [index, level.price], undefined),
-      pen.note([index, level.price], up ? 'below' : 'above', 'Break', direction), pen.zone(index, candles.length - 1, Math.max(level.price, far), Math.min(level.price, far), undefined, direction),
-      pen.note([index + k, far], up ? 'above' : 'below', `${part}% ${up ? 'above' : 'below'}`, direction),
-    ],
+    drawings, facts: [breakFacts(type, b, candles, drawings)],
     say: `${word} at ${price(level.price)} held, then a bar closed ${up ? 'above' : 'below'} it, ${plural(candles.length - 1 - index, 'bar')} ago. The ${up ? 'high' : 'low'} since then is ${price(far)}, ${part}% ${up ? 'higher' : 'lower'}.`,
     steps: ['Took the newest close beyond an earlier turn'],
   };
@@ -181,7 +188,9 @@ const sinceYesterday: Finder = ({ candles, venue }) => {
   if (t.low < y.low) { drawings.push(pen.note([find(t.low, 'low'), t.low], 'below', 'New low', 'bearish')); news.push(`a low of ${price(t.low)}, below ${price(y.low)}`); }
   const fresh = named(turns(candles)).filter((s) => s.index >= t.from && s.up !== null).slice(-2);
   for (const s of fresh) { drawings.push(pen.note(at(s), s.kind === 'high' ? 'above' : 'below', s.name, s.up ? 'bullish' : 'bearish')); news.push(`a ${s.up ? 'higher' : 'lower'} ${s.kind} at ${price(s.price)}`); }
-  return { drawings, say: news.length ? `New since ${dayName(y.date)}: ${news.join('; ')}.` : `Nothing new in the structure: price is still inside the range of ${dayName(y.date)}, ${price(y.low)} to ${price(y.high)}.`, steps: [`Compared ${dayName(t.date)} with ${dayName(y.date)}`] };
+  const [was, is] = [orderOf(candles.slice(0, y.to + 1)).order, orderOf(candles).order];
+  const compared = was && is ? ` At the end of ${dayName(y.date)} the turns were ${ORDER_WORDS[was]}; now they are ${was === is ? 'still ' : ''}${ORDER_WORDS[is]}.` : '';
+  return { drawings, say: (news.length ? `New since ${dayName(y.date)}: ${news.join('; ')}.` : `Nothing new in the structure: price is still inside the range of ${dayName(y.date)}, ${price(y.low)} to ${price(y.high)}.`) + compared, steps: [`Compared ${dayName(t.date)} with ${dayName(y.date)}`] };
 };
 
 export const WALK_FINDERS = {

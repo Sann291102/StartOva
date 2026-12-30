@@ -49,6 +49,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { OrderService } from '../sim/order.service';
 import { MarketPriceService } from '../sim/market-price.service';
 import { assessFreshness } from '../paper-execution/execution-freshness';
+import { signalAge } from './signal-age';
 import { ExecutionControlService } from '../paper-execution/execution-control.service';
 import { ExecutionAccountService } from '../paper-execution/execution-account.service';
 import { AUTONOMOUS_AGENT, autonomousAccountLists } from '../paper-execution/execution-ownership';
@@ -218,6 +219,12 @@ export class AutonomousExecutionService {
     }
     if (!candidate.plan || !candidate.accepted) {
       return refuse('no-plan', 'Only an accepted candidate carrying a complete plan may be executed.');
+    }
+
+    // ---- 0a. Is the plan of now? --------------------------------------------
+    const age = signalAge(candidate.signalBarAt, now);
+    if (!check('signal-current', age.ok, age.detail)) {
+      return refuse('stale-data', `Refusing a plan from an old bar. ${age.detail}`);
     }
 
     // ---- 0b. Can the paper OMS price this instrument at all? ---------------

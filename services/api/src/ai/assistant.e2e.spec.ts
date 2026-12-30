@@ -46,7 +46,7 @@ function makePrisma(opts: { personaName?: string | null; instruments?: string[] 
 
   const key = (userId: unknown, day: unknown) => `${userId}|${new Date(day as Date).toISOString().slice(0, 10)}`;
 
-  return {
+  const db = {
     _conversations: conversations,
     _messages: messages,
     _users: users,
@@ -68,24 +68,12 @@ function makePrisma(opts: { personaName?: string | null; instruments?: string[] 
     },
 
     aiConversation: {
-      findUnique: vi.fn(async ({ where }: { where: { userId_tradingDay: { userId: string; tradingDay: Date } } }) => {
-        const k = key(where.userId_tradingDay.userId, where.userId_tradingDay.tradingDay);
-        return conversations.find((c) => key(c.userId, c.tradingDay) === k) ?? null;
-      }),
       findFirst: vi.fn(async ({ where }: { where: Row }) =>
-        conversations.find((c) => c.id === where.id && c.userId === where.userId) ?? null,
+        [...conversations].reverse().find((c) => c.userId === where.userId && !c.deletedAt && (where.id ? c.id === where.id : key(c.userId, c.tradingDay) === key(where.userId, where.tradingDay))) ?? null,
       ),
-      findMany: vi.fn(async ({ where }: { where: Row }) =>
-        conversations.filter((c) => c.userId === where.userId && c.status === where.status),
-      ),
+      findMany: vi.fn(async ({ where }: { where: Row }) => conversations.filter((c) => c.userId === where.userId && !c.deletedAt)),
       create: vi.fn(async ({ data }: { data: Row }) => {
-        const k = key(data.userId, data.tradingDay);
-        if (conversations.some((c) => key(c.userId, c.tradingDay) === k)) {
-          const err = new Error('Unique constraint failed') as Error & { code?: string };
-          err.code = 'P2002';
-          throw err;
-        }
-        const row = { id: `conv-${++seq}`, lastMessageAt: null, archivedAt: null, ...data };
+        const row = { id: `conv-${++seq}`, title: null, symbol: null, timeframe: null, deletedAt: null, lastMessageAt: null, archivedAt: null, ...data };
         conversations.push(row);
         return row;
       }),
@@ -119,8 +107,10 @@ function makePrisma(opts: { personaName?: string | null; instruments?: string[] 
       }),
     },
 
-    $transaction: vi.fn(async (ops: Promise<unknown>[]) => Promise.all(ops)),
+    $executeRaw: vi.fn(async () => 1),
+    $transaction: vi.fn(async (ops: unknown) => (typeof ops === 'function' ? ops(db) : Promise.all(ops as Promise<unknown>[]))),
   };
+  return db;
 }
 
 const quote = (symbol: string, source: string, ltp = 24_300): QuoteDto => ({

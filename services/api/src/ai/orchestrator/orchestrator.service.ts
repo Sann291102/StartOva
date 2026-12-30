@@ -14,15 +14,18 @@ import {
 } from '@startova/ai-core';
 import { AiUsageService, type AiReservation } from '../../ai-usage/ai-usage.service';
 import { ComplianceGate } from '../compliance/compliance.gate';
-import { ConversationService } from '../conversation/conversation.service';
+import { chartPromptBlock, istTime, type ChartReading } from '../context/chart-reading';
+import { digest } from '../context/digest';
+import { ConversationService, type ThreadChoice } from '../conversation/conversation.service';
 import { MarketContextService, type MarketEvidence } from '../market/market-context.service';
 import { PersonaService } from '../persona/persona.service';
-import { TaraToolsService } from '../tools/tara-tools.service';
+import { TaraToolsService, type ToolRunContext } from '../tools/tara-tools.service';
 import {
   MAX_TOOL_CALLS_PER_ROUND,
   MAX_TOOL_LOOP_MS,
   MAX_TOOL_ROUNDS,
   type RequestedUiAction,
+  type ToolEnvelope,
   type ToolTraceEntry,
 } from '../tools/tool-envelope';
 import { classify, type Classification, type Specialist } from './intent';
@@ -35,6 +38,8 @@ export interface AskInput {
   text: string;
   inputMode?: 'text' | 'voice';
   pageContext?: PageContext;
+  /** The thread this turn goes on with, or that a new one starts. */
+  thread?: Pick<ThreadChoice, 'conversationId' | 'fresh'>;
 }
 
 /** The client's description of what the user is looking at right now. */
@@ -44,6 +49,8 @@ export interface PageContext {
   timeframe?: string;
   indicators?: string[];
   panel?: string;
+  /** What the open chart measured, checked by `sanitizeChartReading`. */
+  chart?: ChartReading;
 }
 
 export interface AskResult {
@@ -70,6 +77,21 @@ export interface AskResult {
   disclaimer?: boolean;
 }
 
+/** What several sources said about one question, and how they fit together. */
+interface Gathered { envelopes: ToolEnvelope<unknown>[]; summary: ResearchBundleSummary | null; about?: string | null }
+
+/** After this long the prices in an earlier turn are history, and the model is told so. */
+const OLD_TURN_MS = 30 * 60_000;
+/** An earlier turn is there for the thread of the talk. A longer one is cut, so nobody can fill the prompt with the past. */
+const EARLIER_TURN_MAX = 1_500;
+interface EarlierTurn { role: string; content: string; createdAt?: Date; provenance?: unknown }
+/** An earlier turn as the model gets it: with its age, and with who said it when the page answered and not the model. */
+export function earlierTurn({ role, content, createdAt, provenance }: EarlierTurn, now: Date): string {
+  const old = createdAt && now.getTime() - createdAt.getTime() > OLD_TURN_MS ? `[Said on ${istTime(createdAt.toISOString())} IST. Prices and levels in it are of that time, not of now.]\n` : '';
+  const page = role === 'assistant' && (provenance as { local?: unknown } | null | undefined)?.local === true ? '[Shown by the app itself, not said by you.]\n' : '';
+  return `${old}${page}${content.length > EARLIER_TURN_MAX ? `${content.slice(0, EARLIER_TURN_MAX)} …` : content}`;
+}
+
 const CAPABILITY_REPLY = (name: string) =>
   [
     `I'm ${name}. Two things, mainly.`,
@@ -88,6 +110,8 @@ const REFUSALS: Record<string, string> = {
     "I don't place, modify or cancel orders — I have no order capability at all, by design. You'd do that yourself on the order ticket. I can open it for you if that helps.",
   'sentinel-boundary':
     "StartOva Intelligence shows its own analysis — I don't relay or summarise it. I can take you to the Intelligence screen, and I'm happy to explain anything on the market side myself.",
+  'private-book':
+    "I can't show the account of another person, or the open paper trades of StartOva's own agents. I can read you your own paper trades, or how a stock is structured and what the Intelligence agents found on it.",
   'out-of-domain':
     "That's outside what I do. I'm built for markets and for this application — charts, levels, options, portfolio, news, and how StartOva works. Ask me something in that space and I'll go deep.",
 };
@@ -168,11 +192,13 @@ export class OrchestratorService {
 
     // Load prior turns BEFORE appending the current user message so the
     // latest utterance is never duplicated in the prompt history.
-    const history = await this.conversations.recentTurns(input.userId, 10, now);
+    const thread: ThreadChoice = { ...input.thread, symbol: input.pageContext?.chart?.symbol ?? input.pageContext?.symbol, timeframe: input.pageContext?.timeframe };
+    const history = await this.conversations.recentTurns(input.userId, 10, now, thread);
 
     // ---- 1. understand -----------------------------------------------------
     // Pure and cheap, so it runs before anything is written.
-    const classification = classify(input.text);
+    const last = [...history].reverse().find((t) => t.role === 'assistant');
+    const classification = classify(input.text, { onTopic: !!input.pageContext?.chart || (!!last && last.intent !== 'refusal' && last.intent !== 'capability') });
 
     // Only a turn that will reach a language model spends the daily AI
     // allowance. It is reserved before the turn is persisted, so a refused
@@ -183,15 +209,20 @@ export class OrchestratorService {
       classification.intent !== 'refusal' &&
       classification.intent !== 'command';
     const llm = reachesModel ? this.llmOrNull() : null;
+    // Words nobody knows need the model. Without one, the list decides, as it did before.
+    if (classification.unsure && !llm) Object.assign(classification, { intent: 'refusal', refusalReason: 'out-of-domain' } satisfies Partial<Classification>);
     const reservation = llm && this.usage ? await this.usage.reserve(input.userId, 'tara', now) : null;
 
     // Persist the user's turn first, so a crash mid-answer still leaves the
     // question in the thread rather than losing it.
-    await this.conversations.append(
+    const asked = await this.conversations.append(
       input.userId,
       { role: 'user', content: input.text, inputMode: input.inputMode ?? 'text' },
       now,
+      thread,
     );
+    // The answer goes where the question went, also when that thread was only just made.
+    input = { ...input, thread: { conversationId: asked?.conversationId } };
 
     // ---- fast paths: no reasoning required ---------------------------------
     if (classification.intent === 'capability') {
@@ -215,8 +246,11 @@ export class OrchestratorService {
     }
 
     // ---- 3. gather ---------------------------------------------------------
-    const contextualText = this.withPageContext(input.text, input.pageContext);
-    const evidence = await this.market.gather(contextualText, now);
+    const evidence = await this.market.gather(input.text, now, input.pageContext?.symbol);
+
+    // Asking several sources needs no model, so the facts are there with and without one.
+    const toolCtx = this.tools?.createContext(input.userId, input.pageContext);
+    const gathered = toolCtx ? await this.investigate(input, classification, evidence, toolCtx) : { envelopes: [], summary: null };
 
     // ---- 4. reason ---------------------------------------------------------
     if (!llm) {
@@ -224,10 +258,10 @@ export class OrchestratorService {
       return this.finish(
         input,
         classification,
-        this.degradedReply(evidence, input.pageContext),
+        this.degradedReply(input, evidence, gathered),
         evidence,
         now,
-        { degraded: true },
+        { degraded: true, toolTraces: toolCtx?.traces, research: gathered.summary },
       );
     }
 
@@ -235,10 +269,26 @@ export class OrchestratorService {
     // settle it exactly once however this turn ends.
     const spend = { tokens: 0, modelCalled: false };
     try {
-      return await this.reason(input, classification, evidence, llm, personaName, history, now, reservation, spend);
+      return await this.reason(input, classification, evidence, llm, personaName, history, now, reservation, spend, toolCtx, gathered);
     } finally {
       if (reservation) await this.usage!.settle(reservation, spend);
     }
+  }
+
+  /**
+   * Ask the sources a question needs, all at once, and set them against each other by code.
+   * About one instrument, that is the one named in the question, and otherwise the one on the chart.
+   */
+  private async investigate(input: AskInput, classification: Classification, evidence: MarketEvidence, toolCtx: ToolRunContext): Promise<Gathered> {
+    const chart = input.pageContext?.chart, open = input.pageContext?.symbol ?? chart?.symbol ?? null, named = evidence.named ?? [];
+    // One that is not on the screen has to be looked up, whatever is asked about it.
+    const elsewhere = named.length > 0 && !named.includes(open ?? '') && classification.specialist !== 'portfolio';
+    if (!this.tools || !this.coordinator || !(elsewhere || this.coordinator.shouldCoordinate(input.text, classification.specialist))) return { envelopes: [], summary: null };
+    const symbol = open && named.includes(open) ? open : (named.at(-1) ?? open);
+    const planned = this.coordinator.planTools(input.text, { symbol, named: named.length > 0, timeframe: chart?.symbol === symbol ? chart?.timeframe : null });
+    const settled = await Promise.allSettled(planned.map((p) => this.tools!.invoke(p.name, p.args, toolCtx)));
+    const envelopes = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
+    return { envelopes, summary: envelopes.length ? this.coordinator.audit(envelopes) : null, about: symbol };
   }
 
   /** Stage 4: the language-model path, with the turn's token budget enforced. */
@@ -252,27 +302,14 @@ export class OrchestratorService {
     now: Date,
     reservation: AiReservation | null,
     spend: { tokens: number; modelCalled: boolean },
+    toolCtx: ToolRunContext | undefined,
+    gathered: Gathered,
   ): Promise<AskResult> {
     let raw: string;
     let overBudget = false;
-    const toolCtx = this.tools?.createContext(input.userId, input.pageContext);
     const toolSpecs = this.tools?.specs();
-    let coordinatorBlock = '';
-    let researchSummary: ResearchBundleSummary | null = null;
-
-    if (this.tools && toolCtx && this.coordinator?.shouldCoordinate(input.text, classification.specialist)) {
-      const planned = this.coordinator.planTools(input.text);
-      const settled = await Promise.allSettled(
-        planned.map((p) => this.tools!.invoke(p.name, p.args, toolCtx)),
-      );
-      const envelopes = settled
-        .filter((s): s is PromiseFulfilledResult<Awaited<ReturnType<TaraToolsService['invoke']>>> => s.status === 'fulfilled')
-        .map((s) => s.value);
-      if (envelopes.length > 0) {
-        researchSummary = this.coordinator.audit(envelopes);
-        coordinatorBlock = this.coordinator.toPromptBlock(envelopes, researchSummary);
-      }
-    }
+    const researchSummary = gathered.summary;
+    const coordinatorBlock = this.coordinator && researchSummary ? this.coordinator.toPromptBlock(gathered.envelopes, researchSummary) : '';
 
     try {
       const messages = await this.buildMessages({
@@ -281,6 +318,7 @@ export class OrchestratorService {
         evidence,
         pageContext: input.pageContext,
         history,
+        now,
         question: input.text,
         coordinatorBlock,
       });
@@ -381,7 +419,7 @@ export class OrchestratorService {
       return this.finish(
         input,
         classification,
-        `My reasoning engine didn't come back just then — that's on my side, not yours. ${this.dataILookedAt(evidence)}`.trim(),
+        `My reasoning engine didn't come back just then, that's on my side, not yours.\n\n${this.measured(input, gathered) || this.dataILookedAt(evidence)}`.trim(),
         evidence,
         now,
         {
@@ -453,6 +491,7 @@ export class OrchestratorService {
         provenance: provenancePayload as unknown as object,
       },
       now,
+      input.thread,
     );
 
     return {
@@ -472,11 +511,6 @@ export class OrchestratorService {
   }
 
   /** Fold the active screen into the question so deictics resolve. */
-  private withPageContext(text: string, ctx?: PageContext): string {
-    if (!ctx?.symbol) return text;
-    return `${text} [${ctx.symbol}]`;
-  }
-
   /**
    * What the assistant says when stage 4 has no provider.
    *
@@ -485,7 +519,9 @@ export class OrchestratorService {
    * cannot do is named as missing. A plausible-sounding fabricated analysis
    * here would be the exact failure the whole design exists to prevent.
    */
-  private degradedReply(evidence: MarketEvidence, ctx?: PageContext): string {
+  private degradedReply(input: AskInput, evidence: MarketEvidence, gathered: Gathered): string {
+    const ctx = input.pageContext, measured = this.measured(input, gathered);
+    if (measured) return measured;
     const lines: string[] = [];
 
     const data = this.dataILookedAt(evidence);
@@ -500,6 +536,11 @@ export class OrchestratorService {
     }
 
     return lines.filter(Boolean).join('\n\n');
+  }
+
+  /** Everything code could measure for this question, or nothing when there was no chart and no source. */
+  private measured(input: AskInput, { envelopes, summary, about }: Gathered): string {
+    return digest({ question: input.text, focus: about, chart: input.pageContext?.chart, envelopes, summary });
   }
 
   /**
@@ -538,11 +579,12 @@ export class OrchestratorService {
     classification: Classification;
     evidence: MarketEvidence;
     pageContext?: PageContext;
-    history: Array<{ role: string; content: string }>;
+    history: EarlierTurn[];
+    now: Date;
     question: string;
     coordinatorBlock?: string;
   }): Promise<ChatMessage[]> {
-    const { personaName, classification, evidence, pageContext, history, question, coordinatorBlock } = args;
+    const { personaName, classification, evidence, pageContext, history, now, question, coordinatorBlock } = args;
 
     const isMarketStateQuery =
       /\b(doing|trading|today|right now|current price|ltp|level|quote|volume|range|weak|strong|up|down|move|moved)\b/i.test(
@@ -558,15 +600,14 @@ export class OrchestratorService {
       : TARA_PROMPT_IDS.marketAnalysis;
     const modeGuidance = (await this.prompts.get(modeTemplateId))?.template ?? '';
 
-    const marketEvidence = coordinatorBlock
-      ? `${MarketContextService.toPromptBlock(evidence)}\n\n${coordinatorBlock}`
-      : MarketContextService.toPromptBlock(evidence);
+    const { chart, ...page } = pageContext ?? {};
+    const marketEvidence = [MarketContextService.toPromptBlock(evidence), chart ? chartPromptBlock(chart) : '', coordinatorBlock].filter(Boolean).join('\n\n');
 
     const system = await this.prompts.render(TARA_PROMPT_IDS.core, {
       personaName,
       specialist: classification.specialist,
       marketEvidence,
-      pageContext: pageContext ? JSON.stringify(pageContext) : 'none reported',
+      pageContext: pageContext ? JSON.stringify(page) : 'none reported',
       modeGuidance,
     });
 
@@ -574,7 +615,7 @@ export class OrchestratorService {
     for (const turn of history.slice(-8)) {
       messages.push({
         role: turn.role === 'assistant' ? 'assistant' : 'user',
-        content: turn.content,
+        content: earlierTurn(turn, now),
       });
     }
     messages.push({ role: 'user', content: question });

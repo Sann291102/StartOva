@@ -64,20 +64,20 @@ export interface LevelsRead {
 /** Fewer bars than this on screen say nothing about levels. */
 export const LEAST_BARS = 20;
 /** A swing has this many bars on both sides that do not go beyond it. */
-const SWING_BARS = 3;
+export const SWING_BARS = 3;
 /** Price has to leave a swing by this much, and to have come from this far, before it is an important one. */
-const LEAVES = 1.5;
+export const LEAVES = 1.5;
 const COMES = 1;
 /** It is measured on this many bars at most. */
 const WAY_BARS = 20;
 /** Highs this close to each other are one zone. */
-const TOGETHER = 0.8;
+export const TOGETHER = 0.8;
 const LEAST_HEIGHT = 0.35;
 /** Between two visits price has to be this far away. */
 const APART = 1;
 const FAST = 3;
 const FAST_BARS = 3;
-const FALSE_BARS = 3;
+export const FALSE_BARS = 3;
 /** Two zones of one side stand at least this far apart: in usual bars, and as a part of the screen. */
 const GAP = 0.5;
 const GAP_OF_SCREEN = 0.04;

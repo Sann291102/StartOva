@@ -65,6 +65,13 @@ describe('ResearchCoordinator helpers', () => {
     expect(block).toContain('Agreement: Mixed evidence');
   });
 
+  it('leaves the whole market out of a question about one named share', () => {
+    const tools = (q: string, named = true) => selectCoordinatorTools(q, { symbol: 'LODHA', named }).map((t) => t.name);
+    expect(tools('Why do the agents disagree on LODHA?')).toEqual(['get_market_structure', 'get_agent_observations', 'get_quant_context']);
+    expect(tools('Why is LODHA falling?')).toContain('get_sector_performance');
+    expect(tools('Why do the agents disagree?', false)).toContain('get_market_breadth');
+  });
+
   it('reports Insufficient data when fewer than 2 sources succeed', () => {
     const summary = analyzeEvidenceBundle([
       okEnv('get_market_overview', { indices: [] }),

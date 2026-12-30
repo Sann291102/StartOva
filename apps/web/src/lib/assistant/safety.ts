@@ -77,6 +77,7 @@ function isConsequential(a: AssistantAction): string | null {
     case 'chartIndicator':
     case 'chartStudy':
     case 'taraDrawings':
+    case 'drawingTalk':
     case 'setNarration':
     case 'setMotion':
     case 'velaIndicator':

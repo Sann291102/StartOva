@@ -48,7 +48,7 @@ export function usualRange(candles: readonly Candle[]): number {
 }
 
 /** A move of this many usual bars against the last one makes a turn. */
-const TURN_SIZE = 2.2;
+export const TURN_SIZE = 2.2;
 
 /**
  * The turns of the market, high and low by turns: price has to come back by more than a

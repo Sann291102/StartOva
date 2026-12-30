@@ -277,6 +277,18 @@ describe('idempotency', () => {
 });
 
 describe('fail closed', () => {
+  /**
+   * REGRESSION, 2026-12-24. BANKNIFTY was bought at 09:15 on a plan of 15:15 the day before:
+   * the ticks were fresh, and nothing asked how old the bar behind the plan was.
+   */
+  it('refuses a plan made on a bar of the day before, before any market call', async () => {
+    const h = harness();
+    const out = await h.service.execute('c', candidate({ signalBarAt: new Date(NOW.getTime() - 18 * 3_600_000) }), 'agent', NOW);
+    expect(out).toMatchObject({ executed: false, refusal: 'stale-data', orderId: null });
+    expect(out.checks.at(-1)).toMatchObject({ id: 'signal-current', passed: false });
+    expect((await h.service.execute('c', candidate({ signalBarAt: null }), 'agent', NOW)).refusal).toBe('stale-data');
+  });
+
   it('refuses on stale data', async () => {
     const h = harness({ stale: true });
     const out = await h.service.execute('c', candidate(), 'agent', NOW);

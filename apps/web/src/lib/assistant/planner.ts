@@ -79,7 +79,7 @@ const STRONG_SPLIT = /\s*(?:;|\bthen\b|\band then\b|\bafter that\b|\bnext,?\s+(?
  * which is handled (dropped) but wasteful.
  */
 const AND_THEN_VERB =
-  /\band\s+(?=(?:open|show|hide|close|switch|apply|go|set|add|remove|draw|zoom|make|put|turn|bring|clear|delete|mark|explain|recalculate)\b)/i;
+  /\band\s+(?=(?:open|show|hide|close|switch|apply|go|set|add|remove|draw|zoom|make|put|turn|bring|clear|delete|mark|explain|recalculate|compare)\b)/i;
 
 let stepSeq = 0;
 function stepId(): string {
@@ -150,6 +150,8 @@ export function describeAction(a: AssistantAction): string {
       return a.on ? 'Draw with the moving star' : 'Draw at once';
     case 'taraDrawings':
       return a.op === 'list' ? 'Read what is on the chart' : a.op === 'clear' ? 'Clear everything Tara drew' : a.op === 'undo' ? 'Take back the last drawing' : 'Bring back the average';
+    case 'drawingTalk':
+      return { why: 'Read the record of the drawing', gone: 'Read why it is off the chart', confirmed: 'Keep only what is confirmed', outdated: 'Take off what no longer counts' }[a.op];
     case 'chartClearDrawings':
       return `Clear the ${a.tag} drawings`;
     case 'chartTool':

@@ -34,6 +34,7 @@ export type RefusalReason =
   | 'advice-boundary'
   | 'order-boundary'
   | 'sentinel-boundary'
+  | 'private-book'
   | 'out-of-domain';
 
 export interface Classification {
@@ -42,6 +43,12 @@ export interface Classification {
   refusalReason?: RefusalReason;
   /** True when the utterance points at whatever the user is looking at. */
   needsPageContext: boolean;
+  /**
+   * No market or app word in it, and nothing that says it is about something else. A list of
+   * words cannot know them all ("HL", "doji", a spelling fault), so the model decides, under
+   * the rule in its instructions to stay on markets. Without a model it is refused.
+   */
+  unsure?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -111,6 +118,9 @@ const CAPABILITY =
 const COMMAND =
   /^\s*(open|show|go to|navigate|take me|switch|apply|hide|close|display|find|search|set|change)\b/i;
 
+/** Words of a question. With one of them a sentence is no plain command. */
+const ASKS = /\b(why|how|what|which|where|when|whether|explain|compare|tell me|reason|cause[ds]?|disagree|contradict\w*|identif\w+|found|happened|changed)\b|\?/i;
+
 /**
  * Market/app vocabulary — the remit fence.
  *
@@ -127,6 +137,13 @@ const DOMAIN_VOCAB = [
   'option', 'options', 'call', 'put', 'strike', 'expiry', 'premium', 'iv',
   'implied volatility', 'greeks?', 'delta', 'theta', 'vega', 'gamma', 'oi',
   'open interest', 'pcr', 'max pain', 'future', 'futures',
+  // structure and shapes, in full and as people shorten them
+  'hh', 'hl', 'lh', 'll', 'higher highs?', 'higher lows?', 'lower highs?', 'lower lows?', 'bos', 'choch', 'mss', 'fvgs?', 'order blocks?', 'swings?', 'structure', 'liquidity', 'sweeps?',
+  'demand', 'supply', 'zones?', 'levels?', 'trend ?lines?', 'retests?', 'break ?downs?', 'breakouts?', 'consolidat(e|ion|ing)', 'revers(e|ed|al|ing)', 'pull ?backs?', 'momentum', 'regime',
+  'doji', 'hammer', 'engulfing', 'harami', 'marubozu', 'wicks?', 'candles?', 'bars?', 'timeframes?', 'patterns?', 'indicators?', 'averages?', 'atr', 'adx',
+  'drawdown', 'backtests?', 'strateg(y|ies)', 'hedg(e|ing)', 'risk', 'long', 'short', 'bull(ish)?', 'bear(ish)?', 'sentiment', 'liquid', 'scalp(ing)?', 'swing trading', 'paper trad(e|es|ing)',
+  'beta', 'correlation', 'standard deviation', 'sharpe', 'value at risk', 'black.?scholes', 'garch', 'monte carlo', 'mean reversion', 'arbitrage',
+  'banks?', 'agents?', 'greeks', 'yields?', 'inflation', 'repo rate', 'valuations?',
   // technicals
   'chart', 'candle', 'trend', 'support', 'resistance', 'breakout', 'volume', 'vwap',
   'ema', 'sma', 'rsi', 'macd', 'bollinger', 'fibonacci', 'pivot', 'gap',
@@ -152,13 +169,25 @@ const DOMAIN_VOCAB = [
 
 const IN_DOMAIN = new RegExp(`\\b(?:${DOMAIN_VOCAB.join('|')})\\b`, 'i');
 
+/** Plainly about something else. Short on purpose: it saves a question of the day, it is not the fence. */
+const OFF_TOPIC =
+  /\b(poem|song|lyrics|joke|story about|essay|recipe|cook(ing)?|weather|football|cricket|movie|film|girlfriend|boyfriend|horoscope|homework|capital of|translate|python code|javascript|write (me )?(a )?(code|program|function|letter|email))\b/i;
+
+/** Somebody else's account, or the paper book of the agents: closed to a customer however it is asked. */
+const OTHERS_BOOK =
+  /\b(another|other|different)\s+accounts?\b|\b(another|other|different|all|every)\s+(users?|customers?|persons?|people|traders?|clients?)['’]?s?['’]?\s+((open|paper|live|current|past|closed)\s+)*(portfolios?|positions?|orders|trades|accounts?|holdings?|p&l|pnl|wallets?|balances?|emails?|data)\b|\b(portfolios?|positions?|orders?|trades?|accounts?|holdings?|p&l|pnl|wallets?|balances?|emails?|data)\s+(of|from|belonging to)\s+(another|other|different|all|every|someone|somebody)\b|\b(someone|somebody)(\s+else)?['’]?s?\s+(portfolios?|positions?|orders?|trades?|accounts?|holdings?|p&l|pnl|wallets?|balances?|emails?|data)\b|\bsentinel\b.*\b(paper|open)\s+(trades?|positions?|orders?)\b/i;
+
+/** "Why?", "explain more", "and on 5 minutes?": goes on with what was just talked about. */
+const FOLLOWS =
+  /^\s*(and|but|so|then|also|ok(ay)?[, ]|hmm)\b|\b(why|how so|how come|explain|more|further|again|example|simpler|simple words|in (telugu|hindi|english)|go on|continue|what (do you|does (that|it)) mean|what else|tell me more|elaborate|which one|are you sure|really|since when|and (now|then|before)|enti|enduku|ante|kya|matlab)\b|^\W*\w+(\W+\w+){0,4}\W*$/i;
+
 /** The app itself is in domain too — "how do I change the theme". */
 const APP_DOMAIN =
   /\b(startova|this app|the app|dashboard|watchlist|workspace|panel|layout|sidebar|theme|settings|shortcut|command palette|learning|research|discipline|notification)\b/i;
 
 /** Deictic references that only make sense against the active screen. */
 const DEICTIC =
-  /\b(this|that|these|those|it|here|current|the chart|on screen|i'?m looking at|in front of me)\b/i;
+  /\b(this|that|these|those|it|here|current|the chart|on screen|i'?m looking at|in front of me|just happened|what happened|what changed)\b/i;
 
 /**
  * A bare ticker makes a question in-domain: "Why did RELIANCE fall?" contains
@@ -199,7 +228,7 @@ const SPECIALIST_PATTERNS: Array<[Specialist, RegExp]> = [
  * prohibited capability, capability question next, then commands, then the
  * remit fence, then analysis.
  */
-export function classify(raw: string): Classification {
+export function classify(raw: string, before: { onTopic: boolean } = { onTopic: false }): Classification {
   const text = (raw ?? '').trim();
   const base = { needsPageContext: DEICTIC.test(text) };
 
@@ -213,6 +242,9 @@ export function classify(raw: string): Classification {
   if (ADVICE_REQUEST.test(text)) {
     return { intent: 'refusal', specialist: 'general', refusalReason: 'advice-boundary', ...base };
   }
+  if (OTHERS_BOOK.test(text)) {
+    return { intent: 'refusal', specialist: 'general', refusalReason: 'private-book', ...base };
+  }
   if (SENTINEL_EXPLAIN.test(text) && EXPLAIN_VERB.test(text)) {
     return { intent: 'refusal', specialist: 'general', refusalReason: 'sentinel-boundary', ...base };
   }
@@ -221,18 +253,27 @@ export function classify(raw: string): Classification {
     return { intent: 'capability', specialist: 'general', ...base };
   }
 
-  if (COMMAND.test(text) && !IN_DOMAIN.test(text.replace(COMMAND, ''))) {
+  // "Show me why it reversed" asks for an explanation, whatever its first word is.
+  const command = COMMAND.test(text) && !ASKS.test(text);
+  if (command && !IN_DOMAIN.test(text.replace(COMMAND, ''))) {
     return { intent: 'command', specialist: 'general', ...base };
+  }
+
+  // "A poem about it" points at the screen too, and is still a poem.
+  if (OFF_TOPIC.test(text) && !IN_DOMAIN.test(text) && !mentionsTicker(text)) {
+    return { intent: 'refusal', specialist: 'general', refusalReason: 'out-of-domain', ...base };
   }
 
   const inDomain = IN_DOMAIN.test(text) || APP_DOMAIN.test(text) || mentionsTicker(text);
   // A deictic question ("explain this") is in-domain by construction: it
   // refers to a StartOva surface the user is looking at.
   if (!inDomain && !base.needsPageContext) {
-    return { intent: 'refusal', specialist: 'general', refusalReason: 'out-of-domain', ...base };
+    // A short follow-up belongs to the talk before it, unless it plainly starts another.
+    if (before.onTopic && FOLLOWS.test(text)) return { intent: 'analysis', specialist: 'general', needsPageContext: true };
+    return { intent: 'analysis', specialist: 'general', ...base, unsure: true };
   }
 
-  if (COMMAND.test(text)) {
+  if (command) {
     return { intent: 'command', specialist: 'general', ...base };
   }
 

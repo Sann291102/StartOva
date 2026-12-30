@@ -1,5 +1,5 @@
 import { bestFit, swings, turns, usualRange, type Swing } from './bars';
-import { endsAt, nothing, pens, percent, plural, price, type Finder } from './kit';
+import { endsAt, nothing, pens, percent, plural, price, shapesOf, type Finder } from './kit';
 import type { StudyId } from './catalogue';
 
 /** Levels and lines: what holds price from below or above, and measures of a move. */
@@ -21,8 +21,10 @@ function nearestSwing(id: StudyId, side: 'low' | 'high'): Finder {
     const near = usualRange(candles) * 0.5;
     const times = all.filter((s) => Math.abs(s.price - best.price) <= near).length;
     const pen = pens(id, candles), direction = side === 'low' ? 'bullish' : 'bearish';
+    const drawings = [pen.dots([at(best)], direction), pen.level(best.price, best.index, `Swing ${side} ${price(best.price)}`, direction)];
     return {
-      drawings: [pen.dots([at(best)], direction), pen.level(best.price, best.index, `Swing ${side} ${price(best.price)}`, direction)],
+      drawings,
+      facts: [{ type: `Nearest ${word}`, direction, shapes: shapesOf(...drawings), settledAt: pen.time(best.index + SWING_BARS), settledBy: 'swing', points: [{ role: `Swing ${side}`, price: best.price, time: pen.time(best.index) }], seen: [`${SWING_BARS} bars on both sides did not go beyond it, and no later bar closed beyond it. Price turned near it ${plural(times, 'time')}`], ends: [{ side: side === 'low' ? 'below' : 'above', price: best.price, by: 'close', makes: 'over' }], strength: times >= 3 ? 'strong' : times === 2 ? 'medium' : 'weak' }],
       say: `The nearest swing ${side} is ${price(best.price)}, ${price(Math.abs(now - best.price))} ${side === 'low' ? 'below' : 'above'} the last price. ${times === 1 ? 'It has turned price once so far.' : `Price turned near it ${times} times.`}`,
       steps: [looked],
     };
@@ -88,12 +90,20 @@ function trendLine(id: StudyId, wanted: 'low' | 'high' | 'either'): Finder {
     const side = rank(low) >= rank(high) ? 'low' : 'high', found = side === 'low' ? low : high;
     if (!found) return nothing(`I see no ${wanted === 'low' ? 'rising' : wanted === 'high' ? 'falling' : ''} trend line here. It needs two ${wanted === 'high' ? 'lower highs' : wanted === 'low' ? 'higher lows' : 'turns that step up or down'}, a third touch, and no close beyond the line between them.`.replace('  ', ' '), looked);
     const pen = pens(id, candles), up = side === 'low', direction = up ? 'bullish' : 'bearish';
-    const { a, b, on, broken } = found;
-    return {
-      drawings: [
+    const { a, b, on, broken } = found, slack = usualRange(candles) * 0.5;
+    const drawings = [
         pen.dots(on.map(at), direction), pen.line(at(a), at(b), up ? 'Rising trend line' : 'Falling trend line', direction, { on: true }),
         ...(broken >= 0 ? [pen.note([broken, candles[broken]!.close], up ? 'below' : 'above', 'Closed through', 'neutral')] : []),
-      ],
+    ];
+    return {
+      drawings,
+      facts: [{
+        type: up ? 'Rising trend line' : 'Falling trend line', direction, shapes: shapesOf(...drawings), settledAt: pen.time(b.index), settledBy: 'visits',
+        points: on.map((p, i) => ({ role: i ? `${up ? 'Low' : 'High'} on the line` : 'Start of the line', price: p.price, time: pen.time(p.index) })),
+        seen: [`${plural(on.length, 'turn')} on the line, at least three touches, and no close beyond it between them`],
+        ends: [{ side: up ? 'below' : 'above', price: b.price + (up ? -slack : slack), line: { a: { time: pen.time(a.index), price: a.price + (up ? -slack : slack) }, b: { time: pen.time(b.index), price: b.price + (up ? -slack : slack) } }, by: 'close', makes: 'over' }],
+        strength: on.length > 3 ? 'strong' : on.length === 3 ? 'medium' : 'weak',
+      }],
       say: `The line joins the ${up ? 'lows' : 'highs'} at ${price(a.price)} and ${price(b.price)}${on.length > 2 ? `, and ${plural(on.length - 2, 'more turn')} ${on.length === 3 ? 'sits' : 'sit'} on it` : ''}.${broken >= 0 ? ` A bar closed ${up ? 'below' : 'above'} it ${plural(candles.length - 1 - broken, 'bar')} ago, so it no longer holds.` : endsAt(up ? 'below' : 'above', 'the line')}`,
       steps: [looked, `${plural(on.length, 'turn')} on the line`],
     };

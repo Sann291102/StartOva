@@ -147,6 +147,8 @@ export async function askTara(page: Page, text: string) {
  * the surrounding page cannot satisfy them by accident.
  */
 export async function taraTranscript(page: Page): Promise<string> {
+  // Her steps stand folded under an answer. Opened, they are part of what is read.
+  await page.locator('[aria-live="polite"] details').evaluateAll((all) => all.forEach((d) => { (d as HTMLDetailsElement).open = true; }));
   return (await page.locator('body').innerText()).replace(/\s+/g, ' ');
 }
 

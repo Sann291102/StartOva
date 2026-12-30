@@ -501,6 +501,14 @@ export default defineConfig({
       'src/ai/conversation/trading-day.spec.ts',
       // Intent classification upstream of the agents.
       'src/ai/orchestrator/intent.spec.ts',
+      // What the chart says comes from the page: checked before it reaches a prompt.
+      'src/ai/context/*.spec.ts',
+      // Need TEST_DATABASE_URL: several conversations a day, and what Tara looks up.
+      'src/ai/conversation/conversations.db.spec.ts',
+      'src/ai/tools/context-tools.db.spec.ts',
+      'src/ai/tools/finished-bars.spec.ts',
+      // Whether an agent's decision was wrong, or only its outcome.
+      'src/decision-audit/decision-audit.spec.ts',
       // Orchestrator prompt-history dedupe and empty-completion guard.
       'src/ai/orchestrator/orchestrator.service.spec.ts',
       // When a Tara turn reserves and settles the AI allowance.

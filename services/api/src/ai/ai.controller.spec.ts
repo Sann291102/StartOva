@@ -3,6 +3,7 @@ import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthGuard } from '../auth/auth.guard';
 import { AiController } from './ai.controller';
+import { ComplianceGate } from './compliance/compliance.gate';
 import type { ConversationService } from './conversation/conversation.service';
 import type { OrchestratorService } from './orchestrator/orchestrator.service';
 import type { PersonaService } from './persona/persona.service';
@@ -32,7 +33,7 @@ function makeController(askImpl: OrchestratorService['ask']) {
   const persona = {} as PersonaService;
   const conversations = {} as ConversationService;
   const orchestrator = { ask: vi.fn(askImpl) } as unknown as OrchestratorService;
-  return { ctrl: new AiController(persona, conversations, orchestrator), orchestrator };
+  return { ctrl: new AiController(persona, conversations, orchestrator, new ComplianceGate()), orchestrator };
 }
 
 describe('AiController POST /ai/chat', () => {

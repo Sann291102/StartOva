@@ -1,3 +1,4 @@
+import { forgetRecords } from '../charts/recordStore';
 import { forgetSteps } from '../charts/taraSteps';
 import { getQueryClient } from '../queryClient';
 import { useDisciplineStore } from './disciplineStore';
@@ -24,6 +25,7 @@ function look({ user, status, offline }: Pick<ReturnType<typeof useSessionStore.
   useDisciplineStore.getState().reset();
   // What Tara drew can show their own paper trades, and so can what "undo" would bring back.
   forgetSteps();
+  forgetRecords();
   useWorkspaceStore.setState({ notifications: [], chartDrawings: null });
 }
 

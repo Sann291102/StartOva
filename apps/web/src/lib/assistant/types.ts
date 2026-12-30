@@ -3,6 +3,7 @@ import type { DrawingTag } from '../charts/drawings';
 import type { DetectorId } from '../charts/detectors';
 import type { FvgRequest } from '../charts/fvg';
 import type { StudyId } from '../charts/studies/catalogue';
+import type { DrawingKind, DrawingWish } from './drawingTalk';
 import type { LevelWish } from './levelRequest';
 import type { NarrationMode } from './narration';
 import type { IndicatorId } from '@startova/indicators';
@@ -139,6 +140,11 @@ export type AssistantAction =
    * `list` changes nothing: it says what is on the chart.
    */
   | { type: 'taraDrawings'; op: 'clear' | 'undo' | 'keep' | 'list' }
+  /**
+   * A question about her drawings, answered from the record that was written when they were
+   * made: why one is there, why one went. `confirmed` and `outdated` take off what does not count.
+   */
+  | { type: 'drawingTalk'; op: DrawingWish['op']; about?: DrawingKind }
   /** How much she explains: teaching, normal or silent. The same setting as in her panel. */
   | { type: 'setNarration'; mode: NarrationMode }
   /** Draw with the moving star, or all at once. The same switch as in her panel. */
@@ -228,7 +234,9 @@ export type RefusalReason =
   /** Asked for a trade decision / entry / target / "should I buy". */
   | 'advice-boundary'
   /** Asked the assistant to place or cancel an order. */
-  | 'order-boundary';
+  | 'order-boundary'
+  /** Asked for the account of somebody else, or for the agents' own paper book. */
+  | 'private-book';
 
 // ---------------------------------------------------------------------------
 // Plan
