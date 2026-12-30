@@ -87,11 +87,12 @@ export default function TaraPanel() {
   const usageLine = aiUsageLine(usage.data);
   const shown = shownTurns(turns), newest = shown.at(-1);
 
-  // Keep the newest turn in view — the trace lines mean an answer is often
-  // several lines tall, so without this the reply scrolls off as it renders.
+  // Keep the newest turn in view. An answer that is taller than the panel is read
+  // from its first line, so then the question goes to the top and not the end to the bottom.
   useEffect(() => {
     const el = scrollRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    const asked = el?.querySelectorAll<HTMLElement>('[data-asked]'), last = asked?.[asked.length - 1];
+    if (el) el.scrollTop = last ? last.offsetTop - el.offsetTop - 12 : el.scrollHeight;
   }, [turns, drawing, looking]);
 
   function submit(text: string) {

@@ -10,7 +10,7 @@ import { evidenceWords } from '@/lib/assistant/evidence';
  * one press away: the sources with their times, and what she did on the page.
  */
 export function Turn({ turn, doing, tookOver, onConfirm, onCancel, onRetry }: { turn: AssistantTurn; doing?: string; tookOver?: boolean; onConfirm: () => void; onCancel: () => void; onRetry?: () => void }) {
-  if (turn.role === 'user') return <p className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-[12px] rounded-br-[3px] bg-fill px-3 py-2 text-fill-on">{turn.text}</p>;
+  if (turn.role === 'user') return <p data-asked="" className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-[12px] rounded-br-[3px] bg-fill px-3 py-2 text-fill-on">{turn.text}</p>;
   // A screen reader gets the answer when it is there, not every step of the star.
   if (doing) return <p aria-hidden="true" data-testid="tara-doing" className="flex items-center gap-2 text-muted"><TaraStar size={18} />{doing}</p>;
   if (turn.thinking) return <p data-testid="tara-thinking" className="flex items-center gap-2 text-muted"><span className="motion-safe:animate-pulse"><TaraStar size={18} /></span>Reading the chart and the sources…</p>;

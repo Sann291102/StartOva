@@ -123,7 +123,7 @@ export function breakFacts(type: 'BOS' | 'CHoCH', { index, level, up, before, ag
   return {
     type, direction: up ? 'bullish' : 'bearish', shapes: shapesOf(...drawings), settledAt: time(index), settledBy: 'close-beyond',
     points: [{ role: `Earlier ${level.kind} that broke`, price: level.price, time: time(level.index) }, { role: 'Close of the break', price: candles[index]!.close, time: time(index) }, ...(against ? [{ role: `Last ${against.kind} on the other side`, price: against.price, time: time(against.index) }] : [])],
-    seen: [`The turns before it were ${was}, so this close is ${type === 'BOS' ? 'in the direction of the trend' : 'against the trend'}`],
+    seen: [`The turns before it were ${was}, so this close ${type === 'CHoCH' ? 'is against the trend' : before === 'mixed' ? 'breaks an earlier turn, and there was no trend to go with' : 'is in the direction of the trend'}`],
     ends: against ? [{ side: up ? 'below' : 'above', price: against.price, by: 'close', makes: 'over' }] : [],
   };
 }

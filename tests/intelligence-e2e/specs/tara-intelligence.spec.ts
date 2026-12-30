@@ -95,6 +95,10 @@ test('a question of the market is answered from what was measured, with its sour
   const said = await ask(page, 'Why did the market suddenly reverse?', /TESTTWO on 1D, as the chart measures it/, /lower highs and lower lows/, /What broke, in order/, /What I do not have/, /I do not name a cause/);
   expect(said).toMatch(/CHoCH, bearish, a close at [\d,.]+ beyond [\d,.]+/);
 
+  // A long answer is read from its first line: the question stands at the top of the talk.
+  const seen = await Promise.all([talk(page).boundingBox(), talk(page).getByText('Why did the market suddenly reverse?', { exact: true }).boundingBox()]);
+  expect(Math.abs(seen[1]!.y - seen[0]!.y), 'the question is at the top').toBeLessThan(40);
+
   // Every source with its state, one press away.
   const sources = talk(page).locator('details').last();
   await expect(sources.locator('summary')).toContainText(/\d+ sources/);
