@@ -53,7 +53,8 @@ const DONE = { BUY: 'Bought', SELL: 'Sold' } as const;
 
 /** The server's answer in one sentence. */
 export function answerOf(order: OrderDto, name: string, margin: number | null, available: number | null): Answer {
-  if (order.status === 'FILLED') return { kind: 'filled', text: `${DONE[order.side]} ${order.filledQuantity} ${name} at ${fmt(Number(order.avgFillPrice))} on paper.` };
+  const before = order.alreadyPlaced ? ' It had arrived the first time, so no second order was placed.' : '';
+  if (order.status === 'FILLED') return { kind: 'filled', text: `${DONE[order.side]} ${order.filledQuantity} ${name} at ${fmt(Number(order.avgFillPrice))} on paper.${before}` };
   if (order.status === 'REJECTED') {
     const short = /insufficient margin/i.test(order.rejectReason ?? '');
     return {
@@ -64,7 +65,7 @@ export function answerOf(order: OrderDto, name: string, margin: number | null, a
   }
   if (order.status === 'CANCELLED' || order.status === 'EXPIRED') return { kind: 'refused', lessHelps: false, text: 'The order is closed and did nothing.' };
   const price = order.price ? ` at ${fmt(Number(order.price))}` : '';
-  return { kind: 'waiting', order, text: `Limit order to ${order.side === 'BUY' ? 'buy' : 'sell'} ${order.quantity}${price} is open until the next close of the market, 15:30.` };
+  return { kind: 'waiting', order, text: `Limit order to ${order.side === 'BUY' ? 'buy' : 'sell'} ${order.quantity}${price} is open until the next close of the market, 15:30.${before}` };
 }
 
 /** An error of the request in one sentence. Without an answer nobody knows whether the order arrived, and that is said. */

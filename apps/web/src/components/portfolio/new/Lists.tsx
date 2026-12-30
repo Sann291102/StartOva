@@ -7,6 +7,7 @@ import { OrderWindow, changeable } from '@/components/account/OrderWindow';
 import { Money, RowAction, WhoTag, chartHref, useAction } from '@/components/account/parts';
 import { OrderLines, OrdersTable, PositionLines, PositionsTable } from '@/components/account/tables';
 import { wrongCount } from '@/lib/account/position';
+import { ARRIVED_BEFORE, Refused } from '@/lib/account/said';
 import { clock, dayKey, isWaiting, nameOf, whoOf } from '@/lib/account/words';
 import { fmt, inr } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
@@ -64,7 +65,7 @@ function SellHolding({ holding: h, onClose }: { holding: HoldingDto | null; onCl
   if (!h) return null;
   const count = typed ?? String(h.quantity);
   const wrong = wrongCount(count, 1, h.quantity);
-  const sell = () => { if (!wrong) void run(() => sellHolding(h.instrumentId, Number(count))).then((ok) => { if (ok) onClose(); }); };
+  const sell = () => { if (!wrong) void run(async () => { if ((await sellHolding(h.instrumentId, Number(count)))?.alreadyPlaced) throw new Refused(ARRIVED_BEFORE); }).then((ok) => { if (ok) onClose(); }); };
   return (
     <Dialog open title={h.displayName} busy={busy} onClose={onClose} actions={
       <>

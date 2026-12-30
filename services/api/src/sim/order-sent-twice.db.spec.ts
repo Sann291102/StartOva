@@ -200,7 +200,7 @@ describe.skipIf(!DATABASE_URL)('the same order sent twice (real Postgres)', () =
     const key = randomUUID();
     const sell = (quantity: number, k?: string) => holdings.sell(userId, instrument.id, quantity, k);
     expect((await sell(4, key))?.quantity).toBe(6);
-    expect((await sell(4, key))?.quantity).toBe(6);
+    expect(await sell(4, key)).toMatchObject({ quantity: 6, alreadyPlaced: true });
     expect(await left()).toBe(6);
     // The last ones: nothing is left when the second one arrives.
     const last = randomUUID();

@@ -57,3 +57,12 @@ describe('the answer in words', () => {
     expect(failureOf(new ApiError('No live quote for "NIFTY" right now', 404))).toMatchObject({ kind: 'refused', text: 'Not placed. No live quote for "NIFTY" right now.' });
   });
 });
+
+describe('an order that had arrived already', () => {
+  it('is shown as what it is, and that no second one was placed', () => {
+    for (const status of ['FILLED', 'OPEN'] as const) {
+      const words = (over: Partial<OrderDto>) => answerOf(order({ status, ...over }), 'TESTONE', null, null).text;
+      expect(words({ alreadyPlaced: true })).toBe(`${words({})} It had arrived the first time, so no second order was placed.`);
+    }
+  });
+});
