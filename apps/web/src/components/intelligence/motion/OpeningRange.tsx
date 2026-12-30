@@ -54,10 +54,10 @@ export function OpeningRange({ data, priceOf, live, phone, dark, onOpen }: Pictu
       </p>
       <div role="group" aria-label="Show only" className="flex gap-1 pt-2.5">
         {GROUPS.map((g) => (
-          <button key={g} type="button" data-testid={`opening-${g}`} data-count={counts[g]} aria-pressed={only === g} onClick={() => setOnly(only === g ? null : g)} style={{ flexGrow: Math.max(counts[g], lanes.length * 0.2) }} className={cn('min-w-0 basis-0 !bg-transparent pb-1 text-left !text-text transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:min-h-[56px]', only && only !== g && 'opacity-45')}>
+          <button key={g} type="button" data-testid={`opening-${g}`} data-count={counts[g]} aria-pressed={only === g} onClick={() => setOnly(only === g ? null : g)} style={{ flexGrow: Math.max(counts[g], lanes.length * 0.2) }} className={cn('flex min-w-0 basis-0 flex-col justify-start !bg-transparent pb-1 text-left !text-text transition-opacity focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:min-h-[56px]', only && only !== g && 'opacity-45')}>
             <span aria-hidden="true" className="block h-2 rounded-full" style={{ background: LOOK[g].colour }} />
             <span className="block pt-1.5 text-[19px] font-bold leading-tight tabular-nums">{counts[g]}</span>
-            <span className={cn('text-[13px]', only === g ? 'underline underline-offset-4' : 'text-muted')}>{LOOK[g].word}</span>
+            <span className={cn('whitespace-nowrap text-[13px] max-[760px]:text-[12px]', only === g ? 'underline underline-offset-4' : 'text-muted')}>{LOOK[g].word}</span>
           </button>
         ))}
       </div>

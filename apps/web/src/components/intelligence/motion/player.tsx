@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
 import { Button, SegmentedControl, cn } from '@startova/ui';
 import { CANDLES, clockOf } from '@/lib/intelligence/motion/model';
 
@@ -29,7 +29,9 @@ export interface Player {
   onFrame: (draw: () => void) => () => void;
 }
 
-const lessMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const LESS = '(prefers-reduced-motion: reduce)';
+const lessMotion = () => window.matchMedia(LESS).matches;
+const onLess = (changed: () => void) => { const mq = window.matchMedia(LESS); mq.addEventListener('change', changed); return () => mq.removeEventListener('change', changed); };
 
 /**
  * Playing the day from 09:15 to now, only after a press. Until then the picture stands on the
@@ -82,8 +84,7 @@ export function usePlayer(end: number): Player {
 
 /** Play, the time of the day and the speed: the same line under every picture that has a day. */
 export function PlayerBar({ player: p, phone, className }: { player: Player; phone: boolean; className?: string }) {
-  const [calm, setCalm] = useState(false);
-  useEffect(() => setCalm(lessMotion()), []);
+  const calm = useSyncExternalStore(onLess, lessMotion, () => false);
   const word = p.playing ? 'Pause' : calm ? (p.newest ? 'From the start' : 'Next candle') : p.newest ? 'Play the day' : 'Play';
   return (
     <div className={cn('flex flex-wrap items-center gap-x-4 gap-y-2 py-3', className)} data-testid="motion-player" data-playing={p.playing} data-at={p.k}>

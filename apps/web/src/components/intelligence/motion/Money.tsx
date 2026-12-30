@@ -36,7 +36,7 @@ export function Money({ data, priceOf, live, phone, onOpen }: PictureProps) {
         <div className="flex flex-wrap gap-x-5 gap-y-1 pb-1"><Key colour={STREAM_UP}>Sector is up</Key><Key colour={STREAM_DOWN}>Sector is down</Key><span className="text-[13px] text-muted">A wider stream means more rupees in those 15 minutes.{live && ' A dot is a new price: it rose or it fell.'}</span></div>
       </div>
       <div className="relative">
-        <svg viewBox={`0 0 ${f.w} ${f.h}`} role="img" aria-label={`Rupees traded in ${streams.length} sectors until ${clockOf(player.k)}. The list below says the same in numbers.`} className="block w-full" data-testid="money-river">
+        <svg viewBox={`0 0 ${f.w} ${f.h}`} role="img" aria-label={`Rupees traded by sector, ${streams.length} ${streams.length === 1 ? 'stream' : 'streams'}, until ${clockOf(player.k)}. The list below says the same in numbers.`} className="block w-full" data-testid="money-river">
           <defs><clipPath id="money-until"><rect x="0" y="-10" width={until <= 0 ? 0 : Math.max(2, x)} height={f.h + 20} style={{ transition: player.playing ? 'width .28s linear' : undefined }} /></clipPath></defs>
           <g clipPath="url(#money-until)" transform="translate(0 6)">
             {streams.map((s) => {

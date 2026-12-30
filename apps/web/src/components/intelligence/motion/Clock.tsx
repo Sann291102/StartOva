@@ -53,10 +53,10 @@ export function Clock({ data, live, phone, onOpen }: PictureProps) {
     const used: [number, number, number][] = [0, 1, 9, 21, 33, 45, 57, 69, 75].map((c): [number, number, number] => { const [x, y] = polar(300, angleOf(c)); return [x - 20, x + 20, y]; });
     for (let y = -56; y <= 56; y += 14) used.push([-60, 60, y]);
     const out = new Set<string>();
-    const far = seen.map((l) => ({ l, u: known(l.u, k) ?? 0.5 })).filter(({ l }) => groupAt(l.exits, k) !== 'back').sort((a, b) => Math.abs(b.u - 0.5) - Math.abs(a.u - 0.5));
-    for (const { l, u } of far) {
+    const far = seen.map((l) => ({ l, u: known(l.u, k) ?? 0.5, g: groupAt(l.exits, k) })).filter(({ g }) => g !== 'back').sort((a, b) => Math.abs(b.u - 0.5) - Math.abs(a.u - 0.5));
+    for (const { l, u, g } of far) {
       if (out.size >= 16) break;
-      const end = armEnd(l, u);
+      const end = armEnd(g === 'up' ? 1 : -1, u);
       const [x, y] = polar(end, l.angle);
       const long = 14 + l.symbol.length * 7.6;
       const [from, to] = (end > R ? x >= 0 : x < 0) ? [x, x + long] : [x - long, x];
@@ -86,7 +86,7 @@ export function Clock({ data, live, phone, onOpen }: PictureProps) {
                 const u = known(l.u, k) ?? 0.5;
                 const g = groupAt(l.exits, k);
                 const colour = g === 'back' ? 'var(--muted)' : g === 'up' ? 'var(--green)' : 'var(--red)';
-                const end = g === 'back' ? R + (l.first[1] === 1 ? 24 : -24) : armEnd({ ...l, first: [l.first[0], g === 'up' ? 1 : -1, null] }, u);
+                const end = g === 'back' ? R + (l.first[1] === 1 ? 24 : -24) : armEnd(g === 'up' ? 1 : -1, u);
                 const [x, y] = polar(end, l.angle);
                 const outward = end > R;
                 const right = outward ? x >= 0 : x < 0;
@@ -138,7 +138,8 @@ export function Clock({ data, live, phone, onOpen }: PictureProps) {
   );
 }
 
-function armEnd(l: { first: Exit }, u: number): number {
-  const away = Math.min(1, Math.max(0, l.first[1] === 1 ? u - 1 : -u) / 2);
-  return l.first[1] === 1 ? R + 22 + away * ARM : R - 22 - away * ARM;
+/** How far from the middle a stock stands, on the side it is on now. */
+function armEnd(side: 1 | -1, u: number): number {
+  const away = Math.min(1, Math.max(0, side === 1 ? u - 1 : -u) / 2);
+  return side === 1 ? R + 22 + away * ARM : R - 22 - away * ARM;
 }
