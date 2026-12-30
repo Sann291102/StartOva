@@ -13,6 +13,7 @@ import {
   zoneIdempotencyKey,
   type ZoneEntryFacts,
   type ZonePolicyInput,
+  waitReason,
 } from './zone-execution';
 import { squareOffSweepEnabled, zoneEntriesAllowed, zonePaperExecutionEnabled } from './zone-execution.service';
 
@@ -311,5 +312,12 @@ describe('boundary: the zone executor has no path to a live broker', () => {
     const placements = calls.filter((c) => c === 'placeOrder').length;
     expect(service.match(/productType: 'MIS'/g)!.length).toBeGreaterThanOrEqual(placements);
     expect(service).not.toMatch(/environment: 'LIVE'/);
+  });
+});
+
+describe('why there is nothing to act on', () => {
+  it('tells a late scan from a market without a retest', () => {
+    expect(waitReason(3)).toBe('No evidence record reached its first retest on the latest closed candle.');
+    expect(waitReason(0)).toMatch(/last 12 minutes: the scan is late or read nothing/);
   });
 });

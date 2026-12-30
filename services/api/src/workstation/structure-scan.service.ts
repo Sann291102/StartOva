@@ -42,10 +42,22 @@ export const STRUCTURE_SCAN_JOB = 'workstation-structure-scan';
 const TICK_MS = 30_000;
 /** Settling time after a candle's close before the bridge is asked for it. */
 const SETTLE_MS = 20_000;
-/** Symbols fetched at once. The bridge queues Dhan calls behind its own limiter; this keeps us gentle. */
-const CONCURRENCY = 2;
-/** Waits before re-reading the symbols a pass missed: the shared Dhan rate limit clears within a minute. */
+/**
+ * Symbols fetched at once. The bridge starts its Dhan calls a fixed gap apart, whatever is asked
+ * of it, so this does not press Dhan harder. With two, a slow Dhan made a pass longer than a candle.
+ */
+const CONCURRENCY = 8;
+/** Waits before re-reading the symbols a pass missed. */
 const RETRY_WAITS_MS = [20_000, 45_000];
+/**
+ * Dhan refuses for now: the pass pauses, and goes on where it stopped. Three minutes at most,
+ * then the next candle is due, and no longer than a minute in which not one symbol was read.
+ */
+const BUSY_WAIT_MS = 15_000;
+const MAX_BUSY_WAITS = 12;
+const MAX_IDLE_WAITS = 4;
+/** A pass in the open market that read less than this share of its symbols did not do its work, and says so. */
+const LEAST_READ = 0.5;
 const CANDLE_TIMEOUT_MS = 10_000;
 /** Newest zones kept per symbol per scan; older ones stay as stored. */
 const ZONES_PER_SYMBOL = 10;
@@ -291,7 +303,9 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
         for (const a of ['structure-engine', 'relative-volume', 'zone-detector', 'gap-detector', 'liquidity-sweep', 'timeframe-confirm']) {
           say(a, 'thinking', 'Reading closed 5-minute candles');
         }
-        const read = await this.scan(symbols, now, ctx, tally, () => persist.flush(false));
+        let written = 0;
+        const early = async (fresh: FreshRead[]) => { written += await this.writeRecords(fresh, now, ctx, tally); };
+        const read = await this.scan(symbols, now, ctx, tally, () => persist.flush(false), early);
         result = read.counts;
         const phaseAEnd = Date.now();
         for (const k of ['market_structure', 'zone_detect', 'liquidity', 'timeframes'] as const) tally.finish(k, phaseAEnd);
@@ -307,7 +321,7 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
         // 06–08 · evidence records, gating checks, decision tally
         tally.start('setup', Date.now());
         say('setup-validator', 'thinking', 'Writing evidence records for fresh reads');
-        const written = await this.writeRecords(read.fresh, now, ctx, tally);
+        written += await this.writeRecords(read.fresh, now, ctx, tally);
         tally.finish('setup', Date.now());
         say('setup-validator', 'done', `${tally.setups} open setups (${tally.waiting} waiting, ${tally.retesting} retesting); ${written} entries written`);
         tally.start('risk', Date.now());
@@ -320,7 +334,9 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
         say('decision-synthesis', 'done', `${tally.ready} retesting with every gating check passed`);
         return { surfaced: tally.ready > 0 };
       });
-      await persist.finish('ok', await this.invalidatedToday(now));
+      const blind = ctx.marketOpen && result.ok < symbols.length * LEAST_READ;
+      if (blind) this.logger.warn(`structure scan read ${result.ok} of ${symbols.length} symbols: the agents work with older records until a pass reads the rest.`);
+      await persist.finish(blind ? 'error' : 'ok', blind ? null : await this.invalidatedToday(now));
     } catch (err) {
       if (err instanceof CredentialFault) {
         await persist.finish('credential', null);
@@ -332,13 +348,17 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     return result;
   }
 
-  /** Scan `symbols`; returns counts and the fresh reads for phase B. Exposed for tests. */
+  /**
+   * Scan `symbols`; returns counts and the fresh reads for phase B. `early` gets those that are
+   * there before a pause, so a share that was read never waits for one that was not. Exposed for tests.
+   */
   async scan(
     symbols: string[],
     now: number,
     ctx: ScanContext = { marketOpen: false, ranks: null },
     tally: PipelineTally = new PipelineTally(now),
     progress: () => Promise<void> = async () => undefined,
+    early: ((fresh: FreshRead[]) => Promise<void>) | null = null,
   ): Promise<{ counts: { ok: number; unavailable: number; credentialFault: boolean }; fresh: FreshRead[]; rvolRead: number; openGaps: number }> {
     let ok = 0;
     let unavailable = 0;
@@ -348,18 +368,20 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     let queue = symbols;
     let missed: string[] = [];
     let credentialFault = false;
+    let busy = false;
     const fresh: FreshRead[] = [];
     const worker = async () => {
       // A credential fault stops the pass: the token is account-wide, so the
       // remaining symbols would fail the same way (and cost bridge calls).
-      while (next < queue.length && !credentialFault) {
+      while (next < queue.length && !credentialFault && !busy) {
         const symbol = queue[next++];
         const r = await this.scanOne(symbol, now, ctx);
         if (r === 'credential') {
           credentialFault = true;
           continue;
         }
-        if (r === 'unreachable') {
+        if (r === 'busy') busy = true;
+        if (r === 'unreachable' || r === 'busy') {
           missed.push(symbol);
           continue;
         }
@@ -377,12 +399,20 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
     };
     const sweep = () => Promise.all(Array.from({ length: Math.min(CONCURRENCY, queue.length) }, worker));
     await sweep();
-    for (const ms of RETRY_WAITS_MS) {
-      if (missed.length === 0 || credentialFault) break;
-      await this.wait(ms);
+    for (let retries = 0, pauses = 0, idle = 0, before = 0; !credentialFault; ) {
+      // Those that were never asked for go before those that failed.
+      missed = [...queue.slice(next), ...missed];
+      next = queue.length;
+      idle = busy && pauses && ok === before ? idle + 1 : 0;
+      before = ok;
+      const wait = !missed.length ? null : busy ? (pauses++ < MAX_BUSY_WAITS && idle < MAX_IDLE_WAITS ? BUSY_WAIT_MS : null) : (RETRY_WAITS_MS[retries++] ?? null);
+      if (wait === null) break;
+      await early?.(fresh.splice(0));
+      await this.wait(wait);
       queue = missed;
       missed = [];
       next = 0;
+      busy = false;
       await sweep();
     }
     unavailable += missed.length;
@@ -501,35 +531,38 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
   /**
    * One symbol's 5-minute candles from the live-feed bridge (env-configured
    * host; the symbol is URL-encoded). Null when unreachable, or when the bridge
-   * names a fault such as `rate-limit`: that is a failed read, not a stock without candles.
+   * names a fault: that is a failed read, not a stock without candles. 'busy' when the
+   * fault is the rate limit of the whole account, so asking for the next symbol is no use.
    * 'credential' on an expired Dhan token. Public for the admin chart view
    * (M5 phase 2), which reads the same candles the scan reads.
    */
-  async fetchCandles(symbol: string): Promise<Candle[] | 'credential' | null> {
+  async fetchCandles(symbol: string): Promise<Candle[] | 'credential' | 'busy' | null> {
     const url = `${this.market.bridgeBase()}/candles?symbol=${encodeURIComponent(symbol)}&interval=5m&days=${CANDLE_DAYS}`;
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(CANDLE_TIMEOUT_MS) });
       if (!res.ok) return null;
       const body = await res.json();
       if (isCredentialFault(body)) return 'credential';
-      if (typeof (body as { fault?: unknown } | null)?.fault === 'string') return null;
+      const fault = (body as { fault?: unknown } | null)?.fault;
+      if (fault === 'rate-limit') return 'busy';
+      if (typeof fault === 'string') return null;
       return parseCandles(body);
     } catch {
       return null;
     }
   }
 
-  private async scanOne(symbol: string, now: number, ctx: ScanContext): Promise<ScanOneResult | 'unavailable' | 'unreachable' | 'credential'> {
+  private async scanOne(symbol: string, now: number, ctx: ScanContext): Promise<ScanOneResult | 'unavailable' | 'unreachable' | 'busy' | 'credential'> {
     const candles = await this.fetchCandles(symbol);
     const scannedAt = new Date(now);
     // Nothing is written: the last good evidence stays and ages into "stale".
     if (candles === 'credential') return 'credential';
-    if (candles === null) {
+    if (candles === null || candles === 'busy') {
       // A failed fetch (timeout, or the shared Dhan rate limit) is transient: a last good read
       // stays on the board and ages into "stale" by its own candle time. Only a symbol with no
       // good read is marked unreachable. Nothing is invented either way.
       if (!(await this.hasGoodRead(symbol))) await this.writeSnapshot(symbol, null, scannedAt, { unavailable: 'candles_unreachable' });
-      return 'unreachable';
+      return candles === 'busy' ? 'busy' : 'unreachable';
     }
     // The market stage keeps this session's candles, even when there are too few for a structure read.
     // NIFTY is kept too: the tide draws it beside the share of rising stocks. The stage itself lists stocks only.

@@ -4,7 +4,15 @@ import { RateLimitBreaker } from './rate-limit-breaker';
 export type DhanEndpointFamily = 'charts' | 'optionchain' | 'companyinfo' | 'other';
 
 export interface FamilyQueueConfig {
+  /** Between the starts of two calls. Dhan limits requests a second, so this is what keeps us inside. */
   minGapMs: number;
+  /** How wide the gap may grow after refusals. The same as `minGapMs`: it stays as it is. */
+  maxGapMs?: number;
+  /**
+   * Calls that may be open at once. With one, a slow answer sets the pace and not the gap:
+   * at 1.6 s an answer a scan of 230 shares took six minutes (30 December 2026).
+   */
+  maxInFlight?: number;
   maxWaitMs: number;
   cooldownMs?: number;
   maxCooldownMs?: number;
@@ -14,6 +22,9 @@ export interface FamilyStats {
   family: DhanEndpointFamily;
   breaker: { open: boolean; consecutive: number; shed: number; openForMs: number };
   queueDepth: number;
+  /** Calls open at Dhan now, and the gap between two starts as refusals have set it. */
+  inFlight: number;
+  gapMs: number;
   queuedTotal: number;
   queueShed: number;
   queueWaitMsTotal: number;
@@ -52,7 +63,7 @@ export function endpointFamily(endpoint: string): DhanEndpointFamily {
 
 const DEFAULT_FAMILY_CONFIG: Record<DhanEndpointFamily, FamilyQueueConfig> = {
   // Dhan Data API documented ceiling: 5 req/sec -> 220ms floor (~4.5 req/s).
-  charts: { minGapMs: 220, maxWaitMs: 8_000, cooldownMs: 15_000, maxCooldownMs: 60_000 },
+  charts: { minGapMs: 220, maxGapMs: 1_760, maxInFlight: 8, maxWaitMs: 8_000, cooldownMs: 15_000, maxCooldownMs: 60_000 },
   // Dhan Option Chain documented ceiling: 1 req / 3s -> 3100ms floor.
   optionchain: { minGapMs: 3_100, maxWaitMs: 4_000, cooldownMs: 15_000, maxCooldownMs: 60_000 },
   // Company info shares Data API tier; generous spacing keeps budget free for candles.
@@ -60,11 +71,19 @@ const DEFAULT_FAMILY_CONFIG: Record<DhanEndpointFamily, FamilyQueueConfig> = {
   other: { minGapMs: 250, maxWaitMs: 6_000, cooldownMs: 15_000, maxCooldownMs: 60_000 },
 };
 
+/** Answers in a row before the gap is narrowed again, a tenth at a time. */
+const NARROW_AFTER = 10;
+
 interface FamilyRuntime {
-  config: FamilyQueueConfig;
+  config: Required<FamilyQueueConfig>;
   breaker: RateLimitBreaker;
   chain: Promise<void>;
   lastCallAt: number;
+  gapMs: number;
+  answersInARow: number;
+  inFlight: number;
+  /** Told when an open call has ended. */
+  onEnd: (() => void) | null;
   queueDepth: number;
   queuedTotal: number;
   queueShed: number;
@@ -111,10 +130,8 @@ export class DhanRequestCoordinator {
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
 
     const make = (family: DhanEndpointFamily): FamilyRuntime => {
-      const merged: FamilyQueueConfig = {
-        ...DEFAULT_FAMILY_CONFIG[family],
-        ...(options.families?.[family] ?? {}),
-      };
+      const given = { ...DEFAULT_FAMILY_CONFIG[family], ...(options.families?.[family] ?? {}) };
+      const merged = { cooldownMs: 15_000, maxCooldownMs: 60_000, ...given, maxInFlight: Math.max(1, Math.floor(given.maxInFlight ?? 1) || 1), maxGapMs: Math.max(given.minGapMs, given.maxGapMs ?? given.minGapMs) };
       return {
         config: merged,
         breaker: new RateLimitBreaker({
@@ -124,6 +141,10 @@ export class DhanRequestCoordinator {
         }),
         chain: Promise.resolve(),
         lastCallAt: 0,
+        gapMs: merged.minGapMs,
+        answersInARow: 0,
+        inFlight: 0,
+        onEnd: null,
         queueDepth: 0,
         queuedTotal: 0,
         queueShed: 0,
@@ -182,7 +203,12 @@ export class DhanRequestCoordinator {
     if (error instanceof DhanUpstreamError && error.kind === 'rate-limit') {
       const family = endpointFamily(endpoint);
       const rt = this.families[family];
-      rt.breaker.note(error);
+      // Calls that were open when the first one was refused are refused too. They say nothing new.
+      if (!rt.breaker.stats.open) {
+        rt.breaker.note(error);
+        rt.gapMs = Math.min(rt.gapMs * 2, rt.config.maxGapMs);
+        rt.answersInARow = 0;
+      }
       rt.rateLimitEvents += 1;
       rt.lastRateLimitAt = this.now();
       rt.lastRateLimitEndpoint = endpoint;
@@ -197,11 +223,18 @@ export class DhanRequestCoordinator {
     const family = endpointFamily(endpoint);
     const rt = this.families[family];
     rt.upstreamSuccesses += 1;
+    // Nothing is started during the pause, so this answers a call from before the refusal.
+    if (rt.breaker.stats.open) return;
     rt.breaker.noteSuccess(endpoint);
+    if (rt.gapMs > rt.config.minGapMs && ++rt.answersInARow >= NARROW_AFTER) {
+      rt.answersInARow = 0;
+      rt.gapMs = Math.max(rt.config.minGapMs, Math.floor(rt.gapMs * 0.9));
+    }
   }
 
   /**
-   * Schedule an upstream Dhan call on `family`'s FIFO queue with floor-gap spacing.
+   * Schedule an upstream Dhan call on `family`'s FIFO queue: started in order, a gap apart,
+   * with at most `maxInFlight` of them open.
    * Rejects immediately with `DhanUpstreamError('rate-limit', 429, ...)` if the
    * family breaker is open or projected queue wait exceeds `maxWaitMs`.
    */
@@ -215,7 +248,7 @@ export class DhanRequestCoordinator {
 
     const nowMs = this.now();
     const projectedWaitMs =
-      Math.max(0, rt.lastCallAt + rt.config.minGapMs - nowMs) + rt.queueDepth * rt.config.minGapMs;
+      Math.max(0, rt.lastCallAt + rt.gapMs - nowMs) + Math.max(0, rt.queueDepth - (rt.config.maxInFlight - 1)) * rt.gapMs;
     if (projectedWaitMs > rt.config.maxWaitMs) {
       rt.queueShed += 1;
       this.consumerSlot(consumer).rateLimitRejects += 1;
@@ -234,8 +267,10 @@ export class DhanRequestCoordinator {
     rt.queuedTotal += 1;
     const enqueuedAt = this.now();
 
-    const run = rt.chain.then(async () => {
-      const wait = Math.max(0, rt.lastCallAt + rt.config.minGapMs - this.now());
+    // The turn is over once the call has started; the next one need not wait for its answer.
+    const turn = rt.chain.then(async () => {
+      while (rt.inFlight >= rt.config.maxInFlight) await new Promise<void>((resolve) => { rt.onEnd = resolve; });
+      const wait = Math.max(0, rt.lastCallAt + rt.gapMs - this.now());
       if (wait > 0) await this.sleep(wait);
       const startedAt = this.now();
       const waitedMs = Math.max(0, startedAt - enqueuedAt);
@@ -250,23 +285,33 @@ export class DhanRequestCoordinator {
         throw openAfterWait;
       }
 
-      rt.lastCallAt = this.now();
+      rt.lastCallAt = startedAt;
       rt.upstreamCalls += 1;
-      try {
-        return await fn();
-      } finally {
-        const elapsed = Math.max(0, this.now() - startedAt);
-        rt.upstreamLatencyMsTotal += elapsed;
-        rt.upstreamLatencyMsMax = Math.max(rt.upstreamLatencyMsMax, elapsed);
-        rt.queueDepth = Math.max(0, rt.queueDepth - 1);
-      }
+      rt.inFlight += 1;
+      return startedAt;
     });
-
-    rt.chain = run.then(
+    rt.chain = turn.then(
       () => undefined,
       () => undefined,
     );
-    return run;
+
+    return turn
+      .then(async (startedAt) => {
+        try {
+          return await fn();
+        } finally {
+          const elapsed = Math.max(0, this.now() - startedAt);
+          rt.upstreamLatencyMsTotal += elapsed;
+          rt.upstreamLatencyMsMax = Math.max(rt.upstreamLatencyMsMax, elapsed);
+          rt.inFlight -= 1;
+          rt.onEnd?.();
+          rt.onEnd = null;
+        }
+      })
+      .finally(() => {
+        // Also for one that was turned away: it is no longer waiting.
+        rt.queueDepth -= 1;
+      });
   }
 
   stats(): CoordinatorStats {
@@ -282,6 +327,8 @@ export class DhanRequestCoordinator {
         family,
         breaker: rt.breaker.stats,
         queueDepth: rt.queueDepth,
+        inFlight: rt.inFlight,
+        gapMs: rt.gapMs,
         queuedTotal: rt.queuedTotal,
         queueShed: rt.queueShed,
         queueWaitMsTotal: rt.queueWaitMsTotal,

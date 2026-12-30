@@ -29,6 +29,7 @@ import {
 import {
   DEFAULT_ACCOUNT_MAX_EXPOSURE_PCT,
   MAX_RECORD_CANDLE_AGE_MS,
+  waitReason,
   ZONE_AGENT,
   ZONE_GATING_CHECKS,
   ZONE_R_MULTIPLE,
@@ -380,7 +381,7 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
       .slice(0, MAX_CANDIDATES_PER_PASS);
     result.candidates = candidates.length;
     if (candidates.length === 0) {
-      this.ledger(profile, now, profile.symbol, ExecutionEvaluationOutcome.WAIT, 'No evidence record reached its first retest on the latest closed candle.', null, [], null);
+      this.ledger(profile, now, profile.symbol, ExecutionEvaluationOutcome.WAIT, waitReason(recent.length), null, [], null);
       return done('ran', 'No candidate this pass.');
     }
 

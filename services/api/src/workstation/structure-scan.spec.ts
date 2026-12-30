@@ -215,11 +215,75 @@ describe('StructureScanService', () => {
     svc.wait = async (ms) => void waits.push(ms);
     const out = await svc.scan(['AAA', 'BBB', 'CCC'], NOW);
     expect(out.counts).toEqual({ ok: 2, unavailable: 1, credentialFault: false });
-    expect(waits).toHaveLength(2);
+    // One pause brings BBB back. CCC stays refused, and the pass does not wait for it longer than a minute.
+    expect(waits.reduce((a, b) => a + b, 0)).toBe(75_000);
     expect(fetchMock.mock.calls.filter(([u]) => u.includes('AAA'))).toHaveLength(1);
     const last = (symbol: string) => calls.upserts.filter((u) => u.create.symbol === symbol).pop()!.create;
     expect(last('BBB').lastClosedAt).not.toBeNull();
     expect(last('CCC').evidence).toEqual({ unavailable: 'candles_unreachable' });
+  });
+
+  /** REGRESSION, 28 to 30 December 2026: the scan read nothing, or too late, and called itself fine. */
+  describe('when Dhan is slow or refuses', () => {
+    const names = (n: number) => Array.from({ length: n }, (_, i) => `S${String(i).padStart(3, '0')}`);
+    const service = (prisma: unknown) => {
+      const svc = new StructureScanService(prisma as never, { isLeader: () => true } as never, market as never, records as never, sectors as never, stage as never);
+      svc.wait = async () => undefined;
+      return svc;
+    };
+    const good = () => ({ ok: true, json: async () => ({ candles: bridgeCandles(lastClosedBucket(NOW)) }) });
+    const busy = () => ({ ok: true, json: async () => ({ candles: [], source: 'error', fault: 'rate-limit' }) });
+
+    it('has eight requests open, so a slow answer does not set the pace', async () => {
+      let open = 0, most = 0;
+      vi.stubGlobal('fetch', vi.fn(async () => { most = Math.max(most, ++open); await new Promise((r) => setTimeout(r, 5)); open -= 1; return good(); }));
+      expect((await service(store().prisma).scan(names(40), NOW)).counts.ok).toBe(40);
+      expect(most).toBe(8);
+    });
+
+    it('stops at a refusal and goes on after the pause, instead of losing every share that is left', async () => {
+      // Dhan lets a dozen through, then refuses until a pause was made: 28 December.
+      let left = 12;
+      const fetch = vi.fn(async () => (left-- > 0 ? good() : busy()));
+      vi.stubGlobal('fetch', fetch);
+      const svc = service(store().prisma), waits: number[] = [];
+      svc.wait = async (ms) => { waits.push(ms); left = 12; };
+      expect((await svc.scan(names(100), NOW)).counts).toEqual({ ok: 100, unavailable: 0, credentialFault: false });
+      expect(fetch.mock.calls.length - 100, 'refused requests for one pause are those that were open').toBeLessThanOrEqual(waits.length * 8);
+    });
+
+    it('gives up in time for the next candle when the refusals do not end', async () => {
+      vi.stubGlobal('fetch', vi.fn(async () => busy()));
+      const svc = service(store().prisma);
+      let waited = 0;
+      svc.wait = async (ms) => { waited += ms; };
+      expect((await svc.scan(names(50), NOW)).counts).toEqual({ ok: 0, unavailable: 50, credentialFault: false });
+      expect(waited).toBe(60_000);
+    });
+
+    it('writes the records it has before it waits for the shares it missed', async () => {
+      const events: string[] = [];
+      let first = true;
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => { if (url.includes('S001') && first) { first = false; return { ok: false, json: async () => ({}) }; } return good(); }));
+      records.writeForScan.mockImplementation((async (symbol: string) => { events.push(symbol); return 0; }) as never);
+      const { prisma } = store();
+      const run = { create: vi.fn(), update: vi.fn(async (_: any) => undefined), deleteMany: vi.fn() };
+      const svc = service({ ...prisma, intelligenceRun: run, decisionRecord: { groupBy: async () => [] } });
+      svc.wait = async () => void events.push('wait');
+      await svc.runPipeline(names(3), NOW, { marketOpen: true, ranks: null }, 'candle', lastClosedBucket(NOW));
+      expect(events.slice(0, 2).sort()).toEqual(['S000', 'S002']);
+      expect(events.slice(2)).toEqual(['wait', 'S001']);
+      records.writeForScan.mockImplementation(async () => 0);
+    });
+
+    it.each([[0, 'error'], [12, 'error'], [181, 'ok']] as const)('a pass that read %i of 230 shares ends as "%s"', async (read, status) => {
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => (Number(/S(\d+)/.exec(url)![1]) < read ? good() : { ok: false, json: async () => ({}) })));
+      const run = { create: vi.fn(), update: vi.fn(async (_: any) => undefined), deleteMany: vi.fn() };
+      const svc = service({ ...store().prisma, intelligenceRun: run, decisionRecord: { groupBy: async () => [] } });
+      const out = await svc.runPipeline(names(230), NOW, { marketOpen: true, ranks: null }, 'candle', lastClosedBucket(NOW));
+      expect(out.ok).toBe(read);
+      expect(run.update.mock.calls.at(-1)![0].data).toMatchObject({ status });
+    });
   });
 
   it('asks the bridge for the symbol URL-encoded, on the fixed host', async () => {
@@ -333,9 +397,9 @@ describe('Dhan credential fault', () => {
 
   it('stops the pass at the first fault and overwrites no stored evidence', async () => {
     const { svc, fetch, upserts } = setup([]);
-    const out = await svc.scan(['AAA', 'BBB', 'CCC', 'DDD', 'EEE'], NOW);
+    const out = await svc.scan(Array.from({ length: 40 }, (_, i) => `S${i}`), NOW);
     expect(out.counts.credentialFault).toBe(true);
-    expect(fetch.mock.calls.length).toBeLessThanOrEqual(2); // two workers, then stop
+    expect(fetch.mock.calls.length).toBeLessThanOrEqual(8); // the eight that were open, then stop
     expect(upserts).toHaveLength(0);
   });
 

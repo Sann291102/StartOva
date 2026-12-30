@@ -27,7 +27,7 @@ export class AdminChartService {
 
   async chart(symbol: string, now: Date = new Date()) {
     const raw = await this.scan.fetchCandles(symbol);
-    const read = raw === null ? ({ ok: false, reason: 'candles_unreachable' } as const)
+    const read = raw === null || raw === 'busy' ? ({ ok: false, reason: 'candles_unreachable' } as const)
       : raw === 'credential' ? ({ ok: false, reason: 'credential' } as const)
       : adminOverlays(raw, now.getTime());
 
