@@ -24,7 +24,7 @@ export function evidenceOf(traces: readonly ChatToolTrace[] = [], research?: Pic
     if (!lines.has(line.name) || lines.get(line.name)!.state === 'missing') lines.set(line.name, line);
   }
   if (!lines.size) return null;
-  const agreement = !research || research.agreement === 'Insufficient data' ? null : research.contradictions > 0 ? `${research.contradictions} ${research.contradictions === 1 ? 'point does' : 'points do'} not fit together` : research.agreement === 'High agreement' ? 'The sources agree' : null;
+  const agreement = !research || research.agreement === 'Insufficient data' ? null : research.contradictions > 0 ? `${research.contradictions} ${research.contradictions === 1 ? 'point does' : 'points do'} not fit together` : research.agreement === 'High agreement' ? 'No contradiction found' : null;
   return { lines: Array.from(lines.values()), agreement };
 }
 

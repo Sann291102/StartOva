@@ -39,7 +39,11 @@ describe('an answer without a model', () => {
     expect(trades).toMatch(/^\*\*Your paper trades\*\*\n• No filled paper order of yours/);
     expect(trades.match(/No filled paper order/g)).toHaveLength(1);
     expect(run('why do the agents disagree')).toMatch(/^\*\*What the agents found on NIFTY/);
-    expect(run('How volatile is it?')).toMatch(/^\*\*From the stored past/);
+    expect(run('How volatile is it?')).toMatch(/^\*\*From the past/);
+  });
+  it('leads with what is missing when that was asked for', () => {
+    const none = unavailableEnvelope('get_quant_context', 'postgres-candle', 'Too few finished daily bars of NIFTY for statistics (6, 25 needed).');
+    expect(run('How volatile is it?', [none])).toMatch(/^\*\*From the past\*\*\n• Too few finished daily bars/);
   });
   it('never answers with the open chart when nothing is stored of the share that was named', () => {
     const text = digest({ question: 'What did the agents find on BSE?', focus: 'BSE', chart, envelopes: [unavailableEnvelope('get_agent_observations', 'entitlements', 'This is a part of StartOva Intelligence, which is not open on this account.')], summary: null });
@@ -49,7 +53,7 @@ describe('an answer without a model', () => {
   it('does not lay the open chart over another instrument', () => {
     const s = okEnvelope('get_market_structure', 'postgres-candle(dhan)', { symbol: 'TCS', timeframe: '15m', lastClose: 3500, structure: { state: 'uptrend', event: null, direction: null }, behaviour: { read: 'continuation', evidence: [] }, session: null }, { asOf: '2026-12-24T09:45:00.000Z' });
     const text = run('What happened in TCS?', [s]);
-    expect(text).toContain('TCS on 15m, from stored bars');
+    expect(text).toContain('TCS on 15m, from finished bars');
     expect(text).not.toContain('NIFTY on 15m');
   });
 });

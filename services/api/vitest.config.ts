@@ -506,6 +506,7 @@ export default defineConfig({
       // Need TEST_DATABASE_URL: several conversations a day, and what Tara looks up.
       'src/ai/conversation/conversations.db.spec.ts',
       'src/ai/tools/context-tools.db.spec.ts',
+      'src/ai/tools/finished-bars.spec.ts',
       // Whether an agent's decision was wrong, or only its outcome.
       'src/decision-audit/decision-audit.spec.ts',
       // Orchestrator prompt-history dedupe and empty-completion guard.

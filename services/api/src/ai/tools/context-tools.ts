@@ -21,17 +21,46 @@ const MISSED = 3;
 export const readSymbol = (v: unknown): string | null => { const s = typeof v === 'string' ? v.trim().toUpperCase() : ''; return SAFE_SYMBOL_RE.test(s) ? s : null; };
 export const readTimeframe = (v: unknown): StructureTimeframe => { const s = typeof v === 'string' ? v.trim().toLowerCase() : ''; return s in TIMEFRAMES ? (s as StructureTimeframe) : '15m'; };
 
-/** The newest finished bars, oldest first. */
+/** Bars of a symbol from the price service, or null when it has none or cannot be reached. */
+export type AskBars = (symbol: string, timeframe: StructureTimeframe) => Promise<Candle[] | null>;
+const HISTORY_DAYS = { '5m': 5, '15m': 12, '1h': 40, '1d': 420 } as const;
+/** Shorter than a tool may take, so the stored bars can still answer. */
+const ASK_TIMEOUT_MS = 5_000;
+/** The bars the charts are drawn from. Read-only, one call for a question, and a fault is no bars. */
+export const askBridge = (base: string): AskBars => async (symbol, timeframe) => {
+  try {
+    const res = await fetch(`${base}/candles?symbol=${encodeURIComponent(symbol)}&interval=${timeframe}&days=${HISTORY_DAYS[timeframe]}`, { headers: { 'x-startova-caller': 'api' }, signal: AbortSignal.timeout(ASK_TIMEOUT_MS) });
+    const body = res.ok ? ((await res.json()) as { candles?: Array<Record<string, number>>; fault?: string; source?: string }) : null;
+    if (!body || body.fault || body.source === 'error' || !Array.isArray(body.candles)) return null;
+    return body.candles.map((c) => ({ timestamp: new Date(Number(c.timestamp)), open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) || 0 })).filter((c) => Number.isFinite(c.timestamp.getTime()) && c.low > 0 && c.high >= c.low && c.close >= c.low && c.close <= c.high).sort((a, b) => a.timestamp.getTime() - b.timestamp.getTime());
+  } catch { return null; }
+};
+/** Fewer than this many bars say nothing, so the price service is asked. */
+const LEAST_STORED = 25;
+
+/**
+ * The newest finished bars, oldest first: the stored ones, and those of the price service
+ * when too few are stored or the newest stored one is not of today.
+ */
+export async function finishedBars(prisma: PrismaService, symbol: string, timeframe: StructureTimeframe, now: Date, most = BARS, ask?: AskBars): Promise<{ candles: Candle[]; source: string } | null> {
+  const stored = await storedBars(prisma, symbol, timeframe, now, most), last = stored?.candles.at(-1)?.timestamp;
+  if (!ask || (stored && stored.candles.length >= LEAST_STORED && last && (timeframe === '1d' ? now.getTime() - last.getTime() < 4 * 86_400_000 : istDay(last) === istDay(now)))) return stored;
+  const live = onlyFinished((await ask(symbol, timeframe)) ?? [], timeframe, now).slice(-most);
+  return live.length && (!last || live.length >= LEAST_STORED && live.at(-1)!.timestamp >= last) ? { candles: live, source: 'live-feed' } : stored;
+}
+
+/** The newest finished bars that are stored, oldest first. */
 export async function storedBars(prisma: PrismaService, symbol: string, timeframe: StructureTimeframe, now: Date, most = BARS): Promise<{ candles: Candle[]; source: string } | null> {
   const rows = await prisma.candle.findMany({
     where: { instrument: { symbol }, timeframe }, orderBy: { bucketStart: 'desc' }, take: most + 1,
     select: { bucketStart: true, open: true, high: true, low: true, close: true, volume: true, source: true },
   });
   const candles = rows.map((c) => ({ timestamp: c.bucketStart, open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close), volume: Number(c.volume) })).filter((c) => c.close > 0 && c.high >= c.low).reverse();
-  // A daily bar carries the date only: the one of today is finished at the close.
-  const finished = candles.filter((c) => (timeframe === '1d' ? c.timestamp.toISOString().slice(0, 10) < istDay(now) || marketStatusAt(now) === 'closed' : c.timestamp.getTime() + TIMEFRAMES[timeframe] * 60_000 <= now.getTime()));
-  return finished.length ? { candles: finished.slice(-most), source: rows[0]!.source } : null;
+  const finished = onlyFinished(candles, timeframe, now);
+  return finished.length ? { candles: finished.slice(-most), source: `postgres-candle(${rows[0]!.source})` } : null;
 }
+/** A daily bar carries the date only: the one of today is finished at the close. */
+const onlyFinished = (candles: readonly Candle[], timeframe: StructureTimeframe, now: Date) => candles.filter((c) => (timeframe === '1d' ? istDay(c.timestamp) < istDay(now) || marketStatusAt(now) === 'closed' : c.timestamp.getTime() + TIMEFRAMES[timeframe] * 60_000 <= now.getTime()));
 const istDay = (d: Date) => new Date(d.getTime() + 330 * 60_000).toISOString().slice(0, 10);
 
 function freshnessOf(last: Date, timeframe: StructureTimeframe, now: Date): ToolFreshness {
@@ -42,15 +71,15 @@ function freshnessOf(last: Date, timeframe: StructureTimeframe, now: Date): Tool
 const two = (n: number | null | undefined) => (n === null || n === undefined ? null : Math.round(n * 100) / 100);
 
 /** The structure of an instrument as the agents measure it. For one that is not on the chart, or to set beside it. */
-export async function marketStructure(prisma: PrismaService, args: Record<string, unknown>, now = new Date()): Promise<ToolEnvelope<unknown>> {
+export async function marketStructure(prisma: PrismaService, args: Record<string, unknown>, now = new Date(), ask?: AskBars): Promise<ToolEnvelope<unknown>> {
   const tool = 'get_market_structure', symbol = readSymbol(args.symbol), timeframe = readTimeframe(args.timeframe);
   if (!symbol) return unavailableEnvelope(tool, 'validation', 'Invalid symbol.');
-  const stored = await storedBars(prisma, symbol, timeframe, now);
-  if (!stored || stored.candles.length < 20) return unavailableEnvelope(tool, 'postgres-candle', `Too few finished ${timeframe} bars of ${symbol} are stored to read a structure (${stored?.candles.length ?? 0}, 20 needed).`);
+  const stored = await finishedBars(prisma, symbol, timeframe, now, BARS, ask);
+  if (!stored || stored.candles.length < 20) return unavailableEnvelope(tool, 'postgres-candle', `Too few finished ${timeframe} bars of ${symbol} to read a structure (${stored?.candles.length ?? 0}, 20 needed).`);
   const { candles, source } = stored, last = candles.at(-1)!, s = composeSnapshot(symbol, candles, null, { vix: null, breadthRatio: null, optionChain: null }, { interval: timeframe === '1h' ? '1h' : timeframe, now });
   const structure = analyseStructure(candles), liquidity = analyseLiquidity(candles), behaviour = readBehaviour(structure, liquidity, { volumeVsAvg: s.volumeVsAvg, momentumScore: s.trendAnalysis?.momentumScore ?? null });
   const intraday = timeframe !== '1d', profile = intraday ? classifyProfile(s.sessionCandles, null, s.trendAnalysis ?? null) : null;
-  return okEnvelope(tool, `postgres-candle(${source})`, {
+  return okEnvelope(tool, source, {
     symbol, timeframe, bars: candles.length, lastClose: last.close,
     structure: { state: structure.state, event: structure.event, direction: structure.eventDirection, lastSwingHigh: structure.lastSwingHigh && { price: structure.lastSwingHigh.price, at: structure.lastSwingHigh.timestamp.toISOString() }, lastSwingLow: structure.lastSwingLow && { price: structure.lastSwingLow.price, at: structure.lastSwingLow.timestamp.toISOString() } },
     behaviour: { read: behaviour.read, direction: behaviour.direction, evidence: behaviour.evidence.slice(0, 6) },
@@ -63,14 +92,14 @@ export async function marketStructure(prisma: PrismaService, args: Record<string
 }
 
 /** The past of an instrument in numbers. Every share of cases comes with the number of cases. */
-export async function quantContext(prisma: PrismaService, args: Record<string, unknown>, now = new Date()): Promise<ToolEnvelope<unknown>> {
+export async function quantContext(prisma: PrismaService, args: Record<string, unknown>, now = new Date(), ask?: AskBars): Promise<ToolEnvelope<unknown>> {
   const tool = 'get_quant_context', symbol = readSymbol(args.symbol);
   if (!symbol) return unavailableEnvelope(tool, 'validation', 'Invalid symbol.');
-  const [own, index] = await Promise.all([storedBars(prisma, symbol, '1d', now, 400), symbol === 'NIFTY' ? null : storedBars(prisma, 'NIFTY', '1d', now, 400)]);
+  const [own, index] = await Promise.all([finishedBars(prisma, symbol, '1d', now, 400, ask), symbol === 'NIFTY' ? null : finishedBars(prisma, 'NIFTY', '1d', now, 400, ask)]);
   const read = own && quantRead(own.candles, index ? { symbol: 'NIFTY', daily: index.candles } : undefined);
-  if (!read) return unavailableEnvelope(tool, 'postgres-candle', `Too few finished daily bars of ${symbol} are stored for statistics (${own ? unbroken(own.candles).length : 0}, 25 needed).`);
+  if (!read) return unavailableEnvelope(tool, 'postgres-candle', `Too few finished daily bars of ${symbol} for statistics (${own ? unbroken(own.candles).length : 0}, 25 needed).`);
   const missing = [read.volatility.percentile === null && 'volatility_percentile_needs_80_days', read.losses === null && 'past_losses_need_100_days', symbol !== 'NIFTY' && !read.market && 'relation_to_index_needs_30_common_days'].filter((m): m is string => !!m);
-  return okEnvelope(tool, `postgres-candle(${own.source})`, { symbol, ...rounded(read), sentences: quantSentences(symbol, read) }, { asOf: read.asOf, freshness: freshnessOf(new Date(read.asOf), '1d', now), missingFields: missing, note: 'Counts of the past from daily bars, not adjusted for splits. None of them is a forecast.' });
+  return okEnvelope(tool, own.source, { symbol, ...rounded(read), sentences: quantSentences(symbol, read) }, { asOf: read.asOf, freshness: freshnessOf(new Date(read.asOf), '1d', now), missingFields: missing, note: 'Counts of the past from daily bars, not adjusted for splits. None of them is a forecast.' });
 }
 const rounded = (r: QuantRead): QuantRead => JSON.parse(JSON.stringify(r, (_k, v) => (typeof v === 'number' ? Math.round(v * 1000) / 1000 : v)));
 
@@ -114,7 +143,7 @@ function conflictsOf(sides: ReadonlyArray<{ side: string; state: string; agrees:
   const open = sides.filter((s) => s.state !== 'invalidated'), out = open.length > 1 ? ['There is an open bullish record and an open bearish one at the same time.'] : [];
   for (const s of open) {
     const no = s.votes.filter((v) => v.vote === 'disagrees'), yes = s.votes.filter((v) => v.vote === 'agrees');
-    if (no.length && yes.length) out.push(`On the ${s.side} record ${yes.map((v) => v.check).join(', ')} agree, but ${no.map((v) => `${v.check} (${v.detail})`).join(', ')} do not.`);
+    if (no.length && yes.length) out.push(`${s.side === 'bullish' ? 'Bullish' : 'Bearish'} record. For it: ${yes.map((v) => v.check).join(', ')}. Against it: ${no.map((v) => `${v.check} (${v.detail})`).join('; ')}.`);
   }
   return out;
 }

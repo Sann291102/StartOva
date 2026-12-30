@@ -14,7 +14,7 @@ import { WorkstationService } from '../../workstation/workstation.service';
 import { CHECK_AGENT } from '../../workstation/pipeline-run';
 import type { ChartReading } from '../context/chart-reading';
 import { HybridKnowledgeService, type KnowledgeKind } from '../knowledge/hybrid-knowledge.service';
-import { agentObservations, drawingMetadata, marketStructure, ownDecisions, quantContext } from './context-tools';
+import { agentObservations, askBridge, drawingMetadata, marketStructure, ownDecisions, quantContext } from './context-tools';
 import { DRAWABLE, drawAction } from './draw-tools';
 import {
   ALLOWED_UI_LAYOUTS,
@@ -281,6 +281,11 @@ export class TaraToolsService {
 
   specs(): ToolSpec[] {
     return this.specsCache;
+  }
+
+  /** Bars the database does not have come from where the charts get theirs. */
+  private askBars() {
+    return typeof this.marketIntel?.bridgeBase === 'function' ? askBridge(this.marketIntel.bridgeBase()) : undefined;
   }
 
   /** Create an isolated per-request tool context for audit traces & UI requests. */
@@ -810,11 +815,11 @@ export class TaraToolsService {
     });
     this.registry.register({
       spec: { name: 'get_market_structure', description: 'Structure, newest break, liquidity, day type and indicators of ANY stored instrument from finished bars. For one that is not on the chart, or for another timeframe.', inputSchema: { type: 'object', properties: { ...symbolArg, timeframe: { type: 'string', enum: ['5m', '15m', '1h', '1d'] } }, required: ['symbol'] } },
-      handler: (args) => marketStructure(this.prisma, args),
+      handler: (args) => marketStructure(this.prisma, args, new Date(), this.askBars()),
     });
     this.registry.register({
       spec: { name: 'get_quant_context', description: 'Statistics of the past of one instrument from daily bars: volatility and where it stands in the year, size of the last move against a usual day, how often breakouts held (with the number of cases), past losses, relation to NIFTY. Counts, never a forecast.', inputSchema: { type: 'object', properties: symbolArg, required: ['symbol'] } },
-      handler: (args) => quantContext(this.prisma, args),
+      handler: (args) => quantContext(this.prisma, args, new Date(), this.askBars()),
     });
     this.registry.register({
       spec: { name: 'get_agent_observations', description: 'What each StartOva Intelligence agent found on one F&O stock, for and against, with their conflicts. No prices and no trades.', inputSchema: { type: 'object', properties: symbolArg, required: ['symbol'] } },

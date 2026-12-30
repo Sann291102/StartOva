@@ -105,6 +105,8 @@ describe('AI chat prices', () => {
     (svc as unknown as { prisma: Record<string, unknown> }).prisma.decisionRecord = { groupBy };
     expect(await svc.gather('any idea what the agents found on titan?', NOW, 'NIFTY')).toMatchObject({ named: ['TITAN'], quotes: [{ symbol: 'TITAN' }, { symbol: 'NIFTY' }] });
     expect((await svc.gather('what happened here?', NOW, 'NIFTY')).named).toEqual([]);
+    // In capitals, and not in the list of instruments: the agents know it.
+    expect(await svc.gather('What about TITAN and the BOS?', NOW, 'NIFTY')).toMatchObject({ named: ['TITAN'], unresolved: ['BOS'] });
   });
 
   it('works without the live source wired at all (stored rows, flagged)', async () => {

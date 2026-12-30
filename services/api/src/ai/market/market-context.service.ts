@@ -143,15 +143,23 @@ export class MarketContextService {
         if (matched.has(c)) found.add(c);
         else unresolved.push(c);
       }
+      // One the agents follow and the list of instruments does not have yet.
+      for (const symbol of unresolved.length ? await this.followed(unresolved) : []) { found.add(symbol); unresolved.splice(unresolved.indexOf(symbol), 1); }
     }
 
     // "titan", in small letters. Only the shares the agents follow: among all 2,700 too many are plain words.
     if (found.size === 0) {
       const small = Array.from(new Set((text.match(/\b[A-Za-z][a-z&-]{2,}\b/g) ?? []).map((t) => t.toUpperCase()))).filter((t) => !PLAIN_WORDS.has(t)).slice(0, 40);
-      if (small.length) for (const { symbol } of await this.prisma.decisionRecord.groupBy({ by: ['symbol'], where: { symbol: { in: small } } })) found.add(symbol);
+      for (const symbol of small.length ? await this.followed(small) : []) found.add(symbol);
     }
 
     return { symbols: [...found], unresolved };
+  }
+
+  /** Those among the names that the Intelligence agents have a record of. */
+  private async followed(names: readonly string[]): Promise<string[]> {
+    const rows = await this.prisma.decisionRecord?.groupBy({ by: ['symbol'], where: { symbol: { in: [...names] } } });
+    return (rows ?? []).map((r) => r.symbol);
   }
 
   /**

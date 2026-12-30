@@ -26,19 +26,19 @@ interface Decision { at: string; symbol: string; side: string; placedBy: string;
 
 export function digest({ question, focus, chart, envelopes, summary }: DigestInput): string {
   const s = at<Structure>(envelopes, 'get_market_structure'), agents = at<Agents>(envelopes, 'get_agent_observations'), quant = at<{ sentences: string[] }>(envelopes, 'get_quant_context'), own = at<Decision[]>(envelopes, 'get_historical_decisions');
-  const trades = envelopes.find((e) => e.tool === 'get_historical_decisions'), found = envelopes.find((e) => e.tool === 'get_agent_observations');
+  const trades = envelopes.find((e) => e.tool === 'get_historical_decisions'), found = envelopes.find((e) => e.tool === 'get_agent_observations'), past = envelopes.find((e) => e.tool === 'get_quant_context');
   // The chart on the screen is not laid over a question about another instrument, also when nothing is stored of that one.
   const about = focus ?? s?.symbol ?? chart?.symbol, here = !!chart && about === chart.symbol, first = envelopes.find((e) => e.tool === 'get_market_structure');
-  const asked = TRADES.test(question) && trades ? 'trades' : AGENTS.test(question) && found ? 'agents' : NUMBERS.test(question) && quant ? 'numbers' : null;
+  const asked = TRADES.test(question) && trades ? 'trades' : AGENTS.test(question) && found ? 'agents' : NUMBERS.test(question) && past ? 'numbers' : null;
   const nothing = (e: ToolEnvelope<unknown> | undefined) => (e?.data === null && e.note ? [e.note] : []);
   const parts = {
-    chart: here ? section(`${chart.symbol} on ${chart.timeframe}, as the chart measures it`, asked ? chartFacts(chart).filter((l) => /^(Structure|Newest break|Day so far)/.test(l)) : chartFacts(chart)) : '',
+    chart: here ? section(`${chart.symbol} on ${chart.timeframe}, as the chart measures it`, asked ? chartFacts(chart).filter((l) => /^(Structure|Newest break)|: opened at /.test(l)) : chartFacts(chart)) : '',
     broke: here && CHANGED.test(question) && chart.breaks.length > 1 ? section('What broke, in order', breaksInOrder(chart)) : '',
     drawn: here && DRAWINGS.test(question) ? section('What I drew here', drawingFacts(chart).slice(0, 4)) : '',
-    stored: s && !here ? section(`${s.symbol} on ${s.timeframe}, from stored bars`, [`Last close ${price(s.lastClose)}, bar of ${first?.asOf ? stamp(first.asOf) : 'unknown time'}.`, `Structure: ${s.structure.state}${s.structure.event ? `, newest event ${s.structure.event.replace(/-/g, ' ')} (${s.structure.direction})` : ''}.`, ...(s.session?.changeFromOpenPct != null ? [`${Math.abs(s.session.changeFromOpenPct)}% ${s.session.changeFromOpenPct >= 0 ? 'up' : 'down'} from its open${s.session.regime ? `, day type ${s.session.regime}` : ''}.`] : []), ...s.behaviour.evidence.slice(0, 3)]) : '',
+    stored: s && !here ? section(`${s.symbol} on ${s.timeframe}, from finished bars`, [`Last close ${price(s.lastClose)}, bar of ${first?.asOf ? stamp(first.asOf) : 'unknown time'}.`, `Structure: ${s.structure.state}${s.structure.event ? `, newest event ${s.structure.event.replace(/-/g, ' ')} (${s.structure.direction})` : ''}.`, ...(s.session?.changeFromOpenPct != null ? [`${Math.abs(s.session.changeFromOpenPct)}% ${s.session.changeFromOpenPct >= 0 ? 'up' : 'down'} from its open${s.session.regime ? `, day type ${s.session.regime}` : ''}.`] : []), ...s.behaviour.evidence.slice(0, 3)]) : '',
     agents: section(`What the agents found${about ? ` on ${about}` : ''}`, agents ? [...agents.sides.map((x) => `${x.side === 'bullish' ? 'Bullish' : 'Bearish'} record, ${x.state.replace(/_/g, ' ')}: ${x.summary} ${x.agrees} checks agree, ${x.disagrees} do not.`), ...(found?.asOf ? [`Looked at last on ${stamp(found.asOf)}.`] : [])] : asked === 'agents' ? nothing(found) : []),
     trades: section('Your paper trades', own ? own.slice(0, 5).map(tradeWords) : asked === 'trades' ? nothing(trades) : []),
-    numbers: quant && (asked === 'numbers' || HISTORY.test(question)) ? section('From the stored past', quant.sentences.slice(0, asked === 'numbers' ? 6 : 4)) : '',
+    numbers: section('From the past', quant ? (asked === 'numbers' || HISTORY.test(question) ? quant.sentences.slice(0, asked === 'numbers' ? 6 : 4) : []) : asked === 'numbers' ? nothing(past) : []),
     against: section('Where it does not fit together', [...new Set([...(agents?.conflicts ?? []), ...(summary?.contradictions ?? []).filter((c) => c.topic !== 'Agents of one record').map((c) => `${c.topic}: ${c.evidenceA}, but ${c.evidenceB}.`)])]),
   };
   // What was asked for goes first. The rest is there to set beside it.
