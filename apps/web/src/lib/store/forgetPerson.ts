@@ -1,4 +1,4 @@
-import { forgetRecords } from '../charts/recordBook';
+import { forgetRecords } from '../charts/recordStore';
 import { forgetSteps } from '../charts/taraSteps';
 import { getQueryClient } from '../queryClient';
 import { useDisciplineStore } from './disciplineStore';

@@ -1,21 +1,20 @@
 import type { Candle } from '@startova/types';
 import type { ChartDrawing } from './drawings';
 import { judge, onChartNow, verdictInWords, withDrawn, withRemoved, type ChartIdentity, type DrawingRecord } from './records';
+import { recordStore } from './recordStore';
 
 /**
  * The records of this visit, for every chart Tara drew on. In memory only, like the steps
  * that "undo" takes back: a drawing does not outlive the page, and neither does its record.
  */
-let book: DrawingRecord[] = [];
-
-export const forgetRecords = () => { book = []; };
+const store = recordStore;
 
 export function noteDrawn(chart: ChartIdentity, source: string, records: readonly DrawingRecord[], candles: readonly Candle[], now = new Date()): void {
-  book = withDrawn(book, chart, source, records, candles, now);
+  store.all = withDrawn(store.all, chart, source, records, candles, now);
 }
 
 export function noteRemoved(seriesKey: string, sources: readonly string[] | null, why: string, now = new Date()): void {
-  book = withRemoved(book, seriesKey, sources, why, now);
+  store.all = withRemoved(store.all, seriesKey, sources, why, now);
 }
 
 /**
@@ -25,7 +24,7 @@ export function noteRemoved(seriesKey: string, sources: readonly string[] | null
  */
 export function recordsOf(seriesKey: string, drawings: readonly ChartDrawing[], candles: readonly Candle[] = [], now = new Date()): { here: DrawingRecord[]; gone: DrawingRecord[] } {
   const ids = new Set(drawings.map((d) => d.id));
-  book = book.map((r) => {
+  store.all = store.all.map((r) => {
     if (r.seriesKey !== seriesKey) return r;
     const there = r.shapes.some((id) => ids.has(id));
     if (there && r.gone) { const { gone: _back, ...rest } = r; return rest; }
@@ -33,5 +32,5 @@ export function recordsOf(seriesKey: string, drawings: readonly ChartDrawing[], 
     const ended = verdictInWords(judge(r, candles), candles);
     return { ...r, gone: { at: now.toISOString(), why: ended ? `Later ${ended}` : 'It was taken back, or the chart was changed in between' } };
   });
-  return { here: onChartNow(book, seriesKey, drawings), gone: book.filter((r) => r.seriesKey === seriesKey && r.gone) };
+  return { here: onChartNow(store.all, seriesKey, drawings), gone: store.all.filter((r) => r.seriesKey === seriesKey && r.gone) };
 }
