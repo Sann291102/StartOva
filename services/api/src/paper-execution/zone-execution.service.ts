@@ -410,8 +410,12 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
    *      that no managed position owns is closed.
    *   3. carried: a zone position opened on an earlier IST day is closed at the
    *      first in-session pass (the API was down at its square-off).
+   *
+   * The institutional traders recover their own profiles through this same code.
+   * Their option intents keep their contract, option type and premium target; a
+   * zone intent has none of those, so nothing changes for it.
    */
-  private async recover(profile: ZoneProfile, now: Date): Promise<ZoneRecoverySummary> {
+  async recover(profile: ZoneProfile, now: Date): Promise<ZoneRecoverySummary> {
     const summary = emptyRecovery();
     const steps: [string, () => Promise<void>][] = [
       ['adopt', () => this.adoptUnmanaged(profile, now, summary)],
@@ -443,7 +447,7 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
         order: { is: { OR: [{ filledQuantity: { gt: 0 } }, { status: { in: ['PENDING', 'OPEN', 'TRIGGER_PENDING', 'PARTIALLY_FILLED'] } }] } },
       },
       select: {
-        id: true, side: true, symbol: true, status: true, decidedAt: true, stopPrice: true, decisionRecordSeq: true,
+        id: true, side: true, symbol: true, contractSymbol: true, optionType: true, targetPrice: true, status: true, decidedAt: true, stopPrice: true, decisionRecordSeq: true,
         order: { select: { id: true, status: true, quantity: true, filledQuantity: true, avgFillPrice: true, charges: true, instrumentId: true, productType: true, updatedAt: true } },
         outcome: { select: { id: true } },
       },
@@ -516,7 +520,7 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
 
       if (action.kind === 'flatten') {
         await this.prisma.$transaction((tx) => bookEntry(tx, action.quantity));
-        if (await this.closeAsAgent(profile, intent.symbol, intent.side === 'BUY' ? 'SELL' : 'BUY', action.quantity, intent.id)) summary.flattened++;
+        if (await this.closeAsAgent(profile, intent.contractSymbol, intent.side === 'BUY' ? 'SELL' : 'BUY', action.quantity, intent.id)) summary.flattened++;
         this.ledger(profile, now, intent.symbol, ExecutionEvaluationOutcome.FAILED, `Recovered: ${action.reason}`, RECOVERY_CHECKS.flattened, [], intent.id);
         continue;
       }
@@ -525,7 +529,9 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
       const bull = intent.side === 'BUY';
       const stopPrice = Number(intent.stopPrice);
       const distance = bull ? entryPrice - stopPrice : stopPrice - entryPrice;
-      const target = round2(bull ? entryPrice + ZONE_R_MULTIPLE * distance : entryPrice - ZONE_R_MULTIPLE * distance);
+      const target = intent.optionType && intent.targetPrice != null
+        ? Number(intent.targetPrice)
+        : round2(bull ? entryPrice + ZONE_R_MULTIPLE * distance : entryPrice - ZONE_R_MULTIPLE * distance);
       try {
         await this.prisma.$transaction(async (tx) => {
           await bookEntry(tx, action.quantity);
@@ -535,10 +541,10 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
               profileId: profile.id,
               userId: profile.accountUserId,
               instrumentId: order.instrumentId,
-              contractSymbol: intent.symbol,
+              contractSymbol: intent.contractSymbol,
               productType: order.productType,
               symbol: intent.symbol,
-              optionType: null,
+              optionType: intent.optionType,
               state: 'OPEN',
               quantity: action.quantity,
               initialQuantity: action.quantity,
@@ -913,7 +919,7 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
    * position is one row per account, instrument and product, so two agents on
    * one stock would net against each other).
    */
-  private async gatherFacts(profile: ZoneProfile, instrumentId: string, now: Date) {
+  async gatherFacts(profile: ZoneProfile, instrumentId: string, now: Date) {
     const dayStart = new Date(`${istParts(now).dayKey}T00:00:00+05:30`);
     const userId = profile.accountUserId;
     const [profileOpen, ordersToday, trades, wallet, accountOpen, omsPosition] = await Promise.all([

@@ -1,7 +1,7 @@
 import type { Candle } from '@startova/types';
+import { findOrderBlocks, findSweeps, type Bar } from '@startova/strategy-core/dist/institutional';
 import { turns, usualRange, type Swing } from './bars';
 import { nothing, pens, plural, price, type Finder } from './kit';
-import { breaks } from './structure';
 import type { StudyId } from './catalogue';
 
 /** Zones: where a fast move began, and where price turned or broke. A zone is a place on the chart, not a reason to trade. */
@@ -50,27 +50,26 @@ function base(id: 'demand' | 'supply'): Finder {
   };
 }
 
+/** The bars as the rulebook reads them. */
+const asBars = (candles: readonly Candle[]): Bar[] => candles.map((c) => ({ t: c.timestamp.getTime(), o: c.open, h: c.high, l: c.low, c: c.close, v: c.volume }));
+
+/**
+ * The order block of the rulebook the institutional traders use, so the zone she
+ * marks is the zone they would trade: a move of 1.5 usual bars within six, a close
+ * beyond the last swing, and the last bar the other way before it.
+ */
 const orderBlock: Finder = ({ candles }) => {
-  const moves = [...fastMoves(candles, true).map((m) => ({ ...m, up: true })), ...fastMoves(candles, false).map((m) => ({ ...m, up: false }))].sort((a, b) => b.start - a.start);
-  const looked = `Found ${plural(moves.length, 'fast move')}`, broken = breaks(candles);
-  for (const { start, end, up } of moves) {
-    // The move has to have changed something: a close beyond an earlier turn.
-    if (!broken.some((b) => b.up === up && b.index >= start && b.index <= end + 1)) continue;
-    let k = start - 1;
-    while (k >= Math.max(0, start - 4) && !(up ? candles[k]!.close < candles[k]!.open : candles[k]!.close > candles[k]!.open)) k--;
-    if (k < Math.max(0, start - 4)) continue;
-    const c = candles[k]!, later = candles.slice(end + 1);
-    if (later.some((x) => (up ? x.close < c.low : x.close > c.high))) continue;
-    // Once price has been back, the block is used up.
-    if (later.some((x) => (up ? x.low <= c.high : x.high >= c.low))) continue;
-    const pen = pens('order-block', candles), direction = up ? 'bullish' : 'bearish';
-    return {
-      drawings: [pen.zone(k, null, c.high, c.low, 'Order block', direction), pen.line([start, candles[start]!.open], [end, candles[end]!.close], undefined, direction)],
-      say: `The last ${up ? 'falling' : 'rising'} bar before the fast ${up ? 'rise' : 'fall'}, ${price(c.low)} to ${price(c.high)}. Price has not come back to it yet.`,
-      steps: [looked],
-    };
-  }
-  return nothing('I see no order block here: that needs a fast move that broke an earlier turn, with a bar the other way right before it, and price must not have been back there.', looked);
+  const bars = asBars(candles), at = new Map(bars.map((b, i) => [b.t, i])), found = findOrderBlocks(bars);
+  const looked = `Found ${plural(found.length, 'fast move')} that broke an earlier swing`;
+  // Once price has been back, the block is used up.
+  const z = found.filter((x) => x.returnedAt === null && x.brokenAt === null).at(-1);
+  if (!z) return nothing('I see no order block here: that needs a fast move that broke an earlier turn, with a bar the other way right before it, and price must not have been back there.', looked);
+  const up = z.side === 'long', pen = pens('order-block', candles), direction = up ? 'bullish' : 'bearish';
+  return {
+    drawings: [pen.zone(at.get(z.at)!, null, z.top, z.bottom, 'Order block', direction), pen.line([at.get(z.structure.swingAt)!, z.structure.price], [at.get(z.structure.at)!, z.structure.price], 'Structure broke', direction, { dashed: true })],
+    say: `The last ${up ? 'falling' : 'rising'} bar before the fast ${up ? 'rise' : 'fall'} that broke structure, ${price(z.bottom)} to ${price(z.top)}. Price has not come back to it yet.`,
+    steps: [looked, 'The same rule the institutional traders use'],
+  };
 };
 
 /** Two turns at the same price, with no close beyond them since. */
@@ -99,7 +98,8 @@ const liquidity: Finder = ({ candles }) => {
 /** Price has to be back inside within this many bars, or it was a break and no sweep. */
 const SWEEP_BARS = 8;
 
-const sweep: Finder = ({ candles }) => {
+/** Looser than the rulebook: one single turn, passed and won back over several bars. For “what was that spike”, and said as such. */
+const looseSweep: Finder = ({ candles }) => {
   const all = turns(candles), usual = usualRange(candles), looked = `Looked for a turn that was passed by a little and taken back within ${SWEEP_BARS} bars`;
   let best: { level: Swing; start: number; far: number; back: number } | null = null;
   for (const level of all) {
@@ -121,6 +121,19 @@ const sweep: Finder = ({ candles }) => {
     drawings: [pen.level(level.price, level.index, `Earlier ${level.kind} ${price(level.price)}`), pen.ring(start, Math.max(far, start), 'Sweep'), pen.note([back, candles[back]!.close], low ? 'above' : 'below', low ? 'Back above' : 'Back below', low ? 'bullish' : 'bearish')],
     say: `Price went ${low ? 'under the low' : 'over the high'} near ${price(level.price)}, reached ${price(edge)}, and then came back ${low ? 'above' : 'below'} it.`,
     steps: [looked],
+  };
+};
+
+/** A sweep by the rulebook of the institutional traders: two turns at one price, or the end of the day before, passed by a little and won back on the same bar. */
+const sweep: Finder = (input) => {
+  const { candles } = input, bars = asBars(candles), at = new Map(bars.map((b, i) => [b.t, i])), looked = 'Looked for a bar that went past equal turns, or past the day before, and closed back';
+  const s = findSweeps(bars, bars.length > 1 && bars[1]!.t - bars[0]!.t < 86_400_000).at(-1);
+  if (!s) { const loose = looseSweep(input); return loose.drawings.length ? { ...loose, say: `${loose.say} It is not a sweep by the rules of the institutional traders: those need equal turns, or the end of the day before, won back on one bar.` } : loose; }
+  const low = s.side === 'long', i = at.get(s.at)!, first = at.get(s.pool.at[0]!)!, pen = pens('sweep', candles), what = s.pool.kind === 'equal' ? `${s.pool.at.length} ${low ? 'lows' : 'highs'} near` : `the ${low ? 'low' : 'high'} of the day before,`;
+  return {
+    drawings: [pen.dots(s.pool.at.map((t) => [at.get(t)!, s.pool.price] as const)), pen.line([first, s.pool.price], [i, s.pool.price], `${s.pool.kind === 'equal' ? `Equal ${low ? 'lows' : 'highs'}` : `${low ? 'Low' : 'High'} of the day before`} ${price(s.pool.price)}`, 'neutral', { dashed: true }), pen.ring(i, i, 'Sweep', low ? 'bullish' : 'bearish')],
+    say: `One bar went ${low ? 'under' : 'over'} ${what} ${price(s.pool.price)}, reached ${price(s.extreme)}, and closed back ${low ? 'above' : 'below'}. Stop orders may have been taken there. We cannot see the orders themselves.`,
+    steps: [looked, 'The same rule the institutional traders use'],
   };
 };
 

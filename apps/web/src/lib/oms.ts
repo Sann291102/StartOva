@@ -235,6 +235,8 @@ export interface HoldingDto {
 
 export interface TradeHistoryRow extends OrderAttribution {
   id: string;
+  /** The order that closed it. */
+  orderId: string;
   instrumentId: string;
   symbol: string;
   displayName: string;

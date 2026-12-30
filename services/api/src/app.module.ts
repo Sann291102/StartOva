@@ -50,6 +50,7 @@ import { WorkstationModule } from './workstation/workstation.module';
 import { DailyHistoryModule } from './daily-history/daily-history.module';
 import { MarketsModule } from './markets/markets.module';
 import { FootprintModule } from './footprint/footprint.module';
+import { InstitutionalViewModule } from './institutional/institutional-view.module';
 import { IntelligenceAdminModule } from './intelligence-admin/intelligence-admin.module';
 import { PaperAutopilotModule } from './paper-autopilot/paper-autopilot.module';
 import { HealthController } from './health.controller';
@@ -121,6 +122,7 @@ import { HealthController } from './health.controller';
     MarketsModule,
     DailyHistoryModule,
     FootprintModule,
+    InstitutionalViewModule,
     // Admin-only Intelligence views (chart with prices and paper trades).
     IntelligenceAdminModule,
     // Customer paper autopilot (M5 phase 4). Hidden unless PAPER_AUTOPILOT=on.

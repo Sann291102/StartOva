@@ -278,6 +278,9 @@ export const CONNECTIONS: ConnectionSpec[] = [
   inProcess('api.zone-execution', 'api.paper-oms', 'api', 'Zone agent entries (first retest of a fresh zone) as PAPER MIS orders', {
     gate: { env: 'ZONE_PAPER_EXECUTION', defaultOn: false, onValues: ['on'] },
   }),
+  inProcess('api.institutional-execution', 'api.paper-oms', 'api', 'Institutional traders: first return to an order block, as PAPER MIS orders in stocks and long options', {
+    gate: { env: 'INSTITUTIONAL_PAPER_EXECUTION', defaultOn: false, onValues: ['on', 'measured'] },
+  }),
 
   // ───────────── Sentinel in-process: Layer B engines → orchestrator ─────────────
   ...LAYER_B_ENGINES.map(([agent, label]) =>

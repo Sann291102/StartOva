@@ -83,6 +83,9 @@ export interface ScanContext {
   sectorReads?: ReadonlyMap<string, SectorRead>;
 }
 
+/** One symbol's closed 5-minute candles of the last eight days, as the scan has just read them. */
+export type CandleReader = (read: { symbol: string; closed: Candle[]; now: number; stock: boolean; marketOpen: boolean }) => Promise<void>;
+
 /** Pipeline-run writes while a pass is running: no more often than this. */
 const RUN_FLUSH_MS = 3_000;
 /** IntelligenceRun rows are kept this long. */
@@ -132,7 +135,7 @@ export function parseCandles(body: unknown): Candle[] {
   const rows = (body as { candles?: unknown })?.candles;
   if (!Array.isArray(rows)) return [];
   const out: Candle[] = [];
-  for (const r of rows.slice(0, 5000)) {
+  for (const r of rows.slice(0, 8000)) {
     if (!r || typeof r !== 'object') continue;
     const x = r as Record<string, unknown>;
     const c = { t: Number(x.timestamp), o: Number(x.open), h: Number(x.high), l: Number(x.low), c: Number(x.close), v: Number(x.volume ?? 0) };
@@ -173,6 +176,17 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
   private lastPrune = 0;
   /** Replaced in tests, so a retry does not take real time. */
   wait: (ms: number) => Promise<unknown> = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  /**
+   * Others who read the same candles (the institutional watcher), so one bridge
+   * call serves them all. They are told after the scan has stored its own read,
+   * and nothing they do can fail or change the scan.
+   */
+  private readonly readers = new Set<CandleReader>();
+  alsoRead(reader: CandleReader): () => void {
+    this.readers.add(reader);
+    return () => this.readers.delete(reader);
+  }
 
   constructor(
     private readonly prisma: PrismaService,
@@ -503,12 +517,13 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
    * host; the symbol is URL-encoded). Null when unreachable, or when the bridge
    * names a fault such as `rate-limit`: that is a failed read, not a stock without candles.
    * 'credential' on an expired Dhan token. Public for the admin chart view
-   * (M5 phase 2), which reads the same candles the scan reads.
+   * (M5 phase 2), which reads the same candles the scan reads. More `days` are
+   * asked for outside the scan: an older trade, or the test of the institutional rules.
    */
-  async fetchCandles(symbol: string): Promise<Candle[] | 'credential' | null> {
-    const url = `${this.market.bridgeBase()}/candles?symbol=${encodeURIComponent(symbol)}&interval=5m&days=${CANDLE_DAYS}`;
+  async fetchCandles(symbol: string, days: number = CANDLE_DAYS): Promise<Candle[] | 'credential' | null> {
+    const url = `${this.market.bridgeBase()}/candles?symbol=${encodeURIComponent(symbol)}&interval=5m&days=${Math.min(90, Math.max(CANDLE_DAYS, Math.ceil(days)))}`;
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(CANDLE_TIMEOUT_MS) });
+      const res = await fetch(url, { signal: AbortSignal.timeout(days > CANDLE_DAYS ? 3 * CANDLE_TIMEOUT_MS : CANDLE_TIMEOUT_MS) });
       if (!res.ok) return null;
       const body = await res.json();
       if (isCredentialFault(body)) return 'credential';
@@ -571,6 +586,13 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       sweep: r.bull.sweep || r.bear.sweep,
       timeframesAgree: zoneSides.some((s) => context[s].timeframes?.result === 'pass'),
     };
+    for (const read of this.readers) {
+      try {
+        await read({ symbol, closed, now, stock, marketOpen: ctx.marketOpen });
+      } catch (err) {
+        this.logger.warn(`${symbol}: another reader of the candles failed: ${(err as Error).message.split('\n')[0]}`);
+      }
+    }
     const fresh = stock && freshForRecords(r.lastClosedAt, now, ctx.marketOpen) ? { symbol, result: r, context } : null;
     return { result: r, stock, rvol, outcome, fresh };
   }

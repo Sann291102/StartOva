@@ -14,7 +14,7 @@ const PASSWORD = process.env.E2E_OPERATOR_PASSWORD ?? '';
 
 const OUTSIDE = ['/', '/login', '/signup', '/reset', '/signed-out', '/legal/terms'];
 const INSIDE = [
-  '/dashboard', '/markets', '/trade', '/portfolio', '/intelligence', '/intelligence/plans', '/research', '/news', '/calendar', '/learning', '/learning/library',
+  '/dashboard', '/markets', '/trade', '/portfolio', '/intelligence', '/intelligence?view=institutional', '/intelligence/plans', '/research', '/news', '/calendar', '/learning', '/learning/library',
   '/learning/strategies', '/learning/progress', '/backtesting', '/community', '/discipline', '/notifications', '/checkout', '/profile', '/settings', '/settings/about',
   '/settings/account', '/settings/appearance', '/settings/help', '/settings/how-to-use', '/settings/integrations', '/settings/legal', '/settings/notifications',
   '/settings/preferences', '/settings/privacy', '/settings/trading',

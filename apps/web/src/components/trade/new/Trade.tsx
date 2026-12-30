@@ -19,6 +19,7 @@ import { useSessionStore } from '@/lib/store/sessionStore';
 import { openTime, useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { TRADE_VIEWS, contractTitle, readTrade, type TradeView } from '@/lib/trade/address';
 import { LAYOUTS, panelsAt, type Place, type TradePanel } from '@/lib/trade/layout';
+import { useDrawnSetup, useSetup } from '@/lib/trade/useSetup';
 import type { List } from './Blotter';
 import { Chain } from './Chain';
 import { Layouts, PanelBox, PlaceBox, useDragging } from './Places';
@@ -33,6 +34,7 @@ const Blotter = dynamic(() => import('./Blotter').then((m) => m.Blotter), { load
 const Replay = dynamic(() => import('./Replay').then((m) => m.Replay), { loading: () => <Skeleton className="m-5 h-[520px]" /> });
 const SeveralCharts = dynamic(() => import('./SeveralCharts').then((m) => m.SeveralCharts), { loading: () => <Skeleton className="m-5 h-[520px]" /> });
 const ChartTools = dynamic(() => import('./ChartTools').then((m) => m.ChartTools), { loading: () => <Skeleton className="m-5 h-[520px]" /> });
+const AgentSetup = dynamic(() => import('./AgentSetup').then((m) => m.AgentSetup), { loading: () => <Skeleton className="mt-3 h-[140px] w-full" /> });
 const YourPosition = dynamic(() => import('./YourPosition').then((m) => m.YourPosition));
 
 /**
@@ -72,6 +74,20 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   const held = account.open?.some((p) => p.symbol === traded) ?? false;
   useEffect(() => select(symbol), [symbol, select]);
 
+  // An agent's trade was opened: Tara draws its setup on this chart without being asked.
+  const signedIn = useSessionStore((s) => s.status === 'authenticated');
+  const setup = useSetup(signedIn ? address.setup : null);
+  const found = setup.data?.status === 'ok' ? setup.data.setup : null;
+  // Only on the chart of the thing that was traded: a link can name another one.
+  const mine = found && (found.contract ? contract?.orderSymbol === found.contract.symbol : !contract && found.symbol === symbol) ? found : null;
+  const setTime = useWorkspaceStore((s) => s.setChartTimeframe);
+  const [timed, setTimed] = useState<string | null>(null);
+  useEffect(() => { if (mine && timed !== mine.id) { setTime(mine.timeframe); setTimed(mine.id); } }, [mine, timed, setTime]);
+  const series = useWorkspaceStore((s) => s.chartSeries?.seriesKey ?? null);
+  const drawnOn = contract ? `${symbol}|${contract.strike}-${contract.type}-${contract.expiryLabel}` : symbol;
+  useDrawnSetup(mine && timed === mine.id ? mine : null, series?.startsWith(`${drawnOn}|`) ? series : null);
+  const story = address.setup && signedIn ? <AgentSetup query={setup} /> : null;
+
   /** The form or the lists, shown although the chosen layout has them closed: somebody pressed for them. */
   const [extra, setExtra] = useState<{ orderTicket?: boolean; blotter?: boolean }>({});
   useEffect(() => setExtra({}), [layout.id]);
@@ -93,7 +109,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   // One form for one contract: another one starts empty.
   const ticketKey = `${symbol}|${contract?.orderSymbol ?? contract?.strike ?? ''}|${contract?.type ?? ''}`;
   const ticket = <Ticket key={ticketKey} instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} firstSide={side} onSide={() => { setExtra((x) => ({ ...x, orderTicket: true })); set({ action: null }); }} onSee={see} page={phone} />;
-  const chart = <ChartPart instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} lines={lines} onOrder={order} compare={address.compare} tool={params.get('tool')} onCompare={(s) => set({ compare: s })} onTool={() => set({ tool: null })} bar={bar} onPage={(p) => set({ open: p, order: null, action: null }, true)} />;
+  const chart = <ChartPart instrument={instrument} contract={contract} contractPrice={leg?.price ?? null} lines={lines} most={mine?.contract ? 430 : undefined} onOrder={order} compare={address.compare} tool={params.get('tool')} onCompare={(s) => set({ compare: s })} onTool={() => set({ tool: null })} bar={bar} onPage={(p) => set({ open: p, order: null, action: null }, true)} />;
   const chain = (short: boolean) => <Chain key={symbol} instrument={instrument} firstExpiry={contract?.expiry ?? params.get('expiry')} short={short} />;
 
   const panel = (kind: TradePanel): ReactNode => {
@@ -135,7 +151,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   else if (phone) {
     content = (
       <>
-        {main ?? <>{chart}<RulesLine className="mt-3" />{contract && <ContractFacts instrument={instrument} contract={contract} leg={leg} spot={spot ?? instrument.price} />}</>}
+        {main ?? <>{chart}{story}<RulesLine className="mt-3" />{contract && <ContractFacts instrument={instrument} contract={contract} leg={leg} spot={spot ?? instrument.price} />}</>}
         <div ref={lists} className="pt-4"><Blotter list={list} onList={setList} lines /></div>
         <div className="flex flex-col gap-5 pt-5">{layout.panels.filter((p) => p.open && !['chart', 'orderTicket', 'blotter', 'optionChain'].includes(p.kind)).sort((a, b) => a.order - b.order).map((p) => <div key={p.kind}>{panel(p.kind)}</div>)}</div>
       </>
@@ -157,7 +173,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
         <div className="min-w-0 flex-1">
           <div className={cn(middle.length > 0 && 'grid grid-cols-2 gap-6 max-[1300px]:grid-cols-1')}>
             <div className="min-w-0">
-              {main ?? (withChart || contract ? <>{chart}{contract && <ContractFacts instrument={instrument} contract={contract} leg={leg} spot={spot ?? instrument.price} />}</> : <p className="py-6 text-[14px]">The chart is closed. <button type="button" onClick={() => choose(true)} className="text-accent hover:underline">Open it in Layout</button></p>)}
+              {main ?? (withChart || contract || story ? <>{chart}{story}{contract && <ContractFacts instrument={instrument} contract={contract} leg={leg} spot={spot ?? instrument.price} />}</> : <p className="py-6 text-[14px]">The chart is closed. <button type="button" onClick={() => choose(true)} className="text-accent hover:underline">Open it in Layout</button></p>)}
             </div>
             {(middle.length > 0 || dragging) && <PlaceBox place="middle" className={cn(middle.length === 0 && 'min-h-[120px] rounded-card border border-dashed border-border2')}>{middle}</PlaceBox>}
           </div>
