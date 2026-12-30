@@ -1,4 +1,4 @@
-import { chartFacts, drawingFacts, isStale, istTime, type ChartReading } from './chart-reading';
+import { breaksInOrder, chartFacts, drawingFacts, isStale, istTime, type ChartReading } from './chart-reading';
 import type { ResearchBundleSummary } from '../orchestrator/research-coordinator';
 import type { ToolEnvelope } from '../tools/tool-envelope';
 
@@ -26,17 +26,18 @@ export function digest({ question, chart, envelopes, summary }: DigestInput): st
   const other = !!s && (!chart || s.symbol !== chart.symbol), first = envelopes.find((e) => e.tool === 'get_market_structure');
   const parts = [
     chart && !other ? section(`${chart.symbol} on ${chart.timeframe}, as the chart measures it`, chartFacts(chart)) : '',
-    chart && !other && CHANGED.test(question) && chart.breaks.length > 1 ? section('What broke, in order', chart.breaks.map((b) => `${istTime(b.at)}: ${b.type}, ${b.direction}, a close at ${price(b.close)} beyond ${price(b.level)}`)) : '',
+    chart && !other && CHANGED.test(question) && chart.breaks.length > 1 ? section('What broke, in order', breaksInOrder(chart)) : '',
     chart && !other && DRAWINGS.test(question) ? section('What I drew here', drawingFacts(chart).slice(0, 4)) : '',
     other && s ? section(`${s.symbol} on ${s.timeframe}, from stored bars`, [`Last close ${price(s.lastClose)}, bar of ${first?.asOf ? istTime(first.asOf) : 'unknown time'} IST.`, `Structure: ${s.structure.state}${s.structure.event ? `, newest event ${s.structure.event.replace(/-/g, ' ')} (${s.structure.direction})` : ''}.`, ...(s.session?.changeFromOpenPct != null ? [`${Math.abs(s.session.changeFromOpenPct)}% ${s.session.changeFromOpenPct >= 0 ? 'up' : 'down'} from its open${s.session.regime ? `, day type ${s.session.regime}` : ''}.`] : []), ...s.behaviour.evidence.slice(0, 3)]) : '',
     agents ? section('What the agents found', [...agents.sides.map((x) => `${x.side}, ${x.state.replace(/_/g, ' ')}: ${x.summary} ${x.agrees} checks agree, ${x.disagrees} do not.`)]) : '',
     own ? section('Your paper trades', own.slice(0, 5).map((d) => `${istTime(d.at)}: ${d.symbol}, ${d.placedBy === 'agent' ? `placed by the agent (${d.decision?.strategy ?? 'no reason recorded'}, ${d.decision?.view ?? 'no view recorded'})` : 'placed by you'}.${d.decision?.against.length ? ` Against it at that moment: ${d.decision.against.slice(0, 3).join('; ')}.` : ''}`)) : '',
     quant && HISTORY.test(question) ? section('From the stored past', quant.sentences.slice(0, 4)) : '',
     section('Where it does not fit together', [...new Set([...(agents?.conflicts ?? []), ...(summary?.contradictions ?? []).filter((c) => c.topic !== 'Agents of one record').map((c) => `${c.topic}: ${c.evidenceA}, but ${c.evidenceB}.`)])]),
-    section('What I do not have', [...(chart && !other && isStale(chart) ? ['A live price: the chart shows its last bars, and they may be old.'] : []), ...(summary?.staleSources ?? []).map((x) => `Old: ${x}`), ...missing(envelopes)]),
+    section('What I do not have', [...(chart && !other && isStale(chart) ? ['A live price: the chart shows its last bars, and they may be old.'] : []), ...envelopes.filter((e) => e.data !== null && (e.freshness === 'stale' || e.status === 'stale')).map((e) => `Current ${WHAT[e.tool] ?? 'figures of one source'}: the newest are ${e.asOf ? `of ${istTime(e.asOf)}` : 'of an unknown time'}.`), ...missing(envelopes)]),
   ].filter(Boolean);
   return parts.length ? `${parts.join('\n\n')}\n\nThese are measured facts. I have no AI model to weigh them right now, so I do not name a cause.` : '';
 }
 
+const WHAT: Record<string, string> = { get_market_overview: 'index prices', get_instrument_quote: 'prices', get_market_breadth: 'market breadth', get_sector_performance: 'sector figures', get_derivatives_summary: 'option figures', get_market_structure: 'stored bars', get_quant_context: 'daily bars', get_agent_observations: 'records of the agents', get_market_news: 'news' };
 /** Said once per source, in the words the source gave. */
 const missing = (envelopes: DigestInput['envelopes']) => [...new Set(envelopes.filter((e) => e.data === null && e.note).map((e) => e.note!))].slice(0, 4);

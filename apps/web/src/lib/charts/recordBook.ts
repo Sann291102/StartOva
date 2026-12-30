@@ -1,6 +1,6 @@
 import type { Candle } from '@startova/types';
 import type { ChartDrawing } from './drawings';
-import { onChartNow, withDrawn, withRemoved, type ChartIdentity, type DrawingRecord } from './records';
+import { judge, onChartNow, verdictInWords, withDrawn, withRemoved, type ChartIdentity, type DrawingRecord } from './records';
 
 /**
  * The records of this visit, for every chart Tara drew on. In memory only, like the steps
@@ -20,15 +20,18 @@ export function noteRemoved(seriesKey: string, sources: readonly string[] | null
 
 /**
  * The records of one chart, brought in line with what is really on it. "Undo" and a change
- * of chart move drawings without telling anybody here, and the chart is what counts.
+ * of chart move drawings without telling anybody here, and the chart is what counts. When
+ * bars ended a drawing in between, that is the reason that is kept.
  */
-export function recordsOf(seriesKey: string, drawings: readonly ChartDrawing[], now = new Date()): { here: DrawingRecord[]; gone: DrawingRecord[] } {
+export function recordsOf(seriesKey: string, drawings: readonly ChartDrawing[], candles: readonly Candle[] = [], now = new Date()): { here: DrawingRecord[]; gone: DrawingRecord[] } {
   const ids = new Set(drawings.map((d) => d.id));
   book = book.map((r) => {
     if (r.seriesKey !== seriesKey) return r;
     const there = r.shapes.some((id) => ids.has(id));
     if (there && r.gone) { const { gone: _back, ...rest } = r; return rest; }
-    return !there && !r.gone ? { ...r, gone: { at: now.toISOString(), why: 'It was taken back, or the chart was changed in between' } } : r;
+    if (there || r.gone) return r;
+    const ended = verdictInWords(judge(r, candles), candles);
+    return { ...r, gone: { at: now.toISOString(), why: ended ? `Later ${ended}` : 'It was taken back, or the chart was changed in between' } };
   });
   return { here: onChartNow(book, seriesKey, drawings), gone: book.filter((r) => r.seriesKey === seriesKey && r.gone) };
 }

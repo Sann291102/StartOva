@@ -234,7 +234,9 @@ export type RefusalReason =
   /** Asked for a trade decision / entry / target / "should I buy". */
   | 'advice-boundary'
   /** Asked the assistant to place or cancel an order. */
-  | 'order-boundary';
+  | 'order-boundary'
+  /** Asked for the account of somebody else, or for the agents' own paper book. */
+  | 'private-book';
 
 // ---------------------------------------------------------------------------
 // Plan

@@ -122,11 +122,11 @@ test.describe('Tara draws while you watch', () => {
   });
 
   test('“draw at once” and silent mode show no star', async ({ page }) => {
-    await page.getByLabel('Draw at once, without the moving star').check();
+    await askTara(page, 'draw at once');
     await askTara(page, 'Mark the last swing low');
     await expect(talk(page)).toContainText('The last swing low is');
-    await page.getByLabel('Draw at once, without the moving star').uncheck();
-    await page.getByRole('radio', { name: 'Silent' }).click();
+    await askTara(page, 'show the star again');
+    await askTara(page, 'silent mode');
     await askTara(page, 'Mark the last swing high');
     await expect(talk(page)).toContainText('The last swing high is');
     await expect(chart(page)).not.toHaveAttribute('data-tara-plays', /\d/);

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { LineIcon, TaraStar, TextInput, cn } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
-import { useAssistant } from '@/lib/assistant/useAssistant';
+import { shownTurns, useAssistant } from '@/lib/assistant/useAssistant';
 import { aiUsageLine, useAiUsage } from '@/lib/query/useAiUsage';
 import { useVoiceInput } from '@/lib/assistant/useVoiceInput';
 import { useVoiceOutput } from '@/lib/assistant/useVoiceOutput';
@@ -85,6 +85,7 @@ export default function TaraPanel() {
     if (open && settledKey) void refetchUsage();
   }, [open, settledKey, refetchUsage]);
   const usageLine = aiUsageLine(usage.data);
+  const shown = shownTurns(turns), newest = shown.at(-1);
 
   // Keep the newest turn in view — the trace lines mean an answer is often
   // several lines tall, so without this the reply scrolls off as it renders.
@@ -255,15 +256,15 @@ export default function TaraPanel() {
 
             {looking ? <History current={talkId} onOpen={async (id) => { const ok = await openConversation(id); if (ok) setLooking(false); return ok; }} onDeleted={(id) => { if (id === talkId) newConversation(); }} /> : (
             <div ref={scrollRef} aria-live="polite" className="flex flex-1 flex-col gap-3.5 overflow-auto p-3.5">
-              {turns.map((turn) => (
+              {shown.map((turn) => (
                 <Turn
                   key={turn.id}
                   turn={turn}
-                  doing={turn === lastTurn && turn.draws && drawing ? `Working on the chart, ${star.step} of ${star.of}` : undefined}
-                  tookOver={turn === lastTurn && !!turn.draws && !drawing && star.ended === 'person'}
+                  doing={turn === newest && turn.draws && drawing ? `Working on the chart, ${star.step} of ${star.of}` : undefined}
+                  tookOver={turn === newest && !!turn.draws && !drawing && star.ended === 'person'}
                   onConfirm={() => confirmPlan(turn.id)}
                   onCancel={() => cancelPlan(turn.id)}
-                  onRetry={turn === lastTurn && lastAsked ? () => submit(lastAsked) : undefined}
+                  onRetry={turn === newest && lastAsked ? () => submit(lastAsked) : undefined}
                 />
               ))}
               {turns.length <= 1 && (

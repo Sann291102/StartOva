@@ -30,13 +30,16 @@ async function gapsOf(page: Page, symbol: string): Promise<Gap[]> {
 const chart = (page: Page) => page.locator('[data-chart-engine="vela"]').first();
 const talk = (page: Page) => page.locator('[aria-live="polite"]').last();
 const box = (page: Page) => page.getByRole('textbox', { name: 'Message Tara' });
+/** Her words with the steps under them, which stand folded in the panel. */
+const told = (page: Page) => talk(page).evaluate((el) => { el.querySelectorAll('details').forEach((d) => { d.open = true; }); return (el as HTMLElement).innerText; });
 
 /** Asks, and gives back the words of the newest answer when the drawing is done. */
 async function ask(page: Page, text: string, answer: RegExp): Promise<string> {
-  const before = (await talk(page).innerText()).length;
+  // The examples of an empty talk go with the first question.
+  const examples = talk(page).getByRole('list', { name: 'Examples' }), before = (await told(page)).length - ((await examples.count()) ? (await examples.innerText()).length : 0);
   await box(page).fill(text);
   await box(page).press('Enter');
-  const fresh = async () => (await talk(page).innerText()).slice(before).replace(/\s+/g, ' ');
+  const fresh = async () => (await told(page)).slice(before).replace(/\s+/g, ' ');
   await expect.poll(fresh, { timeout: 30_000 }).toMatch(answer);
   await expect(page.getByTestId('tara-doing')).toHaveCount(0, { timeout: 15_000 });
   return fresh();

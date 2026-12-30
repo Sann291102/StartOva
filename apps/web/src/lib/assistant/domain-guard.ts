@@ -130,6 +130,9 @@ const IMPERATIVE_TRADE_RE =
 /** "Put a buy order at support": the order by its name, with a verb the list above does not have. How orders work may be asked. */
 const ORDER_BY_NAME_RE = /^(?!.*\bhow\b).*\b(?:put|make|create|set(?:\s+up)?|enter|send|prepare|raise|add|draw)\b[^.?!]*\b(?:buy|sell|limit|market|stop)\s+orders?\b/i;
 
+/** Somebody else's account, or the paper book of the agents. The same rule stands on the server (`intent.ts`). */
+const OTHERS_BOOK_RE = /\b(another|other|different)\s+(users?|customers?|persons?|people|accounts?|traders?)\b|\b(someone|somebody)(\s+else)?['’]?s?\s+(portfolio|positions?|orders?|trades?|accounts?|holdings?|p&l|pnl)\b|\b(all|every)\s+(users?|customers?|accounts?)'?\b|\bsentinel\b.*\b(paper|open)\s+(trades?|positions?|orders?)\b/i;
+
 /** Asking for a decision rather than an observation. */
 const ADVICE_RE = new RegExp(
   [
@@ -246,6 +249,10 @@ export function guardHardBoundaries(text: string): AssistantPlan | null {
       "I can't place, modify or cancel orders — that's deliberate, not a missing feature. Order entry always stays in your hands on the Trade screen. I can open the order ticket on the contract you want, and you take it from there.",
       'order-boundary',
     );
+  }
+
+  if (OTHERS_BOOK_RE.test(lower)) {
+    return refusalPlan("I can't show the account of another person, or the open paper trades of StartOva's own agents. I can read you your own paper trades.", 'private-book');
   }
 
   /**

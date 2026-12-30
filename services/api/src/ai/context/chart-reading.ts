@@ -73,6 +73,8 @@ export function sanitizeChartReading(raw: unknown): ChartReading | undefined {
 // --- as text -------------------------------------------------------------------
 
 const price = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n);
+/** "24 Dec" for a bar of a day or a week, which has no hour. */
+const onBar = (iso: string, timeframe: string) => (timeframe === '1D' || timeframe === '1W' ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' }).format(new Date(iso)) : istTime(iso));
 /** Indian time: "24 Dec, 11:15". */
 export const istTime = (iso: string) => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 const ORDER = { up: 'higher highs and higher lows', down: 'lower highs and lower lows', mixed: 'no clear order of highs and lows' } as const;
@@ -82,10 +84,10 @@ export const isStale = (r: Pick<ChartReading, 'fresh'>) => r.fresh === 'late' ||
 
 /** One fact per line, each with its time. The model and the answer without a model read the same lines. */
 export function chartFacts(r: ChartReading): string[] {
-  const last = r.breaks.at(-1), out = [`${r.symbol} on ${r.timeframe}: last close ${price(r.lastClose)}, bar of ${istTime(r.dataAsOf)} IST. Prices: ${FRESH[r.fresh]}.`];
+  const last = r.breaks.at(-1), at = (iso: string) => onBar(iso, r.timeframe), out = [`${r.symbol} on ${r.timeframe}: last close ${price(r.lastClose)}, bar of ${at(r.dataAsOf)}. Prices: ${FRESH[r.fresh]}.`];
   if (r.day) out.push(`Day so far: opened at ${price(r.day.open)}, high ${price(r.day.high)} at ${istTime(r.day.highAt)}, low ${price(r.day.low)} at ${istTime(r.day.lowAt)}, ${r.day.changePct >= 0 ? 'up' : 'down'} ${Math.abs(r.day.changePct)}% from the open.${r.day.before ? ` The day before: high ${price(r.day.before.high)}, low ${price(r.day.before.low)}, close ${price(r.day.before.close)}.` : ''}`);
-  if (r.order) out.push(`Structure: ${ORDER[r.order]}. Newest turns: ${r.swings.slice(-4).map((s) => `${s.name} ${price(s.price)} (${istTime(s.at)})`).join(', ')}.`);
-  if (last) out.push(`Newest break: ${last.type}, ${last.direction}. A bar closed at ${price(last.close)}, ${last.direction === 'bullish' ? 'above' : 'below'} ${price(last.level)}, on ${istTime(last.at)}, ${last.barsAgo} bars ago.`);
+  if (r.order) out.push(`Structure: ${ORDER[r.order]}. Newest turns: ${r.swings.slice(-4).map((s) => `${s.name} ${price(s.price)} (${at(s.at)})`).join(', ')}.`);
+  if (last) out.push(`Newest break: ${last.type}, ${last.direction}. A bar closed at ${price(last.close)}, ${last.direction === 'bullish' ? 'above' : 'below'} ${price(last.level)}, on ${at(last.at)}, ${last.barsAgo} bars ago.`);
   if (r.range) out.push(`Sideways for ${r.range.bars} bars, between ${price(r.range.bottom)} and ${price(r.range.top)}.`);
   for (const l of r.levels) out.push(`${l.side === 'support' ? 'Support' : 'Resistance'} ${price(l.bottom)} to ${price(l.top)}: price turned there ${l.turns} times, ${l.strength}.`);
   if (r.volume && r.volume.average > 0) out.push(`Volume of the last bar: ${(r.volume.last / r.volume.average).toFixed(1)} times the average of the 20 before it.`);
@@ -96,10 +98,13 @@ export function chartFacts(r: ChartReading): string[] {
 const STATUS: Record<DrawingStatus, string> = { stands: 'still counts', over: 'no longer counts', used: 'price has been back to it', passed: 'a later bar went beyond it', forming: 'not confirmed yet' };
 export function drawingFacts(r: ChartReading): string[] {
   return [
-    ...r.drawings.map((d) => `${d.type} (${d.direction}), ${STATUS[d.status]}. Stands on: ${d.points.map((p) => `${p.role} ${price(p.price)} (${istTime(p.at)})`).join('; ')}. ${d.because ? `Noted: ${d.because}. ` : ''}${d.endsAt ? `A close ${d.endsAt.side} ${price(d.endsAt.price)} ends it. ` : ''}Rule: ${d.rule}`),
+    ...r.drawings.map((d) => `${d.type} (${d.direction}), ${STATUS[d.status]}. Stands on: ${d.points.map((p) => `${p.role} ${price(p.price)} (${onBar(p.at, r.timeframe)})`).join('; ')}. ${d.because ? `Noted: ${d.because}. ` : ''}${d.endsAt ? `A close ${d.endsAt.side} ${price(d.endsAt.price)} ends it. ` : ''}Rule: ${d.rule}`),
     ...r.gone.map((g) => `Off the chart: ${g.type} at ${price(g.price)}. ${g.why}.`),
   ];
 }
+
+/** The breaks one after the other, for a question about what changed. */
+export const breaksInOrder = (r: ChartReading): string[] => r.breaks.map((b) => `${onBar(b.at, r.timeframe)}: ${b.type}, ${b.direction}, a close at ${price(b.close)} beyond ${price(b.level)}`);
 
 export function chartPromptBlock(r: ChartReading): string {
   const drawn = drawingFacts(r);

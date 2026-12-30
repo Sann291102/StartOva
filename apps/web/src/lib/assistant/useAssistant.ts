@@ -71,6 +71,8 @@ export interface AssistantTurn {
   draws?: boolean;
   /** True while SSE tokens are actively streaming into this turn. */
   streaming?: boolean;
+  /** "Let me look at the bars.": stands until the answer is there, and then only its steps are kept. */
+  ack?: boolean;
   /** Asked, and nothing has come back yet. */
   thinking?: boolean;
   /** What the answer stands on, for an answer of the server. */
@@ -412,6 +414,18 @@ const restored = (m: SavedMessage): AssistantTurn => ({
   evidence: m.role === 'assistant' ? evidenceOf(m.provenance?.toolTraces, m.provenance?.research ? { agreement: m.provenance.research.agreement ?? 'Insufficient data', contradictions: m.provenance.research.contradictions?.length ?? 0 } : null) : undefined,
 });
 
+/** These say what they found in a turn of their own. */
+const ANSWERS: ReadonlySet<AssistantAction['type']> = new Set<AssistantAction['type']>(['chartStudy', 'chartIndicator', 'chartDetect', 'chartTool', 'chartFind', 'velaIndicator', 'taraDrawings', 'drawingTalk', 'quote', 'marketFlow', 'analyzeMarket']);
+
+/** The turns as they are shown: once the answer stands, the line before it goes and its steps move under the answer. */
+export function shownTurns(turns: readonly AssistantTurn[]): AssistantTurn[] {
+  return turns.flatMap((t, i): AssistantTurn[] => {
+    const before = turns[i - 1], next = turns[i + 1];
+    if (t.ack && next?.role === 'assistant') return [];
+    return [before?.ack && t.role === 'assistant' ? { ...t, steps: [...(before.steps ?? []), ...(t.steps ?? [])] } : t];
+  });
+}
+
 /** An answer of the page is kept once nothing has been added to it for this long. */
 const KEEP_AFTER_MS = 1_800;
 
@@ -494,7 +508,7 @@ export function useAssistant() {
       if (!answers.length || answers.some((t) => t.saved || t.thinking || t.streaming || t.pendingPlan || t.fault)) continue;
       keptRef.current.add(asked.id);
       // "Let me look at the bars." is only the first half of an answer.
-      const said = answers.filter((t, k) => k > 0 || answers.length === 1 || !t.rawSteps?.length).map((t) => t.text), last = answers.at(-1)!;
+      const said = answers.filter((t, k) => !t.ack || k === answers.length - 1).map((t) => t.text), last = answers.at(-1)!;
       const ctx = useWorkspaceStore.getState().chartContext;
       keepingRef.current = keepingRef.current.then(async () => {
         const thread = threadRef.current;
@@ -1012,6 +1026,7 @@ export function useAssistant() {
             return {
               ...t,
               text: nextText,
+              ack: t.ack && !newlyFailed.length,
               rawSteps: trace,
               // Told again in the mode of the person, or the explanations of teaching would go.
               steps: t.steps?.length ? narrate(useWorkspaceStore.getState().assistantMode, trace, steps.map((x) => x.action)) : t.steps,
@@ -1449,6 +1464,7 @@ export function useAssistant() {
           intent: plan.intent,
           refusalReason: plan.refusalReason,
           disclaimer: plan.disclaimer,
+          ack: done.length > 0 && !failed.length && done.some((s) => ANSWERS.has(s.action.type)),
         })));
 
       // Read the workspace back and correct the trace to match it.

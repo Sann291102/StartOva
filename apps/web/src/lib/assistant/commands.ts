@@ -131,7 +131,7 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
     matchOverlay(lower) ??
     matchLayout(lower) ??
     matchView(t) ??
-    matchPanel(lower) ??
+    (ASKS_ABOUT_RE.test(t) ? null : matchPanel(lower)) ??
     matchChrome(lower) ??
     matchNav(lower) ??
     matchSymbol(t) ??
@@ -766,8 +766,12 @@ function matchLayout(lower: string): AssistantPlan | null {
 
 // --- panels ----------------------------------------------------------------
 
+/** Asks about what a screen shows, and not for the screen: "what is the volume like on this chart?" names the chart in passing. */
+const ASKS_ABOUT_RE = /^\s*(?:and\s+|so\s+|but\s+)?(?:what|why|how|which|when|who|is|are|was|were|does|do|did|has|have)\b/i;
+
 function matchView(text: string): AssistantPlan | null {
   const lower = text.toLowerCase();
+  if (ASKS_ABOUT_RE.test(text) && !new RegExp(`\\b${OPEN_VERB}\\b`).test(lower)) return null;
   // "hide the option chain" isn't meaningful for a tab — there's always exactly
   // one tab showing. Let those fall through rather than pretending to close it.
   if (new RegExp(`\\b${HIDE_VERB}\\b`).test(lower)) return null;

@@ -591,9 +591,8 @@ export async function talkAboutDrawings({ op, about }: DrawingWish, answer: Answ
   const open = barsToDrawOn(answer);
   if (!open) return;
   const { seriesKey } = open;
-  const read = () => recordsOf(seriesKey, drawingsOn(seriesKey));
+  const bars = finishedHere(), read = () => recordsOf(seriesKey, drawingsOn(seriesKey), bars);
   let { here, gone } = read();
-  const bars = finishedHere();
 
   if (op === 'confirmed' || op === 'outdated') {
     const out = here.filter((r) => judge(r, bars).status === 'over' || (op === 'confirmed' && r.confirmation.status === 'forming'));
@@ -618,11 +617,13 @@ export async function talkAboutDrawings({ op, about }: DrawingWish, answer: Answ
   let asked = here.filter((r) => isAbout(r, about));
   // Asked about one that is not there: then it is looked for first, as with a level.
   const study = about && !asked.length ? studyFor(about) : undefined;
+  let looked = '';
   if (study) {
-    await lookFor(study, () => {});
+    await lookFor(study, (text) => { looked = text; });
     ({ here, gone } = read());
     asked = here.filter((r) => isAbout(r, about));
   }
+  if (!asked.length && looked) { answer(`I have not drawn one here, so I looked now. ${looked}`, ['No record of it here', 'Looked for it on the bars of now'], { disclaimer: true }); return; }
   if (!asked.length) {
     const rule = about ? ruleOf(about) : null;
     answer(here.length ? `I have not drawn that here. On this chart I drew: ${named(here.map((r) => r.type))}.${rule ? ` This is how I would find it: ${rule}` : ''}` : `I have not drawn anything on this chart yet.${rule ? ` This is how I would find it: ${rule}` : ' Ask me for the structure, support and resistance, or a trend line.'}`, ['No record of it here']);
@@ -639,7 +640,7 @@ const ruleOf = (kind: DrawingKind) => ruleFor(TYPE_OF[kind] ?? 'Swing high');
 export function chartReading(): ChartReading | null {
   const { chartSeries, chartContext: c } = store();
   if (!chartSeries || !c || c.surface !== 'native' || c.seriesKey !== chartSeries.seriesKey) return null;
-  const ctrl = getVelaController(c.seriesKey), key = c.seriesKey;
+  const ctrl = getVelaController(c.seriesKey), key = c.seriesKey, bars = finishedHere();
   const indicators = (ctrl?.averages() ?? []).flatMap((a) => { const v = ctrl!.read(a.id)?.lines[0]?.points.findLast((p) => p.value !== null)?.value; return typeof v === 'number' ? [{ name: nameOf(a.type, a.length), value: v }] : []; });
-  return readChart({ symbol: c.symbol, venue: c.venue, timeframe: c.timeframe, fresh: c.fresh, candles: finishedHere(), lastPrice: chartSeries.lastPrice, view: ctrl?.view() ?? null, indicators, records: recordsOf(key, drawingsOn(key)) });
+  return readChart({ symbol: c.symbol, venue: c.venue, timeframe: c.timeframe, fresh: c.fresh, candles: bars, lastPrice: chartSeries.lastPrice, view: ctrl?.view() ?? null, indicators, records: recordsOf(key, drawingsOn(key), bars) });
 }
