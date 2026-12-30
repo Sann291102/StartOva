@@ -77,23 +77,25 @@ export class MotionService {
     return answer;
   }
 
-  /** The database adds up; one row a stock comes back. A day needs the close before it, so 61 days give 60. */
+  /** The database adds up; one row a stock comes back. A day needs the close before it, so 61 days give 60. Each stock is read by the index, whatever else the table holds. */
   private async readCalm(): Promise<CalmAnswer> {
     const [rows, sectorOf, names] = await Promise.all([
       this.prisma.$queryRaw<Array<{ symbol: string; days: number; dayPct: number; close: number; last: Date }>>`
-        WITH bars AS (
-          SELECT i."symbol", c."bucketStart" AS at, c."high"::float8 AS high, c."low"::float8 AS low, c."close"::float8 AS close,
-                 lag(c."close"::float8) OVER w AS before,
-                 row_number() OVER (PARTITION BY i."symbol" ORDER BY c."bucketStart" DESC) AS n
-          FROM "DailyHistoryState" s
-          JOIN "Instrument" i ON i."symbol" = s."symbol"
-          JOIN "Candle" c ON c."instrumentId" = i."id" AND c."timeframe" = '1d' AND c."source" = 'dhan'
-          WHERE s."bars" > 0 AND NOT (s."symbol" = ANY(${INDICES})) AND c."bucketStart" > now() - interval '200 days'
-          WINDOW w AS (PARTITION BY i."symbol" ORDER BY c."bucketStart")
-        )
         SELECT "symbol", count(*)::int AS days, avg((high - low) / before) * 100 AS "dayPct",
                (array_agg(close ORDER BY at DESC))[1] AS close, max(at) AS last
-        FROM bars WHERE n <= ${CALM_DAYS} AND before > 0
+        FROM (
+          SELECT i."symbol", c.at, c.high, c.low, c.close, lag(c.close) OVER (PARTITION BY i."symbol" ORDER BY c.at) AS before
+          FROM "DailyHistoryState" s
+          JOIN "Instrument" i ON i."symbol" = s."symbol"
+          CROSS JOIN LATERAL (
+            SELECT d."bucketStart" AS at, d."high"::float8 AS high, d."low"::float8 AS low, d."close"::float8 AS close
+            FROM "Candle" d
+            WHERE d."instrumentId" = i."id" AND d."timeframe" = '1d' AND d."source" = 'dhan' AND d."bucketStart" > now() - interval '200 days'
+            ORDER BY d."bucketStart" DESC LIMIT ${CALM_DAYS + 1}
+          ) c
+          WHERE s."bars" > 0 AND NOT (s."symbol" = ANY(${INDICES}))
+        ) bars
+        WHERE before > 0
         GROUP BY "symbol" ORDER BY 3, 1`,
       this.sectors.sectorOf(),
       this.market.feed().then((f) => new Map(rankedUniverse(f).quotes.map((q) => [q.symbol, q.name])), () => new Map<string, string>()),
