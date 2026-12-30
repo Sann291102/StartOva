@@ -166,7 +166,7 @@ describe('the answer', () => {
 
 describe('the service', () => {
   const sectors = { sectorOf: async () => new Map([['AAA', 'Banks']]) };
-  const feed = { marketOpen: true, stocks: [quote('AAA')], indices: [{ symbol: 'NIFTY', previousClose: 20_000 }], sectors: [] };
+  const feed = { marketOpen: true, stocks: [quote('AAA')], indices: [{ symbol: 'NIFTY', previousClose: 20_000, session: '2026-12-22' }], sectors: [] };
   const market = { compute: async (now: Date) => ({ intel: computeMarketIntel(feed, now, '2026-12-22'), feed }), feed: async () => feed };
   const read = () => ({ rows: [row('AAA', bars([100, 105])), row('NIFTY', bars([20_100, 20_200]))], snaps: [], records: [], paused: false });
 
@@ -180,6 +180,12 @@ describe('the service', () => {
     expect(c).not.toBe(a);
     expect(findMany).toHaveBeenCalledTimes(2);
     expect(a).toMatchObject({ status: 'ok', asOf: 1, tide: { nifty: [0.5, 1] } });
+  });
+
+  it('an index quote of another day gives no line, because its previous close is that of another day', async () => {
+    const late = { ...feed, indices: [{ symbol: 'NIFTY', previousClose: 19_000, session: '2026-12-21' }] };
+    const svc = new MotionService({ stageBaseline: { findMany: async () => [] } } as never, { compute: async (now: Date) => ({ intel: computeMarketIntel(late, now, '2026-12-22'), feed: late }) } as never, sectors as never, { read: async () => read() } as never);
+    expect(await svc.motion(new Date(NOW))).toMatchObject({ asOf: 1, tide: { nifty: null } });
   });
 
   it('a database without the new table still has every picture that does not need it', async () => {

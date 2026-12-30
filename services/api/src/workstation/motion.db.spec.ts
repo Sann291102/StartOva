@@ -87,20 +87,25 @@ describe.skipIf(!DATABASE_URL)('the moving pictures (real Postgres)', () => {
   });
 
   it('a normal day is the average of 60 whole ones, and a stock with fewer is named', async () => {
-    const midnight = Math.floor(Date.now() / DAY) * DAY;
+    // Monday at eleven. The last finished session is Thursday the 24th; Friday was a holiday.
+    const monday = new Date(at('11:00', '2026-12-28'));
+    const last = Date.parse('2026-12-24T00:00:00Z');
     const keep = async (symbol: string, days: number, high: (i: number) => number) => {
       const { id } = await prisma.instrument.create({ data: { symbol, displayName: symbol, type: 'EQUITY', exchange: 'NSE' } });
       await prisma.dailyHistoryState.create({ data: { symbol, bars: days } });
-      await prisma.candle.createMany({ data: Array.from({ length: days }, (_, i) => ({ instrumentId: id, timeframe: '1d', source: 'dhan', bucketStart: new Date(midnight - i * DAY), open: 100, high: high(i), low: 100, close: 100, volume: 1n })) });
+      await prisma.candle.createMany({ data: Array.from({ length: days }, (_, i) => ({ instrumentId: id, timeframe: '1d', source: 'dhan', bucketStart: new Date(last - i * DAY), open: 100, high: high(i), low: 100, close: 100, volume: 1n })) });
     };
     // The newest 30 days are 4 rupees wide and the 30 before 2: three percent on the average. What is older does not count.
     await keep(A, 90, (i) => (i < 30 ? 104 : i < 60 ? 102 : 150));
     await keep(B, 40, () => 101);
-    const answer = await new MotionService(prisma, market as never, sectors as never, {} as never).calm();
+    // The candle of the running day, which another job may store before the close, is no whole day.
+    const { id } = await prisma.instrument.findUniqueOrThrow({ where: { symbol: A } });
+    await prisma.candle.create({ data: { instrumentId: id, timeframe: '1d', source: 'dhan', bucketStart: new Date('2026-12-28T00:00:00Z'), open: 100, high: 190, low: 100, close: 180, volume: 1n } });
+    const answer = await new MotionService(prisma, market as never, sectors as never, {} as never).calm(monday);
     if (answer.status !== 'ok') throw new Error('not ok');
     expect(answer.stocks.filter((s) => s.symbol.startsWith(P))).toEqual([{ symbol: A, name: `Test data ${A}`, sector: 'Banks', dayPct: 3, close: 100 }]);
     // 40 stored days are 39 with a close before them.
     expect(answer.short.filter((s) => s.symbol.startsWith(P))).toEqual([{ symbol: B, days: 39 }]);
-    expect(answer.day).toBe(new Date(midnight).toISOString().slice(0, 10));
+    expect(answer.day).toBe('2026-12-24');
   });
 });
