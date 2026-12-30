@@ -1,3 +1,4 @@
+import { isDrawingKind } from './drawingTalk';
 import { api } from '../api';
 import type { AssistantAction } from './types';
 import type { ChartTimeframe } from '../store/workspaceStore';
@@ -185,6 +186,9 @@ export function validateAction(raw: unknown): AssistantAction | null {
       return typeof a.on === 'boolean' ? { type: 'setMotion', on: a.on } : null;
     case 'taraDrawings':
       return a.op === 'clear' || a.op === 'undo' || a.op === 'list' ? { type: 'taraDrawings', op: a.op } : null;
+    case 'drawingTalk':
+      if (a.op !== 'why' && a.op !== 'gone' && a.op !== 'confirmed' && a.op !== 'outdated') return null;
+      return { type: 'drawingTalk', op: a.op, ...(isDrawingKind(a.about) ? { about: a.about } : {}) };
     case 'chartClearDrawings':
       return str(a.tag) && DRAWING_TAGS_SET.has(a.tag)
         ? {

@@ -99,6 +99,8 @@ export function explainAction(a: AssistantAction): string | null {
     case 'taraDrawings':
       if (a.op === 'list') return null;
       return 'What I draw and what you draw are kept apart, so clearing or undoing mine never touches yours.';
+    case 'drawingTalk':
+      return 'Every drawing of mine keeps a record of its bars, its rule and what would end it. I read that record, I do not look at the picture and guess.';
     case 'chartClearDrawings':
       return 'Drawings are grouped by what produced them, so clearing one group leaves anything you drew yourself exactly where it was.';
     case 'chartTool':

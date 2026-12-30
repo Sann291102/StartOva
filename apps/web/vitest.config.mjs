@@ -141,6 +141,9 @@ export default defineConfig({
       // Support and resistance: what turned price on screen, and what was closed through.
       'src/lib/charts/levels.test.ts',
       'src/lib/charts/levelDrawings.test.ts',
+      // What Tara says about her own drawings stands on these records.
+      'src/lib/charts/records.test.ts',
+      'src/lib/charts/reading.test.ts',
       // The bot's reasoning, mapped onto bars. Same rule as the two specs
       // above, with a sharper edge: lightweight-charts silently DROPS a marker
       // whose time has no bar, so an unsnapped decision renders nothing — and

@@ -39,6 +39,40 @@ export interface StudyInput {
   view?: VisibleRange | null;
 }
 
+/** One price of one bar a drawing stands on, and what it is there: "Broken high", "Close of the break". */
+export interface DrawingPoint { role: string; price: number; time: number }
+
+/** What later bars have to do before a drawing no longer counts. Checked by code on every question about it. */
+export interface DrawingEnd {
+  side: 'above' | 'below';
+  /** A fixed price, or a line through two points for a drawing that slopes. */
+  price: number;
+  line?: { a: { time: number; price: number }; b: { time: number; price: number } };
+  /** A close has to be beyond it, or price only has to reach it. */
+  by: 'close' | 'touch';
+  /** Closes taken back within this many bars do not count, as in the search for levels. */
+  hold?: number;
+  /** `over`: the reading is wrong from then on. `used`: price came back to it. `passed`: a later bar went further. */
+  makes: 'over' | 'used' | 'passed';
+}
+
+/** What a finder knows about a drawing beside its shape. Every number is one it measured with. */
+export interface DrawingFacts {
+  /** In the words of the chart: "BOS", "Order block". */
+  type: string;
+  direction: DrawingDirection;
+  /** The ids of the shapes that belong to it. */
+  shapes: string[];
+  points: DrawingPoint[];
+  /** The bar that settled it. Later bars are judged from here. */
+  settledAt: number;
+  /** What settles such a drawing, or that nothing has yet. */
+  settledBy: 'close-beyond' | 'swing' | 'visits' | 'gap' | 'shape' | 'open';
+  seen: string[];
+  ends: DrawingEnd[];
+  strength?: 'strong' | 'medium' | 'weak';
+}
+
 /** Nothing drawn is an answer too: `drawings` is empty and `say` tells why. */
 export interface StudyResult {
   drawings: ChartDrawing[];
@@ -52,6 +86,8 @@ export interface StudyResult {
   replayFrom?: number;
   /** Said in place of `say` when motion is off and nothing was played. */
   sayStill?: string;
+  /** One entry per thing that was found, for the record of what is drawn (`records.ts`). */
+  facts?: DrawingFacts[];
 }
 export type Finder = (input: StudyInput) => StudyResult;
 
@@ -97,6 +133,9 @@ export function pens(id: StudyId, candles: readonly Candle[]) {
     profile: (from: number, rows: ProfileDrawing['rows'], label: string): ProfileDrawing => ({ kind: 'profile', ...own(from, 'neutral'), fromTime: time(from), rows, label }),
   };
 }
+
+/** The shapes of one finding, by their ids. */
+export const shapesOf = (...drawings: readonly ChartDrawing[]): string[] => drawings.map((d) => d.id);
 
 /** What would show that a reading was wrong. Said with every pattern. */
 export const endsAt = (side: 'above' | 'below', what: string) => ` A close ${side} ${what} would end this reading.`;

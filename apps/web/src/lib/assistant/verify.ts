@@ -229,6 +229,9 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
       return there ? { ok: true, detail: 'it is on the chart' } : { ok: false, detail: 'it did not land on the active chart' };
     }
 
+    case 'drawingTalk':
+      return null;
+
     case 'taraDrawings':
       if (action.op !== 'clear') return null;
       return snap.drawingTags.some((t) => t !== 'user')

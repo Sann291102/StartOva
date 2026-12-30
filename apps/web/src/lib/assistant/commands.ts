@@ -2,6 +2,7 @@ import { matchDestination } from './destinations';
 import type { ChartTimeframe, PanelKind, ThemeName } from '../store/workspaceStore';
 import { commandPlan, type AssistantAction, type AssistantPlan } from './types';
 import { EXPLAIN_RE as CONCEPT_EXPLAIN_RE } from './concepts';
+import { readDrawingWish } from './drawingTalk';
 import { readFvgRequest } from './fvgRequest';
 import { readLevelWish } from './levelRequest';
 import { NARRATION_MODES } from './narration';
@@ -102,6 +103,7 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
   const lower = t.toLowerCase();
 
   return (
+    matchDrawingTalk(t) ??
     matchTaraDrawings(t) ??
     matchNarration(t) ??
     matchContract(t, today) ??
@@ -152,6 +154,14 @@ const KEEP_BOTH_RE = /^\s*(?:please\s+)?keep\s+(?:them\s+)?(?:both|all)\s*[.!]?\
 const ON_CHART_RE = /\b(?:what|which|list)\b.*\b(?:drawn|drawings?|indicators?|annotations?|marked)\b.*\b(?:on\s+)?(?:the|this|my)\s+chart\b|\bwhat\s+(?:have|did)\s+you\s+(?:drawn?|drew|marked?)\b/i;
 const CLEAR_CHART_RE = new RegExp(String.raw`^\s*(?:please\s+)?(?:${TAKE_AWAY}|clean(?:\s+up)?|reset)\s+(?:up\s+)?(?:the|this|my)\s+chart\s*[.!]?\s*$`, 'i');
 const ALL_INDICATORS_RE = new RegExp(String.raw`\b(?:${TAKE_AWAY}|turn\s+off|disable)\s+(?:(?:all|every)\s+(?:of\s+)?(?:the\s+|my\s+)?indicators?\b|(?:the|my)\s+indicators\s*[.!]?\s*$)`, 'i');
+
+/** "Why did you draw this trend line?", "why is it gone", "show only confirmed structures". */
+function matchDrawingTalk(text: string): AssistantPlan | null {
+  const wish = readDrawingWish(text);
+  if (!wish) return null;
+  const reply = { why: 'Let me read what I noted when I drew it.', gone: 'Let me read what I noted.', confirmed: 'Checking which of them are confirmed…', outdated: 'Checking each of them on the bars of now…' }[wish.op];
+  return commandPlan(reply, [{ type: 'chartFocus' }, { type: 'drawingTalk', ...wish }], [`Drawings → ${wish.op}`]);
+}
 
 function matchTaraDrawings(text: string): AssistantPlan | null {
   if (UNDO_RE.test(text)) return commandPlan('Taking it back…', [{ type: 'taraDrawings', op: 'undo' }], ['Take back the last request']);
@@ -217,7 +227,7 @@ function matchStudy(text: string): AssistantPlan | null {
   // "Remove the trend line" has the words of a trend line, and must not draw one.
   if (TAKE_OFF_RE.test(text)) return commandPlan(`Taking it off: ${STUDY_WORDS[study].name.toLowerCase()}.`, [{ type: 'chartStudy', study, op: 'remove' }], [`Study → remove ${STUDY_WORDS[study].name.toLowerCase()}`]);
   // "What is a double top?" asks what the word means. "What is this candle?" asks about the chart.
-  if (study !== 'explain' && CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text) && !POINTS_RE.test(text)) return null;
+  if (study !== 'explain' && study !== 'structure-change' && CONCEPT_EXPLAIN_RE.test(text) && !CHART_SCOPED_RE.test(text) && !POINTS_RE.test(text)) return null;
   return commandPlan('Let me look at the bars.', onNamedChart(text, { type: 'chartStudy', study }), [`Study → ${STUDY_WORDS[study].label.toLowerCase()}`]);
 }
 

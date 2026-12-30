@@ -25,7 +25,7 @@ import type { QuoteAsk } from './quotes';
 import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
 import { fetchMarketAnalysis, formatObservation, observationSteps } from './analysis';
 import { rememberStep } from '../charts/taraSteps';
-import { detectOn, findInChart, followLevels, handTool, indicatorOn, levels, lookFor, nothingFor, ownDrawings, studyOff, type Answer } from './chartHands';
+import { detectOn, findInChart, followLevels, handTool, indicatorOn, levels, lookFor, nothingFor, ownDrawings, studyOff, talkAboutDrawings, type Answer } from './chartHands';
 import { fetchBreadth, fetchFiiDii, fetchParticipantOi } from '../sentinel/nse';
 import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
@@ -637,6 +637,9 @@ export function useAssistant() {
           break;
         case 'taraDrawings':
           ownDrawings(action.op, answer);
+          break;
+        case 'drawingTalk':
+          workRef.current.push(talkAboutDrawings(action, answer));
           break;
         case 'chartClearDrawings':
           {

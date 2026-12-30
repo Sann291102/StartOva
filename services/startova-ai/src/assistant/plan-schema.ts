@@ -96,7 +96,7 @@ export const STUDY_IDS = [
   'swing-points', 'swing-highs', 'swing-lows', 'swing-range', 'swing-low', 'swing-high', 'previous-day', 'day-high', 'day-low', 'lesson', 'support-check',
   'resistance-check', 'nearest-support', 'nearest-resistance', 'average-cross', 'squeeze', 'rsi-high', 'macd-cross',
   'trend-strength', 'falling-line', 'rising-line', 'trend-line', 'fib-extension', 'fibonacci', 'round-numbers',
-  'measure-fall', 'measure-rise', 'pitchfork', 'bos', 'choch', 'structure', 'trading-range',
+  'measure-fall', 'measure-rise', 'pitchfork', 'structure-change', 'bos', 'choch', 'structure', 'trading-range',
   'failed-retest', 'break-retest', 'false-breakout', 'breakout-volume', 'breakouts', 'daily-level', 'order-block', 'breaker',
   'demand', 'supply', 'liquidity', 'sweep', 'premium-discount', 'best-average', 'divergence-low', 'divergence-high',
   'divergence', 'volume-spike', 'vwap-high', 'vwap-low', 'profile-fall', 'profile-rise', 'profile-move', 'value-area', 'cpr', 'opening-range',
@@ -200,6 +200,10 @@ export function validateAction(a: unknown): Record<string, unknown> | null {
     case 'taraDrawings':
       if (act.op !== 'clear' && act.op !== 'undo' && act.op !== 'list') return null;
       return { type: 'taraDrawings', op: act.op };
+    case 'drawingTalk':
+      // `about` names a kind of drawing; the browser checks it against its own list.
+      if (act.op !== 'why' && act.op !== 'gone' && act.op !== 'confirmed' && act.op !== 'outdated') return null;
+      return { type: 'drawingTalk', op: act.op, ...(isStr(act.about) && /^[a-z-]{2,20}$/.test(act.about) ? { about: act.about } : {}) };
     case 'chartClearDrawings':
       if (!isStr(act.tag) || !DRAWING_TAGS.has(act.tag)) return null;
       return { type: 'chartClearDrawings', tag: act.tag };

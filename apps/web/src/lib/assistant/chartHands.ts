@@ -2,9 +2,16 @@ import { runStudy, SEES, type IndicatorLines } from '../charts/studies/run';
 import { usualRange } from '../charts/studies/bars';
 import { finishedBars, marketDay } from '../charts/studies/kit';
 import type { Candle } from '@startova/types';
+import { price } from '../charts/studies/kit';
 import { drawnLevels, explainEnd, explainLevel, levelsFor, levelsInWords, levelSource, noLevels, STRENGTH_RULE, toLevelDrawings } from '../charts/levelDrawings';
 import { judgeZone, LEAST_BARS, readLevels, SIDES, type LevelRequest, type Side } from '../charts/levels';
 import { appliedLayerNames } from '../charts/appliedLayers';
+import { detectFVG } from '../charts/fvg';
+import { ruleFor } from '../charts/methods';
+import { noteDrawn, noteRemoved, recordsOf } from '../charts/recordBook';
+import { explainRecord, gapFacts, judge, levelFacts, toRecords, verdictInWords, type ChartIdentity } from '../charts/records';
+import type { DrawingFacts } from '../charts/studies/kit';
+import { isAbout, studyFor, type DrawingKind, type DrawingWish } from './drawingTalk';
 import { STUDY_FACTS, STUDY_NEEDS, STUDY_WORDS, type StudyId } from '../charts/studies/catalogue';
 import { loadFacts } from '../charts/studies/facts';
 import { DETECTORS } from '../charts/detectors';
@@ -57,6 +64,21 @@ export function barsToDrawOn(answer: Answer) {
     return chartSeries;
   }
   return null;
+}
+
+/** The chart as the records name it, or null when the page did not say which one it is. */
+export function identityOf(seriesKey: string): ChartIdentity | null {
+  const { chartContext: c } = store();
+  return c?.seriesKey === seriesKey ? { seriesKey, symbol: c.symbol, venue: c.venue, timeframe: c.timeframe } : null;
+}
+/** The bars that are finished on the chart that is open: what a record is judged on. */
+export function finishedHere(): readonly Candle[] {
+  const { chartSeries, chartContext } = store();
+  return chartSeries ? finishedBars({ candles: chartSeries.candles, fresh: chartContext?.fresh ?? 'none', now: new Date() }) : [];
+}
+function remember(seriesKey: string, source: string, name: string, facts: readonly DrawingFacts[] | undefined, drawings: readonly ChartDrawing[], said: { say: string; steps: readonly string[] }): void {
+  const chart = identityOf(seriesKey), bars = finishedHere();
+  if (chart) noteDrawn(chart, source, toRecords(chart, source, name, facts, drawings, bars, said, new Date()), bars);
 }
 
 /** Another chart is open by now. The answer would be about the wrong bars, so she says that instead. */
@@ -221,6 +243,7 @@ export async function lookFor(study: StudyId, answer: Answer): Promise<void> {
   if (drew || added.length || hasDrawn(seriesKey, study)) rememberStep({ seriesKey, before, added });
   // Also when there is nothing: an older run must not stay under an answer that says no.
   store().replaceChartDrawingsBySource(seriesKey, study, result.drawings);
+  remember(seriesKey, study, STUDY_WORDS[study].name, result.facts, result.drawings, result);
   // A set has no drawing of ours: the star shows its first line instead.
   const shows = drew || (isSet && !!follow[0] && !!hands?.follow(follow[0]));
   const also = study === 'explain' ? onChart(seriesKey, before.filter((d) => d.source !== study)) : null;
@@ -371,6 +394,8 @@ export async function detectOn({ detector, request }: Extract<AssistantAction, {
   if (drawings.length) foundSomething(detector); else foundNothing(detector);
   // Also when there is nothing: older zones must not stay under an answer that says no.
   store().replaceChartDrawings(seriesKey, spec.tag, drawings);
+  const zones = new Set(drawings.map((d) => d.id));
+  remember(seriesKey, spec.tag, 'Fair value gap', detectFVG(series.candles).flatMap((g) => { const id = `fvg:${g.direction}:${g.startTime}`; return zones.has(id) ? [gapFacts(g, [id])] : []; }), drawings, { say: summary, steps });
   answer(summary, steps, { draws: drawings.length > 0, disclaimer: true });
 }
 
@@ -393,6 +418,7 @@ export function studyOff(study: StudyId, answer: Answer): void {
   if (!key || !hasDrawn(key, study)) { answer(`${name}: I have not drawn that on this chart.`, ['None of it here']); return; }
   rememberStep({ seriesKey: key, before: drawingsOn(key) });
   store().replaceChartDrawingsBySource(key, study, []);
+  noteRemoved(key, [study], 'You asked me to take it off');
   answer(`${name}: gone. Everything else stays.`, [`Removed the ${study} drawing`]);
 }
 
@@ -431,7 +457,9 @@ async function drawLevels(sides: readonly Side[], request: LevelRequest, answer:
     for (const side of sides) {
       const { stand, broken } = none ? { stand: [], broken: [] } : levelsFor(read, side, request);
       // Also when there is nothing: older zones must not stay under an answer that says no.
-      store().replaceChartDrawingsBySource(seriesKey, levelSource(side), toLevelDrawings([...stand, ...broken], candles));
+      const zones = [...stand, ...broken], shapes = zones.map((z) => toLevelDrawings([z], candles));
+      store().replaceChartDrawingsBySource(seriesKey, levelSource(side), shapes.flat());
+      remember(seriesKey, levelSource(side), side, zones.map((z, i) => levelFacts(z, shapes[i]!.map((d) => d.id), candles)), shapes.flat(), { say: '', steps: [STRENGTH_RULE] });
       if (stand.length || broken.length) { foundSomething(levelSource(side)); drew = true; } else foundNothing(levelSource(side));
     }
     asked = { request, route: route() };
@@ -462,6 +490,7 @@ function levelsOff(sides: readonly Side[], answer: Answer): void {
   if (!key || !before.some((d) => d.source && owned.includes(d.source))) { answer(`There is no ${both(sides)} of mine on this chart.`, ['None of these drawings here']); return; }
   rememberStep({ seriesKey: key, before });
   for (const source of owned) store().replaceChartDrawingsBySource(key, source, []);
+  noteRemoved(key, owned, 'You asked me to take it off');
   const left = SIDES.filter((s) => !sides.includes(s) && hasDrawn(key, levelSource(s)));
   answer(`${both(sides)[0]!.toUpperCase()}${both(sides).slice(1)} is off the chart.${left.length ? ` ${left[0]![0]!.toUpperCase()}${left[0]!.slice(1)} stays.` : ''}`, [`Removed ${before.length - drawingsOn(key).length} shapes`]);
 }
@@ -516,7 +545,7 @@ export function ownDrawings(op: 'clear' | 'undo' | 'keep' | 'list', answer: Answ
     const placed = ctrl ? herTools(key, ctrl).map((d) => d.id) : [];
     if (placed.length) ctrl!.removeTools(placed);
     if (kept.length === here.length && !placed.length) { answer('I have nothing on this chart. Drawings you made yourself stay as they are.', ['None of my drawings here']); return; }
-    if (kept.length < here.length) { rememberStep({ seriesKey: key, before: here }); setChartDrawings(key, kept); }
+    if (kept.length < here.length) { rememberStep({ seriesKey: key, before: here }); setChartDrawings(key, kept); noteRemoved(key, null, 'You asked me to clear my drawings'); }
     answer('My drawings are gone. The ones you made yourself stay.', [`Removed ${here.length - kept.length + placed.length} shapes`]);
     return;
   }
@@ -550,3 +579,57 @@ export function ownDrawings(op: 'clear' | 'undo' | 'keep' | 'list', answer: Answ
     answer(`I took ${off} off${step.replaced ? ` and put ${step.replaced.label} back` : ''}.`, ['Removed the last indicator I added']);
   }
 }
+
+// --- what she drew, told from its record -------------------------------------
+
+/** The most that are explained at once. More is a list nobody reads. */
+const TOLD = 3;
+const named = (types: readonly string[]) => Array.from(new Set(types)).join(', ');
+
+export async function talkAboutDrawings({ op, about }: DrawingWish, answer: Answer): Promise<void> {
+  const open = barsToDrawOn(answer);
+  if (!open) return;
+  const { seriesKey } = open;
+  const read = () => recordsOf(seriesKey, drawingsOn(seriesKey));
+  let { here, gone } = read();
+  const bars = finishedHere();
+
+  if (op === 'confirmed' || op === 'outdated') {
+    const out = here.filter((r) => judge(r, bars).status === 'over' || (op === 'confirmed' && r.confirmation.status === 'forming'));
+    if (!here.length) { answer('I have not drawn anything on this chart.', ['No record of a drawing here']); return; }
+    if (!out.length) { answer(`All ${here.length} of my drawings here are confirmed and still count, so everything stays.`, [`Checked ${here.length} records on ${bars.length} finished bars`]); return; }
+    const before = drawingsOn(seriesKey), stay = new Set(here.filter((r) => !out.includes(r)).flatMap((r) => r.shapes)), off = new Set(out.flatMap((r) => r.shapes).filter((id) => !stay.has(id)));
+    rememberStep({ seriesKey, before });
+    store().setChartDrawings(seriesKey, before.filter((d) => !off.has(d.id)));
+    const told = out.slice(0, TOLD).map((r) => `${r.type}: ${verdictInWords(judge(r, bars), bars) || 'not confirmed yet'}`);
+    answer(`Taken off, ${out.length} of ${here.length}. ${told.join('. ')}.${out.length > TOLD ? ` And ${out.length - TOLD} more.` : ''} Say “undo” to have them back.`, [`Checked ${here.length} records on ${bars.length} finished bars`]);
+    return;
+  }
+
+  if (op === 'gone') {
+    const found = gone.filter((r) => isAbout(r, about)).slice(-TOLD).reverse();
+    const spent = here.filter((r) => isAbout(r, about) && judge(r, bars).status !== 'stands').slice(0, TOLD);
+    if (!found.length && !spent.length) { answer(`Nothing of ${about ? 'that kind' : 'mine'} has gone from this chart${here.length ? `, and what is on it still counts: ${named(here.map((r) => r.type))}` : ''}.`, ['Read the records of this chart']); return; }
+    answer([...spent.map((r) => `**${r.type}** is still drawn, but ${verdictInWords(judge(r, bars), bars)}.`), ...found.map((r) => `**${r.type}** at ${price(r.points[0]?.price ?? 0)}: ${r.gone!.why}.`)].join('\n'), [`Read ${found.length + spent.length} records`], { disclaimer: true });
+    return;
+  }
+
+  let asked = here.filter((r) => isAbout(r, about));
+  // Asked about one that is not there: then it is looked for first, as with a level.
+  const study = about && !asked.length ? studyFor(about) : undefined;
+  if (study) {
+    await lookFor(study, () => {});
+    ({ here, gone } = read());
+    asked = here.filter((r) => isAbout(r, about));
+  }
+  if (!asked.length) {
+    const rule = about ? ruleOf(about) : null;
+    answer(here.length ? `I have not drawn that here. On this chart I drew: ${named(here.map((r) => r.type))}.${rule ? ` This is how I would find it: ${rule}` : ''}` : `I have not drawn anything on this chart yet.${rule ? ` This is how I would find it: ${rule}` : ' Ask me for the structure, support and resistance, or a trend line.'}`, ['No record of it here']);
+    return;
+  }
+  const told = asked.slice(-TOLD).reverse();
+  answer(`${told.map((r) => explainRecord(r, bars)).join('\n\n')}${asked.length > told.length ? `\n\nThere are ${asked.length - told.length} more of them. Name one to hear about it.` : ''}`, [`Read ${told.length} of ${here.length} records`, 'Judged on the finished bars of now'], { draws: !!study, disclaimer: true });
+}
+
+const TYPE_OF: Partial<Record<DrawingKind, string>> = { bos: 'BOS', choch: 'CHoCH', 'trend-line': 'Rising trend line', 'order-block': 'Order block', demand: 'Demand zone', supply: 'Supply zone', gap: 'Fair value gap', sweep: 'Liquidity sweep', liquidity: 'Liquidity above equal highs', retest: 'Break and retest', breakout: 'Breakout', range: 'Trading range', structure: 'Mixed structure' };
+const ruleOf = (kind: DrawingKind) => ruleFor(TYPE_OF[kind] ?? 'Swing high');
