@@ -192,3 +192,47 @@ body {
     display: none;
   }
 }
+
+/* The moving pictures of StartOva Intelligence. A ring or a pulse says that prices arrive; the water
+ * of the tide and the waves of "Calm and restless" move as pictures of a number that is written
+ * beside them. With less motion asked for they stand still. */
+@keyframes motion-beat {
+  from { transform: scale(1); opacity: 0.9; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+@keyframes motion-pulse {
+  from { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 55%, transparent); }
+  to { box-shadow: 0 0 0 11px transparent; }
+}
+@keyframes motion-wave {
+  to { transform: translateX(-120px); }
+}
+@keyframes motion-sea {
+  to { transform: translateX(60px); }
+}
+.motion-beat {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: motion-beat 1.8s ease-out infinite;
+}
+.motion-pulse {
+  animation: motion-pulse 1.4s ease-out infinite;
+}
+.motion-wave {
+  animation: motion-wave 5s linear infinite;
+}
+.motion-wave.slow {
+  animation-duration: 8s;
+  animation-direction: reverse;
+}
+.motion-sea {
+  animation: motion-sea 5s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .motion-beat,
+  .motion-pulse,
+  .motion-wave,
+  .motion-sea {
+    animation: none;
+  }
+}

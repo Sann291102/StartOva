@@ -319,6 +319,8 @@
   --hover: #f0f4f2;
   --accent: #6d28d9;
   --accent-bg: #efe8fd;
+  /* A level or a line that follows the market, where green and red would say a direction. */
+  --live: #0e7490;
   background: var(--bg);
   color: var(--text);
 }
@@ -340,6 +342,7 @@
   --hover: #17201c;
   --accent: #a78bfa;
   --accent-bg: #2a2350;
+  --live: #22d3ee;
   --amber: #f0a53c;
   --amber-bg: #3a2d14;
 }

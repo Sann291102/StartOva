@@ -196,6 +196,8 @@ export const intelligenceKeys = {
   market: (rows: 'top' | 'all' = 'top') => ['intelligence', 'market', rows] as const,
   stage: ['intelligence', 'stage'] as const,
   stageCandles: (symbols: string) => ['intelligence', 'stage-candles', symbols] as const,
+  motion: ['intelligence', 'motion'] as const,
+  calm: ['intelligence', 'motion-calm'] as const,
   pipeline: ['intelligence', 'pipeline'] as const,
   agents: ['intelligence', 'agents'] as const,
   core: ['intelligence', 'core'] as const,
