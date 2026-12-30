@@ -166,6 +166,8 @@ test('the rest of her hands: indicators, other drawings, undo, modes, pages, and
   await ask(page, 'switch to teaching mode', /Teaching mode\./);
   await ask(page, 'draw support', /Support: /, /💡 .*Strong: price turned there three times or more/);
   await ask(page, 'silent mode', /Silent mode\./);
+  // Checked a moment later, that answer loses its own steps too. The next one is measured after it.
+  await expect(talk(page)).not.toContainText('Switch to Silent mode');
   expect(await ask(page, 'draw resistance', /Resistance: .*Nobody knows if it turns there again\./)).not.toMatch(/💡/);
 
   await box(page).fill('open the portfolio');
