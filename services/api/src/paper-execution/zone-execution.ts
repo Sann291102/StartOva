@@ -511,3 +511,12 @@ function hm(minuteOfDay: number): string {
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
+
+/**
+ * Why there is nothing to act on. A scan that is late and a market without a retest look the
+ * same from here, and on 30 December 2026 the agent said the second 1,806 times while the first was true.
+ */
+export const waitReason = (recordsInTime: number): string =>
+  recordsInTime > 0
+    ? 'No evidence record reached its first retest on the latest closed candle.'
+    : `No evidence record rests on a candle of the last ${MAX_RECORD_CANDLE_AGE_MS / 60_000} minutes: the scan is late or read nothing.`;

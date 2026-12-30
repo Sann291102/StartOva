@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { DhanUpstreamError, classifyDhanFault } from './dhan-fault';
+import { DhanUpstreamError, classifyDhanFault, noAnswerText } from './dhan-fault';
 import { DhanCredential, readEnvFile } from './dhan-credential';
 import { UpstreamGuard } from './upstream-guard';
 
@@ -402,5 +402,15 @@ describe('UpstreamGuard — one fault must not become N upstream calls', () => {
     const guard = new UpstreamGuard<number>({ ttlMs: 60_000, maxEntries: 10 });
     for (let i = 0; i < 100; i++) await guard.get(`sym-${i}`, async () => i);
     expect(guard.stats().keys).toBeLessThanOrEqual(10);
+  });
+});
+
+describe('a request that got no answer', () => {
+  const failed = (cause?: unknown) => Object.assign(new TypeError('fetch failed'), cause ? { cause } : {});
+  it('names the reason that fetch keeps in its cause', () => {
+    expect(noAnswerText(failed(Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' })), 15_000)).toBe('fetch failed (ENOTFOUND)');
+    expect(noAnswerText(failed(new Error('other side closed')), 15_000)).toBe('fetch failed (other side closed)');
+    expect(noAnswerText(failed(), 15_000)).toBe('fetch failed');
+    expect(noAnswerText(Object.assign(new Error('x'), { name: 'TimeoutError' }), 15_000)).toBe('Dhan did not answer within 15s');
   });
 });

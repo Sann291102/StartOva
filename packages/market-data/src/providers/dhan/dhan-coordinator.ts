@@ -131,7 +131,7 @@ export class DhanRequestCoordinator {
 
     const make = (family: DhanEndpointFamily): FamilyRuntime => {
       const given = { ...DEFAULT_FAMILY_CONFIG[family], ...(options.families?.[family] ?? {}) };
-      const merged = { cooldownMs: 15_000, maxCooldownMs: 60_000, ...given, maxInFlight: Math.max(1, given.maxInFlight ?? 1), maxGapMs: Math.max(given.minGapMs, given.maxGapMs ?? given.minGapMs) };
+      const merged = { cooldownMs: 15_000, maxCooldownMs: 60_000, ...given, maxInFlight: Math.max(1, Math.floor(given.maxInFlight ?? 1) || 1), maxGapMs: Math.max(given.minGapMs, given.maxGapMs ?? given.minGapMs) };
       return {
         config: merged,
         breaker: new RateLimitBreaker({

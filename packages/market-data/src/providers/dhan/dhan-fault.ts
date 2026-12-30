@@ -148,3 +148,15 @@ export const FAULT_CACHE_MS: Record<Exclude<DhanFaultKind, 'no-market'>, number>
   'rate-limit': 5_000,
   upstream: 3_000,
 };
+
+/**
+ * Why a request never got an answer, in words. `fetch` only says "fetch failed" and keeps the
+ * reason in `cause`: on 29 December 2026 not one chart request reached Dhan all day, and the
+ * log could not tell a name that was not found from a refused connection.
+ */
+export function noAnswerText(err: unknown, timeoutMs: number): string {
+  if (!(err instanceof Error)) return String(err);
+  if (err.name === 'TimeoutError' || err.name === 'AbortError') return `Dhan did not answer within ${Math.round(timeoutMs / 1000)}s`;
+  const { cause } = err as Error & { cause?: { code?: unknown; message?: unknown } }, why = cause?.code ?? cause?.message;
+  return typeof why === 'string' && why ? `${err.message} (${why.slice(0, 120)})` : err.message;
+}

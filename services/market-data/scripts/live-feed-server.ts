@@ -24,6 +24,7 @@ import {
   attachPingSignal,
   type FeedLiveness,
   DhanRequestCoordinator,
+  noAnswerText,
   DhanUpstreamError,
   LastPriceStore,
   MarketTick,
@@ -1489,6 +1490,7 @@ const dhanCoordinator = new DhanRequestCoordinator({
   families: {
     charts: {
       minGapMs: Number(process.env.DHAN_CHARTS_MIN_GAP_MS ?? 220),
+      maxInFlight: Number(process.env.DHAN_CHARTS_MAX_IN_FLIGHT ?? 8),
       maxWaitMs: Number(process.env.DHAN_CHARTS_QUEUE_MAX_WAIT_MS ?? 8_000),
     },
     optionchain: {
@@ -1579,13 +1581,7 @@ async function dhanPost(endpoint: string, body: unknown, options: DhanPostOption
       signal: AbortSignal.timeout(DHAN_REST_TIMEOUT_MS),
     });
   } catch (err) {
-    const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
-    const message = timedOut
-      ? `Dhan did not answer within ${Math.round(DHAN_REST_TIMEOUT_MS / 1000)}s`
-      : err instanceof Error
-        ? err.message
-        : String(err);
-    throw new DhanUpstreamError('upstream', 0, message, endpoint);
+    throw new DhanUpstreamError('upstream', 0, noAnswerText(err, DHAN_REST_TIMEOUT_MS), endpoint);
   }
 
   if (!resp.ok) {
