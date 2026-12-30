@@ -5,6 +5,7 @@ import { OrderSide, OrderStatus, OrderType, OrderValidity, ProductType } from '@
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { MAX_ORDER_PRICE, MAX_ORDER_QUANTITY } from './order-limits';
+import { OrderKeyDto } from './order-once';
 import { OrderService } from './order.service';
 import { PositionService } from './position.service';
 import { PortfolioService } from './portfolio.service';
@@ -33,7 +34,7 @@ class ConvertPositionDto {
   to!: ProductType;
 }
 
-export class PlaceOrderDto {
+export class PlaceOrderDto extends OrderKeyDto {
   @ApiProperty({ description: 'Instrument symbol.', example: 'RELIANCE' })
   @IsString()
   symbol!: string;
@@ -108,6 +109,9 @@ export class PlaceOrderDto {
   @IsString()
   overrideReason?: string;
 }
+
+/** The body of closing a position is only the key. */
+export class ExitPositionDto extends OrderKeyDto {}
 
 export class ModifyOrderDto {
   @ApiProperty({ required: false, minimum: 1 })
@@ -239,8 +243,9 @@ export class SimController {
     @Param('instrumentId') instrumentId: string,
     @Query('productType') productType?: ProductType,
     @Query('quantity', new ParseIntPipe({ optional: true })) quantity?: number,
+    @Body() dto?: ExitPositionDto,
   ) {
-    return this.orderService.exitPosition(req.user.sub, instrumentId, productType ?? 'MIS', quantity);
+    return this.orderService.exitPosition(req.user.sub, instrumentId, productType ?? 'MIS', quantity, dto?.idempotencyKey);
   }
 
   @Get('positions/:instrumentId/convert-preview')

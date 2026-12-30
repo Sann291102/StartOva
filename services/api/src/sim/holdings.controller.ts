@@ -5,8 +5,9 @@ import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { MAX_ORDER_QUANTITY } from './order-limits';
 import { HoldingsService } from './holdings.service';
+import { OrderKeyDto } from './order-once';
 
-export class SellHoldingDto {
+export class SellHoldingDto extends OrderKeyDto {
   @ApiProperty({ minimum: 1, description: 'Units to sell from the settled holding.', example: 10 })
   @IsInt()
   @Min(1)
@@ -35,6 +36,6 @@ export class HoldingsController {
 
   @Post('holdings/:instrumentId/sell')
   sell(@Req() req: any, @Param('instrumentId') instrumentId: string, @Body() dto: SellHoldingDto) {
-    return this.holdings.sell(req.user.sub, instrumentId, dto.quantity);
+    return this.holdings.sell(req.user.sub, instrumentId, dto.quantity, dto.idempotencyKey);
   }
 }

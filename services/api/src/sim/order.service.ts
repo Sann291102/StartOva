@@ -11,6 +11,7 @@ import { announceLeftoverExits, cancelLeftoverExits, type PositionKey } from './
 import { MarketPriceService } from './market-price.service';
 import { istDayKey, todayIstSessionEnd } from './ist-time.util';
 import { ATTRIBUTION_INCLUDE, attributionOf } from './order-attribution';
+import { orderOnce, type PlacedOrder } from './order-once';
 import { summarizeFills } from './round-trip';
 
 export interface PlaceOrderInput {
@@ -68,6 +69,8 @@ export interface PlaceOrderInput {
   reduceOnly?: boolean;
   /** The position the person saw, long above zero. Refused (409) when it is another one by now. MARKET only. */
   expectedPosition?: number;
+  /** Made by the page for one order. Sent again, it gives back that order (see order-once.ts). */
+  idempotencyKey?: string;
 }
 
 /** The 409 a reduce-only order raises when the position is no longer there to reduce. */
@@ -297,7 +300,25 @@ export class OrderService {
     return Math.round(Number(agg._sum.charges ?? 0) * 100) / 100;
   }
 
-  async placeOrder(userId: string, input: PlaceOrderInput): Promise<Order> {
+  /** Places an order, or gives back the one that was placed under the same key. */
+  placeOrder(userId: string, input: PlaceOrderInput): Promise<PlacedOrder> {
+    return orderOnce(
+      this.prisma,
+      userId,
+      input.idempotencyKey,
+      (o) =>
+        o.instrument.symbol === input.symbol.toUpperCase() &&
+        o.side === input.side &&
+        o.type === input.type &&
+        o.productType === (input.productType ?? 'MIS') &&
+        // A waiting order can have been changed since it was sent.
+        (o.type !== 'MARKET' || o.quantity === input.quantity),
+      () => this.placeNew(userId, input),
+      (o) => ({ ...o, alreadyPlaced: true }),
+    );
+  }
+
+  private async placeNew(userId: string, input: PlaceOrderInput): Promise<PlacedOrder> {
     if (!Number.isInteger(input.quantity) || input.quantity <= 0) {
       throw new BadRequestException('Quantity must be a positive integer');
     }
@@ -378,6 +399,7 @@ export class OrderService {
             placedByAgent: input.placedByAgent ?? null,
             executionIntentId: input.executionIntentId ?? null,
             exitOfIntentId: input.exitOfIntentId ?? null,
+            idempotencyKey: input.idempotencyKey ?? null,
           },
         });
         // Same transaction as the order: the trade counter can never drift
@@ -431,6 +453,7 @@ export class OrderService {
           placedByAgent: input.placedByAgent ?? null,
           executionIntentId: input.executionIntentId ?? null,
           exitOfIntentId: input.exitOfIntentId ?? null,
+          idempotencyKey: input.idempotencyKey ?? null,
         },
       });
       await tx.paperWallet.update({
@@ -475,6 +498,7 @@ export class OrderService {
         placedByAgent: input.placedByAgent ?? null,
         executionIntentId: input.executionIntentId ?? null,
         exitOfIntentId: input.exitOfIntentId ?? null,
+        idempotencyKey: input.idempotencyKey ?? null,
       },
     });
     if (!input.placedByAgent) {
@@ -864,20 +888,32 @@ export class OrderService {
    * opposite direction. Reduce-only: if another closer got there first, this is refused (409)
    * rather than opening the opposite position.
    */
-  async exitPosition(userId: string, instrumentId: string, productType: ProductType = 'MIS', quantity?: number): Promise<Order> {
-    const position = await this.prisma.position.findUnique({
-      where: { userId_instrumentId_productType: { userId, instrumentId, productType } },
-      include: { instrument: true },
-    });
-    if (!position || position.quantity === 0) throw new NotFoundException('No open position to exit');
-    return this.placeOrder(userId, {
-      symbol: position.instrument.symbol,
-      side: position.quantity > 0 ? 'SELL' : 'BUY',
-      type: 'MARKET',
-      quantity: quantity ?? Math.abs(position.quantity),
-      productType,
-      reduceOnly: true,
-    });
+  async exitPosition(userId: string, instrumentId: string, productType: ProductType = 'MIS', quantity?: number, idempotencyKey?: string): Promise<PlacedOrder> {
+    const exit = async () => {
+      const position = await this.prisma.position.findUnique({
+        where: { userId_instrumentId_productType: { userId, instrumentId, productType } },
+        include: { instrument: true },
+      });
+      if (!position || position.quantity === 0) throw new NotFoundException('No open position to exit');
+      return this.placeNew(userId, {
+        symbol: position.instrument.symbol,
+        side: position.quantity > 0 ? 'SELL' : 'BUY',
+        type: 'MARKET',
+        quantity: quantity ?? Math.abs(position.quantity),
+        productType,
+        reduceOnly: true,
+        idempotencyKey,
+      });
+    };
+    // "Close 4 of 10" sent twice would close 8: reduce-only does not stop that, the key does.
+    return orderOnce(
+      this.prisma,
+      userId,
+      idempotencyKey,
+      (o) => o.instrumentId === instrumentId && o.type === 'MARKET' && o.productType === productType && (quantity === undefined || o.quantity === quantity),
+      exit,
+      (o) => ({ ...o, alreadyPlaced: true }),
+    );
   }
 
   /** Exits every open position for the user, one MARKET order each. Never
