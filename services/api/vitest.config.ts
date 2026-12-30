@@ -339,6 +339,8 @@ export default defineConfig({
       'src/sim/square-off-recovery.db.spec.ts',
       // One account, simultaneous actions: money and shares must always add up.
       'src/sim/account-consistency.db.spec.ts',
+      // An order whose answer was lost and that is sent again stays one order.
+      'src/sim/order-sent-twice.db.spec.ts',
       'src/sim/order-limits.spec.ts',
       // The read-only check for paper accounts that no longer add up.
       'src/sim/account-check.spec.ts',

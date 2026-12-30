@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, Logger, NotFoundException } from '@nes
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { onPaperAccount } from './account-lock';
+import { orderOnce } from './order-once';
 import { CHARGES_RATE } from './order.service';
 import { MarketPriceService } from './market-price.service';
 import { SettlementService } from './settlement.service';
@@ -137,7 +138,21 @@ export class HoldingsService {
    * `avgCost`; `avgCost` itself never changes on a sell, only `quantity`
    * does (mirrors how Position.avgPrice is untouched by a partial close).
    */
-  async sell(userId: string, instrumentId: string, quantity: number): Promise<HoldingDto | null> {
+  sell(userId: string, instrumentId: string, quantity: number, idempotencyKey?: string): Promise<HoldingDto | null> {
+    return orderOnce(
+      this.prisma,
+      userId,
+      idempotencyKey,
+      (o) => o.instrumentId === instrumentId && o.side === 'SELL' && o.quantity === quantity,
+      () => this.sellNew(userId, instrumentId, quantity, idempotencyKey),
+      async () => {
+        const left = await this.prisma.holding.findUnique({ where: { userId_instrumentId: { userId, instrumentId } }, include: { instrument: true } });
+        return left ? this.toDto(left) : null;
+      },
+    );
+  }
+
+  private async sellNew(userId: string, instrumentId: string, quantity: number, idempotencyKey?: string): Promise<HoldingDto | null> {
     if (!Number.isInteger(quantity) || quantity <= 0) {
       throw new BadRequestException('Quantity must be a positive integer');
     }
@@ -173,6 +188,7 @@ export class HoldingsService {
           filledQuantity: quantity,
           avgFillPrice: fillPrice,
           charges,
+          idempotencyKey: idempotencyKey ?? null,
         },
       });
       await tx.trade.create({
