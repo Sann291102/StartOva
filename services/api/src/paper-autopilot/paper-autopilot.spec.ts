@@ -1,11 +1,13 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { evaluateCompliance } from '../ai/compliance/compliance.rules';
 import { ExecutionProfileService } from '../paper-execution/execution-profile.service';
 import {
+  AUTOPILOT_SELF_GRANT,
   AUTOPILOT_TERMS,
+  AUTOPILOT_TERMS_VERSION,
   DEFAULT_MANDATE,
   MANDATE_BOUNDS,
   PASS_TEXT,
@@ -19,6 +21,7 @@ import {
 } from '../paper-execution/paper-autopilot';
 import { ZONE_AGENT } from '../paper-execution/zone-execution';
 import { ZoneExecutionService } from '../paper-execution/zone-execution.service';
+import { PaperAutopilotService } from './paper-autopilot.service';
 
 const USER = '5d0c1f3e-0000-4000-8000-000000000001';
 
@@ -58,12 +61,13 @@ describe('paper autopilot rules (M5 phase 4)', () => {
     expect(autopilotProfileData(USER, DEFAULT_MANDATE).maxPortfolioExposurePct).toBe(10);
   });
 
-  it('blocks entries while the switch is off or the customer has no access', () => {
-    expect(autopilotEntryBlock({ enabled: false, access: { allowed: true, reason: 'sentinel' }, addon: true })).toMatch(/PAPER_AUTOPILOT/);
-    expect(autopilotEntryBlock({ enabled: true, access: { allowed: false, reason: 'addon_required' }, addon: true })).toMatch(/addon_required/);
-    // Owner pricing 2026-12-22: Intelligence access alone is not enough; the paid add-on is needed too.
-    expect(autopilotEntryBlock({ enabled: true, access: { allowed: true, reason: 'sentinel' }, addon: false })).toMatch(/Autonomous Paper Trading add-on/);
-    expect(autopilotEntryBlock({ enabled: true, access: { allowed: true, reason: 'sentinel' }, addon: true })).toBeNull();
+  it('blocks entries while the switch is off, without Intelligence, or without the current agreement', () => {
+    const access = { allowed: true, reason: 'sentinel' };
+    expect(autopilotEntryBlock({ enabled: false, access, consentCurrent: true })).toMatch(/PAPER_AUTOPILOT/);
+    expect(autopilotEntryBlock({ enabled: true, access: { allowed: false, reason: 'addon_required' }, consentCurrent: true })).toMatch(/addon_required/);
+    expect(autopilotEntryBlock({ enabled: true, access, consentCurrent: false })).toMatch(/has not agreed to the current autopilot terms/);
+    // Owner decision 2026-12-30: Intelligence access is enough, there is no add-on to buy.
+    expect(autopilotEntryBlock({ enabled: true, access, consentCurrent: true })).toBeNull();
   });
 
   it('describes a pass in fixed words only', () => {
@@ -85,9 +89,11 @@ describe('paper autopilot rules (M5 phase 4)', () => {
 describe('zone executor entry gate for autopilot profiles', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  function zone(access?: { decide: (id: string) => Promise<{ allowed: boolean; reason: string }>; hasAutopilotAddon?: (id: string) => Promise<boolean> }) {
+  function zone(access?: { decide: (id: string) => Promise<{ allowed: boolean; reason: string }> }, grantedBy: string | null = AUTOPILOT_SELF_GRANT) {
     const none = {} as never;
-    return new ZoneExecutionService(none, none, none, none, none, none, none, access as never);
+    const findUnique = vi.fn(async (_: { where: { id: string } }) => ({ agentPaperTradingGrantedBy: grantedBy }));
+    const svc = new ZoneExecutionService({ user: { findUnique } } as never, none, none, none, none, none, none, access as never);
+    return Object.assign(svc, { findUnique });
   }
   const autopilot = { name: autopilotProfileName(USER), agent: ZONE_AGENT, accountScope: 'USER_PAPER', accountUserId: USER };
   const operator = { name: 'zone-structure-nse-cash', agent: ZONE_AGENT, accountScope: 'SYSTEM_PAPER', accountUserId: 'sys' };
@@ -131,25 +137,100 @@ describe('zone executor entry gate for autopilot profiles', () => {
     expect((await zone({ decide: boom }).entryGate(autopilot)).allowed).toBe(false);
   });
 
-  it('refuses autopilot entries without the paid add-on, even with Intelligence access', async () => {
+  it('refuses new entries until the customer has agreed to the current terms, read from their own row', async () => {
     platformOn();
     vi.stubEnv('PAPER_AUTOPILOT', 'on');
     const decide = vi.fn(async () => ({ allowed: true, reason: 'sentinel' }));
-    const hasAutopilotAddon = vi.fn(async () => false);
-    const g = await zone({ decide, hasAutopilotAddon }).entryGate(autopilot);
-    expect(g.allowed).toBe(false);
-    expect(g.reason).toMatch(/Autonomous Paper Trading add-on/);
-    expect(hasAutopilotAddon).toHaveBeenCalledWith(USER);
+    for (const grantedBy of ['customer:self (autopilot-terms-v1)', 'operator:ops', null]) {
+      const z = zone({ decide }, grantedBy);
+      const g = await z.entryGate(autopilot);
+      expect(g.allowed, String(grantedBy)).toBe(false);
+      expect(g.reason).toMatch(/current autopilot terms/);
+      expect(z.findUnique.mock.calls[0]![0]!.where).toEqual({ id: USER });
+    }
   });
 
-  it('allows autopilot entries only with the switch on, access, the add-on, and the platform open', async () => {
+  it('allows autopilot entries with the switch on, Intelligence access, the agreement and the platform open', async () => {
     platformOn();
     vi.stubEnv('PAPER_AUTOPILOT', 'on');
     const decide = vi.fn(async () => ({ allowed: true, reason: 'sentinel' }));
-    const hasAutopilotAddon = vi.fn(async () => true);
-    expect((await zone({ decide, hasAutopilotAddon }).entryGate(autopilot)).allowed).toBe(true);
+    expect(await zone({ decide }).entryGate(autopilot)).toMatchObject({ allowed: true });
     vi.stubEnv('ZONE_PAPER_EXECUTION', 'off');
-    expect((await zone({ decide, hasAutopilotAddon }).entryGate(autopilot)).allowed).toBe(false);
+    expect((await zone({ decide }).entryGate(autopilot)).allowed).toBe(false);
+  });
+});
+
+/**
+ * The customer's own steps. Only the edges are stand-ins (the database rows, the
+ * access decision and the account check); the rules under test are the service's.
+ */
+describe('a customer turns the autopilot on with Intelligence alone (owner decision 2026-12-30)', () => {
+  function harness(opts: { allowed?: boolean; grantedBy?: string | null; enabled?: boolean } = {}) {
+    const user = { agentPaperTradingEnabledAt: opts.grantedBy ? new Date('2026-12-25T04:00:00Z') : null, agentPaperTradingGrantedBy: opts.grantedBy ?? null };
+    let profile: Record<string, unknown> | null = opts.enabled === undefined ? null : { id: 'p1', enabled: opts.enabled, accountUserId: USER, agent: ZONE_AGENT, ...DEFAULT_MANDATE };
+    const executionProfile = {
+      findUnique: async () => profile,
+      upsert: async (a: { create: Record<string, unknown>; update: Record<string, unknown> }) => (profile = profile ? { ...profile, ...a.update } : { id: 'p1', ...a.create }),
+      update: async (a: { data: Record<string, unknown> }) => (profile = { ...profile, ...a.data }),
+    };
+    const prisma = {
+      user: { findUnique: async () => user },
+      executionProfile,
+      executionPosition: { count: async () => 0 },
+      auditEvent: { create: async () => ({}) },
+      $transaction: async (work: unknown) => (typeof work === 'function' ? work(prisma) : Promise.all(work as Promise<unknown>[])),
+    };
+    const accounts = {
+      setAgentPaperTrading: async (_id: string, on: boolean, by: string) => {
+        user.agentPaperTradingEnabledAt = on ? new Date() : null;
+        user.agentPaperTradingGrantedBy = on ? by : null;
+      },
+      authorize: async () => ({ authorized: user.agentPaperTradingEnabledAt !== null, reason: null }),
+    };
+    // No add-on question exists any more: a service that still asked for one would fail here.
+    const access = { decide: async () => (opts.allowed === false ? { allowed: false, reason: 'no_sentinel' } : { allowed: true, reason: 'sentinel' }) };
+    const svc = new PaperAutopilotService(prisma as never, access as never, accounts as never, { state: () => null } as never);
+    return { svc, user, running: () => profile?.enabled === true };
+  }
+
+  it('agree, set limits, start, pause and withdraw all work, in that order', async () => {
+    const h = harness();
+    await expect(h.svc.setMandate(USER, DEFAULT_MANDATE)).rejects.toBeInstanceOf(ConflictException);
+    await expect(h.svc.start(USER)).rejects.toBeInstanceOf(ConflictException);
+    expect((await h.svc.consent(USER, AUTOPILOT_TERMS_VERSION)).consent).toMatchObject({ given: true, current: true });
+    expect(h.user.agentPaperTradingGrantedBy).toBe(AUTOPILOT_SELF_GRANT);
+    await expect(h.svc.start(USER)).rejects.toThrow('Set your limits first.');
+    expect(await h.svc.setMandate(USER, DEFAULT_MANDATE)).toMatchObject({ running: false, mandate: DEFAULT_MANDATE });
+    expect((await h.svc.start(USER)).running).toBe(true);
+    await h.svc.pause(USER);
+    expect(h.running()).toBe(false);
+    await h.svc.start(USER);
+    await h.svc.withdraw(USER);
+    expect(h.running()).toBe(false);
+    expect(h.user.agentPaperTradingGrantedBy).toBeNull();
+  });
+
+  it('the status no longer mentions an add-on', async () => {
+    expect(JSON.stringify(await harness().svc.status(USER))).not.toMatch(/add-?on/i);
+  });
+
+  it('without Intelligence nothing can be switched on, but pause and withdraw still work', async () => {
+    const h = harness({ allowed: false, grantedBy: AUTOPILOT_SELF_GRANT, enabled: true });
+    await expect(h.svc.consent(USER, AUTOPILOT_TERMS_VERSION)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(h.svc.setMandate(USER, DEFAULT_MANDATE)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(h.svc.start(USER)).rejects.toBeInstanceOf(ForbiddenException);
+    await h.svc.withdraw(USER);
+    expect(h.running()).toBe(false);
+  });
+
+  it('an agreement to the earlier terms is not the current one, and has to be given again', async () => {
+    expect(AUTOPILOT_TERMS_VERSION).toBe('autopilot-terms-v2');
+    const h = harness({ grantedBy: 'customer:self (autopilot-terms-v1)', enabled: false });
+    expect((await h.svc.status(USER)).consent).toMatchObject({ given: true, current: false });
+    await expect(h.svc.start(USER)).rejects.toBeInstanceOf(ConflictException);
+    await expect(h.svc.consent(USER, 'autopilot-terms-v1')).rejects.toBeInstanceOf(ConflictException);
+    await h.svc.consent(USER, AUTOPILOT_TERMS_VERSION);
+    expect((await h.svc.start(USER)).running).toBe(true);
   });
 });
 

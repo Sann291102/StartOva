@@ -21,8 +21,13 @@ import { ZONE_AGENT, ZONE_STRATEGY_ID } from './zone-execution';
 export const AUTOPILOT_PREFIX = 'autopilot-';
 /** The zone agent's market list name, as on the operator's zone profile. */
 export const AUTOPILOT_SYMBOL = 'NSE_FNO_STOCKS';
-/** Bumped whenever the terms text changes; consent is recorded against it. */
-export const AUTOPILOT_TERMS_VERSION = 'autopilot-terms-v1';
+/**
+ * Bumped whenever what the customer agrees to changes; consent is recorded against it.
+ * v2 (2026-12-30): the same points, and the box also names the Privacy Policy.
+ */
+export const AUTOPILOT_TERMS_VERSION = 'autopilot-terms-v2';
+/** Written to `User.agentPaperTradingGrantedBy` by the customer's own act. Anything else is not the current agreement. */
+export const AUTOPILOT_SELF_GRANT = `customer:self (${AUTOPILOT_TERMS_VERSION})`;
 
 /** What the customer agrees to. Plain words; no instruction to trade anything. */
 export const AUTOPILOT_TERMS: readonly string[] = [
@@ -123,18 +128,17 @@ export function autopilotProfileData(userId: string, m: AutopilotMandate) {
   };
 }
 
-/** The add-on capability (owner pricing 2026-12-22): Autonomous Paper Trading is sold on top of Intelligence. */
-export const AUTOPILOT_ADDON_CAPABILITY = 'paper_autopilot';
-
 /**
  * Why entries are closed for an autopilot profile this pass, or null when open.
  * The autopilot only ever acts on Intelligence evidence records (it is the
- * zone agent), so it needs both: Intelligence access, and the paid add-on.
+ * zone agent), so it needs Intelligence access, which includes it (owner
+ * decision 2026-12-30: no add-on), and the customer's agreement to the terms as
+ * they are now: after a change it opens nothing new until they agree again.
  */
-export function autopilotEntryBlock(input: { enabled: boolean; access: { allowed: boolean; reason: string }; addon: boolean }): string | null {
+export function autopilotEntryBlock(input: { enabled: boolean; access: { allowed: boolean; reason: string }; consentCurrent: boolean }): string | null {
   if (!input.enabled) return 'PAPER_AUTOPILOT is not "on": customer autopilot entries are off platform-wide (exits and recovery still run).';
   if (!input.access.allowed) return `The customer has no Intelligence access (${input.access.reason}): no new paper entries (exits and recovery still run).`;
-  if (!input.addon) return 'The customer has no Autonomous Paper Trading add-on: no new paper entries (exits and recovery still run).';
+  if (!input.consentCurrent) return 'The customer has not agreed to the current autopilot terms: no new paper entries (exits and recovery still run).';
   return null;
 }
 

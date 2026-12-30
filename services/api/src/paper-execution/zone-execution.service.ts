@@ -16,7 +16,7 @@ import { modelPaperFill, reconcileFill } from './execution-fill';
 import { assessFreshness } from './execution-freshness';
 import { istParts } from './execution-identity';
 import { OMS_REJECTED, SESSION_OPEN_MINUTE, SUBMISSION_RAISED, type PolicyCheck } from './execution-policy';
-import { autopilotEnabled, autopilotEntryBlock, isAutopilotProfile } from './paper-autopilot';
+import { AUTOPILOT_SELF_GRANT, autopilotEnabled, autopilotEntryBlock, isAutopilotProfile } from './paper-autopilot';
 import { PositionManagerService } from './position-manager.service';
 import {
   ORPHAN_GRACE_MS,
@@ -268,25 +268,29 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Whether this pass may enter. The platform switches first; a customer
-   * autopilot profile (M5 phase 4) additionally needs PAPER_AUTOPILOT=on and
-   * the customer's current Intelligence access. Exits and recovery run either
+   * autopilot profile (M5 phase 4) additionally needs PAPER_AUTOPILOT=on, the
+   * customer's current Intelligence access and their agreement to the current
+   * terms. Exits and recovery run either
    * way, so switching the autopilot off never strands an open position.
    */
   async entryGate(p: { name: string; agent: string; accountScope: string; accountUserId: string }): Promise<{ allowed: boolean; reason: string }> {
     const base = zoneEntriesAllowed();
     if (!base.allowed || !isAutopilotProfile(p)) return base;
     let access: { allowed: boolean; reason: string } = { allowed: false, reason: 'access check unavailable' };
-    let addon = false;
+    let consentCurrent = false;
     if (autopilotEnabled() && this.intelligenceAccess) {
       try {
         const d = await this.intelligenceAccess.decide(p.accountUserId);
         access = { allowed: d.allowed, reason: d.reason };
-        addon = await this.intelligenceAccess.hasAutopilotAddon(p.accountUserId);
+        if (d.allowed) {
+          const u = await this.prisma.user.findUnique({ where: { id: p.accountUserId }, select: { agentPaperTradingGrantedBy: true } });
+          consentCurrent = u?.agentPaperTradingGrantedBy === AUTOPILOT_SELF_GRANT;
+        }
       } catch (err) {
         access = { allowed: false, reason: `access check failed: ${(err as Error).message}` };
       }
     }
-    const block = autopilotEntryBlock({ enabled: autopilotEnabled(), access, addon });
+    const block = autopilotEntryBlock({ enabled: autopilotEnabled(), access, consentCurrent });
     return block ? { allowed: false, reason: block } : base;
   }
 
