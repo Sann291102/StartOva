@@ -82,8 +82,15 @@ interface Gathered { envelopes: ToolEnvelope<unknown>[]; summary: ResearchBundle
 
 /** After this long the prices in an earlier turn are history, and the model is told so. */
 const OLD_TURN_MS = 30 * 60_000;
-export const aged = (content: string, at: Date | undefined, now: Date) =>
-  at && now.getTime() - at.getTime() > OLD_TURN_MS ? `[Said on ${istTime(at.toISOString())} IST. Prices and levels in it are of that time, not of now.]\n${content}` : content;
+/** An earlier turn is there for the thread of the talk. A longer one is cut, so nobody can fill the prompt with the past. */
+const EARLIER_TURN_MAX = 1_500;
+interface EarlierTurn { role: string; content: string; createdAt?: Date; provenance?: unknown }
+/** An earlier turn as the model gets it: with its age, and with who said it when the page answered and not the model. */
+export function earlierTurn({ role, content, createdAt, provenance }: EarlierTurn, now: Date): string {
+  const old = createdAt && now.getTime() - createdAt.getTime() > OLD_TURN_MS ? `[Said on ${istTime(createdAt.toISOString())} IST. Prices and levels in it are of that time, not of now.]\n` : '';
+  const page = role === 'assistant' && (provenance as { local?: unknown } | null | undefined)?.local === true ? '[Shown by the app itself, not said by you.]\n' : '';
+  return `${old}${page}${content.length > EARLIER_TURN_MAX ? `${content.slice(0, EARLIER_TURN_MAX)} …` : content}`;
+}
 
 const CAPABILITY_REPLY = (name: string) =>
   [
@@ -575,7 +582,7 @@ export class OrchestratorService {
     classification: Classification;
     evidence: MarketEvidence;
     pageContext?: PageContext;
-    history: Array<{ role: string; content: string; createdAt?: Date }>;
+    history: EarlierTurn[];
     now: Date;
     question: string;
     coordinatorBlock?: string;
@@ -611,7 +618,7 @@ export class OrchestratorService {
     for (const turn of history.slice(-8)) {
       messages.push({
         role: turn.role === 'assistant' ? 'assistant' : 'user',
-        content: aged(turn.content, turn.createdAt, now),
+        content: earlierTurn(turn, now),
       });
     }
     messages.push({ role: 'user', content: question });
