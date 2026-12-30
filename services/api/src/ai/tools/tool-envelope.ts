@@ -61,7 +61,8 @@ export const TOOL_TIMEOUT_MS = 8_000;
 export const MAX_TOOL_LOOP_MS = 25_000;
 
 /**
- * Closed list of the 15 tool names approved by the StartOva AI Blueprint.
+ * Closed list of the tool names Tara may call: the StartOva AI Blueprint, and since
+ * 2026-12-30 the chart, the statistics, the agents' findings and the caller's own paper trades.
  * Order, trade, billing, broker-credential, account-deletion, admin, and
  * agent start/stop capabilities are intentionally absent from this list.
  */
@@ -75,6 +76,13 @@ export const TARA_TOOL_NAMES = [
   'get_structure_findings',
   'get_footprint_summary',
   'get_chart_context',
+  'get_drawing_metadata',
+  'get_market_structure',
+  'get_quant_context',
+  'get_agent_observations',
+  'get_historical_decisions',
+  'create_chart_drawing',
+  'remove_chart_drawing',
   'compare_instruments',
   'get_company_research',
   'get_market_news',

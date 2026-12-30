@@ -21,7 +21,7 @@ export interface ResearchBundleSummary {
 }
 
 const COORDINATOR_TRIGGER_RE =
-  /\b(why|compare|comparison|versus|\bvs\b|diverge|divergence|holding up|unusual|contradict|disagree|conflict|brief|overview|rotate|rotation|breadth|participation|previous analysis|post[- ]?mortem|incorrect|wrong|360|deep dive|investigate|explain what happened)\b/i;
+  /\b(why|compare|comparison|versus|\bvs\b|diverge|divergence|holding up|unusual|contradict|disagree|conflict|brief|overview|rotate|rotation|breadth|participation|previous analysis|post[- ]?mortem|incorrect|wrong|360|deep dive|investigate|explain what happened|revers\w*|happened|changed|agents?|identif\w+|break ?outs?|break ?downs?|momentum|regime|volatil\w*|usual|structure|strateg\w+|decisions?|long(-| )side|short(-| )side|long positions?|short positions?|suddenly|from the beginning|statistic\w*|risk)\b/i;
 
 /**
  * Decide whether a question benefits from parallel multi-source evidence
@@ -36,16 +36,20 @@ export function shouldUseCoordinator(question: string, specialist: Specialist): 
  * Select the minimal, relevant read-only tool calls for a coordinated
  * investigation. Uses only tools inside Tara's approved 15-tool registry.
  */
-export function selectCoordinatorTools(question: string): Array<{ name: string; args: Record<string, unknown> }> {
+export function selectCoordinatorTools(question: string, focus: { symbol?: string | null; timeframe?: string | null } = {}): Array<{ name: string; args: Record<string, unknown> }> {
   const q = question.toLowerCase();
+  const { symbol: about } = focus, own = /\b(strateg\w+|decisions?|my trades?|paper trades?|long(-| )side|long positions?|short positions?|trades? .*\b(lose|lost|wrong))\b/i.test(q);
   const plan: Array<{ name: string; args: Record<string, unknown> }> = [
+    // One instrument is meant: its own bars, its own past and the agents that follow it come first.
+    ...(about ? [{ name: 'get_market_structure', args: { symbol: about, ...(focus.timeframe ? { timeframe: focus.timeframe } : {}) } }, { name: 'get_agent_observations', args: { symbol: about } }, { name: 'get_quant_context', args: { symbol: about } }] : []),
+    ...(own ? [{ name: 'get_historical_decisions', args: { days: 7 } }] : []),
     { name: 'get_market_overview', args: {} },
     { name: 'get_market_breadth', args: {} },
     { name: 'get_sector_performance', args: {} },
   ];
 
   if (/\b(option|oi|pcr|iv|expiry|max pain|call|put|derivatives|vix|banknifty|nifty)\b/i.test(q)) {
-    const symbol = /\bbank\s*nifty\b/i.test(q) ? 'BANKNIFTY' : 'NIFTY';
+    const symbol = /\bbank\s*nifty\b/i.test(q) ? 'BANKNIFTY' : about ?? 'NIFTY';
     plan.push({ name: 'get_derivatives_summary', args: { symbol } });
   }
 
@@ -65,7 +69,7 @@ export function selectCoordinatorTools(question: string): Array<{ name: string; 
     plan.push({ name: 'search_knowledge_and_research', args: { query: question.slice(0, 200), limit: 4 } });
   }
 
-  return plan.slice(0, 6);
+  return plan.slice(0, about || own ? 8 : 6);
 }
 
 function envelopeKind(tool: string): EvidenceRef['kind'] {
@@ -84,7 +88,15 @@ function envelopeKind(tool: string): EvidenceRef['kind'] {
       return 'derivatives';
     case 'get_structure_findings':
     case 'get_previous_analysis':
+    case 'get_market_structure':
+    case 'get_agent_observations':
+    case 'get_drawing_metadata':
+    case 'get_chart_context':
       return 'structure';
+    case 'get_quant_context':
+      return 'candle';
+    case 'get_historical_decisions':
+      return 'agent_run';
     case 'get_market_news':
       return 'news';
     case 'get_company_research':
@@ -208,6 +220,19 @@ export function analyzeEvidenceBundle(envelopes: ToolEnvelope<unknown>[]): Resea
     }
   }
 
+  // Check 4: the agents that looked at one stock, against each other.
+  const agentsEnv = byTool.get('get_agent_observations');
+  const agents = agentsEnv?.data as { conflicts?: string[]; sides?: Array<{ side?: string; state?: string }> } | null | undefined;
+  for (const conflict of agents?.conflicts ?? []) {
+    contradictions.push({ topic: 'Agents of one record', evidenceA: conflict, evidenceB: 'see the votes', explanation: 'Each agent reads one thing. Say who agrees and who does not, and leave it open.' });
+  }
+
+  // Check 5: the structure of the instrument against the breadth of the market, and against its own day.
+  const structure = byTool.get('get_market_structure')?.data as { symbol?: string; structure?: { state?: string }; session?: { direction?: string } | null } | null | undefined;
+  const state = structure?.structure?.state, day = structure?.session?.direction;
+  if (state === 'uptrend' && day === 'bearish') contradictions.push({ topic: `${structure?.symbol} structure vs its day`, evidenceA: 'higher highs and higher lows on finished bars', evidenceB: 'the day is below its open', explanation: 'Swings confirm late: the day can turn before the structure does.' });
+  if (state === 'downtrend' && day === 'bullish') contradictions.push({ topic: `${structure?.symbol} structure vs its day`, evidenceA: 'lower highs and lower lows on finished bars', evidenceB: 'the day is above its open', explanation: 'Swings confirm late: the day can turn before the structure does.' });
+
   let agreement: AgreementBand;
   if (evidenceRefs.length < 2) {
     agreement = 'Insufficient data';
@@ -259,7 +284,7 @@ export function formatCoordinatorBlock(
     lines.push(JSON.stringify(env.data).slice(0, 1800));
   }
 
-  return lines.join('\n').slice(0, 9_000);
+  return lines.join('\n').slice(0, 12_000);
 }
 
 @Injectable()
@@ -268,8 +293,8 @@ export class ResearchCoordinatorService {
     return shouldUseCoordinator(question, specialist);
   }
 
-  planTools(question: string) {
-    return selectCoordinatorTools(question);
+  planTools(question: string, focus?: { symbol?: string | null; timeframe?: string | null }) {
+    return selectCoordinatorTools(question, focus);
   }
 
   audit(envelopes: ToolEnvelope<unknown>[]): ResearchBundleSummary {

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Prisma, type AiConversation, type AiInputMode, type AiMessage } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { PersonaService } from '../persona/persona.service';
@@ -14,6 +14,21 @@ export interface AppendMessageInput {
   provenance?: unknown;
 }
 
+/** Which thread a turn goes to, and the chart it is about. */
+export interface ThreadChoice {
+  /** Go on with this one. It has to belong to the person, or it is not found. */
+  conversationId?: string;
+  /** Start another one, whatever is open. */
+  fresh?: boolean;
+  symbol?: string;
+  timeframe?: string;
+}
+
+/** The name of a thread is its first question, up to this many characters. */
+export const TITLE_MAX = 80;
+const SEARCH_MAX = 80;
+const titleOf = (text: string) => text.replace(/\s+/g, ' ').trim().slice(0, TITLE_MAX);
+
 /**
  * Persistent conversations with the trading-day lifecycle
  * (`AI-CONVERSATION-LIFECYCLE.md`).
@@ -27,13 +42,22 @@ export interface AppendMessageInput {
  * left this open; lazy is the choice, and the reason is here rather than in a
  * commit message.
  *
+ * ## Several threads a day
+ *
+ * The day still has one thread that goes on by itself: the newest of the day. The person
+ * can start another one, and go on with an older one by its id. An older thread keeps its
+ * own turns, so nothing of one talk reaches the next.
+ *
  * ## Concurrency
  *
- * `@@unique([userId, tradingDay])` is the correctness guarantee. Two requests
- * racing on the first message of the day both try to create; one wins, the
- * loser catches P2002 and reads the winner's row. The alternative — checking
- * then creating — has a window in which a user gets two threads for one day
- * and the UI silently shows half their conversation.
+ * Two first messages at the same moment must not make two threads. Threads are looked for
+ * and made inside one transaction that holds a lock of that person, so the second request
+ * waits and then finds the thread of the first.
+ *
+ * ## Deleting
+ *
+ * "Delete" takes a thread off every list and out of every prompt at once. The row stays
+ * until the account goes (`STARTOVA-OS.md` §2.7: archive, never delete).
  */
 @Injectable()
 export class ConversationService {
@@ -45,44 +69,31 @@ export class ConversationService {
   ) {}
 
   /**
-   * The user's thread for the current trading day, creating it if needed and
-   * archiving a stale one on the way past.
+   * The thread a turn belongs to: the one that is named, a new one when asked for, otherwise
+   * the newest of this trading day, made when there is none.
    */
-  async active(userId: string, now: Date = new Date()): Promise<AiConversation> {
+  async active(userId: string, now: Date = new Date(), choice: ThreadChoice = {}): Promise<AiConversation> {
+    if (choice.conversationId) {
+      const named = await this.prisma.aiConversation.findFirst({ where: { id: choice.conversationId, userId, deletedAt: null } });
+      if (!named) throw new NotFoundException('This conversation does not exist.');
+      return named;
+    }
     const day = tradingDayDate(now);
-
-    const existing = await this.prisma.aiConversation.findUnique({
-      where: { userId_tradingDay: { userId, tradingDay: day } },
-    });
-    if (existing) {
-      // Re-activate defensively: a thread for today should not be archived,
-      // but if it somehow is, resuming beats stranding the user's history.
-      if (existing.status === 'archived') {
-        return this.prisma.aiConversation.update({
-          where: { id: existing.id },
-          data: { status: 'active', archivedAt: null },
-        });
-      }
-      return existing;
+    if (!choice.fresh) {
+      const open = await this.newestOf(this.prisma, userId, day);
+      if (open) return open;
     }
-
     await this.archiveStale(userId, day, now);
-
     const personaName = await this.persona.nameFor(userId);
-    try {
-      return await this.prisma.aiConversation.create({
-        data: { userId, tradingDay: day, personaName, status: 'active' },
-      });
-    } catch (err) {
-      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        // Lost the race. The winner's row is the right one.
-        const won = await this.prisma.aiConversation.findUnique({
-          where: { userId_tradingDay: { userId, tradingDay: day } },
-        });
-        if (won) return won;
-      }
-      throw err;
-    }
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`ai-conversation:${userId}`}, 0))`;
+      const made = choice.fresh ? null : await this.newestOf(tx, userId, day);
+      return made ?? tx.aiConversation.create({ data: { userId, tradingDay: day, personaName, status: 'active' } });
+    });
+  }
+
+  private newestOf(db: Pick<Prisma.TransactionClient, 'aiConversation'>, userId: string, day: Date): Promise<AiConversation | null> {
+    return db.aiConversation.findFirst({ where: { userId, tradingDay: day, deletedAt: null }, orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'first' } }, { startedAt: 'desc' }] });
   }
 
   /**
@@ -106,8 +117,9 @@ export class ConversationService {
     userId: string,
     input: AppendMessageInput,
     now: Date = new Date(),
+    choice: ThreadChoice = {},
   ): Promise<AiMessage> {
-    const conversation = await this.active(userId, now);
+    const conversation = await this.active(userId, now, choice);
     const [message] = await this.prisma.$transaction([
       this.prisma.aiMessage.create({
         data: {
@@ -123,7 +135,11 @@ export class ConversationService {
       }),
       this.prisma.aiConversation.update({
         where: { id: conversation.id },
-        data: { lastMessageAt: now },
+        data: {
+          lastMessageAt: now,
+          ...(conversation.title === null && input.role === 'user' ? { title: titleOf(input.content) } : {}),
+          ...(choice.symbol ? { symbol: choice.symbol, timeframe: choice.timeframe ?? null } : {}),
+        },
       }),
     ]);
     return message;
@@ -142,9 +158,7 @@ export class ConversationService {
     now: Date = new Date(),
   ): Promise<{ conversation: AiConversation; messages: AiMessage[]; rollsAt: Date } | null> {
     const day = tradingDayDate(now);
-    const conversation = await this.prisma.aiConversation.findUnique({
-      where: { userId_tradingDay: { userId, tradingDay: day } },
-    });
+    const conversation = await this.newestOf(this.prisma, userId, day);
     if (!conversation) {
       await this.archiveStale(userId, day, now);
       return null;
@@ -159,29 +173,34 @@ export class ConversationService {
     return { conversation, messages: messages.reverse(), rollsAt: nextRollAt(now) };
   }
 
-  /** Recent context for the model: the last N turns of the active thread. */
-  async recentTurns(userId: string, limit = 12, now: Date = new Date()) {
-    const restored = await this.restore(userId, limit, now);
-    return restored?.messages ?? [];
+  /** Recent context for the model: the last turns of the thread that goes on, and of no other. */
+  async recentTurns(userId: string, limit = 12, now: Date = new Date(), choice: ThreadChoice = {}): Promise<AiMessage[]> {
+    if (choice.fresh) return [];
+    if (!choice.conversationId) return (await this.restore(userId, limit, now))?.messages ?? [];
+    const { id } = await this.active(userId, now, choice);
+    return (await this.prisma.aiMessage.findMany({ where: { conversationId: id }, orderBy: { createdAt: 'desc' }, take: limit })).reverse();
   }
 
-  /** Archived threads, newest first — the history view. */
-  async history(userId: string, take = 30, skip = 0) {
+  /** The person's threads, the newest talk first. With `search`, those with these words in the name or in a message. */
+  async history(userId: string, take = 30, skip = 0, search?: string) {
+    const words = search?.trim().slice(0, SEARCH_MAX), has = words ? { contains: words.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const } : null;
     return this.prisma.aiConversation.findMany({
-      where: { userId, status: 'archived' },
-      orderBy: { tradingDay: 'desc' },
+      where: { userId, deletedAt: null, messages: { some: {} }, ...(has ? { OR: [{ title: has }, { symbol: has }, { messages: { some: { content: has } } }] } : {}) },
+      orderBy: [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { startedAt: 'desc' }],
       take,
       skip,
-      select: {
-        id: true,
-        tradingDay: true,
-        personaName: true,
-        startedAt: true,
-        lastMessageAt: true,
-        archivedAt: true,
-        _count: { select: { messages: true } },
-      },
+      select: { id: true, title: true, symbol: true, timeframe: true, status: true, tradingDay: true, personaName: true, startedAt: true, lastMessageAt: true, archivedAt: true, _count: { select: { messages: true } } },
     });
+  }
+
+  /** Another name for a thread of theirs. False when there is none. */
+  async rename(userId: string, id: string, title: string): Promise<boolean> {
+    return (await this.prisma.aiConversation.updateMany({ where: { id, userId, deletedAt: null }, data: { title: titleOf(title) } })).count > 0;
+  }
+
+  /** Off every list and out of every prompt, at once. False when there is none. */
+  async remove(userId: string, id: string, now: Date = new Date()): Promise<boolean> {
+    return (await this.prisma.aiConversation.updateMany({ where: { id, userId, deletedAt: null }, data: { deletedAt: now, status: 'archived', archivedAt: now } })).count > 0;
   }
 
   /**
@@ -194,7 +213,7 @@ export class ConversationService {
    */
   async messagesOf(userId: string, conversationId: string, take = 200, skip = 0) {
     const conversation = await this.prisma.aiConversation.findFirst({
-      where: { id: conversationId, userId },
+      where: { id: conversationId, userId, deletedAt: null },
       select: { id: true },
     });
     if (!conversation) return null;
