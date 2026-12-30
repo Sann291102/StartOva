@@ -106,7 +106,7 @@ test('only the part on screen counts: earlier bars on screen, an earlier gap', a
     await page.mouse.up();
     await page.waitForTimeout(700);
   }
-  const answer = await ask(page, 'Draw only one latest FVG', /^(?=.*fvg zones are on the chart).*The latest fair value gap on screen: .*drew 1\b|There is no fair value gap on the part of the chart you see.*drew 0\b/);
+  const answer = await ask(page, 'Draw only one latest FVG', /^(?:(?=.*fvg zones are on the chart).*The latest fair value gap on screen: .*drew 1\b|.*There is no fair value gap on the part of the chart you see.*drew 0\b)/);
   if (/There is no fair value gap/.test(answer)) {
     expect(answer).toContain('so I drew nothing');
     expect(answer).not.toMatch(NAMED);
