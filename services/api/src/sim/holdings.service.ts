@@ -11,6 +11,8 @@ type HoldingWithInstrument = Prisma.HoldingGetPayload<{ include: { instrument: t
 
 export interface HoldingDto {
   id: string;
+  /** Only after a sale: it was sent again, and this is what the first one left. */
+  alreadyPlaced?: true;
   instrumentId: string;
   symbol: string;
   displayName: string;
@@ -147,7 +149,7 @@ export class HoldingsService {
       () => this.sellNew(userId, instrumentId, quantity, idempotencyKey),
       async () => {
         const left = await this.prisma.holding.findUnique({ where: { userId_instrumentId: { userId, instrumentId } }, include: { instrument: true } });
-        return left ? this.toDto(left) : null;
+        return left ? { ...(await this.toDto(left)), alreadyPlaced: true as const } : null;
       },
     );
   }
