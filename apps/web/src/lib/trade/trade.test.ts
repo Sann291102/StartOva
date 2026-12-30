@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { INDICATOR_GROUPS, inGroups } from '../charts/vela/useIndicators';
 import type { DhanOptionLeg } from '../dhanLiveFeed';
+import { legPriceText } from '../learning/describe';
 import { payoffAt, profileOf } from '../learning/payoff';
 import type { ResolvedLeg } from '../learning/types';
 import { addLeg, MOST_LEGS, type BasketLeg } from '../store/strategyBasketStore';
@@ -128,6 +129,22 @@ describe('the strategy basket', () => {
     expect(p.maxLoss! * 65).toBeCloseTo(-3066.7, 1);
     expect(p.breakevens[0]).toBeCloseTo(9047.18, 0);
     expect(payoffAt(legs, 9200, 9000)).toBeCloseTo(52.82);
+  });
+  it('names only the ends of a stretch that neither gains nor loses', () => {
+    const l = (action: 'BUY' | 'SELL', kind: 'CE' | 'PE', strikePrice: number): ResolvedLeg => ({ action, kind, strike: '', strikeOffset: 0, ratio: 1, expiry: 'near', strikePrice, premium: 0 });
+    const condor = profileOf([l('SELL', 'CE', 9100), l('BUY', 'CE', 9200), l('SELL', 'PE', 8900), l('BUY', 'PE', 8800)], 9000, 50);
+    expect(condor.breakevens).toHaveLength(2);
+    expect(Math.abs(condor.breakevens[0]! - 8900)).toBeLessThan(5);
+    expect(Math.abs(condor.breakevens[1]! - 9100)).toBeLessThan(5);
+    const call = profileOf([l('BUY', 'CE', 9000)], 9000, 50);
+    expect(call.breakevens).toHaveLength(1);
+    expect(Math.abs(call.breakevens[0]! - 9000)).toBeLessThan(5);
+  });
+  it('shows a worthless option as 0, never at the price of the share', () => {
+    const l = (kind: ResolvedLeg['kind'], premium: number): ResolvedLeg => ({ action: 'BUY', kind, strike: '', strikeOffset: 0, ratio: 1, expiry: 'near', strikePrice: 9100, premium });
+    expect(legPriceText(l('CE', 0), 9000)).toBe('0.00');
+    expect(legPriceText(l('PE', 49.64), 9000)).toBe('49.64');
+    expect(legPriceText(l('FUT', 0), 9000)).toBe('₹9,000');
   });
 });
 

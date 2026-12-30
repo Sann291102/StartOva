@@ -25,7 +25,7 @@ import type { OrderType, ProductType } from '@prisma/client';
  */
 
 /** Bumped whenever a change to the simulator could move a number. */
-export const ENGINE_VERSION = '1.1.0';
+export const ENGINE_VERSION = '1.2.0';
 
 /**
  * The minimum number of trades below which a ratio metric is noise rather than

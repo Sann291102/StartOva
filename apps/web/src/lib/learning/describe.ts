@@ -1,3 +1,4 @@
+import { fmt, inr } from '@/lib/format';
 import type { PayoffZone } from './payoff';
 import type { ResolvedLeg } from './types';
 
@@ -70,6 +71,11 @@ export function centredOn(legs: ResolvedLeg[]): string {
 export function legRole(leg: ResolvedLeg): string {
   const kind = leg.kind === 'CE' ? 'call' : leg.kind === 'PE' ? 'put' : leg.kind.toLowerCase();
   return `${leg.action === 'BUY' ? 'long' : 'short'} ${kind}`;
+}
+
+/** The price of a leg: an option's own premium, zero included; the price of the share or future otherwise. */
+export function legPriceText(leg: ResolvedLeg, spot: number): string {
+  return leg.kind === 'CE' || leg.kind === 'PE' ? fmt(leg.premium) : inr(spot);
 }
 
 /** What a leg contributes to the structure, without instructing. */
