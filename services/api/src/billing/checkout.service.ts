@@ -14,6 +14,7 @@ import { CustomerService } from './customer.service';
 import { toClientError, describeStripeError, isTaxNotConfiguredError } from './stripe-errors';
 import { billingAudit } from './billing-audit';
 import { autopilotEnabled } from '../paper-execution/paper-autopilot';
+import { zoneEntriesAllowed } from '../paper-execution/zone-execution.service';
 import {
   BILLING_CURRENCY,
   OFFERED_ITEMS,
@@ -106,9 +107,10 @@ export class CheckoutService {
       billingEnabled: this.gateway.enabled,
       mode: this.gateway.mode,
       publishableKey: this.gateway.publishableKey,
-      // Agent paper trading comes with Intelligence, but only while the platform
-      // switch is on: pages ask this before they say it is included.
-      agentPaperTradingOpen: autopilotEnabled(),
+      // Agent paper trading comes with Intelligence, but only while customers may
+      // turn it on and the agent may open paper trades: pages ask this before
+      // they say it is included.
+      agentPaperTradingOpen: autopilotEnabled() && zoneEntriesAllowed().allowed,
       // Only what can be bought today (owner pricing 2026-12-22). The earlier
       // Sentinel Pro terms and pass, and the retired paper-trading add-on, stay
       // in BILLING_ITEMS for existing subscriptions and orders but are not listed.
@@ -404,6 +406,8 @@ export class CheckoutService {
     const prior = await this.prisma.billingOrder.findUnique({ where: { idempotencyKey: key } });
     if (prior) {
       if (prior.userId !== userId || prior.itemId !== item.id) throw new ConflictException('That checkout key was already used.');
+      // Nothing more is taken for an order whose item was retired before it was paid.
+      if (prior.status === 'pending' || prior.status === 'failed') this.sellable(item.id);
       return this.resume(prior);
     }
 

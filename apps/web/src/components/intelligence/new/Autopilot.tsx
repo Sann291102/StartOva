@@ -44,9 +44,10 @@ function Body({ s }: { s: AutopilotStatus }) {
     if (FIELDS.some((f) => wrong(f.key))) return;
     act.mutate({ kind: 'limits', mandate: Object.fromEntries(FIELDS.map((f) => [f.key, Number(form[f.key])])) as unknown as AutopilotMandate });
   };
-  // Agreed once, to terms that have changed since: the agent opens nothing new until they agree again.
+  // An agreement is on record, but not the customer's own to the terms as they are now (the terms
+  // changed, or an operator recorded it): the agent opens nothing new until they agree here.
   const again = s.consent.given && !s.consent.current;
-  const word = !s.access.allowed ? 'Paused, Intelligence needed' : again ? 'Paused, agree again' : !s.consent.current ? 'Off' : s.running ? 'Running' : 'Paused';
+  const word = !s.access.allowed ? 'Paused, Intelligence needed' : again ? 'Paused, please agree again' : !s.consent.current ? 'Off' : s.running ? 'Running' : 'Paused';
 
   return (
     <Section title="Paper autopilot" meta={<span data-testid="intel-autopilot-word">{word}</span>} data-testid="intel-autopilot">
@@ -55,7 +56,7 @@ function Body({ s }: { s: AutopilotStatus }) {
         <p className="text-[13px]" data-testid="intel-autopilot-no-access">{s.access.text} <UiLink href="/intelligence/plans" className="text-accent hover:underline">See the plans</UiLink></p>
       ) : !s.consent.current ? (
         <div className="text-[13px]" data-testid="intel-autopilot-terms">
-          {again && <p className="pb-2.5" data-testid="intel-autopilot-again">The terms changed since you agreed. No new paper trades are opened until you agree again{s.running && ', and then the autopilot carries on with your limits'}. Anything already open is still looked after.</p>}
+          {again && <p className="pb-2.5" data-testid="intel-autopilot-again">Please read and agree to the terms as they are now. No new paper trades are opened until you do{s.running && ', and then the autopilot carries on with your limits'}. Anything already open is still looked after.</p>}
           <ul className="list-disc space-y-1.5 pl-5">{s.terms.text.map((t) => <li key={t}>{t}</li>)}</ul>
           <label className="flex min-h-[44px] items-center gap-2.5 py-2"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="h-[18px] w-[18px] shrink-0 accent-[var(--accent)]" /><span>I have read this and agree to it and to the <Link href="/legal/privacy" target="_blank" rel="noopener" className="text-accent hover:underline">Privacy Policy</Link>. I understand it is paper trading only.</span></label>
           <div className="flex flex-wrap gap-2">

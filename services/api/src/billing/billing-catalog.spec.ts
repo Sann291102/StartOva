@@ -121,9 +121,10 @@ describe('StartOva Intelligence and Autonomous Paper Trading passes', () => {
 });
 
 describe('checkout refuses what is not on sale, before any address or Stripe call', () => {
-  function service() {
+  function service(prior: { status: string; itemId: string } | null = null) {
     const entitlements = { check: vi.fn(async () => ({ allowed: true })) };
-    const prisma = { customerAddress: { findUnique: vi.fn(async () => null) } };
+    const billingOrder = { findUnique: async () => (prior ? { id: 'o1', userId: 'u1', kind: 'one_time', taxMinor: 0, taxBreakdown: [], ...prior } : null) };
+    const prisma = { billingOrder, customerAddress: { findUnique: vi.fn(async () => null) } };
     const profile = { onBillingAddressChanged: () => undefined };
     const gateway = { enabled: true, mode: 'test', publishableKey: 'pk_test_x' };
     const svc = new CheckoutService(prisma as never, gateway as never, {} as never, {} as never, {} as never, entitlements as never, profile as never);
@@ -145,6 +146,19 @@ describe('checkout refuses what is not on sale, before any address or Stripe cal
     }
   });
 
+  it('an add-on order left unpaid before it was retired cannot be paid now; one already paid still answers', async () => {
+    const again = (status: string) => service({ status, itemId: 'autonomous_paper_daily' }).svc.create('u1', { itemId: 'autonomous_paper_daily', idempotencyKey: 'k1' });
+    for (const status of ['pending', 'failed']) {
+      const err = await again(status).catch((e) => e);
+      expect(err, status).toBeInstanceOf(BadRequestException);
+      expect(err.getResponse().code, status).toBe('item_not_sold');
+    }
+    expect(await again('paid')).toMatchObject({ orderId: 'o1', status: 'paid' });
+    // What is still sold is opened again as before.
+    const open = service({ status: 'pending', itemId: 'intelligence_daily' }).svc;
+    expect(await open.create('u1', { itemId: 'intelligence_daily', idempotencyKey: 'k1' })).toMatchObject({ orderId: 'o1', status: 'pending' });
+  });
+
   it('an Intelligence pass passes the gate', async () => {
     const { svc, prisma } = service();
     const err = await svc.quote('u1', 'intelligence_daily').catch((e) => e);
@@ -155,8 +169,15 @@ describe('checkout refuses what is not on sale, before any address or Stripe cal
 
   it('the public catalog says whether agent paper trading is open, and sells no add-on', () => {
     const { svc } = service();
-    vi.stubEnv('PAPER_AUTOPILOT', 'on');
+    const on = { PAPER_AUTOPILOT: 'on', ZONE_PAPER_EXECUTION: 'on', PAPER_EXECUTION_ENABLED: 'true', SQUARE_OFF_SWEEP_ENABLED: 'true' };
+    for (const [k, v] of Object.entries(on)) vi.stubEnv(k, v);
     expect(svc.catalog().agentPaperTradingOpen).toBe(true);
+    // Each switch the agent needs to open a paper trade closes it, so no page promises what cannot happen.
+    for (const [k, v] of Object.entries(on)) {
+      vi.stubEnv(k, 'false');
+      expect(svc.catalog().agentPaperTradingOpen, k).toBe(false);
+      vi.stubEnv(k, v);
+    }
     vi.stubEnv('PAPER_AUTOPILOT', 'off');
     const closed = svc.catalog();
     expect(closed.agentPaperTradingOpen).toBe(false);
