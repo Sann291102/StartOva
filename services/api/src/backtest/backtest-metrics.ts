@@ -129,7 +129,7 @@ export function computeMetrics(input: {
 
   const sd = enoughForRatios ? stdev(returns) : null;
   const meanRet = enoughForRatios ? mean(returns) : null;
-  const downside = enoughForRatios ? stdev(returns.filter((r) => r < 0)) : null;
+  const downside = enoughForRatios ? downsideDeviation(returns) : null;
 
   // ---- CAGR ---------------------------------------------------------------
   const spanDays =
@@ -361,6 +361,16 @@ function sum(xs: number[]): number {
 }
 function mean(xs: number[]): number {
   return xs.length ? sum(xs) / xs.length : 0;
+}
+/**
+ * Typical size of the losses, over ALL bars: a bar that did not lose counts as zero.
+ *
+ * Not the standard deviation of the losing bars. That measures how much the losses
+ * differ from each other, so a stop that makes them all the same size divides by zero,
+ * and bars without a position are left out.
+ */
+function downsideDeviation(returns: number[]): number {
+  return Math.sqrt(mean(returns.map((r) => Math.min(r, 0) ** 2)));
 }
 /** Sample standard deviation (n-1). Returns 0 for fewer than two values. */
 function stdev(xs: number[]): number {
