@@ -100,6 +100,13 @@ describe('AI chat prices', () => {
     expect(block).toMatch(/stale=true/);
   });
 
+  it('finds a share in small letters, and keeps the open page apart from what was named', async () => {
+    const { svc } = build('up'), groupBy = vi.fn(async ({ where }: { where: { symbol: { in: string[] } } }) => where.symbol.in.filter((s) => s === 'TITAN' || s === 'IDEA').map((symbol) => ({ symbol })));
+    (svc as unknown as { prisma: Record<string, unknown> }).prisma.decisionRecord = { groupBy };
+    expect(await svc.gather('any idea what the agents found on titan?', NOW, 'NIFTY')).toMatchObject({ named: ['TITAN'], quotes: [{ symbol: 'TITAN' }, { symbol: 'NIFTY' }] });
+    expect((await svc.gather('what happened here?', NOW, 'NIFTY')).named).toEqual([]);
+  });
+
   it('works without the live source wired at all (stored rows, flagged)', async () => {
     const { svc } = build('absent');
     const ev = await svc.gather('NIFTY', NOW);

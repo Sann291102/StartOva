@@ -65,6 +65,13 @@ describe('one read', () => {
     expect(short.volatility.percentile).toBeNull(); expect(short.losses).toBeNull(); expect(short.volatility.close20).not.toBeNull();
     expect(quantRead(bars(10))).toBeNull();
   });
+  it('leaves out the bars before a split', () => {
+    const year = bars(260), split = year.map((c, i) => (i < 100 ? { ...c, open: c.open * 5, high: c.high * 5, low: c.low * 5, close: c.close * 5 } : c));
+    const r = quantRead(split)!;
+    expect(r).toMatchObject({ days: 160, since: year[100]!.timestamp.toISOString() });
+    expect(r.volatility.usualDay).toBeCloseTo(quantRead(year.slice(100))!.volatility.usualDay!, 8);
+    expect(quantRead(year)!.since).toBeNull();
+  });
   it('is complete on a year', () => {
     const r = quantRead(bars(260), { symbol: 'NIFTY', daily: bars(260, 3) })!;
     expect(r).toMatchObject({ method: 'quant-1', days: 260, market: { symbol: 'NIFTY', days: 259 } });

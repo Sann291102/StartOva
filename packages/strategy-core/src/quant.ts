@@ -124,10 +124,21 @@ export function breakoutHistory(candles: readonly Candle[], up: boolean, lookbac
   return { lookback, after, cases, held, share: held / cases, range, usual: usualHits / usualCases, volumeHeld: of(volume.held), volumeFailed: of(volume.failed) };
 }
 
+/** A price that changes by more than this between two daily closes is taken for a split, a bonus or another source. */
+const BROKEN_SERIES = Math.log(1 / 0.65);
+/** The newest stretch of daily bars without such a jump. Stored bars are not adjusted, and one split would drown everything else. */
+export function unbroken(daily: readonly Candle[]): Candle[] {
+  let from = 0;
+  for (let i = 1; i < daily.length; i++) if (Math.abs(Math.log(daily[i]!.close / daily[i - 1]!.close)) > BROKEN_SERIES) from = i;
+  return daily.slice(from);
+}
+
 export interface QuantRead {
   method: 'quant-1';
   /** Daily bars it rests on, and the day of the newest. */
   days: number;
+  /** Set when older bars were left out, because the price jumped as it does at a split. The first day that counts. */
+  since: string | null;
   asOf: string;
   volatility: {
     /** Yearly percent over 20 days, close to close and with gaps and ranges. */
@@ -147,8 +158,8 @@ export interface QuantRead {
 }
 
 /** The past of one instrument in numbers, from its finished daily bars, oldest first. */
-export function quantRead(daily: readonly Candle[], market?: { symbol: string; daily: readonly Candle[] }): QuantRead | null {
-  const last = daily.at(-1);
+export function quantRead(stored: readonly Candle[], market?: { symbol: string; daily: readonly Candle[] }): QuantRead | null {
+  const daily = unbroken(stored), last = daily.at(-1);
   if (!last || daily.length < 25) return null;
   const closes = daily.map((c) => c.close), returns = logReturns(closes), now = closeVolatility(closes);
   const past = closes.slice(21).map((_, i) => closeVolatility(closes.slice(0, i + 21))).filter((v): v is number => v !== null).slice(-TRADING_DAYS);
@@ -159,12 +170,12 @@ export function quantRead(daily: readonly Candle[], market?: { symbol: string; d
   let together: QuantRead['market'] = null;
   if (market) {
     // Only days both of them traded, by the date.
-    const day = (c: Candle) => c.timestamp.toISOString().slice(0, 10), other = new Map(market.daily.map((c) => [day(c), c.close])), both = daily.filter((c) => other.has(day(c)));
+    const day = (c: Candle) => c.timestamp.toISOString().slice(0, 10), other = new Map(unbroken(market.daily).map((c) => [day(c), c.close])), both = daily.filter((c) => other.has(day(c)));
     const r = relation(logReturns(both.map((c) => c.close)), logReturns(both.map((c) => other.get(day(c))!)));
     if (r) together = { symbol: market.symbol, ...r };
   }
   return {
-    method: 'quant-1', days: daily.length, asOf: last.timestamp.toISOString(),
+    method: 'quant-1', days: daily.length, since: daily.length < stored.length ? daily[0]!.timestamp.toISOString() : null, asOf: last.timestamp.toISOString(),
     volatility: { close20: now, range20: rangeVolatility(daily), percentile, state: percentile === null ? null : percentile < 25 ? 'calm' : percentile > 75 ? 'wild' : 'usual', usualDay },
     move: { changePct: change, timesUsual: usualDay ? Math.abs(change) / usualDay : null },
     volume: last.volume > 0 && average > 0 ? { timesUsual: last.volume / average } : null,

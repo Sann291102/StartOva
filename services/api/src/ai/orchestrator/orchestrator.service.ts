@@ -78,7 +78,7 @@ export interface AskResult {
 }
 
 /** What several sources said about one question, and how they fit together. */
-interface Gathered { envelopes: ToolEnvelope<unknown>[]; summary: ResearchBundleSummary | null }
+interface Gathered { envelopes: ToolEnvelope<unknown>[]; summary: ResearchBundleSummary | null; about?: string | null }
 
 /** After this long the prices in an earlier turn are history, and the model is told so. */
 const OLD_TURN_MS = 30 * 60_000;
@@ -246,8 +246,7 @@ export class OrchestratorService {
     }
 
     // ---- 3. gather ---------------------------------------------------------
-    const contextualText = this.withPageContext(input.text, input.pageContext);
-    const evidence = await this.market.gather(contextualText, now);
+    const evidence = await this.market.gather(input.text, now, input.pageContext?.symbol);
 
     // Asking several sources needs no model, so the facts are there with and without one.
     const toolCtx = this.tools?.createContext(input.userId, input.pageContext);
@@ -281,12 +280,15 @@ export class OrchestratorService {
    * About one instrument, that is the one named in the question, and otherwise the one on the chart.
    */
   private async investigate(input: AskInput, classification: Classification, evidence: MarketEvidence, toolCtx: ToolRunContext): Promise<Gathered> {
-    if (!this.tools || !this.coordinator?.shouldCoordinate(input.text, classification.specialist)) return { envelopes: [], summary: null };
-    const symbol = evidence.quotes[0]?.symbol ?? input.pageContext?.symbol ?? null, chart = input.pageContext?.chart;
-    const planned = this.coordinator.planTools(input.text, { symbol, timeframe: chart?.symbol === symbol ? chart?.timeframe : null });
+    const chart = input.pageContext?.chart, open = input.pageContext?.symbol ?? chart?.symbol ?? null, named = evidence.named ?? [];
+    // One that is not on the screen has to be looked up, whatever is asked about it.
+    const elsewhere = named.length > 0 && !named.includes(open ?? '') && classification.specialist !== 'portfolio';
+    if (!this.tools || !this.coordinator || !(elsewhere || this.coordinator.shouldCoordinate(input.text, classification.specialist))) return { envelopes: [], summary: null };
+    const symbol = open && named.includes(open) ? open : (named.at(-1) ?? open);
+    const planned = this.coordinator.planTools(input.text, { symbol, named: named.length > 0, timeframe: chart?.symbol === symbol ? chart?.timeframe : null });
     const settled = await Promise.allSettled(planned.map((p) => this.tools!.invoke(p.name, p.args, toolCtx)));
     const envelopes = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : []));
-    return { envelopes, summary: envelopes.length ? this.coordinator.audit(envelopes) : null };
+    return { envelopes, summary: envelopes.length ? this.coordinator.audit(envelopes) : null, about: symbol };
   }
 
   /** Stage 4: the language-model path, with the turn's token budget enforced. */
@@ -509,11 +511,6 @@ export class OrchestratorService {
   }
 
   /** Fold the active screen into the question so deictics resolve. */
-  private withPageContext(text: string, ctx?: PageContext): string {
-    if (!ctx?.symbol) return text;
-    return `${text} [${ctx.symbol}]`;
-  }
-
   /**
    * What the assistant says when stage 4 has no provider.
    *
@@ -542,8 +539,8 @@ export class OrchestratorService {
   }
 
   /** Everything code could measure for this question, or nothing when there was no chart and no source. */
-  private measured(input: AskInput, { envelopes, summary }: Gathered): string {
-    return digest({ question: input.text, chart: input.pageContext?.chart, envelopes, summary });
+  private measured(input: AskInput, { envelopes, summary, about }: Gathered): string {
+    return digest({ question: input.text, focus: about, chart: input.pageContext?.chart, envelopes, summary });
   }
 
   /**

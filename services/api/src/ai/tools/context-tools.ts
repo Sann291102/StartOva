@@ -1,4 +1,4 @@
-import { analyseLiquidity, analyseStructure, atr, classifyProfile, composeSnapshot, quantRead, readBehaviour, type QuantRead } from '@startova/strategy-core';
+import { analyseLiquidity, analyseStructure, atr, classifyProfile, composeSnapshot, quantRead, readBehaviour, unbroken, type QuantRead } from '@startova/strategy-core';
 import { marketStatusAt } from '@startova/market-data';
 import type { Candle } from '@startova/types';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -68,7 +68,7 @@ export async function quantContext(prisma: PrismaService, args: Record<string, u
   if (!symbol) return unavailableEnvelope(tool, 'validation', 'Invalid symbol.');
   const [own, index] = await Promise.all([storedBars(prisma, symbol, '1d', now, 400), symbol === 'NIFTY' ? null : storedBars(prisma, 'NIFTY', '1d', now, 400)]);
   const read = own && quantRead(own.candles, index ? { symbol: 'NIFTY', daily: index.candles } : undefined);
-  if (!read) return unavailableEnvelope(tool, 'postgres-candle', `Too few finished daily bars of ${symbol} are stored for statistics (${own?.candles.length ?? 0}, 25 needed).`);
+  if (!read) return unavailableEnvelope(tool, 'postgres-candle', `Too few finished daily bars of ${symbol} are stored for statistics (${own ? unbroken(own.candles).length : 0}, 25 needed).`);
   const missing = [read.volatility.percentile === null && 'volatility_percentile_needs_80_days', read.losses === null && 'past_losses_need_100_days', symbol !== 'NIFTY' && !read.market && 'relation_to_index_needs_30_common_days'].filter((m): m is string => !!m);
   return okEnvelope(tool, `postgres-candle(${own.source})`, { symbol, ...rounded(read), sentences: quantSentences(symbol, read) }, { asOf: read.asOf, freshness: freshnessOf(new Date(read.asOf), '1d', now), missingFields: missing, note: 'Counts of the past from daily bars, not adjusted for splits. None of them is a forecast.' });
 }
@@ -84,6 +84,7 @@ export function quantSentences(symbol: string, r: QuantRead): string[] {
     const share = b.cases < 20 ? 'Too few to call it a share.' : `That is ${Math.round(100 * b.share)}%; with so many cases anything from ${Math.round(100 * b.range.low)}% to ${Math.round(100 * b.range.high)}% fits. Of all days, ${Math.round(100 * b.usual)}% were on that side of their own close ${b.after} days later.`;
     out.push(`In the stored past it closed ${name} of the ${b.lookback} days before ${b.cases} times, and ${b.after} days later it was still beyond that price ${b.held} times. ${share}`);
   }
+  if (r.since) out.push(`Older bars are left out: the price jumped on ${r.since.slice(0, 10)} as it does at a split, and stored bars are not adjusted.`);
   if (r.losses) out.push(`On the worst one in twenty of ${r.losses.days} days it lost ${n(r.losses.oneInTwenty)}% or more, ${n(r.losses.averageBeyond)}% on average.`);
   if (r.market) out.push(`Over ${r.market.days} days its moves had a correlation of ${n(r.market.correlation, 2)} with ${r.market.symbol}, and a beta of ${n(r.market.beta, 2)}.`);
   return out;

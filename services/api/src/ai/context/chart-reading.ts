@@ -75,6 +75,9 @@ export function sanitizeChartReading(raw: unknown): ChartReading | undefined {
 const price = (n: number) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n);
 /** "24 Dec" for a bar of a day or a week, which has no hour. */
 const onBar = (iso: string, timeframe: string) => (timeframe === '1D' || timeframe === '1W' ? new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' }).format(new Date(iso)) : istTime(iso));
+/** A daily bar is stamped at midnight, Indian or universal: that is a day and no time of the clock. */
+export const stamp = (iso: string) => (/T(?:00:00|18:30):00/.test(iso) ? onBar(iso, '1D') : `${istTime(iso)} IST`);
+const times = (n: number) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 /** Indian time: "24 Dec, 11:15". */
 export const istTime = (iso: string) => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso));
 const ORDER = { up: 'higher highs and higher lows', down: 'lower highs and lower lows', mixed: 'no clear order of highs and lows' } as const;
@@ -89,7 +92,7 @@ export function chartFacts(r: ChartReading): string[] {
   if (r.order) out.push(`Structure: ${ORDER[r.order]}. Newest turns: ${r.swings.slice(-4).map((s) => `${s.name} ${price(s.price)} (${at(s.at)})`).join(', ')}.`);
   if (last) out.push(`Newest break: ${last.type}, ${last.direction}. A bar closed at ${price(last.close)}, ${last.direction === 'bullish' ? 'above' : 'below'} ${price(last.level)}, on ${at(last.at)}, ${last.barsAgo} bars ago.`);
   if (r.range) out.push(`Sideways for ${r.range.bars} bars, between ${price(r.range.bottom)} and ${price(r.range.top)}.`);
-  for (const l of r.levels) out.push(`${l.side === 'support' ? 'Support' : 'Resistance'} ${price(l.bottom)} to ${price(l.top)}: price turned there ${l.turns} times, ${l.strength}.`);
+  for (const l of r.levels) out.push(`${l.side === 'support' ? 'Support' : 'Resistance'} ${price(l.bottom)} to ${price(l.top)}: price turned there ${times(l.turns)}, ${l.strength}.`);
   if (r.volume && r.volume.average > 0) out.push(`Volume of the last bar: ${(r.volume.last / r.volume.average).toFixed(1)} times the average of the 20 before it.`);
   if (r.indicators.length) out.push(`Indicators on the chart: ${r.indicators.map((i) => `${i.name} ${price(i.value)}`).join(', ')}.`);
   return out;

@@ -32,20 +32,21 @@ export function shouldUseCoordinator(question: string, specialist: Specialist): 
   return COORDINATOR_TRIGGER_RE.test(question);
 }
 
+const OF_THE_MARKET = /\b(why|market|sectors?|breadth|compare\w*|comparison|versus|vs|index|indices|participation|rotat\w*|overview|brief)\b/i;
+
 /**
  * Select the minimal, relevant read-only tool calls for a coordinated
  * investigation. Uses only tools inside Tara's approved 15-tool registry.
  */
-export function selectCoordinatorTools(question: string, focus: { symbol?: string | null; timeframe?: string | null } = {}): Array<{ name: string; args: Record<string, unknown> }> {
+export function selectCoordinatorTools(question: string, focus: { symbol?: string | null; timeframe?: string | null; named?: boolean } = {}): Array<{ name: string; args: Record<string, unknown> }> {
   const q = question.toLowerCase();
   const { symbol: about } = focus, own = /\b(strateg\w+|decisions?|my trades?|paper trades?|long(-| )side|long positions?|short positions?|trades? .*\b(lose|lost|wrong))\b/i.test(q);
   const plan: Array<{ name: string; args: Record<string, unknown> }> = [
     // One instrument is meant: its own bars, its own past and the agents that follow it come first.
     ...(about ? [{ name: 'get_market_structure', args: { symbol: about, ...(focus.timeframe ? { timeframe: focus.timeframe } : {}) } }, { name: 'get_agent_observations', args: { symbol: about } }, { name: 'get_quant_context', args: { symbol: about } }] : []),
     ...(own ? [{ name: 'get_historical_decisions', args: { days: 7 } }] : []),
-    { name: 'get_market_overview', args: {} },
-    { name: 'get_market_breadth', args: {} },
-    { name: 'get_sector_performance', args: {} },
+    // A question about one share is not answered with the whole market, unless it asks why or how the two compare.
+    ...(focus.named && about && !OF_THE_MARKET.test(q) ? [] : [{ name: 'get_market_overview', args: {} }, { name: 'get_market_breadth', args: {} }, { name: 'get_sector_performance', args: {} }]),
   ];
 
   if (/\b(option|oi|pcr|iv|expiry|max pain|call|put|derivatives|vix|banknifty|nifty)\b/i.test(q)) {
@@ -161,7 +162,7 @@ export function analyzeEvidenceBundle(envelopes: ToolEnvelope<unknown>[]): Resea
       contradictions.push({
         topic: 'Sector leaders vs market breadth',
         evidenceA: `${positiveLeaders.map((l) => l.symbol ?? 'sector').join(', ')} trading higher`,
-        evidenceB: `Breadth negative (${adv} advancing vs ${dec} declining)`,
+        evidenceB: `more shares fall than rise (${dec} against ${adv})`,
         explanation: 'Headline sector strength may be concentrated in fewer constituents while broader participation lags.',
       });
     } else if (
@@ -171,8 +172,8 @@ export function analyzeEvidenceBundle(envelopes: ToolEnvelope<unknown>[]): Resea
     ) {
       contradictions.push({
         topic: 'Market breadth vs sector indices',
-        evidenceA: `Breadth positive (${adv} advancing vs ${dec} declining)`,
-        evidenceB: 'Sector index leaders are negative',
+        evidenceA: `more shares rise than fall (${adv} against ${dec})`,
+        evidenceB: 'even the best sector indices are down',
         explanation: 'Mid/broad participation may be firmer than heavyweight index components.',
       });
     }
@@ -187,8 +188,8 @@ export function analyzeEvidenceBundle(envelopes: ToolEnvelope<unknown>[]): Resea
     if (bull > 0 && bear > 0) {
       contradictions.push({
         topic: 'Opposing structure states',
-        evidenceA: `${bull} bullish structure record(s)`,
-        evidenceB: `${bear} bearish structure record(s)`,
+        evidenceA: `${bull} of the newest records are bullish`,
+        evidenceB: `${bear} are bearish`,
         explanation: 'Recent structure records point in both directions; avoid treating the tape as one-sided.',
       });
     }
@@ -293,7 +294,7 @@ export class ResearchCoordinatorService {
     return shouldUseCoordinator(question, specialist);
   }
 
-  planTools(question: string, focus?: { symbol?: string | null; timeframe?: string | null }) {
+  planTools(question: string, focus?: { symbol?: string | null; timeframe?: string | null; named?: boolean }) {
     return selectCoordinatorTools(question, focus);
   }
 

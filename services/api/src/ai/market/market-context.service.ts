@@ -68,6 +68,8 @@ export interface MarketEvidence {
   indices: EvidenceQuote[];
   /** Symbols mentioned in the question that no instrument matched. */
   unresolved: string[];
+  /** What the question itself names, with or without a price. The open page is not among them. */
+  named?: string[];
   provenance: EvidenceProvenance;
 }
 
@@ -89,6 +91,9 @@ const SYMBOL_ALIASES: Record<string, string> = {
   'midcap nifty': 'MIDCPNIFTY',
   sensex: 'SENSEX',
 };
+
+/** Shares whose symbol is a word of everyday English. In small letters they are read as the word. */
+const PLAIN_WORDS = new Set(['IDEA', 'OIL', 'PERSISTENT', 'PRESTIGE']);
 
 @Injectable()
 export class MarketContextService {
@@ -140,6 +145,12 @@ export class MarketContextService {
       }
     }
 
+    // "titan", in small letters. Only the shares the agents follow: among all 2,700 too many are plain words.
+    if (found.size === 0) {
+      const small = Array.from(new Set((text.match(/\b[A-Za-z][a-z&-]{2,}\b/g) ?? []).map((t) => t.toUpperCase()))).filter((t) => !PLAIN_WORDS.has(t)).slice(0, 40);
+      if (small.length) for (const { symbol } of await this.prisma.decisionRecord.groupBy({ by: ['symbol'], where: { symbol: { in: small } } })) found.add(symbol);
+    }
+
     return { symbols: [...found], unresolved };
   }
 
@@ -149,8 +160,10 @@ export class MarketContextService {
    * Returns whatever is genuinely available. Missing data is reported as
    * missing — never substituted, never estimated.
    */
-  async gather(text: string, now: Date = new Date()): Promise<MarketEvidence> {
-    const { symbols, unresolved } = await this.resolveSymbols(text);
+  async gather(text: string, now: Date = new Date(), onPage?: string): Promise<MarketEvidence> {
+    const { symbols: named, unresolved } = await this.resolveSymbols(text);
+    // What the question names goes first. The open page is what it is about when it names nothing.
+    const symbols = [...new Set([...named, ...(onPage ? [onPage] : [])])];
 
     const [quotes, allIndices] = await Promise.all([
       symbols.length > 0 ? this.safeQuotes(symbols) : Promise.resolve([]),
@@ -172,6 +185,7 @@ export class MarketContextService {
       quotes: overlaid,
       indices,
       unresolved,
+      named,
       provenance: this.provenanceOf([...overlaid, ...indices], now),
     };
   }

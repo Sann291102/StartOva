@@ -53,13 +53,14 @@ const breakdown: Finder = ({ candles }) => {
   if (!b) return nothing('No bar here has closed beyond an earlier turn, so there is no break to tell about.', 'No break');
   const { level, index, up } = b, rest = candles.slice(index), pen = pens('breakdown', candles), direction = up ? 'bullish' : 'bearish';
   const k = rest.reduce((m, c, i) => ((up ? c.high > rest[m]!.high : c.low < rest[m]!.low) ? i : m), 0), far = up ? rest[k]!.high : rest[k]!.low, part = Math.abs((100 * (far - level.price)) / level.price).toFixed(1);
-  const word = up ? 'Resistance' : 'Support';
+  const word = up ? 'Resistance' : 'Support', type = b.before === (up ? 'down' : 'up') ? 'CHoCH' : 'BOS';
+  const drawings = [
+    pen.note(at(level), up ? 'above' : 'below', `${word} ${price(level.price)}`), pen.line(at(level), [index, level.price], undefined),
+    pen.note([index, level.price], up ? 'below' : 'above', 'Break', direction), pen.zone(index, candles.length - 1, Math.max(level.price, far), Math.min(level.price, far), undefined, direction),
+    pen.note([index + k, far], up ? 'above' : 'below', `${part}% ${up ? 'above' : 'below'}`, direction),
+  ];
   return {
-    drawings: [
-      pen.note(at(level), up ? 'above' : 'below', `${word} ${price(level.price)}`), pen.line(at(level), [index, level.price], undefined),
-      pen.note([index, level.price], up ? 'below' : 'above', 'Break', direction), pen.zone(index, candles.length - 1, Math.max(level.price, far), Math.min(level.price, far), undefined, direction),
-      pen.note([index + k, far], up ? 'above' : 'below', `${part}% ${up ? 'above' : 'below'}`, direction),
-    ],
+    drawings, facts: [breakFacts(type, b, candles, drawings)],
     say: `${word} at ${price(level.price)} held, then a bar closed ${up ? 'above' : 'below'} it, ${plural(candles.length - 1 - index, 'bar')} ago. The ${up ? 'high' : 'low'} since then is ${price(far)}, ${part}% ${up ? 'higher' : 'lower'}.`,
     steps: ['Took the newest close beyond an earlier turn'],
   };

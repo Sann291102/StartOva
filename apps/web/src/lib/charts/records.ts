@@ -74,11 +74,13 @@ export function toRecords(chart: ChartIdentity, source: string, name: string, fa
       ...chart, agent: 'chart-studies', source, type: f.type, direction: f.direction, shapes: f.shapes, points: f.points, startTime, settledAt: f.settledAt,
       confirmation: { by: f.settledBy, status: f.settledBy === 'open' ? 'forming' : 'confirmed' },
       evidence: f.strength ?? 'observed',
-      method: { version: METHOD_VERSION, rule: ruleFor(f.type) ?? said.steps[0] ?? '' },
+      method: { version: METHOD_VERSION, rule: ruleFor(f.type) ?? sentence(said.steps[0]) },
       seen: f.seen, ends: f.ends, detectedAt: now.toISOString(), dataAsOf: last.timestamp.toISOString(),
     };
   });
 }
+
+const sentence = (s = '') => s && (/[.!?]$/.test(s) ? s : `${s}.`);
 
 function plainFacts(name: string, drawings: readonly ChartDrawing[], last: number, say: string): DrawingFacts {
   const points = drawings.flatMap((d): DrawingPoint[] => {
@@ -90,7 +92,7 @@ function plainFacts(name: string, drawings: readonly ChartDrawing[], last: numbe
       case 'note': return [{ role, price: d.price, time: d.time }];
       default: return [];
     }
-  }).slice(0, 8);
+  }).filter((p, i, all) => all.findIndex((q) => q.price === p.price && q.time === p.time) === i).slice(0, 8);
   return { type: name, direction: drawings[0]!.direction, shapes: drawings.map((d) => d.id), points, settledAt: last, settledBy: 'shape', seen: [say], ends: [] };
 }
 
@@ -208,14 +210,16 @@ const EVIDENCE = { strong: 'I call it strong', medium: 'I call it medium', weak:
 /** Why one drawing is there: the bars, the rule, what happened since, and what would end it. */
 export function explainRecord(r: DrawingRecord, candles: readonly Candle[]): string {
   const verdict = judge(r, candles), ends = r.ends.find((e) => e.makes === 'over'), way = r.direction === 'neutral' ? '' : ` (${r.direction})`;
+  // A finder that states no rule of its own only measured the bars up to that moment.
+  const measured = r.confirmation.by === 'shape' && !r.ends.length;
   const last = candles.length - 1, other = r.ends.filter((e) => e.makes === 'over' && e !== ends);
   return [
     `**${r.type}${way}.** It stands on ${list(r.points.slice(0, 5).map((p) => `${lower(p.role)} ${price(p.price)} on ${whenAt(p.time, candles)}`))}.`,
     r.seen.length ? `${r.seen.join('. ')}.`.replace(/\.\.$/, '.') : '',
     `How I find it: ${r.method.rule}`,
-    r.confirmation.status === 'forming' ? 'It is not confirmed yet: later bars can still change it.' : `It was confirmed on ${whenAt(r.settledAt, candles)}. ${since(r.settledAt, candles)}`,
+    r.confirmation.status === 'forming' ? 'It is not confirmed yet: later bars can still change it.' : measured ? `I measured it on the finished bars up to ${whenAt(r.settledAt, candles)}. ${since(r.settledAt, candles)}` : `It was confirmed on ${whenAt(r.settledAt, candles)}. ${since(r.settledAt, candles)}`,
     EVIDENCE[r.evidence] ? `${EVIDENCE[r.evidence]} by the number of turns, not by a chance of holding.` : '',
-    r.gone ? `It is off the chart. ${r.gone.why}.` : `${STATUS[verdict.status]}${verdict.status === 'stands' ? '' : `: ${verdictInWords(verdict, candles)}`}.`,
+    r.gone ? `It is off the chart. ${r.gone.why}.` : measured ? '' : `${STATUS[verdict.status]}${verdict.status === 'stands' ? '' : `: ${verdictInWords(verdict, candles)}`}.`,
     !r.gone && verdict.status !== 'over' && ends ? `${ends.by === 'close' ? 'A close' : 'A price'} ${ends.side} ${price(edgeAt(ends, last, candles))}${other[0] ? ` or ${other[0].side} ${price(edgeAt(other[0], last, candles))}` : ''} would end this reading.` : '',
   ].filter(Boolean).join(' ');
 }

@@ -9,6 +9,8 @@ const NAMES: Record<string, string> = {
   get_structure_findings: 'Structure records', get_footprint_summary: 'Footprint', get_chart_context: 'The chart you have open', get_drawing_metadata: 'Records of the drawings', get_market_structure: 'Market structure', get_quant_context: 'Statistics of the past',
   get_agent_observations: 'What the agents found', get_historical_decisions: 'Your paper trades', compare_instruments: 'Comparison', get_company_research: 'Company figures', get_market_news: 'News', search_knowledge_and_research: 'Lessons and concepts', get_previous_analysis: 'Earlier analysis', get_agent_activity: 'Activity of the agents',
 };
+/** The past in numbers is neither live nor closed. Its day says enough. */
+const OF_THE_PAST = new Set(['get_quant_context', 'get_historical_decisions', 'get_previous_analysis']);
 /** Actions of hers, not sources. */
 const HIDDEN = new Set(['execute_ui_action', 'create_chart_drawing', 'remove_chart_drawing', 'unknown_tool']);
 
@@ -16,7 +18,7 @@ export function evidenceOf(traces: readonly ChatToolTrace[] = [], research?: Pic
   const lines = new Map<string, EvidenceLine>();
   for (const t of traces) {
     if (HIDDEN.has(t.tool)) continue;
-    const state = t.status !== 'ok' && t.status !== 'stale' ? 'missing' as const : t.freshness === 'stale' || t.status === 'stale' ? 'old' as const : t.freshness === 'live' ? 'live' as const : t.freshness === 'closed' ? 'closed' as const : 'known' as const;
+    const state = t.status !== 'ok' && t.status !== 'stale' ? 'missing' as const : t.freshness === 'stale' || t.status === 'stale' ? 'old' as const : OF_THE_PAST.has(t.tool) ? 'known' as const : t.freshness === 'live' ? 'live' as const : t.freshness === 'closed' ? 'closed' as const : 'known' as const;
     const line = { name: NAMES[t.tool] ?? t.tool, state, asOf: state === 'missing' ? null : t.asOf };
     // Asked twice, the answer that came is the one that counts.
     if (!lines.has(line.name) || lines.get(line.name)!.state === 'missing') lines.set(line.name, line);
@@ -26,10 +28,13 @@ export function evidenceOf(traces: readonly ChatToolTrace[] = [], research?: Pic
   return { lines: Array.from(lines.values()), agreement };
 }
 
+/** A daily bar is stamped at midnight, Indian or universal. That is a day and no time of the clock. */
+const DAY_ONLY = new Set(['00:00', '05:30']);
 const WORDS = { live: 'live', closed: 'market closed', old: 'old', missing: 'not available', known: '' } as const;
 /** "24 Dec, 14:15 · market closed". */
 export function evidenceWords({ state, asOf }: EvidenceLine): string {
   const at = asOf ? new Date(asOf) : null;
-  const when = at && !Number.isNaN(at.getTime()) ? at.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+  const valid = at && !Number.isNaN(at.getTime()), clock = valid ? at.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '';
+  const when = valid ? at.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', ...(DAY_ONLY.has(clock) ? {} : { hour: '2-digit', minute: '2-digit', hour12: false }) }) : '';
   return [when, WORDS[state]].filter(Boolean).join(' · ');
 }

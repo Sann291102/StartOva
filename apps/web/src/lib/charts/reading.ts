@@ -67,7 +67,8 @@ export function readChart({ symbol, venue, timeframe, fresh = 'none', candles, l
     breaks: breaks(candles).slice(-3).map((b) => ({ type: b.before === (b.up ? 'down' : 'up') ? 'CHoCH' : 'BOS', direction: b.up ? 'bullish' : 'bearish', level: b.level.price, close: candles[b.index]!.close, at: at(b.index), barsAgo: candles.length - 1 - b.index })),
     range: range && { top: range.top, bottom: range.bottom, bars: candles.length - range.from },
     levels: 'zones' in found ? SIDES.flatMap((side) => chooseLevels(found, side, { scope: 'main' }).map((z) => ({ side, top: z.top, bottom: z.bottom, turns: z.turns.length, strength: z.strength }))) : [],
-    volume: last.volume > 0 && average > 0 ? { last: last.volume, average: Math.round(average) } : null,
+    // The bar after the close holds a few late trades. It says nothing about the volume of the market.
+    volume: average > 0 && last.volume > average / 100 ? { last: last.volume, average: Math.round(average) } : null,
     indicators: indicators.filter((i) => Number.isFinite(i.value)).slice(0, 8).map((i) => ({ name: i.name.slice(0, 32), value: cents(i.value) })),
     // A person's own trades are theirs: they are on the chart, and go no further.
     drawings: (records?.here ?? []).filter((r) => !PRIVATE.has(r.source)).slice(-8).map((r) => {
