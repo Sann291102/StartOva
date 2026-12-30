@@ -7,9 +7,8 @@
  * that CLOSED outside it; a touch is not counted. A stock without a clean
  * range is named with its reason and never estimated. Nothing here ranks a
  * stock as a trade: no entry, stop, target, score or strike is part of the
- * output (ADR-002). A year of our own candles shows why: of the stocks that
- * leave their first 30 minutes, 80% come back inside, and the hour after the
- * exit is no different from that of any other stock.
+ * output (ADR-002). Stocks leave a range often and most come back the same
+ * day, so an exit describes the day and is no reason to expect more of it.
  */
 import type { UniverseRead, MarketIntelOk } from './market-intel';
 import { STAGE_SLOTS, stageHistory, stageSlot, type StageBar, type StageRow } from './stage';
