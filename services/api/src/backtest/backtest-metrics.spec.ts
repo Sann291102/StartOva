@@ -115,6 +115,37 @@ describe('computeMetrics — suppression', () => {
   });
 });
 
+describe('computeMetrics — Sortino', () => {
+  /** A daily run whose bars return exactly `returns`, with enough trades for the ratios to be shown. */
+  const sortinoOf = (returns: number[]) => {
+    let value = 1_000_000;
+    const equity = [point(0, value), ...returns.map((r, i) => point(i + 1, (value *= 1 + r)))];
+    const trades = Array.from({ length: 20 }, (_, i) => trade({ sequence: i + 1, netPnl: i % 2 ? 100 : -50 }));
+    return computeMetrics({
+      sim: result(trades, equity),
+      initialCapital: 1_000_000,
+      timeframe: '1d',
+      firstBarAt: new Date('2026-01-01T00:00:00Z'),
+      lastBarAt: new Date('2026-12-31T00:00:00Z'),
+    }).sortino;
+  };
+  const repeat = (cycle: number[], times: number) => Array.from({ length: times }, () => cycle).flat();
+
+  it('stays a sensible number when a stop makes every loss the same size', () => {
+    // mean 0.005; shortfall sqrt(0.01^2 / 2) = 0.0070711; 0.70711 x sqrt(250)
+    expect(sortinoOf(repeat([0.02, -0.01], 20))).toBeCloseTo(11.1803, 3);
+  });
+
+  it('counts the bars without a position', () => {
+    // mean 0.001; shortfall sqrt((0.01^2 + 0.02^2) / 10) = 0.0070711; 0.14142 x sqrt(250)
+    expect(sortinoOf(repeat([0.03, -0.01, 0.01, -0.02, 0, 0, 0, 0, 0, 0], 4))).toBeCloseTo(2.2361, 3);
+  });
+
+  it('is null, not infinite, when no bar lost money', () => {
+    expect(sortinoOf(repeat([0.01, 0.02], 20))).toBeNull();
+  });
+});
+
 describe('computeMetrics — arithmetic', () => {
   const base = {
     initialCapital: 1_000_000,

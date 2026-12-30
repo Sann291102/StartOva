@@ -3,12 +3,12 @@
 import { Change, KeyValue, Section, Skeleton, Sparkline, UiLink, Unavailable, DataTable } from '@startova/ui';
 import { Rows } from '@/components/research/new/Part';
 import { tradeHref } from '@/components/markets/StockName';
-import { fmt, inr } from '@/lib/format';
+import { fmt } from '@/lib/format';
 import { useInstrumentMeta } from '@/lib/hooks/useInstrumentMeta';
 import { usePrices } from '@/lib/hooks/usePrices';
 import { instrumentBySymbol } from '@/lib/instruments/catalog';
 import { resolveLegs, profileOf } from '@/lib/learning/payoff';
-import { legRole } from '@/lib/learning/describe';
+import { legPriceText, legRole } from '@/lib/learning/describe';
 import type { ResolvedLeg, Strategy } from '@/lib/learning/types';
 import { eachOnce, known } from '@/lib/markets/stocks';
 import { resolveExpiry, strikeStepFor } from '@/lib/options/expiry';
@@ -189,7 +189,7 @@ export function StrategyView({ strategy, instrument, expiry: asked, onClose }: {
           ]} />
         </Section>
         <Section title="What it is made of">
-          <Rows caption="Parts" head={['Part', 'Contract', 'Price']} rows={legs.map((l, i) => ({ key: String(i), cells: [`${l.ratio > 1 ? `${l.ratio} ` : ''}${l.action === 'BUY' ? 'Long' : 'Short'}`, l.kind === 'CE' || l.kind === 'PE' ? `${strikeText(l.strikePrice)} ${l.kind === 'CE' ? 'Call' : 'Put'}` : legRole(l).replace(/^\w+ /, ''), l.premium ? fmt(l.premium) : inr(spot)] }))} />
+          <Rows caption="Parts" head={['Part', 'Contract', 'Price']} rows={legs.map((l, i) => ({ key: String(i), cells: [`${l.ratio > 1 ? `${l.ratio} ` : ''}${l.action === 'BUY' ? 'Long' : 'Short'}`, l.kind === 'CE' || l.kind === 'PE' ? `${strikeText(l.strikePrice)} ${l.kind === 'CE' ? 'Call' : 'Put'}` : legRole(l).replace(/^\w+ /, ''), legPriceText(l, spot)] }))} />
         </Section>
         <Section title="What this is">
           <p className="text-[14px]">It describes a structure. Nothing is ordered or prepared.</p>
