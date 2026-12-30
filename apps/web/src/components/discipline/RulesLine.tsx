@@ -42,14 +42,13 @@ export function RulesLine({ className }: { className?: string }) {
       </span>
       <dl className="flex min-w-0 flex-[1_1_420px] gap-x-7 gap-y-2 max-[760px]:order-last max-[760px]:basis-full max-[760px]:flex-col">
         {meters.map((m) => (
-          <div key={m.label} className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <div className="flex justify-between gap-2 text-[12px]">
-              <dt className="text-muted">{m.label}</dt>
-              <dd className="whitespace-nowrap tabular-nums"><b>{m.used}</b> <span className="text-muted">of {m.of}</span></dd>
-            </div>
-            <span aria-hidden="true" className="h-[5px] overflow-hidden rounded-full bg-border2">
+          // A group in a <dl> may hold <dt> and <dd> only, so the bar is a <dd> as well.
+          <div key={m.label} className="grid min-w-0 flex-1 grid-cols-[1fr_auto] content-start gap-x-2 gap-y-1.5 text-[12px]">
+            <dt className="text-muted">{m.label}</dt>
+            <dd className="whitespace-nowrap tabular-nums"><b>{m.used}</b> <span className="text-muted">of {m.of}</span></dd>
+            <dd aria-hidden="true" className="col-span-2 h-[5px] overflow-hidden rounded-full bg-border2">
               <span className={cn('block h-full rounded-full', m.amber ? 'bg-amber' : 'bg-accent')} style={{ width: `${m.share * 100}%` }} />
-            </span>
+            </dd>
           </div>
         ))}
       </dl>
