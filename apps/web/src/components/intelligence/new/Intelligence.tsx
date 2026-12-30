@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Button, LineIcon, SegmentedControl, SelectInput, Skeleton, Tag, Unavailable, cn } from '@startova/ui';
 import { FilterText } from '@/components/markets/FilterText';
@@ -20,9 +21,12 @@ import { Stage } from './Stage';
 import { StageList } from './StageList';
 import { useStageDay } from './useStageDay';
 
+/** The moving pictures come when their tab is opened. */
+const Motion = dynamic(() => import('../motion/Motion').then((m) => m.Motion), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
+
 /** A symbol in a link: the characters the API accepts for a record. */
 const SYMBOL = /^[A-Z0-9&_-]{1,30}$/;
-const VIEWS = [['stage', 'Stage'], ['list', 'List'], ['agents', 'Agents'], ['footprint', 'Footprint']] as const;
+const VIEWS = [['stage', 'Stage'], ['list', 'List'], ['agents', 'Agents'], ['footprint', 'Footprint'], ['motion', 'In motion']] as const;
 type View = (typeof VIEWS)[number][0];
 const SHADE = 'startova.stage';
 
@@ -138,6 +142,7 @@ function Screen() {
   if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} />;
   else if (view === 'agents') body = <Agents day={day} onOpen={open} />;
   else if (view === 'footprint') body = <Footprint key={stock ?? ''} shade={dark ? 'dark' : 'light'} phone={phone} stock={stock} stocks={day.stocks} waiting={q.isPending} onAll={() => set({ stock: null }, true)} onOpen={open} />;
+  else if (view === 'motion') body = <Motion phone={phone} dark={dark} onOpen={open} />;
   else if (params.get('view') === 'footprint' && footprint.isPending) body = <Skeleton className="h-[560px] w-full" />;
   else if (q.isPending) body = <Skeleton className="h-[560px] w-full" />;
   else if (!res) body = <Unavailable className="py-6" reason="The stage cannot be loaded right now. Nothing is drawn in its place." onRetry={() => void q.refetch()} busy={q.isFetching} />;
@@ -147,7 +152,7 @@ function Screen() {
   else body = <Stage day={day} keep={keep} filter={[query, side, sector, setup].join('|')} found={found} dark={dark} guide={guide} onGuide={setGuide} onOpen={open} onLine={openLine} lineOpens={recorded ? 'footprint' : 'record'} fresh={ok.marketOpen && ok.sessionLive && live.feed !== 'stale' && live.feed !== 'unavailable' && !ok.stale} onClear={clear} foot={foot} phone={phone} />;
 
   const missing = missingHistory(res);
-  const tools = !symbol && view !== 'agents' && view !== 'footprint';
+  const tools = !symbol && view !== 'agents' && view !== 'footprint' && view !== 'motion';
   return (
     <div data-testid="intel-screen" data-stage={dark ? 'dark' : 'light'} className={cn('stage flex min-h-[calc(100dvh-83px)] flex-col px-2 max-[760px]:px-4 max-[760px]:pb-32', full && 'fixed inset-0 z-40 overflow-auto')}>
       {!symbol && (
@@ -155,7 +160,7 @@ function Screen() {
           <h1 className="mr-1 text-[18px] font-bold leading-7">StartOva Intelligence</h1>
           <nav aria-label="View" data-view-tabs className="inline-flex overflow-hidden rounded-control border border-border2">
             {views.map(([v, label]) => (
-              <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v, stock: null }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{label}</a>
+              <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v, stock: null, part: null, opening: null }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{label}</a>
             ))}
           </nav>
           {tools && (

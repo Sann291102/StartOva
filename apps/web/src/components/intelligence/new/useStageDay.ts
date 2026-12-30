@@ -16,7 +16,7 @@ const READ_MS = 60_000;
 const STEP_MS = 2_000;
 
 /** The newest value, at most once every `ms`; the first one at once. */
-function useCalm<T>(value: T, ms: number): T {
+export function useCalmValue<T>(value: T, ms: number): T {
   const [shown, setShown] = useState(value);
   const at = useRef(0);
   useEffect(() => {
@@ -32,7 +32,7 @@ function useCalm<T>(value: T, ms: number): T {
 /** Every ranked stock with its day so far, from the guarded route, with live prices of the same session on top. */
 export function useStageDay(on: boolean) {
   const feed = usePrices();
-  const quotes = useCalm(feed.stocks, STEP_MS);
+  const quotes = useCalmValue(feed.stocks, STEP_MS);
   const q = useQuery({
     queryKey: intelligenceKeys.stage,
     queryFn: () => api('/workstation/stage') as Promise<StageResponse>,
@@ -54,7 +54,7 @@ export const useStageBars = (symbols: readonly string[], on: boolean): Map<strin
 
 /** The same, and whether the first answer is still to come. */
 export function useStageBarsRead(symbols: readonly string[], on: boolean): { bars: Map<string, StageBar[]>; waiting: boolean } {
-  const wanted = useCalm([...symbols].sort().join(), 180);
+  const wanted = useCalmValue([...symbols].sort().join(), 180);
   const q = useQuery({
     queryKey: intelligenceKeys.stageCandles(wanted),
     queryFn: () => api(`/workstation/stage/candles?symbols=${encodeURIComponent(wanted)}`) as Promise<StageCandlesResponse>,

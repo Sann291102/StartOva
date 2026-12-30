@@ -193,6 +193,7 @@ export default defineConfig({
       'src/lib/intelligence/stage/peek.test.ts',
       'src/lib/intelligence/stage/response.test.ts',
       'src/lib/intelligence/stage/filter.test.ts',
+      'src/lib/intelligence/motion/model.test.ts',
       // The last leg of the market-data path: a bridge quote -> the strings a
       // card renders. Cover for the reported defect where a closed market
       // showed every index at 0.00, and for the `?? 0` reflex that caused it —
