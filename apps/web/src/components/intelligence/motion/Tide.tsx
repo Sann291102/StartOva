@@ -51,8 +51,8 @@ export function Tide({ data, priceOf, live, phone }: PictureProps) {
               )}
               {[25, 50, 75].map((v) => <line key={v} x1="10" x2={v === 50 ? 290 : 34} y1={320 - 3.1 * v} y2={320 - 3.1 * v} stroke={v === 50 ? 'var(--text)' : 'var(--muted)'} strokeDasharray={v === 50 ? '4 6' : undefined} opacity=".6" />)}
             </g>
-            <text x="150" y="148" textAnchor="middle" fontSize="54" fontWeight="700" fill="var(--text)" stroke="var(--card)" strokeWidth="6" strokeOpacity=".5" paintOrder="stroke" data-testid="tide-share">{share === null ? '–' : `${Math.round(share)}%`}</text>
-            <text x="150" y="176" textAnchor="middle" fontSize="15" fill="var(--text)">of the stocks are up</text>
+            <text x="150" y="128" textAnchor="middle" fontSize="54" fontWeight="700" fill="var(--text)" stroke="var(--card)" strokeWidth="6" strokeOpacity=".5" paintOrder="stroke" data-testid="tide-share">{share === null ? '–' : `${Math.round(share)}%`}</text>
+            <text x="150" y="153" textAnchor="middle" fontSize="15" fill="var(--text)">of the stocks are up</text>
           </svg>
           {shown && <p className="flex justify-between pt-2 text-[13px]" data-testid="tide-counts"><span className="text-up-text">{shown[0]} up</span><span className="text-down-text">{shown[1]} down</span><span className="text-muted">{shown[2]} unchanged</span></p>}
         </div>

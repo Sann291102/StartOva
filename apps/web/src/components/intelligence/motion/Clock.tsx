@@ -49,14 +49,19 @@ export function Clock({ data, live, phone, onOpen }: PictureProps) {
 
   // The names of those furthest away, where they do not lie on each other.
   const named = useMemo(() => {
-    const used: [number, number][] = [0, 1, 9, 21, 33, 45, 57, 69, 75].map((c) => polar(300, angleOf(c)));
+    /** Taken places: left, right and height. The middle of the dial and the words of the times are taken from the start. */
+    const used: [number, number, number][] = [0, 1, 9, 21, 33, 45, 57, 69, 75].map((c): [number, number, number] => { const [x, y] = polar(300, angleOf(c)); return [x - 20, x + 20, y]; });
+    for (let y = -56; y <= 56; y += 14) used.push([-60, 60, y]);
     const out = new Set<string>();
     const far = seen.map((l) => ({ l, u: known(l.u, k) ?? 0.5 })).filter(({ l }) => groupAt(l.exits, k) !== 'back').sort((a, b) => Math.abs(b.u - 0.5) - Math.abs(a.u - 0.5));
     for (const { l, u } of far) {
       if (out.size >= 16) break;
-      const at = polar(armEnd(l, u), l.angle);
-      if (used.some(([x, y]) => Math.abs(x - at[0]) < 74 && Math.abs(y - at[1]) < 15)) continue;
-      used.push(at);
+      const end = armEnd(l, u);
+      const [x, y] = polar(end, l.angle);
+      const long = 14 + l.symbol.length * 7.6;
+      const [from, to] = (end > R ? x >= 0 : x < 0) ? [x, x + long] : [x - long, x];
+      if (used.some(([a, b, h]) => from < b && to > a && Math.abs(h - y) < 14)) continue;
+      used.push([from, to, y]);
       out.add(l.symbol);
     }
     return out;
