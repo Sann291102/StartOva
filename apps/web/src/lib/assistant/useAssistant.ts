@@ -487,20 +487,23 @@ export function useAssistant() {
   const turnsRef = useRef(turns);
   turnsRef.current = turns;
 
-  /** The saved conversation this one goes on in. Empty until the server gave it an id. */
+  /**
+   * The saved conversation this one goes on in. Empty until the server gave it an id, which is
+   * then written into the same object: a turn still on its way holds on to the one it belongs to.
+   */
   const threadRef = useRef<Thread>({});
   const [talkId, setTalkId] = useState<string | null>(null);
   const inThread = useCallback((conversationId: string | null | undefined, asked: Thread) => {
+    if (!conversationId) return;
+    Object.assign(asked, { conversationId, fresh: undefined } satisfies Thread);
     // Another conversation was opened meanwhile: this answer belongs to the one before.
-    if (!conversationId || threadRef.current !== asked) return;
-    threadRef.current = { conversationId };
-    setTalkId(conversationId);
+    if (threadRef.current === asked) setTalkId(conversationId);
   }, []);
 
   /** Questions the page answered by itself, sent to the saved conversation one after the other. */
   const keepingRef = useRef<Promise<void>>(Promise.resolve());
   const keepLocal = useCallback((): Promise<void> => {
-    const all = turnsRef.current;
+    const all = turnsRef.current, thread = threadRef.current;
     for (let i = 0; i < all.length; i++) {
       const asked = all[i]!;
       if (asked.role !== 'user' || asked.saved || keptRef.current.has(asked.id)) continue;
@@ -511,7 +514,6 @@ export function useAssistant() {
       const said = answers.filter((t, k) => !t.ack || k === answers.length - 1).map((t) => t.text), last = answers.at(-1)!;
       const ctx = useWorkspaceStore.getState().chartContext;
       keepingRef.current = keepingRef.current.then(async () => {
-        const thread = threadRef.current;
         inThread(await keepTurn({ text: asked.text, reply: (said.length ? said : [last.text]).join('\n\n'), intent: last.intent ?? 'command', ...(ctx && ctx.surface === 'native' ? { symbol: ctx.symbol, timeframe: ctx.timeframe } : {}) }, thread), thread);
       });
     }
@@ -1172,8 +1174,8 @@ export function useAssistant() {
         const runChatFallback = async (fallbackText: string, fallbackSteps: string[]) => {
           let streamedAny = false;
           // What was asked before this has to stand before it in the saved conversation too.
-          await keepLocal();
           const thread = threadRef.current;
+          await keepLocal();
           const result = await streamChatTurn(
             { text, pageContext: buildChatPageContext(), thread },
             {

@@ -144,6 +144,11 @@ export default function TaraPanel() {
   const face = voice.listening ? 'listen' : speech.speaking ? 'speak' : cutOff ? 'off' : said?.intent === 'refusal' || said?.fault === 'quota' ? 'no' : 'smile';
   /** On a phone the chart stays on top while they talk about it, and she takes the lower half. */
   const beside = !!chartContext?.drawable && (drawing || !!lastTurn?.draws);
+  // So the chart has to be in the upper half: with the star, drawn at once, and on a chart that was only just built.
+  const besideOf = open && beside ? `${chartContext?.seriesKey}:${lastTurn?.id}` : null;
+  useEffect(() => {
+    if (besideOf && window.matchMedia('(max-width: 760px)').matches) document.querySelector('[data-chart-engine="vela"]')?.scrollIntoView({ block: 'start' });
+  }, [besideOf]);
   /** The last thing the person asked, for "Try again". */
   const lastAsked = [...turns].reverse().find((t) => t.role === 'user')?.text;
   const small = 'grid h-8 min-w-8 place-items-center rounded-control text-muted hover:bg-hover hover:text-text focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent max-[760px]:h-11 max-[760px]:min-w-11';

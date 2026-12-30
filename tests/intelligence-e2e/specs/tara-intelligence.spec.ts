@@ -119,10 +119,12 @@ test('conversations: kept, found, named, gone on with, and deleted', async ({ pa
   await expect.poll(async () => (await saved())[0]?._count.messages ?? 0, { timeout: 15_000 }).toBeGreaterThanOrEqual(4);
   expect((await saved())[0]).toMatchObject({ title: 'daily chart', symbol: STOCK });
 
+  // Another one is started before the last answer was kept: it still goes where it was asked.
+  await ask(page, 'Show only confirmed structures', /are confirmed and still count/);
   await panel(page).getByRole('button', { name: 'New conversation' }).click();
   await expect(talk(page)).not.toContainText('A bar closed at');
   await ask(page, 'What is the volume like on this chart?', /TESTTWO on 1D/);
-  await expect.poll(async () => (await saved()).length).toBe(2);
+  await expect.poll(async () => (await saved()).map((t) => `${t.title}: ${t._count.messages}`).sort()).toEqual(['What is the volume like on this chart?: 2', 'daily chart: 6']);
 
   // After a reload the newest one goes on, and the other is in the list.
   await page.reload();

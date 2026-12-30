@@ -41,12 +41,13 @@ const OF_THE_MARKET = /\b(why|market|sectors?|breadth|compare\w*|comparison|vers
 export function selectCoordinatorTools(question: string, focus: { symbol?: string | null; timeframe?: string | null; named?: boolean } = {}): Array<{ name: string; args: Record<string, unknown> }> {
   const q = question.toLowerCase();
   const { symbol: about } = focus, own = /\b(strateg\w+|decisions?|my trades?|paper trades?|long(-| )side|long positions?|short positions?|trades? .*\b(lose|lost|wrong))\b/i.test(q);
+  // A question about one share is not answered with the whole market, unless it asks why or how the two compare.
+  const alone = !!focus.named && !!about && (/\b(agents?|disagree\w*)\b/i.test(q) || !OF_THE_MARKET.test(q));
   const plan: Array<{ name: string; args: Record<string, unknown> }> = [
     // One instrument is meant: its own bars, its own past and the agents that follow it come first.
     ...(about ? [{ name: 'get_market_structure', args: { symbol: about, ...(focus.timeframe ? { timeframe: focus.timeframe } : {}) } }, { name: 'get_agent_observations', args: { symbol: about } }, { name: 'get_quant_context', args: { symbol: about } }] : []),
     ...(own ? [{ name: 'get_historical_decisions', args: { days: 7 } }] : []),
-    // A question about one share is not answered with the whole market, unless it asks why or how the two compare.
-    ...(focus.named && about && !OF_THE_MARKET.test(q) ? [] : [{ name: 'get_market_overview', args: {} }, { name: 'get_market_breadth', args: {} }, { name: 'get_sector_performance', args: {} }]),
+    ...(alone ? [] : [{ name: 'get_market_overview', args: {} }, { name: 'get_market_breadth', args: {} }, { name: 'get_sector_performance', args: {} }]),
   ];
 
   if (/\b(option|oi|pcr|iv|expiry|max pain|call|put|derivatives|vix|banknifty|nifty)\b/i.test(q)) {
@@ -54,7 +55,7 @@ export function selectCoordinatorTools(question: string, focus: { symbol?: strin
     plan.push({ name: 'get_derivatives_summary', args: { symbol } });
   }
 
-  if (/\b(structure|zone|sweep|bos|choch|fvg|unusual|contradict|disagree|evidence)\b/i.test(q)) {
+  if (!alone && /\b(structure|zone|sweep|bos|choch|fvg|unusual|contradict|disagree|evidence)\b/i.test(q)) {
     plan.push({ name: 'get_structure_findings', args: { limit: 8 } });
   }
 

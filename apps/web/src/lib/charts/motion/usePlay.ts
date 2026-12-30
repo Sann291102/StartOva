@@ -56,8 +56,6 @@ export function usePlay(rendererRef: RefObject<NativeRenderer | null>, boxRef: R
       boxRef.current.dataset.tara = 'drawing';
       boxRef.current.dataset.taraPlays = String(Number(boxRef.current.dataset.taraPlays ?? 0) + 1);
     }
-    // On a phone her panel takes the lower half, so the chart has to be in the upper one.
-    if (entering.length && window.matchMedia('(max-width: 760px)').matches) boxRef.current?.scrollIntoView({ block: 'start' });
     const paint = () => renderer.setNativeData(STARTOVA_DRAWINGS_LAYER_ID, { drawings: shown.current?.list ?? NONE, play: mine });
     let began = 0;
     const tick = (now: number) => {
