@@ -96,7 +96,7 @@ const disclaimer: LegalDocument = {
   navLabel: 'Disclaimer',
   description:
     'What StartOva is and is not. StartOva researches markets and runs simulated (paper) trading; it never gives investment advice and never trades real money.',
-  effectiveDate: '2026-12-23',
+  effectiveDate: '2026-12-30',
   summary:
     'StartOva is a market research and paper-execution platform for Indian markets. It is not an adviser, not a broker, and not a signal service. This page states that boundary in full, because every other page depends on it.',
   pendingReview:
@@ -160,7 +160,7 @@ const disclaimer: LegalDocument = {
         },
         {
           kind: 'p',
-          text: 'StartOva\'s autonomous agents can place simulated paper orders. They use the same order engine and validation as a manual order, only after passing a sequence of data-quality, strategy and risk checks, and every decision — taken or refused — is recorded with its evidence. An agent trades your own paper account only after consent has been recorded on your account. An operator records it at your request, or, where the Autonomous Paper Trading add-on is open to you, you give it yourself on the Intelligence screen. You can withdraw it at any time, and every grant and withdrawal is audited. Without it, agents trade a separate system paper account that no person signs in to. Tara, the assistant, and the observation screens of StartOva Intelligence cannot place, modify or cancel orders, and never gate your own manual orders.',
+          text: 'StartOva\'s autonomous agents can place simulated paper orders. They use the same order engine and validation as a manual order, only after passing a sequence of data-quality, strategy and risk checks, and every decision — taken or refused — is recorded with its evidence. An agent trades your own paper account only after consent has been recorded on your account. An operator records it at your request, or you give it yourself on the Intelligence screen, where agent paper trading is included with StartOva Intelligence. You can withdraw it at any time, and every grant and withdrawal is audited. Without it, agents trade a separate system paper account that no person signs in to. Tara, the assistant, and the observation screens of StartOva Intelligence cannot place, modify or cancel orders, and never gate your own manual orders.',
         },
         {
           kind: 'p',
@@ -380,7 +380,7 @@ const terms: LegalDocument = {
         },
         {
           kind: 'p',
-          text: 'Payments are taken by Stripe. The checkout shows the price, the tax and the total before you pay. A pass for StartOva Intelligence or Autonomous Paper Trading is paid once, lasts for the days it states and does not renew by itself. A subscription, such as Learning, renews until you cancel it. You can cancel on your Profile page; your access then lasts to the end of the period you paid for.',
+          text: 'Payments are taken by Stripe. The checkout shows the price, the tax and the total before you pay. A pass for StartOva Intelligence is paid once, lasts for the days it states and does not renew by itself. A subscription, such as Learning, renews until you cancel it. You can cancel on your Profile page; your access then lasts to the end of the period you paid for.',
         },
         {
           kind: 'note',
