@@ -169,8 +169,10 @@ export function profileOf(legs: ResolvedLeg[], spot: number, strikeStep: number,
   for (let i = 1; i < points.length; i += 1) {
     const a = points[i - 1];
     const b = points[i];
-    if (a.pnl === 0) breakevens.push(a.price);
-    else if ((a.pnl < 0 && b.pnl > 0) || (a.pnl > 0 && b.pnl < 0)) {
+    if (a.pnl === 0) {
+      // Options that expire worthless make a whole stretch exactly zero: only its ends count.
+      if (b.pnl !== 0 || (i > 1 && points[i - 2].pnl !== 0)) breakevens.push(a.price);
+    } else if ((a.pnl < 0 && b.pnl > 0) || (a.pnl > 0 && b.pnl < 0)) {
       breakevens.push(a.price + ((0 - a.pnl) / (b.pnl - a.pnl)) * (b.price - a.price));
     }
   }
