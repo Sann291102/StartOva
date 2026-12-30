@@ -6059,6 +6059,26 @@ model StageSession {
   bars         Json
 }
 
+/// What the sessions before the one on the market stage say about a stock: the range and the last
+/// close of the day before, and the usual volume of each 5-minute candle. Written once a session by
+/// the leader's structure scan, from the candles it already reads. A row of its own table, so the
+/// stage goes on when it is missing. Read by GET /workstation/motion.
+model StageBaseline {
+  symbol    String   @id
+  /// IST trading day it stands before, YYYY-MM-DD.
+  session   String
+  /// The session before that one, YYYY-MM-DD.
+  day       String
+  high      Float
+  low       Float
+  close     Float
+  /// 75 entries, slot 0 = the 09:15 IST candle; null where too few earlier sessions have that candle.
+  usual     Json
+  /// How many earlier sessions the usual volume is taken from.
+  sessions  Int
+  updatedAt DateTime @updatedAt
+}
+
 /// Footprint: what was sold and bought at each price in one minute of one stock or
 /// F&O contract on one exchange segment. Written only by the live-feed bridge's
 /// recorder, whole rows at a time; longer candles are built from these on reading.

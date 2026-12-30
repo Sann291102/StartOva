@@ -532,7 +532,8 @@ export class StructureScanService implements OnModuleInit, OnModuleDestroy {
       return 'unreachable';
     }
     // The market stage keeps this session's candles, even when there are too few for a structure read.
-    if (!ctx.contextOnly?.has(symbol)) await this.stage.store(symbol, candles, now);
+    // NIFTY is kept too: the tide draws it beside the share of rising stocks. The stage itself lists stocks only.
+    if (!ctx.contextOnly?.has(symbol) || symbol === 'NIFTY') await this.stage.store(symbol, candles, now);
     // The structure engine reads the same five days it always has; the context reads below use all eight.
     const out = analyseStructure(lastIstDays(candles, now, STRUCTURE_DAYS), now);
     if (!out.ok) {
