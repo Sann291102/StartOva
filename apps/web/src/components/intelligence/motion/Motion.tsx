@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Skeleton, Tag, Unavailable, cn } from '@startova/ui';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePrices } from '@/lib/hooks/usePrices';
@@ -51,7 +51,7 @@ export function Motion({ phone, dark, onOpen }: { phone: boolean; dark: boolean;
   else body = <Shown part={part} data={data} priceOf={priceOf} live={live} phone={phone} dark={dark} onOpen={onOpen} />;
 
   return (
-    <div data-testid="intel-motion" data-part={part} data-live={live} data-as-of={data?.asOf ?? ''} className="px-1 pb-10" style={{ '--live': dark ? '#22d3ee' : '#0e7490' } as CSSProperties}>
+    <div data-testid="intel-motion" data-part={part} data-live={live} data-as-of={data?.asOf ?? ''} className="px-1 pb-10">
       <div className="flex flex-wrap items-center gap-x-6 border-b border-border2">
         <nav aria-label="Moving pictures" className="flex gap-5 overflow-x-auto">
           {PICTURES.map(([p, label]) => (

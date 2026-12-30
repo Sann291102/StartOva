@@ -217,8 +217,10 @@ export function spread(places: readonly number[], gap: number): number[] {
   return out;
 }
 
-/** Rupees up to a moment: whole 15 minutes, and of the running one its finished candles are already inside the last part. */
-export const moneyUntil = (parts: readonly number[], closed: number) => parts.slice(0, Math.ceil(closed / 3)).reduce((a, b) => a + b, 0);
+/** Money is known in parts of 15 minutes: the last moment before `closed` at which a part was whole. */
+export const wholeParts = (closed: number) => Math.floor(closed / 3);
+/** Rupees of the whole parts up to a moment. A part that was still running then is not counted. */
+export const moneyUntil = (parts: readonly number[], closed: number) => parts.slice(0, wholeParts(closed)).reduce((a, b) => a + b, 0);
 
 // -------------------------------------------------------------------- dial
 

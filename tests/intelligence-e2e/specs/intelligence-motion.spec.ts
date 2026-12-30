@@ -15,7 +15,7 @@ type Exit = [number, 1 | -1 | 0, number | null];
 interface Stock { symbol: string; sector: string | null; previousClose: number; closes: (number | null)[]; opening: Record<'m30' | 'm15', { exits?: Exit[]; missing?: number }>; before: { exits?: Exit[]; unavailable?: string } }
 interface Answer {
   status: string; asOf: number | null; stocks: Stock[]; left: { symbol: string; reason: string }[];
-  money: { crore: number; sectors: { name: string; crore: number; stocks: { symbol: string }[] }[] };
+  money: { crore: number; sectors: { name: string; crore: number; parts: number[]; stocks: { symbol: string }[] }[] };
   tide: { counts: [number, number, number][]; nifty: (number | null)[] | null };
   busy: { sessions: number | null; stocks: { symbol: string; ratio: number }[] };
 }
@@ -125,6 +125,14 @@ test('every number on the pictures is the one of the server, now and at an earli
   a = await open(page, 'money', read);
   await expect(page.getByTestId('money-stream')).toHaveCount(a.money.sectors.filter((s) => s.crore > 0).length);
   await expect(page.getByTestId('money-total')).toHaveText(`₹${a.money.crore >= 10 ? Math.round(a.money.crore).toLocaleString('en-IN') : a.money.crore.toFixed(1)} Cr`);
+  // An earlier moment counts only the 15 minutes that were whole then, and says until when.
+  if (a.asOf! > 9) {
+    await setTime(page, 8);
+    const early = a.money.sectors.reduce((s, q) => s + q.parts[0]! + q.parts[1]!, 0);
+    await expect(page.getByTestId('motion-money')).toContainText('Traded until 09:45');
+    await expect(page.getByTestId('money-total')).toHaveText(`₹${early >= 10 ? Math.round(early).toLocaleString('en-IN') : early.toFixed(1)} Cr`);
+    await page.getByTestId('motion-time').fill('75');
+  }
   // The sectors of the test stocks are filled in by a job of its own, some a minute.
   const pick = Math.min(1, a.money.sectors.length - 1);
   await page.getByLabel('Sector', { exact: true }).selectOption({ index: pick + 1 });

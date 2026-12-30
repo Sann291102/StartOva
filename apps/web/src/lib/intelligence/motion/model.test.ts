@@ -72,7 +72,7 @@ describe('money', () => {
     const at = spread([10, 11, 12, 60], 20);
     for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeGreaterThan(19.5);
   });
-  it('counts the parts up to a moment', () => expect([0, 1, 3, 4, 9].map((k) => moneyUntil([5, 7, 9], k))).toEqual([0, 5, 5, 12, 21]));
+  it('counts only parts that were whole at that moment', () => expect([0, 1, 3, 5, 6, 9].map((k) => moneyUntil([5, 7, 9], k))).toEqual([0, 0, 5, 5, 12, 21]));
 });
 
 describe('dial, tide and calm', () => {

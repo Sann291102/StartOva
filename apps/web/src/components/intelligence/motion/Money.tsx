@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SelectInput } from '@startova/ui';
-import { CANDLES, clockOf, crore, moneyUntil, streamsOf, type MoneySector, type Stream } from '@/lib/intelligence/motion/model';
+import { CANDLES, clockOf, crore, moneyUntil, streamsOf, wholeParts, type MoneySector, type Stream } from '@/lib/intelligence/motion/model';
 import { shortName } from '@/lib/intelligence/stage/bar';
 import { PlayerBar, usePlayer } from './player';
 import { Key, Move, Part, STREAM_DOWN, STREAM_UP, Symbol, type PictureProps } from './parts';
@@ -23,7 +23,8 @@ export function Money({ data, priceOf, live, phone, onOpen }: PictureProps) {
   const [lit, setLit] = useState<number | null>(null);
   const f = phone ? PHONE : DESK;
   const streams = useMemo(() => streamsOf(sectors, { w: f.flow, h: f.h - 40 }, PARTS, f.gap), [sectors, f]);
-  const until = player.k / 3 / (PARTS - 1);
+  // The newest moment is known to the candle. An earlier one is told at the end of its last whole 15 minutes.
+  const told = player.newest ? player.k : wholeParts(player.k) * 3;
   const x = Math.min(1, Math.max(0, (player.k / 3 - 1) / (PARTS - 1))) * f.flow;
   const shown = lit !== null && sectors[lit] ? sectors[lit] : sectors[0];
   const soFar = player.newest ? total : sectors.reduce((s, q) => s + moneyUntil(q.parts, player.k), 0);
@@ -32,12 +33,12 @@ export function Money({ data, priceOf, live, phone, onOpen }: PictureProps) {
   return (
     <div data-testid="motion-money" data-sectors={streams.length}>
       <div className="flex flex-wrap items-end gap-x-8 gap-y-2">
-        <p><span className="block text-[13px] text-muted">Traded so far, until {clockOf(player.k)}</span><b className="text-[26px] leading-tight tabular-nums" data-testid="money-total">{crore(soFar)}</b><span className="block text-[13px] text-muted">{data.stocks.length} F&amp;O stocks</span></p>
+        <p><span className="block text-[13px] text-muted">Traded until {clockOf(told)}</span><b className="text-[26px] leading-tight tabular-nums" data-testid="money-total">{crore(soFar)}</b><span className="block text-[13px] text-muted">{data.stocks.length} F&amp;O stocks</span></p>
         <div className="flex flex-wrap gap-x-5 gap-y-1 pb-1"><Key colour={STREAM_UP}>Sector is up</Key><Key colour={STREAM_DOWN}>Sector is down</Key><span className="text-[13px] text-muted">A wider stream means more rupees in those 15 minutes.{live && ' A dot is a new price: it rose or it fell.'}</span></div>
       </div>
       <div className="relative">
-        <svg viewBox={`0 0 ${f.w} ${f.h}`} role="img" aria-label={`Rupees traded by sector, ${streams.length} ${streams.length === 1 ? 'stream' : 'streams'}, until ${clockOf(player.k)}. The list below says the same in numbers.`} className="block w-full" data-testid="money-river">
-          <defs><clipPath id="money-until"><rect x="0" y="-10" width={until <= 0 ? 0 : Math.max(2, x)} height={f.h + 20} style={{ transition: player.playing ? 'width .28s linear' : undefined }} /></clipPath></defs>
+        <svg viewBox={`0 0 ${f.w} ${f.h}`} role="img" aria-label={`Rupees traded by sector, ${streams.length} ${streams.length === 1 ? 'stream' : 'streams'}, until ${clockOf(told)}. The list below says the same in numbers.`} className="block w-full" data-testid="money-river">
+          <defs><clipPath id="money-until"><rect x="0" y="-10" width={player.k === 0 ? 0 : Math.max(2, x)} height={f.h + 20} style={{ transition: player.playing ? 'width .28s linear' : undefined }} /></clipPath></defs>
           <g clipPath="url(#money-until)" transform="translate(0 6)">
             {streams.map((s) => {
               const q = sectors[s.index]!;
@@ -53,7 +54,7 @@ export function Money({ data, priceOf, live, phone, onOpen }: PictureProps) {
                 <g key={s.name} className="cursor-pointer transition-opacity" opacity={lit === null || lit === s.index ? 1 : 0.25} onClick={() => setLit(lit === s.index ? null : s.index)}>
                   <path d={`M${Math.min(f.flow, ((sectors[s.index]!.parts.length - 1) / (PARTS - 1)) * f.flow) + 4} ${s.end.toFixed(1)}L${f.flow + 18} ${s.label.toFixed(1)}`} fill="none" stroke="var(--border2)" />
                   <text x={f.flow + 24} y={s.label - 1} fontSize={phone ? 11.5 : 13.5} fontWeight="600" fill="var(--text)">{shortName(s.name, phone ? 16 : 32)}</text>
-                  <text x={f.flow + 24} y={s.label + 13} fontSize={phone ? 11 : 12} fill="var(--muted)">{crore(q.crore)} <tspan fill={q.changePct >= 0 ? 'var(--up-text)' : 'var(--down-text)'}>{q.changePct >= 0 ? '+' : '−'}{Math.abs(q.changePct).toFixed(2)}%</tspan></text>
+                  <text x={f.flow + 24} y={s.label + 13} fontSize={phone ? 11 : 12} fill="var(--muted)">{crore(player.newest ? q.crore : moneyUntil(q.parts, player.k))}{player.newest && <tspan fill={q.changePct >= 0 ? 'var(--up-text)' : 'var(--down-text)'}> {q.changePct >= 0 ? '+' : '−'}{Math.abs(q.changePct).toFixed(2)}%</tspan>}</text>
                 </g>
               );
             })}
@@ -81,7 +82,7 @@ export function Money({ data, priceOf, live, phone, onOpen }: PictureProps) {
         <Part title="How to read this">
           <ul className="flex flex-col gap-2">
             <li>These are rupees <b>traded</b> in the shares, volume times the average price of each candle. Every trade has a buyer and a seller, so money does not flow “in” or “out”.</li>
-            <li>The colour is the move of the sector since yesterday, weighted by its rupees. It does not say who was stronger.</li>
+            <li>The colour is the move of the sector since yesterday, weighted by its rupees. It is that of the newest candle, also while the day is played again, and does not say who was stronger.</li>
             <li>“Other” holds the smallest sectors and stocks whose sector is not known yet.</li>
           </ul>
         </Part>
