@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import type { BillingOrder, Prisma } from '@prisma/client';
 import Stripe = require('stripe');
 import { SENTINEL_TRIAL } from '@startova/types';
@@ -106,9 +106,12 @@ export class CheckoutService {
       billingEnabled: this.gateway.enabled,
       mode: this.gateway.mode,
       publishableKey: this.gateway.publishableKey,
+      // Agent paper trading comes with Intelligence, but only while the platform
+      // switch is on: pages ask this before they say it is included.
+      agentPaperTradingOpen: autopilotEnabled(),
       // Only what can be bought today (owner pricing 2026-12-22). The earlier
-      // Sentinel Pro terms and pass stay in BILLING_ITEMS for existing
-      // subscriptions but are not listed.
+      // Sentinel Pro terms and pass, and the retired paper-trading add-on, stay
+      // in BILLING_ITEMS for existing subscriptions and orders but are not listed.
       items: OFFERED_ITEMS.map((i) => ({
         id: i.id,
         label: i.label,
@@ -117,9 +120,6 @@ export class CheckoutService {
         currency: i.currency.toUpperCase(),
         amountMinor: i.amountMinor,
         amountLabel: formatMinor(i.amountMinor, i.currency),
-        // An add-on names what it needs; `available` is false while it cannot be bought by anyone.
-        requires: i.requiresCapability ? 'intelligence' : null,
-        available: i.product !== 'autonomous_paper' || autopilotEnabled(),
         priceLabel: priceLabel(i),
         intervalCount: i.intervalCount ?? null,
         days: i.days ?? null,
@@ -153,29 +153,14 @@ export class CheckoutService {
   }
 
   /**
-   * An item a NEW purchase may be made for, by this customer, now. Legacy items
-   * (offered: false) still resolve through `item()` for existing subscriptions
-   * but cannot be bought again. An add-on needs its base product first, and
-   * Autonomous Paper Trading is sold only while PAPER_AUTOPILOT is on, so a
-   * customer can never pay for something that is switched off.
+   * An item a NEW purchase may be made for. Items no longer sold (offered:
+   * false) still resolve through `item()` for existing subscriptions and orders
+   * but cannot be bought again.
    */
-  private async sellable(userId: string, itemId: string): Promise<BillingItem> {
+  private sellable(itemId: string): BillingItem {
     const item = this.item(itemId);
     if (!item.offered) {
       throw new BadRequestException({ statusCode: 400, code: 'item_not_sold', message: 'This plan is no longer sold. See the StartOva Intelligence plans.' });
-    }
-    if (item.product === 'autonomous_paper' && !autopilotEnabled()) {
-      throw new ConflictException({ statusCode: 409, code: 'addon_not_on_sale', message: 'Autonomous Paper Trading is not on sale yet.' });
-    }
-    if (item.requiresCapability) {
-      const has = await this.entitlements.check(userId, item.requiresCapability);
-      if (!has.allowed) {
-        throw new ForbiddenException({
-          statusCode: 403,
-          code: 'requires_intelligence',
-          message: 'Autonomous Paper Trading is an add-on to StartOva Intelligence. Buy an Intelligence pass first.',
-        });
-      }
     }
     return item;
   }
@@ -309,7 +294,7 @@ export class CheckoutService {
 
   /** Server-calculated price, tax and total for one item. Nothing is charged. */
   async quote(userId: string, itemId: string, promotionCode?: string): Promise<Quote> {
-    const item = await this.sellable(userId, itemId);
+    const item = this.sellable(itemId);
     const address = await this.billingAddress(userId);
     const summary = [address.line1, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ');
     try {
@@ -422,7 +407,7 @@ export class CheckoutService {
       return this.resume(prior);
     }
 
-    await this.sellable(userId, item.id);
+    this.sellable(item.id);
     const address = await this.billingAddress(userId);
     const charge = chargeFor(item, address.country);
     if (item.oncePerUser && (await this.hasClaimed(userId, item))) {

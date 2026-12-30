@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BadRequestException } from '@nestjs/common';
 import {
   AUTONOMOUS_PAPER_PASSES,
   INTELLIGENCE_PASSES,
@@ -83,7 +83,7 @@ describe('StartOva Intelligence and Autonomous Paper Trading passes', () => {
     expect(priceLabel(billingItem('autonomous_paper_half_yearly')!)).toMatch(/35,112.*\+ GST for 168 days$/);
   });
 
-  it('grants the right plan, and makes the add-on need Intelligence', () => {
+  it('grants the right plan; the retired add-on still reads as one on old orders', () => {
     for (const p of INTELLIGENCE_PASSES) {
       expect(billingItem(p.id)!.planCode).toBe('intelligence');
       expect(billingItem(p.id)!.requiresCapability).toBeUndefined();
@@ -94,14 +94,14 @@ describe('StartOva Intelligence and Autonomous Paper Trading passes', () => {
     }
   });
 
-  it('lists only what can be bought: no Sentinel Pro term and no 7-day pass', () => {
+  it('lists only what can be bought: no Sentinel Pro term, no 7-day pass and no paper-trading add-on', () => {
     const offered = OFFERED_ITEMS.map((i) => i.id);
-    for (const legacy of ['sentinel_1m', 'sentinel_3m', 'sentinel_6m', TRIAL_ITEM.id]) {
+    for (const legacy of ['sentinel_1m', 'sentinel_3m', 'sentinel_6m', TRIAL_ITEM.id, ...AUTONOMOUS_PAPER_PASSES.map((p) => p.id)]) {
       expect(offered).not.toContain(legacy);
       // Still resolvable, so existing subscriptions renew and their orders render.
       expect(billingItem(legacy)).toBeTruthy();
     }
-    for (const p of [...INTELLIGENCE_PASSES, ...AUTONOMOUS_PAPER_PASSES]) expect(offered).toContain(p.id);
+    for (const p of INTELLIGENCE_PASSES) expect(offered).toContain(p.id);
     expect(offered).toContain(LEARNING_ITEM.id);
   });
 
@@ -121,66 +121,45 @@ describe('StartOva Intelligence and Autonomous Paper Trading passes', () => {
 });
 
 describe('checkout refuses what is not on sale, before any address or Stripe call', () => {
-  function service(allowed: boolean) {
-    const entitlements = { check: vi.fn(async () => ({ allowed })) };
+  function service() {
+    const entitlements = { check: vi.fn(async () => ({ allowed: true })) };
     const prisma = { customerAddress: { findUnique: vi.fn(async () => null) } };
     const profile = { onBillingAddressChanged: () => undefined };
-    const svc = new CheckoutService(prisma as never, {} as never, {} as never, {} as never, {} as never, entitlements as never, profile as never);
-    return { svc, entitlements, prisma };
+    const gateway = { enabled: true, mode: 'test', publishableKey: 'pk_test_x' };
+    const svc = new CheckoutService(prisma as never, gateway as never, {} as never, {} as never, {} as never, entitlements as never, profile as never);
+    return { svc, prisma };
   }
-  const prior = process.env.PAPER_AUTOPILOT;
-  const restore = () => {
-    if (prior === undefined) delete process.env.PAPER_AUTOPILOT;
-    else process.env.PAPER_AUTOPILOT = prior;
-  };
+  afterEach(() => vi.unstubAllEnvs());
 
-  it('a legacy Sentinel Pro term or the old 7-day pass answers 400 item_not_sold', async () => {
-    const { svc, prisma } = service(true);
-    for (const id of ['sentinel_1m', TRIAL_ITEM.id]) {
-      const err = await svc.quote('u1', id).catch((e) => e);
-      expect(err).toBeInstanceOf(BadRequestException);
-      expect(err.getResponse().code).toBe('item_not_sold');
-    }
-    expect(prisma.customerAddress.findUnique).not.toHaveBeenCalled();
-  });
-
-  it('the add-on answers 409 while PAPER_AUTOPILOT is off, even for an Intelligence customer', async () => {
-    process.env.PAPER_AUTOPILOT = 'off';
-    try {
-      const { svc } = service(true);
-      const err = await svc.quote('u1', 'autonomous_paper_daily').catch((e) => e);
-      expect(err).toBeInstanceOf(ConflictException);
-      expect(err.getResponse().code).toBe('addon_not_on_sale');
-    } finally {
-      restore();
-    }
-  });
-
-  it('the add-on answers 403 without Intelligence once it is on sale', async () => {
-    process.env.PAPER_AUTOPILOT = 'on';
-    try {
-      const { svc, entitlements } = service(false);
-      const err = await svc.quote('u1', 'autonomous_paper_monthly').catch((e) => e);
-      expect(err).toBeInstanceOf(ForbiddenException);
-      expect(err.getResponse().code).toBe('requires_intelligence');
-      expect(entitlements.check).toHaveBeenCalledWith('u1', 'sentinel');
-    } finally {
-      restore();
-    }
-  });
-
-  it('an Intelligence pass, and the add-on when on sale to an Intelligence customer, pass the gate', async () => {
-    process.env.PAPER_AUTOPILOT = 'on';
-    try {
-      const { svc, prisma } = service(true);
-      for (const id of ['intelligence_daily', 'autonomous_paper_daily']) {
+  it('a legacy Sentinel Pro term, the old 7-day pass or the paper-trading add-on answers 400 item_not_sold', async () => {
+    // Whatever the platform switch says: the add-on is not sold any more (owner decision 2026-12-30).
+    for (const autopilot of ['on', 'off']) {
+      vi.stubEnv('PAPER_AUTOPILOT', autopilot);
+      const { svc, prisma } = service();
+      for (const id of ['sentinel_1m', TRIAL_ITEM.id, ...AUTONOMOUS_PAPER_PASSES.map((p) => p.id)]) {
         const err = await svc.quote('u1', id).catch((e) => e);
-        // The next check is the billing address, which these test customers lack.
-        expect(err.getResponse().code).toBe('billing_address_required');
+        expect(err, `${id}, autopilot ${autopilot}`).toBeInstanceOf(BadRequestException);
+        expect(err.getResponse().code, `${id}, autopilot ${autopilot}`).toBe('item_not_sold');
       }
-      expect(prisma.customerAddress.findUnique).toHaveBeenCalledTimes(2);
-    } finally {
-      restore();
+      expect(prisma.customerAddress.findUnique).not.toHaveBeenCalled();
     }
+  });
+
+  it('an Intelligence pass passes the gate', async () => {
+    const { svc, prisma } = service();
+    const err = await svc.quote('u1', 'intelligence_daily').catch((e) => e);
+    // The next check is the billing address, which this test customer lacks.
+    expect(err.getResponse().code).toBe('billing_address_required');
+    expect(prisma.customerAddress.findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('the public catalog says whether agent paper trading is open, and sells no add-on', () => {
+    const { svc } = service();
+    vi.stubEnv('PAPER_AUTOPILOT', 'on');
+    expect(svc.catalog().agentPaperTradingOpen).toBe(true);
+    vi.stubEnv('PAPER_AUTOPILOT', 'off');
+    const closed = svc.catalog();
+    expect(closed.agentPaperTradingOpen).toBe(false);
+    expect(closed.items.map((i) => i.product)).toEqual(['learning', 'intelligence', 'intelligence', 'intelligence', 'intelligence']);
   });
 });
