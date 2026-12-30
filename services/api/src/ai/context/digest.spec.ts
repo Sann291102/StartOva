@@ -54,6 +54,7 @@ describe('an answer without a model', () => {
     const s = okEnvelope('get_market_structure', 'postgres-candle(dhan)', { symbol: 'TCS', timeframe: '15m', lastClose: 3500, structure: { state: 'uptrend', event: null, direction: null }, behaviour: { read: 'continuation', evidence: [] }, session: null }, { asOf: '2026-12-24T09:45:00.000Z' });
     const text = run('What happened in TCS?', [s]);
     expect(text).toContain('TCS on 15m, from finished bars');
+    expect(text).toContain('Structure: higher highs and higher lows.');
     expect(text).not.toContain('NIFTY on 15m');
   });
 });

@@ -21,6 +21,12 @@ describe('finished bars', () => {
     expect(got!.candles).toHaveLength(60);
     expect((await marketStructure(db(bars(3, CLOSE)), { symbol: 'TITAN' }, NOW, async () => bars(60, CLOSE))).data).toMatchObject({ symbol: 'TITAN', bars: 60 });
   });
+  it('that never turned are not called undefined', async () => {
+    const rising = bars(60, CLOSE).map((b, i) => ({ ...b, open: 100 + i, high: 101 + i, low: 99.5 + i, close: 100.8 + i }));
+    const e = await marketStructure(db([]), { symbol: 'TITAN' }, NOW, async () => rising);
+    expect(e.data).toMatchObject({ structure: { state: 'too few turns to name one' } });
+    expect(JSON.stringify(e)).not.toContain('undefined');
+  });
   it('leave out a bar that is still open', async () => {
     const got = await finishedBars(db([]), 'TITAN', '15m', new Date(CLOSE.getTime() - 5 * MIN), 220, async () => bars(60, CLOSE));
     expect(got!.candles).toHaveLength(59);

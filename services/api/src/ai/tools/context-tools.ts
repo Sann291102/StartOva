@@ -81,8 +81,8 @@ export async function marketStructure(prisma: PrismaService, args: Record<string
   const intraday = timeframe !== '1d', profile = intraday ? classifyProfile(s.sessionCandles, null, s.trendAnalysis ?? null) : null;
   return okEnvelope(tool, source, {
     symbol, timeframe, bars: candles.length, lastClose: last.close,
-    structure: { state: structure.state, event: structure.event, direction: structure.eventDirection, lastSwingHigh: structure.lastSwingHigh && { price: structure.lastSwingHigh.price, at: structure.lastSwingHigh.timestamp.toISOString() }, lastSwingLow: structure.lastSwingLow && { price: structure.lastSwingLow.price, at: structure.lastSwingLow.timestamp.toISOString() } },
-    behaviour: { read: behaviour.read, direction: behaviour.direction, evidence: behaviour.evidence.slice(0, 6) },
+    structure: { state: structure.state === 'undefined' ? 'too few turns to name one' : structure.state, event: structure.event, direction: structure.eventDirection, lastSwingHigh: structure.lastSwingHigh && { price: structure.lastSwingHigh.price, at: structure.lastSwingHigh.timestamp.toISOString() }, lastSwingLow: structure.lastSwingLow && { price: structure.lastSwingLow.price, at: structure.lastSwingLow.timestamp.toISOString() } },
+    behaviour: { read: behaviour.read === 'undefined' ? 'none' : behaviour.read, direction: behaviour.direction, evidence: behaviour.evidence.slice(0, 6) },
     session: intraday && s.trendAnalysis ? { changeFromOpenPct: two(s.trendAnalysis.sessionChangePct), direction: s.trendAnalysis.direction, regime: profile?.structure ?? null, profile: profile?.type ?? null, openingRange: s.openingRange && { high: s.openingRange.high, low: s.openingRange.low } } : null,
     indicators: { ema20: two(s.ema20), ema50: two(s.ema50), rsi14: two(s.rsi14), vwap: intraday ? two(s.vwap) : null, atr14: two(atr(candles)), volumeVsAverage: two(s.volumeVsAvg) },
   }, {
