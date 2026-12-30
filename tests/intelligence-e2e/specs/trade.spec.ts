@@ -59,6 +59,46 @@ test('a market order fills once, however often it is pressed, and can be closed'
   expect(((await read('positions')) as Array<{ quantity: number }>).filter((p) => p.quantity !== 0)).toEqual([]);
 });
 
+test('an order whose answer is lost and that is sent again is placed once', async ({ page }) => {
+  const { read } = await trader(page, 'tradelost');
+  await page.goto('/trade?symbol=TESTONE');
+  const form = ticket(page);
+  await form.getByLabel('Product').selectOption('CNC');
+  await form.getByLabel('Quantity').fill('10');
+
+  /** The tunnel: the request reaches the real server, and its answer does not come back. */
+  const loseTheAnswer = (address: string) => page.route(address, async (route) => { await route.fetch(); await route.abort(); }, { times: 1 });
+  await loseTheAnswer('**/sim/orders');
+  const buy = form.getByRole('button', { name: 'Buy 10 on paper' });
+  await buy.click();
+  await expect(form.getByText('No answer arrived', { exact: false })).toBeVisible({ timeout: 20_000 });
+  expect(await read('orders')).toHaveLength(1);
+
+  await form.getByRole('button', { name: 'Back to the order' }).click();
+  await buy.click();
+  await expect(form.getByText('Bought 10 TESTONE at 100.00 on paper. It had arrived the first time, so no second order was placed.')).toBeVisible({ timeout: 20_000 });
+  expect(await read('orders')).toHaveLength(1);
+
+  // A second one that is meant as a second one.
+  await form.getByRole('button', { name: 'New order' }).click();
+  await buy.click();
+  await expect(form.getByText('Bought 10 TESTONE at 100.00 on paper.', { exact: true })).toBeVisible({ timeout: 20_000 });
+  expect(await read('orders')).toHaveLength(2);
+
+  // The same for closing a part of what is held.
+  await page.goto('/portfolio?view=positions');
+  await page.getByRole('row', { name: /TESTONE/ }).getByRole('button', { name: /^Manage .*TESTONE/ }).click();
+  const w = page.getByRole('dialog', { name: /TESTONE/ });
+  await w.getByRole('group', { name: 'What to do' }).getByRole('button', { name: 'Close part', exact: true }).click();
+  await w.getByLabel('Quantity to close').fill('4');
+  await loseTheAnswer('**/sim/positions/*/exit?*');
+  await w.getByRole('button', { name: 'Sell 4 on paper' }).click();
+  await expect(w.getByText(/not known whether it worked/)).toBeVisible({ timeout: 20_000 });
+  await w.getByRole('button', { name: 'Sell 4 on paper' }).click();
+  await expect(w.getByText('Your order had arrived the first time, so no second one was placed.')).toBeVisible({ timeout: 20_000 });
+  expect(((await read('positions')) as Array<{ quantity: number }>).map((p) => p.quantity)).toEqual([16]);
+});
+
 test('a limit order waits, changes and is taken back; too large a one says what is missing', async ({ page }) => {
   const { read } = await trader(page, 'tradelimit');
   await page.goto('/trade?symbol=TESTONE');
