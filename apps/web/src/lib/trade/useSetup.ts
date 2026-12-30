@@ -25,9 +25,10 @@ const READY_MS = 6_000;
 
 /**
  * Puts the setup on the open chart, as Tara's own drawing: she draws it once, shape by
- * shape, and nobody has to ask. When a person takes it off, it stays off.
+ * shape, and nobody has to ask. When a person takes it off, it stays off until they
+ * ask for it: every new number in `again` draws it once more.
  */
-export function useDrawnSetup(setup: SetupView | null, seriesKey: string | null): void {
+export function useDrawnSetup(setup: SetupView | null, seriesKey: string | null, again = 0): void {
   const series = useWorkspaceStore((s) => s.chartSeries);
   const candles = series && series.seriesKey === seriesKey ? series.candles : null;
   const drawn = useRef<{ on: string; what: string } | null>(null);
@@ -38,7 +39,7 @@ export function useDrawnSetup(setup: SetupView | null, seriesKey: string | null)
 
   useEffect(() => {
     if (!setup || !seriesKey || !candles || !shapes || what === null) return undefined;
-    const on = `${setup.id}|${seriesKey}`, store = useWorkspaceStore.getState();
+    const on = `${setup.id}|${seriesKey}|${again}`, store = useWorkspaceStore.getState();
     if (drawn.current?.on === on) {
       if (drawn.current.what === what) return undefined;
       const there = store.chartDrawings?.seriesKey === seriesKey && store.chartDrawings.drawings.some((d) => d.source === SETUP_SOURCE);
@@ -47,6 +48,8 @@ export function useDrawnSetup(setup: SetupView | null, seriesKey: string | null)
       store.replaceChartDrawingsBySource(seriesKey, SETUP_SOURCE, shapes);
       return undefined;
     }
+    // Shapes that are still there would only stand; she draws on a chart without them.
+    if (again > 0) store.replaceChartDrawingsBySource(seriesKey, SETUP_SOURCE, []);
     let gone = false;
     const began = Date.now();
     const go = async () => {
@@ -61,7 +64,7 @@ export function useDrawnSetup(setup: SetupView | null, seriesKey: string | null)
     };
     void go();
     return () => { gone = true; };
-  }, [setup, seriesKey, what]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [setup, seriesKey, what, again]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** The part of the bars a second, smaller chart shows: from a little before the first step on. */

@@ -42,22 +42,30 @@ async function person(page: Page, tag: string, admin: boolean) {
 }
 
 /** A paper trade of an agent on this account: the order is the engine's, the decision is written as the agent writes it. */
-async function agentTrade(page: Page, who: Awaited<ReturnType<typeof person>>, t: { agent: string; symbol: string; contract: string; quantity: number; option: 'CE' | null; stop: number; target: number }) {
-  const placed = await page.request.post(`${API}/sim/orders`, { headers: who.headers, data: { symbol: t.contract, side: 'BUY', type: 'MARKET', productType: t.option ? 'NRML' : 'CNC', quantity: t.quantity } });
+async function agentTrade(page: Page, who: Awaited<ReturnType<typeof person>>, t: { agent: string; symbol: string; contract: string; quantity: number; option: 'CE' | null; short?: true; stop: number; target: number }) {
+  const product = t.option ? 'NRML' : t.short ? 'MIS' : 'CNC';
+  const placed = await page.request.post(`${API}/sim/orders`, { headers: who.headers, data: { symbol: t.contract, side: t.short ? 'SELL' : 'BUY', type: 'MARKET', productType: product, quantity: t.quantity } });
   expect(placed.status(), await placed.text()).toBe(201);
   const order = (await placed.json()) as { id: string; instrumentId: string; avgFillPrice: string }, paid = Number(order.avgFillPrice), at = new Date(returnedAt() + 320_000);
   const profile = await prisma.executionProfile.create({ data: { name: `${t.agent}-${order.id}`, agent: t.agent, symbol: t.symbol, accountUserId: who.id, accountScope: 'USER_PAPER', environment: 'PAPER', enabled: false } });
   const intent = await prisma.executionIntent.create({
     data: {
-      profileId: profile.id, idempotencyKey: order.id, status: 'FILLED', agent: t.agent, strategyId: 'agent-smc-structure-shift', strategyName: 'Smart Money Structure Shift', symbol: t.symbol, underlyingSpot: 24_000, side: 'BUY', instrumentKind: t.option ? 'OPTION' : 'EQUITY', optionType: t.option, bias: 'bullish',
-      contractSymbol: t.contract, lots: 1, quantity: t.quantity, productType: t.option ? 'NRML' : 'CNC', orderType: 'MARKET', plannedEntryPrice: paid, stopPrice: paid * t.stop, targetPrice: paid * t.target, decidedAt: at,
+      profileId: profile.id, idempotencyKey: order.id, status: 'FILLED', agent: t.agent, strategyId: 'agent-smc-structure-shift', strategyName: 'Smart Money Structure Shift', symbol: t.symbol, underlyingSpot: 24_000, side: t.short ? 'SELL' : 'BUY', instrumentKind: t.option ? 'OPTION' : 'EQUITY', optionType: t.option, bias: t.short ? 'bearish' : 'bullish',
+      contractSymbol: t.contract, lots: 1, quantity: t.quantity, productType: product, orderType: 'MARKET', plannedEntryPrice: paid, stopPrice: paid * t.stop, targetPrice: paid * t.target, decidedAt: at,
     },
   });
   await prisma.order.update({ where: { id: order.id }, data: { executionIntentId: intent.id, placedByAgent: t.agent } });
   await prisma.executionPosition.create({
-    data: { intentId: intent.id, profileId: profile.id, userId: who.id, instrumentId: order.instrumentId, contractSymbol: t.contract, productType: t.option ? 'NRML' : 'CNC', symbol: t.symbol, optionType: t.option, state: 'EXITING', quantity: t.quantity, initialQuantity: t.quantity, entryPrice: paid, entryAt: at, stopPrice: paid * t.stop, targetPrice: paid * t.target, highWaterPrice: paid, lowWaterPrice: paid },
+    data: { intentId: intent.id, profileId: profile.id, userId: who.id, instrumentId: order.instrumentId, contractSymbol: t.contract, productType: product, symbol: t.symbol, optionType: t.option, state: 'EXITING', quantity: t.quantity, initialQuantity: t.quantity, entryPrice: paid, entryAt: at, stopPrice: paid * t.stop, targetPrice: paid * t.target, highWaterPrice: paid, lowWaterPrice: paid },
   });
   return { order, intent, paid };
+}
+
+/** A picture for whoever reviews the drawing, once her hand has come to rest. */
+async function picture(page: Page, name: string) {
+  await page.getByTestId('trade-chart').scrollIntoViewIfNeeded();
+  await page.waitForTimeout(6_000);
+  await page.screenshot({ path: `test-results/pictures/${name}.png`, fullPage: true });
 }
 
 /** What Tara has on the open chart, by its labels. */
@@ -78,17 +86,40 @@ test('a NIFTY 50 option of an agent, opened from the Portfolio: the contract wit
   await expect(story).toContainText('Sentinel Alpha Agent');
   await expect(story.getByRole('list', { name: 'Steps of the setup' }).getByRole('listitem').first()).toContainText('Break of structure');
   // The contract: its own premium levels and the moments of the setup.
-  await expect.poll(() => drawn(page), SLOW).toEqual(expect.arrayContaining([expect.stringMatching(/^Long, target /), expect.stringMatching(/^Stop /), 'Break of structure']));
+  await expect.poll(() => drawn(page), SLOW).toEqual(expect.arrayContaining([expect.stringMatching(/^Long Position, target .*\(\+50\.0%\)$/), expect.stringMatching(/^Stop .*\(−20\.0%\)$/), 'Break of structure']));
+  await expect(story).toContainText('Long Position');
+  await expect(story).toContainText('1 to 2.50');
   // NIFTY beside it, with the setup itself.
   const under = page.getByTestId('setup-underlying');
   await under.scrollIntoViewIfNeeded();
   await expect(under).toHaveAttribute('data-shapes', /^[2-9]/, SLOW);
   await expect(under.locator('canvas').first()).toBeVisible();
+  await picture(page, 'option-long-position');
+  // Reached without a trade in the address, as from the search or the chain: the agent holds this contract, so she draws it all the same.
+  await page.goto(`/trade?symbol=NIFTY&strike=${strike}&type=CE&expiry=${day}`);
+  await expect.poll(() => drawn(page), SLOW).toEqual(expect.arrayContaining([expect.stringMatching(/^Long Position, target /)]));
+  // And once more when she is asked on the card of the position.
+  const again = page.getByRole('region', { name: 'Your position' }).getByRole('button', { name: 'Tara, draw the setup' });
+  await expect(again).toBeVisible(SLOW);
+  await again.click();
+  await expect.poll(() => drawn(page), SLOW).toEqual(expect.arrayContaining([expect.stringMatching(/^Long Position, target /), expect.stringMatching(/^Stop /)]));
   // The order leads to the same setup.
   await page.goto('/portfolio?view=orders');
   await page.getByRole('table', { name: 'Orders' }).getByRole('link').first().click();
   await expect(page).toHaveURL(/setup=order/);
   await expect(page.getByTestId('agent-setup')).toHaveAttribute('data-status', 'ok', SLOW);
+});
+
+test('a stock an agent sold short: the target stands under the entry and the stop over it', async ({ page }) => {
+  const me = await person(page, 'agentshort', true);
+  const { order } = await agentTrade(page, me, { agent: 'institutional-stocks', symbol: 'TESTTWO', contract: 'TESTTWO', quantity: 5, option: null, short: true, stop: 1.05, target: 0.9 });
+  // By its order: an intraday short is squared off by itself late in the day, its setup stays.
+  await page.goto(`/trade?symbol=TESTTWO&setup=order:${order.id}`);
+  await expect.poll(() => drawn(page), SLOW).toEqual(expect.arrayContaining([expect.stringMatching(/^Short Position, target .*\(−10\.0%\)$/), expect.stringMatching(/^Stop .*\(\+5\.0%\)$/)]));
+  const story = page.getByTestId('agent-setup');
+  await expect(story).toContainText('Short Position');
+  await expect(story).toContainText('1 to 2.00');
+  await picture(page, 'stock-short-position');
 });
 
 test('a stock trade shows moments alone to a customer, and says plainly when a trade has no agent', async ({ page }) => {

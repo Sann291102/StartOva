@@ -5,6 +5,8 @@ import type { LeaderElectionService } from '../common/leader-election';
 import { DisciplineService } from '../discipline/discipline.service';
 import { ExecutionAccountService } from '../paper-execution/execution-account.service';
 import { ExecutionControlService } from '../paper-execution/execution-control.service';
+import type { ExecutionJournalService } from '../paper-execution/execution-journal.service';
+import { ExecutionLifecycleService } from '../paper-execution/execution-lifecycle.service';
 import { InstitutionalExecutionService } from '../paper-execution/institutional-execution.service';
 import { PositionManagerService } from '../paper-execution/position-manager.service';
 import { SetupsService } from '../paper-execution/setups.service';
@@ -162,6 +164,10 @@ describe.skipIf(!DATABASE_URL)('institutional traders, from the candles to the c
     expect((await prisma.position.findUniqueOrThrow({ where: { id: position.id } })).quantity).toBe(0);
     const exit = await prisma.order.findFirstOrThrow({ where: { exitOfIntentId: intent.id } });
     expect(await setups.ofOrder(account, exit.id)).toMatchObject({ status: 'ok', setup: { symbol: INDEX } });
+    // Once the agent has let go of it, a chart that is still open keeps the setup instead of calling it a trade of one's own.
+    await new ExecutionLifecycleService(prisma, orders, { write: async () => undefined } as unknown as ExecutionJournalService).reconcile();
+    expect((await prisma.executionPosition.findUniqueOrThrow({ where: { intentId: intent.id } })).state).toBe('CLOSED');
+    expect(await setups.ofPosition(account, position.id)).toMatchObject({ status: 'ok', setup: { symbol: INDEX, live: { status: 'closed', exitReason: 'TARGET' } } });
   });
 
   it('the position manager works the stop of a stock like that of every agent', async () => {

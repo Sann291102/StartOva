@@ -116,6 +116,15 @@ jobs:
           home-data-truth home-workspace markets-research.spec intelligence-pricing intelligence-sidebar
           trade.spec tara-fvg tara-levels portfolio.spec alerts.spec settings.spec billing-pages intelligence-stage institutional-traders stage-light stage-sectors learning-v2 learning-library profile-settings sentinel-retired terms-consent
           admin-console admin-broadcast-confirm admin-intelligence-ops admin-learning-quality admin-paper-book
+      # What Tara drew is judged by eye, also when every journey passed.
+      - name: Pictures of the setups
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: setup-pictures
+          path: tests/intelligence-e2e/test-results/pictures/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Server logs
         if: failure()
         run: tail -n 80 "$RUNNER_TEMP"/logs/*.log

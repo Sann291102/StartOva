@@ -11,7 +11,7 @@ import { useCandles } from '@/lib/hooks/useCandles';
 import { usePhone } from '@/lib/hooks/usePhone';
 import { AGENT_EXIT_REASON_LABELS } from '@/lib/oms';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
-import { SETUP_SOURCE, type ProofItem, type SetupStep, type SetupView } from '@/lib/trade/setup';
+import { SETUP_SOURCE, positionName, reward, type ProofItem, type SetupStep, type SetupView } from '@/lib/trade/setup';
 import { aroundSetup, type useSetup } from '@/lib/trade/useSetup';
 
 const NONE: ChartDrawing[] = [];
@@ -35,8 +35,12 @@ export function AgentSetup({ query }: { query: ReturnType<typeof useSetup> }) {
 
 function Story({ setup: s }: { setup: SetupView }) {
   const live = s.live, long = s.side === 'long';
+  // A put is bought like a call, so a contract is always a long position in its own prices.
+  const own = s.contract?.plan ?? s.plan, bought = s.contract ? true : long, ratio = reward(own && { ...own, entry: live?.entry ?? own.entry }, bought);
   const trade = [
     { label: 'Agent', value: s.agent },
+    { label: 'Position', value: positionName(bought) },
+    ...(ratio !== null ? [{ label: 'Risk and reward', value: `1 to ${ratio.toFixed(2)}` }] : []),
     { label: 'Decided', value: moment(s.decidedAt) },
     ...(live?.entry != null ? [{ label: 'Bought or sold at', value: fmt(live.entry) }] : []),
     ...(s.contract?.plan ? [{ label: 'Stop and target of the contract', value: `${fmt(s.contract.plan.stop!)} and ${fmt(s.contract.plan.target!)}` }] : []),

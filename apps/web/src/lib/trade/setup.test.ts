@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Candle } from '@startova/types';
 import { chartHref, orderChart, positionChart } from '@/lib/account/chart-href';
 import { readTrade } from './address';
-import { SETUP_SOURCE, contractDrawings, readSetupRef, setupDrawings, setupRange, type SetupView } from './setup';
+import { SETUP_SOURCE, contractDrawings, readSetupRef, reward, setupDrawings, setupRange, type SetupView } from './setup';
 
 const T0 = Date.parse('2026-12-28T05:00:00Z'), at = (i: number) => T0 + i * 300_000, ID = '7b1f7c9e-1111-4222-8333-444455556666';
 const candles = Array.from({ length: 60 }, (_, i) => ({ symbol: 'X', interval: '5m', timestamp: new Date(at(i)), open: 100, high: 101 + i, low: 99 - i / 100, close: 100, volume: 1 })) as Candle[];
@@ -38,7 +38,7 @@ describe('the link from a trade to its chart', () => {
 describe('the drawing', () => {
   it('draws each step at its own place, in the order it happened, then the position', () => {
     const d = setupDrawings(setup(), candles);
-    expect(d.map((x) => x.label ?? x.kind)).toEqual(['dots', 'Liquidity', 'Sweep', 'Break of structure', 'Order block', 'Return', 'Long, target 115.20', 'Stop 97.60', 'level']);
+    expect(d.map((x) => x.label ?? x.kind)).toEqual(['dots', 'Liquidity', 'Sweep', 'Break of structure', 'Order block', 'Return', 'Long Position, target 115.20 (+12.9%)', 'Stop 97.60 (−4.4%)', 'level']);
     expect(new Set(d.map((x) => x.source))).toEqual(new Set([SETUP_SOURCE]));
     expect(new Set(d.map((x) => x.id)).size).toBe(d.length);
     expect(d.find((x) => x.label === 'Order block')).toMatchObject({ kind: 'zone', top: 101.6, bottom: 100.3, startTime: at(31) / 1000, endTime: at(40) / 1000 });
@@ -49,13 +49,18 @@ describe('the drawing', () => {
     const d = setupDrawings(setup({ side: 'short', plan: { entry: 102, stop: 106, target: 90 }, live: { ...setup().live!, stop: 106 } }), candles);
     expect(d.find((x) => x.label?.includes('target'))).toMatchObject({ top: 102.05, bottom: 90 });
     expect(d.find((x) => x.label?.startsWith('Stop'))).toMatchObject({ top: 106, bottom: 102.05 });
-    expect(d.some((x) => x.label === 'Short, target 90.00')).toBe(true);
+    expect(d.some((x) => x.label === 'Short Position, target 90.00 (−11.8%)')).toBe(true);
+  });
+  it('the reward stands against the risk, and a level on the wrong side gives no number', () => {
+    expect(reward({ entry: 100, stop: 95, target: 115 }, true)).toBe(3);
+    expect(reward({ entry: 100, stop: 104, target: 90 }, false)).toBe(2.5);
+    for (const p of [null, { entry: 100, stop: null, target: 110 }, { entry: 100, stop: 95, target: null }, { entry: 100, stop: 101, target: 110 }, { entry: 100, stop: 95, target: 99 }]) expect(reward(p, true)).toBeNull();
   });
   it('a closed trade ends at its exit, and a moved stop is shown', () => {
     const live = setup().live!;
     const shut = setupDrawings(setup({ live: { ...live, status: 'closed', exit: 115.2, exitAt: new Date(at(50)).toISOString() } }), candles);
     expect(shut.find((x) => x.label?.includes('target'))).toMatchObject({ endTime: at(50) / 1000 });
-    expect(shut.slice(-2).map((x) => x.label)).toEqual(['Long, entry 102.05', 'Closed at 115.20']);
+    expect(shut.slice(-2).map((x) => x.label)).toEqual(['Long Position, entry 102.05', 'Closed at 115.20']);
     expect(setupDrawings(setup({ live: { ...live, stop: 101 } }), candles).at(-1)!.label).toBe('Stop now 101.00');
   });
   it('a step whose candle is not on the chart is left out, never moved', () => {

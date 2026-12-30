@@ -79,7 +79,10 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   const signedIn = useSessionStore((s) => s.status === 'authenticated');
   // A chart reached by the search or the chain names no trade, but an agent may hold what is on it.
   const agents = account.open?.find((p) => p.symbol === traded && p.agent)?.id ?? null;
-  const wanted: SetupRef | null = address.setup ?? (agents ? { kind: 'position', id: agents } : null);
+  // It stays known after the agent closed it, so the box ends at the exit instead of running on.
+  const [last, setLast] = useState<{ on: string; id: string } | null>(null);
+  useEffect(() => { if (agents && traded) setLast({ on: traded, id: agents }); }, [agents, traded]);
+  const wanted: SetupRef | null = address.setup ?? (last?.on === traded ? { kind: 'position', id: last.id } : null);
   const setup = useSetup(signedIn ? wanted : null);
   const found = setup.data?.status === 'ok' ? setup.data.setup : null;
   // Only on the chart of the thing that was traded: a link can name another one.
@@ -88,8 +91,15 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   const [timed, setTimed] = useState<string | null>(null);
   useEffect(() => { if (mine && timed !== mine.id) { setTime(mine.timeframe); setTimed(mine.id); } }, [mine, timed, setTime]);
   const series = useWorkspaceStore((s) => s.chartSeries?.seriesKey ?? null);
+  const [again, setAgain] = useState(0);
   const drawnOn = contract ? `${symbol}|${contract.strike}-${contract.type}-${contract.expiryLabel}` : symbol;
-  useDrawnSetup(mine && timed === mine.id ? mine : null, series?.startsWith(`${drawnOn}|`) ? series : null);
+  useDrawnSetup(mine && timed === mine.id ? mine : null, series?.startsWith(`${drawnOn}|`) ? series : null, again);
+  const redraw = () => {
+    if (!mine) return;
+    setTime(mine.timeframe);
+    setAgain((n) => n + 1);
+    document.querySelector('[data-testid="trade-chart"]')?.scrollIntoView({ block: 'nearest' });
+  };
   const story = wanted && signedIn ? <AgentSetup query={setup} /> : null;
 
   /** The form or the lists, shown although the chosen layout has them closed: somebody pressed for them. */
@@ -166,7 +176,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
     const right = place('right', view === 'optionChain' ? ['optionChain'] : []);
     if (!isOpen('orderTicket') && (extra.orderTicket || side)) right.unshift(<div key="ticket">{ticket}</div>);
     if (held && right.length > 0) {
-      right.unshift(<YourPosition key="position" account={account} symbol={traded} />);
+      right.unshift(<YourPosition key="position" account={account} symbol={traded} onSetup={mine ? redraw : undefined} />);
     }
     const middle = place('middle', view === 'optionChain' ? ['optionChain'] : []);
     const below = place('below', view === 'optionChain' ? ['optionChain'] : []);
