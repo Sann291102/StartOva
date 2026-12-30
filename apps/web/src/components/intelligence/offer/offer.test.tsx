@@ -6,9 +6,9 @@ import { qk } from '@/lib/query/keys';
 import { Offer } from './Offer';
 
 /** The page for one state of the server. `null`: the price list has not answered yet. */
-function page({ footprint = true, billing = null as boolean | null }) {
+function page({ footprint = true, billing = null as boolean | null, agent = false }) {
   const client = new QueryClient();
-  if (billing !== null) client.setQueryData(qk.billing.catalog(), { billingEnabled: billing, items: [] });
+  if (billing !== null) client.setQueryData(qk.billing.catalog(), { billingEnabled: billing, agentPaperTradingOpen: agent, items: [] });
   return renderToStaticMarkup(<QueryClientProvider client={client}><Offer footprint={footprint} /></QueryClientProvider>);
 }
 const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
@@ -35,6 +35,13 @@ describe('the page before buying', () => {
     for (const p of INTELLIGENCE_PASSES) expect(open).toContain(`href="/checkout?item=${p.id}"`);
     for (const billing of [false, null]) expect(page({ billing })).not.toContain('/checkout');
     expect(words(page({ billing: false }))).toContain('No account can be charged');
+  });
+
+  it('promises agent paper trading only where it is switched on, and never as an add-on', () => {
+    const open = words(page({ billing: true, agent: true }));
+    expect(open).toContain('Agent paper trading in your own paper account, once you agree and set your limits');
+    for (const closed of [page({ billing: true, agent: false }), page({ billing: null })]) expect(words(closed)).not.toMatch(/agent paper trading|autopilot/i);
+    for (const html of [open, words(page({}))]) expect(html).not.toMatch(/add-on/i);
   });
 
   it('says that its market is a sample, on every picture', () => {

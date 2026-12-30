@@ -21,7 +21,7 @@ const STATE: Record<AccessState, string> = { active: 'Active', grace: 'Grace day
 const PAID: Record<OrderStatus, string> = { paid: 'Paid', pending: 'Pending', processing: 'Processing', failed: 'Failed', canceled: 'Cancelled', refunded: 'Refunded', partially_refunded: 'Partly refunded', disputed: 'Disputed', dispute_lost: 'Dispute lost' };
 /** The extras the console can give, in words. */
 const EXTRA: Record<string, string> = { sentinel: 'StartOva Intelligence', paper_autopilot: 'Autonomous Paper Trading', ai_research: 'AI research', ai_assistant: 'questions to Tara', ai_tokens: 'length of answers', backtest_runs: 'backtest runs', price_alerts: 'price alerts' };
-const buyAt = (plan: string) => (plan === 'intelligence' || plan === 'autonomous_paper' ? '/intelligence/plans' : '/checkout');
+const buyAt = (plan: string) => (plan === 'intelligence' ? '/intelligence/plans' : '/checkout');
 
 /** The page `/profile` (board "Profile"). Everything comes from one answer of the server, the same rule that opens every page. */
 export function Profile() {
@@ -140,14 +140,14 @@ function Plans({ overview: d }: { overview: AccountOverview }) {
   };
   const note = (s: AccountSubscription) => (s.state === 'grace' ? `The term has ended. Access goes on until ${date(s.accessEndsAt)}.` : s.state === 'paused' ? 'A dispute is open on its payment. Access comes back if it is decided for StartOva.' : s.state === 'past_due' ? 'Your last renewal failed. Update your card below; Stripe tries again by itself.' : null);
   return (
-    <Section title="Plans and add-ons" id="subscriptions" data-testid="profile-current" className="scroll-mt-20">
+    <Section title="Plans" id="subscriptions" data-testid="profile-current" className="scroll-mt-20">
       {held.map((s) => (
         <div key={s.id} data-testid="profile-plan" data-plan={s.planCode} data-state={s.state} className="border-b border-border py-2.5">
           <p className="flex flex-wrap items-baseline justify-between gap-x-4"><b className="font-semibold">{s.plan}{s.isAddOn && <Tag className="ml-2">Add-on</Tag>}</b><span>{STATE[s.state]}{s.expiresAt && `, until ${date(s.expiresAt)}`}{s.remainingSeconds != null && s.state !== 'paused' && <>, <span data-testid="plan-remaining">{formatRemaining(s.remainingSeconds)}</span> left</>}</span></p>
           <p data-testid="plan-renewal" className="text-[12px] text-muted">{renewal(s)}</p>
           {note(s) && <p className="pt-1 text-[12px] text-amber">{note(s)}</p>}
           <div className="flex flex-wrap gap-2 pt-2 empty:hidden">
-            {s.renewal === 'manual' && <UiLink href={buyAt(s.planCode)} className={buttonClasses({ variant: 'outline' })}>Add another pass</UiLink>}
+            {s.renewal === 'manual' && s.planCode !== 'autonomous_paper' && <UiLink href={buyAt(s.planCode)} className={buttonClasses({ variant: 'outline' })}>Add another pass</UiLink>}
             {terms(s).length > 1 && <Button variant="outline" onClick={() => { act.reset(); setTerm(''); setSwitching(s); }}>Switch term</Button>}
             {s.canResume && <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate({ job: () => resumeSubscription(s.id), done: 'It renews again.' })}>Renew again</Button>}
             {s.canCancel && <Button variant="danger" onClick={() => { act.reset(); setStopping(s); }}>Stop renewing</Button>}

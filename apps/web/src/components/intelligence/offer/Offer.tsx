@@ -34,8 +34,8 @@ export function Offer({ footprint }: { footprint: boolean }) {
   const billing = Boolean(catalog?.billingEnabled);
   const tiles = TILES.filter((t) => t.to !== 'footprint' || footprint);
   const many = COUNT[tiles.length]!;
-  const get = [`All ${many} screens, live while the market is open`, 'Order blocks, gaps, sweeps and breaks found for you across the F&O stocks', 'A record for each one, with its ten checks and its history', 'The Learning Hub, with lessons on order blocks, gaps, sweeps and structure'];
-  const not = ['Tips. It never says what to buy or sell', 'Entries, stops, targets or a promise of profit', 'Real orders. StartOva is paper trading only', 'The paper autopilot. It is a separate add-on'];
+  const get = [`All ${many} screens, live while the market is open`, 'Order blocks, gaps, sweeps and breaks found for you across the F&O stocks', 'A record for each one, with its ten checks and its history', 'The Learning Hub, with lessons on order blocks, gaps, sweeps and structure', ...(catalog?.agentPaperTradingOpen ? ['Agent paper trading in your own paper account, once you agree and set your limits'] : [])];
+  const not = ['Tips. It never says what to buy or sell', 'Entries, stops, targets or a promise of profit', 'Real orders. StartOva is paper trading only'];
   return (
     <div data-testid="intel-locked" data-reason="no_sentinel">
       <section className={cn(PAD, 'pb-7 pt-7')}>
@@ -75,7 +75,7 @@ export function Offer({ footprint }: { footprint: boolean }) {
         <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-x-7 gap-y-4 text-[14px]">
           {[['Your billing address', 'GST is worked out from it, and you see the full total before you pay.'], ['Pay with Stripe', 'Stripe handles the payment. StartOva never sees your card details.'], ['Access opens', 'As soon as Stripe confirms the payment, this page becomes the Stage.'], ['Two emails arrive', 'An order confirmation with your end date, and an itemised receipt.']].map(([a, b]) => <li key={a} className="border-t-[3px] border-border2 pt-2.5"><b>{a}</b><p className="text-muted">{b}</p></li>)}
         </ol>
-        <p className="max-w-[90ch] pt-6 text-[13px] text-muted">{GST_NOTE} Each pass is paid once and does not renew by itself. Buy another while one is running and its days are added after it. <UiLink href="/intelligence/plans" className="text-accent hover:underline">All plans and the add-on</UiLink></p>
+        <p className="max-w-[90ch] pt-6 text-[13px] text-muted">{GST_NOTE} Each pass is paid once and does not renew by itself. Buy another while one is running and its days are added after it. <UiLink href="/intelligence/plans" className="text-accent hover:underline">All plans</UiLink></p>
       </section>
     </div>
   );

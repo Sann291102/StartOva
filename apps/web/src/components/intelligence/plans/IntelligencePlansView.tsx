@@ -45,7 +45,7 @@ export function IntelligencePlansView() {
   const billingEnabled = Boolean(catalog?.billingEnabled);
   const fromServer = (id: string): CatalogItem | undefined => catalog?.items.find((i) => i.id === id);
   // Unknown until the catalog lands; treat as not on sale rather than flash a buy button.
-  const addonOnSale = AUTONOMOUS_PAPER_PASSES.some((p) => fromServer(p.id)?.available === true);
+  const addonOnSale: boolean = false; // Retired 2026-12-30: it comes with Intelligence. This older view is not routed.
 
   const buy = useCallback(
     (itemId: string) => {

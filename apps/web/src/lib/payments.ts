@@ -17,8 +17,8 @@ import { api } from './api';
 export interface CatalogItem {
   id: string;
   label: string;
-  /** 'sentinel_pro' is the earlier plan, still renewable but no longer sold. */
-  product: 'learning' | 'sentinel_pro' | 'intelligence' | 'autonomous_paper';
+  /** Only what is on sale is listed; earlier plans and the retired paper-trading add-on are not. */
+  product: 'learning' | 'intelligence';
   kind: 'recurring' | 'one_time';
   /** ISO currency of amountMinor (USD for Learning, INR for the Intelligence passes). */
   currency: string;
@@ -27,10 +27,6 @@ export interface CatalogItem {
   priceLabel: string;
   intervalCount: number | null;
   days: number | null;
-  /** An add-on names the product it needs first ('intelligence'), else null. */
-  requires: string | null;
-  /** False while nobody can buy it yet (the add-on before its switch is on). */
-  available: boolean;
   /** Local-currency prices chosen by billing-address country (e.g. ₹499/month for IN). */
   localPrices: Array<{ country: string; currency: string; amountMinor: number; label: string }>;
 }
@@ -51,6 +47,8 @@ export interface Catalog {
   billingEnabled: boolean;
   mode: 'test' | 'live';
   publishableKey: string | null;
+  /** Agent paper trading comes with Intelligence, and is switched on for the platform. Say it is included only when true. */
+  agentPaperTradingOpen: boolean;
   items: CatalogItem[];
   /** The earlier 7-day pass; null since the Intelligence Daily pass replaced it. */
   trial: CatalogTrial | null;

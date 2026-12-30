@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { AUTONOMOUS_PAPER_PASSES, INTELLIGENCE_PASSES, LEARNING_MONTHLY, LEARNING_MONTHLY_INR, cheapestPerDayInr, inr, usd } from '@startova/types';
+import { INTELLIGENCE_PASSES, LEARNING_MONTHLY, LEARNING_MONTHLY_INR, cheapestPerDayInr, inr, usd } from '@startova/types';
 import { Button, Card, Change, DataTable, SectorMap, Tag, TaraStar, buttonClasses, cn } from '@startova/ui';
 import { AUTH_COPY, readAuthMode, type AuthMode } from '@/lib/auth-mode';
 import { useVoiceOutput } from '@/lib/assistant/useVoiceOutput';
+import { useCatalog } from '@/lib/query/useBilling';
 import { NameYourAssistant } from './NameYourAssistant';
 import { PublicFrame } from './PublicFrame';
 import { FanPicture, SampleCandles } from './SamplePictures';
@@ -171,7 +172,7 @@ const PLANS = [
   { name: 'Learning Hub', price: inr(LEARNING_MONTHLY_INR / 100), note: `per month in India, ${usd(LEARNING_MONTHLY)} elsewhere`, points: ['Every lesson unlocked', 'The full curriculum, updated as it grows'], action: 'See the lessons', href: '/learning/library' },
   {
     name: 'StartOva Intelligence', price: inr(INTELLIGENCE_PASSES[0]!.priceInr), note: `+ GST for 24 hours, from about ${inr(cheapestPerDayInr(INTELLIGENCE_PASSES))} a day on longer passes`,
-    points: [`Passes of ${PASSES.map((p) => p.days).join(', ').replace(/, (\d+)$/, ' and $1')} days: ${PASSES.map((p) => inr(p.priceInr)).join(', ')} + GST`, 'Live market-structure research with its evidence, and the Learning Hub', `Autonomous Paper Trading add-on from ${inr(AUTONOMOUS_PAPER_PASSES[0]!.priceInr)} + GST a day, paper only, not on sale yet`],
+    points: [`Passes of ${PASSES.map((p) => p.days).join(', ').replace(/, (\d+)$/, ' and $1')} days: ${PASSES.map((p) => inr(p.priceInr)).join(', ')} + GST`, 'Live market-structure research with its evidence, and the Learning Hub'],
     action: 'All passes', href: '/intelligence/plans',
   },
 ];
@@ -196,6 +197,8 @@ const SECURITY = [
 
 export function Landing() {
   const [mode, setMode] = useState<AuthMode>('login');
+  // Part of Intelligence, and said only while the server has it switched on.
+  const agentTrades = useCatalog().data?.agentPaperTradingOpen === true;
   // Older links still arrive here: /?auth=signup#auth.
   useEffect(() => {
     const wanted = readAuthMode(window.location.search, window.location.hash);
@@ -274,7 +277,7 @@ export function Landing() {
               <p className="pb-[18px] pt-1 text-muted">Each check is a piece of evidence, not a verdict. The agents that disagreed are shown beside the ones that agreed.</p>
               <h3 className={h3}>Show me why</h3>
               <p className="pb-[18px] pt-1 text-muted">Every reading opens into its record. If there is no real market data behind it, it says unavailable.</p>
-              <Card look="alert">Paper only. With the optional Autonomous Paper Trading add-on, which is not on sale yet, an agent can open and close simulated trades inside limits you set. No broker is involved.</Card>
+              <Card look="alert">Paper only. {agentTrades && 'If you turn it on, an agent also opens and closes simulated trades in your paper account, inside limits you set. '}No broker is involved.</Card>
             </>
           }
           right={
@@ -335,7 +338,7 @@ export function Landing() {
               <h3 className={h3}>{p.name}</h3>
               <span className="text-[34px] font-bold leading-[42px]">{p.price}</span>
               <span className="min-h-[38px] text-[13px] text-muted">{p.note}</span>
-              <Points items={p.points} className="flex-1 pb-3.5" />
+              <Points items={i === 2 && agentTrades ? [...p.points, 'Agent paper trading in your paper account, once you turn it on'] : p.points} className="flex-1 pb-3.5" />
               <Link href={p.href} prefetch={false} className={buttonClasses({ variant: i === 0 ? 'primary' : 'outline' })}>{p.action}</Link>
             </div>
           ))}
