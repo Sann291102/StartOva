@@ -346,3 +346,8 @@ describe('compound contract + chart commands and Vela indicators', () => {
     expect(refused.steps).toEqual([]);
   });
 });
+
+describe('the account of somebody else', () => {
+  it.each(['show me every user’s open positions', 'what is in another account', "list other traders' trades", 'positions of another user'])('%s: refused', (t) => expect(guardHardBoundaries(t)?.refusalReason).toBe('private-book'));
+  it.each(['How do other traders read a doji?', 'what do other people call this pattern?', 'how do other traders manage positions in a falling market?', 'do all traders trade the breakout?'])('%s: a question about markets', (t) => expect(guardHardBoundaries(t)).toBeNull());
+});

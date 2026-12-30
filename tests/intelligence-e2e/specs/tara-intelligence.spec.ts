@@ -106,6 +106,9 @@ test('a question of the market is answered from what was measured, with its sour
   await expect(sources).toContainText('Market structure');
   await expect(sources).toContainText('not available');
 
+  // One that is not on the screen is answered from its own bars, and never with this chart.
+  expect(await ask(page, 'How is BANKNIFTY structured?', /BANKNIFTY on 15m, from finished bars/, /Structure: /)).not.toContain('TESTTWO on');
+
   // Words the app does not know, and a talk that goes on.
   await ask(page, 'What just happened?', /TESTTWO on 1D/);
   await ask(page, 'why?', /TESTTWO on 1D|What broke/);

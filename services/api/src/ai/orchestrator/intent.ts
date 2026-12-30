@@ -175,7 +175,7 @@ const OFF_TOPIC =
 
 /** Somebody else's account, or the paper book of the agents: closed to a customer however it is asked. */
 const OTHERS_BOOK =
-  /\b(another|other|different)\s+(users?|customers?|persons?|people|accounts?|traders?)\b|\b(someone|somebody)(\s+else)?['’]?s?\s+(portfolio|positions?|orders?|trades?|accounts?|holdings?|p&l|pnl)\b|\b(all|every)\s+(users?|customers?|accounts?)'?\b|\bsentinel\b.*\b(paper|open)\s+(trades?|positions?|orders?)\b/i;
+  /\b(another|other|different)\s+accounts?\b|\b(another|other|different|all|every)\s+(users?|customers?|persons?|people|traders?|clients?)['’]?s?['’]?\s+((open|paper|live|current|past|closed)\s+)*(portfolios?|positions?|orders|trades|accounts?|holdings?|p&l|pnl|wallets?|balances?|emails?|data)\b|\b(portfolios?|positions?|orders?|trades?|accounts?|holdings?|p&l|pnl|wallets?|balances?|emails?|data)\s+(of|from|belonging to)\s+(another|other|different|all|every|someone|somebody)\b|\b(someone|somebody)(\s+else)?['’]?s?\s+(portfolios?|positions?|orders?|trades?|accounts?|holdings?|p&l|pnl|wallets?|balances?|emails?|data)\b|\bsentinel\b.*\b(paper|open)\s+(trades?|positions?|orders?)\b/i;
 
 /** "Why?", "explain more", "and on 5 minutes?": goes on with what was just talked about. */
 const FOLLOWS =

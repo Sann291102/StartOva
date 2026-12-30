@@ -101,10 +101,14 @@ describe('AI chat prices', () => {
   });
 
   it('finds a share in small letters, and keeps the open page apart from what was named', async () => {
-    const { svc } = build('up'), groupBy = vi.fn(async ({ where }: { where: { symbol: { in: string[] } } }) => where.symbol.in.filter((s) => s === 'TITAN' || s === 'IDEA').map((symbol) => ({ symbol })));
+    const { svc } = build('up'), groupBy = vi.fn(async ({ where }: { where: { symbol: { in: string[] } } }) => where.symbol.in.filter((s) => ['TITAN', 'IDEA'].includes(s)).map((symbol) => ({ symbol })));
     (svc as unknown as { prisma: Record<string, unknown> }).prisma.decisionRecord = { groupBy };
     expect(await svc.gather('any idea what the agents found on titan?', NOW, 'NIFTY')).toMatchObject({ named: ['TITAN'], quotes: [{ symbol: 'TITAN' }, { symbol: 'NIFTY' }] });
     expect((await svc.gather('what happened here?', NOW, 'NIFTY')).named).toEqual([]);
+    // Words of the chart and names of an exchange are not shares, although each is the symbol of one.
+    groupBy.mockImplementation(async ({ where }) => where.symbol.in.map((symbol) => ({ symbol })).filter((r) => ['LTF', 'BSE', 'AMBER', 'TITAN'].includes(r.symbol)));
+    for (const q of ['is the LTF structure bearish?', 'which companies are listed on BSE', 'NSE and BSE timings', 'what does the amber line mean?', 'BOS on ltf?']) expect((await svc.gather(q, NOW, 'NIFTY')).named, q).toEqual([]);
+    expect((await svc.gather('What did the agents find on BSE?', NOW, 'NIFTY')).named).toEqual(['BSE']);
     // In capitals, and not in the list of instruments: the agents know it.
     expect(await svc.gather('What about TITAN and the BOS?', NOW, 'NIFTY')).toMatchObject({ named: ['TITAN'], unresolved: ['BOS'] });
   });
