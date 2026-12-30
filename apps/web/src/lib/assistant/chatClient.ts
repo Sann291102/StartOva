@@ -1,5 +1,7 @@
 import { API_URL, api, getToken, refreshSessionToken } from '../api';
+import type { ChartReading } from '../charts/reading';
 import { EXPLAIN_RE } from './concepts';
+import type { SavedMessage, Thread } from './conversations';
 
 export interface SseEvent {
   event: string;
@@ -12,6 +14,8 @@ export interface ChatPageContext {
   timeframe?: string;
   panel?: string;
   indicators?: string[];
+  /** What the open chart measured, and what she drew on it. */
+  chart?: ChartReading;
 }
 
 export interface ChatToolTrace {
@@ -48,6 +52,8 @@ export interface ChatDone {
   disclaimer?: boolean;
   toolTraces?: ChatToolTrace[];
   research?: ChatResearchSummary | null;
+  /** What the model asks the page to do, a drawing for example. Checked by `validateAction` before it runs. */
+  requestedActions?: Array<{ action: Record<string, unknown> }>;
 }
 
 /** The day's AI allowance is spent (`429 ai_quota_exhausted`). */
@@ -115,6 +121,14 @@ export function shouldPreferChat(text: string, intent: string): boolean {
 }
 
 /**
+ * Words this app does not know ("what just happened?", "HH ante enti") go to the server: it knows
+ * more of them, and refuses what is not about markets without asking a model. A refusal of ours
+ * for any other reason stays one. A place in the app is for the planner.
+ */
+export const serverMayKnow = (text: string, refusalReason: string | undefined): boolean => refusalReason === 'out-of-domain' && !OPENS.test(text);
+const OPENS = /\b(open|go to|take me|navigate|switch to|look back at|bring up)\b/i;
+
+/**
  * Pure SSE frame parser for `POST /ai/chat`.
  * Keeps incomplete trailing bytes in `remainder` so split TCP chunks parse cleanly.
  */
@@ -163,6 +177,7 @@ export async function streamChatTurn(
   args: {
     text: string;
     pageContext?: ChatPageContext;
+    thread?: Thread;
     signal?: AbortSignal;
   },
   handlers: {
@@ -184,6 +199,7 @@ export async function streamChatTurn(
         text: args.text,
         inputMode: 'text',
         pageContext: args.pageContext,
+        ...args.thread,
       }),
       signal: args.signal,
     });
@@ -254,25 +270,15 @@ export async function streamChatTurn(
   return { status: 'unavailable' };
 }
 
-export interface PersistedMessage {
-  id: string;
-  role: 'user' | 'assistant' | string;
-  content: string;
-  intent?: string | null;
-}
-
-/** Restore today's persistent conversation from `GET /ai/conversation`. */
-export async function restoreTodayConversation(limit = 30): Promise<PersistedMessage[] | null> {
+/** Restore today's conversation from `GET /ai/conversation`, with the id it goes on under. */
+export async function restoreTodayConversation(limit = 30): Promise<{ id: string | null; messages: SavedMessage[] } | null> {
   if (!getToken()) return null;
   try {
-    const res = (await api(`/ai/conversation?limit=${limit}`)) as
-      | { messages?: PersistedMessage[] }
-      | null;
+    const res = (await api(`/ai/conversation?limit=${limit}`)) as { conversation?: { id?: string }; messages?: SavedMessage[] } | null;
     if (!res || !Array.isArray(res.messages) || res.messages.length === 0) return null;
-    return res.messages.filter(
-      (m) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim().length > 0,
-    );
+    return { id: res.conversation?.id ?? null, messages: res.messages.filter(readable) };
   } catch {
     return null;
   }
 }
+export const readable = (m: SavedMessage) => (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim().length > 0;

@@ -7,14 +7,18 @@ import { getVelaController } from '../charts/vela/chartControl';
 import { resolveExpiry } from '../options/expiry';
 import { fetchQuotes, type LiveQuote } from '../marketData';
 import { fetchDhanQuotes } from '../dhanLiveFeed';
-import { planUtterance, type MultiStepPlan, type PlanStep } from './planner';
+import { describeAction, planUtterance, type MultiStepPlan, type PlanStep } from './planner';
 import { narrate } from './narration';
 import { ASSISTANT_NAME } from './identity';
 import { riskOf } from './safety';
-import { askBrain, type BrainPlan } from './brain';
+import { askBrain, validateAction, type BrainPlan } from './brain';
+import { keepTurn, openTalk, type SavedMessage, type Thread } from './conversations';
+import { evidenceOf, type Evidence } from './evidence';
 import {
   quotaExhaustedMessage,
+  readable,
   restoreTodayConversation,
+  serverMayKnow,
   shouldPreferChat,
   streamChatTurn,
   type ChatPageContext,
@@ -25,7 +29,7 @@ import type { QuoteAsk } from './quotes';
 import { formatBreadth, formatCashFlow, formatPositioning } from './flows';
 import { fetchMarketAnalysis, formatObservation, observationSteps } from './analysis';
 import { rememberStep } from '../charts/taraSteps';
-import { detectOn, findInChart, followLevels, handTool, indicatorOn, levels, lookFor, nothingFor, ownDrawings, studyOff, talkAboutDrawings, type Answer } from './chartHands';
+import { chartReading, detectOn, findInChart, followLevels, handTool, indicatorOn, levels, lookFor, nothingFor, ownDrawings, studyOff, talkAboutDrawings, type Answer } from './chartHands';
 import { fetchBreadth, fetchFiiDii, fetchParticipantOi } from '../sentinel/nse';
 import type { AssistantAction, AssistantIntent, RefusalReason } from './types';
 
@@ -67,6 +71,14 @@ export interface AssistantTurn {
   draws?: boolean;
   /** True while SSE tokens are actively streaming into this turn. */
   streaming?: boolean;
+  /** Asked, and nothing has come back yet. */
+  thinking?: boolean;
+  /** What the answer stands on, for an answer of the server. */
+  evidence?: Evidence | null;
+  /** Already in the saved conversation: the server wrote it, or it was restored from there. */
+  saved?: boolean;
+  /** From an earlier visit: it is there to be read, and is not read aloud. */
+  restored?: boolean;
 }
 
 /**
@@ -298,6 +310,7 @@ function buildChatPageContext(): ChatPageContext {
     symbol: s.chartContext?.symbol ?? activeTab?.selectedSymbol ?? undefined,
     timeframe: s.chartContext?.timeframe ?? activeTab?.chartTimeframe ?? undefined,
     indicators: indicators.length ? indicators.slice(0, 12) : undefined,
+    chart: chartReading() ?? undefined,
   };
   return ctx;
 }
@@ -393,6 +406,15 @@ const GREETING: AssistantTurn = {
     `Hi, I am ${ASSISTANT_NAME}. Ask me a price, or tell me what to open.`,
 };
 
+/** A saved message as a turn of the panel. */
+const restored = (m: SavedMessage): AssistantTurn => ({
+  id: m.id, role: m.role === 'user' ? 'user' : 'assistant', text: m.content, intent: (m.intent as AssistantIntent | undefined) ?? undefined, disclaimer: m.role === 'assistant' && m.intent === 'analysis', saved: true, restored: true,
+  evidence: m.role === 'assistant' ? evidenceOf(m.provenance?.toolTraces, m.provenance?.research ? { agreement: m.provenance.research.agreement ?? 'Insufficient data', contradictions: m.provenance.research.contradictions?.length ?? 0 } : null) : undefined,
+});
+
+/** An answer of the page is kept once nothing has been added to it for this long. */
+const KEEP_AFTER_MS = 1_800;
+
 export function useAssistant() {
   const router = useRouter();
 
@@ -432,19 +454,13 @@ export function useAssistant() {
 
   useEffect(() => {
     let active = true;
-    void restoreTodayConversation(30).then((messages) => {
-      if (!active || !messages?.length) return;
+    void restoreTodayConversation(30).then((today) => {
+      if (!active || !today?.messages.length) return;
       // Do not overwrite if the user already started chatting before restore settled.
       if (turnsRef.current.length > 1 || turnsRef.current[0]?.id !== 'greeting') return;
-      setTurns(
-        messages.map((m) => ({
-          id: m.id,
-          role: m.role === 'user' ? 'user' : 'assistant',
-          text: m.content,
-          intent: (m.intent as AssistantIntent | undefined) ?? undefined,
-          disclaimer: m.role === 'assistant' && m.intent === 'analysis',
-        })),
-      );
+      threadRef.current = today.id ? { conversationId: today.id } : {};
+      setTalkId(today.id);
+      setTurns(today.messages.map(restored));
     });
     return () => {
       active = false;
@@ -456,6 +472,62 @@ export function useAssistant() {
   // invalidate the callback the confirmation buttons are bound to.
   const turnsRef = useRef(turns);
   turnsRef.current = turns;
+
+  /** The saved conversation this one goes on in. Empty until the server gave it an id. */
+  const threadRef = useRef<Thread>({});
+  const [talkId, setTalkId] = useState<string | null>(null);
+  const inThread = useCallback((conversationId: string | null | undefined, asked: Thread) => {
+    // Another conversation was opened meanwhile: this answer belongs to the one before.
+    if (!conversationId || threadRef.current !== asked) return;
+    threadRef.current = { conversationId };
+    setTalkId(conversationId);
+  }, []);
+
+  /** Questions the page answered by itself, sent to the saved conversation one after the other. */
+  const keepingRef = useRef<Promise<void>>(Promise.resolve());
+  const keepLocal = useCallback((): Promise<void> => {
+    const all = turnsRef.current;
+    for (let i = 0; i < all.length; i++) {
+      const asked = all[i]!;
+      if (asked.role !== 'user' || asked.saved || keptRef.current.has(asked.id)) continue;
+      const end = all.findIndex((t, k) => k > i && t.role === 'user'), answers = all.slice(i + 1, end < 0 ? undefined : end);
+      if (!answers.length || answers.some((t) => t.saved || t.thinking || t.streaming || t.pendingPlan || t.fault)) continue;
+      keptRef.current.add(asked.id);
+      // "Let me look at the bars." is only the first half of an answer.
+      const said = answers.filter((t, k) => k > 0 || answers.length === 1 || !t.rawSteps?.length).map((t) => t.text), last = answers.at(-1)!;
+      const ctx = useWorkspaceStore.getState().chartContext;
+      keepingRef.current = keepingRef.current.then(async () => {
+        const thread = threadRef.current;
+        inThread(await keepTurn({ text: asked.text, reply: (said.length ? said : [last.text]).join('\n\n'), intent: last.intent ?? 'command', ...(ctx && ctx.surface === 'native' ? { symbol: ctx.symbol, timeframe: ctx.timeframe } : {}) }, thread), thread);
+      });
+    }
+    return keepingRef.current;
+  }, [inThread]);
+  const keptRef = useRef(new Set<string>());
+  useEffect(() => {
+    const timer = window.setTimeout(() => void keepLocal(), KEEP_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [turns, keepLocal]);
+
+  /** Another conversation in the panel: an older one, or an empty one. Nothing of the one before goes along. */
+  const openConversation = useCallback(async (id: string): Promise<boolean> => {
+    void keepLocal();
+    try {
+      const messages = (await openTalk(id)).filter(readable);
+      threadRef.current = { conversationId: id };
+      setTalkId(id);
+      setTurns(messages.length ? messages.map(restored) : [GREETING]);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [keepLocal]);
+  const newConversation = useCallback(() => {
+    void keepLocal();
+    threadRef.current = { fresh: true };
+    setTalkId(null);
+    setTurns([GREETING]);
+  }, [keepLocal]);
 
   // Another instrument or candle time: the levels she drew are measured again on it.
   useEffect(() => followLevels((text, steps, more) => setTurns((prev) => [...prev, { id: turnId(), role: 'assistant', intent: 'command', text, steps, ...more }])), []);
@@ -1076,16 +1148,22 @@ export function useAssistant() {
         const placeholderId = turnId();
         setTurns((prev) => [
           ...prev,
-          { id: turnId(), role: 'user', text },
-          { id: placeholderId, role: 'assistant', text: 'Working that out…', intent: 'command' },
+          { id: turnId(), role: 'user', text, saved: true },
+          { id: placeholderId, role: 'assistant', text: 'Working that out…', intent: 'command', thinking: true },
         ]);
+        /** The server did not take it, so it is kept like any answer of the page. */
+        const notSaved = () => setTurns((prev) => prev.map((t, i) => (prev[i + 1]?.id === placeholderId ? { ...t, saved: false } : t)));
 
         const runChatFallback = async (fallbackText: string, fallbackSteps: string[]) => {
           let streamedAny = false;
+          // What was asked before this has to stand before it in the saved conversation too.
+          await keepLocal();
+          const thread = threadRef.current;
           const result = await streamChatTurn(
-            { text, pageContext: buildChatPageContext() },
+            { text, pageContext: buildChatPageContext(), thread },
             {
               onMeta: (meta) => {
+                inThread(meta.conversationId, thread);
                 setTurns((prev) =>
                   prev.map((t) =>
                     t.id === placeholderId
@@ -1094,6 +1172,7 @@ export function useAssistant() {
                           intent: (meta.intent as AssistantIntent) || 'analysis',
                           disclaimer: meta.disclaimer,
                           streaming: true,
+                          thinking: false,
                           text: '',
                         }
                       : t,
@@ -1144,10 +1223,16 @@ export function useAssistant() {
                       steps,
                       rawSteps,
                       streaming: false,
+                      thinking: false,
+                      saved: true,
+                      evidence: evidenceOf(done.toolTraces, done.research),
                     }
                   : t,
               ),
             );
+            // What she asked the chart to draw. Named by kind only; the chart measures it, or says there is none.
+            const wanted = (done.requestedActions ?? []).flatMap((r) => { const action = validateAction(r.action); return action ? [action] : []; }).slice(0, 4);
+            if (wanted.length && riskOf(wanted).tier === 'free') runPlan({ goal: text, steps: wanted.map((action) => ({ id: turnId(), describe: describeAction(action), action, status: 'pending' as const })), risk: 'free', intent: 'command', reply: '' });
             return;
           }
 
@@ -1163,6 +1248,7 @@ export function useAssistant() {
                       steps: mode === 'silent' ? [] : ['Tara chat → daily AI allowance used (429)'],
                       rawSteps: ['Tara chat → daily AI allowance used (429)'],
                       streaming: false,
+                      thinking: false,
                     }
                   : t,
               ),
@@ -1181,6 +1267,7 @@ export function useAssistant() {
                       steps: mode === 'silent' ? [] : ['Tara chat → rate limited (429)'],
                       rawSteps: ['Tara chat → rate limited (429)'],
                       streaming: false,
+                      thinking: false,
                     }
                   : t,
               ),
@@ -1203,6 +1290,7 @@ export function useAssistant() {
                     steps: mode === 'silent' ? [] : fallbackSteps,
                     rawSteps: fallbackSteps,
                     streaming: false,
+                    thinking: false,
                   }
                 : t,
             ),
@@ -1212,7 +1300,7 @@ export function useAssistant() {
         // Educational and analytical questions go directly to POST /ai/chat so
         // the navigation planner can never substitute "✓ Open Research" for an
         // answer.
-        if (shouldPreferChat(text, plan.intent)) {
+        if (shouldPreferChat(text, plan.intent) || serverMayKnow(text, plan.refusalReason)) {
           void runChatFallback(plan.reply, [
             'Tara chat → unavailable (using local fallback)',
           ]);
@@ -1231,6 +1319,7 @@ export function useAssistant() {
             return;
           }
 
+          notSaved();
           const replacement: AssistantTurn[] = brain
             ? brainTurns(brain, mode)
             : plan.intent === 'refusal'
@@ -1369,7 +1458,7 @@ export function useAssistant() {
         void verifyPlan(replyId, done);
       }
     },
-    [runPlan, verifyPlan, runDeferredAndVerify],
+    [runPlan, verifyPlan, runDeferredAndVerify, keepLocal, inThread],
   );
 
   /** The user said yes to a confirmation. Runs the plan it was holding. */
@@ -1421,10 +1510,8 @@ export function useAssistant() {
     ]);
   }, []);
 
-  const reset = useCallback(() => setTurns([GREETING]), []);
-
   return useMemo(
-    () => ({ turns, personaName, send, reset, confirmPlan, cancelPlan }),
-    [turns, personaName, send, reset, confirmPlan, cancelPlan],
+    () => ({ turns, personaName, send, talkId, openConversation, newConversation, confirmPlan, cancelPlan }),
+    [turns, personaName, send, talkId, openConversation, newConversation, confirmPlan, cancelPlan],
   );
 }

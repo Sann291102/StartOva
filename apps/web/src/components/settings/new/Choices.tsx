@@ -7,7 +7,9 @@ import { CandlePreview } from '@/components/settings/CandlePreview';
 import { DotPreview } from '@/components/settings/DotPreview';
 import { api } from '@/lib/api';
 import { CANDLE_PAIRS as PAIRS, LANDING_ROUTES, type NotificationCategory, type StageDots, type ThemePreference } from '@/lib/settings/preferences';
+import { NARRATION_MODES } from '@/lib/assistant/narration';
 import { useSessionStore } from '@/lib/store/sessionStore';
+import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { Choice, Line, Saved, SettingsPage, Unread, choices, useChoices } from './parts';
 
 /** Every choice is kept in the account at once; there is no page to save. */
@@ -44,6 +46,20 @@ function Level() {
   );
 }
 
+/** How Tara behaves. Kept in this browser, with the layout. She also changes it when told to: "silent mode", "draw at once". */
+function Tara() {
+  const mode = useWorkspaceStore((s) => s.assistantMode), setMode = useWorkspaceStore((s) => s.setAssistantMode);
+  const motion = useWorkspaceStore((s) => s.assistantMotion), setMotion = useWorkspaceStore((s) => s.setAssistantMotion);
+  return (
+    <Section title="Tara">
+      <div className={choices}>
+        <Choice label="How much she explains" hint={NARRATION_MODES.find((m) => m.id === mode)?.hint} value={mode} options={NARRATION_MODES.map((m) => ({ value: m.id, label: m.label }))} onChange={setMode} />
+        <Toggle label="Show the moving star while she draws" checked={motion} onChange={setMotion} />
+      </div>
+    </Section>
+  );
+}
+
 export function Preferences() {
   const { p, update, busy } = useChoices('general');
   return (
@@ -58,6 +74,7 @@ export function Preferences() {
         </div>
       </Section>
       <Level />
+      <Tara />
       <p className="text-[12px] text-muted">StartOva speaks English, counts in rupees and shows the time of the exchange, India (IST).</p>
     </SettingsPage>
   );

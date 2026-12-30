@@ -8,6 +8,7 @@ import { judgeZone, LEAST_BARS, readLevels, SIDES, type LevelRequest, type Side 
 import { appliedLayerNames } from '../charts/appliedLayers';
 import { detectFVG } from '../charts/fvg';
 import { ruleFor } from '../charts/methods';
+import { readChart, type ChartReading } from '../charts/reading';
 import { noteDrawn, noteRemoved, recordsOf } from '../charts/recordBook';
 import { explainRecord, gapFacts, judge, levelFacts, toRecords, verdictInWords, type ChartIdentity } from '../charts/records';
 import type { DrawingFacts } from '../charts/studies/kit';
@@ -633,3 +634,12 @@ export async function talkAboutDrawings({ op, about }: DrawingWish, answer: Answ
 
 const TYPE_OF: Partial<Record<DrawingKind, string>> = { bos: 'BOS', choch: 'CHoCH', 'trend-line': 'Rising trend line', 'order-block': 'Order block', demand: 'Demand zone', supply: 'Supply zone', gap: 'Fair value gap', sweep: 'Liquidity sweep', liquidity: 'Liquidity above equal highs', retest: 'Break and retest', breakout: 'Breakout', range: 'Trading range', structure: 'Mixed structure' };
 const ruleOf = (kind: DrawingKind) => ruleFor(TYPE_OF[kind] ?? 'Swing high');
+
+/** What the open chart says, for a question to the server. Null when there is none of ours. */
+export function chartReading(): ChartReading | null {
+  const { chartSeries, chartContext: c } = store();
+  if (!chartSeries || !c || c.surface !== 'native' || c.seriesKey !== chartSeries.seriesKey) return null;
+  const ctrl = getVelaController(c.seriesKey), key = c.seriesKey;
+  const indicators = (ctrl?.averages() ?? []).flatMap((a) => { const v = ctrl!.read(a.id)?.lines[0]?.points.findLast((p) => p.value !== null)?.value; return typeof v === 'number' ? [{ name: nameOf(a.type, a.length), value: v }] : []; });
+  return readChart({ symbol: c.symbol, venue: c.venue, timeframe: c.timeframe, fresh: c.fresh, candles: finishedHere(), lastPrice: chartSeries.lastPrice, view: ctrl?.view() ?? null, indicators, records: recordsOf(key, drawingsOn(key)) });
+}
