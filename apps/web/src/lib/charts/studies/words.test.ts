@@ -32,8 +32,16 @@ const PLAN: Array<[string, StudyId]> = [
   ['Mark the last swing low', 'swing-low'], ['Draw the double top', 'double-top'], ['Draw a trend line here', 'trend-line'], ['Is that support still good?', 'support-check'], ['Mark today’s high', 'day-high'],
 ];
 
+/** The same things, as people name several of them or the thing itself. */
+const ALSO: Array<[string, StudyId]> = [
+  ['Show retests', 'break-retest'], ['Show me the retests', 'break-retest'], ['Show failed retests', 'failed-retest'],
+  ['Show failed breakouts', 'false-breakout'], ['Mark the false breakouts', 'false-breakout'], ['Show failed breakdowns', 'false-breakout'], ['Show breakouts', 'breakouts'], ['Mark the breakdowns', 'breakouts'],
+  ['Draw liquidity zones', 'liquidity'], ['Show me the liquidity zones', 'liquidity'], ['Mark the liquidity', 'liquidity'], ['Show liquidity sweeps', 'sweep'], ['Draw the liquidity sweep', 'sweep'],
+  ['Draw the consolidation', 'trading-range'], ['Is this a consolidation?', 'trading-range'], ['Show consolidation zones', 'trading-range'], ['Is it consolidating?', 'trading-range'],
+];
+
 describe('the words of the plan', () => {
-  it.each(PLAN)('%s', (text, study) => expect(studyOf(text)).toBe(study));
+  it.each([...PLAN, ...ALSO])('%s', (text, study) => expect(studyOf(text)).toBe(study));
 });
 
 /** Sentences that share a word with a study and mean something else. */
@@ -44,6 +52,7 @@ describe('what is no request to draw', () => {
     'What is a double top?', 'what is a hammer', 'explain fibonacci', 'What is a fair value gap', 'what does divergence mean',
     'open RELIANCE chart', 'open the option chain', 'what is NIFTY 50 trading at', 'RELIANCE day range', 'analyse NIFTY on 15m', 'analyse the current chart',
     'open news', 'show the news feed', 'were FIIs buying today', 'open Portfolio', 'show my trades', 'open Research', 'contact support', 'open NIFTY 24300 call of 21st July', 'switch to dark mode', 'what can you do', 'show the blotter',
+    'what is a retest', 'what is consolidation', 'what is liquidity', 'show stocks in consolidation', 'show the news on bank consolidation', 'show the liquidity of TCS', 'show the most liquid stocks',
   ])('%s', (text) => {
     expect(studyOf(text)).toBeUndefined();
     // Nor may the refusals about the future and about places to trade fire on it.
