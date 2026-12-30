@@ -640,6 +640,10 @@ export default defineConfig({
       'src/workstation/structure-scan.spec.ts',
       // Market stage: session bars, paths, volume shape, reasons for missing history, both routes' gates.
       'src/workstation/stage.spec.ts',
+      // The moving pictures: ranges left and entered again on closes, money, tide, usual volume.
+      'src/workstation/motion.spec.ts',
+      // The same on a real database, with the calm list. Needs TEST_DATABASE_URL.
+      'src/workstation/motion.db.spec.ts',
       // M4 evidence records: every engine-state mapping, append-on-change only, terminal invalidation, wording rules.
       'src/workstation/evidence-record.spec.ts',
       // M4 writer and GET /workstation/evidence/:symbol: append-only, no change no entry, stale keeps state, no prices.

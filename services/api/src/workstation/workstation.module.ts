@@ -13,6 +13,7 @@ import { IntelligenceOpsService } from './intelligence-ops.service';
 import { IntelligencePinsService } from './intelligence-pins.service';
 import { LiveEventsService } from './live-events.service';
 import { MarketIntelService } from './market-intel.service';
+import { MotionService } from './motion.service';
 import { SectorMapService } from './sector-map.service';
 import { StageService } from './stage.service';
 import { StructureScanService } from './structure-scan.service';
@@ -38,6 +39,7 @@ import { WorkstationService } from './workstation.service';
     StructureScanService,
     SectorMapService,
     StageService,
+    MotionService,
     EvidenceRecordService,
     IntelligencePinsService,
     ChartEventsService,

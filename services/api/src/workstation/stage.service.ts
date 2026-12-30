@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { rankedUniverse, type MarketIntelDisabled, type MarketIntelUnavailable } from './market-intel';
 import { MarketIntelService, marketDisplayEnabled } from './market-intel.service';
+import { baselineOf } from './motion';
 import { buildStage, readBars, sessionBars, type StageBar, type StageOk, type StageRecord, type StageRow } from './stage';
 import { SectorMapService } from './sector-map.service';
 import type { Candle } from './structure-engine';
@@ -15,7 +16,7 @@ export type StageCandles =
   | { status: 'ok'; stocks: { symbol: string; session: string; lastClosedAt: string; bars: StageBar[] }[] }
   | MarketIntelDisabled;
 
-interface StoreRead {
+export interface StoreRead {
   rows: StageRow[];
   snaps: SnapshotRow[];
   records: StageRecord[];
@@ -33,6 +34,8 @@ export class StageService {
   private readonly logger = new Logger(StageService.name);
   private cache: (StoreRead & { at: number }) | null = null;
   private inflight: Promise<StoreRead> | null = null;
+  /** The session each stock's baseline was written for by this process, so that it is written once a day. */
+  private readonly based = new Map<string, string>();
 
   constructor(
     private readonly prisma: PrismaService,
@@ -49,6 +52,21 @@ export class StageService {
       await this.prisma.stageSession.upsert({ where: { symbol }, create: { symbol, ...data }, update: data });
     } catch (err) {
       this.logger.warn(`stage session not stored for ${symbol}: ${(err as Error).message.split('\n').pop()}`);
+    }
+    await this.storeBaseline(symbol, candles, s.session, now);
+  }
+
+  /** The day before and the usual volumes, once a session. Without the table the stage goes on; only the pictures that need them say so. */
+  private async storeBaseline(symbol: string, candles: readonly Candle[], session: string, now: number): Promise<void> {
+    if (this.based.get(symbol) === session) return;
+    const b = baselineOf(candles, session, now);
+    if (!b) return;
+    const data = { session: b.session, day: b.day, high: b.high, low: b.low, close: b.close, usual: b.usual as unknown as Prisma.InputJsonValue, sessions: b.sessions };
+    try {
+      await this.prisma.stageBaseline.upsert({ where: { symbol }, create: { symbol, ...data }, update: data });
+      this.based.set(symbol, session);
+    } catch (err) {
+      this.logger.warn(`stage baseline not stored for ${symbol}: ${(err as Error).message.split('\n').pop()}`);
     }
   }
 
@@ -78,7 +96,7 @@ export class StageService {
    * for each stock, so the cost does not grow with the history.
    * One read however many screens ask at once.
    */
-  private async read(): Promise<StoreRead> {
+  async read(): Promise<StoreRead> {
     if (this.cache && Date.now() - this.cache.at < ROWS_TTL_MS) return this.cache;
     this.inflight ??= (async () => {
       try {

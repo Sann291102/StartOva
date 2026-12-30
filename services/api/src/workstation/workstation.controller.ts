@@ -12,6 +12,7 @@ import { IntelligenceAccessService } from './intelligence-access.service';
 import { IntelligencePinsService } from './intelligence-pins.service';
 import { LiveEventsService } from './live-events.service';
 import { MarketIntelService } from './market-intel.service';
+import { MotionService } from './motion.service';
 import { StageService } from './stage.service';
 import { STAGE_CANDLE_SYMBOLS } from './stage';
 import { WORKSTATION_SYSTEMS, WorkstationService, type WorkstationSystem } from './workstation.service';
@@ -138,6 +139,7 @@ export class WorkstationController {
     private readonly chart: ChartEventsService,
     private readonly live: LiveEventsService,
     private readonly stageData: StageService,
+    private readonly motionData: MotionService,
   ) {}
 
   /**
@@ -248,6 +250,24 @@ export class WorkstationController {
   @Get('stage/candles')
   stageCandles(@Query() q: StageCandlesQuery) {
     return this.stageData.candles(q.symbols.split(','));
+  }
+
+  /**
+   * The moving pictures ("In motion"): one ready answer for the opening range,
+   * the breakout clock, money traded by sector, the tide and the stocks that
+   * trade more than usual. Worked out from the closed 5-minute candles the
+   * scan stored, once for everybody. Facts of the day only; a stock that
+   * cannot be read is named with its reason. Market-wide.
+   */
+  @Get('motion')
+  motion() {
+    return this.motionData.motion();
+  }
+
+  /** How far each F&O stock moves on a normal day, from the stored daily candles of the last 60 sessions. Market-wide. */
+  @Get('motion/calm')
+  calm() {
+    return this.motionData.calm();
   }
 
   /**
