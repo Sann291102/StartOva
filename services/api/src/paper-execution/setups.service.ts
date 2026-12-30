@@ -166,12 +166,18 @@ export class SetupsService implements OnModuleInit, OnModuleDestroy {
 
   /** The setup behind one of the caller's own open positions. */
   async ofPosition(userId: string, positionId: string): Promise<SetupAnswer> {
-    const p = await this.prisma.position.findFirst({ where: { id: positionId, userId }, select: { instrumentId: true, productType: true } });
+    const p = await this.prisma.position.findFirst({ where: { id: positionId, userId }, select: { instrumentId: true, productType: true, quantity: true } });
     if (!p) throw new NotFoundException('There is no such position on this account.');
     const managed = await this.prisma.executionPosition.findFirst({ where: { userId, instrumentId: p.instrumentId, productType: p.productType, state: { in: ['OPEN', 'EXITING'] } }, orderBy: { entryAt: 'desc' }, select: { intentId: true } });
     if (managed) return this.answer(userId, intentKey(managed.intentId));
     const t = await this.brainTradeOf(userId, p.instrumentId, null);
-    return t ? this.answer(userId, brainKey(t)) : none('not_an_agent');
+    if (t) return this.answer(userId, brainKey(t));
+    // The agent closed it while its chart was open: the setup is still that of the trade it was.
+    if (Number(p.quantity) === 0) {
+      const last = await this.prisma.executionPosition.findFirst({ where: { userId, instrumentId: p.instrumentId, productType: p.productType }, orderBy: { entryAt: 'desc' }, select: { intentId: true } });
+      if (last) return this.answer(userId, intentKey(last.intentId));
+    }
+    return none('not_an_agent');
   }
 
   /** Any agent trade by its key, for the owner's admin accounts alone. */

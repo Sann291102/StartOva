@@ -19,6 +19,7 @@ import { useSessionStore } from '@/lib/store/sessionStore';
 import { openTime, useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { TRADE_VIEWS, contractTitle, readTrade, type TradeView } from '@/lib/trade/address';
 import { LAYOUTS, panelsAt, type Place, type TradePanel } from '@/lib/trade/layout';
+import type { SetupRef } from '@/lib/trade/setup';
 import { useDrawnSetup, useSetup } from '@/lib/trade/useSetup';
 import type { List } from './Blotter';
 import { Chain } from './Chain';
@@ -76,7 +77,10 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
 
   // An agent's trade was opened: Tara draws its setup on this chart without being asked.
   const signedIn = useSessionStore((s) => s.status === 'authenticated');
-  const setup = useSetup(signedIn ? address.setup : null);
+  // A chart reached by the search or the chain names no trade, but an agent may hold what is on it.
+  const agents = account.open?.find((p) => p.symbol === traded && p.agent)?.id ?? null;
+  const wanted: SetupRef | null = address.setup ?? (agents ? { kind: 'position', id: agents } : null);
+  const setup = useSetup(signedIn ? wanted : null);
   const found = setup.data?.status === 'ok' ? setup.data.setup : null;
   // Only on the chart of the thing that was traded: a link can name another one.
   const mine = found && (found.contract ? contract?.orderSymbol === found.contract.symbol : !contract && found.symbol === symbol) ? found : null;
@@ -86,7 +90,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   const series = useWorkspaceStore((s) => s.chartSeries?.seriesKey ?? null);
   const drawnOn = contract ? `${symbol}|${contract.strike}-${contract.type}-${contract.expiryLabel}` : symbol;
   useDrawnSetup(mine && timed === mine.id ? mine : null, series?.startsWith(`${drawnOn}|`) ? series : null);
-  const story = address.setup && signedIn ? <AgentSetup query={setup} /> : null;
+  const story = wanted && signedIn ? <AgentSetup query={setup} /> : null;
 
   /** The form or the lists, shown although the chosen layout has them closed: somebody pressed for them. */
   const [extra, setExtra] = useState<{ orderTicket?: boolean; blotter?: boolean }>({});
