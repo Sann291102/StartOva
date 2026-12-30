@@ -111,9 +111,9 @@ function box(own: Own, bar: BarOf, times: readonly number[], long: boolean, plan
   if (from === null) return [];
   const exit = s.live?.exitAt ? bar(Date.parse(s.live.exitAt)) : null, startTime = times[from]!, endTime = exit === null ? null : times[Math.max(exit, from)]!;
   const out: ChartDrawing[] = [], word = positionName(long), held = traded && s.live?.status === 'open'; // the page names the entry of an open position itself
-  if (plan.target !== null) out.push({ kind: 'zone', ...own('target', 'bullish'), startTime, endTime, top: Math.max(plan.target, plan.entry), bottom: Math.min(plan.target, plan.entry), label: `${word}, target ${price(plan.target)}${away(plan.target, plan.entry)}` });
-  if (plan.stop !== null) out.push({ kind: 'zone', ...own('stop', 'bearish'), startTime, endTime, top: Math.max(plan.stop, plan.entry), bottom: Math.min(plan.stop, plan.entry), label: `Stop ${price(plan.stop)}${away(plan.stop, plan.entry)}` });
-  out.push({ kind: 'level', ...own('entry'), price: plan.entry, fromTime: startTime, ...(held ? {} : { label: `${word}, entry ${price(plan.entry)}` }) });
+  if (plan.target !== null) out.push({ kind: 'zone', ...own('target', 'bullish'), nameFirst: true, startTime, endTime, top: Math.max(plan.target, plan.entry), bottom: Math.min(plan.target, plan.entry), label: `${word}, target ${price(plan.target)}${away(plan.target, plan.entry)}` });
+  if (plan.stop !== null) out.push({ kind: 'zone', ...own('stop', 'bearish'), nameFirst: true, startTime, endTime, top: Math.max(plan.stop, plan.entry), bottom: Math.min(plan.stop, plan.entry), label: `Stop ${price(plan.stop)}${away(plan.stop, plan.entry)}` });
+  out.push({ kind: 'level', ...own('entry'), nameFirst: true, price: plan.entry, fromTime: startTime, ...(held ? {} : { label: `${word}, entry ${price(plan.entry)}` }) });
   if (traded && s.live?.status === 'open' && s.live.stop !== null && plan.stop !== null && Math.abs(s.live.stop - plan.stop) > 0.01) out.push({ kind: 'level', ...own('stop-now', 'bearish'), price: s.live.stop, fromTime: startTime, dashed: true, label: `Stop now ${price(s.live.stop)}` });
   if (traded && exit !== null && s.live?.exit != null) out.push({ kind: 'note', ...own('exit'), time: times[exit]!, price: s.live.exit, side: 'above', label: `Closed at ${price(s.live.exit)}` });
   return out;

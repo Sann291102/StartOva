@@ -42,7 +42,7 @@ async function person(page: Page, tag: string, admin: boolean) {
 }
 
 /** A paper trade of an agent on this account: the order is the engine's, the decision is written as the agent writes it. */
-async function agentTrade(page: Page, who: Awaited<ReturnType<typeof person>>, t: { agent: string; symbol: string; contract: string; quantity: number; option: 'CE' | null; short?: true; stop: number; target: number }) {
+async function agentTrade(page: Page, who: Awaited<ReturnType<typeof person>>, t: { agent: string; symbol: string; contract: string; quantity: number; option: 'CE' | null; short?: true; stop: number; target: number; spot?: number }) {
   const product = t.option ? 'NRML' : t.short ? 'MIS' : 'CNC';
   const placed = await page.request.post(`${API}/sim/orders`, { headers: who.headers, data: { symbol: t.contract, side: t.short ? 'SELL' : 'BUY', type: 'MARKET', productType: product, quantity: t.quantity } });
   expect(placed.status(), await placed.text()).toBe(201);
@@ -50,7 +50,7 @@ async function agentTrade(page: Page, who: Awaited<ReturnType<typeof person>>, t
   const profile = await prisma.executionProfile.create({ data: { name: `${t.agent}-${order.id}`, agent: t.agent, symbol: t.symbol, accountUserId: who.id, accountScope: 'USER_PAPER', environment: 'PAPER', enabled: false, /** Never: the journey also runs after the hour at which agents close their positions. */ squareOffMinute: 1440 } });
   const intent = await prisma.executionIntent.create({
     data: {
-      profileId: profile.id, idempotencyKey: order.id, status: 'FILLED', agent: t.agent, strategyId: 'agent-smc-structure-shift', strategyName: 'Smart Money Structure Shift', symbol: t.symbol, underlyingSpot: 24_000, side: t.short ? 'SELL' : 'BUY', instrumentKind: t.option ? 'OPTION' : 'EQUITY', optionType: t.option, bias: t.short ? 'bearish' : 'bullish',
+      profileId: profile.id, idempotencyKey: order.id, status: 'FILLED', agent: t.agent, strategyId: 'agent-smc-structure-shift', strategyName: 'Smart Money Structure Shift', symbol: t.symbol, underlyingSpot: t.spot ?? null, side: t.short ? 'SELL' : 'BUY', instrumentKind: t.option ? 'OPTION' : 'EQUITY', optionType: t.option, bias: t.short ? 'bearish' : 'bullish',
       contractSymbol: t.contract, lots: 1, quantity: t.quantity, productType: product, orderType: 'MARKET', plannedEntryPrice: paid, stopPrice: paid * t.stop, targetPrice: paid * t.target, decidedAt: at,
     },
   });
@@ -77,7 +77,7 @@ test('a NIFTY 50 option of an agent, opened from the Portfolio: the contract wit
   const me = await person(page, 'agentoption', true), day = await expiry(page);
   const chain = (await (await page.request.get(`${FEED}/optionchain?symbol=NIFTY&expiry=${day}`)).json()) as { spot: number };
   const strike = Math.round(chain.spot / 50) * 50;
-  await agentTrade(page, me, { agent: 'sentinel-alpha', symbol: 'NIFTY', contract: `NIFTY:${day.replace(/-/g, '')}:${strike}:CE`, quantity: 75 * 65, option: 'CE', stop: 0.8, target: 1.5 });
+  await agentTrade(page, me, { agent: 'sentinel-alpha', symbol: 'NIFTY', contract: `NIFTY:${day.replace(/-/g, '')}:${strike}:CE`, quantity: 75 * 65, option: 'CE', stop: 0.8, target: 1.5, spot: chain.spot });
   await page.goto('/portfolio?view=positions');
   await page.getByRole('table', { name: 'Open positions' }).getByRole('link').first().click();
   await expect(page).toHaveURL(/\/trade\?.*strike=.*setup=position/);

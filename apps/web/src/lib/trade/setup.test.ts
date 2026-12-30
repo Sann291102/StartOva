@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Candle } from '@startova/types';
 import { chartHref, orderChart, positionChart } from '@/lib/account/chart-href';
 import { readTrade } from './address';
+import { layoutDrawingLabels, type DrawingViewport } from '@/lib/charts/drawings';
 import { SETUP_SOURCE, contractDrawings, readSetupRef, reward, setupDrawings, setupRange, type SetupView } from './setup';
 
 const T0 = Date.parse('2026-12-28T05:00:00Z'), at = (i: number) => T0 + i * 300_000, ID = '7b1f7c9e-1111-4222-8333-444455556666';
@@ -74,6 +75,16 @@ describe('the drawing', () => {
     const r = setupRange(setup(), candles.slice(0, 42))!;
     expect(r.from).toBe(at(8) / 1000);
     expect(r.to).toBeGreaterThan(at(41 + 8) / 1000 - 1);
+  });
+  it('the position keeps its name when its target is above the chart and a moment stands beside the entry', () => {
+    const s = setup({ contract: { symbol: 'X:20261229:100:CE', optionType: 'CE', strike: 100, expiry: '2026-12-29', plan: { entry: 10, stop: 8, target: 15 } }, live: { ...setup().live!, entry: 10, stop: 8 } });
+    // Prices 7 to 11 are in sight, so the target of 15 is not; the return stands one bar before the entry.
+    const view: DrawingViewport = { timeToX: (t) => ((t - at(0) / 1000) / 300) * 12, priceToY: (p) => (11 - p) * 100, paneWidth: 1000, paneHeight: 400 };
+    const named = layoutDrawingLabels(contractDrawings(s, candles), view, (t) => ({ width: t.length * 6, height: 10 }));
+    const by = (words: string) => named.find((l) => l.text.startsWith(words))!;
+    expect(by('Long Position, target 15.00 (+50.0%)').box.y).toBe(0);
+    expect(by('Return to the block').box.y).toBeGreaterThan(by('Long Position').box.y + by('Long Position').box.h - 1);
+    expect(by('Stop 8.00')).toBeDefined();
   });
   it('without the right to the agent’s prices only moments and the own fill are drawn', () => {
     const hidden = setup({ prices: false, plan: null, steps: setup().steps.map(({ price: _p, top: _t, bottom: _b, ...s }) => s) });
