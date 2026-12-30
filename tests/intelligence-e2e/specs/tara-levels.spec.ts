@@ -177,3 +177,17 @@ test('the rest of her hands: indicators, other drawings, undo, modes, pages, and
   await box(page).press('Enter');
   await expect(page, 'without a chart she opens one').toHaveURL(/\/trade/);
 });
+
+test('several drawings in one sentence, and the names in the plural', async ({ page }) => {
+  await openNifty(page, 'several');
+  await ask(page, 'Draw supply and demand zones', /✓ Mark the supply zone/, /✓ Mark the demand zone/);
+  await expect(line(page)).toContainText('Demand zone, Supply zone');
+  await ask(page, 'Remove the supply and demand zones', /Supply zone: gone\./, /Demand zone: gone\./);
+  await expect(line(page)).toContainText('nothing applied');
+  await ask(page, 'Draw trend lines and support and resistance', /✓ Draw the trend line/, /resistance and support are on the chart/);
+  await expect(line(page)).toContainText('Resistance, Support');
+  await ask(page, 'Show failed breakouts', /✓ Check if the breakout held/);
+  await ask(page, 'Show retests', /✓ Find the break and its retest/);
+  await ask(page, 'Draw liquidity zones', /✓ Mark where liquidity may rest/);
+  await ask(page, 'Draw the consolidation', /✓ Check if price moves sideways/);
+});

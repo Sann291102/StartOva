@@ -98,6 +98,10 @@ const LAYOUT_IDS = ['scalping', 'swing', 'options', 'learning', 'research', 'min
  * chart and silently drops the strike the user asked for.
  */
 export function resolveCommand(text: string, today = new Date()): AssistantPlan | null {
+  return withTheOthers(resolveOne(text, today), text, today);
+}
+
+function resolveOne(text: string, today: Date): AssistantPlan | null {
   const t = text.trim();
   if (!t) return null;
   const lower = t.toLowerCase();
@@ -137,6 +141,38 @@ export function resolveCommand(text: string, today = new Date()): AssistantPlan 
     matchSymbol(t) ??
     null
   );
+}
+
+// --- several drawings in one sentence ---------------------------------------
+
+/** What is asked of every name in the list: "draw", "please mark the". */
+const LEAD_RE = /^\s*(?:(?:please|can\s+you|now)\s+)*(?:draw|mark|show|plot|put|add|find|identify|remove|clear|hide|delete|erase|take\s+off)\b(?:\s+(?:me|all|the))*\s+/i;
+/** "Support and resistance" is one drawing with two sides: its "and" parts nothing. */
+const TWO_SIDES_RE = /\b(supports?|resist[ae]nces?)\s*(?:and|&)\s*(supports?|resist[ae]nces?)\b/gi;
+const DRAWS: ReadonlySet<AssistantAction['type']> = new Set<AssistantAction['type']>(['chartStudy', 'chartIndicator', 'chartDetect', 'velaIndicator']);
+const isDrawing = (a: AssistantAction | undefined): a is AssistantAction => !!a && DRAWS.has(a.type);
+const namesChart = (p: AssistantPlan | null) => !!p?.actions.some((a) => a.type === 'navigate' || a.type === 'chartTimeframe');
+
+/**
+ * "Draw supply and demand zones" names two drawings, and a matcher takes one. Every name is
+ * read again with the verb in front. The first reading stays when a name is not understood,
+ * when each has a chart of its own, and when the words are one thing only together: "the
+ * last swing high and low".
+ */
+function withTheOthers(first: AssistantPlan | null, text: string, today: Date): AssistantPlan | null {
+  const lead = LEAD_RE.exec(text)?.[0], own = first?.actions.at(-1);
+  if (!first || !lead || !isDrawing(own) || first.actions.slice(0, -1).some(isDrawing)) return first;
+  const names = text.slice(lead.length).replace(TWO_SIDES_RE, '$1+$2').split(/\s*(?:,|&|\band\b)\s*/i).filter(Boolean);
+  if (names.length < 2) return first;
+  const parts = names.map((name) => resolveOne(lead + name.replace('+', ' and '), today));
+  const drawn = new Map<string, AssistantAction>();
+  for (const part of parts) {
+    const action = part?.actions.at(-1);
+    if (!isDrawing(action)) return first;
+    drawn.set(JSON.stringify(action), action);
+  }
+  if (drawn.size < 2 || !drawn.has(JSON.stringify(own)) || parts.filter(namesChart).length > 1) return first;
+  return { ...first, actions: [...first.actions.slice(0, -1), ...Array.from(drawn.values())], steps: parts.flatMap((p) => p?.steps ?? []) };
 }
 
 // --- Tara's own drawings ---------------------------------------------------

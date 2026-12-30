@@ -48,3 +48,29 @@ describe('one side, and tools beside it', () => {
     }
   });
 });
+
+describe('several drawings named in one sentence', () => {
+  const actions = (text: string) => planUtterance(text, now).steps.map((s) => s.action);
+  const study = (id: string) => ({ type: 'chartStudy', study: id });
+  const levels = { type: 'chartIndicator', indicator: 'support-resistance', op: 'draw' };
+  it.each([
+    ['Draw supply and demand zones', [study('supply'), study('demand')]],
+    ['Mark the demand and supply zones', [study('demand'), study('supply')]],
+    ['Draw trend lines and support and resistance', [study('trend-line'), levels]],
+    ['Draw support and resistance and the trend line', [levels, study('trend-line')]],
+    ['Mark BOS and CHoCH', [study('bos'), study('choch')]],
+    ['Draw order blocks, supply and demand', [study('order-block'), study('supply'), study('demand')]],
+  ])('%s', (text, drawn) => expect(actions(text)).toEqual([{ type: 'chartFocus' }, ...drawn]));
+  it('goes to the chart that is named once, and draws all of them there', () =>
+    expect(actions('Draw supply and demand on RELIANCE on 15m')).toEqual([
+      { type: 'selectSymbol', symbol: 'RELIANCE' }, { type: 'navigate', href: '/trade?symbol=RELIANCE' }, { type: 'chartTimeframe', timeframe: '15m' }, study('supply'), study('demand'),
+    ]));
+  it('takes all of them off', () =>
+    expect(actions('Remove the supply and demand zones').filter((a) => a.type === 'chartStudy')).toEqual([{ ...study('supply'), op: 'remove' }, { ...study('demand'), op: 'remove' }]));
+  it.each([
+    ['Draw support and resistance', levels], ['Show previous swing highs and lows', study('swing-points')], ['Mark the last swing high and low', study('swing-range')], ['Mark swing highs and swing lows', study('swing-points')],
+    ['Mark the head and shoulders', study('head-shoulders')], ['Show the cup and handle', study('cup')], ['Show the break and retest', study('break-retest')], ['Mark yesterday’s high and low', study('previous-day')],
+  ])('%s is one thing', (text, one) => expect(actions(text).slice(1)).toEqual([expect.objectContaining(one)]));
+  it('two charts in one sentence are not mixed up', () => expect(actions('Draw supply on 5m and demand on 15m').filter((a) => a.type === 'chartStudy')).toHaveLength(1));
+  it('an order in the list refuses all of it', () => expect(planUtterance('Draw supply and demand and buy 50 lots', now)).toMatchObject({ intent: 'refusal', steps: [] }));
+});
