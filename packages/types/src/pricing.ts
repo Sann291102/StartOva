@@ -168,11 +168,10 @@ export const DEMO_PASSES = [
 ] as const;
 
 /**
- * ── STARTOVA INTELLIGENCE AND THE AUTONOMOUS PAPER TRADING ADD-ON ──────────
+ * ── STARTOVA INTELLIGENCE ──────────────────────────────────────────────────
  *
  * Owner-approved prices, 2026-12-22. StartOva Intelligence is the primary
- * product; Autonomous Paper Trading is an optional add-on that only consumes
- * Intelligence research and places simulated (paper) trades.
+ * product and includes agent paper trading (owner decision 2026-12-30).
  *
  * Sold as prepaid passes in INDIAN RUPEES. `priceInr` is whole rupees, the way
  * the price is written; checkout charges `priceInr * 100` paise. GST is NOT
@@ -204,6 +203,11 @@ export const INTELLIGENCE_PASSES: ReadonlyArray<PassTerm> = [
   { id: 'intelligence_half_yearly', term: 'Half-Yearly', days: 168, priceInr: 9912 },
 ];
 
+/**
+ * The Autonomous Paper Trading add-on. RETIRED 2026-12-30 by the owner: it comes
+ * with StartOva Intelligence and is not sold. Kept so orders already made still
+ * show what was bought; nothing on sale may read this list.
+ */
 export const AUTONOMOUS_PAPER_PASSES: ReadonlyArray<PassTerm> = [
   { id: 'autonomous_paper_daily', term: 'Daily', days: 1, priceInr: 259 },
   { id: 'autonomous_paper_monthly', term: 'Monthly', days: 28, priceInr: 7252 },
@@ -211,7 +215,7 @@ export const AUTONOMOUS_PAPER_PASSES: ReadonlyArray<PassTerm> = [
   { id: 'autonomous_paper_half_yearly', term: 'Half-Yearly', days: 168, priceInr: 35112 },
 ];
 
-/** Shown beside every Intelligence and add-on price. */
+/** Shown beside every Intelligence price. */
 export const GST_NOTE = 'GST extra, added at checkout.';
 
 /** Per-day equivalent in rupees, rounded to the rupee, for "₹59/day" labels. */

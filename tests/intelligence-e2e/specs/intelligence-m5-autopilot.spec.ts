@@ -46,7 +46,7 @@ test.describe('Paper autopilot (M5 phase 4)', () => {
     await registerAndVerify(page, person);
     const token = await accessToken(page);
     expect((await request.get(`${API}/paper-autopilot`, auth(token))).status()).toBe(404);
-    expect((await request.post(`${API}/paper-autopilot/consent`, { ...auth(token), data: { termsVersion: 'autopilot-terms-v1' } })).status()).toBe(404);
+    expect((await request.post(`${API}/paper-autopilot/consent`, { ...auth(token), data: { termsVersion: 'autopilot-terms-v2' } })).status()).toBe(404);
     expect((await request.put(`${API}/paper-autopilot/limits`, { ...auth(token), data: LIMITS })).status()).toBe(404);
     expect((await request.post(`${API}/paper-autopilot/start`, auth(token))).status()).toBe(404);
     // Risk-reducing actions never disappear behind the switch.
@@ -77,14 +77,16 @@ test.describe('Paper autopilot (M5 phase 4)', () => {
     });
     expect(grant.status(), await grant.text()).toBeLessThan(300);
 
+    // Owner decision 2026-12-30: Intelligence access is all it takes; there is no add-on to hold or to buy.
     s = await status(request, tokenA);
     expect(s.access.allowed).toBe(true);
+    expect(JSON.stringify(s)).not.toMatch(/add-?on/i);
     expect(s.consent.current).toBe(false);
     expect(s.running).toBe(false);
     // Order of steps is enforced: no limits and no start before the terms.
     expect((await request.put(`${API}/paper-autopilot/limits`, { ...auth(tokenA), data: LIMITS })).status()).toBe(409);
     expect((await request.post(`${API}/paper-autopilot/start`, auth(tokenA))).status()).toBe(409);
-    expect((await request.post(`${API}/paper-autopilot/consent`, { ...auth(tokenA), data: { termsVersion: 'autopilot-terms-v0' } })).status()).toBe(400);
+    expect((await request.post(`${API}/paper-autopilot/consent`, { ...auth(tokenA), data: { termsVersion: 'autopilot-terms-v1' } })).status()).toBe(400);
 
     // The screen: agree to the terms, then save limits, then start, through the real UI.
     await page.goto('/intelligence?view=agents');
@@ -93,6 +95,7 @@ test.describe('Paper autopilot (M5 phase 4)', () => {
     await expect(panel).toBeVisible();
     await expect(panel.getByTestId('intel-autopilot-terms')).toContainText('No real money is used');
     await expect(panel.getByRole('button', { name: 'Agree' })).toBeDisabled();
+    await expect(panel.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/legal/privacy');
     await panel.getByRole('checkbox').check();
     await panel.getByRole('button', { name: 'Agree' }).click();
     await expect(panel.getByTestId('intel-autopilot-limits')).toBeVisible();

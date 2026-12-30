@@ -177,7 +177,7 @@ export const LEGAL_DOCUMENTS: LegalDocument[] = [
         heading: 'What StartOva Intelligence is',
         paragraphs: [
           'StartOva Intelligence observes market conditions and describes what it sees, with the evidence behind it.',
-          'It does not send any order to a broker and does not accept buy or sell commands. If the Autonomous Paper Trading add-on is open to you and you give consent, an agent can place simulated orders in your paper account, inside limits you set. No real money is involved.',
+          'It does not send any order to a broker and does not accept buy or sell commands. If you have StartOva Intelligence and you give consent, an agent can place simulated orders in your paper account, inside limits you set. No real money is involved.',
         ],
       },
       {

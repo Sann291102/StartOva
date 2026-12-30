@@ -610,7 +610,6 @@ export interface AutopilotStatus {
   paperOnly: true;
   terms: { version: string; text: string[] };
   access: { allowed: boolean; reason: string; text: string };
-  addon?: { held: boolean; text: string | null };
   consent: { given: boolean; at: string | null; current: boolean };
   mandate: AutopilotMandate | null;
   defaults: AutopilotMandate;

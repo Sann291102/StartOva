@@ -7,6 +7,12 @@ import { API, accessToken, newPerson, registerAndVerify } from './helpers';
 const PICTURES = process.env.E2E_PICTURES;
 const picture = async (page: Page, name: string) => { if (PICTURES) await page.screenshot({ path: `${PICTURES}/${name}.png`, fullPage: true }); };
 const auth = async (page: Page) => ({ headers: { Authorization: `Bearer ${await accessToken(page)}` } });
+/** A person with trading rules: on a trading day after the open their window would stand in front of the chart. */
+async function trader(page: Page, tag: string) {
+  await registerAndVerify(page, newPerson(tag));
+  const saved = await page.request.put(`${API}/discipline/rules`, { ...(await auth(page)), data: { maxMinutes: 1440, maxTrades: 50, maxLoss: 500_000 } });
+  expect(saved.status(), await saved.text()).toBeLessThan(300);
+}
 /** Two places on the chart, clicked as a person does. */
 async function drawLine(page: Page, chart: ReturnType<Page['locator']>, [x1, y1]: [number, number], [x2, y2]: [number, number]) {
   const box = (await chart.boundingBox())!;
@@ -15,7 +21,7 @@ async function drawLine(page: Page, chart: ReturnType<Page['locator']>, [x1, y1]
 
 test('a past market is uncovered candle by candle, and the notes stay with the account', async ({ page }) => {
   test.setTimeout(150_000);
-  await registerAndVerify(page, newPerson('replay'));
+  await trader(page, 'replay');
   const before = await (await page.request.get(`${API}/auth/preferences`, await auth(page))).json() as Record<string, unknown>;
   expect(before.replay).toBeUndefined();
   const orders: string[] = [];
@@ -68,7 +74,7 @@ test('a past market is uncovered candle by candle, and the notes stay with the a
 
 test('several charts stand side by side, move together and come back after a reload', async ({ page }) => {
   test.setTimeout(150_000);
-  await registerAndVerify(page, newPerson('several'));
+  await trader(page, 'several');
   await page.goto('/trade?open=several');
   const all = page.getByTestId('several-charts');
   await expect(all.getByRole('heading', { level: 1, name: 'Four charts' })).toBeVisible();
@@ -115,7 +121,7 @@ test('several charts stand side by side, move together and come back after a rel
 
 test('compare, styles, volume over a range, and an alert on the line somebody drew', async ({ page }) => {
   test.setTimeout(180_000);
-  await registerAndVerify(page, newPerson('tools'));
+  await trader(page, 'tools');
   await page.goto('/trade?symbol=TESTONE');
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Stock or index').fill('NIFTY');

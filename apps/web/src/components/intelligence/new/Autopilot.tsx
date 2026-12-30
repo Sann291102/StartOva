@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { Button, Field, Section, Tag, TextInput, UiLink } from '@startova/ui';
 import { usePaperAutopilot, usePaperAutopilotAction, type AutopilotMandate, type AutopilotStatus } from '@/lib/intelligence/api';
 
@@ -14,7 +15,8 @@ const FIELDS: ReadonlyArray<{ key: keyof AutopilotMandate; label: string; unit: 
 const time = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 
 /**
- * The paper autopilot (board "Intelligence-Activity"). Agree, set limits, start; to
+ * The paper autopilot (board "Intelligence-Activity"), part of Intelligence and turned on
+ * only here. Agree, set limits, start; to
  * pause or to withdraw is always one press. It shows fixed words and two counts,
  * never a stock, a price or a result. While it is switched off for everybody the
  * API answers 404 and there is nothing here.
@@ -42,21 +44,25 @@ function Body({ s }: { s: AutopilotStatus }) {
     if (FIELDS.some((f) => wrong(f.key))) return;
     act.mutate({ kind: 'limits', mandate: Object.fromEntries(FIELDS.map((f) => [f.key, Number(form[f.key])])) as unknown as AutopilotMandate });
   };
-  const hasAddon = s.addon?.held !== false;
-  const word = !s.access.allowed || !hasAddon ? 'Paused, add-on needed' : !s.consent.current ? 'Off' : s.running ? 'Running' : 'Paused';
+  // An agreement is on record, but not the customer's own to the terms as they are now (the terms
+  // changed, or an operator recorded it): the agent opens nothing new until they agree here.
+  const again = s.consent.given && !s.consent.current;
+  const word = !s.access.allowed ? 'Paused, Intelligence needed' : again ? 'Paused, please agree again' : !s.consent.current ? 'Off' : s.running ? 'Running' : 'Paused';
 
   return (
     <Section title="Paper autopilot" meta={<span data-testid="intel-autopilot-word">{word}</span>} data-testid="intel-autopilot">
       <p className="pb-3 text-[12px] text-muted">Lets the agent open and close simulated trades inside your limits. Paper only, virtual money.</p>
       {!s.access.allowed ? (
         <p className="text-[13px]" data-testid="intel-autopilot-no-access">{s.access.text} <UiLink href="/intelligence/plans" className="text-accent hover:underline">See the plans</UiLink></p>
-      ) : !hasAddon ? (
-        <p className="text-[13px]" data-testid="intel-autopilot-no-addon">{s.addon?.text ?? 'Autonomous Paper Trading is an add-on to StartOva Intelligence. Add it from the Intelligence plans to let the agent trade your paper account.'} <UiLink href="/intelligence/plans" className="text-accent hover:underline">See the plans</UiLink></p>
       ) : !s.consent.current ? (
         <div className="text-[13px]" data-testid="intel-autopilot-terms">
+          {again && <p className="pb-2.5" data-testid="intel-autopilot-again">Please read and agree to the terms as they are now. No new paper trades are opened until you do{s.running && ', and then the autopilot carries on with your limits'}. Anything already open is still looked after.</p>}
           <ul className="list-disc space-y-1.5 pl-5">{s.terms.text.map((t) => <li key={t}>{t}</li>)}</ul>
-          <label className="flex min-h-[44px] items-center gap-2.5 py-2"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="h-[18px] w-[18px] shrink-0 accent-[var(--accent)]" />I have read this and agree. I understand it is paper trading only.</label>
-          <Button disabled={!agreed || act.isPending} onClick={() => act.mutate({ kind: 'consent', termsVersion: s.terms.version })}>Agree</Button>
+          <label className="flex min-h-[44px] items-center gap-2.5 py-2"><input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="h-[18px] w-[18px] shrink-0 accent-[var(--accent)]" /><span>I have read this and agree to it and to the <Link href="/legal/privacy" target="_blank" rel="noopener" className="text-accent hover:underline">Privacy Policy</Link>. I understand it is paper trading only.</span></label>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={!agreed || act.isPending} onClick={() => act.mutate({ kind: 'consent', termsVersion: s.terms.version })}>Agree</Button>
+            {again && <Button variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ kind: 'withdraw' })}>Withdraw consent</Button>}
+          </div>
         </div>
       ) : (
         <div className="text-[13px]">

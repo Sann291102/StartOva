@@ -93,14 +93,14 @@ export interface BillingItem {
   accessPath: string;
   /**
    * False for items kept only so existing subscriptions and orders still
-   * resolve (the earlier Sentinel Pro terms and pass). They are not listed in
-   * the catalog and a new checkout for them is refused.
+   * resolve (the earlier Sentinel Pro terms and pass, and the Autonomous Paper
+   * Trading add-on). They are not listed in the catalog and a new checkout for
+   * them is refused.
    */
   offered: boolean;
   /**
-   * An add-on: sold only to a customer who already has this capability
-   * (Autonomous Paper Trading needs StartOva Intelligence), checked on the
-   * server at quote and at checkout.
+   * Marks an add-on to the plan that grants this capability, so an old add-on
+   * pass still reads as one on Profile. No add-on is sold today.
    */
   requiresCapability?: string;
 }
@@ -159,7 +159,7 @@ export const TRIAL_ITEM: BillingItem = {
   offered: false,
 };
 
-/** The Intelligence capability an add-on requires (the one Intelligence access is built on). */
+/** The capability Intelligence access is built on, which the retired add-on needed. */
 export const INTELLIGENCE_CAPABILITY = 'sentinel';
 
 function passItem(t: PassTerm, product: 'intelligence' | 'autonomous_paper', label: string, planCode: string, extra: Partial<BillingItem>): BillingItem {
@@ -188,8 +188,9 @@ export const INTELLIGENCE_ITEMS: ReadonlyArray<BillingItem> = INTELLIGENCE_PASSE
   passItem(t, 'intelligence', 'StartOva Intelligence', 'intelligence', {}),
 );
 
+/** Retired (owner decision 2026-12-30): agent paper trading is part of StartOva Intelligence. Old orders still resolve these. */
 export const AUTONOMOUS_PAPER_ITEMS: ReadonlyArray<BillingItem> = AUTONOMOUS_PAPER_PASSES.map((t) =>
-  passItem(t, 'autonomous_paper', 'Autonomous Paper Trading add-on', 'autonomous_paper', { requiresCapability: INTELLIGENCE_CAPABILITY }),
+  passItem(t, 'autonomous_paper', 'Autonomous Paper Trading add-on', 'autonomous_paper', { requiresCapability: INTELLIGENCE_CAPABILITY, offered: false }),
 );
 
 export const BILLING_ITEMS: ReadonlyArray<BillingItem> = [

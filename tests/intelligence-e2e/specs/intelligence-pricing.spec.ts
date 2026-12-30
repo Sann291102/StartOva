@@ -5,12 +5,13 @@ import { API, accessToken, newPerson, passDisciplineGate, registerAndVerify } fr
  * Owner pricing 2026-12-22, end to end on the isolated stack (no stubbed API).
  *
  * StartOva Intelligence: Daily ₹79, Monthly ₹2,212, Quarterly ₹5,796,
- * Half-Yearly ₹9,912. Autonomous Paper Trading add-on: ₹259, ₹7,252, ₹21,756,
- * ₹35,112. 24 hours / 28 / 84 / 168 days, GST extra.
+ * Half-Yearly ₹9,912. 24 hours / 28 / 84 / 168 days, GST extra.
  *
- * The stack runs with PAPER_AUTOPILOT unset, so the add-on is listed but not
- * on sale. No payment is taken: Stripe is not configured on this stack, and
- * every refusal tested here happens before any address or Stripe call.
+ * Owner decision 2026-12-30: there is no paper-trading add-on. Agent paper
+ * trading comes with Intelligence, and the pages say so only while the API's
+ * PAPER_AUTOPILOT switch is on; this journey runs with the switch either way.
+ * No payment is taken: Stripe is not configured on this stack, and every
+ * refusal tested here happens before any address or Stripe call.
  */
 
 const INTEL = [
@@ -19,12 +20,8 @@ const INTEL = [
   ['intelligence_quarterly', 'Quarterly', 84, 5796],
   ['intelligence_half_yearly', 'Half-Yearly', 168, 9912],
 ] as const;
-const ADDON = [
-  ['autonomous_paper_daily', 'Daily', 1, 259],
-  ['autonomous_paper_monthly', 'Monthly', 28, 7252],
-  ['autonomous_paper_quarterly', 'Quarterly', 84, 21756],
-  ['autonomous_paper_half_yearly', 'Half-Yearly', 168, 35112],
-] as const;
+const ADDON = ['autonomous_paper_daily', 'autonomous_paper_monthly', 'autonomous_paper_quarterly', 'autonomous_paper_half_yearly'] as const;
+const INCLUDED = /Agent paper trading/;
 
 const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 
@@ -33,12 +30,11 @@ test.describe.configure({ mode: 'serial' });
 test('the API serves the approved prices, sells only what is on sale, and refuses the rest', async ({ page }) => {
   const pricing = await (await page.request.get(`${API}/pricing`)).json();
   expect(pricing.intelligence.passes.map((p: { id: string; term: string; days: number; priceInr: number }) => [p.id, p.term, p.days, p.priceInr])).toEqual(INTEL);
-  expect(pricing.autonomousPaper.passes.map((p: { id: string; term: string; days: number; priceInr: number }) => [p.id, p.term, p.days, p.priceInr])).toEqual(ADDON);
-  expect(pricing.autonomousPaper.requires).toBe('intelligence');
+  expect(JSON.stringify(pricing)).not.toMatch(/autonomous/i);
 
   const catalog = await (await page.request.get(`${API}/payments/catalog`)).json();
   const ids = catalog.items.map((i: { id: string }) => i.id);
-  for (const [id, , days, price] of [...INTEL, ...ADDON]) {
+  for (const [id, , days, price] of INTEL) {
     const item = catalog.items.find((i: { id: string }) => i.id === id);
     expect(item, id).toBeTruthy();
     expect(item.currency).toBe('INR');
@@ -46,9 +42,9 @@ test('the API serves the approved prices, sells only what is on sale, and refuse
     expect(item.days).toBe(days);
     expect(item.kind).toBe('one_time');
   }
-  for (const legacy of ['sentinel_1m', 'sentinel_3m', 'sentinel_6m', 'sentinel_trial_7d']) expect(ids).not.toContain(legacy);
+  for (const legacy of ['sentinel_1m', 'sentinel_3m', 'sentinel_6m', 'sentinel_trial_7d', ...ADDON]) expect(ids).not.toContain(legacy);
   expect(catalog.trial).toBeNull();
-  for (const [id] of ADDON) expect(catalog.items.find((i: { id: string }) => i.id === id).available).toBe(false);
+  expect(typeof catalog.agentPaperTradingOpen).toBe('boolean');
 
   // Signed out: 401 before anything else.
   expect((await page.request.post(`${API}/checkout/quote`, { data: { itemId: 'intelligence_daily' } })).status()).toBe(401);
@@ -57,13 +53,11 @@ test('the API serves the approved prices, sells only what is on sale, and refuse
   const auth = { Authorization: `Bearer ${await accessToken(page)}` };
   const quote = (itemId: string) => page.request.post(`${API}/checkout/quote`, { headers: auth, data: { itemId } });
 
-  const legacy = await quote('sentinel_1m');
-  expect(legacy.status()).toBe(400);
-  expect((await legacy.json()).code).toBe('item_not_sold');
-
-  const addon = await quote('autonomous_paper_daily');
-  expect(addon.status()).toBe(409);
-  expect((await addon.json()).code).toBe('addon_not_on_sale');
+  for (const id of ['sentinel_1m', ...ADDON]) {
+    const refused = await quote(id);
+    expect(refused.status(), id).toBe(400);
+    expect((await refused.json()).code, id).toBe('item_not_sold');
+  }
 
   // An Intelligence pass passes the sale gate; this new customer has no billing address yet.
   const intel = await quote('intelligence_daily');
@@ -80,8 +74,11 @@ test('the landing page sells StartOva Intelligence in rupees and no longer names
   await expect(pricing).toContainText('StartOva Intelligence');
   await expect(pricing).toContainText('₹79');
   await expect(pricing).toContainText('GST');
+  const { agentPaperTradingOpen } = await (await page.request.get(`${API}/payments/catalog`)).json();
+  if (agentPaperTradingOpen) await expect(pricing).toContainText(INCLUDED);
   const text = await page.locator('body').innerText();
-  expect(text).not.toMatch(/Sentinel/);
+  expect(text).not.toMatch(/Sentinel|add-on/);
+  if (!agentPaperTradingOpen) expect(text).not.toMatch(INCLUDED);
 });
 
 test('a customer without the plan is shown what it is before it is sold', async ({ page }) => {
@@ -122,21 +119,24 @@ test('a customer without the plan is shown what it is before it is sold', async 
     await expect(card.getByRole('button')).toBeDisabled();
   }
   await expect(offer).not.toContainText('existing subscribers');
+  await expect(offer).not.toContainText('add-on');
+  const { agentPaperTradingOpen } = await (await page.request.get(`${API}/payments/catalog`)).json();
+  await expect(offer.getByText(INCLUDED)).toHaveCount(agentPaperTradingOpen ? 1 : 0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
-test('a customer without the plan sees all eight passes, and the add-on is not on sale', async ({ page }) => {
+test('the plans page has the four Intelligence passes and nothing else to buy', async ({ page }) => {
   test.setTimeout(180_000);
   await registerAndVerify(page, newPerson('pricing-ui'));
   await page.goto('/intelligence');
   await passDisciplineGate(page);
-  const link = page.getByRole('link', { name: 'All plans and the add-on' });
+  const link = page.getByRole('link', { name: 'All plans' });
   await expect(link).toBeVisible({ timeout: 30_000 });
   await link.click();
   await expect(page).toHaveURL(/\/intelligence\/plans/);
   await expect(page.getByTestId('intelligence-plans')).toBeVisible({ timeout: 30_000 });
 
-  for (const [id, term, , price] of [...INTEL, ...ADDON]) {
+  for (const [id, term, , price] of INTEL) {
     const card = page.getByTestId(`pass-${id}`);
     await expect(card).toContainText(term);
     await expect(card.getByTestId('pass-price')).toContainText(rupees(price));
@@ -144,8 +144,9 @@ test('a customer without the plan sees all eight passes, and the add-on is not o
   }
   await expect(page.getByTestId('pass-intelligence_daily')).toContainText('24 hours');
   await expect(page.getByTestId('pass-intelligence_half_yearly')).toContainText('168 days');
-  await expect(page.getByTestId('addon-state')).toContainText('Not on sale yet');
-  for (const [id] of ADDON) await expect(page.getByTestId(`pass-${id}`).getByRole('button')).toBeDisabled();
+  await expect(page.locator('[data-testid="intelligence-plans"] [data-testid^="pass-"]').filter({ hasText: 'GST' })).toHaveCount(4);
+  const { agentPaperTradingOpen } = await (await page.request.get(`${API}/payments/catalog`)).json();
+  await expect(page.getByTestId('agent-paper-included')).toHaveCount(agentPaperTradingOpen ? 1 : 0);
   // The whole page, sidebar and top bar included.
-  expect(await page.locator('body').innerText()).not.toMatch(/Sentinel/);
+  expect(await page.locator('body').innerText()).not.toMatch(/Sentinel|add-on/);
 });

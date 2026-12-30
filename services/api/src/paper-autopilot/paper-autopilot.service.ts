@@ -3,6 +3,7 @@ import { ExecutionPositionState } from '@prisma/client';
 import { ExecutionAccountService } from '../paper-execution/execution-account.service';
 import { istParts } from '../paper-execution/execution-identity';
 import {
+  AUTOPILOT_SELF_GRANT,
   AUTOPILOT_TERMS,
   AUTOPILOT_TERMS_VERSION,
   DEFAULT_MANDATE,
@@ -18,20 +19,15 @@ import { ZONE_AGENT } from '../paper-execution/zone-execution';
 import { ZoneExecutionService, zoneEntriesAllowed } from '../paper-execution/zone-execution.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ACCESS_TEXT } from '../workstation/intelligence-access';
-
-/** Plain words for a customer without the add-on. No price here: the plans page states it. */
-const ADDON_TEXT = 'Autonomous Paper Trading is an add-on to StartOva Intelligence. Add it from the Intelligence plans to let the agent trade your paper account.';
 import { IntelligenceAccessService } from '../workstation/intelligence-access.service';
-
-/** The consent string written to `User.agentPaperTradingGrantedBy` by the customer's own act. */
-const SELF_GRANT = `customer:self (${AUTOPILOT_TERMS_VERSION})`;
 
 function num(v: unknown): number {
   return Number(v);
 }
 
 /**
- * The customer's paper autopilot (M5 phase 4): their own consent, their own
+ * The customer's paper autopilot (M5 phase 4), part of StartOva Intelligence
+ * (owner decision 2026-12-30: no add-on): their own consent, their own
  * limits, start and pause, and a status in fixed words.
  *
  * Every read and write is for the caller's own user id, from the verified
@@ -66,23 +62,19 @@ export class PaperAutopilotService {
       select: { agentPaperTradingEnabledAt: true, agentPaperTradingGrantedBy: true },
     });
     const at = u?.agentPaperTradingEnabledAt ?? null;
-    return { given: at !== null, at: at?.toISOString() ?? null, current: at !== null && u?.agentPaperTradingGrantedBy === SELF_GRANT };
+    return { given: at !== null, at: at?.toISOString() ?? null, current: at !== null && u?.agentPaperTradingGrantedBy === AUTOPILOT_SELF_GRANT };
   }
 
   private async requireAccess(userId: string) {
     const d = await this.access.decide(userId);
     if (!d.allowed) throw new ForbiddenException({ message: 'No access to StartOva Intelligence', reason: d.reason, detail: ACCESS_TEXT[d.reason] });
-    if (!(await this.access.hasAutopilotAddon(userId))) {
-      throw new ForbiddenException({ message: 'No Autonomous Paper Trading add-on', reason: 'addon_missing', detail: ADDON_TEXT });
-    }
   }
 
   async status(userId: string, now: Date = new Date()) {
-    const [decision, consent, profile, addon] = await Promise.all([
+    const [decision, consent, profile] = await Promise.all([
       this.access.decide(userId, now),
       this.consentOf(userId),
       this.profile(userId),
-      this.access.hasAutopilotAddon(userId),
     ]);
     const dayStart = new Date(`${istParts(now).dayKey}T00:00:00+05:30`);
     const [openedToday, openNow] = profile
@@ -98,7 +90,6 @@ export class PaperAutopilotService {
       paperOnly: true as const,
       terms: { version: AUTOPILOT_TERMS_VERSION, text: AUTOPILOT_TERMS },
       access: { allowed: decision.allowed, reason: decision.reason, text: ACCESS_TEXT[decision.reason] },
-      addon: { held: addon, text: addon ? null : ADDON_TEXT },
       consent,
       mandate: profile
         ? {
@@ -125,7 +116,7 @@ export class PaperAutopilotService {
       throw new ConflictException({ message: 'The terms changed. Read them again before agreeing.', termsVersion: AUTOPILOT_TERMS_VERSION });
     }
     await this.requireAccess(userId);
-    await this.accounts.setAgentPaperTrading(userId, true, SELF_GRANT);
+    await this.accounts.setAgentPaperTrading(userId, true, AUTOPILOT_SELF_GRANT);
     return this.status(userId);
   }
 
@@ -133,7 +124,7 @@ export class PaperAutopilotService {
   async withdraw(userId: string) {
     await this.pause(userId);
     const consent = await this.consentOf(userId);
-    if (consent.given) await this.accounts.setAgentPaperTrading(userId, false, SELF_GRANT);
+    if (consent.given) await this.accounts.setAgentPaperTrading(userId, false, AUTOPILOT_SELF_GRANT);
     return { withdrawn: true };
   }
 

@@ -1,7 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiResponse, ApiTags } from '@nestjs/swagger';
 import {
-  AUTONOMOUS_PAPER_PASSES,
   CURRENCY,
   DEMO_PASSES,
   GST_NOTE,
@@ -48,7 +47,7 @@ export class PricingController {
   @ApiResponse({
     status: 200,
     description:
-      'The active price list: StartOva Intelligence and the Autonomous Paper Trading add-on as prepaid INR passes (GST extra), Learning, and the legacy Sentinel terms kept for existing subscribers (no annual term).',
+      'The active price list: StartOva Intelligence as prepaid INR passes (GST extra), Learning, and the legacy Sentinel terms kept for existing subscribers (no annual term).',
   })
   @Get()
   get() {
@@ -57,7 +56,6 @@ export class PricingController {
       currency: CURRENCY,
       // Owner pricing 2026-12-22: the products on sale. Whole rupees, GST extra.
       intelligence: { currency: 'INR', gstNote: GST_NOTE, passes: INTELLIGENCE_PASSES.map(withPerDay) },
-      autonomousPaper: { currency: 'INR', gstNote: GST_NOTE, requires: 'intelligence', passes: AUTONOMOUS_PAPER_PASSES.map(withPerDay) },
       // Legacy: the earlier Sentinel Pro terms, no longer sold, kept so existing subscribers' plans still read correctly.
       sentinel: SENTINEL_TERMS.map((t) => ({ ...t, saving: sentinelSaving(t) })),
       learning: { monthly: LEARNING_MONTHLY },

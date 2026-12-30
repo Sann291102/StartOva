@@ -62,6 +62,11 @@ describe('GET /pricing', () => {
     expect(six.saving).toBe((4900 - 4099) * 6);
   });
 
+  it('lists StartOva Intelligence in rupees and no paper-trading add-on', () => {
+    expect(body.intelligence.passes.map((p) => p.priceInr)).toEqual([79, 2212, 5796, 9912]);
+    expect(JSON.stringify(body)).not.toMatch(/autonomous/i);
+  });
+
   it('prices Learning at $4.99 a month', () => {
     expect(body.learning.monthly).toBe(499);
   });
