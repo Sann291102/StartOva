@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { planUtterance } from './planner';
 import { validateAction } from './brain';
 import { validateAction as serverValidate } from '../../../../../services/startova-ai/src/assistant/plan-schema';
-import { readDrawingWish } from './drawingTalk';
+import { isAbout, readDrawingWish } from './drawingTalk';
 
 const talk = (text: string) => planUtterance(text).steps.map((s) => s.action).find((a) => a.type === 'drawingTalk');
 const study = (text: string) => planUtterance(text).steps.flatMap((s) => (s.action.type === 'chartStudy' ? [s.action.study] : []))[0];
@@ -44,5 +44,12 @@ describe('questions about her drawings', () => {
   it.each([validateAction, serverValidate])('the model may ask for it, and only in these words', (check) => {
     expect(check({ type: 'drawingTalk', op: 'why', about: 'bos', price: 24000 })).toEqual({ type: 'drawingTalk', op: 'why', about: 'bos' });
     expect(check({ type: 'drawingTalk', op: 'trade' })).toBeNull();
+  });
+});
+
+describe('which record a question is about', () => {
+  it('a higher high is in its own record, and in the one of an uptrend', () => {
+    for (const type of ['Higher high', 'Uptrend (HH, HL)']) expect(isAbout({ type }, 'higher-high'), type).toBe(true);
+    for (const type of ['Lower high', 'Downtrend (LH, LL)', 'BOS']) expect(isAbout({ type }, 'higher-high'), type).toBe(false);
   });
 });
