@@ -47,7 +47,7 @@ async function agentTrade(page: Page, who: Awaited<ReturnType<typeof person>>, t
   const placed = await page.request.post(`${API}/sim/orders`, { headers: who.headers, data: { symbol: t.contract, side: t.short ? 'SELL' : 'BUY', type: 'MARKET', productType: product, quantity: t.quantity } });
   expect(placed.status(), await placed.text()).toBe(201);
   const order = (await placed.json()) as { id: string; instrumentId: string; avgFillPrice: string }, paid = Number(order.avgFillPrice), at = new Date(returnedAt() + 320_000);
-  const profile = await prisma.executionProfile.create({ data: { name: `${t.agent}-${order.id}`, agent: t.agent, symbol: t.symbol, accountUserId: who.id, accountScope: 'USER_PAPER', environment: 'PAPER', enabled: false } });
+  const profile = await prisma.executionProfile.create({ data: { name: `${t.agent}-${order.id}`, agent: t.agent, symbol: t.symbol, accountUserId: who.id, accountScope: 'USER_PAPER', environment: 'PAPER', enabled: false, /** Never: the journey also runs after the hour at which agents close their positions. */ squareOffMinute: 1440 } });
   const intent = await prisma.executionIntent.create({
     data: {
       profileId: profile.id, idempotencyKey: order.id, status: 'FILLED', agent: t.agent, strategyId: 'agent-smc-structure-shift', strategyName: 'Smart Money Structure Shift', symbol: t.symbol, underlyingSpot: 24_000, side: t.short ? 'SELL' : 'BUY', instrumentKind: t.option ? 'OPTION' : 'EQUITY', optionType: t.option, bias: t.short ? 'bearish' : 'bullish',
