@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SelectInput } from '@startova/ui';
 import { CANDLES, clockOf, crore, moneyUntil, streamsOf, wholeParts, type MoneySector, type Stream } from '@/lib/intelligence/motion/model';
-import { shortName } from '@/lib/intelligence/stage/bar';
 import { PlayerBar, usePlayer } from './player';
 import { Key, Move, Part, STREAM_DOWN, STREAM_UP, Symbol, type PictureProps } from './parts';
 
@@ -53,7 +52,7 @@ export function Money({ data, priceOf, live, phone, onOpen }: PictureProps) {
               return (
                 <g key={s.name} className="cursor-pointer transition-opacity" opacity={lit === null || lit === s.index ? 1 : 0.25} onClick={() => setLit(lit === s.index ? null : s.index)}>
                   <path d={`M${Math.min(f.flow, ((sectors[s.index]!.parts.length - 1) / (PARTS - 1)) * f.flow) + 4} ${s.end.toFixed(1)}L${f.flow + 18} ${s.label.toFixed(1)}`} fill="none" stroke="var(--border2)" />
-                  <text x={f.flow + 24} y={s.label - 1} fontSize={phone ? 11.5 : 13.5} fontWeight="600" fill="var(--text)">{shortName(s.name, phone ? 16 : 32)}</text>
+                  <text x={f.flow + 24} y={s.label - 1} fontSize={phone ? 11.5 : 13.5} fontWeight="600" fill="var(--text)">{s.name.length <= (phone ? 18 : 34) ? s.name : `${s.name.slice(0, phone ? 17 : 33).trimEnd()}…`}</text>
                   <text x={f.flow + 24} y={s.label + 13} fontSize={phone ? 11 : 12} fill="var(--muted)">{crore(player.newest ? q.crore : moneyUntil(q.parts, player.k))}{player.newest && <tspan fill={q.changePct >= 0 ? 'var(--up-text)' : 'var(--down-text)'}> {q.changePct >= 0 ? '+' : '−'}{Math.abs(q.changePct).toFixed(2)}%</tspan>}</text>
                 </g>
               );

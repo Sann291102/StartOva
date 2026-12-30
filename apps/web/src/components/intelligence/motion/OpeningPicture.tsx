@@ -3,10 +3,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { fmt } from '@/lib/format';
 import { clockOf, groupAt, heightOf, inRange, known, lastExit, sectorsOf, type Group, type Lane } from '@/lib/intelligence/motion/model';
-import { shortName } from '@/lib/intelligence/stage/bar';
 import type { Player } from './player';
 
 const WORDS: Record<Group, string> = { up: 'Above its opening range', down: 'Below its opening range', back: 'Back inside', in: 'Has not left yet' };
+/** Cut inside a word where it has to be: "Consumer Discretionary" and "Consumer Services" must not both become "Consumer". */
+const cut = (name: string, most: number) => (name.length <= most ? name : `${name.slice(0, most - 1).trimEnd()}…`);
 const COLOURS = ['--text', '--muted', '--accent', '--accent-bg', '--green', '--red', '--border2', '--card', '--bg'] as const;
 type Colours = Record<(typeof COLOURS)[number], string>;
 
@@ -125,14 +126,14 @@ export function OpeningPicture({ lanes, opening, player, only, chosen, onChoose,
     }
     places.groups.forEach((g, i) => {
       pen.fillStyle = c['--text'];
-      if (tall) { pen.textAlign = 'left'; pen.fillText(shortName(g.name, 16), 12, g.from - 9); return; }
+      if (tall) { pen.textAlign = 'left'; pen.fillText(cut(g.name, 26), 12, g.from - 9); return; }
       pen.strokeStyle = c['--border2'];
       pen.lineWidth = 1;
       line(g.from, h - 44, g.to, h - 44);
       pen.textAlign = 'center';
       // Two rows of names, so that each has the room of its neighbours too.
       const room = Math.min(...[places.groups[i - 2], places.groups[i + 2]].map((o) => (o ? Math.abs((o.from + o.to) / 2 - (g.from + g.to) / 2) : 260))) - 10;
-      pen.fillText(shortName(g.name, Math.max(3, Math.floor(room / 7.2))), Math.min(end - 24, Math.max(34, (g.from + g.to) / 2)), i % 2 ? h - 11 : h - 28);
+      pen.fillText(cut(g.name, Math.max(4, Math.floor(room / 7.2))), Math.min(end - 24, Math.max(34, (g.from + g.to) / 2)), i % 2 ? h - 11 : h - 28);
     });
 
     const at = p.playing ? p.time.current : p.k;
@@ -177,7 +178,7 @@ export function OpeningPicture({ lanes, opening, player, only, chosen, onChoose,
     // The names of those furthest away, where there is room for them.
     pen.font = `600 12px ${face}`;
     pen.textAlign = 'center';
-    const used: [number, number, number][] = tall ? places.groups.map((g) => [62, g.from - 9, 56]) : [];
+    const used: [number, number, number][] = tall ? places.groups.map((g) => { const half = pen.measureText(cut(g.name, 26)).width / 2; return [12 + half, g.from - 9, half]; }) : [];
     const name = ({ lane, x, y }: Spot, must: boolean) => {
       const half = pen.measureText(lane.symbol).width / 2 + 3;
       const nx = Math.min(Math.max(x, half + 4), (tall ? w : end) - half - 2);
@@ -193,8 +194,12 @@ export function OpeningPicture({ lanes, opening, player, only, chosen, onChoose,
     };
     const mine = out.find((s) => s.lane.symbol === picked);
     if (mine) { ring(mine.x, mine.y, r + 4, c['--accent'], 2); name(mine, true); }
+    // As many on each side, so that a falling day names the few that rose too.
     far.sort((a, b) => b.d - a.d);
-    for (const { spot } of far.slice(0, tall ? 14 : 26)) if (spot !== mine && spot.lane.symbol !== picked) name(spot, false);
+    const each = tall ? 8 : 16;
+    const above = far.filter(({ spot }) => (tall ? spot.x > hi : spot.y < hi)).slice(0, each);
+    const below = far.filter(({ spot }) => (tall ? spot.x < lo : spot.y > lo)).slice(0, each);
+    for (const { spot } of [...above, ...below]) if (spot !== mine && spot.lane.symbol !== picked) name(spot, false);
     if (hovered && hovered.lane.symbol !== picked) { const s = out.find((o) => o.lane === hovered.lane); if (s) ring(s.x, s.y, r + 3.5, c['--text'], 1.5); }
   }, [w, h, tall, end, opening, places]);
 

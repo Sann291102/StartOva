@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Skeleton, Tag, Unavailable, cn } from '@startova/ui';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePrices } from '@/lib/hooks/usePrices';
@@ -41,6 +41,14 @@ export function Motion({ phone, dark, onOpen }: { phone: boolean; dark: boolean;
   const priceOf = useMemo(() => (symbol: string) => prices.get(symbol), [prices]);
   const live = !!data && data.marketOpen && data.sessionLive && !data.stale && prices.size > 0 && state.feed !== 'stale' && state.feed !== 'unavailable';
 
+  // On a phone the names do not fit side by side: the chosen one is brought into sight.
+  const names = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = names.current;
+    const on = nav?.querySelector<HTMLElement>('[aria-current]');
+    if (nav && on) nav.scrollLeft = on.offsetLeft - nav.offsetLeft - (nav.clientWidth - on.offsetWidth) / 2;
+  }, [part]);
+
   let body: ReactNode;
   if (part === 'calm') body = <Calm phone={phone} onOpen={onOpen} />;
   else if (q.isPending) body = <Skeleton className="h-[520px] w-full" />;
@@ -53,7 +61,7 @@ export function Motion({ phone, dark, onOpen }: { phone: boolean; dark: boolean;
   return (
     <div data-testid="intel-motion" data-part={part} data-live={live} data-as-of={data?.asOf ?? ''} className="px-1 pb-10">
       <div className="flex flex-wrap items-center gap-x-6 border-b border-border2">
-        <nav aria-label="Moving pictures" className="flex gap-5 overflow-x-auto">
+        <nav ref={names} aria-label="Moving pictures" className="flex gap-5 overflow-x-auto">
           {PICTURES.map(([p, label]) => (
             <a
               key={p} href={`/intelligence?view=motion&part=${p}`} aria-current={p === part ? 'page' : undefined}

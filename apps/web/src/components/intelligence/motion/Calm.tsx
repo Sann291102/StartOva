@@ -67,7 +67,7 @@ export function Calm({ phone, onOpen }: { phone: boolean; onOpen: (s: string) =>
           <DataTable caption="Normal day of every stock" rows={found} rowKey={(s) => s.symbol} columns={columns} maxHeight="420px" empty="No stock matches." />
         </Part>
         <div className="flex flex-col gap-5">
-          <Part title="Why it matters"><p>The same amount of money moves your account several times as much in a restless stock as in a calm one. Look at the wave before you decide the size of a paper trade.</p></Part>
+          <Part title="Why it matters"><p>The same amount of money moves your account more in a restless stock than in a calm one. Look at the wave before you decide the size of a paper trade.</p></Part>
           {data.short.length > 0 && <Part title="Not in the list"><p>{data.short.length} {data.short.length === 1 ? 'stock has' : 'stocks have'} fewer than {data.days} stored days: {data.short.slice(0, 8).map((s) => s.symbol).join(', ')}{data.short.length > 8 ? ' and others' : ''}.</p></Part>}
         </div>
       </div>
