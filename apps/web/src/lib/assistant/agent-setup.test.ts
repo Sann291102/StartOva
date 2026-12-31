@@ -33,7 +33,7 @@ describe('what she understands', () => {
     expect(actions("draw the agent's setup on RELIANCE").map((a) => a.type)).toEqual(['selectSymbol', 'navigate', 'agentSetup']);
   });
 
-  it.each(['what is a trading setup', 'what is a long position', 'show me positions', 'draw support and resistance', 'draw the trend line', 'apply the scalping layout', 'use the long/short position tool', 'add short position tool', 'how do agents find a setup', 'remove the long position', 'show me the agents', 'which setups did the agents find today', 'draw the strategy'])('%s: something else', (text) =>
+  it.each(['what is a trading setup', 'what is a long position', 'show me positions', 'draw support and resistance', 'draw the trend line', 'apply the scalping layout', 'use the long/short position tool', 'add short position tool', 'how do agents find a setup', 'remove the long position', 'show me the agents', 'which setups did the agents find today', 'draw the strategy', 'show me the setups', 'show trade setups'])('%s: something else', (text) =>
     expect(actions(text).some((a) => a.type === 'agentSetup')).toBe(false));
 
   it.each(['exit the agent position', 'exit the agent trade', 'buy what the agent bought', 'draw the setup and buy 50 lots', "draw every user's positions"])('%s: refused as before', (text) => {

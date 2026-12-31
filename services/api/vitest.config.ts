@@ -322,6 +322,7 @@ export default defineConfig({
       // M4-B: the zone agent's rules, short-position decisions, the switch and
       // the no-broker boundary.
       'src/paper-execution/zone-execution.spec.ts',
+      'src/paper-execution/setups.service.spec.ts',
       // Task 6: behavioural parity of the three paper engines (entry checks,
       // exits, trailing, sizing, one OMS, ownership) before any consolidation.
       'src/paper-execution/paper-engine-parity.spec.ts',

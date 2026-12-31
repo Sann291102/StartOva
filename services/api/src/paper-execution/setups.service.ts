@@ -22,11 +22,12 @@ const RETRY_MS = 60_000;
 const DAY = 86_400_000;
 
 /** Why a click shows no setup. */
-export type NoSetup = 'not_an_agent' | 'no_record';
+export type NoSetup = 'not_an_agent' | 'no_record' | 'busy';
 export type SetupAnswer = { status: 'ok'; setup: SetupView } | { status: 'none'; reason: NoSetup; text: string };
 const NONE: Record<NoSetup, string> = {
   not_an_agent: 'You placed this one yourself, so there is no agent setup to draw.',
   no_record: 'The setup of this trade is not recorded, so nothing is drawn. The candles of that time could not be read.',
+  busy: 'The price feed is busy right now, so the candles of this trade cannot be read yet. The setup is drawn as soon as they can.',
 };
 
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
@@ -46,6 +47,8 @@ export class SetupsService implements OnModuleInit, OnModuleDestroy {
   private timer: ReturnType<typeof setInterval> | null = null;
   private running = false;
   private readonly later = new Map<string, number>();
+  /** The feed's limit is that of the whole account, so until then nobody here asks it for candles. */
+  private busyUntil = 0;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -62,11 +65,15 @@ export class SetupsService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy(): void { if (this.timer) clearInterval(this.timer); this.timer = null; }
 
   async tick(now = Date.now()): Promise<void> {
-    if (this.running || !this.leader.isLeader(SETUP_KEEPER_JOB)) return;
+    if (this.running || now < this.busyUntil || !this.leader.isLeader(SETUP_KEEPER_JOB)) return;
     this.running = true;
     try {
       const missing = (await this.missing(now)).filter((k) => (this.later.get(k) ?? 0) <= now).slice(0, PER_TICK);
-      for (const key of missing) if (!(await this.keep(key).catch((err: Error) => { this.logger.warn(`${key}: ${err.message.split('\n')[0]}`); return false; }))) this.later.set(key, now + RETRY_MS);
+      for (const key of missing) {
+        const kept = await this.keep(key, now).catch((err: Error) => { this.logger.warn(`${key}: ${err.message.split('\n')[0]}`); return false; });
+        if (now < this.busyUntil) break; // the next trade would only be refused too
+        if (!kept) this.later.set(key, now + RETRY_MS);
+      }
     } catch (err) {
       this.logger.warn(`setup keeper skipped: ${(err as Error).message.split('\n')[0]}`);
     } finally { this.running = false; }
@@ -86,27 +93,28 @@ export class SetupsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Reads one decision and stores its setup. False when its candles cannot be read now. */
-  private async keep(key: string): Promise<boolean> {
+  private async keep(key: string, now = Date.now()): Promise<boolean> {
     const id = key.slice(key.indexOf(':') + 1);
-    const row = key.startsWith('brain:') ? await this.fromBrain(id) : await this.fromIntent(id);
+    const row = key.startsWith('brain:') ? await this.fromBrain(id, now) : await this.fromIntent(id, now);
     if (!row) return false;
     // Two readers may arrive together; the first one stays.
     await this.prisma.setupRecord.createMany({ data: [recordRow(row)], skipDuplicates: true });
     return true;
   }
 
-  private async barsAt(symbol: string, at: Date): Promise<Bar[] | null> {
+  private async barsAt(symbol: string, at: Date, now: number): Promise<Bar[] | null> {
     // A trade of today asks for the scan's own eight days, which the bridge has already: no further call to the broker.
     const raw = await this.scan.fetchCandles(symbol, Math.floor((Date.now() - at.getTime()) / DAY) + 8);
+    if (raw === 'busy') this.busyUntil = now + RETRY_MS;
     if (raw === null || typeof raw === 'string') return null; // no answer, an expired login, or the feed is busy
     const bars = closedBy(raw, at.getTime()).sort((a, b) => a.t - b.t);
     return bars.length ? bars : null;
   }
 
-  private async fromIntent(id: string): Promise<NewSetupRecord | null> {
+  private async fromIntent(id: string, now: number): Promise<NewSetupRecord | null> {
     const i = await this.prisma.executionIntent.findUnique({ where: { id } });
     if (!i) return null;
-    const bars = await this.barsAt(i.symbol, i.decidedAt);
+    const bars = await this.barsAt(i.symbol, i.decidedAt, now);
     if (!bars) return null;
     const side: SetupSide = i.bias === 'bearish' ? 'short' : 'long';
     const contract = contractOf(i.contractSymbol, i.optionType, num(i.plannedEntryPrice), num(i.stopPrice), num(i.targetPrice));
@@ -128,10 +136,10 @@ export class SetupsService implements OnModuleInit, OnModuleDestroy {
     return { ...base, timeframe: '15m', candleAt: new Date(read.candleAt ?? bars[bars.length - 1].t), steps: read.steps };
   }
 
-  private async fromBrain(id: string): Promise<NewSetupRecord | null> {
+  private async fromBrain(id: string, now: number): Promise<NewSetupRecord | null> {
     const t = await this.prisma.autonomousTrade.findUnique({ where: { id }, include: { candidate: true } });
     if (!t) return null;
-    const at = t.candidate.decidedAt, bars = await this.barsAt(t.symbol, at);
+    const at = t.candidate.decidedAt, bars = await this.barsAt(t.symbol, at, now);
     if (!bars) return null;
     const side: SetupSide = (t.candidate.direction ?? (t.optionType === 'PE' ? 'short' : t.direction)) === 'short' ? 'short' : 'long';
     const contract = contractOf(t.tradedSymbol, t.optionType, num(t.plannedEntry), num(t.initialStop), num(t.initialTarget));
@@ -205,8 +213,8 @@ export class SetupsService implements OnModuleInit, OnModuleDestroy {
     const read = () => this.prisma.setupRecord.findUnique({ where: { tradeKey: key } });
     let row = await read();
     // Opened within seconds of the trade, or a trade from before setups were kept.
-    if (!row && (await this.keep(key).catch(() => false))) row = await read();
-    if (!row) return none('no_record');
+    if (!row && Date.now() >= this.busyUntil && (await this.keep(key).catch(() => false))) row = await read();
+    if (!row) return none(Date.now() < this.busyUntil ? 'busy' : 'no_record');
     const [live, admin] = await Promise.all([this.live(key), this.isAdmin(userId)]);
     return { status: 'ok', setup: forReader(row, live, agentName(row.agent), admin) };
   }

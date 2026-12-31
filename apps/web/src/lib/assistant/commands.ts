@@ -248,7 +248,11 @@ const NAMES_IT_RE = new RegExp(String.raw`\b(?:${SETUP}|${AGENTS})(?!\w)`, 'i');
 const AGENTS_SETUP_RE = new RegExp(String.raw`\b(?:${DRAWS_IT}|${TAKE_AWAY}|take\s+off)\b.*\b(?:${AGENTS}\b.*\b${SETUP}|${SETUP}\b.*\b${AGENTS})(?!\w)`, 'i');
 const AGENTS_TRADE_RE = new RegExp(String.raw`\b(?:(?:re)?draw|mark|plot|put|${TAKE_AWAY}|take\s+off)\b.*\b(?:${AGENTS}\s+(?:(?:open|own|last|long|short|paper)\s+)*(?:positions?|trades?)|(?:positions?|trades?)\s+(?:of|for|by|from)\s+(?:the\s+|an\s+)?${AGENTS})(?!\w)|\bshow\b.*\b${AGENTS}\s+(?:(?:long|short|open)\s+)?(?:position|trade)\b.*\bon\s+(?:the|this|my)\s+chart\b`, 'i');
 
+/** "Show me the setups" asks for a list of them, and not for the one on this chart. */
+const LIST_RE = new RegExp(String.raw`\b(?:show|display)\b.*\bset[\s-]?ups\b`, 'i');
+
 function matchAgentSetup(text: string): AssistantPlan | null {
+  if (LIST_RE.test(text) && !new RegExp(String.raw`\b${AGENTS}(?!\w)`, 'i').test(text)) return null;
   if (![BARE_RE, AGENTS_SETUP_RE, AGENTS_TRADE_RE].some((re) => re.test(text)) || CONCEPT_EXPLAIN_RE.test(text)) return null;
   if (TAKE_OFF_RE.test(text)) return !NAMES_IT_RE.test(text) ? null : commandPlan('Taking the setup off…', [{ type: 'agentSetup', op: 'remove' }], ['Setup of the agent’s trade → remove']);
   const action = { type: 'agentSetup', op: 'draw' } as const;
