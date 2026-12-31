@@ -43,7 +43,8 @@ describe('what the routes accept', () => {
     expect(bad(CandlesQuery, { key: 'NSE_FNO:NIFTY-DEC2026-24000-CE', tf: '5' })).toBe(false);
     expect(bad(BarsQuery, { charts: 'NSE_FNO:NIFTY-DEC2026-24000-CE:5,BSE_FNO:SENSEX-DEC2026-80000-PE:1' })).toBe(false);
     expect(bad(CandlesQuery, { key: 'BSE:TCS/../x', tf: '15' })).toBe(true);
-    expect(bad(CandlesQuery, { key: 'BSE:TCS', tf: '60' })).toBe(true);
+    expect(bad(CandlesQuery, { key: 'BSE:TCS', tf: '60' })).toBe(false);
+    expect(bad(CandlesQuery, { key: 'BSE:TCS', tf: '30' })).toBe(true);
     expect(bad(CoverageQuery, { type: 'OPTIDX', underlying: 'NIFTY', state: 'RECORDING', limit: '50', offset: '0' })).toBe(false);
     expect(bad(CoverageQuery, { type: 'INVALID' })).toBe(true);
     expect(bad(CoverageQuery, { limit: '500' })).toBe(true);

@@ -1,5 +1,5 @@
 /** The menu of the console, with the right each page asks for. The server decides; this only leaves out what it would refuse. */
-export type Right = 'look' | 'people' | 'help' | 'audit' | 'access' | 'billing' | 'messages' | 'agents' | 'arm' | 'accounts';
+export type Right = 'look' | 'people' | 'help' | 'audit' | 'access' | 'billing' | 'messages' | 'agents' | 'arm' | 'collect' | 'accounts';
 
 export interface Place {
   href: string;

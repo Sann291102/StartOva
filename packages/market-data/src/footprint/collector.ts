@@ -1,7 +1,7 @@
 import { FOOTPRINT_TIER, type FootprintPriorityTier } from './budget';
 import { kindOfFootprint, type FootprintAsk, type FootprintCatalogue, type FootprintFound, type FootprintKind, type FootprintSearch, type FootprintSearchAnswer } from './catalogue';
 import type { FootprintCoverageState } from './footprint';
-import { FIRST_FOOTPRINT_SETTINGS, REQUEST_PLACES, collects, footprintDay, moveCentres, planFootprints, type FootprintPlan, type FootprintSettings } from './plan';
+import { FIRST_FOOTPRINT_SETTINGS, REQUEST_PLACES, collects, footprintDay, moveCentres, planFootprints, shareKey, type FootprintPlan, type FootprintSettings } from './plan';
 import type { FootprintInstrument, FootprintRecorder } from './recorder';
 
 /** Places for contracts that are only looked at in an option chain. */
@@ -92,6 +92,8 @@ export interface FootprintHealth {
   volume: { exchange: number; recorded: number; missed: number };
   lastPacketAt: number | null;
   lastTradeAt: number | null;
+  /** The list of shares: whether the provider has it, whether it has futures and options, whether trades of it are recorded. */
+  shares: Array<{ name: string; listed: boolean; fno: boolean; recording: boolean }>;
   /** The last time the connection refused or the wishes could not be read. */
   fault: { at: number; what: string; count: number } | null;
 }
@@ -126,8 +128,8 @@ export class FootprintCollector<T extends FootprintInstrument> {
   private busy: Promise<void> | null = null;
   private stale = true;
   private fault: FootprintHealth['fault'] = null;
-  /** Grows with every change of what is collected, so that a reader knows whether its list is old. */
-  version = 0;
+  /** Another number after every change of what is collected, so that a reader knows whether its list is old. It begins with the time: a run after this one does not repeat it. */
+  version = Date.now();
 
   constructor(private readonly options: FootprintCollectorOptions<T>) {
     this.settings = options.first ?? FIRST_FOOTPRINT_SETTINGS;
@@ -379,6 +381,10 @@ export class FootprintCollector<T extends FootprintInstrument> {
       volume,
       lastPacketAt,
       lastTradeAt,
+      shares: this.settings.shareList.map((name) => {
+        const item = this.get(shareKey(name));
+        return { name, listed: !!item, fno: !!item && this.catalogue.futuresOf(item.symbol, footprintDay(now)).length > 0, recording: !!item && this.has(item.key) && recorder.hasTrades(item.key) };
+      }),
       fault: this.fault,
     };
   }

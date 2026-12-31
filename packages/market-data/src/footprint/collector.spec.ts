@@ -160,6 +160,7 @@ describe('the numbers for an operator', () => {
     expect(h.kinds.SHARE).toMatchObject({ wanted: 1, active: 1 });
     expect(h.volume).toMatchObject({ exchange: 130, recorded: 65 });
     expect(h.lastTradeAt).toBe(now);
+    expect(h.shares).toEqual([{ name: 'TCS', listed: true, fno: true, recording: false }]);
   });
   it('names what has no room, and never counts it as collected', async () => {
     // 150 places are kept for requests, 5 are left.

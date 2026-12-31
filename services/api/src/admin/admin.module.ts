@@ -6,6 +6,8 @@ import { RegistryModule } from '../registry/registry.module';
 import { AdminConnectionsController, AdminMarketDistributionController } from './admin-connections.controller';
 import { ConnectionsModule } from '../connections/connections.module';
 import { AdminAgentTradesController } from './admin-agent-trades.controller';
+import { AdminFootprintController } from './admin-footprint.controller';
+import { FootprintModule } from '../footprint/footprint.module';
 import { AgentTradesService } from './agent-trades.service';
 import { AdminTraderCeoController } from './admin-trader-ceo.controller';
 import { TraderCeoModule } from '../trader-ceo/trader-ceo.module';
@@ -92,6 +94,7 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
     AccountModule,
     AuthModule,
     LearningModule,
+    FootprintModule,
   ],
   controllers: [
     ConsoleController,
@@ -103,6 +106,7 @@ import { PaperExecutionModule } from '../paper-execution/paper-execution.module'
     AdminRegistryController,
     AdminConnectionsController,
     AdminMarketDistributionController,
+    AdminFootprintController,
     AdminTraderCeoController,
     AdminAgentTradesController,
     AdminNotebookController,

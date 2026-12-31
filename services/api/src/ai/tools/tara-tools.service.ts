@@ -52,7 +52,7 @@ export interface ToolRunContext {
 
 const CANDLE_TIMEFRAMES = new Set(['1m', '5m', '15m', '1h', '1d']);
 const SAFE_FOOTPRINT_KEY_RE = /^(NSE|BSE|NSE_FNO|BSE_FNO):[A-Z0-9&._-]{1,60}$/;
-const FOOTPRINT_TFS = new Set([1, 5, 15]);
+const FOOTPRINT_TFS = new Set([1, 5, 15, 60]);
 const COMPARE_WINDOWS_DAYS: Record<string, number> = {
   '1d': 2,
   '5d': 7,
@@ -1128,17 +1128,17 @@ export class TaraToolsService {
       spec: {
         name: 'get_footprint_summary',
         description:
-          'Read-only observational footprint summary (volume-at-price POC, estimated buy/sell volume and delta, F&O OI/OI delta) for an NSE/BSE equity or NSE_FNO/BSE_FNO contract. Aggressor side is estimated via tick rule; never a trade signal or recommendation.',
+          'Read-only observational footprint evidence for an NSE/BSE share or an NSE_FNO/BSE_FNO future or option: volume by price, estimated buy/sell volume, delta and cumulative delta, open interest, the zones where one side was ahead, stacked imbalances, absorption, and each session beside the one before. For an option, `underlyingKey` names the future to read beside it. The side of a trade is estimated via the tick rule, and `missed` says how much volume was not recorded; name both when you explain. Never a trade signal or recommendation.',
         inputSchema: {
           type: 'object',
           properties: {
             key: {
               type: 'string',
-              description: 'Segment-qualified instrument key, e.g. NSE:RELIANCE or NSE_FNO:NIFTY-DEC2026-24000-CE',
+              description: 'Segment-qualified instrument key, e.g. NSE:RELIANCE, NSE_FNO:NIFTY-JAN2027-FUT, NSE_FNO:BANKNIFTY-JAN2027-62300-CE, or with the day of a weekly expiry NSE_FNO:NIFTY-05JAN2027-25000-CE',
             },
             timeframe: {
               type: 'number',
-              description: 'Candle timeframe in minutes: 1, 5, or 15 (default 5)',
+              description: 'Candle timeframe in minutes: 1, 5, 15 or 60 (default 5)',
             },
           },
           required: ['key'],
@@ -1157,9 +1157,9 @@ export class TaraToolsService {
         }
         const tfNum = args.timeframe === undefined ? 5 : Number(args.timeframe);
         if (!FOOTPRINT_TFS.has(tfNum)) {
-          return unavailableEnvelope('get_footprint_summary', 'footprint', 'Timeframe must be 1, 5, or 15 minutes.');
+          return unavailableEnvelope('get_footprint_summary', 'footprint', 'Timeframe must be 1, 5, 15 or 60 minutes.');
         }
-        const summary = await this.footprint.summary(key, tfNum as 1 | 5 | 15);
+        const summary = await this.footprint.summary(key, tfNum as 1 | 5 | 15 | 60);
         if (!summary.available) {
           return unavailableEnvelope('get_footprint_summary', 'footprint', summary.reason);
         }
