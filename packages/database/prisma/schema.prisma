@@ -194,6 +194,7 @@ model User {
   notifications              Notification[]
   priceAlerts PriceAlert[]
   aiConversations            AiConversation[]
+  footprintRequests          FootprintRequest[]
   disciplineSessions         DisciplineSession[]
   disciplineRules            DisciplineRules?
   watchlists                 Watchlist[]
@@ -6111,10 +6112,50 @@ model FootprintMinute {
   oiDelta      Int?
   /// Number of trade-volume updates recorded in this minute. Null for legacy rows.
   tradeCount   Int?
+  /// The last quote of the minute, where that side of the book was not empty.
+  bid          Decimal? @db.Decimal(14, 4)
+  ask          Decimal? @db.Decimal(14, 4)
+  /// What the exchange counted while nothing was heard, up to the first trade of this
+  /// minute. 0 is a minute without a hole; null is not known (older rows).
+  missedVolume Int?
   updatedAt    DateTime @default(now()) @updatedAt
 
   @@id([source, exchange, symbol, minute])
   @@index([minute])
+}
+
+/// What the footprint recorder collects. One row, 'main', written by an operator and read
+/// by the live-feed bridge every few seconds; without it the built-in values hold.
+model FootprintSetting {
+  id            String   @id @default("main")
+  /// Futures of the indices and of the F&O stocks.
+  futures       Boolean  @default(true)
+  /// Calls and puts.
+  options       Boolean  @default(true)
+  /// Ordinary shares: only those of shareList, never all of them.
+  shares        Boolean  @default(true)
+  /// 'RELIANCE' is the share on NSE, 'BSE:RELIANCE' the one on BSE.
+  shareList     String[]
+  /// Strikes on each side of the price, for every expiry of an index.
+  indexStrikes  Int
+  indexExpiries Int
+  /// Strikes on each side of the price, nearest expiry of a stock.
+  stockStrikes  Int
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+/// A contract somebody opened in Footprints. The bridge collects it to the end of the
+/// session it was opened in, or of the next one. One row for each person and contract.
+model FootprintRequest {
+  userId      String
+  exchange    String
+  symbol      String
+  requestedAt DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, exchange, symbol])
+  @@index([requestedAt])
 }
 
 /// Discovered footprint instrument catalog and live coverage state.
@@ -6136,9 +6177,10 @@ model FootprintInstrument {
   displayName       String
   lotSize           Int?
   tickSize          Decimal   @db.Decimal(10, 4)
-  /// 0=protected bridge, 1=pinned index fut, 2=pinned index opt, 3=on-demand opt, 4=remaining equities.
+  /// The step of the plan: 1 index futures, 2 stock futures, 3 opened by a person, 4 index
+  /// options, 5 their later expiries, 6 stock options, 7 shares of the list.
   priorityTier      Int       @default(4)
-  /// 'RECORDING' | 'SUBSCRIBED_NO_TICKS' | 'UNSUBSCRIBED_BUDGET' | 'UNAVAILABLE_PROVIDER' | 'MARKET_CLOSED' | 'HIST_ONLY'
+  /// 'RECORDING' | 'SUBSCRIBED_NO_TICKS' | 'UNSUBSCRIBED_BUDGET' | 'UNAVAILABLE_PROVIDER' | 'MARKET_CLOSED' | 'HIST_ONLY' | 'NOT_COLLECTED'
   coverageState     String    @default("SUBSCRIBED_NO_TICKS")
   coverageReason    String    @default("")
   lastTradeAt       DateTime?

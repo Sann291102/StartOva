@@ -64,7 +64,12 @@ export const MAX_CONNECTIONS = 5;
 
 /** RequestCode values from the DhanHQ annexure. */
 const REQUEST_CODE: Record<FeedMode, number> = { ticker: 15, quote: 17, full: 21 };
-const REQUEST_CODE_UNSUBSCRIBE = 16;
+/**
+ * Each kind of packet has its own code to end it. The Ticker code was sent for all of
+ * them, so Dhan went on sending Quote and Full packets of what had been given back,
+ * and their places on the connection stayed taken.
+ */
+const REQUEST_CODE_UNSUBSCRIBE: Record<FeedMode, number> = { ticker: 16, quote: 18, full: 22 };
 const REQUEST_CODE_DISCONNECT = 12;
 
 export interface DhanFeedOptions {
@@ -301,24 +306,29 @@ export class DhanMarketFeed implements MarketFeed {
           'nothing was subscribed (a connection pool is required)',
       );
     }
+    // One kind of packet for each instrument: the other kind is ended first.
+    this.end(addressable.filter((ref) => (this.subscriptions.get(refKey(ref))?.mode ?? mode) !== mode));
     for (const ref of addressable) this.subscriptions.set(refKey(ref), { ref, mode });
-    if (this._status === 'connected') this.sendSubscriptions(addressable, mode);
+    if (this._status === 'connected') this.send(REQUEST_CODE[mode], addressable);
   }
 
   async unsubscribe(refs: InstrumentRef[]): Promise<void> {
-    const addressable = refs.filter(isBrokerAddressable);
-    for (const ref of addressable) this.subscriptions.delete(refKey(ref));
-    if (this._status !== 'connected' || !this.socket) return;
+    this.end(refs.filter(isBrokerAddressable));
+  }
 
-    for (const chunk of chunked(addressable, MAX_INSTRUMENTS_PER_MESSAGE)) {
-      this.socket.send(
-        JSON.stringify({
-          RequestCode: REQUEST_CODE_UNSUBSCRIBE,
-          InstrumentCount: chunk.length,
-          InstrumentList: chunk.map((r) => ({ ExchangeSegment: r.exchangeSegment, SecurityId: r.securityId })),
-        }),
-      );
+  /** Gives instruments back, each with the code of the packets it was asked for in. */
+  private end(refs: InstrumentRef[]): void {
+    const byMode = new Map<FeedMode, InstrumentRef[]>();
+    for (const ref of refs) {
+      const held = this.subscriptions.get(refKey(ref));
+      if (!held) continue;
+      this.subscriptions.delete(refKey(ref));
+      const list = byMode.get(held.mode) ?? [];
+      list.push(ref);
+      byMode.set(held.mode, list);
     }
+    if (this._status !== 'connected') return;
+    for (const [mode, list] of byMode) this.send(REQUEST_CODE_UNSUBSCRIBE[mode], list);
   }
 
   onTick(handler: TickHandler): Unsubscribe {
@@ -517,15 +527,15 @@ export class DhanMarketFeed implements MarketFeed {
       list.push(ref);
       byMode.set(mode, list);
     }
-    for (const [mode, refs] of byMode) this.sendSubscriptions(refs, mode);
+    for (const [mode, refs] of byMode) this.send(REQUEST_CODE[mode], refs);
   }
 
-  private sendSubscriptions(refs: InstrumentRef[], mode: FeedMode): void {
+  private send(code: number, refs: InstrumentRef[]): void {
     if (!this.socket || refs.length === 0) return;
     for (const chunk of chunked(refs.filter(isBrokerAddressable), MAX_INSTRUMENTS_PER_MESSAGE)) {
       this.socket.send(
         JSON.stringify({
-          RequestCode: REQUEST_CODE[mode],
+          RequestCode: code,
           InstrumentCount: chunk.length,
           InstrumentList: chunk.map((r) => ({ ExchangeSegment: r.exchangeSegment, SecurityId: r.securityId })),
         }),

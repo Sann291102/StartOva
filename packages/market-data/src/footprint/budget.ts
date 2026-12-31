@@ -1,45 +1,31 @@
 import type { FootprintCoverageState, FootprintInstrumentType, FootprintSegment } from './footprint';
 
 /**
- * Subscription priority tiers within the single Dhan WebSocket connection limit
- * (5,000 instruments per connection, 100 instruments per subscription message).
- * Lower number = higher priority.
+ * The order in which contracts get a place on the one Dhan connection
+ * (5,000 instruments, 100 in one message). Lower number = first.
+ * What the prices of the app need stands outside this list and always has its place.
  */
 export const FOOTPRINT_TIER = {
-  /** Existing bridge indices, sectors, stocks, commodities required for live quotes. */
-  PROTECTED_BRIDGE: 0,
-  /** Current and next expiry futures for major F&O indices. */
-  PINNED_INDEX_FUTURES: 1,
-  /** Always-on current-expiry ATM ± N CE/PE options for major F&O indices. */
-  PINNED_INDEX_OPTIONS: 2,
-  /** On-demand option chain legs requested by active users (ATM ± 15). */
-  ON_DEMAND_OPTIONS: 3,
-  /** All other supported cash equities (NSE/BSE). */
-  REMAINING_EQUITIES: 4,
+  /** Nearest futures of the indices. */
+  INDEX_FUTURES: 1,
+  /** Nearest future of every F&O stock. */
+  STOCK_FUTURES: 2,
+  /** What a person opened, in Footprints or in the option chain. */
+  REQUESTED: 3,
+  /** Calls and puts of the indices, nearest expiry. */
+  INDEX_OPTIONS: 4,
+  /** The same for the expiries after it. */
+  LATER_INDEX_OPTIONS: 5,
+  /** Calls and puts of the F&O stocks, from the price outwards. */
+  STOCK_OPTIONS: 6,
+  /** Ordinary shares, and only those on the list of the operator. */
+  SHARES: 7,
 } as const;
 
 export type FootprintPriorityTier = (typeof FOOTPRINT_TIER)[keyof typeof FOOTPRINT_TIER];
 
 export const DEFAULT_DHAN_CONNECTION_LIMIT = 5_000;
 export const DEFAULT_SLOT_HEADROOM = 150;
-export const DEFAULT_PINNED_OPTION_RADIUS = 5;
-export const DEFAULT_PINNED_STOCK_OPTION_RADIUS = 3;
-export const DEFAULT_ONDEMAND_OPTION_RADIUS = 15;
-
-/**
- * Total WebSocket slots to keep reserved for pinned ATM ± radius CE/PE index and stock options
- * so lower-priority Tier 4 equities cannot consume them before live spot prices arrive.
- */
-export function pinnedOptionSlotReservation(
-  indexCount: number,
-  indexRadius: number,
-  stockCount = 0,
-  stockRadius = DEFAULT_PINNED_STOCK_OPTION_RADIUS,
-): number {
-  const indexLegs = Math.max(0, indexCount) * (2 * Math.max(0, indexRadius) + 1) * 2;
-  const stockLegs = Math.max(0, stockCount) * (2 * Math.max(0, stockRadius) + 1) * 2;
-  return indexLegs + stockLegs;
-}
 
 export interface FootprintBudgetCandidate {
   key: string;
@@ -125,7 +111,7 @@ export function allocateFootprintBudget<T extends FootprintBudgetCandidate>(
       excluded.push({
         item,
         coverageState: 'UNSUBSCRIBED_BUDGET',
-        coverageReason: `Connection budget reached (${usable} usable slots of ${limit} limit; ${headroom} headroom, ${reservedExternal} reserved). Lower priority than subscribed Tier ${item.priorityTier === 0 ? '0' : `0-${item.priorityTier}`} instruments.`,
+        coverageReason: `No room on the data connection: it has ${usable} places for footprints (${limit} in all, ${reservedExternal} for the prices of the app and for what people open, ${headroom} kept free), and what comes first has taken them.`,
       });
       bump(tierBucket, false);
       bump(typeBucket, false);

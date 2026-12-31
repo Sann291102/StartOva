@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { FootprintBar } from './footprint';
+import { summarizeBar, type FootprintBar } from './footprint';
 import { FootprintRecorder, type FootprintStore, type StoredFootprintBar } from './recorder';
 import { DemoFootprint } from './demo';
 
@@ -138,6 +138,126 @@ describe('footprint recorder', () => {
     // Unregister stops recording future ticks.
     r.unregister([opt]);
     expect(r.hasKey(opt)).toBe(false);
+  });
+});
+
+/** A store that can also give single rows and sums, as the database does. */
+class Database extends Memory {
+  reads = 0;
+  async read(rows: ReadonlyArray<{ key: string; time: number }>) {
+    if (this.down) throw new Error('store is down');
+    this.reads += 1;
+    return rows.flatMap(({ key, time }) => { const bar = this.rows.get(`${key}|${time}`); return bar ? [{ key, bar: structuredClone(bar) }] : []; });
+  }
+  async totals(from: number) {
+    const out = new Map<string, { key: string; recorded: number; missed: number }>();
+    for (const [id, bar] of this.rows) {
+      if (bar.time < from) continue;
+      const key = id.split('|')[0]!, t = out.get(key) ?? { key, recorded: 0, missed: 0 };
+      out.set(key, { key, recorded: t.recorded + summarizeBar(bar).totalVolume, missed: t.missed + (bar.missedVolume ?? 0) });
+    }
+    return [...out.values()];
+  }
+}
+/** A recorder whose clock moves with its packets. */
+const running = (store = new Database(), start = '10:00:00') => {
+  let now = at(start);
+  const r = new FootprintRecorder({ keys: [NSE, BSE], store, now: () => now, log: () => undefined });
+  const held = () => (r as unknown as { bars: Map<string, FootprintBar> }).bars.size;
+  const tick = (hms: string, dayVolume: number, tradedAt = hms, price = 100) => { now = Math.max(now, at(hms)); r.push({ key: NSE, price, dayVolume, bid: price - 0.05, ask: price, tradedAt: at(tradedAt) }); };
+  return { r, store, tick, held, clock: (hms: string) => { now = at(hms); } };
+};
+
+describe('the memory of the recorder', () => {
+  it('holds the newest minutes only, and the day is in the database', async () => {
+    const { r, store, tick, held } = running();
+    await r.load();
+    for (let m = 0; m < 60; m += 1) { const t = `10:${String(m).padStart(2, '0')}`; tick(`${t}:00`, 1000 + m * 20); tick(`${t}:30`, 1010 + m * 20); await r.flush(); }
+    expect(store.rows.size).toBe(60);
+    expect(held()).toBeLessThanOrEqual(12);
+    expect(r.volume(NSE).recorded).toBe(60 * 20 - 10);
+  });
+
+  it('a trade that comes late is joined with its saved minute, never put in its place', async () => {
+    const { r, store, tick } = running();
+    await r.load();
+    tick('10:00:00', 1000); tick('10:00:10', 1100); await r.flush();
+    tick('10:20:00', 1150); await r.flush();
+    tick('10:21:01', 1160); await r.flush();
+    // Dhan names the time of the trade, and this one was at 10:00:50.
+    tick('10:21:30', 1165, '10:00:50'); await r.flush();
+    expect(store.reads).toBe(1);
+    expect(volume(store.at(NSE, '10:00:00'))).toBe(105);
+  });
+
+  it('a late minute waits while its saved row cannot be read', async () => {
+    const { r, store, tick } = running();
+    await r.load();
+    tick('10:00:00', 1000); tick('10:00:10', 1100); await r.flush();
+    tick('10:20:00', 1150); await r.flush(); tick('10:21:01', 1160); await r.flush();
+    tick('10:21:30', 1165, '10:00:50');
+    store.down = true; await r.flush();
+    expect(r.storage().ok).toBe(false);
+    expect(r.waiting()).toBeGreaterThan(0);
+    store.down = false; await r.flush();
+    expect(volume(store.at(NSE, '10:00:00'))).toBe(105);
+    expect(r.waiting()).toBe(0);
+  });
+
+  it('after a restart it reads ten minutes, knows the sums of the day, and joins older minutes too', async () => {
+    const one = running();
+    await one.r.load();
+    one.tick('10:00:00', 1000); one.tick('10:00:10', 1100); one.tick('10:30:00', 1200); await one.r.flush();
+    const two = running(one.store, '10:31:00');
+    await two.r.load();
+    expect(two.held()).toBe(1);
+    expect(two.r.volume(NSE).recorded).toBe(200);
+    two.tick('10:31:05', 1200, '10:30:00'); two.tick('10:31:10', 1207, '10:00:40'); await two.r.flush();
+    expect(volume(one.store.at(NSE, '10:00:00'))).toBe(107);
+  });
+});
+
+describe('what was not heard', () => {
+  it('a broken line leaves a number, not a silent hole', async () => {
+    const { r, store, tick } = running();
+    await r.load();
+    tick('09:10:00', 0); tick('10:00:00', 1000); tick('10:00:10', 1100);
+    expect(r.missed(NSE)).toBe(0);
+    r.reconnected();
+    tick('10:03:00', 9000); tick('10:03:01', 9025); tick('10:04:00', 9030);
+    await r.flush();
+    expect(store.at(NSE, '10:00:00')?.missedVolume).toBe(0);
+    expect(store.at(NSE, '10:03:00')?.missedVolume).toBe(7900);
+    expect(store.at(NSE, '10:04:00')?.missedVolume).toBe(0);
+    expect(r.missed(NSE)).toBe(7900);
+  });
+
+  it('a start in the middle of the day says how much of it is missing', async () => {
+    const { r, store, tick } = running();
+    await r.load();
+    tick('10:00:00', 5000); tick('10:00:10', 5010); await r.flush();
+    expect(store.at(NSE, '10:00:00')?.missedVolume).toBe(5000);
+  });
+
+  it('a quick restart counts only what went by between the two runs', async () => {
+    const one = running();
+    await one.r.load();
+    one.tick('10:00:00', 5000); one.tick('10:00:10', 5010); await one.r.flush();
+    const two = running(one.store, '10:01:00');
+    await two.r.load();
+    two.tick('10:01:00', 5040); two.tick('10:01:05', 5050); await two.r.flush();
+    expect(one.store.at(NSE, '10:01:00')?.missedVolume).toBe(30);
+    expect(two.r.missed(NSE)).toBe(5030);
+  });
+
+  it('keeps the last quote of a minute, and leaves it out where a side was empty', async () => {
+    const { r, store } = running();
+    await r.load();
+    const push = (hms: string, dayVolume: number, bid?: number, ask?: number) => r.push({ key: NSE, price: 100, dayVolume, bid, ask, tradedAt: at(hms) });
+    push('10:00:00', 10, 99.9, 100); push('10:00:01', 20, 99.95, 100.05); push('10:01:00', 30, 99.9);
+    await r.flush();
+    expect(store.at(NSE, '10:00:00')).toMatchObject({ bid: 99.95, ask: 100.05 });
+    expect(store.at(NSE, '10:01:00')).not.toHaveProperty('ask');
   });
 });
 

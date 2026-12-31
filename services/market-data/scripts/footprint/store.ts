@@ -1,5 +1,19 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
-import { summarizeBar, type FootprintCoverageState, type FootprintDataKind, type FootprintLevel, type FootprintSideMethod, type FootprintStore } from '@startova/market-data';
+import {
+  REQUEST_PLACES,
+  isTradingDay,
+  readFootprintSettings,
+  requestHoldsUntil,
+  summarizeBar,
+  type FootprintCoverageState,
+  type FootprintDataKind,
+  type FootprintLevel,
+  type FootprintSettings,
+  type FootprintSideMethod,
+  type FootprintStore,
+  type FootprintWishes,
+  type StoredFootprintBar,
+} from '@startova/market-data';
 
 const MINUTE_CHUNK = 200;
 const COVERAGE_CHUNK = 200;
@@ -25,6 +39,43 @@ export interface StoredCoverageRow {
   dayVolumeRecorded: number;
 }
 
+type MinuteRow = Awaited<ReturnType<PrismaClient['footprintMinute']['findMany']>>[number];
+const stored = (r: MinuteRow): StoredFootprintBar => ({
+  key: `${r.exchange}:${r.symbol}`,
+  bar: {
+    time: r.minute.getTime(),
+    open: Number(r.open),
+    high: Number(r.high),
+    low: Number(r.low),
+    close: Number(r.close),
+    levels: r.levels as unknown as FootprintLevel[],
+    sideMethod: r.sideMethod as FootprintSideMethod,
+    dataKind: r.dataKind as FootprintDataKind,
+    ...(r.openInterest !== null ? { openInterest: r.openInterest } : {}),
+    ...(r.oiDelta !== null ? { oiDelta: r.oiDelta } : {}),
+    ...(r.tradeCount !== null ? { tradeCount: r.tradeCount } : {}),
+    ...(r.bid !== null ? { bid: Number(r.bid) } : {}),
+    ...(r.ask !== null ? { ask: Number(r.ask) } : {}),
+    ...(r.missedVolume !== null ? { missedVolume: r.missedVolume } : {}),
+  },
+});
+
+/** The longest a request can hold: a run of holidays, and a little more. */
+const REQUEST_DAYS = 14;
+
+/**
+ * What an operator set and what people opened. A row that was never written falls back
+ * to `fallback`; a row that cannot be read throws, so that the collector goes on as before.
+ */
+export async function readFootprintWishes(prisma: PrismaClient, fallback: FootprintSettings, now: number): Promise<FootprintWishes> {
+  const [row, requests] = await Promise.all([
+    prisma.footprintSetting.findUnique({ where: { id: 'main' } }),
+    prisma.footprintRequest.findMany({ where: { requestedAt: { gte: new Date(now - REQUEST_DAYS * 86_400_000) } }, orderBy: { requestedAt: 'desc' }, select: { exchange: true, symbol: true, requestedAt: true } }),
+  ]);
+  const holding = requests.filter((r) => requestHoldsUntil(r.requestedAt.getTime(), isTradingDay) > now).map((r) => `${r.exchange}:${r.symbol}`);
+  return { settings: readFootprintSettings(row, fallback), requested: [...new Set(holding)].slice(0, REQUEST_PLACES) };
+}
+
 /**
  * Bulk parameterized upsert into `FootprintMinute` using Postgres
  * `INSERT ... ON CONFLICT DO UPDATE`. Replaces N individual Prisma upserts
@@ -33,23 +84,21 @@ export interface StoredCoverageRow {
 export function prismaFootprintStore(prisma: PrismaClient, source: string): FootprintStore {
   return {
     async load(from) {
-      const rows = await prisma.footprintMinute.findMany({ where: { source, minute: { gte: new Date(from) } } });
-      return rows.map((r) => ({
-        key: `${r.exchange}:${r.symbol}`,
-        bar: {
-          time: r.minute.getTime(),
-          open: Number(r.open),
-          high: Number(r.high),
-          low: Number(r.low),
-          close: Number(r.close),
-          levels: r.levels as unknown as FootprintLevel[],
-          sideMethod: r.sideMethod as FootprintSideMethod,
-          dataKind: r.dataKind as FootprintDataKind,
-          ...(r.openInterest !== null ? { openInterest: r.openInterest } : {}),
-          ...(r.oiDelta !== null ? { oiDelta: r.oiDelta } : {}),
-          ...(r.tradeCount !== null ? { tradeCount: r.tradeCount } : {}),
-        },
-      }));
+      return (await prisma.footprintMinute.findMany({ where: { source, minute: { gte: new Date(from) } } })).map(stored);
+    },
+    async read(rows) {
+      const out: StoredFootprintBar[] = [];
+      for (let i = 0; i < rows.length; i += MINUTE_CHUNK) {
+        const OR = rows.slice(i, i + MINUTE_CHUNK).map(({ key, time }) => ({ exchange: key.slice(0, key.indexOf(':')), symbol: key.slice(key.indexOf(':') + 1), minute: new Date(time) }));
+        out.push(...(await prisma.footprintMinute.findMany({ where: { source, OR } })).map(stored));
+      }
+      return out;
+    },
+    async totals(from) {
+      const rows = await prisma.$queryRaw<Array<{ exchange: string; symbol: string; recorded: number; missed: number }>>(Prisma.sql`
+        SELECT "exchange", "symbol", COALESCE(SUM("totalVolume"), 0)::float8 AS "recorded", COALESCE(SUM("missedVolume"), 0)::float8 AS "missed"
+        FROM "FootprintMinute" WHERE "source" = ${source} AND "minute" >= ${new Date(from)} GROUP BY 1, 2`);
+      return rows.map((r) => ({ key: `${r.exchange}:${r.symbol}`, recorded: r.recorded, missed: r.missed }));
     },
     async save(rows) {
       if (!rows.length) return;
@@ -82,6 +131,9 @@ export function prismaFootprintStore(prisma: PrismaClient, source: string): Foot
             ${bar.openInterest ?? null}::integer,
             ${bar.oiDelta ?? null}::integer,
             ${bar.tradeCount ?? 0}::integer,
+            ${bar.bid ?? null}::numeric,
+            ${bar.ask ?? null}::numeric,
+            ${bar.missedVolume ?? null}::integer,
             CURRENT_TIMESTAMP
           )`;
         });
@@ -90,7 +142,7 @@ export function prismaFootprintStore(prisma: PrismaClient, source: string): Foot
             "source", "exchange", "symbol", "minute",
             "open", "high", "low", "close", "levels",
             "sideMethod", "dataKind", "totalVolume", "delta",
-            "openInterest", "oiDelta", "tradeCount", "updatedAt"
+            "openInterest", "oiDelta", "tradeCount", "bid", "ask", "missedVolume", "updatedAt"
           )
           VALUES ${Prisma.join(values)}
           ON CONFLICT ("source", "exchange", "symbol", "minute") DO UPDATE SET
@@ -106,6 +158,9 @@ export function prismaFootprintStore(prisma: PrismaClient, source: string): Foot
             "openInterest" = EXCLUDED."openInterest",
             "oiDelta" = EXCLUDED."oiDelta",
             "tradeCount" = EXCLUDED."tradeCount",
+            "bid" = EXCLUDED."bid",
+            "ask" = EXCLUDED."ask",
+            "missedVolume" = EXCLUDED."missedVolume",
             "updatedAt" = CURRENT_TIMESTAMP
         `);
       }
@@ -171,4 +226,17 @@ export async function saveFootprintCoverage(prisma: PrismaClient, source: string
         "updatedAt" = CURRENT_TIMESTAMP
     `);
   }
+}
+
+/**
+ * What is no longer in the plan keeps its row and its last trade, and stops saying that
+ * it is recorded. By name and not by the time of the row: the clocks of the database and
+ * of this machine differ.
+ */
+export async function retireFootprintCoverage(prisma: PrismaClient, source: string, rows: readonly StoredCoverageRow[]): Promise<void> {
+  const kept = rows.map((r) => `${r.exchange}:${r.symbol}`);
+  await prisma.$executeRaw(Prisma.sql`
+    UPDATE "FootprintInstrument"
+    SET "coverageState" = 'NOT_COLLECTED', "coverageReason" = 'It is not collected any more.', "updatedAt" = CURRENT_TIMESTAMP
+    WHERE "source" = ${source} AND "coverageState" <> 'NOT_COLLECTED' AND NOT ("exchange" || ':' || "symbol" = ANY(${kept}::text[]))`);
 }
