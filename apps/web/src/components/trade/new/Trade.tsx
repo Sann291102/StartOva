@@ -19,9 +19,9 @@ import { useSessionStore } from '@/lib/store/sessionStore';
 import { openTime, useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { TRADE_VIEWS, contractTitle, readTrade, type TradeView } from '@/lib/trade/address';
 import { LAYOUTS, panelsAt, type Place, type TradePanel } from '@/lib/trade/layout';
-import type { SetupRef } from '@/lib/trade/setup';
+import type { SetupRef } from '@/lib/trade/setup-ref';
 import { offerSetup, type SetupHand } from '@/lib/trade/setupHand';
-import { useDrawnSetup, useSetup } from '@/lib/trade/useSetup';
+import { useSetup } from '@/lib/trade/useSetup';
 import type { List } from './Blotter';
 import { Chain } from './Chain';
 import { Layouts, PanelBox, PlaceBox, useDragging } from './Places';
@@ -37,6 +37,8 @@ const Replay = dynamic(() => import('./Replay').then((m) => m.Replay), { loading
 const SeveralCharts = dynamic(() => import('./SeveralCharts').then((m) => m.SeveralCharts), { loading: () => <Skeleton className="m-5 h-[520px]" /> });
 const ChartTools = dynamic(() => import('./ChartTools').then((m) => m.ChartTools), { loading: () => <Skeleton className="m-5 h-[520px]" /> });
 const AgentSetup = dynamic(() => import('./AgentSetup').then((m) => m.AgentSetup), { loading: () => <Skeleton className="mt-3 h-[140px] w-full" /> });
+/** Draws on the chart, so it comes with the chart. */
+const DrawnSetup = dynamic(() => import('./DrawnSetup').then((m) => m.DrawnSetup), { ssr: false });
 const YourPosition = dynamic(() => import('./YourPosition').then((m) => m.YourPosition));
 
 /**
@@ -94,7 +96,6 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
   const series = useWorkspaceStore((s) => s.chartSeries?.seriesKey ?? null);
   const [again, setAgain] = useState(0);
   const drawnOn = contract ? `${symbol}|${contract.strike}-${contract.type}-${contract.expiryLabel}` : symbol;
-  useDrawnSetup(mine && timed === mine.id ? mine : null, series?.startsWith(`${drawnOn}|`) ? series : null, again);
   const redraw = () => {
     if (!mine) return;
     setTime(mine.timeframe);
@@ -113,7 +114,7 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
     offerSetup(hand);
     return () => offerSetup(null);
   }, [mine, reading, named, broken, setup.data]);
-  const story = wanted && signedIn ? <AgentSetup query={setup} /> : null;
+  const story = wanted && signedIn ? <><DrawnSetup setup={mine && timed === mine.id ? mine : null} seriesKey={series?.startsWith(`${drawnOn}|`) ? series : null} again={again} /><AgentSetup query={setup} /></> : null;
 
   /** The form or the lists, shown although the chosen layout has them closed: somebody pressed for them. */
   const [extra, setExtra] = useState<{ orderTicket?: boolean; blotter?: boolean }>({});

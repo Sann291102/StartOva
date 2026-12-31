@@ -1,6 +1,6 @@
 import { buildOptionSymbol } from '@/lib/oms';
 import { resolveExpiry } from '@/lib/options/expiry';
-import { readSetupRef, type SetupRef } from './setup';
+import { readSetupRef, type SetupRef } from './setup-ref';
 
 /**
  * What `/trade` shows, read from its address. Reload, Back, a sent link and Tara

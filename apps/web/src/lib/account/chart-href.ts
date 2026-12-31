@@ -1,5 +1,5 @@
 import { parseOptionSymbol, type OrderAttribution, type PositionDto } from '@/lib/oms';
-import { setupParam, type SetupRef } from '@/lib/trade/setup';
+import { setupParam, type SetupRef } from '@/lib/trade/setup-ref';
 
 /** The chart of what was traded; an option opens as that contract. With `setup`, Tara draws the setup of that trade there. */
 export function chartHref(symbol: string, setup?: SetupRef | null): string {

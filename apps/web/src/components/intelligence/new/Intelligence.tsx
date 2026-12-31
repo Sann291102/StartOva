@@ -16,13 +16,13 @@ import { Footprint, FootprintTools } from '../footprint/Footprint';
 import { useFootprintAccess, useFootprintOffered, useFootprintStatus } from '@/lib/intelligence/footprint/api';
 import { Offer } from '../offer/Offer';
 import { Agents } from './Agents';
-import { InstitutionalTraders } from './InstitutionalTraders';
 import { Focus } from './Focus';
 import { Stage } from './Stage';
 import { StageList } from './StageList';
 import { useStageDay } from './useStageDay';
 
-/** The moving pictures come when their tab is opened. */
+/** These two come when their tab is opened. */
+const InstitutionalTraders = dynamic(() => import('./InstitutionalTraders').then((m) => m.InstitutionalTraders), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 const Motion = dynamic(() => import('../motion/Motion').then((m) => m.Motion), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 
 /** A symbol in a link: the characters the API accepts for a record. */

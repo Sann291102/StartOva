@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { DataTable, KeyValue, Section, SegmentedControl, SidePanel, Skeleton, Tag, UiLink, Unavailable, buttonClasses, cn, type DataColumn } from '@startova/ui';
 import { Money } from '@/components/account/parts';
-import { Proof, Steps } from '@/components/trade/new/AgentSetup';
+import { Proof, Steps } from '@/components/trade/new/SetupParts';
 import { chartHref } from '@/lib/account/chart-href';
 import { clock, moment } from '@/lib/account/words';
 import { fmt } from '@/lib/format';

@@ -7,7 +7,6 @@ import { candleTime, type ChartDrawing, type DrawingDirection } from '@/lib/char
  * Nothing is searched here: every place comes from the record the server kept when
  * the agent decided. A step whose candle is not on the chart is left out, never moved.
  */
-export type SetupRef = { kind: 'order' | 'position' | 'intent' | 'brain'; id: string };
 export interface SetupStep { key: string; label: string; result: 'pass' | 'fail' | 'not_assessed'; text: string; at: number | null; to?: number; points?: number[]; price?: number; top?: number; bottom?: number }
 export interface Levels { entry: number; stop: number | null; target: number | null }
 export interface ProofItem { key: string; group: 'institutions_day' | 'institutions_today' | 'indicators'; label: string; text: string; leans: 'long' | 'short' | null; available: boolean; asOf: string | null }
@@ -23,13 +22,6 @@ export interface SetupView {
   live: { status: 'open' | 'closed'; quantity: number; entry: number | null; entryAt: string | null; stop: number | null; exit: number | null; exitAt: string | null; exitReason: string | null; realizedPnl: number | null } | null;
 }
 export type SetupAnswer = { status: 'ok'; setup: SetupView } | { status: 'none'; reason: string; text: string };
-
-const REF = /^(order|position|intent|brain):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
-export function readSetupRef(value: string | null): SetupRef | null {
-  const m = REF.exec(value ?? '');
-  return m ? { kind: m[1]!.toLowerCase() as SetupRef['kind'], id: m[2]!.toLowerCase() } : null;
-}
-export const setupParam = (r: SetupRef): string => `${r.kind}:${r.id}`;
 
 /** All shapes of an agent's setup carry this source, so they are replaced and cleared together. */
 export const SETUP_SOURCE = 'agent-setup';

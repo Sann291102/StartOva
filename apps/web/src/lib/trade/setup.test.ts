@@ -3,7 +3,8 @@ import type { Candle } from '@startova/types';
 import { chartHref, orderChart, positionChart } from '@/lib/account/chart-href';
 import { readTrade } from './address';
 import { layoutDrawingLabels, type DrawingViewport } from '@/lib/charts/drawings';
-import { SETUP_SOURCE, contractDrawings, readSetupRef, reward, setupDrawings, setupRange, type SetupView } from './setup';
+import { SETUP_SOURCE, contractDrawings, reward, setupDrawings, setupRange, type SetupView } from './setup';
+import { readSetupRef } from './setup-ref';
 
 const T0 = Date.parse('2026-12-28T05:00:00Z'), at = (i: number) => T0 + i * 300_000, ID = '7b1f7c9e-1111-4222-8333-444455556666';
 const candles = Array.from({ length: 60 }, (_, i) => ({ symbol: 'X', interval: '5m', timestamp: new Date(at(i)), open: 100, high: 101 + i, low: 99 - i / 100, close: 100, volume: 1 })) as Candle[];
