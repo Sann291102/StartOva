@@ -25,7 +25,7 @@ async function signIn(page: Page, email = OWNER) {
 }
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('listitem').locator('> a');
 const post = (page: Page, path: string, data: object = {}) => page.request.post(`${ADMIN}/api/proxy/${path}`, { data });
-const PAGES = ['/', '/people', '/people/roles', '/intelligence-access', '/billing', '/messages', '/email-templates', '/execution', '/paper-book', '/orders', '/agent-trades', '/notebook', '/notebook?view=entries', '/notebook?view=verdicts', '/notebook?view=performance', '/intelligence-ops', '/intelligence-chart', '/ai', '/lab', '/cognition', '/learning-platform', '/system', '/price-display', '/audit', '/knowledge', '/rules'];
+const PAGES = ['/', '/people', '/people/roles', '/intelligence-access', '/billing', '/messages', '/email-templates', '/execution', '/paper-book', '/orders', '/agent-trades', '/notebook', '/notebook?view=entries', '/notebook?view=verdicts', '/notebook?view=performance', '/intelligence-ops', '/intelligence-chart', '/ai', '/lab', '/cognition', '/learning-platform', '/system', '/price-display', '/footprints', '/audit', '/knowledge', '/rules'];
 
 test('every page opens with its own heading, nothing breaks, and the old addresses lead somewhere', async ({ page }) => {
   test.setTimeout(240_000);
@@ -214,13 +214,13 @@ test('a role opens its own pages and nothing else, and a change counts at once',
   await signIn(other, SECOND);
   await expect(other.getByTestId('operator')).toContainText('Support');
   const names = async () => (await menu(other).evaluateAll((all) => all.map((a) => a.getAttribute('aria-label')))).sort();
-  expect(await names()).toEqual(['Audit', 'Health', 'Messages', 'Overview', 'People', 'Price display']);
+  expect(await names()).toEqual(['Audit', 'Footprints', 'Health', 'Messages', 'Overview', 'People', 'Price display']);
   await other.goto(`${ADMIN}/billing`);
   await expect(other.getByRole('heading', { name: 'You cannot open this page' })).toBeVisible();
   const status = async (path: string, data?: object) => (data ? await post(other, path, data) : await other.request.get(`${ADMIN}/api/proxy/${path}`)).status();
   expect(await status('customers')).toBe(200);
   for (const path of ['billing/orders', 'execution/profiles', 'operators', 'intelligence-access?email=nobody@example.com']) expect(await status(path), path).toBe(403);
-  for (const path of [`billing/orders/${randomUUID()}/refund`, 'users/suspend', 'users/set-admin', 'execution/halt', 'execution/flatten']) expect(await status(path, { email: OWNER, isAdmin: true, halted: true, reason: 'Should be refused' }), path).toBe(403);
+  for (const path of [`billing/orders/${randomUUID()}/refund`, 'users/suspend', 'users/set-admin', 'execution/halt', 'execution/flatten', 'footprint/settings', 'footprint/shares', 'footprint/shares/remove']) expect(await status(path, { email: OWNER, isAdmin: true, halted: true, reason: 'Should be refused' }), path).toBe(403);
 
   await make('Agents');
   await other.goto(`${ADMIN}/`);

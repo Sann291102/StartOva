@@ -69,6 +69,7 @@ import {
   loadDisplayPolicy,
   newestQuoteMs,
   trimCandlesForDelay,
+  DHAN_INSTRUMENT,
 } from '@startova/market-data';
 import {
   describeExpiryResolution,
@@ -1288,11 +1289,8 @@ async function startFeed(
       .then(() => {
         const pending = pendingSubscriptions.splice(0) as never[];
         const quoteList = [...allInstruments.filter((i) => !footprint?.owns(i)), ...pending];
-        const remaining = Math.max(0, 5_000 - quoteList.length);
-        const fullList = footprint ? footprint.instruments.slice(0, remaining) : [];
-        if (footprint && fullList.length < footprint.instruments.length) {
-          console.warn(`[footprint] trimmed boot full subscriptions from ${footprint.instruments.length} to ${fullList.length} to stay within Dhan's 5,000-slot connection limit`);
-        }
+        // The plan already keeps within the limit; this only guards against option legs asked for meanwhile.
+        const fullList = footprint ? footprint.instruments.slice(0, Math.max(0, 5_000 - quoteList.length)) : [];
         return feed.subscribe(quoteList, 'quote').then(() => (fullList.length ? feed.subscribe([...fullList], 'full') : undefined));
       })
       .catch((err) => console.error('feed failed to start:', err));
@@ -1303,7 +1301,8 @@ async function startFeed(
   const handle: FeedHandle = {
     async subscribe(refs, mode) {
       if (current) return current.subscribe(refs as never, mode);
-      pendingSubscriptions.push(...refs);
+      // What the footprint holds is asked for with the first connection, as a whole and in `full`.
+      if (mode !== 'full') pendingSubscriptions.push(...refs);
     },
     async unsubscribe(refs) {
       if (current) return current.unsubscribe(refs as never);
@@ -2510,6 +2509,8 @@ async function main(): Promise<void> {
    *  5,000-instrument limit (and replays every leg ever opened on reconnect). */
   const optionLegs = new OptionLegLedger();
   const optionLegSegment = new Map<string, string>();
+  /** The footprint of a leg, by security id: a leg of a chain is recorded while somebody looks at it. */
+  const optionLegKey = new Map<string, string>();
   const OPTION_LEG_IDLE_MS = (() => {
     const raw = Number(process.env.DHAN_OPTION_LEG_IDLE_MS);
     return Number.isFinite(raw) && raw >= 60_000 ? raw : 30 * 60_000;
@@ -2526,11 +2527,16 @@ async function main(): Promise<void> {
       // the REST price on the chain as if it were live.
       optionLtpBySecurityId.delete(id);
     }
-    footprintRef?.unregisterByRef(refs);
-    Promise.resolve(feed.unsubscribe(refs as never)).catch((err) =>
-      console.error('[dhan] option unsubscribe failed:', err instanceof Error ? err.message : err),
-    );
-    console.log(`[dhan] released ${stale.length} idle option legs (${optionLegs.size} still streaming)`);
+    // A leg the footprint plan needs goes on: only what was there for the chain alone is given back.
+    footprintRef?.collector.unview(stale.map((id) => optionLegKey.get(id)).filter((key): key is string => !!key));
+    for (const id of stale) optionLegKey.delete(id);
+    const free = refs.filter((r) => !footprintRef?.owns(r));
+    if (free.length) {
+      Promise.resolve(feed.unsubscribe(free as never)).catch((err) =>
+        console.error('[dhan] option unsubscribe failed:', err instanceof Error ? err.message : err),
+      );
+    }
+    console.log(`[dhan] released ${free.length} idle option legs (${optionLegs.size} still streaming)`);
   }, Math.min(5 * 60_000, Math.max(30_000, OPTION_LEG_IDLE_MS / 2))).unref();
 
   /**
@@ -2549,87 +2555,47 @@ async function main(): Promise<void> {
     const centre = spot ?? strikes[Math.floor(strikes.length / 2)].strike;
     const near = [...strikes].sort((a, b) => Math.abs(a.strike - centre) - Math.abs(b.strike - centre)).slice(0, OPTION_STREAM_STRIKES);
 
-    const wanted: Array<{
-      securityId: string;
-      exchangeSegment: string;
-      tradingSymbol: string;
-      displayName: string;
-      instrument: string;
-      lotSize?: number;
-      tickSize?: number;
-      strike: number;
-      optionType: 'CE' | 'PE';
-    }> = [];
+    const wanted: Array<{ securityId: string; exchangeSegment: string; strike: number; optionType: 'CE' | 'PE' }> = [];
     for (const s of near) {
-      for (const type of ['CE', 'PE'] as const) {
-        const contract = optionContract(underlying, expiryIso, s.strike, type);
-        if (contract) {
-          wanted.push({
-            securityId: contract.securityId,
-            exchangeSegment: contract.exchangeSegment,
-            tradingSymbol: contract.tradingSymbol,
-            displayName: contract.displayName,
-            instrument: contract.instrument,
-            lotSize: contract.lotSize,
-            tickSize: contract.tickSize,
-            strike: s.strike,
-            optionType: type,
-          });
-        }
+      for (const optionType of ['CE', 'PE'] as const) {
+        const contract = optionContract(underlying, expiryIso, s.strike, optionType);
+        if (contract) wanted.push({ securityId: contract.securityId, exchangeSegment: contract.exchangeSegment, strike: s.strike, optionType });
       }
     }
     // Every leg in view is marked as still wanted; only the new ones are sent.
     const freshIds = new Set(optionLegs.touch(wanted.map((w) => w.securityId), Date.now()));
     const fresh = wanted.filter((w) => freshIds.has(w.securityId));
     if (!fresh.length) return;
-    // Enforce single-connection slot budget before subscribing/registering Tier 3 legs.
+    for (const f of fresh) optionLegSegment.set(f.securityId, f.exchangeSegment);
     let toSubscribe = fresh;
     if (footprintRef) {
-      const currentTotal =
-        ALL_INSTRUMENTS.filter((i) => !footprintRef!.owns(i)).length + footprintRef.instruments.length;
-      const room = footprintRef.availableSlots(currentTotal);
-      if (room <= 0) {
-        optionLegs.forget(fresh.map((f) => f.securityId));
-        console.warn(`[footprint] skipped ${fresh.length} on-demand option legs: connection budget full (${currentTotal} subscribed)`);
-        return;
+      // The recorder may have some of them already. The others are recorded while they are looked at,
+      // in `full` packets: only those carry the quote and the open interest.
+      const { collector } = footprintRef;
+      const known = fresh.flatMap((f) => {
+        const item = collector.catalogue.option(underlying, expiryIso, f.strike, f.optionType);
+        return item && item.securityId === f.securityId ? [item] : [];
+      });
+      const { ask, refused } = collector.view(known);
+      for (const i of known) optionLegKey.set(i.securityId, i.key);
+      const asked = new Set(ask.map((i) => i.securityId));
+      toSubscribe = fresh.filter((f) => asked.has(f.securityId));
+      const left = [...refused.map((i) => i.securityId), ...fresh.filter((f) => !optionLegKey.has(f.securityId)).map((f) => f.securityId)];
+      if (left.length) {
+        // They keep the prices of the chain itself; asked for again when the chain is read again.
+        optionLegs.forget(left);
+        for (const id of left) { optionLegSegment.delete(id); optionLegKey.delete(id); }
+        console.warn(`[footprint] ${left.length} option legs of a chain are not streamed: no room on the connection`);
       }
-      if (fresh.length > room) {
-        const dropped = fresh.slice(room);
-        optionLegs.forget(dropped.map((f) => f.securityId));
-        toSubscribe = fresh.slice(0, room);
-        console.warn(`[footprint] capped on-demand option legs from ${fresh.length} to ${toSubscribe.length} (slot budget headroom)`);
-      }
+      if (!toSubscribe.length) return;
     }
-    for (const f of toSubscribe) optionLegSegment.set(f.securityId, f.exchangeSegment);
-    // Register newly streamed option contracts with the footprint recorder (Tier 3)
-    // and request `full` packets so bid/ask/OI are available for estimated side splits.
     const mode = footprintRef ? 'full' : 'quote';
-    if (footprintRef) {
-      footprintRef.register(
-        toSubscribe.map((f) => ({
-          key: `${f.exchangeSegment}:${f.tradingSymbol.toUpperCase()}`,
-          exchange: f.exchangeSegment as 'NSE_FNO' | 'BSE_FNO',
-          symbol: f.tradingSymbol.toUpperCase(),
-          name: f.displayName,
-          tickSize: f.tickSize && f.tickSize > 0 ? f.tickSize / 100 : 0.05,
-          exchangeSegment: f.exchangeSegment as 'NSE_FNO' | 'BSE_FNO',
-          securityId: f.securityId,
-          instrumentType: (f.instrument === 'OPTIDX' ? 'OPTIDX' : 'OPTSTK') as 'OPTIDX' | 'OPTSTK',
-          underlying,
-          expiry: expiryIso,
-          strike: f.strike,
-          optionType: f.optionType,
-          lotSize: f.lotSize,
-          priorityTier: 3,
-        })),
-      );
-    }
     // Fire and forget: a failed subscribe must never fail the chain response
     // the user is waiting on — they still get REST prices, just not streaming.
     Promise.resolve(feed.subscribe(toSubscribe as never, mode)).catch((err) => {
-      if (footprintRef) footprintRef.unregisterByRef(toSubscribe);
+      footprintRef?.collector.unview(toSubscribe.map((f) => optionLegKey.get(f.securityId)).filter((key): key is string => !!key));
       optionLegs.forget(toSubscribe.map((f) => f.securityId));
-      for (const f of toSubscribe) optionLegSegment.delete(f.securityId);
+      for (const f of toSubscribe) { optionLegSegment.delete(f.securityId); optionLegKey.delete(f.securityId); }
       console.error('[dhan] option subscribe failed:', err instanceof Error ? err.message : err);
     });
     // Counts only: the underlying and expiry come from the request.
@@ -2869,70 +2835,40 @@ async function main(): Promise<void> {
   // against an account limit of five.
   await assertPortFree(PORT, process.env.DHAN_LIVE_HOST || '127.0.0.1');
 
-  // Protect every bridge equity so ALL_INSTRUMENTS stays covered in Tier 0 and never duplicates
-  // outside footprint's budget calculation. Indices, sectors and commodities stay external (quote-only).
-  const protectedSecurityIds = new Set([...stocks, ...etfs, ...cash, ...commodities].map((m) => `${m.exchangeSegment}:${m.securityId}`));
-  const reservedExternal = INDEX_INSTRUMENTS.length + sectors.length + commodities.length;
   const footprint = footprintRecorderOn()
     ? new DhanFootprintHost({
         rows: footprintRows,
-        protectedSecurityIds,
-        reservedExternal,
+        bridge: new Set(ALL_INSTRUMENTS.map((i) => `${i.exchangeSegment}:${i.securityId}`)),
+        // Before the first packet of the day this is the price of the last session.
+        prices: () => {
+          const out = new Map<string, number>();
+          for (const [kind, list] of [['stock', stocks], ['index', INDEX_INSTRUMENTS]] as const) {
+            for (const { symbol } of list) {
+              const held = lastPrices.get(`${kind}:${symbol}`), price = held?.ltp && held.ltp > 0 ? held.ltp : held?.previousClose;
+              if (price != null && price > 0) out.set(symbol, price);
+            }
+          }
+          return out;
+        },
         marketOpen: isMarketOpen,
         token: () => dhanCredential.get(),
         // The same windows, cache and queue as /candles, so an NSE stock costs no second Dhan call.
-        candles: ({ symbol, name, securityId, exchangeSegment }, tf) => {
-          const interval = `${tf}m`;
+        candles: ({ symbol, name, securityId, exchangeSegment, instrumentType }, tf) => {
+          const interval = tf === 60 ? '1h' : `${tf}m`;
           const fetchDays = candleFetchDays(5, true);
           const to = new Date();
-          const meta = { symbol, displayName: name, securityId, exchangeSegment } as InstrumentMeta;
+          // A contract is asked for by its own class: without it Dhan is asked for a commodity and answers nothing.
+          const meta = { symbol, displayName: name, securityId, exchangeSegment, instrument: DHAN_INSTRUMENT[instrumentType] } as InstrumentMeta;
           return candleGuard.get(`${exchangeSegment}:${symbol}:${interval}:${fetchDays}`, () => fetchDhanCandles(meta, interval, istMidnightDaysAgo(to, fetchDays - 1), to, 'footprint'));
         },
       })
     : null;
   footprintRef = footprint;
-  const footprintOptionRows = footprint ? footprintRows.filter((r) => r.instrument === 'OPTIDX' || r.instrument === 'OPTSTK') : [];
   footprintRows = [];
+  // The first plan is ready before the line opens, so that everything is asked for once.
+  await footprint?.collector.refresh();
   const feed = await startFeed(ALL_INSTRUMENTS, kindOf, footprint);
-  if (footprint && footprintOptionRows.length) {
-    const recenter = () => {
-      const spots = new Map<string, number>();
-      for (const idx of ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX', 'BANKEX'] as const) {
-        const held = lastPrices.get(`index:${idx}`);
-        const price = held?.ltp && Number.isFinite(held.ltp) && held.ltp > 0 ? held.ltp : held?.prevClose;
-        if (price != null && Number.isFinite(price) && price > 0) spots.set(idx, price);
-      }
-      const stockSpots = new Map<string, number>();
-      for (const sym of footprint.pinnedStockUnderlyings) {
-        const held = lastPrices.get(`stock:${sym}`);
-        const price = held?.ltp && Number.isFinite(held.ltp) && held.ltp > 0 ? held.ltp : held?.prevClose;
-        if (price != null && Number.isFinite(price) && price > 0) stockSpots.set(sym, price);
-      }
-      if (!spots.size && !stockSpots.size) return;
-      const currentTotal = ALL_INSTRUMENTS.filter((i) => !footprint.owns(i)).length + footprint.instruments.length + optionLegs.size;
-      footprint.recenterAtm(
-        footprintOptionRows,
-        spots,
-        currentTotal,
-        (added) => {
-          Promise.resolve(feed.subscribe(added as never, 'full')).catch((err) => {
-            footprint.unregisterByRef(added);
-            console.error('[footprint] ATM subscribe failed:', err instanceof Error ? err.message : err);
-          });
-          console.log(`[footprint] pinned ${added.length} ATM index/stock option legs`);
-        },
-        (removed) => {
-          Promise.resolve(feed.unsubscribe(removed as never)).catch((err) => {
-            console.error('[footprint] ATM unsubscribe failed:', err instanceof Error ? err.message : err);
-          });
-          console.log(`[footprint] released ${removed.length} drifted option or lower-priority equity legs`);
-        },
-        stockSpots,
-      );
-    };
-    setTimeout(recenter, 5_000).unref();
-    setInterval(recenter, 30_000).unref();
-  }
+  footprint?.connect(feed as never);
 
   // -- Credential watch ------------------------------------------------------
   // Every 30 s: if the token in .env is not the one we hold, re-read the
@@ -3120,7 +3056,7 @@ async function main(): Promise<void> {
     }
 
     if (isFootprintRoute(url.pathname)) {
-      answerFootprint(footprint, footprint?.recorder ?? null, url, res);
+      answerFootprint(footprint, footprint?.recorder ?? null, req.method ?? 'GET', req.headers['x-startova-caller'] as string | undefined, url, res);
       return;
     }
 

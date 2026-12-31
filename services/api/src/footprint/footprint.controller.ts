@@ -1,26 +1,115 @@
-import { Controller, Get, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiProperty, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { FOOTPRINT_TIMEFRAMES, type FootprintTimeframe } from '@startova/market-data';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
 import { IntelligenceAccessGuard } from '../workstation/intelligence-access.guard';
 import { marketDisplayEnabled } from '../workstation/market-intel.service';
 import { FootprintAccessService, FootprintGuard, type FootprintAccess } from './footprint.access';
-import { FootprintService, type ChartRequest } from './footprint.service';
+import { CHART_TIMES, FootprintService, type ChartRequest, type ChartTime } from './footprint.service';
 
 /** Charts on one screen. The screen asks for all of them in one request. */
 export const MAX_CHARTS = 4;
 const KEY = '(NSE|BSE|NSE_FNO|BSE_FNO):[A-Z0-9&._-]{1,60}';
-const CHART = `${KEY}:(1|5|15)(:\\d{13})?`;
+const CHART = `${KEY}:(1|5|15|60)(:\\d{13})?`;
 const CHARTS_RE = new RegExp(`^${CHART}(,${CHART}){0,${MAX_CHARTS - 1}}$`);
 /** One request every two seconds per tab, with room for a few tabs. */
 const BARS_LIMIT = { route: { ttl: 60_000, limit: 150 } };
 const CANDLES_LIMIT = { route: { ttl: 60_000, limit: 60 } };
 const COVERAGE_LIMIT = { route: { ttl: 60_000, limit: 60 } };
 const SUMMARY_LIMIT = { route: { ttl: 60_000, limit: 60 } };
+/** Opening asks the one data connection for a contract, so it has less room than reading. */
+const OPEN_LIMIT = { route: { ttl: 60_000, limit: 20 } };
+const STAND_LIMIT = { route: { ttl: 60_000, limit: 60 } };
+/** A search runs beside the live prices of everybody. */
+const SEARCH_LIMIT = { route: { ttl: 60_000, limit: 60 } };
+const TIMES = Object.keys(CHART_TIMES);
+const NAME = /^[A-Z0-9&._ -]{1,40}$/;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const MOST_STRIKE = 10_000_000;
+
+export class OpenBody {
+  @ApiProperty({ required: false, description: 'The whole key, where it is known.', example: 'NSE_FNO:BANKNIFTY-JAN2027-62300-CE' })
+  @IsOptional()
+  @IsString()
+  @Matches(new RegExp(`^${KEY}$`))
+  key?: string;
+
+  @ApiProperty({ required: false, description: 'The share, index or underlying on the chart, as the app names it.', example: 'BANKNIFTY' })
+  @ValidateIf((o: OpenBody) => !o.key)
+  @IsString()
+  @Matches(NAME)
+  symbol?: string;
+
+  @ApiProperty({ required: false, description: 'With `strike` and `side`: the option on the chart.', example: '2027-01-25' })
+  @IsOptional()
+  @IsString()
+  @Matches(DAY)
+  expiry?: string;
+
+  @ApiProperty({ required: false, example: 62300 })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(MOST_STRIKE)
+  strike?: number;
+
+  @ApiProperty({ required: false, enum: ['CE', 'PE'] })
+  @IsOptional()
+  @IsIn(['CE', 'PE'])
+  side?: 'CE' | 'PE';
+
+  @ApiProperty({ enum: TIMES, description: 'The time of one candle on the chart.' })
+  @IsIn(TIMES)
+  time!: ChartTime;
+}
+
+export class StandQuery {
+  @ApiProperty({ example: 'NSE_FNO:BANKNIFTY-JAN2027-62300-CE' })
+  @IsString()
+  @Matches(new RegExp(`^${KEY}$`))
+  key!: string;
+
+  @ApiProperty({ enum: TIMES })
+  @IsIn(TIMES)
+  time!: ChartTime;
+}
+
+export class SearchQuery {
+  @ApiProperty({ required: false, example: 'BANKNIFTY 25 Jan 62,300' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  q?: string;
+
+  @ApiProperty({ enum: ['SHARE', 'FUTURE', 'OPTION'] })
+  @IsIn(['SHARE', 'FUTURE', 'OPTION'])
+  kind!: 'SHARE' | 'FUTURE' | 'OPTION';
+
+  @IsOptional()
+  @IsString()
+  @Matches(NAME)
+  underlying?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(DAY)
+  expiry?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  @Max(MOST_STRIKE)
+  strike?: number;
+
+  @IsOptional()
+  @IsIn(['CE', 'PE'])
+  side?: 'CE' | 'PE';
+}
 
 export class BarsQuery {
   @ApiProperty({ description: `Up to ${MAX_CHARTS} charts, each EXCHANGE:SYMBOL:MINUTES, with the start of the oldest wanted candle (epoch ms) on an update.`, example: 'NSE:RELIANCE:5,NSE_FNO:NIFTY-DEC2026-24000-CE:5' })
@@ -56,7 +145,7 @@ export class CoverageQuery {
 
   @IsOptional()
   @IsString()
-  @IsIn(['RECORDING', 'SUBSCRIBED_NO_TICKS', 'UNSUBSCRIBED_BUDGET', 'UNAVAILABLE_PROVIDER', 'MARKET_CLOSED', 'HIST_ONLY'])
+  @IsIn(['RECORDING', 'SUBSCRIBED_NO_TICKS', 'UNSUBSCRIBED_BUDGET', 'UNAVAILABLE_PROVIDER', 'MARKET_CLOSED', 'HIST_ONLY', 'NOT_COLLECTED'])
   state?: string;
 
   @IsOptional()
@@ -87,8 +176,9 @@ export function readCharts(charts: string): ChartRequest[] {
 
 /**
  * The footprint inside StartOva Intelligence: sold and bought volume at each price,
- * the side estimated. Read-only, market-wide, no user data. Three doors, in this
- * order: signed in, the Intelligence subscription, a server that may show market data.
+ * the side estimated. Market-wide; the one thing it writes is which contract a person
+ * opened. Three doors, in this order: signed in, the Intelligence subscription, a server
+ * that may show market data.
  */
 @ApiTags('Intelligence (footprint)')
 @ApiBearerAuth(SECURITY.bearer)
@@ -103,6 +193,31 @@ export class FootprintController {
   @Get('status')
   status() {
     return this.footprint.status();
+  }
+
+  /**
+   * "Open in Footprints": the instrument of a chart, found by the server from what the
+   * chart shows. A contract that is not collected is asked for, once for a person.
+   */
+  @Post('open')
+  @HttpCode(200)
+  @Throttle(OPEN_LIMIT)
+  open(@Req() req: { user: { sub: string } }, @Body() { time, ...ask }: OpenBody) {
+    return this.footprint.open(req.user.sub, ask, time);
+  }
+
+  /** How one instrument stands with its footprint. Starts nothing. */
+  @Get('instrument')
+  @Throttle(STAND_LIMIT)
+  stand(@Query() q: StandQuery) {
+    return this.footprint.stand(q.key, q.time);
+  }
+
+  /** Shares, futures and options by words and choices, collected or not. */
+  @Get('search')
+  @Throttle(SEARCH_LIMIT)
+  search(@Query() q: SearchQuery) {
+    return this.footprint.search({ ...q, limit: 100 });
   }
 
   /** Transparent coverage summary and filtered/paginated instrument state. */

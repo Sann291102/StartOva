@@ -41,6 +41,8 @@ export default defineConfig({
       'src/markets/watchlists.db.spec.ts',
       // The footprint: the Intelligence subscription, and a server that may show market data.
       'src/footprint/footprint.spec.ts',
+      'src/footprint/footprint-open.spec.ts',
+      'src/footprint/footprint-collection.db.spec.ts',
       // The autonomous scanner: the master switch defaulting OFF, the
       // market-data port routing each market to its own source and its own
       // venue clock, and the rule that a data fault is reported as our failure

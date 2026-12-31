@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import type { Vela } from '@luxalgo/vela';
 import { Button, Dialog, FreshnessStamp, SegmentedControl, Skeleton, TextInput, Unavailable, cn } from '@startova/ui';
 import { ChartFrame } from '@/components/charts/ChartFrame';
+import { OpenInFootprints } from '@/components/intelligence/footprint/OpenInFootprints';
 import { ChartSearch } from './ChartSearch';
 import { useChartEvents, useChartStyle, useCompare } from './useChartExtras';
 import type { ChartPriceLine } from '@/lib/charts/types';
@@ -111,6 +112,7 @@ export function ChartPart({ instrument, contract, contractPrice, lines, most, on
   const indicators = <Button variant="outline" onClick={() => setPicking(true)} disabled={!chart || all.length === 0}>Indicators{all.length > 0 && `, ${all.length}`}</Button>;
   const screenButton = <Button variant="outline" aria-pressed={full} onClick={() => setFull(!full)}>{full ? 'Leave full screen' : 'Full screen'}</Button>;
   const menu = <ChartMenu chart={chart} name={name} time={time} onOpen={contract ? undefined : onPage} />;
+  const footprints = <OpenInFootprints key={which} ask={contract ? (contract.expiry ? { symbol, expiry: contract.expiry, strike: contract.strike, side: contract.type } : null) : { symbol }} time={time} />;
   const above = full ? null : bar;
   const extras = !contract && onCompare && (
     <>
@@ -141,7 +143,7 @@ export function ChartPart({ instrument, contract, contractPrice, lines, most, on
               ))}
             </div>
             {indicators}
-            {above ? createPortal(<>{extras}{menu}</>, above) : extras}
+            {above ? createPortal(<>{footprints}{extras}{menu}</>, above) : <>{footprints}{extras}</>}
             <ChartSearch chart={chart} all={all} on={on} toggle={toggle} />
             <span className="ml-auto flex gap-1.5">{!above && menu}{screenButton}</span>
           </>
@@ -183,7 +185,7 @@ export function ChartPart({ instrument, contract, contractPrice, lines, most, on
           </div>
         )}
       </div>
-      {phone && <div className="flex flex-wrap gap-2 pt-2.5">{indicators}{extras}{menu}<Button variant="outline" aria-pressed={tools} onClick={() => setTools(!tools)} disabled={!chart}>{tools ? 'Close drawing' : 'Draw'}</Button>{screenButton}</div>}
+      {phone && <div className="flex flex-wrap gap-2 pt-2.5">{footprints}{indicators}{extras}{menu}<Button variant="outline" aria-pressed={tools} onClick={() => setTools(!tools)} disabled={!chart}>{tools ? 'Close drawing' : 'Draw'}</Button>{screenButton}</div>}
       {onCompare && choosing && <ChooseStock open title={`Compare with ${name}`} action="Compare" not={symbol} onClose={() => setChoosing(false)} onChosen={onCompare} />}
       <Picker open={picking} onClose={() => setPicking(false)} all={all} on={on} toggle={toggle} person={person} />
     </div>

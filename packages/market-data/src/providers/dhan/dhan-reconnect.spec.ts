@@ -193,4 +193,35 @@ describe('DhanMarketFeed reconnect policy', () => {
     expect(reconnected.sent.length).toBeGreaterThan(0);
     expect(reconnected.sent[0]).toContain('"SecurityId":"13"');
   });
+
+  describe('giving instruments back', () => {
+    const share = (id: number) => ({ symbol: `S${id}`, exchangeSegment: 'NSE_EQ' as const, securityId: String(id) });
+    const sent = () => sockets[sockets.length - 1]!.sent.map((s) => JSON.parse(s) as { RequestCode: number; InstrumentCount: number });
+    const open = () => { void feed.start(); sockets[sockets.length - 1]!.onopen?.(); };
+
+    it('ends each with the code of its own packets, so its place is free again', async () => {
+      open();
+      await feed.subscribe([share(1)], 'ticker'); await feed.subscribe([share(2)], 'quote'); await feed.subscribe([share(3)], 'full');
+      await feed.unsubscribe([share(1), share(2), share(3), share(4)]);
+      expect(sent().map((m) => m.RequestCode)).toEqual([15, 17, 21, 16, 18, 22]);
+      expect(feed.subscriptionCount).toBe(0);
+    });
+
+    it('one kind of packet at a time: the old one ends when another is asked for', async () => {
+      open();
+      await feed.subscribe([share(1)], 'full'); await feed.subscribe([share(1)], 'quote');
+      expect(sent().map((m) => m.RequestCode)).toEqual([21, 22, 17]);
+      expect(feed.subscriptionCount).toBe(1);
+      // The same kind again ends nothing.
+      await feed.subscribe([share(1)], 'quote');
+      expect(sent().map((m) => m.RequestCode)).toEqual([21, 22, 17, 17]);
+    });
+
+    it('a hundred in one message, never more', async () => {
+      open();
+      const many = Array.from({ length: 250 }, (_, i) => share(i + 1));
+      await feed.subscribe(many, 'full'); await feed.unsubscribe(many);
+      expect(sent().map((m) => [m.RequestCode, m.InstrumentCount])).toEqual([[21, 100], [21, 100], [21, 50], [22, 100], [22, 100], [22, 50]]);
+    });
+  });
 });

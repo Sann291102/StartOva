@@ -26,8 +26,10 @@ export type FootprintCoverageState =
   | 'UNSUBSCRIBED_BUDGET'
   | 'UNAVAILABLE_PROVIDER'
   | 'MARKET_CLOSED'
-  | 'HIST_ONLY';
-export const FOOTPRINT_TIMEFRAMES = [1, 5, 15] as const;
+  | 'HIST_ONLY'
+  /** On the provider's list and not asked for: outside the plan, or not on the list of shares. */
+  | 'NOT_COLLECTED';
+export const FOOTPRINT_TIMEFRAMES = [1, 5, 15, 60] as const;
 export type FootprintTimeframe = (typeof FOOTPRINT_TIMEFRAMES)[number];
 
 /** One packet of a source, for one stock or F&O contract on one exchange segment. */
@@ -57,6 +59,9 @@ export interface FootprintTrade {
   openInterest?: number;
   /** Change in open interest since the previous packet (F&O only). */
   oiDelta?: number;
+  /** The quote that stood right after it. */
+  bid?: number;
+  ask?: number;
 }
 
 export interface FootprintLevel {
@@ -84,6 +89,15 @@ export interface FootprintBar {
   oiDelta?: number;
   /** Count of trade-volume updates folded into this candle. */
   tradeCount?: number;
+  /** The last quote of this candle. */
+  bid?: number;
+  ask?: number;
+  /**
+   * What the exchange counted while nothing was heard, up to the first trade of this
+   * candle: the line was down, or the recording began. 0 is a candle without a hole;
+   * absent is not known. This volume has no price, so it is in no row.
+   */
+  missedVolume?: number;
 }
 
 const MINUTE = 60_000;
@@ -113,10 +127,33 @@ interface Last {
 /** Turns packets into trades with a side. Holds the previous packet of every stock. */
 export class FootprintSplitter {
   private readonly last = new Map<string, Last>();
+  private readonly gone = new Map<string, FootprintTick>();
 
   /** After a reconnect: what traded meanwhile has no known price, so it is left out. */
   reset(): void {
+    for (const [key, { tick }] of this.last) this.gone.set(key, tick);
     this.last.clear();
+  }
+
+  /** Nothing is asked for this stock any more: when it comes back it begins anew. */
+  forget(key: string): void {
+    const was = this.last.get(key);
+    if (was) this.gone.set(key, was.tick);
+    this.last.delete(key);
+  }
+
+  /**
+   * To be asked before `push`: what the exchange counted since the last packet that was
+   * heard, when this one is the first after a break. `known` is the count at that packet;
+   * without one of the same day it is null, and `counted` is everything of the day.
+   */
+  breakBefore(tick: FootprintTick): { counted: number; known: number | null } | null {
+    const sameDay = (was: FootprintTick | undefined) => !!was && istDay(was.tradedAt) === istDay(tick.tradedAt);
+    const held = this.last.get(tick.key)?.tick;
+    if (!inSession(tick.tradedAt) || sameDay(held)) return null;
+    const was = this.gone.get(tick.key);
+    this.gone.delete(tick.key);
+    return { counted: tick.dayVolume, known: !held && sameDay(was) ? was!.dayVolume : null };
   }
 
   push(tick: FootprintTick): FootprintTrade | null {
@@ -143,6 +180,8 @@ export class FootprintSplitter {
       buyVolume: buy ? volume : 0,
       ...(hasOi ? { openInterest: tick.openInterest } : {}),
       ...(oiDelta !== undefined ? { oiDelta } : {}),
+      ...(tick.bid !== undefined ? { bid: tick.bid } : {}),
+      ...(tick.ask !== undefined ? { ask: tick.ask } : {}),
     };
   }
 }
@@ -158,7 +197,7 @@ function isBuy(price: number, was: FootprintTick, direction: 1 | -1 | 0): boolea
 
 /** A new candle with the trade added; the given one is not changed. */
 export function addTrade(bar: FootprintBar | null, trade: FootprintTrade): FootprintBar {
-  const { price, sellVolume, buyVolume, openInterest, oiDelta } = trade;
+  const { price, sellVolume, buyVolume, openInterest, oiDelta, bid, ask } = trade;
   const next: FootprintBar = {
     time: bar?.time ?? trade.time,
     open: price,
@@ -168,6 +207,8 @@ export function addTrade(bar: FootprintBar | null, trade: FootprintTrade): Footp
     levels: [{ price, sellVolume, buyVolume }],
     ...(openInterest !== undefined ? { openInterest } : {}),
     ...(oiDelta !== undefined ? { oiDelta } : {}),
+    ...(bid !== undefined ? { bid } : {}),
+    ...(ask !== undefined ? { ask } : {}),
     ...(bar?.tradeCount !== undefined ? { tradeCount: 1 } : {}),
   };
   return mergeBars(bar, next);
@@ -195,6 +236,8 @@ export function mergeBars(first: FootprintBar | null, next: FootprintBar): Footp
   const hasOi = next.openInterest !== undefined || first.openInterest !== undefined;
   const hasOiDelta = next.oiDelta !== undefined || first.oiDelta !== undefined;
   const hasCount = next.tradeCount !== undefined || first.tradeCount !== undefined;
+  const hasMissed = next.missedVolume !== undefined || first.missedVolume !== undefined;
+  const bid = next.bid ?? first.bid, ask = next.ask ?? first.ask;
   const sideMethod = first.sideMethod ?? next.sideMethod;
   const dataKind = first.dataKind ?? next.dataKind;
   return {
@@ -209,6 +252,9 @@ export function mergeBars(first: FootprintBar | null, next: FootprintBar): Footp
     ...(hasOi ? { openInterest: next.openInterest ?? first.openInterest } : {}),
     ...(hasOiDelta ? { oiDelta: (first.oiDelta ?? 0) + (next.oiDelta ?? 0) } : {}),
     ...(hasCount ? { tradeCount: (first.tradeCount ?? 0) + (next.tradeCount ?? 0) } : {}),
+    ...(bid !== undefined ? { bid } : {}),
+    ...(ask !== undefined ? { ask } : {}),
+    ...(hasMissed ? { missedVolume: (first.missedVolume ?? 0) + (next.missedVolume ?? 0) } : {}),
   };
 }
 

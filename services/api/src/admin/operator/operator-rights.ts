@@ -31,6 +31,8 @@ export const OPERATOR_RIGHTS = {
   agents: ['owner', 'agents'],
   /** Let an agent trade, bind it to an account, put what it learned into use. */
   arm: ['owner'],
+  /** What the footprint recorder collects on the one data connection. */
+  collect: ['owner'],
   /** Suspend an account, admin rights, operators and their roles. */
   accounts: ['owner'],
 } as const satisfies Record<string, readonly OperatorRole[]>;

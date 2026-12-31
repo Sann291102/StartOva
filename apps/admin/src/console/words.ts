@@ -67,6 +67,7 @@ const ACTIONS: ReadonlyArray<[RegExp, string]> = [
   [/customers\/:id\/verification$/, 'Sent verification again'], [/customers\/:id\/password-reset$/, 'Sent a password reset'], [/customers\/:id\/sign-out$/, 'Signed out every device'],
   [/operators\/:id\/role$/, 'Changed a role'], [/operators\/:id\/enabled$/, 'Opened or closed an operator'], [/execution\/halt$/, 'Used the emergency stop'], [/execution\/flatten$/, 'Closed all agent positions'],
   [/profiles\/:id\/enabled$/, 'Armed or disarmed a profile'], [/profiles\/:id\/run$/, 'Ran a profile'], [/execution\/profiles$/, 'Changed a profile'], [/agent-trading$/, 'Changed agent paper trading'], [/promote$/, 'Promoted a proposal'], [/reject$/, 'Refused a proposal'],
+  [/footprint\/settings$/, 'Changed what footprints are collected'], [/footprint\/shares$/, 'Added a share to the footprints'], [/footprint\/shares\/remove$/, 'Took a share off the footprints'],
   [/learning\/run$/, 'Ran a learning cycle'], [/learning\/validate$/, 'Validated proposals'], [/notebook\/refresh$/, 'Rebuilt the brief'], [/notebook\/reconcile$/, 'Reconciled outcomes'], [/learning-quality\/:templateId\/seen$/, 'Looked at a question'],
   [/perceptors\/:id\/enabled$/, 'Switched a perceptor'], [/proposals\/:id\/resolve$/, 'Answered a proposal'], [/cognition\/run$/, 'Ran a pass'], [/session\/run$/, 'Ran the session check'], [/notifications\/cleanup$/, 'Cleaned old records'],
 ];

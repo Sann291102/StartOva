@@ -1,5 +1,5 @@
 /** The menu of the console, with the right each page asks for. The server decides; this only leaves out what it would refuse. */
-export type Right = 'look' | 'people' | 'help' | 'audit' | 'access' | 'billing' | 'messages' | 'agents' | 'arm' | 'accounts';
+export type Right = 'look' | 'people' | 'help' | 'audit' | 'access' | 'billing' | 'messages' | 'agents' | 'arm' | 'collect' | 'accounts';
 
 export interface Place {
   href: string;
@@ -38,6 +38,7 @@ export const PLACES: ReadonlyArray<ReadonlyArray<Place>> = [
   [
     { href: '/system', label: 'Health', right: 'look', icon: 'M3 12h4l3-8 4 16 3-8h4', also: 'services requests jobs' },
     { href: '/price-display', label: 'Price display', right: 'look', icon: 'M4 20V10M10 20V4M16 20v-7M21 20H3', also: 'market data people who saw prices' },
+    { href: '/footprints', label: 'Footprints', right: 'look', icon: 'M4 4h6v5H4zM4 11h6v3H4zM4 16h6v4H4zM14 4h6v3h-6zM14 9h6v5h-6zM14 16h6v4h-6z', also: 'collection options futures shares list order flow' },
     { href: '/audit', label: 'Audit', right: 'audit', icon: 'M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z', also: 'log events sign-ins' },
     { href: '/knowledge', label: 'Knowledge', right: 'agents', icon: 'M6 6m-2.5 0a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M18 8m-2.5 0a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M10 18m-2.5 0a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0M8.5 6.5l7 1M7 8.300l2.300 7.300M16.500 10l-5 6', also: 'graph vault' },
     { href: '/rules', label: 'Rules', right: 'agents', icon: 'M4 8h10M18 8h2M4 16h2M10 16h10M14 8a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 16a2 2 0 1 0 4 0 2 2 0 1 0-4 0', also: 'learned rules' },

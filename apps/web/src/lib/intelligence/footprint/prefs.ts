@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { FootprintChart, FootprintMinutes, FootprintStatus } from './api';
+import { isFootprintKey } from './open';
 
 /** What a person chose for this view. A matter of this screen, so this browser keeps it. */
 export interface FootprintPrefs {
@@ -13,7 +14,7 @@ export interface FootprintPrefs {
 export const CHARTS = 4;
 export const STEPS = [1, 2, 5, 10, 20, 50] as const;
 export const RATIOS = [2, 3, 4, 5] as const;
-export const MINUTES: readonly FootprintMinutes[] = [1, 5, 15];
+export const MINUTES: readonly FootprintMinutes[] = [1, 5, 15, 60];
 const STORE = 'startova.footprint';
 const FIRST: FootprintPrefs = { charts: [], steps: null, ratio: 3 };
 
@@ -22,7 +23,7 @@ export function readPrefs(raw: string | null): FootprintPrefs {
   try {
     const v = JSON.parse(raw ?? '{}') as Partial<FootprintPrefs>;
     return {
-      charts: (Array.isArray(v.charts) ? v.charts : []).filter((c) => /^(NSE|BSE):[A-Z0-9&_-]{1,30}$/.test(c?.key) && MINUTES.includes(c.minutes)).slice(0, CHARTS).map(({ key, minutes }) => ({ key, minutes })),
+      charts: (Array.isArray(v.charts) ? v.charts : []).filter((c) => isFootprintKey(c?.key) && MINUTES.includes(c.minutes)).slice(0, CHARTS).map(({ key, minutes }) => ({ key, minutes })),
       steps: (STEPS as readonly unknown[]).includes(v.steps) ? v.steps! : null,
       ratio: (RATIOS as readonly unknown[]).includes(v.ratio) ? v.ratio! : FIRST.ratio,
     };
@@ -58,11 +59,20 @@ export function chartsFor(symbol: string, stocks: readonly SectorStock[], instru
   return [symbol, ...near.map((s) => s.symbol)].slice(0, CHARTS).map((s): FootprintChart => ({ key: known.get(s) ?? `NSE:${s}`, minutes: 5 }));
 }
 
-/** The chosen charts that are still recorded; empty places get the next stocks: first one company on both exchanges, then others. */
+/**
+ * The chosen charts that are still recorded. Empty places get the nearest futures of the
+ * indices, one for each index, and without those the next stocks: first one company on
+ * both exchanges, then others.
+ */
 export function chartsToShow(chosen: readonly FootprintChart[], instruments: FootprintStatus['instruments']): FootprintChart[] {
   const known = new Set(instruments.map((i) => i.key));
   const kept = chosen.filter((c) => known.has(c.key));
-  const first = instruments[0]?.symbol;
-  const next = [...instruments.filter((i) => i.symbol === first), ...instruments.filter((i) => i.symbol !== first && i.exchange === 'NSE'), ...instruments.filter((i) => i.symbol !== first && i.exchange === 'BSE')].filter((i) => !kept.some((c) => c.key === i.key));
+  const indices = new Map<string, FootprintStatus['instruments'][number]>();
+  for (const i of instruments) {
+    const has = i.instrumentType === 'INDEX_FUT' && i.underlying ? indices.get(i.underlying) : undefined;
+    if (i.instrumentType === 'INDEX_FUT' && i.underlying && (!has || (i.expiry ?? '') < (has.expiry ?? ''))) indices.set(i.underlying, i);
+  }
+  const shares = instruments.filter((i) => i.exchange === 'NSE' || i.exchange === 'BSE'), first = shares[0]?.symbol;
+  const next = [...Array.from(indices.values()), ...shares.filter((i) => i.symbol === first), ...shares.filter((i) => i.symbol !== first && i.exchange === 'NSE'), ...shares.filter((i) => i.symbol !== first && i.exchange === 'BSE')].filter((i) => !kept.some((c) => c.key === i.key));
   return [...kept, ...next.map((i): FootprintChart => ({ key: i.key, minutes: 5 }))].slice(0, CHARTS);
 }

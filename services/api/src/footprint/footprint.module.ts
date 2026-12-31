@@ -3,6 +3,7 @@ import { IntelligenceAccessGuard } from '../workstation/intelligence-access.guar
 import { WorkstationModule } from '../workstation/workstation.module';
 import { FootprintAccessService, FootprintGuard } from './footprint.access';
 import { FootprintAccessController, FootprintController } from './footprint.controller';
+import { FootprintCollectionService } from './footprint-collection.service';
 import { FootprintRetentionService } from './footprint-retention.service';
 import { FootprintService } from './footprint.service';
 
@@ -11,7 +12,8 @@ import { FootprintService } from './footprint.service';
   // CommonModule (provides LeaderElectionService) and PrismaModule are @Global().
   imports: [WorkstationModule],
   controllers: [FootprintController, FootprintAccessController],
-  providers: [FootprintService, FootprintAccessService, FootprintGuard, FootprintRetentionService, IntelligenceAccessGuard],
-  exports: [FootprintService],
+  providers: [FootprintService, FootprintCollectionService, FootprintAccessService, FootprintGuard, FootprintRetentionService, IntelligenceAccessGuard],
+  // The console reads and sets the collection; the collection knows nothing of the console.
+  exports: [FootprintService, FootprintCollectionService],
 })
 export class FootprintModule {}

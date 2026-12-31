@@ -25,6 +25,9 @@ async function enter(page: Page, request: APIRequestContext, email: string) {
 const ask = async (request: APIRequestContext, token: string | null, path: string) => request.get(`${API}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
 const shot = async (page: Page, name: string) => { if (SHOTS) { await page.waitForTimeout(700); await page.screenshot({ path: `${SHOTS}/${name}.png` }); } };
 const tiles = (page: Page) => page.getByTestId('fp-tile');
+/** Four shares as the person's own charts: without a choice the futures of the indices come first. */
+const SHARES = ['NSE:TESTONE', 'BSE:TESTONE', 'NSE:TESTTWO', 'NSE:TESTTHREE'];
+const chooseShares = (page: Page) => page.evaluate((keys) => localStorage.setItem('startova.footprint', JSON.stringify({ charts: keys.map((key) => ({ key, minutes: 5 })), steps: null, ratio: 3 })), SHARES);
 const DATA = ['/footprint/status', '/footprint/bars?charts=NSE:TESTONE:5', '/footprint/candles?key=NSE:TESTONE&tf=5'];
 
 test.describe('open market', () => {
@@ -41,7 +44,10 @@ test.describe('open market', () => {
     await expect(page).toHaveURL(/view=footprint/);
 
     await expect(tiles(page)).toHaveCount(4);
-    expect(await tiles(page).evaluateAll((all) => all.map((t) => t.getAttribute('data-key')))).toEqual(['NSE:TESTONE', 'BSE:TESTONE', 'NSE:TESTTWO', 'NSE:TESTTHREE']);
+    expect(await tiles(page).evaluateAll((all) => all.map((t) => t.getAttribute('data-key')))).toEqual(['NSE_FNO:NIFTY-TEST-FUT', 'NSE:TESTONE', 'BSE:TESTONE', 'NSE:TESTTWO']);
+    await chooseShares(page);
+    await page.reload();
+    await expect(tiles(page).first()).toHaveAttribute('data-key', SHARES[0]!);
     for (const t of await tiles(page).all()) await expect(t).toHaveAttribute('data-rows', 'true');
     await expect(page.locator('[data-chart-engine="vela"] canvas').first()).toBeVisible();
     await expect(page.getByTestId('fp-estimated')).toBeVisible();
@@ -71,9 +77,10 @@ test.describe('open market', () => {
     await tiles(page).nth(1).getByRole('button', { name: '1m', exact: true }).click();
     await expect(tiles(page).nth(1)).toHaveAttribute('data-minutes', '1');
     await expect(tiles(page).nth(0)).toHaveAttribute('data-minutes', '5');
-    await tiles(page).nth(3).getByRole('button', { name: /^Change the stock/ }).click();
-    const pick = page.getByRole('dialog', { name: 'Choose a stock' });
-    await pick.getByLabel('Search the recorded stocks').fill('four');
+    await tiles(page).nth(3).getByRole('button', { name: /^Change the instrument/ }).click();
+    const pick = page.getByRole('dialog', { name: 'Choose an instrument' });
+    await pick.getByRole('tab', { name: 'Shares' }).click();
+    await pick.getByLabel('Search instruments').fill('four');
     await expect(pick.getByTestId('fp-found').getByRole('button')).toHaveCount(2);
     await shot(page, 'desktop-search');
     await pick.getByRole('button', { name: /TESTFOUR.*BSE/ }).click();
@@ -129,6 +136,7 @@ test.describe('open market', () => {
     await enter(page, request, INSIDE!);
     const token = await accessToken(page);
     await grantIntelligence(request, token);
+    await chooseShares(page);
     await page.goto('/intelligence?view=footprint');
     await passDisciplineGate(page);
     const tile = tiles(page).first(), card = tile.getByTestId('fp-candle'), plot = tile.locator('[data-chart-engine="vela"]');
@@ -227,6 +235,7 @@ test.describe('open market', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await enter(page, request, INSIDE!);
     await grantIntelligence(request, await accessToken(page));
+    await chooseShares(page);
     await page.goto('/intelligence?view=footprint');
     await passDisciplineGate(page);
     await expect(tiles(page)).toHaveCount(1);
@@ -279,7 +288,7 @@ test.describe('open market', () => {
     await other.goto('/intelligence');
     await passDisciplineGate(other);
     const views = other.getByRole('navigation', { name: 'View' });
-    await expect(views.getByRole('link')).toHaveText(['Stage', 'List', 'Agents', 'Footprint', 'In motion']);
+    await expect(views.getByRole('link')).toHaveText(['Stage', 'List', 'Agents', 'Institutional Traders', 'Footprint', 'In motion']);
     await expect(views.getByRole('link', { name: 'Stage' })).toHaveAttribute('aria-current', 'page');
     await views.getByRole('link', { name: 'Footprint' }).click();
     await expect(tiles(other).first()).toHaveAttribute('data-rows', 'true');
