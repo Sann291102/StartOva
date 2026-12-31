@@ -288,7 +288,7 @@ test.describe('open market', () => {
     await other.goto('/intelligence');
     await passDisciplineGate(other);
     const views = other.getByRole('navigation', { name: 'View' });
-    await expect(views.getByRole('link')).toHaveText(['Stage', 'List', 'Agents', 'Footprint', 'In motion']);
+    await expect(views.getByRole('link')).toHaveText(['Stage', 'List', 'Agents', 'Institutional Traders', 'Footprint', 'In motion']);
     await expect(views.getByRole('link', { name: 'Stage' })).toHaveAttribute('aria-current', 'page');
     await views.getByRole('link', { name: 'Footprint' }).click();
     await expect(tiles(other).first()).toHaveAttribute('data-rows', 'true');
