@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { Tag, cn } from '@startova/ui';
-import { chartHref } from '@/lib/account/chart-href';
+import { chartHref, orderChart, positionChart } from '@/lib/account/chart-href';
 import { said } from '@/lib/account/said';
 import type { Who } from '@/lib/account/words';
 import { inr } from '@/lib/format';
@@ -10,7 +10,7 @@ import { useLiveMarks } from '@/lib/live/useLiveMarks';
 import { useInvalidateTradingData, useOrders, usePositions, useTrades } from '@/lib/query/usePortfolio';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
 
-export { chartHref };
+export { chartHref, orderChart, positionChart };
 
 /** Signed rupees with direction in colour and sign. */
 export function Money({ value, digits = 0 }: { value: number; digits?: 0 | 2 }) {

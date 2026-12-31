@@ -97,6 +97,8 @@ interface DrawingBase {
    * only by pushing other labels out.
    */
   label?: string;
+  /** Its name is placed before every other one, wherever it stands in the list: what the picture is about must not lose it. */
+  nameFirst?: true;
 }
 
 /**
@@ -614,7 +616,10 @@ export function labelBoxFor(
   return clampBox({ x: x - w, y: right.y - LABEL_GAP - h, w, h }, view);
 }
 
-/** A note may step further out when its place is taken: its dotted line still ties it to its bar. */
+/**
+ * A note may step further out when its place is taken: its dotted line still ties it to its bar.
+ * So may the name of a moment, along its own upright line.
+ */
 function stepOut(box: LabelBox, side: NoteDrawing['side'], placed: readonly PlacedLabel[], view: DrawingViewport): LabelBox {
   const step = (side === 'below' ? 1 : -1) * (box.h + 2);
   for (let i = 0, at = box; i < 4; i++, at = { ...at, y: at.y + step }) {
@@ -640,7 +645,8 @@ function stepOut(box: LabelBox, side: NoteDrawing['side'], placed: readonly Plac
  * Priority is input order. Callers put the drawings they most want named first;
  * detectors emit oldest-first, so on a crowded chart the older structure keeps
  * its name and the newest loses it. That is a real trade-off and it is the
- * caller's to make by ordering the array, not this function's to guess.
+ * caller's to make by ordering the array, not this function's to guess. Where the
+ * order is that of a story, `nameFirst` says which names come before it.
  */
 export function layoutDrawingLabels(
   drawings: readonly ChartDrawing[],
@@ -649,13 +655,13 @@ export function layoutDrawingLabels(
 ): PlacedLabel[] {
   const placed: PlacedLabel[] = [];
 
-  for (const drawing of drawings) {
+  for (const drawing of [...drawings.filter((d) => d.nameFirst), ...drawings.filter((d) => !d.nameFirst)]) {
     const text = drawing.label?.trim();
     if (!text) continue;
 
     const wanted = labelBoxFor(drawing, view, measure(text));
     if (!wanted) continue;
-    const box = drawing.kind === 'note' ? stepOut(wanted, drawing.side, placed, view) : wanted;
+    const box = drawing.kind === 'note' ? stepOut(wanted, drawing.side, placed, view) : drawing.kind === 'mark' ? stepOut(wanted, 'below', placed, view) : wanted;
     if (placed.some((p) => overlaps(p.box, box))) continue;
 
     placed.push({

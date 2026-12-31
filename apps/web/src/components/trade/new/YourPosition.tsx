@@ -12,7 +12,7 @@ import { PRODUCT, sideOf } from '@/lib/account/words';
 import { fmt } from '@/lib/format';
 
 /** What the person holds of the chart that is open, with their own stop and exit (board "Trade-Positions"). */
-export function YourPosition({ account, symbol }: { account: ReturnType<typeof useAccount>; symbol: string | null }) {
+export function YourPosition({ account, symbol, onSetup }: { account: ReturnType<typeof useAccount>; symbol: string | null; /** Tara draws the setup of the agent's trade on the chart. Left out while there is none. */ onSetup?: () => void }) {
   const [asked, setAsked] = useState<Asked | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
   const { open, orders, trades } = account;
@@ -30,6 +30,7 @@ export function YourPosition({ account, symbol }: { account: ReturnType<typeof u
             <Button variant="danger" onClick={() => setAsked({ what: 'exit', row: p })}>Exit now</Button>
             <Button variant="outline" onClick={() => setAdding(p.id)}>Add quantity</Button>
           </div>
+          {p.agent && onSetup && <Button variant="outline" onClick={onSetup}>Tara, draw the setup</Button>}
         </section>
       ))}
       {held.length > 0 && <LineKey stop={own.some((o) => o.stop)} exit={own.some((o) => o.exit)} />}
