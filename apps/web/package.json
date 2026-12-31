@@ -13,6 +13,7 @@
   "dependencies": {
     "@luxalgo/vela": "0.11.4",
     "@startova/indicators": "*",
+    "@startova/strategy-core": "*",
     "@startova/types": "*",
     "@startova/ui": "*",
     "@stripe/react-stripe-js": "^7.1.0",

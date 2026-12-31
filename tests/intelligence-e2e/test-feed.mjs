@@ -7,6 +7,9 @@
  * story with `/test/story?symbol=TESTTWO&part=rise`, then `&part=fall`, and without `part` no longer), so a journey can say to the paisa what a paper
  * account must hold.
  *
+ * `/test/setup?symbol=TESTTWO` gives a symbol (and its options) the candles of one complete setup of the
+ * institutional rulebook, whose return to the block is at noon of the newest trading day; `&off=1` takes it back.
+ *
  * Run: node test-feed.mjs [port] [many] [closed], and point DHAN_LIVE_URL and FEED_PROXY_TARGET
  * of an isolated stack at it. With `many` there are 205 more TEST stocks, some ETFs
  * and commodities, to look at full pages and to measure them. The four indices have an
@@ -169,6 +172,30 @@ const storyBars = (base, corners) => {
   return Array.from({ length: n }, (_, i) => { const [open, close] = [level(i - 1), level(i)], wick = base * 0.003 * (1 + Math.abs(wave(i))); return { timestamp: midnight - (110 - i) * 86_400_000, open, close, high: Math.max(open, close) + wick, low: Math.min(open, close) - wick, volume: 1000 + i * 10 }; });
 };
 
+/** Symbols that show the setup of the rulebook, and its candles as they are asserted in services/api (institutional/test-candles.ts). */
+const setups = new Set();
+const SETUP_BARS = [[106, 106.6, 104.8, 105], [105, 105.4, 102.6, 103], [103, 103.4, 100.1, 101], [101, 103.6, 100.8, 103.2], [103.2, 105, 102.8, 104.6], [104.6, 105.2, 103.8, 104], [104, 104.3, 102, 102.4], [102.4, 102.8, 100, 100.9], [100.9, 102.9, 100.7, 102.4], [102.4, 102.8, 101.2, 101.5], [101.5, 101.8, 98.2, 100.8], [100.8, 101.6, 100.3, 100.6], [100.6, 103.6, 100.5, 103.4], [103.4, 106.8, 103.2, 106.5], [106.5, 108, 105.9, 107.6], [107.6, 108.2, 106.4, 106.8], [106.8, 107, 104.6, 104.9], [104.9, 105.1, 102.6, 102.9], [102.9, 103.2, 101.2, 102.6]];
+const setupCandles = (price, interval) => {
+  const FIVE = 300_000, DAY = 86_400_000, weekend = (t) => [0, 6].includes(new Date(t + 19_800_000).getUTCDay());
+  let noon = Date.parse(`${today()}T12:00:00+05:30`);
+  while (weekend(noon) || noon + FIVE > Date.now()) noon -= DAY;
+  const open = noon - 165 * 60_000, start = noon - (SETUP_BARS.length - 1) * FIVE, out = [], add = (t, o, h, l, c, v) => out.push([t, o, h, l, c, v]);
+  for (let d = 9; d >= 1; d--) {
+    const wave = (i) => 104 + (9 - d) * 0.6 + Math.sin((i / 75) * 2 * Math.PI) * 5 + (i / 75) * 0.6;
+    for (let i = 0; i < 75; i++) add(open - d * DAY + i * FIVE, wave(i), Math.max(wave(i), wave(i + 1)) + 0.5, Math.min(wave(i), wave(i + 1)) - 0.5, wave(i + 1), 1000);
+  }
+  for (let t = open, i = 0; t < start; t += FIVE, i++) add(t, ...(i === 5 ? [107, 115, 106, 106.6] : i % 2 ? [107, 108, 106, 106.6] : [106.6, 107.9, 106.1, 107]), 1000);
+  SETUP_BARS.forEach((r, i) => add(start + i * FIVE, ...r, 1500));
+  // The newest price of the feed is that of the last candle.
+  const scale = price / 102.6, size = { '15m': 3, '1h': 12 }[interval] ?? 1, bars = [];
+  for (const [t, o, h, l, c, v] of out) {
+    const last = bars.at(-1), at = t - ((t - open) % (size * FIVE) + size * FIVE) % (size * FIVE);
+    if (size > 1 && last?.timestamp === at) Object.assign(last, { high: Math.max(last.high, h * scale), low: Math.min(last.low, l * scale), close: c * scale, volume: last.volume + v });
+    else bars.push({ timestamp: at, open: o * scale, high: h * scale, low: l * scale, close: c * scale, volume: v });
+  }
+  return bars;
+};
+
 /** Sixty completed days that swing one percent around the fixed price; with `many` a year, and shorter candles too. */
 const candles = (symbol, interval = '1d', price = null) => {
   const { indices, sectors, stocks, etfs, commodities } = snapshot();
@@ -232,13 +259,21 @@ createServer((req, res) => {
   }
   // The chart draws nothing from any other source, which is right; only here is the name borrowed.
   const ask = Object.fromEntries(url.searchParams);
+  if (url.pathname === '/test/setup') {
+    if (ask.off) setups.delete(ask.symbol); else setups.add(ask.symbol);
+    return json({ setups: [...setups] });
+  }
+  if (url.pathname === '/candles' && setups.has(ask.symbol) && ask.interval !== '1d') {
+    const q = [...snapshot().indices, ...snapshot().stocks].find((x) => x.symbol === ask.symbol);
+    return json({ candles: q ? setupCandles(q.ltp, ask.interval) : [], source: 'dhan' });
+  }
   if (url.pathname === '/candles') return json({ candles: candles(ask.symbol ?? '', ask.interval), source: 'dhan' });
   if (url.pathname === '/optionchain/expirylist') return json({ expiries: LOTS[ask.symbol] ? expiries() : [] });
   if (url.pathname === '/optionchain') return json(chain(ask.symbol, ask.expiry) ?? { spot: null, strikes: [], resolvedExpiry: null });
   if (url.pathname === '/candles/option' || url.pathname === '/instrument/option') {
     const row = expiries().includes(ask.expiry) ? chain(ask.symbol, ask.expiry)?.strikes.find((x) => x.strike === Number(ask.strike)) : undefined;
     const leg = ask.type === 'CE' ? row?.ce : row?.pe;
-    if (url.pathname === '/candles/option') return json({ candles: leg ? candles(ask.symbol, ask.interval, leg.previousClose) : [], source: leg ? 'dhan' : 'none' });
+    if (url.pathname === '/candles/option') return json({ candles: !leg ? [] : setups.has(ask.symbol) && ask.interval !== '1d' ? setupCandles(leg.ltp, ask.interval) : candles(ask.symbol, ask.interval, leg.previousClose), source: leg ? 'dhan' : 'none' });
     const id = [ask.symbol, ask.expiry, ask.strike, ask.type].join('-');
     return json({ instrument: leg ? { securityId: `T${id}`, exchangeSegment: 'NSE_FNO', dhanInstrument: 'OPTIDX', lotSize: LOTS[ask.symbol], tickSize: 5, tradingSymbol: id, displayName: `${ask.symbol} ${ask.expiry} ${ask.strike} ${ask.type === 'CE' ? 'CALL' : 'PUT'}`, underlying: ask.symbol, expiry: ask.expiry, strike: Number(ask.strike), optionType: ask.type } : null });
   }

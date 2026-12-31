@@ -3,6 +3,9 @@ import { ApiError } from '@/lib/api';
 /** The server answered, and the answer is no. */
 export class Refused extends Error {}
 
+/** For an order that was sent again after a lost answer. The window stays open, because a person who wants a second one presses again. */
+export const ARRIVED_BEFORE = 'Your order had arrived the first time, so no second one was placed.';
+
 const sentence = (text: string) => {
   const t = text.trim().replace(/\s+—\s+/g, ', ');
   return /[.!?]$/.test(t) ? t : `${t}.`;

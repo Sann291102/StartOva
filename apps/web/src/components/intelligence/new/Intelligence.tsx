@@ -22,12 +22,13 @@ import { Stage } from './Stage';
 import { StageList } from './StageList';
 import { useStageDay } from './useStageDay';
 
-/** The moving pictures come when their tab is opened. */
+/** These two come when their tab is opened. */
+const InstitutionalTraders = dynamic(() => import('./InstitutionalTraders').then((m) => m.InstitutionalTraders), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 const Motion = dynamic(() => import('../motion/Motion').then((m) => m.Motion), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 
 /** A symbol in a link: the characters the API accepts for a record. */
 const SYMBOL = /^[A-Z0-9&_-]{1,30}$/;
-const VIEWS = [['stage', 'Stage'], ['list', 'List'], ['agents', 'Agents'], ['footprint', 'Footprint'], ['motion', 'In motion']] as const;
+const VIEWS = [['stage', 'Stage'], ['list', 'List'], ['agents', 'Agents'], ['institutional', 'Institutional Traders'], ['footprint', 'Footprint'], ['motion', 'In motion']] as const;
 type View = (typeof VIEWS)[number][0];
 const SHADE = 'startova.stage';
 
@@ -145,6 +146,7 @@ function Screen() {
   let body: ReactNode;
   if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} />;
   else if (view === 'agents') body = <Agents day={day} onOpen={open} />;
+  else if (view === 'institutional') body = <InstitutionalTraders onOpen={open} />;
   else if (view === 'footprint') body = <Footprint key={opened?.key ?? stock ?? ''} shade={dark ? 'dark' : 'light'} phone={phone} stock={opened ? null : stock} opened={opened} onOpened={(key, time) => set({ key, time, stock: null }, true)} stocks={day.stocks} waiting={q.isPending} onAll={() => set({ stock: null, key: null, time: null }, true)} onOpen={open} />;
   else if (view === 'motion') body = <Motion phone={phone} dark={dark} onOpen={open} />;
   else if (params.get('view') === 'footprint' && footprint.isPending) body = <Skeleton className="h-[560px] w-full" />;
@@ -156,7 +158,7 @@ function Screen() {
   else body = <Stage day={day} keep={keep} filter={[query, side, sector, setup].join('|')} found={found} dark={dark} guide={guide} onGuide={setGuide} onOpen={open} onLine={openLine} lineOpens={recorded ? 'footprint' : 'record'} fresh={ok.marketOpen && ok.sessionLive && live.feed !== 'stale' && live.feed !== 'unavailable' && !ok.stale} onClear={clear} foot={foot} phone={phone} />;
 
   const missing = missingHistory(res);
-  const tools = !symbol && view !== 'agents' && view !== 'footprint' && view !== 'motion';
+  const tools = !symbol && view !== 'agents' && view !== 'institutional' && view !== 'footprint' && view !== 'motion';
   return (
     <div data-testid="intel-screen" data-stage={dark ? 'dark' : 'light'} className={cn('stage flex min-h-[calc(100dvh-83px)] flex-col px-2 max-[760px]:px-4 max-[760px]:pb-32', full && 'fixed inset-0 z-40 overflow-auto')}>
       {!symbol && (

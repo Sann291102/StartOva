@@ -144,6 +144,8 @@ export function describeAction(a: AssistantAction): string {
       return describeLevels(a);
     case 'chartStudy':
       return a.op === 'remove' ? `Remove: ${STUDY_WORDS[a.study].name}` : STUDY_WORDS[a.study].label;
+    case 'agentSetup':
+      return a.op === 'draw' ? 'Draw the setup of the agent’s trade' : 'Remove the setup of the agent’s trade';
     case 'setNarration':
       return `Switch to ${NARRATION_MODES.find((m) => m.id === a.mode)?.label ?? a.mode} mode`;
     case 'setMotion':

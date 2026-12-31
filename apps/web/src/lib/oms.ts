@@ -1,4 +1,5 @@
 import { api, apiFetch, getToken } from './api';
+import { sendOnce } from './orders/send-once';
 
 /**
  * Paper Trading OMS client — talks to services/api's `/sim/*` routes (the
@@ -96,6 +97,8 @@ export interface OrderDto extends OrderAttribution {
   marginBlocked?: string;
   rejectReason: string | null;
   placedAt: string;
+  /** Sent again after a lost answer: this is the order of the first time, and no second one was placed. */
+  alreadyPlaced?: true;
   instrument?: { symbol: string; displayName: string; lotSize: number };
   /**
    * Set when an autonomous agent produced this order, never when a person did.
@@ -215,6 +218,8 @@ export interface PortfolioSummary {
 
 export interface HoldingDto {
   id: string;
+  /** Only after a sale that was sent again: no second one was made. */
+  alreadyPlaced?: true;
   instrumentId: string;
   symbol: string;
   displayName: string;
@@ -235,6 +240,8 @@ export interface HoldingDto {
 
 export interface TradeHistoryRow extends OrderAttribution {
   id: string;
+  /** The order that closed it. */
+  orderId: string;
   instrumentId: string;
   symbol: string;
   displayName: string;
@@ -421,7 +428,7 @@ export function parseOptionSymbol(symbol: string): ParsedOptionSymbol | null {
 }
 
 export function placeOrder(req: PlaceOrderRequest): Promise<OrderDto> {
-  return api('/sim/orders', { method: 'POST', body: JSON.stringify(req) });
+  return sendOnce(['order', req], (idempotencyKey) => api('/sim/orders', { method: 'POST', body: JSON.stringify({ ...req, idempotencyKey }) }));
 }
 
 export function fetchOrders(status?: OrderStatus[]): Promise<OrderDto[]> {
@@ -468,9 +475,14 @@ export function fetchPortfolio(): Promise<PortfolioSummary> {
   return api('/sim/portfolio');
 }
 
-/** Closes all of it, or `quantity` of it. The server refuses more than is held, so it never opens the other side. */
+/**
+ * Closes all of it, or `quantity` of it. The server refuses more than is held, so it never opens the other side.
+ * Only a part needs a key: all of it cannot be closed twice, and what is bought back later must close as well.
+ */
 export function exitPosition(instrumentId: string, productType: ProductType = 'MIS', quantity?: number): Promise<OrderDto> {
-  return api(`/sim/positions/${instrumentId}/exit?productType=${productType}${quantity ? `&quantity=${quantity}` : ''}`, { method: 'POST' });
+  const path = `/sim/positions/${instrumentId}/exit?productType=${productType}`;
+  if (!quantity) return api(path, { method: 'POST' });
+  return sendOnce(['exit', instrumentId, productType, quantity], (idempotencyKey) => api(`${path}&quantity=${quantity}`, { method: 'POST', body: JSON.stringify({ idempotencyKey }) }));
 }
 
 /** One answer for each position: a refused or failed exit does not stop the others. */
@@ -493,7 +505,7 @@ export function fetchHoldings(): Promise<HoldingDto[]> {
 }
 
 export function sellHolding(instrumentId: string, quantity: number): Promise<HoldingDto | null> {
-  return api(`/sim/holdings/${instrumentId}/sell`, { method: 'POST', body: JSON.stringify({ quantity }) });
+  return sendOnce(['sell', instrumentId, quantity], (idempotencyKey) => api(`/sim/holdings/${instrumentId}/sell`, { method: 'POST', body: JSON.stringify({ quantity, idempotencyKey }) }));
 }
 
 // -------------------------------------------------------------- trade history

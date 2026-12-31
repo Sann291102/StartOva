@@ -41,6 +41,8 @@ export interface TradeHistoryFilters {
 
 export interface TradeHistoryRow {
   id: string;
+  /** The order that closed it: the chart asks for its setup by this. */
+  orderId: string;
   instrumentId: string;
   symbol: string;
   displayName: string;
@@ -148,6 +150,7 @@ export class TradeHistoryService {
       quantity: closedQuantity,
       entryPrice: round2(entryPrice),
       exitPrice: round2(fillPrice),
+      orderId: t.orderId,
       netPnl: round2(realizedPnl),
       charges: round2(Number(t.charges)),
       executedAt: t.executedAt.toISOString(),

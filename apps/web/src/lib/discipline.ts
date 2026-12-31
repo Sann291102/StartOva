@@ -1,5 +1,6 @@
 import { api, apiFetch, ApiError } from './api';
 import type { OrderDto, PlaceOrderRequest } from './oms';
+import { sendOnce } from './orders/send-once';
 
 /**
  * Discipline session client — talks to services/api's `/discipline/*` routes
@@ -150,7 +151,13 @@ export interface PlaceOrderWithOverride extends PlaceOrderRequest {
  * status, so this issues the request directly to read the 409's body — the
  * override token and the enforced timings live in there.
  */
-export async function placeOrderWithDiscipline(req: PlaceOrderWithOverride): Promise<OrderDto> {
+export function placeOrderWithDiscipline(req: PlaceOrderWithOverride): Promise<OrderDto> {
+  // The reason that a limit asked for does not make it another order.
+  const { overrideToken: _token, overrideReason: _reason, ...order } = req;
+  return sendOnce(['order', order], (idempotencyKey) => send({ ...req, idempotencyKey }));
+}
+
+async function send(req: PlaceOrderWithOverride & { idempotencyKey: string }): Promise<OrderDto> {
   const res = await apiFetch('/sim/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(req) });
 
   if (res.status === 409) {

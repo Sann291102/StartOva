@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { RULEBOOK, findInstitutionalSetups } from '@startova/strategy-core';
 import { evaluateCompliance } from '../../ai/compliance/compliance.rules';
 import { ILLUSTRATION_IDS, illustration } from './charts';
 import { LESSONS, TEMPLATES, curriculumProblems, templatesForLesson } from './index';
@@ -60,6 +61,27 @@ describe('curriculum structure', () => {
       for (const a of chart.annotations) expect(evaluateCompliance(a.label).decision, `${id}: ${a.label}`).toBe('allow');
       expect(evaluateCompliance(chart.caption).decision, id).toBe('allow');
     }
+  });
+});
+
+describe('the seven steps are taught as the agents trade them', () => {
+  const chart = illustration('seven-steps')!;
+  const bars = chart.candles.map((c, i) => ({ t: Date.UTC(2026, 11, 21, 3, 45) + i * 300_000, ...c, v: 1 }));
+  it('the drawn chart is one complete setup by the rulebook itself, with the zones where the lesson draws them', () => {
+    const s = findInstitutionalSetups(bars, { side: 'long' }).find((x) => x.state === 'returned')!;
+    const zone = (label: string) => chart.annotations.find((a) => a.kind === 'zone' && a.label === label);
+    expect(zone('6 Order block')).toMatchObject({ top: s.block!.top, bottom: s.block!.bottom });
+    expect(zone('5 Fair value gap')).toMatchObject({ top: s.gap!.top, bottom: s.gap!.bottom });
+    const mark = (word: string) => bars[(chart.annotations.find((a) => a.kind === 'marker' && a.label.startsWith(word)) as { index: number }).index].t;
+    expect([mark('2'), mark('4'), mark('7')]).toEqual([s.sweep.at, s.structure!.at, s.returnedAt]);
+  });
+  it('the numbers in the text are the numbers of the rulebook', () => {
+    const text = LESSONS.find((l) => l.id === 'institutional-steps')!.sections.flatMap((s) => [...s.paragraphs, ...(s.points ?? [])]).join(' ');
+    expect(text).toContain(`within ${RULEBOOK.poolAtr} ATR`);
+    expect(text).toContain(`more than ${RULEBOOK.sweepAtr} ATR below`);
+    expect(text).toContain(`at least ${RULEBOOK.moveAtr} ATR within six candles`);
+    expect(RULEBOOK.moveBars).toBe(6);
+    expect(RULEBOOK.swingBars).toBe(2);
   });
 });
 

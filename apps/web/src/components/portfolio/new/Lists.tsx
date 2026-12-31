@@ -4,9 +4,10 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Button, Change, DataTable, Dialog, Field, KeyValue, SegmentedControl, SelectInput, Skeleton, Tag, TextInput, UiLink, Unavailable, buttonClasses } from '@startova/ui';
 import { OrderWindow, changeable } from '@/components/account/OrderWindow';
-import { Money, RowAction, WhoTag, chartHref, useAction } from '@/components/account/parts';
+import { Money, RowAction, WhoTag, chartHref, orderChart, useAction } from '@/components/account/parts';
 import { OrderLines, OrdersTable, PositionLines, PositionsTable } from '@/components/account/tables';
 import { wrongCount } from '@/lib/account/position';
+import { ARRIVED_BEFORE, Refused } from '@/lib/account/said';
 import { clock, dayKey, isWaiting, nameOf, whoOf } from '@/lib/account/words';
 import { fmt, inr } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
@@ -64,7 +65,7 @@ function SellHolding({ holding: h, onClose }: { holding: HoldingDto | null; onCl
   if (!h) return null;
   const count = typed ?? String(h.quantity);
   const wrong = wrongCount(count, 1, h.quantity);
-  const sell = () => { if (!wrong) void run(() => sellHolding(h.instrumentId, Number(count))).then((ok) => { if (ok) onClose(); }); };
+  const sell = () => { if (!wrong) void run(async () => { if ((await sellHolding(h.instrumentId, Number(count)))?.alreadyPlaced) throw new Refused(ARRIVED_BEFORE); }).then((ok) => { if (ok) onClose(); }); };
   return (
     <Dialog open title={h.displayName} busy={busy} onClose={onClose} actions={
       <>
@@ -110,7 +111,7 @@ function ClosedToday() {
   if (!q.data) return <Skeleton className="h-[96px] w-full" />;
   return (
     <DataTable caption="Closed today" rows={q.data.rows} rowKey={(t) => t.id} empty={<span className="text-[13px] text-muted">Nothing was closed today.</span>} columns={[
-      { key: 'name', label: 'Contract', cell: (t) => <UiLink href={chartHref(t.symbol)} className="font-semibold hover:underline">{t.displayName}</UiLink> },
+      { key: 'name', label: 'Contract', cell: (t) => <UiLink href={orderChart(t.orderId, t.symbol, t)} className="font-semibold hover:underline">{t.displayName}</UiLink> },
       { key: 'time', label: 'Closed', cell: (t) => clock(t.executedAt) },
       { key: 'quantity', label: 'Quantity', cell: (t) => t.quantity },
       { key: 'entry', label: 'Entry', hideOnPhone: true, cell: (t) => fmt(t.entryPrice) },

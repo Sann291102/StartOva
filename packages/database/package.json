@@ -25,6 +25,8 @@
     "agents:seed": "ts-node scripts/seed-autonomous-agents.ts",
     "//agents:zone": "Create the zone agent's profile (M4-B) on an existing system paper account, DISARMED. Arming also needs ZONE_PAPER_EXECUTION=on and PAPER_EXECUTION_ENABLED=true.",
     "agents:zone": "ts-node scripts/seed-zone-agent.ts",
+    "//agents:institutional": "Create the institutional traders' two profiles on a paper account of their own, DISARMED; --arm arms them, --disarm stops new trades. They also need INSTITUTIONAL_TRADERS=on, INSTITUTIONAL_PAPER_EXECUTION=measured or on, and PAPER_EXECUTION_ENABLED=true.",
+    "agents:institutional": "ts-node scripts/seed-institutional-agents.ts",
     "//agents:widen": "Owner decision 2026-12-22: arm the index agent on FINNIFTY and MIDCPNIFTY (copying autonomous-BANKNIFTY) and let the zone agent hold 10 positions. Dry run by default; writes only with --apply. Paper only.",
     "agents:widen": "ts-node scripts/widen-agents.ts",
     "//credential:migrate": "Backfill: encrypt any BrokerCredential.accessToken still stored in plaintext. Dry-run by default — see scripts/encrypt-broker-credentials.ts.",

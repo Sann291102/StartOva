@@ -1,6 +1,8 @@
 import { TraderCeoModule } from '../trader-ceo/trader-ceo.module';
 import { Module } from '@nestjs/common';
 import { SimModule } from '../sim/sim.module';
+import { ContractSelectorService } from '../autonomous/contract-selector.service';
+import { InstitutionalModule } from '../institutional/institutional.module';
 import { WorkstationModule } from '../workstation/workstation.module';
 import { ExecutionAccountService } from './execution-account.service';
 import { ChartAnnotationsService } from './chart-annotations.service';
@@ -18,6 +20,8 @@ import { ExecutionQueryService } from './execution-query.service';
 import { ExecutionSchedulerService } from './execution-scheduler.service';
 import { ExecutionTraceService } from './execution-trace.service';
 import { PaperExecutionService } from './paper-execution.service';
+import { InstitutionalExecutionService } from './institutional-execution.service';
+import { SetupsService } from './setups.service';
 import { PositionManagerService } from './position-manager.service';
 import { SentinelExecutionClient } from './sentinel-execution.client';
 
@@ -47,7 +51,8 @@ import { SentinelExecutionClient } from './sentinel-execution.client';
   // WorkstationModule for IntelligenceAccessService alone: a customer's paper
   // autopilot (M5 phase 4) gets entries only while their Intelligence access
   // holds, re-read on every pass. Workstation never imports this module.
-  imports: [SimModule, TraderCeoModule, WorkstationModule],
+  // InstitutionalModule: the setups and the test the institutional traders act on.
+  imports: [SimModule, TraderCeoModule, WorkstationModule, InstitutionalModule],
   providers: [
     SentinelExecutionClient,
     ExecutionAccountService,
@@ -89,8 +94,17 @@ import { SentinelExecutionClient } from './sentinel-execution.client';
     // read over `ExecutionJournal`; it computes nothing that is not already a
     // closed trade.
     CrossMarketPerformanceService,
+    // The institutional traders. Off unless their own switches and profiles are on.
+    // The contract selector holds no state, so this module has its own.
+    InstitutionalExecutionService,
+    ContractSelectorService,
+    // The setup of every agent's trade, for the chart. It reads decisions and changes none.
+    SetupsService,
   ],
   exports: [
+    // For the tab "Institutional Traders" and the setup routes.
+    InstitutionalExecutionService,
+    SetupsService,
     PaperExecutionService,
     ExecutionLifecycleService,
     ExecutionTraceService,
