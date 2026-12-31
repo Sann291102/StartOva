@@ -7,7 +7,7 @@ import { VelaErrorBoundary } from '@/components/charts/vela/VelaErrorBoundary';
 import { VELA_ATTRIBUTION_URL } from '@/lib/charts/vela/symbolSafety';
 import { fmt } from '@/lib/format';
 import { ApiError } from '@/lib/api';
-import { chartId, useFootprintBars, useFootprintInstrument, useFootprintSeries, useFootprintStatus, useOpenFootprint, type ChartTime, type FootprintChart as Choice, type FootprintMinutes, type FootprintOpening, type FootprintState, type FootprintStatus } from '@/lib/intelligence/footprint/api';
+import { chartId, inList, useFootprintBars, useFootprintInstrument, useFootprintSeries, useFootprintStatus, useOpenFootprint, type ChartTime, type FootprintChart as Choice, type FootprintMinutes, type FootprintOpening, type FootprintState, type FootprintStatus } from '@/lib/intelligence/footprint/api';
 import { STATE_WORDS, completeText, instrumentTitle, savedText } from '@/lib/intelligence/footprint/open';
 import { MINUTES, RATIOS, STEPS, chartsFor, chartsToShow, setFootprintPrefs, useFootprintPrefs } from '@/lib/intelligence/footprint/prefs';
 import { compact, signed, type FootprintCandleBar, type FootprintSeriesBar } from '@/lib/intelligence/footprint/rows';
@@ -145,7 +145,7 @@ export function Footprint({ shade, phone, stock, opened, onOpened, stocks, waiti
       <div className={cn('grid min-h-0 flex-1 gap-2.5', one === null && charts.length > 1 ? 'grid-cols-2 max-[1000px]:grid-cols-1' : 'grid-cols-1')}>
         {shown.map((i) => {
           const c = charts[i]!, { exchange, symbol } = keyParts(c.key);
-          const ins: Instrument = instruments.find((x) => x.key === c.key) ?? (own ? { key: own.key, exchange: own.exchange, symbol: own.symbol, name: own.name, tickSize: own.tickSize, lastTradeAt: own.lastTradeAt, instrumentType: own.instrumentType, underlying: own.underlying ?? undefined, expiry: own.expiry ?? undefined, strike: own.strike ?? undefined, optionType: own.optionType ?? undefined } : { key: c.key, exchange, symbol, name: symbol, tickSize: 0.05, lastTradeAt: null });
+          const ins: Instrument = instruments.find((x) => x.key === c.key) ?? (own ? inList(own) : { key: c.key, exchange, symbol, name: symbol, tickSize: 0.05, lastTradeAt: null });
           const plain = known.has(c.key) ? undefined : normal.waiting ? null : candlesOf(normal.bars.get(symbol));
           return <Tile key={`${i}|${chartId(c)}`} chart={c} instrument={ins} plain={plain} recorded={!known.has(c.key) ? NONE : bars.isPlaceholderData ? bars.data?.series[chartId(c)] : bars.data ? bars.data.series[chartId(c)] ?? [] : undefined} status={status} resting={own ? !own.collected : false} single={!!opened} broken={bars.isError} steps={prefs.steps} ratio={prefs.ratio} shade={shade} phone={phone} alone={one !== null} onMinutes={(minutes) => change(i, { minutes })} onPick={() => setPicking(i)} onAlone={() => setAlone(alone === null ? i : null)} />;
         })}

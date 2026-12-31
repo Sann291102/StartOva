@@ -43,6 +43,13 @@ describe('finding a contract by words', () => {
     expect(search({ kind: 'OPTION' }).items).toEqual([]);
     expect(search({ kind: 'SHARE' }, ['NSE:RELIANCE']).items.map((i) => i.key)).toEqual(['NSE:RELIANCE']);
   });
+  it('a word that names an underlying stays with it, and one that only begins like it finds the others', () => {
+    expect(new Set(search({ kind: 'OPTION', words: 'NIFTY' }).items.map((i) => i.underlying))).toEqual(new Set(['NIFTY']));
+    expect(new Set(search({ kind: 'OPTION', words: 'N' }).items.map((i) => i.underlying))).toEqual(new Set(['NIFTY']));
+    expect(search({ kind: 'OPTION', words: 'B 62300' }).items[0]!.underlying).toBe('BANKNIFTY');
+    // A share may have the name of another one in its own.
+    expect(search({ kind: 'SHARE', words: 'LTD' }).matched).toBe(4);
+  });
   it('never finds a contract that has ended', () => {
     expect(search({ kind: 'FUTURE', words: 'OLD' }).items).toEqual([]);
     expect(search({ kind: 'OPTION', underlying: 'NIFTY' }).expiries).toEqual(['2027-01-05', '2027-01-12']);

@@ -109,6 +109,8 @@ export class FootprintCatalogue<T extends FootprintInstrument = FootprintInstrum
   private readonly byKey = new Map<string, T>();
   /** In the order they are listed, so that a search sorts nothing. */
   private readonly listed: Array<{ item: T; names: string }> = [];
+  /** The same list for each underlying: a search that names one reads thousands and not a hundred thousand. */
+  private readonly contracts = new Map<string, Array<{ item: T; names: string }>>();
   private readonly futures = new Map<string, T[]>();
   private readonly options = new Map<string, Map<string, Map<number, Pair<T>>>>();
 
@@ -134,6 +136,12 @@ export class FootprintCatalogue<T extends FootprintInstrument = FootprintInstrum
     for (const list of this.futures.values()) list.sort((a, b) => compare(a.expiry!, b.expiry!));
     for (const item of this.byKey.values()) this.listed.push({ item, names: namesOf(item) });
     this.listed.sort(({ item: a }, { item: b }) => compare(a.expiry ?? '', b.expiry ?? '') || compare(a.underlying ?? a.symbol, b.underlying ?? b.symbol) || (a.strike ?? 0) - (b.strike ?? 0) || compare(a.key, b.key));
+    for (const entry of this.listed) {
+      const { underlying } = entry.item;
+      if (!underlying) continue;
+      const own = this.contracts.get(underlying);
+      if (own) own.push(entry); else this.contracts.set(underlying, [entry]);
+    }
   }
 
   get size(): number {
@@ -194,11 +202,25 @@ export class FootprintCatalogue<T extends FootprintInstrument = FootprintInstrum
    */
   search(ask: FootprintSearch, collected: (key: string) => boolean): FootprintSearchAnswer<T> {
     const words = footprintWords(ask.words ?? '');
+    const named = ask.underlying ?? (ask.kind && ask.kind !== 'SHARE' ? words.find((w) => this.contracts.has(w)) : undefined);
+    const own = named ? this.scan(ask, words, this.contracts.get(named) ?? [], collected) : null;
+    const { matched, items } = own && (own.matched > 0 || ask.underlying) ? own : this.scan(ask, words, this.listed, collected);
+    const options = ask.kind === 'OPTION';
+    return {
+      matched,
+      items,
+      underlyings: options ? this.optionUnderlyings() : [],
+      expiries: options && ask.underlying ? this.expiriesOf(ask.underlying, ask.day) : [],
+      strikes: options && ask.underlying && ask.expiry ? this.strikesOf(ask.underlying, ask.expiry) : [],
+    };
+  }
+
+  private scan(ask: FootprintSearch, words: readonly string[], list: ReadonlyArray<{ item: T; names: string }>, collected: (key: string) => boolean): { matched: number; items: T[] } {
     const narrowed = words.length > 0 || !!ask.underlying || !!ask.expiry || ask.strike !== undefined;
     const limit = Math.min(MOST, Math.max(1, ask.limit ?? 50));
     const places: T[][] = Array.from({ length: (words.length + 1) * 2 }, () => []);
     let matched = 0;
-    for (const { item, names } of this.listed) {
+    for (const { item, names } of list) {
       if (ask.kind && kindOfFootprint(item.instrumentType) !== ask.kind) continue;
       if (item.expiry && item.expiry < ask.day) continue;
       if (ask.underlying && item.underlying !== ask.underlying) continue;
@@ -213,13 +235,6 @@ export class FootprintCatalogue<T extends FootprintInstrument = FootprintInstrum
       const place = places[(words.length - exact) * 2 + (has ? 0 : 1)]!;
       if (place.length < limit) place.push(item);
     }
-    const options = ask.kind === 'OPTION';
-    return {
-      matched,
-      items: places.flat().slice(0, limit),
-      underlyings: options ? this.optionUnderlyings() : [],
-      expiries: options && ask.underlying ? this.expiriesOf(ask.underlying, ask.day) : [],
-      strikes: options && ask.underlying && ask.expiry ? this.strikesOf(ask.underlying, ask.expiry) : [],
-    };
+    return { matched, items: places.flat().slice(0, limit) };
   }
 }

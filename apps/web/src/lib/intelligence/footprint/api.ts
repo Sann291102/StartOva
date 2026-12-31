@@ -149,17 +149,21 @@ export function useFootprintCoverage(params: { type?: string; underlying?: strin
 
 const INSTRUMENT = ['intelligence', 'footprint', 'instrument'];
 
-/**
- * Takes an instrument into Footprints. The server finds it, and asks for it when it is not
- * collected. What is known of the list is read again, because it may be longer now.
- */
+/** An opened instrument as the list of collected ones has it. */
+export const inList = (o: FootprintOpening): FootprintStatus['instruments'][number] => ({
+  key: o.key, exchange: o.exchange, symbol: o.symbol, name: o.name, tickSize: o.tickSize, lastTradeAt: o.lastTradeAt, instrumentType: o.instrumentType,
+  underlying: o.underlying ?? undefined, expiry: o.expiry ?? undefined, strike: o.strike ?? undefined, optionType: o.optionType ?? undefined,
+});
+
+/** Takes an instrument into Footprints. The server finds it, and asks for it when it is not collected. */
 export function useOpenFootprint() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: FootprintAsk & { time: ChartTime }) => api('/footprint/open', { method: 'POST', body: JSON.stringify(body) }) as Promise<FootprintOpening>,
     onSuccess: (o, { time }) => {
       client.setQueryData([...INSTRUMENT, o.key, time], o);
-      if (o.started) void client.invalidateQueries({ queryKey: ['intelligence', 'footprint', 'status'] });
+      // Into the list at once: a chart of something that is not on it would be left out until the next reading.
+      if (o.collected) client.setQueryData<FootprintStatus>(['intelligence', 'footprint', 'status'], (list) => (list && !list.instruments.some((i) => i.key === o.key) ? { ...list, instruments: [...list.instruments, inList(o)] } : list));
     },
   });
 }

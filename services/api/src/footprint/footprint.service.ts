@@ -225,6 +225,8 @@ export class FootprintService {
   async refresh(): Promise<boolean> {
     try {
       await this.ask('refresh', 'POST');
+      // The list kept from a moment ago does not have what was just asked for.
+      this.cache = null;
       return true;
     } catch (err) {
       this.logger.warn(`footprint refresh: ${(err as Error).message}`);

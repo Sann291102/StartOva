@@ -143,8 +143,7 @@ export function ChartPart({ instrument, contract, contractPrice, lines, onOrder,
               ))}
             </div>
             {indicators}
-            {footprints}
-            {above ? createPortal(<>{extras}{menu}</>, above) : extras}
+            {above ? createPortal(<>{footprints}{extras}{menu}</>, above) : <>{footprints}{extras}</>}
             <ChartSearch chart={chart} all={all} on={on} toggle={toggle} />
             <span className="ml-auto flex gap-1.5">{!above && menu}{screenButton}</span>
           </>
