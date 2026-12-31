@@ -80,6 +80,12 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'POST', segments: ['operators', '*', 'enabled'] },
   { method: 'POST', segments: ['learning-quality', '*', 'seen'] },
   { method: 'GET', segments: ['market-data', 'audience'] },
+  // What is collected for the footprint charts. The writes are the owner's.
+  { method: 'GET', segments: ['footprint'] },
+  { method: 'GET', segments: ['footprint', 'instruments'] },
+  { method: 'POST', segments: ['footprint', 'settings'] },
+  { method: 'POST', segments: ['footprint', 'shares'] },
+  { method: 'POST', segments: ['footprint', 'shares', 'remove'] },
   { method: 'GET', segments: ['audit'] },
   // The one privileged write on this surface — grant/revoke admin. Attributed
   // to the operator by AdminAccessGuard's req.user.sub.

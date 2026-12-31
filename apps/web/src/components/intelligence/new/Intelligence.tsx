@@ -14,6 +14,7 @@ import { useSessionStore } from '@/lib/store/sessionStore';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { Footprint, FootprintTools } from '../footprint/Footprint';
 import { useFootprintAccess, useFootprintOffered, useFootprintStatus } from '@/lib/intelligence/footprint/api';
+import { readFootprintAddress } from '@/lib/intelligence/footprint/open';
 import { Offer } from '../offer/Offer';
 import { Agents } from './Agents';
 import { Focus } from './Focus';
@@ -112,9 +113,12 @@ function Screen() {
   const open = (s: string) => { setFull(false); set({ symbol: s }, true); };
   // A line leads to its footprint. Where none is recorded there is no such view, and the record opens.
   const recorded = !!footprint.data?.available;
-  const openLine = (s: string) => { if (!recorded) return open(s); setFull(false); set({ view: 'footprint', stock: s, symbol: null }, true); };
+  const openLine = (s: string) => { if (!recorded) return open(s); setFull(false); set({ view: 'footprint', stock: s, symbol: null, key: null, time: null }, true); };
   const stockAsked = (params.get('stock') ?? '').trim().toUpperCase();
   const stock = SYMBOL.test(stockAsked) ? stockAsked : null;
+  // Brought from a chart by "Open in Footprints".
+  const openedKey = params.get('key'), openedTime = params.get('time');
+  const opened = useMemo(() => readFootprintAddress(new URLSearchParams({ key: openedKey ?? '', time: openedTime ?? '' })), [openedKey, openedTime]);
   const clear = () => set({ q: null, side: null, sector: null, setup: null }, true);
 
   useEffect(() => {
@@ -141,7 +145,7 @@ function Screen() {
   let body: ReactNode;
   if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} />;
   else if (view === 'agents') body = <Agents day={day} onOpen={open} />;
-  else if (view === 'footprint') body = <Footprint key={stock ?? ''} shade={dark ? 'dark' : 'light'} phone={phone} stock={stock} stocks={day.stocks} waiting={q.isPending} onAll={() => set({ stock: null }, true)} onOpen={open} />;
+  else if (view === 'footprint') body = <Footprint key={opened?.key ?? stock ?? ''} shade={dark ? 'dark' : 'light'} phone={phone} stock={opened ? null : stock} opened={opened} onOpened={(key, time) => set({ key, time, stock: null }, true)} stocks={day.stocks} waiting={q.isPending} onAll={() => set({ stock: null, key: null, time: null }, true)} onOpen={open} />;
   else if (view === 'motion') body = <Motion phone={phone} dark={dark} onOpen={open} />;
   else if (params.get('view') === 'footprint' && footprint.isPending) body = <Skeleton className="h-[560px] w-full" />;
   else if (q.isPending) body = <Skeleton className="h-[560px] w-full" />;
@@ -160,7 +164,7 @@ function Screen() {
           <h1 className="mr-1 text-[18px] font-bold leading-7">StartOva Intelligence</h1>
           <nav aria-label="View" data-view-tabs className="inline-flex overflow-hidden rounded-control border border-border2">
             {views.map(([v, label]) => (
-              <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v, stock: null, part: null, opening: null }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{label}</a>
+              <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v, stock: null, part: null, opening: null, key: null, time: null }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{label}</a>
             ))}
           </nav>
           {tools && (

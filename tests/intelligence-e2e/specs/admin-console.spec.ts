@@ -25,7 +25,7 @@ async function signIn(page: Page, email = OWNER) {
 }
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Main', exact: true }).getByRole('listitem').locator('> a');
 const post = (page: Page, path: string, data: object = {}) => page.request.post(`${ADMIN}/api/proxy/${path}`, { data });
-const PAGES = ['/', '/people', '/people/roles', '/intelligence-access', '/billing', '/messages', '/email-templates', '/execution', '/paper-book', '/orders', '/agent-trades', '/notebook', '/notebook?view=entries', '/notebook?view=verdicts', '/notebook?view=performance', '/intelligence-ops', '/intelligence-chart', '/ai', '/lab', '/cognition', '/learning-platform', '/system', '/price-display', '/audit', '/knowledge', '/rules'];
+const PAGES = ['/', '/people', '/people/roles', '/intelligence-access', '/billing', '/messages', '/email-templates', '/execution', '/paper-book', '/orders', '/agent-trades', '/notebook', '/notebook?view=entries', '/notebook?view=verdicts', '/notebook?view=performance', '/intelligence-ops', '/intelligence-chart', '/ai', '/lab', '/cognition', '/learning-platform', '/system', '/price-display', '/footprints', '/audit', '/knowledge', '/rules'];
 
 test('every page opens with its own heading, nothing breaks, and the old addresses lead somewhere', async ({ page }) => {
   test.setTimeout(240_000);

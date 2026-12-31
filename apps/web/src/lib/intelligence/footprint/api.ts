@@ -1,18 +1,20 @@
 'use client';
 
 import { useMemo, useRef } from 'react';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { mergeCandles, type FootprintCandleBar, type FootprintSeriesBar } from './rows';
 
 /** Reads the guarded footprint routes. No number here is made up: a failed read leaves the last one standing and says so. */
 
-export type FootprintMinutes = 1 | 5 | 15;
+export type FootprintMinutes = 1 | 5 | 15 | 60;
 export interface FootprintChart { key: string; minutes: FootprintMinutes }
 
 export type FootprintSegment = 'NSE' | 'BSE' | 'NSE_FNO' | 'BSE_FNO';
 export type FootprintInstrumentKind = 'EQUITY' | 'INDEX_FUT' | 'STOCK_FUT' | 'OPTIDX' | 'OPTSTK';
-export type FootprintCoverageState = 'RECORDING' | 'SUBSCRIBED_NO_TICKS' | 'UNSUBSCRIBED_BUDGET' | 'UNAVAILABLE_PROVIDER' | 'MARKET_CLOSED' | 'HIST_ONLY';
+export type FootprintCoverageState = 'RECORDING' | 'SUBSCRIBED_NO_TICKS' | 'UNSUBSCRIBED_BUDGET' | 'UNAVAILABLE_PROVIDER' | 'MARKET_CLOSED' | 'HIST_ONLY' | 'NOT_COLLECTED';
+/** The candle times of the app's charts. */
+export type ChartTime = '1m' | '5m' | '15m' | '1H' | '1D' | '1W';
 
 /** Mirrors `FootprintScreenStatus` in services/api/src/footprint/footprint.service.ts. */
 export interface FootprintStatus {
@@ -77,13 +79,48 @@ export interface FootprintCoverageResponse {
     lastPacketAt: number | null;
   }[];
 }
-interface BarsAnswer { status: FootprintStatus; charts: { key: string; timeframe: FootprintMinutes; bars: FootprintSeriesBar[] }[] }
+
+/** One instrument and how it stands with its footprint. Mirrors `FootprintStand` of @startova/market-data. */
+export interface FootprintStand {
+  key: string;
+  exchange: FootprintSegment;
+  symbol: string;
+  name: string;
+  tickSize: number;
+  instrumentType: FootprintInstrumentKind;
+  underlying: string | null;
+  expiry: string | null;
+  strike: number | null;
+  optionType: 'CE' | 'PE' | null;
+  collected: boolean;
+  /** It is not collected, and opening it would start it. */
+  canStart: boolean;
+  coverageState: FootprintCoverageState;
+  coverageReason: string;
+  volume: { exchange: number | null; recorded: number; missed: number };
+  lastTradeAt: number | null;
+}
+/** Mirrors `FootprintOpening` in services/api/src/footprint/footprint.service.ts. */
+export interface FootprintOpening extends FootprintStand {
+  minutes: FootprintMinutes;
+  shorterThanChart: boolean;
+  insteadOfIndex: boolean;
+  future: { key: string; name: string } | null;
+  started: boolean;
+  saved: { minutes: number; from: number; to: number } | null;
+}
+/** What a chart shows: a key, a share or an index, or an option by its expiry, strike and side. */
+export interface FootprintAsk { key?: string; symbol?: string; expiry?: string; strike?: number; side?: 'CE' | 'PE' }
+
+/** The state of the source as the candles bring it, without the long list of instruments. */
+export type FootprintState = Omit<FootprintStatus, 'instruments'>;
+interface BarsAnswer { status: FootprintState; charts: { key: string; timeframe: FootprintMinutes; bars: FootprintSeriesBar[] }[] }
 
 export const chartId = (c: FootprintChart) => `${c.key}:${c.minutes}`;
 
 /** Whether this account sees the view at all. The routes check again on every request. */
 export function useFootprintAccess(enabled: boolean) {
-  return useQuery({ queryKey: ['intelligence', 'footprint', 'access'], queryFn: () => api('/footprint/access') as Promise<{ available: boolean }>, enabled, staleTime: 60_000, retry: 1 });
+  return useQuery({ queryKey: ['intelligence', 'footprint', 'access'], queryFn: () => api('/footprint/access') as Promise<{ available: true } | { available: false; reason: 'subscription' | 'display' | 'off' }>, enabled, staleTime: 60_000, retry: 1 });
 }
 
 /** Whether this server has the view at all, for somebody who has no pass yet. Unknown counts as no. */
@@ -105,6 +142,50 @@ export function useFootprintCoverage(params: { type?: string; underlying?: strin
     queryKey: ['intelligence', 'footprint', 'coverage', suffix],
     queryFn: () => api(`/footprint/coverage${suffix}`) as Promise<FootprintCoverageResponse>,
     enabled,
+    staleTime: 15_000,
+    retry: 1,
+  });
+}
+
+const INSTRUMENT = ['intelligence', 'footprint', 'instrument'];
+
+/**
+ * Takes an instrument into Footprints. The server finds it, and asks for it when it is not
+ * collected. What is known of the list is read again, because it may be longer now.
+ */
+export function useOpenFootprint() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: FootprintAsk & { time: ChartTime }) => api('/footprint/open', { method: 'POST', body: JSON.stringify(body) }) as Promise<FootprintOpening>,
+    onSuccess: (o, { time }) => {
+      client.setQueryData([...INSTRUMENT, o.key, time], o);
+      if (o.started) void client.invalidateQueries({ queryKey: ['intelligence', 'footprint', 'status'] });
+    },
+  });
+}
+
+const RESTING: readonly FootprintCoverageState[] = ['RECORDING', 'NOT_COLLECTED', 'UNSUBSCRIBED_BUDGET', 'UNAVAILABLE_PROVIDER'];
+/** How one instrument stands. It is asked for again quickly only while its recording is about to begin. */
+export function useFootprintInstrument(asked: { key: string; time: ChartTime } | null) {
+  return useQuery({
+    queryKey: [...INSTRUMENT, asked?.key, asked?.time],
+    queryFn: () => api(`/footprint/instrument?key=${encodeURIComponent(asked!.key)}&time=${asked!.time}`) as Promise<FootprintOpening>,
+    enabled: asked !== null,
+    staleTime: 3_000,
+    refetchInterval: (q) => (q.state.data && !RESTING.includes(q.state.data.coverageState) ? 5_000 : 30_000),
+    retry: 1,
+  });
+}
+
+export function useFootprintSearch({ kind, ...params }: { kind: 'SHARE' | 'FUTURE' | 'OPTION'; q?: string; underlying?: string; expiry?: string; strike?: string; side?: string }, enabled = true) {
+  const qs = new URLSearchParams({ kind });
+  for (const [k, v] of Object.entries(params)) if (v) qs.set(k, v);
+  return useQuery({
+    queryKey: ['intelligence', 'footprint', 'search', qs.toString()],
+    queryFn: () => api(`/footprint/search?${qs.toString()}`) as Promise<{ matched: number; items: FootprintStand[]; underlyings: string[]; expiries: string[]; strikes: number[] }>,
+    enabled,
+    // The list of one kind stays while its next answer comes; that of another kind does not.
+    placeholderData: (before, last) => (last?.queryKey[3]?.toString().startsWith(`kind=${kind}`) ? before : undefined),
     staleTime: 15_000,
     retry: 1,
   });

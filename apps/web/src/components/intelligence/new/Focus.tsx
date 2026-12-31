@@ -3,6 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { Button, Change, KeyValue, Section, SegmentedControl, Skeleton, Tag, UiLink, Unavailable, buttonClasses, cn } from '@startova/ui';
 import { fmt } from '@/lib/format';
+import { OpenInFootprints } from '../footprint/OpenInFootprints';
 import { useChartEvents, useEvidence, usePins, useTogglePin, useWorkstationAgents, type EvidenceSide } from '@/lib/intelligence/api';
 import { CHART_UNAVAILABLE_TEXT, DEFAULT_HIDDEN, EVENT_KINDS, type ChartEvent, type ChartEventKind } from '@/lib/intelligence/chart';
 import { preferredSide } from '@/lib/intelligence/words';
@@ -56,7 +57,7 @@ export function Focus({ symbol, waiting, day, marketOpen, onBack, onOpen, dark, 
         {stock?.state && <Tag data-testid="intel-focus-state">{stock.state}</Tag>}
         <span className="ml-auto flex flex-wrap items-center gap-2">
           <Button variant="outline" aria-pressed={pinned} disabled={toggle.isPending || !pins.data} onClick={() => toggle.mutate({ symbol, pinned })}>{pinned ? 'Take off my watch' : 'Pin to my watch'}</Button>
-          <UiLink href={`/trade?symbol=${encodeURIComponent(symbol)}`} className={buttonClasses()}>Open in Trade</UiLink>{dark}
+          <UiLink href={`/trade?symbol=${encodeURIComponent(symbol)}`} className={buttonClasses()}>Open in Trade</UiLink><OpenInFootprints ask={{ symbol }} time="5m" />{dark}
         </span>
       </header>
       {toggle.isError && <p role="alert" className="pb-2 text-[13px] text-down-text">{/409|limit|most/i.test(toggle.error.message) ? `Your watch holds ${pins.data?.max ?? 20} stocks. Take one off first.` : 'Your watch could not be changed. Try again.'}</p>}

@@ -1052,6 +1052,32 @@ export interface LearningQuality {
 
 const post = <T = unknown,>(path: string, body: Record<string, unknown>) => adminApi<T>(path, { method: 'POST', body: JSON.stringify(body) });
 
+/** What the footprint recorder collects. Mirrors `FootprintCollectionService.overview` and `FootprintHealth`. */
+export interface FootprintSettings { futures: boolean; options: boolean; shares: boolean; shareList: string[]; indexStrikes: number; indexExpiries: number; stockStrikes: number }
+export interface FootprintKindCount { wanted: number; active: number; recording: number; silent: number; noRoom: number; missing: number }
+export interface FootprintOverview {
+  settings: FootprintSettings;
+  limits: { indexStrikes: [number, number]; indexExpiries: [number, number]; stockStrikes: [number, number]; shareList: number };
+  changedAt: string | null;
+  /** Null when the recorder is off or does not answer; `why` says which. */
+  health: {
+    testData: boolean; now: number; marketOpen: boolean;
+    feed: { state: string; since: number | null; reason: string | null };
+    storage: { ok: boolean; reason: string | null; waiting: number; savedAt: number | null };
+    delayMs: number | null;
+    kinds: Record<'FUTURE' | 'OPTION' | 'SHARE', FootprintKindCount>;
+    connection: { limit: number; prices: number; footprints: number; keptFree: number; keptForRequests: number };
+    requested: number; viewed: number;
+    volume: { exchange: number; recorded: number; missed: number };
+    lastPacketAt: number | null; lastTradeAt: number | null;
+    shares: Array<{ name: string; listed: boolean; fno: boolean; recording: boolean }>;
+    fault: { at: number; what: string; count: number } | null;
+  } | null;
+  why: 'off' | 'unreachable' | null;
+  storage: { bytes: number; minutes: number; today: number; oldest: string | null; keptDays: number } | null;
+}
+export interface FootprintContractRow { key: string; name: string; instrumentType: string; coverageState: string; coverageReason: string; lastTradeAt: number | null }
+
 export interface Me { id: string; email: string | null; role: string; rights: string[] }
 export interface AttentionItem { kind: 'service_down' | 'entries_halted' | 'webhook_failed' | 'payment_disputed' | 'question_flagged' | 'not_known'; tone: 'down' | 'amber'; text: string; count: number; since: string | null; right: string }
 export interface CustomerRow { id: string; email: string; country: string | null; experienceLevel: string | null; isAdmin: boolean; createdAt: string; suspendedAt: string | null; emailVerifiedAt: string | null; orders: number; trades: number; plans: Array<{ code: string; name: string; until: string | null }> }
@@ -1113,6 +1139,13 @@ export const admin = {
   auditTotals: (hours: number) => adminApi<AuditTotals>(`/audit-log/totals?hours=${hours}`),
   announcements: () => adminApi<{ announcements: Array<{ id: string; createdAt: string; metadata: Record<string, unknown> | null }> }>('/announcements'),
   audience: (days: number) => adminApi<Audience>(`/market-data/audience?days=${days}`),
+  footprint: {
+    overview: () => adminApi<FootprintOverview>('/footprint'),
+    contracts: (q: { state?: string; q?: string; limit?: number }) => adminApi<{ matched: number; items: FootprintContractRow[] }>(`/footprint/instruments?${qs(q)}`),
+    change: (next: Partial<FootprintSettings>, reason: string) => post('/footprint/settings', { ...next, reason }),
+    addShare: (symbol: string, reason: string) => post('/footprint/shares', { symbol, reason }),
+    removeShare: (symbol: string, reason: string) => post('/footprint/shares/remove', { symbol, reason }),
+  },
   questionSeen: (templateId: string) => post(`/learning-quality/${encodeURIComponent(templateId)}/seen`, {}),
   setAdmin: (email: string, isAdmin: boolean, reason: string) => post('/users/set-admin', { email, isAdmin, reason }),
   // StartOva Intelligence access (M5 phase 3). Every change needs a reason and an expiry, and is audited.

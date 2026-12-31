@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiProperty, ApiSecurity, ApiTags } from '@nestjs/swagger';
 import { FOOTPRINT_LIMITS } from '@startova/market-data';
 import { IsBoolean, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
@@ -35,7 +35,8 @@ export class FootprintShareDto extends WithReason {
 
 /**
  * What the footprint recorder collects: its state for every operator, its settings for
- * the owner alone. A write asks for a reason and is written down (`AdminActionInterceptor`).
+ * the owner alone. A write asks for a reason and is written down (`AdminActionInterceptor`);
+ * all are POST, the only write the proxy of the console lets through.
  */
 @ApiTags('Admin')
 @ApiSecurity({ [SECURITY.bearer]: [], [SECURITY.adminToken]: [] })
@@ -57,7 +58,8 @@ export class AdminFootprintController {
     return this.footprint.coverage(q);
   }
 
-  @Put('settings')
+  @Post('settings')
+  @HttpCode(200)
   @Right('collect')
   change(@Body() { reason: _reason, ...next }: FootprintSettingsDto) {
     return this.collection.change(next);
@@ -70,9 +72,10 @@ export class AdminFootprintController {
     return this.collection.addShare(symbol);
   }
 
-  @Delete('shares/:symbol')
+  @Post('shares/remove')
+  @HttpCode(200)
   @Right('collect')
-  remove(@Param('symbol') symbol: string, @Body() _why: WithReason) {
+  remove(@Body() { symbol }: FootprintShareDto) {
     return this.collection.removeShare(symbol);
   }
 }
