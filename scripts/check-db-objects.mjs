@@ -15,6 +15,8 @@ const { PrismaClient } = createRequire(import.meta.url)('@prisma/client');
 const EXPECTED = [
   ['trigger', 'DecisionRecord_no_update_delete', 'evidence records cannot be changed or deleted'],
   ['trigger', 'DecisionRecord_no_truncate', 'evidence records cannot be emptied'],
+  ['trigger', 'SetupRecord_no_update_delete', 'the setup of an agent trade cannot be changed or deleted'],
+  ['trigger', 'SetupRecord_no_truncate', 'the setups of agent trades cannot be emptied'],
   ['index', 'BrokerCredential_provider_feedDefault_key', 'one default Dhan account'],
   ['index', 'UniverseInstrument_searchText_idx', 'fast instrument search'],
   ['extension', 'pg_trgm', 'instrument search'],

@@ -11,7 +11,9 @@ import { describeAction, planUtterance, type MultiStepPlan, type PlanStep } from
 import { narrate } from './narration';
 import { ASSISTANT_NAME } from './identity';
 import { riskOf } from './safety';
+import { agentSetup } from './setupHands';
 import { askBrain, validateAction, type BrainPlan } from './brain';
+import { FAULT_WORDS, type Fault } from './faults';
 import { keepTurn, openTalk, type SavedMessage, type Thread } from './conversations';
 import { evidenceOf, type Evidence } from './evidence';
 import {
@@ -57,8 +59,8 @@ export interface AssistantTurn {
   rawSteps?: string[];
   intent?: AssistantIntent;
   refusalReason?: RefusalReason;
-  /** Not an answer: the day's questions are used, or the server could not be reached. */
-  fault?: 'quota' | 'unreachable';
+  /** Not an answer, and why: see `faults.ts`. */
+  fault?: Fault;
   disclaimer?: boolean;
   /**
    * Set on the turn that is waiting for a yes/no. The dock renders the plan and
@@ -415,7 +417,7 @@ const restored = (m: SavedMessage): AssistantTurn => ({
 });
 
 /** These say what they found in a turn of their own. */
-const ANSWERS: ReadonlySet<AssistantAction['type']> = new Set<AssistantAction['type']>(['chartStudy', 'chartIndicator', 'chartDetect', 'chartTool', 'chartFind', 'velaIndicator', 'taraDrawings', 'drawingTalk', 'quote', 'marketFlow', 'analyzeMarket']);
+const ANSWERS: ReadonlySet<AssistantAction['type']> = new Set<AssistantAction['type']>(['agentSetup', 'chartStudy', 'chartIndicator', 'chartDetect', 'chartTool', 'chartFind', 'velaIndicator', 'taraDrawings', 'drawingTalk', 'quote', 'marketFlow', 'analyzeMarket']);
 
 /** The turns as they are shown: once the answer stands, the line before it goes and its steps move under the answer. */
 export function shownTurns(turns: readonly AssistantTurn[]): AssistantTurn[] {
@@ -729,6 +731,9 @@ export function useAssistant() {
         case 'drawingTalk':
           workRef.current.push(talkAboutDrawings(action, answer));
           break;
+        case 'agentSetup':
+          workRef.current.push(agentSetup(action.op, answer));
+          break;
         case 'chartClearDrawings':
           {
             const { chartDrawings } = useWorkspaceStore.getState();
@@ -878,7 +883,7 @@ export function useAssistant() {
   );
 
   const isChartStep = (a: AssistantAction) =>
-    a.type === 'chartDetect' || a.type === 'chartIndicator' || a.type === 'chartStudy' || a.type === 'velaIndicator' || a.type === 'chartTool';
+    a.type === 'chartDetect' || a.type === 'chartIndicator' || a.type === 'chartStudy' || a.type === 'velaIndicator' || a.type === 'chartTool' || a.type === 'agentSetup';
 
   const navigateChangesTarget = (href: string): boolean => {
     if (typeof window === 'undefined') return false;
@@ -1280,7 +1285,8 @@ export function useAssistant() {
                   ? {
                       ...t,
                       intent: 'analysis',
-                      text: 'Too many requests in a short window — please wait a moment and try again.',
+                      text: FAULT_WORDS.busy,
+                      fault: 'busy' as const,
                       steps: mode === 'silent' ? [] : ['Tara chat → rate limited (429)'],
                       rawSteps: ['Tara chat → rate limited (429)'],
                       streaming: false,
@@ -1292,6 +1298,7 @@ export function useAssistant() {
             return;
           }
 
+          const fault: Exclude<Fault, 'quota'> = result.status === 'unauthenticated' ? 'signed-out' : result.reached ? 'no-ai' : 'unreachable';
           setTurns((prev) =>
             prev.map((t) =>
               t.id === placeholderId
@@ -1303,7 +1310,7 @@ export function useAssistant() {
                     // A refusal needs no server: it stands as it is.
                     ...(plan.intent === 'refusal'
                       ? { text: fallbackText }
-                      : { text: 'I could not reach the server, so I have no answer. Your page still works.', fault: 'unreachable' as const }),
+                      : { text: FAULT_WORDS[fault], fault }),
                     steps: mode === 'silent' ? [] : fallbackSteps,
                     rawSteps: fallbackSteps,
                     streaming: false,
@@ -1324,7 +1331,7 @@ export function useAssistant() {
           return;
         }
 
-        void askBrain(text, contextSnapshot()).then((brain) => {
+        void askBrain(text, contextSnapshot()).then(({ plan: brain, fault, says }) => {
           // If the navigation planner recognises this needs analysis or has no
           // concrete app steps (and no unsupported refusal), hand it to Tara's
           // conversational backend instead of rendering the old stub message.
@@ -1333,6 +1340,12 @@ export function useAssistant() {
               'Fast path → no match',
               'Tara chat → unavailable (using local fallback)',
             ]);
+            return;
+          }
+          // The planner of sentences is a process of its own. When only that one is not running,
+          // the talk with the server still is, and it answers what the planner would have passed on.
+          if (fault === 'no-ai' && plan.intent !== 'refusal') {
+            void runChatFallback(plan.reply, ['Fast path → no match', 'Sentence planner → not running, asked Tara chat instead']);
             return;
           }
 
@@ -1355,10 +1368,10 @@ export function useAssistant() {
                     id: turnId(),
                     role: 'assistant',
                     intent: 'command',
-                    fault: 'unreachable',
-                    text: 'I could not reach the server, so I have no answer. I can still open screens, stocks and contracts when you name them.',
-                    steps: mode === 'silent' ? [] : ['Fast path → no match', 'Conversation brain → unreachable'],
-                    rawSteps: ['Fast path → no match', 'Conversation brain → unreachable'],
+                    fault: fault ?? 'unreachable',
+                    text: fault === 'quota' ? says : FAULT_WORDS[fault ?? 'unreachable'],
+                    steps: mode === 'silent' ? [] : ['Fast path → no match', `Conversation brain → ${fault ?? 'unreachable'}`],
+                    rawSteps: ['Fast path → no match', `Conversation brain → ${fault ?? 'unreachable'}`],
                   },
                 ];
 

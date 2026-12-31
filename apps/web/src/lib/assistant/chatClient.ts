@@ -1,4 +1,4 @@
-import { API_URL, api, getToken, refreshSessionToken } from '../api';
+import { API_URL, api, getToken, isUpstreamUnreachable, refreshSessionToken } from '../api';
 import type { ChartReading } from '../charts/reading';
 import { EXPLAIN_RE } from './concepts';
 import type { SavedMessage, Thread } from './conversations';
@@ -70,7 +70,8 @@ export type ChatStreamResult =
   | { status: 'unauthenticated' }
   | { status: 'rate-limited' }
   | { status: 'quota-exhausted'; quota: AiQuotaExhausted }
-  | { status: 'unavailable' };
+  /** No answer. `reached`: the server itself was there, and this part of it was not. */
+  | { status: 'unavailable'; reached: boolean };
 
 /** Read a server body as the AI-allowance refusal, or null if it is anything else. */
 export function asQuotaExhausted(body: unknown): AiQuotaExhausted | null {
@@ -215,7 +216,7 @@ export async function streamChatTurn(
       }
     }
   } catch {
-    return { status: 'unavailable' };
+    return { status: 'unavailable', reached: false };
   }
 
   if (res.status === 401) return { status: 'unauthenticated' };
@@ -223,7 +224,7 @@ export async function streamChatTurn(
     const quota = asQuotaExhausted(await res.json().catch(() => null));
     return quota ? { status: 'quota-exhausted', quota } : { status: 'rate-limited' };
   }
-  if (!res.ok || !res.body) return { status: 'unavailable' };
+  if (!res.ok || !res.body) return { status: 'unavailable', reached: !isUpstreamUnreachable(res.status, await res.json().catch(() => null)) };
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -260,14 +261,14 @@ export async function streamChatTurn(
     }
   } catch {
     if (donePayload) return { status: 'ok', done: donePayload };
-    return { status: 'unavailable' };
+    return { status: 'unavailable', reached: false }; // it broke off on the way
   }
 
   if (quotaError) return { status: 'quota-exhausted', quota: quotaError };
-  if (sawError) return { status: 'unavailable' };
+  if (sawError) return { status: 'unavailable', reached: true };
   if (donePayload) return { status: 'ok', done: donePayload };
   // Never report an unterminated partial stream as a complete answer.
-  return { status: 'unavailable' };
+  return { status: 'unavailable', reached: true };
 }
 
 /** Restore today's conversation from `GET /ai/conversation`, with the id it goes on under. */

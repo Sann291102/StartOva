@@ -145,6 +145,13 @@ export type AssistantAction =
    * made: why one is there, why one went. `confirmed` and `outdated` take off what does not count.
    */
   | { type: 'drawingTalk'; op: DrawingWish['op']; about?: DrawingKind }
+  /**
+   * The setup of a trade an agent has already made, on the chart of that trade. It names
+   * nothing: the open Trade page holds the trade and draws it, and the server decides which
+   * prices this account sees. She has no way to draw a position nobody took, and a model
+   * cannot ask for this one (it is not in `validateAction`).
+   */
+  | { type: 'agentSetup'; op: 'draw' | 'remove' }
   /** How much she explains: teaching, normal or silent. The same setting as in her panel. */
   | { type: 'setNarration'; mode: NarrationMode }
   /** Draw with the moving star, or all at once. The same switch as in her panel. */

@@ -252,6 +252,20 @@ function Sequence() {
   );
 }
 
+/** Seven steps in one row: what is done is full, the last one is still waited for, and price comes back to its block. */
+function SevenSteps() {
+  return (
+    <>
+      <Line d="M20 64H200" color={edge} w={3} /><Line d="M20 64H172" color={mark} w={3} />
+      {[1, 2, 3, 4, 5, 6].map((i) => <Step key={i} x={20 + (i - 1) * 30} y={64}>{i}</Step>)}
+      <circle cx={200} cy={64} r={7.5} fill={ground} stroke={mark} strokeWidth={2} strokeDasharray="3 2.5" /><Label x={200} y={67.6} color={mark} size={10}>7</Label>
+      <Band x={64} y={31} w={146} h={11} />
+      <Line d="M12 24L24 34L36 28L48 40L60 32L72 42L84 24L96 28L112 8L128 12L144 7L160 17L176 14L200 31" color={quiet} w={2} />
+      <Line d="M200 31L192.5 29M200 31L198 23" color={mark} w={2} />
+    </>
+  );
+}
+
 /** The last down candle before the move, its range carried to the right, and the return into it. */
 function OrderBlock() {
   return (
@@ -313,4 +327,5 @@ export const LESSON_ART: Readonly<Record<string, () => ReactNode>> = {
   'order-blocks': OrderBlock,
   'fair-value-gaps': Gap,
   'risk-advanced': Drawdown,
+  'institutional-steps': SevenSteps,
 };

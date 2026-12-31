@@ -93,6 +93,8 @@ export function explainAction(a: AssistantAction): string | null {
         : `Resistance stands on swing highs and support on swing lows, by one rule for both, on the bars you see. The lowest and the highest zone on screen are always there; the others need turns of their own. ${STRENGTH_RULE}. A level that a bar closed through no longer counts.`;
     case 'chartStudy':
       return 'I measure first and draw second. If the bars do not show what you asked for, I say so and leave the chart as it was.';
+    case 'agentSetup':
+      return 'What I draw there was written down when the agent decided. I look nothing up afterwards, and I draw a position only for a trade that was made.';
     case 'setNarration':
     case 'setMotion':
       return null;

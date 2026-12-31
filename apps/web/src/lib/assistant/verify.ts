@@ -3,6 +3,7 @@ import { libraryIndicator } from '@/lib/charts/vela/chartControl';
 import type { AssistantAction } from './types';
 import { levelSource } from '../charts/levelDrawings';
 import { SIDES } from '../charts/levels';
+import { SETUP_SOURCE } from '../trade/setup';
 
 /**
  * Did the action actually happen?
@@ -227,6 +228,13 @@ export function verifyAction(action: AssistantAction, snap: WorkspaceSnapshot): 
       if (!snap.chartOnScreen || !snap.chartDrawable) return { ok: false, detail: 'the chart on screen cannot be drawn on' };
       const there = snap.chartSeriesKey !== null && snap.drawingsSeriesKey === snap.chartSeriesKey && snap.drawingSources.includes(action.study);
       return there ? { ok: true, detail: 'it is on the chart' } : { ok: false, detail: 'it did not land on the active chart' };
+    }
+
+    case 'agentSetup': {
+      const there = snap.drawingSources.includes(SETUP_SOURCE);
+      if (action.op === 'remove') return there ? { ok: false, detail: 'it is still on the chart' } : { ok: true, detail: 'it is off the chart' };
+      if (there && snap.drawingsSeriesKey === snap.chartSeriesKey) return { ok: true, detail: 'it is on the chart' };
+      return snap.nothingFor?.includes(SETUP_SOURCE) ? { ok: true, detail: 'nothing drawn, see the answer' } : { ok: false, detail: 'it is not on the chart' };
     }
 
     case 'drawingTalk':
