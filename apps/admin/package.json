@@ -10,7 +10,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@luxalgo/vela": "0.11.4",
+    "@luxalgo/vela": "0.11.7",
     "@startova/types": "*",
     "@startova/ui": "*",
     "framer-motion": "^11.15.0",
