@@ -214,13 +214,13 @@ test('a role opens its own pages and nothing else, and a change counts at once',
   await signIn(other, SECOND);
   await expect(other.getByTestId('operator')).toContainText('Support');
   const names = async () => (await menu(other).evaluateAll((all) => all.map((a) => a.getAttribute('aria-label')))).sort();
-  expect(await names()).toEqual(['Audit', 'Health', 'Messages', 'Overview', 'People', 'Price display']);
+  expect(await names()).toEqual(['Audit', 'Footprints', 'Health', 'Messages', 'Overview', 'People', 'Price display']);
   await other.goto(`${ADMIN}/billing`);
   await expect(other.getByRole('heading', { name: 'You cannot open this page' })).toBeVisible();
   const status = async (path: string, data?: object) => (data ? await post(other, path, data) : await other.request.get(`${ADMIN}/api/proxy/${path}`)).status();
   expect(await status('customers')).toBe(200);
   for (const path of ['billing/orders', 'execution/profiles', 'operators', 'intelligence-access?email=nobody@example.com']) expect(await status(path), path).toBe(403);
-  for (const path of [`billing/orders/${randomUUID()}/refund`, 'users/suspend', 'users/set-admin', 'execution/halt', 'execution/flatten']) expect(await status(path, { email: OWNER, isAdmin: true, halted: true, reason: 'Should be refused' }), path).toBe(403);
+  for (const path of [`billing/orders/${randomUUID()}/refund`, 'users/suspend', 'users/set-admin', 'execution/halt', 'execution/flatten', 'footprint/settings', 'footprint/shares', 'footprint/shares/remove']) expect(await status(path, { email: OWNER, isAdmin: true, halted: true, reason: 'Should be refused' }), path).toBe(403);
 
   await make('Agents');
   await other.goto(`${ADMIN}/`);

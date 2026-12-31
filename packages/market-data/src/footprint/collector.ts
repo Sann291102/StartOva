@@ -128,6 +128,7 @@ export class FootprintCollector<T extends FootprintInstrument> {
   private plan: FootprintPlan<T> | null = null;
   private link: FootprintLink<T> | null = null;
   private busy: Promise<void> | null = null;
+  private after: Promise<void> | null = null;
   private stale = true;
   private fault: FootprintHealth['fault'] = null;
   /** Another number after every change of what is collected, so that a reader knows whether its list is old. It begins with the time: a run after this one does not repeat it. */
@@ -165,9 +166,13 @@ export class FootprintCollector<T extends FootprintInstrument> {
     this.link = link;
   }
 
-  /** Reads what is wanted and brings the connection in step. Calls at the same time share one run. */
+  /**
+   * Reads what is wanted and brings the connection in step. A call during a run is answered
+   * after one more run: what it was about may have been written after the first one had read.
+   */
   refresh(): Promise<void> {
-    this.busy ??= this.run().finally(() => { this.busy = null; });
+    if (this.busy) return (this.after ??= this.busy.then(() => { this.after = null; return this.refresh(); }));
+    this.busy = this.run().finally(() => { this.busy = null; });
     return this.busy;
   }
 
@@ -175,9 +180,10 @@ export class FootprintCollector<T extends FootprintInstrument> {
     try {
       const { settings, requested } = await this.options.wishes();
       if (JSON.stringify(settings) !== JSON.stringify(this.settings)) {
+        // Another breadth is another plan, so the day does not hold on to the old strikes. A switch
+        // or a share changes only its own kind: the strikes the price has left behind go on.
+        if ((['indexStrikes', 'indexExpiries', 'stockStrikes'] as const).some((k) => settings[k] !== this.settings[k])) this.held.clear();
         this.settings = settings;
-        // The operator changed the plan, so the day does not hold on to the old one.
-        this.held.clear();
         this.stale = true;
       }
       if (requested.join() !== this.requested.join()) {

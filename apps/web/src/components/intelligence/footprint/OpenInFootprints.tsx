@@ -3,7 +3,7 @@
 import { useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button } from '@startova/ui';
-import { useFootprintAccess, useOpenFootprint, type ChartTime, type FootprintAsk } from '@/lib/intelligence/footprint/api';
+import { useFootprintAccess, useFootprintOffered, useOpenFootprint, type ChartTime, type FootprintAsk } from '@/lib/intelligence/footprint/api';
 import { footprintHref } from '@/lib/intelligence/footprint/open';
 import { useSessionStore } from '@/lib/store/sessionStore';
 
@@ -17,11 +17,13 @@ import { useSessionStore } from '@/lib/store/sessionStore';
 export function OpenInFootprints({ ask, time, off }: { /** What the chart shows. Null: a contract whose expiry is not known. */ ask: FootprintAsk | null; time: ChartTime; /** The chart itself is not there yet. */ off?: boolean }) {
   const signedIn = useSessionStore((s) => !!s.user);
   const access = useFootprintAccess(signedIn).data;
+  // Somebody without the pass is led to the offer only where there is a view to offer.
+  const offered = useFootprintOffered(access?.available === false && access.reason === 'subscription').data?.offered;
   const router = useRouter();
   const open = useOpenFootprint();
   // Two presses in one moment are one request: the state of the button follows a little later.
   const sending = useRef(false);
-  if (!access || (!access.available && access.reason !== 'subscription')) return null;
+  if (!access || (!access.available && !offered)) return null;
 
   const press = async () => {
     if (!access.available) { router.push('/intelligence'); return; }

@@ -74,6 +74,28 @@ describe('the connection follows the plan', () => {
     expect(c.items.map((i) => i.instrumentType)).toEqual(['INDEX_FUT', 'INDEX_FUT', 'STOCK_FUT']);
   });
 
+  it('a share taken off the list costs no option its record, also not one the price has left behind', async () => {
+    await start();
+    price = 25_062; await c.refresh();
+    const left = 'NSE_FNO:NIFTY-2027-01-05-24950-CE';
+    line = []; wishes = { ...wishes, settings: { ...wishes.settings, shareList: [] } }; await c.refresh();
+    expect(line).toEqual(['-NSE:TCS']);
+    expect(c.has(left)).toBe(true);
+    // A new breadth is a new plan: it begins at the price of now.
+    wishes = { ...wishes, settings: { ...wishes.settings, indexStrikes: 2 } }; await c.refresh();
+    expect(c.has(left)).toBe(true);
+    wishes = { ...wishes, settings: { ...wishes.settings, indexStrikes: 1 } }; await c.refresh();
+    expect(c.has(left)).toBe(false);
+  });
+
+  it('what is written during a run is read right after it', async () => {
+    await start();
+    const running = c.refresh();
+    wishes = { ...wishes, requested: [FAR] };
+    await Promise.all([running, c.refresh()]);
+    expect(c.has(FAR)).toBe(true);
+  });
+
   it('a refusal is counted, told in plain words, and tried again', async () => {
     await start();
     refuse = true; wishes = { ...wishes, requested: [FAR] }; await c.refresh();

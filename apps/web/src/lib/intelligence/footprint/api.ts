@@ -124,8 +124,8 @@ export function useFootprintAccess(enabled: boolean) {
 }
 
 /** Whether this server has the view at all, for somebody who has no pass yet. Unknown counts as no. */
-export function useFootprintOffered() {
-  return useQuery({ queryKey: ['intelligence', 'footprint', 'offered'], queryFn: () => api('/footprint/offered') as Promise<{ offered: boolean }>, staleTime: 5 * 60_000, retry: 1 });
+export function useFootprintOffered(enabled = true) {
+  return useQuery({ enabled, queryKey: ['intelligence', 'footprint', 'offered'], queryFn: () => api('/footprint/offered') as Promise<{ offered: boolean }>, staleTime: 5 * 60_000, retry: 1 });
 }
 
 export function useFootprintStatus(enabled = true) {
