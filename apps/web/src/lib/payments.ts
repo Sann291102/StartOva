@@ -309,8 +309,4 @@ export function money(amountMinor: number, currency = 'usd'): string {
 }
 
 /** One UUID per checkout attempt, so a double-click cannot create two charges. */
-export function newAttemptKey(): string {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16));
-}
+export { newAttemptKey } from './attempt-key';

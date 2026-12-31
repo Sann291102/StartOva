@@ -538,6 +538,11 @@ model Order {
   // backfill would have to guess, which is worse than an explicit null.
   placedByAgent String?
 
+  // A UUID the page makes for one order of a person. The order that is sent again
+  // after a lost answer carries the same one and is answered with this row. Null
+  // for the orders of agents, which have `executionIntentId`, and of older pages.
+  idempotencyKey String?
+
   // SQUARE_OFF or EXPIRY when StartOva itself closed the position with this
   // order (the end of an intraday day, an option's last day). Null for every
   // order a person or an agent decided. Without it such an exit read as the
@@ -548,6 +553,7 @@ model Order {
   instrument Instrument @relation(fields: [instrumentId], references: [id])
   trades     Trade[]
 
+  @@unique([userId, idempotencyKey])
   @@index([userId, placedAt])
   @@index([status])
   @@index([userId, status])

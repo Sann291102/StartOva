@@ -5,7 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button, Dialog, Field, KeyValue, SegmentedControl, SelectInput, Skeleton, TextInput } from '@startova/ui';
 import { FrictionPrompt } from '@/components/discipline/FrictionPrompt';
 import { marginAfter, partOf, signed, storyOf, wrongCount } from '@/lib/account/position';
-import { Refused, said } from '@/lib/account/said';
+import { ARRIVED_BEFORE, Refused, said } from '@/lib/account/said';
 import { PRODUCT, moment, openerOf, sideOf } from '@/lib/account/words';
 import { DisciplineBreachError, placeOrderWithDiscipline, type PlaceOrderWithOverride } from '@/lib/discipline';
 import { fmt, inr } from '@/lib/format';
@@ -20,7 +20,10 @@ const TABS: ReadonlyArray<{ value: ManageTab; label: string }> = [
   { value: 'part', label: 'Close part' }, { value: 'all', label: 'Close all' }, { value: 'add', label: 'Add' },
   { value: 'reverse', label: 'Reverse' }, { value: 'product', label: 'Change product' }, { value: 'exits', label: 'My own exits' },
 ];
-const accepted = (o: OrderDto) => { if (o.status === 'REJECTED') throw new Refused(o.rejectReason ?? 'The order was refused.'); };
+const accepted = (o: OrderDto) => {
+  if (o.status === 'REJECTED') throw new Refused(o.rejectReason ?? 'The order was refused.');
+  if (o.alreadyPlaced) throw new Refused(ARRIVED_BEFORE);
+};
 
 /**
  * Everything one can do with an open position (board "Portfolio-Manage-Position").
