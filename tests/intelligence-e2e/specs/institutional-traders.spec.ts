@@ -71,6 +71,18 @@ async function picture(page: Page, name: string) {
 /** What Tara has on the open chart, by its labels. */
 const drawn = (page: Page) => page.getByRole('list', { name: 'Drawn on the chart' }).getByRole('listitem').allTextContents();
 
+const box = (page: Page) => page.getByRole('textbox', { name: 'Message Tara' });
+const talk = (page: Page) => page.locator('[aria-live="polite"]').last();
+/** Says it to Tara and waits for words of hers that were not there before. */
+async function say(page: Page, text: string, answer: RegExp) {
+  if (!(await box(page).isVisible())) await page.locator('header').getByRole('button', { name: 'Ask Tara' }).click();
+  const seen = async () => ((await talk(page).innerText()).match(new RegExp(answer.source, 'gi')) ?? []).length, before = await seen();
+  await box(page).fill(text);
+  await box(page).press('Enter');
+  await expect.poll(seen, { ...SLOW, message: text }).toBeGreaterThan(before);
+  await expect(talk(page)).not.toContainText(/could not reach the server|Verification failed/);
+}
+
 const expiry = async (page: Page) => ((await (await page.request.get(`${FEED}/optionchain/expirylist?symbol=NIFTY`)).json()) as { expiries: string[] }).expiries[0]!;
 
 test('a NIFTY 50 option of an agent, opened from the Portfolio: the contract with its position, NIFTY with the setup', async ({ page }) => {
@@ -103,6 +115,13 @@ test('a NIFTY 50 option of an agent, opened from the Portfolio: the contract wit
   await expect(again).toBeVisible(SLOW);
   await again.click();
   await expect.poll(() => drawn(page), SLOW).toEqual(expect.arrayContaining([expect.stringMatching(/^Long Position, target /), expect.stringMatching(/^Stop /)]));
+  // Or by saying it, in the words of 31 December. She takes it off and puts it back, and names what stands there.
+  await say(page, 'remove the setup', /The setup is gone from the chart/);
+  await expect.poll(() => drawn(page)).toEqual([]);
+  await say(page, 'draw long position for the agent and also agents setup', new RegExp(`This is the Long Position on NIFTY ${strike} CE that Sentinel Alpha Agent took: entry [\\d,.]+, stop [\\d,.]+ \\(−20\\.0%\\), target`));
+  await expect.poll(() => drawn(page), SLOW).toEqual(expect.arrayContaining([expect.stringMatching(/^Long Position, target /), expect.stringMatching(/^Stop /), 'Break of structure']));
+  await picture(page, 'option-asked-tara');
+  await page.getByRole('dialog', { name: /assistant$/ }).getByRole('button', { name: 'Close assistant' }).click();
   // The order leads to the same setup.
   await page.goto('/portfolio?view=orders');
   await page.getByRole('table', { name: 'Orders' }).getByRole('link').first().click();
@@ -132,10 +151,24 @@ test('a stock trade shows moments alone to a customer, and says plainly when a t
   await expect(story).toContainText('the agent’s own levels are not shown');
   await expect.poll(() => drawn(page), SLOW).toContain('Break of structure');
   expect((await drawn(page)).filter((l) => /target|^Stop/.test(l))).toEqual([]);
+  await say(page, "draw the agent's setup", /own levels are not shown on this account/);
+  expect((await drawn(page)).filter((l) => /target|^Stop/.test(l))).toEqual([]);
+  await expect(talk(page)).not.toContainText(/, stop [\d,.]+|target [\d,.]+/);
   // By hand: no setup in the address, and the route says why there is none.
   const own = await page.request.post(`${API}/sim/orders`, { headers: me.headers, data: { symbol: 'TESTONE', side: 'BUY', type: 'MARKET', productType: 'CNC', quantity: 1 } });
   const order = (await own.json()) as { id: string };
   expect(await (await page.request.get(`${API}/setups/order/${order.id}`, { headers: me.headers })).json()).toMatchObject({ status: 'none', reason: 'not_an_agent' });
+  // On a chart without an agent she draws nothing, and proposes nothing.
+  await page.goto('/trade?symbol=TESTONE');
+  await expect(page.locator('[data-chart-engine="vela"]').first().locator('canvas').first()).toBeVisible(SLOW);
+  await say(page, 'draw a long position', /No agent holds a trade on this chart/);
+  // The planner of sentences is a process of its own, and this stack has none. The server is there, so she is not cut off.
+  await box(page).fill('draw the wings of the market');
+  await box(page).press('Enter');
+  await expect(talk(page)).toContainText('draw the wings of the market');
+  await expect(page.getByTestId('tara-thinking')).toHaveCount(0, SLOW);
+  await expect(talk(page)).not.toContainText('could not reach the server');
+  await expect(page.getByRole('dialog', { name: /assistant$/ }).getByRole('status').first()).not.toContainText('Not connected');
 });
 
 test('the tab “Institutional Traders” shows the agents at work and each setup step by step', async ({ page }) => {

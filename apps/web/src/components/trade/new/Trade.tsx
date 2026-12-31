@@ -20,6 +20,7 @@ import { openTime, useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { TRADE_VIEWS, contractTitle, readTrade, type TradeView } from '@/lib/trade/address';
 import { LAYOUTS, panelsAt, type Place, type TradePanel } from '@/lib/trade/layout';
 import type { SetupRef } from '@/lib/trade/setup';
+import { offerSetup, type SetupHand } from '@/lib/trade/setupHand';
 import { useDrawnSetup, useSetup } from '@/lib/trade/useSetup';
 import type { List } from './Blotter';
 import { Chain } from './Chain';
@@ -100,6 +101,18 @@ export function Trade({ strategies }: { strategies: Strategy[] }) {
     setAgain((n) => n + 1);
     document.querySelector('[data-testid="trade-chart"]')?.scrollIntoView({ block: 'nearest' });
   };
+  // Tara asks the page for the trade on this chart: "draw the setup" does what the button does.
+  const press = useRef(redraw);
+  press.current = redraw;
+  const named = wanted !== null, { isPending: waiting, isError: broken } = named ? setup : account.positions, reading = signedIn && waiting;
+  useEffect(() => {
+    const hand: SetupHand = mine ? { state: 'ready', setup: mine, draw: () => press.current() }
+      : reading ? { state: 'loading' }
+        : named && setup.data?.status === 'none' ? { state: 'none', text: setup.data.text }
+          : broken ? { state: 'failed' } : { state: 'no_trade' };
+    offerSetup(hand);
+    return () => offerSetup(null);
+  }, [mine, reading, named, broken, setup.data]);
   const story = wanted && signedIn ? <AgentSetup query={setup} /> : null;
 
   /** The form or the lists, shown although the chosen layout has them closed: somebody pressed for them. */

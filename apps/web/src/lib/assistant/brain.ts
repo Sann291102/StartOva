@@ -1,5 +1,6 @@
 import { isDrawingKind } from './drawingTalk';
 import { api } from '../api';
+import { faultOf, type Fault } from './faults';
 import type { AssistantAction } from './types';
 import type { ChartTimeframe } from '../store/workspaceStore';
 import { isStudyId } from '../charts/studies/catalogue';
@@ -281,23 +282,23 @@ export function validateBrainPlan(raw: unknown): BrainPlan {
   };
 }
 
+/** A plan, or the reason there is none. `says` is the server's own sentence, for a used-up day. */
+export type BrainAnswer = { plan: BrainPlan; fault: null; says: '' } | { plan: null; fault: Fault; says: string };
+
 /**
- * Ask the brain. Returns null when it is unreachable or unconfigured, which the
- * caller treats as "fall back to the existing honest 'I didn't understand'"
- * rather than as an error — a missing API key must not surface as a broken
- * assistant.
+ * Ask the brain. A failure is never thrown: a missing API key must not surface as a broken
+ * assistant. It comes back by its name, because "the server is gone" and "this part of the
+ * server is not running" are different things to tell, and the second one leaves the talk
+ * with `/ai/chat` open.
  */
-export async function askBrain(
-  utterance: string,
-  context: Record<string, unknown>,
-): Promise<BrainPlan | null> {
+export async function askBrain(utterance: string, context: Record<string, unknown>): Promise<BrainAnswer> {
   try {
     const res = await api('/assistant/interpret', {
       method: 'POST',
       body: JSON.stringify({ utterance, context }),
     });
-    return validateBrainPlan(res);
-  } catch {
-    return null;
+    return { plan: validateBrainPlan(res), fault: null, says: '' };
+  } catch (err) {
+    return { plan: null, fault: faultOf(err), says: err instanceof Error ? err.message : '' };
   }
 }

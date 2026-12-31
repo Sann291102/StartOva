@@ -6,6 +6,7 @@ import { LineIcon, TaraStar, TextInput, cn } from '@startova/ui';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { shownTurns, useAssistant } from '@/lib/assistant/useAssistant';
 import { aiUsageLine, useAiUsage } from '@/lib/query/useAiUsage';
+import { statusWords } from '@/lib/assistant/faults';
 import { useVoiceInput } from '@/lib/assistant/useVoiceInput';
 import { useVoiceOutput } from '@/lib/assistant/useVoiceOutput';
 import { chartContextLine } from '@/lib/assistant/chartContextLine';
@@ -142,7 +143,7 @@ export default function TaraPanel() {
 
   const said = lastTurn?.role === 'assistant' && !lastTurn.streaming ? lastTurn : null;
   const cutOff = said?.fault === 'unreachable';
-  const face = voice.listening ? 'listen' : speech.speaking ? 'speak' : cutOff ? 'off' : said?.intent === 'refusal' || said?.fault === 'quota' ? 'no' : 'smile';
+  const face = voice.listening ? 'listen' : speech.speaking ? 'speak' : cutOff ? 'off' : said?.intent === 'refusal' || said?.fault ? 'no' : 'smile';
   /** On a phone the chart stays on top while they talk about it, and she takes the lower half. */
   const beside = !!chartContext?.drawable && (drawing || !!lastTurn?.draws);
   // So the chart has to be in the upper half: with the star, drawn at once, and on a chart that was only just built.
@@ -197,8 +198,8 @@ export default function TaraPanel() {
               <div className="min-w-0 flex-1">
                 <b className="block truncate text-[14px] leading-tight">{displayName}</b>
                 <span role="status" className="flex items-center gap-1.5 text-[12px] text-muted">
-                  <span aria-hidden="true" className={cn('h-[7px] w-[7px] rounded-full', cutOff ? 'bg-flat' : 'bg-up')} />
-                  {cutOff ? 'Not connected' : voice.listening ? 'Listening' : speech.speaking ? 'Speaking' : 'Online'}
+                  <span aria-hidden="true" className={cn('h-[7px] w-[7px] rounded-full', cutOff ? 'bg-flat' : said?.fault === 'no-ai' ? 'bg-amber' : 'bg-up')} />
+                  {cutOff || (!voice.listening && !speech.speaking) ? statusWords(said?.fault) : voice.listening ? 'Listening' : 'Speaking'}
                 </span>
               </div>
               {speech.supported && speech.hasVoice && (

@@ -24,7 +24,7 @@ export function Turn({ turn, doing, tookOver, onConfirm, onCancel, onRetry }: { 
         {turn.streaming && <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-1.5 bg-fill align-middle motion-safe:animate-pulse" />}
       </div>
       {tookOver && <p className="text-[12px] text-muted">You moved the chart, so I finished at once.</p>}
-      {turn.fault === 'unreachable' && onRetry && <Button variant="outline" size="sm" className="self-start" onClick={onRetry}>Try again</Button>}
+      {(turn.fault === 'unreachable' || turn.fault === 'no-ai') && onRetry && <Button variant="outline" size="sm" className="self-start" onClick={onRetry}>Try again</Button>}
 
       {/* The plan is shown in full BEFORE anything runs (lib/assistant/safety.ts). */}
       {turn.pendingPlan && (

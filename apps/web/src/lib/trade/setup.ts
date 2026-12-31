@@ -135,6 +135,21 @@ export function reward(p: Levels | null, long: boolean): number | null {
   const risk = long ? p.entry - p.stop : p.stop - p.entry, win = long ? p.target - p.entry : p.entry - p.target;
   return risk > 0 && win > 0 ? win / risk : null;
 }
+/** What stands on the chart, in one breath. Every number comes from the record, and only the ones this account may see. */
+export function setupInWords(s: SetupView): string {
+  const own = s.contract ? s.contract.plan : s.plan, long = s.contract ? true : s.side === 'long', entry = s.live?.entry ?? own?.entry ?? null;
+  const on = s.contract ? `${s.symbol} ${s.contract.strike} ${s.contract.optionType}` : s.symbol, plan = own && entry !== null ? { ...own, entry } : null, ratio = reward(plan, long);
+  const levels = plan
+    ? [`entry ${price(plan.entry)}`, ...(plan.stop !== null ? [`stop ${price(plan.stop)}${away(plan.stop, plan.entry)}`] : []), ...(plan.target !== null ? [`target ${price(plan.target)}${away(plan.target, plan.entry)}`] : []), ...(ratio !== null ? [`risk and reward 1 to ${ratio.toFixed(2)}`] : [])].join(', ')
+    : entry !== null ? `your entry ${price(entry)}` : null;
+  const steps = s.steps.filter((p) => p.result === 'pass').map((p) => p.label);
+  return [
+    `This is the ${positionName(long)} on ${on} that ${s.agent} took${levels ? `: ${levels}` : ''}.${s.live?.status === 'closed' ? ' The trade is closed.' : ''}`,
+    ...(s.prices ? [] : ['The agent’s own levels are not shown on this account.']),
+    ...(steps.length ? [`What it saw before: ${steps.join(', ')}.${s.contract ? ` The setup itself is on ${s.symbol}, in the chart under this one.` : ''}`] : []),
+    'Paper trade, no advice.',
+  ].join(' ');
+}
 const price = (n: number) => n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** From a little before the first step to a little after now or the exit, in epoch seconds. */

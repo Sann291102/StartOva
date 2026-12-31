@@ -113,6 +113,9 @@ function resolveOne(text: string, today: Date): AssistantPlan | null {
     matchContract(t, today) ??
     matchStill(t) ??
     matchChartFind(t) ??
+    // Above the tools and the studies: "draw the long position of the agent" is a trade that
+    // was made, and not the position tool, which she does not have.
+    matchAgentSetup(t) ??
     // Above the indicators and the studies: "anchored VWAP" is not VWAP, and "fixed range volume
     // profile" is not the profile of the screen.
     matchPlacedTool(t) ??
@@ -149,7 +152,7 @@ function resolveOne(text: string, today: Date): AssistantPlan | null {
 const LEAD_RE = /^\s*(?:(?:please|can\s+you|now)\s+)*(?:draw|mark|show|plot|put|add|find|identify|remove|clear|hide|delete|erase|take\s+off)\b(?:\s+(?:me|all|the))*\s+/i;
 /** "Support and resistance" is one drawing with two sides: its "and" parts nothing. */
 const TWO_SIDES_RE = /\b(supports?|resist[ae]nces?)\s*(?:and|&)\s*(supports?|resist[ae]nces?)\b/gi;
-const DRAWS: ReadonlySet<AssistantAction['type']> = new Set<AssistantAction['type']>(['chartStudy', 'chartIndicator', 'chartDetect', 'velaIndicator']);
+const DRAWS: ReadonlySet<AssistantAction['type']> = new Set<AssistantAction['type']>(['chartStudy', 'chartIndicator', 'chartDetect', 'velaIndicator', 'agentSetup']);
 const isDrawing = (a: AssistantAction | undefined): a is AssistantAction => !!a && DRAWS.has(a.type);
 const namesChart = (p: AssistantPlan | null) => !!p?.actions.some((a) => a.type === 'navigate' || a.type === 'chartTimeframe');
 
@@ -225,6 +228,32 @@ function matchNarration(text: string): AssistantPlan | null {
   const mode = said.startsWith('teach') ? 'teaching' : said === 'normal' ? 'normal' : 'silent';
   const { label, hint } = NARRATION_MODES.find((m) => m.id === mode)!;
   return commandPlan(`${label} mode. ${hint}.`, [{ type: 'setNarration', mode }], [`Mode → ${label}`]);
+}
+
+// --- the setup of an agent's trade -----------------------------------------
+
+const DRAWS_IT = String.raw`(?:re)?draw|mark|plot|put|show|display`;
+const SETUP = String.raw`set[\s-]?ups?`;
+const AGENTS = String.raw`agents?(?:[’']?s)?[’']?`;
+const LONG_SHORT = String.raw`(?:long|short|long\s*(?:/|or|and)\s*short)\s+positions?`;
+/**
+ * "Draw the setup", "show me the setup of this trade", "draw a long position": nothing else in
+ * the sentence, so the trade of this chart is meant, or the answer is that there is none.
+ */
+const BARE = String.raw`(?:(?:also|again|up|the|a|this|that|its|your)\s+)*(?:(?:trade\s+)?${SETUP}|${LONG_SHORT})`;
+const BARE_RE = new RegExp(String.raw`^\s*(?:(?:hey|tara|please|can\s+you|now|also|again)\b[\s,]*)*(?:${DRAWS_IT}|${TAKE_AWAY}|take\s+off)\s+(?:me\s+)?${BARE}(?:\s*(?:,|&|\band\b|\bwith\b)\s*${BARE})*(?:\s+(?:again|here|(?:on|from|off)\s+(?:the|this|my)\s+chart|(?:of|for|behind)\s+(?:the|this|that)\s+(?:trade|position|contract)))*\s*[.!?]*\s*$`, 'i');
+/** A person's own position box may stand there too, so only the word "setup" or "agent" takes one off. */
+const NAMES_IT_RE = new RegExp(String.raw`\b(?:${SETUP}|${AGENTS})(?!\w)`, 'i');
+/** The agent is named, with its setup, its trade or its position. "Show the agent's trades" alone is a list. */
+const AGENTS_SETUP_RE = new RegExp(String.raw`\b(?:${DRAWS_IT}|${TAKE_AWAY}|take\s+off)\b.*\b(?:${AGENTS}\b.*\b${SETUP}|${SETUP}\b.*\b${AGENTS})(?!\w)`, 'i');
+const AGENTS_TRADE_RE = new RegExp(String.raw`\b(?:(?:re)?draw|mark|plot|put|${TAKE_AWAY}|take\s+off)\b.*\b(?:${AGENTS}\s+(?:(?:open|own|last|long|short|paper)\s+)*(?:positions?|trades?)|(?:positions?|trades?)\s+(?:of|for|by|from)\s+(?:the\s+|an\s+)?${AGENTS})(?!\w)|\bshow\b.*\b${AGENTS}\s+(?:(?:long|short|open)\s+)?(?:position|trade)\b.*\bon\s+(?:the|this|my)\s+chart\b`, 'i');
+
+function matchAgentSetup(text: string): AssistantPlan | null {
+  if (![BARE_RE, AGENTS_SETUP_RE, AGENTS_TRADE_RE].some((re) => re.test(text)) || CONCEPT_EXPLAIN_RE.test(text)) return null;
+  if (TAKE_OFF_RE.test(text)) return !NAMES_IT_RE.test(text) ? null : commandPlan('Taking the setup off…', [{ type: 'agentSetup', op: 'remove' }], ['Setup of the agent’s trade → remove']);
+  const action = { type: 'agentSetup', op: 'draw' } as const;
+  // Without a name it is the chart that is open. She opens no other one to look for a trade.
+  return commandPlan('Looking for the agent’s trade on this chart…', findSymbol(text) ? onNamedChart(text, action) : [action], ['Setup of the agent’s trade → draw']);
 }
 
 // --- studies ---------------------------------------------------------------
