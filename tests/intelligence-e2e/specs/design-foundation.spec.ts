@@ -29,6 +29,8 @@ test('chart and Tara are loaded when they are needed, and work', async ({ page }
   await page.waitForTimeout(2_500); // prices keep streaming, so the network is never idle
   const production = (await page.request.get('/dev/parts')).status() === 404;
   const text = await scripts(page);
+  // Said on a pass too: how much room is left is known before it is used up.
+  console.log(`script of a page without a chart: ${text.kb} KB of ${SCRIPT_BUDGET_KB}`);
   expect(text.engine).toEqual([]);
   if (production) expect(text.kb, 'script of a page without a chart, in KB').toBeLessThan(SCRIPT_BUDGET_KB);
 
