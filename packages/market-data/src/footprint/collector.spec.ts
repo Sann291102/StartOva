@@ -56,7 +56,10 @@ describe('the connection follows the plan', () => {
 
   it('a new day drops what has ended and takes the next expiry', async () => {
     await start();
+    // The last trades of a contract that ends today still arrive.
     now = at('2027-01-05T15:31:00'); await c.refresh();
+    expect(line).toEqual([]);
+    now = at('2027-01-05T15:36:00'); await c.refresh();
     expect(line.filter((l) => l.startsWith('-')).every((l) => l.includes('2027-01-05'))).toBe(true);
     expect(line.filter((l) => l.startsWith('+')).every((l) => l.includes('2027-01-12'))).toBe(true);
     // Places are given back before new ones are asked for.
@@ -131,6 +134,14 @@ describe('an option chain somebody looks at', () => {
     expect(c.unview([planned.key, FAR]).map((i) => i.key)).toEqual([FAR]);
     expect(c.has(planned.key)).toBe(true);
     expect(c.has(FAR)).toBe(false);
+  });
+  it('costs no other contract its place, also on a full connection', async () => {
+    await start({ limit: 155 });
+    const before = c.items.map((i) => i.key);
+    expect(c.view([leg(FAR), leg('NSE_FNO:NIFTY-2027-01-12-26000-PE')]).ask).toHaveLength(2);
+    await c.refresh();
+    expect(before.every((k) => c.has(k))).toBe(true);
+    expect(line.filter((l) => l.startsWith('-'))).toEqual([]);
   });
   it('a contract the plan drops goes on while it is looked at', async () => {
     wishes = { ...wishes, requested: [FAR] }; await start();

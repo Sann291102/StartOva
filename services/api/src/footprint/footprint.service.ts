@@ -33,6 +33,9 @@ const REQUEST_DAYS = 14;
 export const CHART_TIMES = { '1m': 1, '5m': 5, '15m': 15, '1H': 60, '1D': 60, '1W': 60 } as const satisfies Record<string, FootprintTimeframe>;
 export type ChartTime = keyof typeof CHART_TIMES;
 
+/** With a delayed display nothing of this moment is said. */
+const NOTHING_NEW = { volume: { exchange: null, recorded: 0, missed: 0 }, lastTradeAt: null, lastPacketAt: null };
+
 /** An instrument on its way into Footprints, and how it stands there. */
 export interface FootprintOpening extends Omit<FootprintStand, 'priorityTier'> {
   /** The candle length to show, and whether the chart had a longer one. */
@@ -196,8 +199,7 @@ export class FootprintService {
     });
     return {
       ...own,
-      // With a delayed display nothing of this moment is said.
-      ...(this.delayMs ? { volume: { exchange: null, recorded: 0, missed: 0 }, lastTradeAt: null, lastPacketAt: null } : {}),
+      ...(this.delayMs ? NOTHING_NEW : {}),
       minutes: CHART_TIMES[time],
       shorterThanChart: time === '1D' || time === '1W',
       insteadOfIndex,
@@ -208,8 +210,9 @@ export class FootprintService {
   }
 
   /** Every instrument there is, collected or not, by words and choices. */
-  search(params: Record<string, string | number | undefined>) {
-    return this.read502('search', params, 'The instruments cannot be searched right now.');
+  async search(params: Record<string, string | number | undefined>) {
+    const found = (await this.read502('search', params, 'The instruments cannot be searched right now.')) as { items: FootprintStand[] };
+    return this.delayMs ? { ...found, items: found.items.map((i) => ({ ...i, ...NOTHING_NEW })) } : found;
   }
 
   /** The numbers for an operator. Null when the bridge does not record or does not answer. */

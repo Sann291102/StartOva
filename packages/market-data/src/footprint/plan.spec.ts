@@ -102,6 +102,16 @@ describe('what people open', () => {
     const p = plan({ ...room(4), requested: [far] });
     expect(p.collect.find((i) => i.key === far)?.priorityTier).toBe(FOOTPRINT_TIER.REQUESTED);
   });
+  it('and a chain somebody looks at take the places kept for people before they take one from the ladder', () => {
+    const n = (more: Partial<FootprintPlanInput<FootprintInstrument>>) => { const p = plan({ ...room(28), ...more }); return [p.collect.length, p.noRoom.length]; };
+    expect(n({})).toEqual([28, 9]);
+    expect(n({ viewed: 100 })).toEqual([28, 9]);
+    expect(n({ viewed: REQUEST_PLACES })).toEqual([28, 9]);
+    // One request more is one contract more; the ladder keeps its own.
+    expect(n({ viewed: 100, requested: [far] })).toEqual([29, 9]);
+    // Only beyond those places the last step gives way.
+    expect(n({ viewed: REQUEST_PLACES + 5 })).toEqual([23, 14]);
+  });
   it('cannot switch on a kind that is off, or a share that is not on the list', () => {
     expect(keys(plan({ requested: [far, 'NSE:OTHER', 'NSE:NOTHERE'], settings: { ...settings, options: false } }))).not.toContain('NIFTY-2027-01-25-26000-CE');
     expect(keys(plan({ requested: ['NSE:OTHER'] }))).not.toContain('OTHER');

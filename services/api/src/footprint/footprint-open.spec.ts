@@ -81,6 +81,16 @@ describe('opening the instrument of a chart in Footprints', () => {
     expect(await new FootprintService(d.prisma).open('u1', { key: KEY }, '5m', NOW)).toMatchObject({ started: true });
   });
 
+  it('with a delayed display neither a search nor an opened instrument says what traded just now', async () => {
+    vi.stubEnv('MARKET_DATA_DISPLAY_DELAY_MIN', '15');
+    const item = stand({ collected: true, canStart: false, lastTradeAt: NOW, volume: { exchange: 900, recorded: 800, missed: 0 } });
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(url.includes('/search') ? { matched: 1, items: [item] } : url.includes('/find') ? { ok: true, item, insteadOfIndex: false, future: null } : { ...STATUS, instruments: [] }))));
+    const s = new FootprintService(database().prisma), hidden = { volume: { exchange: null, recorded: 0, missed: 0 }, lastTradeAt: null };
+    vi.unstubAllEnvs();
+    expect((await s.search({ kind: 'OPTION' })).items[0]).toMatchObject(hidden);
+    expect(await s.stand(KEY, '5m')).toMatchObject(hidden);
+  });
+
   it('says in plain words what is wrong, and which fault may be tried again', async () => {
     const open = (find: () => Response | Promise<Response>) => { host({ find }); return new FootprintService(database().prisma).open('u1', { symbol: 'GOLD' }, '5m', NOW); };
     const none = (reason: string) => () => new Response(JSON.stringify({ ok: false, reason }), { status: 404 });

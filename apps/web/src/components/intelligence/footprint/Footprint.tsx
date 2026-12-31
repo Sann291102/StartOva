@@ -242,7 +242,7 @@ function Tile({ chart, instrument, plain: normal, recorded, status, resting, sin
           : !newest ? (
             <div data-testid="fp-empty" className="absolute inset-0 grid place-content-center justify-items-center gap-1.5 px-6 text-center">
               <b className="text-[16px]">No footprint for {title} yet</b>
-              <p className="max-w-[44ch] text-[13px] text-muted">{unrecorded || resting ? 'It is not collected now, and there are no normal candles of it right now.' : <>{status.marketOpen ? 'The recording starts with the next trade.' : 'The recording starts when the market opens.'} Volume from before cannot be split into sold and bought.</>}</p>
+              <p className="max-w-[44ch] text-[13px] text-muted">{unrecorded ? 'It is not recorded, and its normal candles cannot be read right now.' : resting ? 'It is not collected now, and there are no normal candles of it right now.' : <>{status.marketOpen ? 'The recording starts with the next trade.' : 'The recording starts when the market opens.'} Volume from before cannot be split into sold and bought.</>}</p>
             </div>
           ) : (
             <VelaErrorBoundary>

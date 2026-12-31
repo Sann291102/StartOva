@@ -39,7 +39,7 @@ export interface FootprintSettings {
 
 export const FOOTPRINT_LIMITS = { indexStrikes: [1, 60], indexExpiries: [1, 6], stockStrikes: [0, 20], shareList: 500 } as const;
 export const FIRST_FOOTPRINT_SETTINGS: FootprintSettings = { futures: true, options: true, shares: true, shareList: [...LEADING_FNO_STOCKS], indexStrikes: 10, indexExpiries: 3, stockStrikes: 3 };
-/** Places kept for what people open, so that a full ladder never refuses the first of them. */
+/** Places kept for what people open or look at, so that a full ladder neither refuses the first of them nor loses a contract to them. */
 export const REQUEST_PLACES = 150;
 
 const SHARE = /^(?:BSE:)?[A-Z0-9&_-]{1,30}$/;
@@ -85,10 +85,12 @@ export interface FootprintPlanInput<T extends FootprintInstrument> {
   requested?: readonly string[];
   /** Collected already on this day, with the step it came in by. It stays unless an earlier step needs the place. */
   held?: ReadonlyMap<string, FootprintPriorityTier>;
-  /** The connection: all places, those kept free, and those used by the prices of the app and the option chain. */
+  /** The connection: all places, those kept free, and those used by the prices of the app. */
   limit: number;
   headroom: number;
   external: number;
+  /** Contracts that are there only because somebody looks at an option chain. They use the places kept for people. */
+  viewed?: number;
   /** On the connection already for the prices of the app: its footprint takes no place. */
   free?: (item: T) => boolean;
 }
@@ -168,7 +170,7 @@ export function planFootprints<T extends FootprintInstrument>(input: FootprintPl
   const { subscribed, excluded, summary } = allocateFootprintBudget(paid as Array<Planned<T> & { exchange: never }>, {
     limit: input.limit,
     headroom: input.headroom,
-    reservedExternal: input.external + Math.max(0, REQUEST_PLACES - requests),
+    reservedExternal: input.external + Math.max(input.viewed ?? 0, REQUEST_PLACES - requests),
   });
   return { collect: [...subscribed, ...all.filter(isFree)], noRoom: excluded.map((e) => ({ item: e.item, reason: e.coverageReason })), missing, budget: summary };
 }

@@ -8,6 +8,8 @@ import type { FootprintInstrument, FootprintRecorder } from './recorder';
 export const VIEW_PLACES = 200;
 /** In an open market a contract that is asked for and silent this long is named. Far strikes may rest for hours. */
 const SILENT_MS = 15 * 60_000;
+/** The plan of a day ends this long after the close: the last trades of a contract that ends today are still on their way. */
+const AFTER_CLOSE_MS = 5 * 60_000;
 
 /** What an operator and the people want, from the database. */
 export interface FootprintWishes {
@@ -154,6 +156,10 @@ export class FootprintCollector<T extends FootprintInstrument> {
     return this.options.catalogue.get(key);
   }
 
+  private today(): string {
+    return footprintDay(this.options.now() - AFTER_CLOSE_MS);
+  }
+
   /** From now on changes go to this connection. Before it, the first plan is only kept: the connection asks for all of `items` when it opens. */
   connect(link: FootprintLink<T>): void {
     this.link = link;
@@ -186,8 +192,8 @@ export class FootprintCollector<T extends FootprintInstrument> {
 
   /** Plans again when the day, a price, a wish or a viewed contract changed. */
   private async step(): Promise<void> {
-    const { catalogue, now, limit, headroom, external, free, log } = this.options;
-    const day = footprintDay(now());
+    const { catalogue, limit, headroom, external, free, log } = this.options;
+    const day = this.today();
     if (day !== this.day) {
       this.day = day;
       this.held.clear();
@@ -198,7 +204,7 @@ export class FootprintCollector<T extends FootprintInstrument> {
     this.stale = false;
 
     const onlyViewed = [...this.viewed.keys()].filter((k) => !this.planned.has(k)).length;
-    const plan = planFootprints({ catalogue, settings: this.settings, day, centres: this.centres, requested: this.requested, held: this.held, limit, headroom, external: external + onlyViewed, free });
+    const plan = planFootprints({ catalogue, settings: this.settings, day, centres: this.centres, requested: this.requested, held: this.held, limit, headroom, external, viewed: onlyViewed, free });
     this.plan = plan;
     const next = new Map(plan.collect.map((i) => [i.key, i]));
     const gone = [...this.planned].filter(([key]) => !next.has(key));
@@ -271,13 +277,13 @@ export class FootprintCollector<T extends FootprintInstrument> {
   }
 
   find(ask: FootprintAsk): FootprintOpened {
-    const found: FootprintFound<T> = this.options.catalogue.find(ask, footprintDay(this.options.now()));
+    const found: FootprintFound<T> = this.options.catalogue.find(ask, this.today());
     if (!found.ok) return found;
     return { ok: true, item: this.stand(found.item), insteadOfIndex: found.insteadOfIndex, future: found.future && { key: found.future.key, name: found.future.name } };
   }
 
   search(ask: Omit<FootprintSearch, 'day'>): Omit<FootprintSearchAnswer<T>, 'items'> & { items: FootprintStand[] } {
-    const { items, ...rest } = this.options.catalogue.search({ ...ask, day: footprintDay(this.options.now()) }, (k) => this.has(k));
+    const { items, ...rest } = this.options.catalogue.search({ ...ask, day: this.today() }, (k) => this.has(k));
     return { ...rest, items: items.map((i) => this.stand(i)) };
   }
 
@@ -383,7 +389,7 @@ export class FootprintCollector<T extends FootprintInstrument> {
       lastTradeAt,
       shares: this.settings.shareList.map((name) => {
         const item = this.get(shareKey(name));
-        return { name, listed: !!item, fno: !!item && this.catalogue.futuresOf(item.symbol, footprintDay(now)).length > 0, recording: !!item && this.has(item.key) && recorder.hasTrades(item.key) };
+        return { name, listed: !!item, fno: !!item && this.catalogue.futuresOf(item.symbol, this.today()).length > 0, recording: !!item && this.has(item.key) && recorder.hasTrades(item.key) };
       }),
       fault: this.fault,
     };
