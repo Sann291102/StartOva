@@ -3,13 +3,8 @@ import { persist, type StorageValue } from 'zustand/middleware';
 import type { Candle } from '@startova/types';
 import type { NarrationMode } from '../assistant/narration';
 import { FIRST_LAYOUT, LAYOUTS, TRADE_PANELS, layoutOf, openPanel, readLayout, type TradeLayout, type TradePanel } from '../trade/layout';
-import {
-  clearDrawingsByTag,
-  replaceDrawingsBySource,
-  replaceDrawingsByTag,
-  type ChartDrawing,
-  type DrawingTag,
-} from '../charts/drawings';
+import type { ChartDrawing, DrawingTag } from '../charts/drawings';
+import { clearDrawingsByTag, replaceDrawingsBySource, replaceDrawingsByTag } from '../charts/drawing-lists';
 
 /**
  * StartOva workspace store (Phase 1, Milestone 3).

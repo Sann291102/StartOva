@@ -218,59 +218,8 @@ export type ChartDrawing = ZoneDrawing | LineDrawing | LevelDrawing | DotsDrawin
 // Tag-scoped collection edits
 // ---------------------------------------------------------------------------
 
-/** Everything except the given tag. Backs `CHART_CLEAR_DRAWINGS`. */
-export function clearDrawingsByTag(drawings: readonly ChartDrawing[], tag: DrawingTag): ChartDrawing[] {
-  return drawings.filter((d) => d.tag !== tag);
-}
-
-export function drawingsWithTag(drawings: readonly ChartDrawing[], tag: DrawingTag): ChartDrawing[] {
-  return drawings.filter((d) => d.tag === tag);
-}
-
-/**
- * Replace every drawing carrying `tag` with `next`, preserving all other tags
- * and their relative order.
- *
- * This is the only write a detector performs. It is a wholesale replace rather
- * than a merge because a detector's output is a complete statement about the
- * visible range — an FVG that was mitigated since the last run must *vanish*,
- * and a merge would leave it on the chart forever.
- */
-export function replaceDrawingsByTag(
-  drawings: readonly ChartDrawing[],
-  tag: DrawingTag,
-  next: readonly ChartDrawing[],
-): ChartDrawing[] {
-  if (next.some((d) => d.tag !== tag)) {
-    throw new Error(`replaceDrawingsByTag: every replacement must carry tag "${tag}"`);
-  }
-  return [...clearDrawingsByTag(drawings, tag), ...next];
-}
-
-export function clearDrawingsBySource(drawings: readonly ChartDrawing[], source: string): ChartDrawing[] {
-  return drawings.filter((d) => d.source !== source);
-}
-
-/**
- * Replace every drawing from one indicator instance, leaving every other
- * instance — and every tag — alone.
- *
- * Wholesale replace, and throws on a foreign source, for the same two reasons
- * as `replaceDrawingsByTag`: an indicator's output is a complete statement
- * about the bars it was given, so a level that no longer clusters must vanish
- * rather than linger; and writing under a source you do not own is how one
- * indicator silently erases another.
- */
-export function replaceDrawingsBySource(
-  drawings: readonly ChartDrawing[],
-  source: string,
-  next: readonly ChartDrawing[],
-): ChartDrawing[] {
-  if (next.some((d) => d.source !== source)) {
-    throw new Error(`replaceDrawingsBySource: every replacement must carry source "${source}"`);
-  }
-  return [...clearDrawingsBySource(drawings, source), ...next];
-}
+// In a file of their own: the workspace store needs them on every page, and the geometry below only where a chart is.
+export { clearDrawingsBySource, clearDrawingsByTag, drawingsWithTag, replaceDrawingsBySource, replaceDrawingsByTag } from './drawing-lists';
 
 /** Guarantee `top >= bottom` so the renderer never produces a negative height. */
 export function normalizeZone(zone: ZoneDrawing): ZoneDrawing {
