@@ -48,6 +48,23 @@ export interface Run extends RunRow { metrics: Metrics | null; configuration: { 
 export interface RunTrade { id: string; sequence: number; instrumentSymbol: string; side: 'BUY' | 'SELL'; entryTime: string; entryPrice: string; entryQuantity: number; exitTime: string; exitPrice: string; exitReason: string; netPnl: string; fees: string; slippageCost: string; holdingSeconds: number; barsHeld: number }
 export interface EquityPoint { at: string; portfolioValue: string }
 export interface Comparison { rows: Array<RunRow & { metrics: Metrics | null }>; incompatibilities: string[] }
+export interface AnalysisFinding { statement: string; basis: string[]; values: Record<string, number | string | null> }
+export interface AnalysisOutput {
+  strengths: AnalysisFinding[];
+  weaknesses: AnalysisFinding[];
+  failurePatterns: AnalysisFinding[];
+  conditions: AnalysisFinding[];
+  consistency: AnalysisFinding[];
+  caveats: string[];
+}
+export interface BacktestAnalysis {
+  id: string;
+  backtestId: string;
+  output: AnalysisOutput;
+  generatedBy: string;
+  promptVersion: string;
+  createdAt: string;
+}
 
 export const num = (v: Num | undefined): number | null => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
 export const going = (s: RunStatus) => s === 'QUEUED' || s === 'RUNNING';
@@ -62,7 +79,12 @@ export const backtests = {
   cancel: (id: string) => api(`/backtests/${encodeURIComponent(id)}/cancel`, { method: 'POST' }) as Promise<Run>,
   compare: (ids: string[]) => api('/backtests/compare', { method: 'POST', body: JSON.stringify({ ids }) }) as Promise<Comparison>,
   create: (body: object) => api('/backtests', { method: 'POST', body: JSON.stringify(body) }) as Promise<RunRow>,
+  analysis: (id: string) => api(`/backtests/${encodeURIComponent(id)}/analysis`, { method: 'POST' }) as Promise<BacktestAnalysis>,
 };
+
+/** How the analysis names who wrote it. */
+export const generatedByInWords = (generatedBy: string) =>
+  generatedBy === 'deterministic' ? 'Written from the stored figures, without a language model' : generatedBy;
 
 export interface Rule { strategyId: string; symbol: string; timeframe: '1d' | '15m'; from: string; to: string; risk: number; capital: number; charges: boolean }
 

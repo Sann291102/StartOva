@@ -10,6 +10,7 @@ import { learningApi, lessonIdOf } from '@/lib/learning-platform/api';
 import type { CourseCard, Lesson, TeacherAnswer } from '@/lib/learning-platform/types';
 import { qk } from '@/lib/query/keys';
 import { useCompleteLesson, useCourses, useRecordQuiz, useRefreshKnowledge } from '@/lib/query/useLearning';
+import { usePaths } from '@/lib/learning-v2/api';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { FlashCards, LearningPage, NeedsPlan, Picture, Tile, grid } from './Parts';
 
@@ -23,6 +24,7 @@ const lessonHref = (course: string, concept: string) => `/learning/${encodeURICo
 /** `/learning/library` (board "Learning-Library"): the courses of the first version, with the progress a person has there. */
 export function Library() {
   const q = useCourses();
+  const paths = usePaths();
   const [params, set] = useAddress();
   const query = params.get('q') ?? '';
   const data = q.data;
@@ -32,13 +34,21 @@ export function Library() {
   const courses = data.courses.filter((c) => !find || has(c.name) || has(c.summary) || c.lessons.some((l) => has(l.title)));
   const lessons = find ? data.courses.filter((c) => !c.locked).flatMap((c) => c.lessons.filter((l) => has(l.title)).map((l) => ({ c, l }))).slice(0, 12) : [];
   const empty = data.courses.every((c) => c.lessonCount === 0);
+  const v2 = paths.data?.tracks.flatMap((t) => t.lessons.map((l) => ({ ...l, track: t.title, locked: l.locked || t.locked }))) ?? [];
+  const v2Shown = v2.filter((l) => !find || has(l.title) || has(l.summary) || has(l.track));
   const go = data.progress.continueLearning;
   const course = go && data.courses.find((c) => c.id === go.courseId);
   const lesson = course && !course.locked ? openLesson(course, data.progress.completedLessons ?? []) : undefined;
   return (
     <LearningPage at="/learning/library">
       <div className="max-w-[440px] pt-3.5"><FilterText aria-label="Search the library" placeholder="Search courses and lessons" value={query} onChange={(v) => set({ q: v || null })} /></div>
-      {empty && <p className="mt-4 max-w-[70ch] rounded-control bg-amber-bg px-3.5 py-2.5 text-[13px] text-amber" data-testid="library-empty">The older courses hold no lessons at the moment. What you finished there is kept. The <UiLink href="/learning" className="font-semibold underline">new lessons</UiLink> are all open to read.</p>}
+      {empty && v2.length === 0 && <p className="mt-4 max-w-[70ch] rounded-control bg-amber-bg px-3.5 py-2.5 text-[13px] text-amber" data-testid="library-empty">The older courses hold no lessons at the moment. What you finished there is kept. The <UiLink href="/learning" className="font-semibold underline">new lessons</UiLink> are all open to read.</p>}
+      {empty && v2Shown.length > 0 && (
+        <Section title="Lessons" divider={false} className="py-4" data-testid="library-v2">
+          <p className="pb-3 text-[13px] text-muted">The older courses hold no lessons at the moment. These are the lessons that are here now.</p>
+          <div className={grid}>{v2Shown.map((l) => <Tile key={l.id} small href={`/learning/lessons/${l.id}`} name={l.title} lesson={l.id} locked={l.locked} under={`${l.track}. ${l.minutes} minutes`} />)}</div>
+        </Section>
+      )}
       {!find && course && lesson && (
         <Section title="Continue" divider={false} className="py-4">
           <UiLink href={lessonHref(course.id, lesson.conceptId)} className="flex items-center gap-4 hover:underline"><span className="w-[130px] shrink-0"><Picture name={course.name} /></span><span><b className="text-[14px]">{course.name}</b><span className="block text-[12px] text-muted">Lesson {lesson.order} of {course.progress.total || course.lessonCount}, {lesson.title}. {course.free ? 'Free.' : ''}</span></span></UiLink>

@@ -20,9 +20,9 @@
  *     (added 2026-08-20, after this column was found storing live brokerage
  *     tokens in plaintext). The rest of the database is not column-encrypted and
  *     the page says so.
- *   · Authenticator-app 2FA is NOT claimed. A repository-wide grep for `totp`,
- *     `authenticator` and `otpauth` returns nothing; what exists is one-time
- *     codes over email and SMS (`services/api/src/auth/otp.service.ts`).
+ *   · Authenticator-app 2FA is optional and lives in Settings. The secret is
+ *     stored encrypted with the same keyring as broker credentials. Email and
+ *     SMS codes remain for the flows that already used them.
  *   · No certification, uptime figure, SLA or penetration-test result is
  *     claimed, because none exists.
  *   · No contact address is printed, because none is monitored. An unread
@@ -704,7 +704,7 @@ const security: LegalDocument = {
           items: [
             'Encryption at rest covers broker credentials, not the whole database. Your other data \u2014 profile, activity, watchlists \u2014 is protected by access control and by the database\u2019s own hosting, not by column encryption.',
             'The encryption key is held by the application, not by a hardware security module or a managed key service. It protects a stolen database or backup. It does not protect a fully compromised application server, because the running service has to hold the key to use your credential at all.',
-            'There is no authenticator-app two-factor authentication. What exists is one-time codes over email and SMS. Where your broker requires its own two-factor step, that happens on the broker\'s site.',
+            'Authenticator-app two-factor authentication can be turned on in Settings. Sign-in then asks for a code from that app, or a one-time recovery code. Email and SMS codes remain for the flows that already used them. Where your broker requires its own two-factor step, that happens on the broker\'s site.',
             'StartOva holds no security certification. No ISO 27001, no SOC 2, no PCI DSS. None is claimed anywhere in the product.',
             'No independent penetration test has been published.',
             'The content security policy permits inline scripts, because the application framework injects them. This is a genuine limitation of the policy and is stated rather than hidden behind the policy\'s existence.',

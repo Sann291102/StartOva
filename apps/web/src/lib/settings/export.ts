@@ -40,13 +40,14 @@ export interface AccountExport {
   holdings: unknown;
   orders: unknown;
   trades: unknown;
+  journal: unknown;
 }
 
 /** Collect the account into one object. Individual sections that fail are
  *  reported as an error string rather than omitted, so a partial export is
  *  visibly partial instead of quietly short. */
 export async function buildAccountExport(): Promise<AccountExport> {
-  const [profile, preferences, entitlements, portfolio, positions, holdings, orders, trades] =
+  const [profile, preferences, entitlements, portfolio, positions, holdings, orders, trades, journal] =
     await Promise.all([
       settle(() => api('/auth/me')),
       settle(() => api('/auth/preferences')),
@@ -56,6 +57,7 @@ export async function buildAccountExport(): Promise<AccountExport> {
       settle(() => fetchHoldings()),
       settle(() => fetchOrders()),
       settle(() => fetchTrades()),
+      settle(() => api('/journal?limit=200')),
     ]);
 
   return {
@@ -69,6 +71,7 @@ export async function buildAccountExport(): Promise<AccountExport> {
     holdings,
     orders,
     trades,
+    journal,
   };
 }
 
