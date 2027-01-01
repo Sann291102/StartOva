@@ -24,6 +24,8 @@ import { useStageDay } from './useStageDay';
 
 /** These two come when their tab is opened. */
 const InstitutionalTraders = dynamic(() => import('./InstitutionalTraders').then((m) => m.InstitutionalTraders), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
+/** Comes with the Agents view, and draws nothing where it is not open. */
+const OwnAgents = dynamic(() => import('@/components/agents/OwnAgents').then((m) => m.OwnAgents), { ssr: false });
 const Motion = dynamic(() => import('../motion/Motion').then((m) => m.Motion), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 
 /** A symbol in a link: the characters the API accepts for a record. */
@@ -180,6 +182,7 @@ function Screen() {
           )}
           {view === 'footprint' && <FootprintBar />}
           <span className={cn('flex gap-[7px]', view !== 'footprint' && 'ml-auto')}>
+            {view === 'agents' && <OwnAgents />}
             {tools && view === 'stage' && <Button variant="outline" aria-expanded={guide} onClick={() => setGuide(!guide)}>{guide ? 'Close the guide' : 'How to read this'}</Button>}
             {!phone && <Button variant="outline" className="!px-2.5" aria-pressed={full} aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} onClick={() => setFull(!full)}>{full ? <LineIcon name="close" /> : <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></svg>}</Button>}
             {shade}
