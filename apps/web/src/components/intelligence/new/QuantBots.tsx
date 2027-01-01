@@ -41,7 +41,7 @@ function Row({ bot, chosen, onChoose }: { bot: Bot; chosen: boolean; onChoose: (
   const act = useQuantBotAction(), w = BOT_WORDS[bot.kind], open = bot.trades.find((t) => t.state !== 'closed'), on = act.isPending && act.variables && 'on' in act.variables ? act.variables.on : bot.on;
   return (
     <li className={cn('flex items-center gap-3 border-b border-border px-2 py-1.5', chosen && 'bg-hover')} data-testid="quant-bot" data-kind={bot.kind} data-on={bot.on}>
-      <button type="button" onClick={onChoose} aria-pressed={chosen} className="min-h-[48px] min-w-0 flex-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
+      <button type="button" onClick={onChoose} aria-current={chosen || undefined} className="min-h-[48px] min-w-0 flex-1 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">
         <b className="block text-[14px] font-semibold">{w.name}{open && <Tag tone="accent" className="ml-2">Trade open</Tag>}</b>
         <span className="text-[12.5px] text-muted">{w.line}</span>
         {act.error && <span role="alert" className="block text-[12.5px] text-down-text">{(act.error as Error).message}</span>}

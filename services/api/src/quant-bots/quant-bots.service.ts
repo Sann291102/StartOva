@@ -1,3 +1,4 @@
+import { emitHeartbeat } from '@startova/ai-core';
 import { ForbiddenException, Injectable, Logger, NotFoundException, OnModuleDestroy, OnModuleInit, ServiceUnavailableException } from '@nestjs/common';
 import type { Prisma, QuantBot } from '@prisma/client';
 import { INDEX_DAYS, closeVolatility, decideRange, decideSpread, decideStraddle, oneMinuteCheck, stakeDip, stakeSteady, stakeTrend, type Check, type OptionDecision } from '@startova/strategy-core';
@@ -13,6 +14,7 @@ import { QuantMarketService, type NiftyChain } from './quant-market.service';
 import { QuantTradesService, type PlanLeg } from './quant-trades.service';
 
 const JOB = 'api-quant-bots';
+const COMPONENT = 'api.quant-bots';
 const TICK_MS = 30_000;
 const SUMS_MS = 30_000;
 const money = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
@@ -56,7 +58,7 @@ export class QuantBotsService implements OnModuleInit, OnModuleDestroy {
   private async tick(): Promise<void> {
     if (this.running || !this.leader.isLeader(JOB)) return;
     this.running = true;
-    try { await this.pass(new Date()); } catch (err) { this.logger.error('quant bots: the pass failed', err as Error); } finally { this.running = false; }
+    try { await this.pass(new Date()); emitHeartbeat(COMPONENT, 'ok', { detail: 'looked at the clock and at every open trade' }); } catch (err) { this.logger.error('quant bots: the pass failed', err as Error); emitHeartbeat(COMPONENT, 'error', { error: 'the pass failed' }); } finally { this.running = false; }
   }
 
   // ---------------------------------------------------------------- the day's work

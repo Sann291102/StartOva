@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { HttpException, Injectable, Logger } from '@nestjs/common';
 import type { Prisma, QuantBotTrade } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { HoldingsService } from '../sim/holdings.service';
@@ -9,7 +9,9 @@ import { bookOf, worthOf, type Book, type Fill } from './quant-bots';
 export interface PlanLeg { symbol: string; side: 'BUY' | 'SELL'; quantity: number }
 type Trade = QuantBotTrade & { bot: { userId: string; kind: string } };
 const productOf = (symbol: string) => (parseOptionSymbol(symbol) ? ('NRML' as const) : ('CNC' as const));
-const reason = (err: unknown) => (err instanceof Error ? err.message : 'The order was not taken.').slice(0, 200);
+/** What a person may read: the account's own words. Anything else is a fault of ours, and goes to the log only. */
+class NotFilled extends Error {}
+const reason = (err: unknown) => (err instanceof HttpException || err instanceof NotFilled ? err.message.slice(0, 200) : 'The order could not be placed because of a technical fault.');
 
 /**
  * Carries a bot's trade through the paper account, and reads its book back from the orders.
@@ -25,7 +27,7 @@ export class QuantTradesService {
 
   private async place(t: Trade, leg: PlanLeg, key: string, close = false): Promise<void> {
     const order = await this.orders.placeOrder(t.bot.userId, { symbol: leg.symbol, side: leg.side, type: 'MARKET', quantity: leg.quantity, productType: productOf(leg.symbol), placedByAgent: `quant-bot:${t.bot.kind}`, idempotencyKey: `quant:${t.id}:${key}`, ...(close && { reduceOnly: true }) });
-    if (order.status !== 'FILLED') throw new Error(order.rejectReason ?? 'The order was not filled.');
+    if (order.status !== 'FILLED') throw new NotFilled(order.rejectReason ?? 'The order was not filled.');
   }
 
   /** What the account holds. Bought shares are a position first and a holding from the next trading day on. */
@@ -84,6 +86,7 @@ export class QuantTradesService {
       return { ok: true, why: null };
     } catch (err) {
       const why = reason(err);
+      this.logger.warn(`quant bot ${t.bot.kind}: not opened: ${(err as Error).message.replace(/\s+/g, ' ').slice(-400)}`);
       await this.prisma.quantBotTrade.update({ where: { id }, data: { state: 'closing', note: `Not opened: ${why}` } });
       await this.finish(id);
       return { ok: false, why };
@@ -112,7 +115,7 @@ export class QuantTradesService {
     if (t.state === 'closing') {
       for (const [symbol, q] of [...(await this.book(t)).open].sort(([, a], [, b]) => a - b)) {
         try { await this.giveBack(t, symbol, q, Math.abs(q)); }
-        catch (err) { this.logger.warn(`quant bot ${t.bot.kind}: ${symbol} is not closed yet: ${reason(err)}`); return; }
+        catch (err) { this.logger.warn(`quant bot ${t.bot.kind}: ${symbol} is not closed yet: ${(err as Error).message.replace(/\s+/g, ' ').slice(-400)}`); return; }
       }
     }
     const book = await this.book(t);

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import type { Kind } from './quant-bots';
 import type { QuantBotsService } from './quant-bots.service';
@@ -108,13 +109,23 @@ describe.skipIf(!DATABASE_URL)('the Quant bots (real Postgres, real paper accoun
   it('a leg that is refused takes the others back, and the decision says why', async () => {
     await bots.turn(user, 'range', true);
     const place = orders.placeOrder.bind(orders);
-    const spy = vi.spyOn(orders, 'placeOrder').mockImplementation(async (u, o) => { if (o.side === 'SELL' && !o.reduceOnly) throw new Error('Not enough free paper money'); return place(u, o); });
+    const spy = vi.spyOn(orders, 'placeOrder').mockImplementation(async (u, o) => { if (o.side === 'SELL' && !o.reduceOnly) throw new ConflictException('Not enough free paper money'); return place(u, o); });
     await bots.pass(FRIDAY);
     spy.mockRestore();
     expect(await held()).toEqual([]);
     const b = await bot('range');
     expect(b.trades[0]).toMatchObject({ state: 'closed' });
     expect(b.decisions[0]).toMatchObject({ act: 'wait', why: expect.stringContaining('Not enough free paper money') });
+  });
+
+  it('a technical fault is told in plain words, never in its own', async () => {
+    await bots.turn(user, 'range', true);
+    const spy = vi.spyOn(orders, 'placeOrder').mockRejectedValue(new Error('Invalid `tx.position.create()` invocation in D:\\secret'));
+    await bots.pass(FRIDAY);
+    spy.mockRestore();
+    const b = await bot('range');
+    expect(JSON.stringify(b)).not.toMatch(/secret|invocation/);
+    expect(b.decisions[0]!.why).toContain('technical fault');
   });
 
   it('a trade cut off after the first leg is completed once, and an old one is taken back', async () => {
