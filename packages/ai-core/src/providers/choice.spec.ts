@@ -10,12 +10,16 @@ describe('the models a person can choose', () => {
   it('a key with a line break inside is no key: the error of a request would print it', () => {
     expect(createChoiceProviders({ OPENAI_API_KEY: 'sk-proj-abc\ndef' }).size).toBe(0);
   });
+  it('free models are named as what they are, never as Claude', () => {
+    expect([...createChoiceProviders({ FREELLMAPI_KEY: 'k' }).keys()]).toEqual(['freellmapi']);
+    expect(chatModel('auto')?.label).not.toMatch(/claude|gpt|grok/i);
+  });
   it('a model is found by its exact name and by nothing else', () => {
     expect(chatModel('claude-sonnet-5-6')?.company).toBe('Anthropic');
     expect(chatModel('claude-sonnet-5-6 ')).toBeUndefined();
     expect(chatModel('toString')).toBeUndefined();
   });
-  it.each(CHAT_MODELS.map((m) => [m.id] as const))('%s has a price, so its cost is never shown as nothing', (id) => {
+  it.each(CHAT_MODELS.filter((m) => m.provider !== 'freellmapi').map((m) => [m.id] as const))('%s has a price, so its cost is never shown as nothing', (id) => {
     expect(estimateCostUsd(id, 1_000_000, 0)).toBeGreaterThan(0);
   });
   it('the cheaper memory counts: 9,000 read fresh, 15,000 from memory, 1,800 written', () => {
