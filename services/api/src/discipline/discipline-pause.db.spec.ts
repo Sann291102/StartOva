@@ -27,7 +27,7 @@ const RUN = Date.now().toString(36).toUpperCase();
 const RULES = { maxMinutes: 1440, maxTrades: 100, maxLoss: 1_000_000, targetProfit: null };
 const ist = (day: string, time: string) => new Date(`2026-12-${day}T${time}:00+05:30`);
 
-describe.skipIf(!DATABASE_URL)('the pause after a losing trade (real Postgres)', () => {
+describe.skipIf(!DATABASE_URL)('the pause after a losing trade (real Postgres)', { timeout: 30_000 }, () => {
   let prisma: PrismaService;
   let discipline: DisciplineService;
   let orders: OrderService;
