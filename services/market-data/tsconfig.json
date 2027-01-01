@@ -27,5 +27,5 @@
   // instead of dist/main.js — breaking `start:prod`. Scripts are typechecked
   // separately via tsconfig.scripts.json.
   "include": ["src/**/*"],
-  "exclude": ["node_modules", "dist", "scripts"]
+  "exclude": ["node_modules", "dist", "scripts", "src/**/*.spec.ts"]
 }
