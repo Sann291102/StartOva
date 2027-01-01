@@ -127,11 +127,11 @@ export function TradingSection() {
         </p>
         <ul className="mt-2 space-y-2 text-xs text-muted">
           <li>
-            <span className="font-semibold text-text">Risk and session limits.</span> Your daily loss
-            limit, trade count and cooling-off live in the discipline system, where exceeding one
-            requires a typed reason that is recorded.{' '}
+            <span className="font-semibold text-text">Risk and session limits.</span> Your limits on time,
+            trades and loss, and your pause after a losing trade, are set in Today&apos;s limits. Going
+            past a limit asks for a typed reason, which is kept. The pause cannot be skipped.{' '}
             <Link href="/discipline" className="text-accent hover:underline">
-              Open discipline
+              Open Today&apos;s limits
             </Link>
             .
           </li>

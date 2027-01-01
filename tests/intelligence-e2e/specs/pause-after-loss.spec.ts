@@ -1,0 +1,118 @@
+import { expect, test, type Page } from '@playwright/test';
+import { API, accessToken, newPerson, registerAndVerify } from './helpers';
+
+/**
+ * The pause after a losing trade against a RUNNING isolated stack. The prices are
+ * TEST DATA from `test-feed.mjs`, which moves TESTTWO only when asked; the order
+ * engine, the rules and the account are the real ones.
+ */
+const FEED = process.env.E2E_BRIDGE_URL;
+test.skip(process.env.E2E_FEED_STATE !== 'up' || !FEED, 'needs the TEST DATA feed');
+
+const PICTURES = 'test-results/pictures';
+const price = (page: Page, ltp?: number) => page.request.get(`${FEED}/test/price?symbol=TESTTWO${ltp ? `&ltp=${ltp}` : ''}`);
+const ticket = (page: Page) => page.getByRole('region', { name: 'Paper order' });
+const line = (page: Page) => page.getByRole('region', { name: 'Your trading rules' });
+const pause = (page: Page) => page.locator('section').filter({ has: page.getByRole('heading', { name: 'Pause after a losing trade' }) });
+
+test.afterEach(async ({ page }) => { await price(page); });
+
+/** A signed-in person with rules from before the pause existed. */
+async function trader(page: Page, tag: string) {
+  await registerAndVerify(page, newPerson(tag));
+  const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+  expect((await page.request.put(`${API}/discipline/rules`, { headers, data: { maxMinutes: 1440, maxTrades: 20, maxLoss: 500_000 } })).status()).toBe(200);
+  const day = (await (await page.request.get(`${API}/discipline/today`, { headers })).json()) as { session: { pauseMinutes: number } | null };
+  test.skip(!day.session, 'the rules count only on a trading day, from 09:15');
+  expect(day.session!.pauseMinutes).toBe(0);
+  const read = async (path: string) => (await page.request.get(`${API}/sim/${path}`, { headers })).json();
+  const order = (side: 'BUY' | 'SELL', quantity: number) => page.request.post(`${API}/sim/orders`, { headers, data: { symbol: 'TESTTWO', side, type: 'MARKET', quantity, productType: 'CNC' } });
+  return { read, order };
+}
+
+test('after a loss nothing new opens, and the person sees until when', async ({ page }) => {
+  const { read } = await trader(page, 'pause');
+  await price(page, 200);
+
+  await page.goto('/discipline');
+  await expect(pause(page)).toContainText('Now: No pause.');
+  await pause(page).getByRole('button', { name: '15 min', exact: true }).click();
+  await pause(page).getByRole('button', { name: 'Save the pause' }).click();
+  await expect(pause(page)).toContainText('Now: 15 min.');
+  await page.screenshot({ path: `${PICTURES}/pause-set.png`, fullPage: true });
+
+  await page.goto('/trade?symbol=TESTTWO');
+  const form = ticket(page);
+  await form.getByLabel('Product').selectOption('CNC');
+  await form.getByLabel('Quantity').fill('10');
+  await form.getByRole('button', { name: 'Buy 10 on paper' }).click();
+  await expect(form.getByText(/^Bought 10 TESTTWO at 200\.00/)).toBeVisible();
+  await expect(line(page)).toContainText('Your rules are on');
+
+  await price(page, 190);
+  const row = page.getByTestId('trade-blotter').getByRole('row', { name: /TESTTWO/ });
+  await expect(row).toContainText('190');
+  await row.getByRole('button', { name: /^Exit/ }).click();
+  await page.getByRole('dialog', { name: /^Exit .*TESTTWO/ }).getByRole('button', { name: 'Exit position' }).click();
+  await expect(line(page)).toContainText(/Paused after a loss until \d\d:\d\d/, { timeout: 20_000 });
+
+  await form.getByRole('button', { name: 'New order' }).click();
+  await form.getByLabel('Quantity').fill('20');
+  await form.getByRole('button', { name: 'Buy 20 on paper' }).click();
+  await expect(form.getByText(/^Not placed\. Your pause after a losing trade runs until \d\d:\d\d\. Until then you can close positions, but not open new ones\.$/)).toBeVisible();
+  // It waits. It does not ask for a reason, as a limit would.
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+  expect(await read('orders')).toHaveLength(2);
+  // Both places say the same minute.
+  const said = (await form.getByText(/^Not placed/).textContent())!.match(/\d\d:\d\d/)![0];
+  await expect(line(page)).toContainText(`until ${said}`);
+  await page.screenshot({ path: `${PICTURES}/pause-running.png` });
+
+  // Switching it off now does not end it.
+  await page.goto('/discipline');
+  await expect(page.getByText(`Until ${said}`, { exact: true })).toBeVisible();
+  await pause(page).getByRole('button', { name: 'No pause', exact: true }).click();
+  await pause(page).getByRole('button', { name: 'Save the pause' }).click();
+  await expect(pause(page)).toContainText(/Now: 15 min\. From \w+,? \d+ \w+: No pause\./);
+  await page.goto('/trade?symbol=TESTTWO');
+  await expect(line(page)).toContainText(`Paused after a loss until ${said}`);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/discipline');
+  await expect(pause(page)).toContainText('From');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.screenshot({ path: `${PICTURES}/pause-phone.png`, fullPage: true });
+});
+
+test('closing is free during the pause, and the pause ends by itself', async ({ page }) => {
+  const { read, order } = await trader(page, 'pauseend');
+  await page.goto('/discipline');
+  const own = pause(page).getByLabel('Or type your own minutes');
+  await own.fill('241');
+  await expect(pause(page).getByText('Whole minutes, up to 240.')).toBeVisible();
+  await expect(pause(page).getByRole('button', { name: 'Save the pause' })).toBeDisabled();
+  await own.fill('1');
+  await pause(page).getByRole('button', { name: 'Save the pause' }).click();
+  await expect(pause(page)).toContainText('Now: 1 min.');
+
+  await price(page, 200);
+  await page.goto('/trade?symbol=TESTTWO');
+  expect((await order('BUY', 10)).status()).toBe(201);
+  await price(page, 190);
+  await expect.poll(async () => (await read('positions'))[0]?.currentPrice).toBe(190);
+  expect((await order('SELL', 4)).status()).toBe(201);
+  const refused = await order('BUY', 1);
+  expect(refused.status()).toBe(409);
+  expect(await refused.json()).toMatchObject({ error: 'discipline_pause', pausedUntil: expect.any(String) });
+  expect((await order('SELL', 6)).status()).toBe(201);
+
+  await page.reload();
+  await expect(line(page)).toContainText('Paused after a loss until');
+  // Nobody touches the page: the line goes when the minute is over.
+  await expect(line(page)).toContainText('Your rules are on', { timeout: 80_000 });
+  const form = ticket(page);
+  await form.getByLabel('Product').selectOption('CNC');
+  await form.getByLabel('Quantity').fill('3');
+  await form.getByRole('button', { name: 'Buy 3 on paper' }).click();
+  await expect(form.getByText(/^Bought 3 TESTTWO/)).toBeVisible();
+});

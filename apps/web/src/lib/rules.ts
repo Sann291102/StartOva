@@ -30,6 +30,14 @@ export function wholeFrom(typed: string, max: number): number | null {
   return /^\d+$/.test(digits) && n >= 1 && n <= max ? n : null;
 }
 
+/** The choices of the pause after a losing trade, in minutes. */
+export const PAUSES = [0, 5, 15, 30];
+export const pauseText = (minutes: number) => (minutes ? `${minutes} min` : 'No pause');
+/** Whole minutes as typed, 0 included, or null outside what the server takes. */
+export const pauseFrom = (typed: string) => (/^\d{1,3}$/.test(typed.trim()) && Number(typed) <= 240 ? Number(typed) : null);
+/** The first full minute at which an order passes again, in Indian time. The refusal of the server says the same. */
+export const pauseEnd = (iso: string) => new Date(Math.ceil(Date.parse(iso) / 60_000) * 60_000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+
 export const summary = (r: TradingRules) => `${hoursText(r.maxMinutes)}, ${r.maxTrades === 1 ? '1 trade' : `${r.maxTrades} trades`}, ${rupees(r.maxLoss)} loss`;
 
 export interface RuleMeter {
@@ -45,7 +53,7 @@ export interface RuleMeter {
 const CLOSE = 0.8;
 
 /** The line above the chart: what is used of each rule, and the one sentence that matters now. */
-export function rulesLine(s: Pick<DisciplineSessionDto, 'maxMinutes' | 'maxTrades' | 'maxLoss' | 'budget'>): { title: string; amber: boolean; meters: RuleMeter[] } {
+export function rulesLine(s: Pick<DisciplineSessionDto, 'maxMinutes' | 'maxTrades' | 'maxLoss' | 'pausedUntil' | 'budget'>): { title: string; amber: boolean; meters: RuleMeter[] } {
   const { elapsedMinutes, tradesTaken, realizedPnl, breachedLimits } = s.budget;
   const lost = Math.max(0, -realizedPnl);
   const meter = (label: RuleMeter['label'], used: string, of: string, share: number): RuleMeter => ({ label, used, of, share: Math.min(1, share), amber: share >= CLOSE });
@@ -54,6 +62,7 @@ export function rulesLine(s: Pick<DisciplineSessionDto, 'maxMinutes' | 'maxTrade
     meter('Trades', String(tradesTaken), String(s.maxTrades), tradesTaken / s.maxTrades),
     meter('Loss', rupees(lost), rupees(s.maxLoss), lost / s.maxLoss),
   ];
+  if (s.pausedUntil) return { title: `Paused after a loss until ${pauseEnd(s.pausedUntil)}`, amber: true, meters };
   const reached = { MAX_LOSS: 'Your loss limit is reached', MAX_TRADES: 'Your last trade of the day is taken', MAX_MINUTES: 'Your trading time is over' } as const;
   for (const limit of ['MAX_LOSS', 'MAX_TRADES', 'MAX_MINUTES'] as const) if (breachedLimits.includes(limit)) return { title: reached[limit], amber: true, meters };
   const [time, trades, loss] = meters;

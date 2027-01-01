@@ -262,7 +262,6 @@ const TRAP_SIGNALS = [
   'FOMO entries',
   'Chasing green candles',
   'Emotional averaging down',
-  'Revenge trading',
   'Low-volume breakouts',
   'News-driven volatility',
   'Expiry-day traps',

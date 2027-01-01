@@ -3,7 +3,7 @@ import { planLine } from './query/usePlanLine';
 import { lastPriceTime } from './markets/lastPriceTime';
 import { marketState } from '@/components/shell/Ticker';
 import { activeNavHref } from '@/components/shell/nav-config';
-import { hoursText, minutesFrom, rulesLine, summary, usedText, wholeFrom } from './rules';
+import { hoursText, minutesFrom, pauseEnd, pauseFrom, pauseText, rulesLine, summary, usedText, wholeFrom } from './rules';
 
 /** The words of the frame: rules, plan, prices and the open menu entry. */
 describe('trading rules in words', () => {
@@ -22,7 +22,7 @@ describe('trading rules in words', () => {
 
 describe('the rules line', () => {
   const line = (elapsedMinutes: number, tradesTaken: number, realizedPnl: number, breachedLimits: never[] | string[] = []) =>
-    rulesLine({ maxMinutes: 240, maxTrades: 10, maxLoss: 10_000, budget: { elapsedMinutes, tradesTaken, realizedPnl, breachedLimits } as never });
+    rulesLine({ maxMinutes: 240, maxTrades: 10, maxLoss: 10_000, pausedUntil: null, budget: { elapsedMinutes, tradesTaken, realizedPnl, breachedLimits } as never });
   it.each([
     [line(50, 2, -1250), 'Your rules are on', false],
     [line(50, 2, 9_999), 'Your rules are on', false],
@@ -32,6 +32,17 @@ describe('the rules line', () => {
     [line(125, 6, -10_000, ['MAX_LOSS', 'MAX_TRADES']), 'Your loss limit is reached', true],
   ])('%# says what matters now', (got, title, amber) => {
     expect(got).toMatchObject({ title, amber });
+  });
+  it('says the pause before anything else, until the minute at which an order passes', () => {
+    const budget = { elapsedMinutes: 50, tradesTaken: 10, realizedPnl: -10_000, breachedLimits: ['MAX_LOSS', 'MAX_TRADES'] } as never;
+    expect(rulesLine({ maxMinutes: 240, maxTrades: 10, maxLoss: 10_000, pausedUntil: '2026-12-24T06:12:10.000Z', budget })).toMatchObject({ title: 'Paused after a loss until 11:43', amber: true });
+    expect(pauseEnd('2026-12-24T06:12:00.000Z')).toBe('11:42');
+  });
+  it.each([['15', 15], [' 7 ', 7], ['0', 0], ['240', 240], ['241', null], ['', null], ['2.5', null], ['-5', null], ['ten', null]])('a pause typed as %j is %s', (typed, minutes) => {
+    expect(pauseFrom(typed)).toBe(minutes);
+  });
+  it('calls no pause by its name', () => {
+    expect([0, 15].map(pauseText)).toEqual(['No pause', '15 min']);
   });
   it('a gain is not a loss', () => {
     expect(line(50, 2, 5000).meters[2]).toMatchObject({ used: '₹0', share: 0 });

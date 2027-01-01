@@ -21,6 +21,13 @@ export function RulesLine({ className }: { className?: string }) {
     const t = setInterval(() => { if (!document.hidden) void refresh(); }, 60_000);
     return () => clearInterval(t);
   }, [refresh]);
+  // The line of the pause goes when the pause does.
+  const until = session?.pausedUntil;
+  useEffect(() => {
+    if (!until) return;
+    const t = setTimeout(() => void refresh(), Math.max(0, Date.parse(until) - Date.now()) + 1000);
+    return () => clearTimeout(t);
+  }, [until, refresh]);
 
   const button = 'ml-auto shrink-0 text-[12px] text-accent hover:underline focus-visible:rounded-tag focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
   const frame = 'flex flex-wrap items-center gap-x-7 gap-y-2.5 rounded-lg border bg-card px-4 py-2.5 text-[13px] text-text';
