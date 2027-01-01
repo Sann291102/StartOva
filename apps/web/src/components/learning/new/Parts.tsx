@@ -1,5 +1,6 @@
 'use client';
 
+import { useCatalog } from '@/lib/query/useBilling';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { LineIcon, PageHeader, Tabs, UiLink, buttonClasses, cn } from '@startova/ui';
 import { pictureOf, readReading, weekOf, withPart, type Reading } from '@/lib/learning-v2/home';
@@ -93,13 +94,15 @@ export function useReading() {
 
 /** What a person without the plan sees. The server decided it; this names the two ways in. */
 export function NeedsPlan({ title, text, back, testId }: { title: string; text: ReactNode; back: { href: string; label: string }; testId: string }) {
+  // Learning alone is not sold once the three plans are, and each of them includes it.
+  const alone = !useCatalog().data?.intelligencePlans?.length;
   return (
     <div className="max-w-[560px] py-6" data-testid={testId}>
       <h1 className="flex items-center gap-2 text-[20px] font-bold"><LineIcon name="lock" size={20} />{title}</h1>
       <p className="py-3 text-[14px]">{text}</p>
       <p className="flex flex-wrap gap-2">
         <UiLink href="/intelligence/plans" className={buttonClasses()}>See StartOva Intelligence</UiLink>
-        <UiLink href="/checkout?item=learning_monthly" className={buttonClasses({ variant: 'outline' })}>See Learning Pro</UiLink>
+        {alone && <UiLink href="/checkout?item=learning_monthly" className={buttonClasses({ variant: 'outline' })}>See Learning Pro</UiLink>}
         <UiLink href={back.href} className={buttonClasses({ variant: 'ghost' })}>{back.label}</UiLink>
       </p>
     </div>

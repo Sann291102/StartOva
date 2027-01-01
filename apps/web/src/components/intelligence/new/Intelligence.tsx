@@ -17,6 +17,7 @@ import { useFootprintAccess, useFootprintOffered, useFootprintStatus } from '@/l
 import { readFootprintAddress } from '@/lib/intelligence/footprint/open';
 import { Offer } from '../offer/Offer';
 import { Agents } from './Agents';
+import { AgentsLocked } from './AgentsLocked';
 import { Focus } from './Focus';
 import { Stage } from './Stage';
 import { StageList } from './StageList';
@@ -30,6 +31,8 @@ const Motion = dynamic(() => import('../motion/Motion').then((m) => m.Motion), {
 const SYMBOL = /^[A-Z0-9&_-]{1,30}$/;
 const VIEWS = [['stage', 'Stage'], ['list', 'List'], ['agents', 'Agents'], ['institutional', 'Institutional Traders'], ['footprint', 'Footprint'], ['motion', 'In motion']] as const;
 type View = (typeof VIEWS)[number][0];
+/** What opens from Gold up. */
+const AGENT_VIEWS: ReadonlySet<View> = new Set<View>(['agents', 'institutional']);
 const SHADE = 'startova.stage';
 
 const hhmm = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : null);
@@ -64,7 +67,7 @@ export function Intelligence() {
       </Ground>
     );
   }
-  return <Screen />;
+  return <Screen agents={access.data.agents} />;
 }
 
 /** Waits for one answer, so that the page never promises a screen and then takes it back. */
@@ -77,7 +80,7 @@ function Ground({ children, testId, reason }: { children: ReactNode; testId?: st
   return <div className="px-5 pb-10 pt-4 max-[760px]:px-4 max-[760px]:pb-24" data-testid={testId} data-reason={reason}>{children}</div>;
 }
 
-function Screen() {
+function Screen({ agents }: { /** The plan opens the agents. */ agents: boolean }) {
   const [params, set] = useAddress();
   const phone = usePhone();
   const [chosen, flip] = useShade();
@@ -144,7 +147,8 @@ function Screen() {
   );
 
   let body: ReactNode;
-  if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} />;
+  if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} agents={agents} />;
+  else if (!agents && AGENT_VIEWS.has(view)) body = <AgentsLocked />;
   else if (view === 'agents') body = <Agents day={day} onOpen={open} />;
   else if (view === 'institutional') body = <InstitutionalTraders onOpen={open} />;
   else if (view === 'footprint') body = <Footprint key={opened?.key ?? stock ?? ''} shade={dark ? 'dark' : 'light'} phone={phone} stock={opened ? null : stock} opened={opened} onOpened={(key, time) => set({ key, time, stock: null }, true)} stocks={day.stocks} waiting={q.isPending} onAll={() => set({ stock: null, key: null, time: null }, true)} onOpen={open} />;
@@ -166,7 +170,7 @@ function Screen() {
           <h1 className="mr-1 text-[18px] font-bold leading-7">StartOva Intelligence</h1>
           <nav aria-label="View" data-view-tabs className="inline-flex overflow-hidden rounded-control border border-border2">
             {views.map(([v, label]) => (
-              <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v, stock: null, part: null, opening: null, key: null, time: null }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{label}</a>
+              <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v, stock: null, part: null, opening: null, key: null, time: null }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{!agents && AGENT_VIEWS.has(v) && <LineIcon name="lock" size={12} className="mr-1 inline-block" />}{label}</a>
             ))}
           </nav>
           {tools && (

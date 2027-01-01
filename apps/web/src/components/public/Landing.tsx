@@ -6,6 +6,7 @@ import { INTELLIGENCE_PASSES, LEARNING_MONTHLY, LEARNING_MONTHLY_INR, cheapestPe
 import { Button, Card, Change, DataTable, SectorMap, Tag, TaraStar, buttonClasses, cn } from '@startova/ui';
 import { AUTH_COPY, readAuthMode, type AuthMode } from '@/lib/auth-mode';
 import { useVoiceOutput } from '@/lib/assistant/useVoiceOutput';
+import type { PlanOnPage } from '@/lib/payments';
 import { useCatalog } from '@/lib/query/useBilling';
 import { NameYourAssistant } from './NameYourAssistant';
 import { PublicFrame } from './PublicFrame';
@@ -177,6 +178,16 @@ const PLANS = [
   },
 ];
 
+/** Free, and Basic, Gold and Premium once the server sells them; until then the list above. */
+const threePlans = (sold: readonly PlanOnPage[], agentTrades: boolean) => [
+  PLANS[0]!,
+  ...sold.map((p) => ({
+    name: p.name.replace('StartOva ', ''), price: `${inr(p.perDayInr)} a day`, note: `${inr(p.priceInr)} + GST for ${p.days} days, paid once${p.state === 'coming' ? '. Coming, not on sale yet' : ''}`,
+    points: p.key === 'basic' ? ['Live market-structure research with its evidence', 'Every lesson of the Learning Hub'] : p.key === 'gold' ? ['Everything in Basic', 'The agents, and what each one checked', ...(agentTrades ? ['Agent paper trading in your paper account, once you turn it on'] : [])] : ['Everything in Gold', 'AI chat to write and test your own rules'],
+    action: 'See the plans', href: '/intelligence/plans',
+  })),
+];
+
 const FAQ: ReadonlyArray<readonly [string, string]> = [
   ['Will StartOva tell me what to buy?', 'No. Every surface explains what it sees, shows the evidence and stops there. It never gives a buy or sell instruction or a price target. If you want a signal service, this is not one.'],
   ['Can the AI place trades?', 'Only simulated ones. An agent’s paper order passes the same engine and checks as your own, and every decision, taken or refused, is recorded. Agent trading is off until you agree to it.'],
@@ -198,7 +209,9 @@ const SECURITY = [
 export function Landing() {
   const [mode, setMode] = useState<AuthMode>('login');
   // Part of Intelligence, and said only while the server has it switched on.
-  const agentTrades = useCatalog().data?.agentPaperTradingOpen === true;
+  const catalog = useCatalog().data;
+  const agentTrades = catalog?.agentPaperTradingOpen === true;
+  const plans = catalog?.intelligencePlans?.length ? threePlans(catalog.intelligencePlans, agentTrades) : PLANS;
   // Older links still arrive here: /?auth=signup#auth.
   useEffect(() => {
     const wanted = readAuthMode(window.location.search, window.location.hash);
@@ -332,18 +345,18 @@ export function Landing() {
       <Part id="pricing">
         <h2 className={big}>What it costs, in full.</h2>
         <p className={cn(lead, 'pb-[22px] pt-2')}>Work out the bill before you hand over an email address.</p>
-        <div className="grid gap-px overflow-hidden rounded-card border border-border2 bg-border2 [grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))]">
-          {PLANS.map((p, i) => (
+        <div className={cn('grid gap-px overflow-hidden rounded-card border border-border2 bg-border2', plans === PLANS ? '[grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))]' : 'grid-cols-4 max-[1100px]:grid-cols-2 max-[640px]:grid-cols-1')}>
+          {plans.map((p, i) => (
             <div key={p.name} className={cn('flex flex-col gap-1.5 px-6 py-[22px]', i === 2 ? 'bg-accent-bg' : 'bg-card')}>
               <h3 className={h3}>{p.name}</h3>
               <span className="text-[34px] font-bold leading-[42px]">{p.price}</span>
               <span className="min-h-[38px] text-[13px] text-muted">{p.note}</span>
-              <Points items={i === 2 && agentTrades ? [...p.points, 'Agent paper trading in your paper account, once you turn it on'] : p.points} className="flex-1 pb-3.5" />
+              <Points items={plans === PLANS && i === 2 && agentTrades ? [...p.points, 'Agent paper trading in your paper account, once you turn it on'] : p.points} className="flex-1 pb-3.5" />
               <Link href={p.href} prefetch={false} className={buttonClasses({ variant: i === 0 ? 'primary' : 'outline' })}>{p.action}</Link>
             </div>
           ))}
         </div>
-        <p className="max-w-[90ch] pt-3.5 text-muted">Payments are taken by Stripe. Passes are paid once and do not renew by themselves. The Learning Hub renews until you cancel. A plan never changes how a paper order is filled.</p>
+        <p className="max-w-[90ch] pt-3.5 text-muted">Payments are taken by Stripe. {plans === PLANS ? 'Passes are paid once and do not renew by themselves. The Learning Hub renews until you cancel.' : 'Plans are paid once and do not renew by themselves.'} A plan never changes how a paper order is filled.</p>
       </Part>
 
       <Part id="security">

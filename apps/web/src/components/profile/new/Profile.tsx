@@ -21,7 +21,7 @@ const STATE: Record<AccessState, string> = { active: 'Active', grace: 'Grace day
 const PAID: Record<OrderStatus, string> = { paid: 'Paid', pending: 'Pending', processing: 'Processing', failed: 'Failed', canceled: 'Cancelled', refunded: 'Refunded', partially_refunded: 'Partly refunded', disputed: 'Disputed', dispute_lost: 'Dispute lost' };
 /** The extras the console can give, in words. */
 const EXTRA: Record<string, string> = { sentinel: 'StartOva Intelligence', paper_autopilot: 'Autonomous Paper Trading', ai_research: 'AI research', ai_assistant: 'questions to Tara', ai_tokens: 'length of answers', backtest_runs: 'backtest runs', price_alerts: 'price alerts' };
-const buyAt = (plan: string) => (plan === 'intelligence' ? '/intelligence/plans' : '/checkout');
+const buyAt = (plan: string) => (plan.startsWith('intelligence') ? '/intelligence/plans' : '/checkout');
 
 /** The page `/profile` (board "Profile"). Everything comes from one answer of the server, the same rule that opens every page. */
 export function Profile() {

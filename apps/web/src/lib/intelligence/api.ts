@@ -214,8 +214,10 @@ export const intelligenceKeys = {
 const AGENT_POLL_MS = 10_000;
 const QUOTE_POLL_MS = 5_000;
 
-export function useWorkstationAgents() {
+/** `enabled`: false for a plan without the agents; the server would refuse. */
+export function useWorkstationAgents(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: intelligenceKeys.agents,
     queryFn: () => api('/workstation/agents') as Promise<WorkstationAgent[]>,
     refetchInterval: liveInterval(AGENT_POLL_MS),
@@ -579,6 +581,8 @@ export interface IntelligenceAccess {
   gate: 'on' | 'off';
   until: string | null;
   text: string;
+  /** The agents are open too: from Gold up. */
+  agents: boolean;
   /** The add-on is not on sale yet. */
   checkout: 'not_available';
 }
