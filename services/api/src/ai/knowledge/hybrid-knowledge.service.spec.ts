@@ -47,6 +47,21 @@ describe('HybridKnowledgeService search & embedding backfill', () => {
     expect(res.note).toMatch(/not covered/i);
   });
 
+  it('returns a cited fair-value-gap definition from the in-repo pack when ConceptNode is empty', async () => {
+    const prisma = {
+      $queryRaw: vi.fn(async () => []),
+      conceptNode: { findMany: vi.fn(async () => []) },
+      dailyIntelligenceBrief: { findMany: vi.fn(async () => []) },
+      decisionRecord: { findMany: vi.fn(async () => []) },
+    } as unknown as PrismaService;
+
+    const svc = new HybridKnowledgeService(prisma);
+    const res = await svc.search('what is a fair value gap', { kinds: ['concept'] });
+    expect(res.covered).toBe(true);
+    expect(res.chunks[0]?.citation).toMatch(/fair-value-gap/);
+    expect(res.chunks[0]?.source).toMatch(/fvg\.ts/);
+  });
+
   it('combines pgvector similarity and lexical matches into hybrid citations', async () => {
     const prisma = {
       $queryRaw: vi.fn(async () => [{ id: 'c1', sim: 0.88 }]),

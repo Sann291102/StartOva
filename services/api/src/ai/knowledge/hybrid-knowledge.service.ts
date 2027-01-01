@@ -5,6 +5,7 @@ import {
   type ProviderManager,
 } from '@startova/ai-core';
 import { PrismaService } from '../../prisma/prisma.service';
+import { CURATED_CONCEPTS, matchCuratedConcepts, type CuratedConcept } from './curated-concepts';
 
 export type KnowledgeKind = 'concept' | 'prior_analysis';
 
@@ -112,9 +113,36 @@ function toVectorLiteral(vec: number[]): string | null {
 export class HybridKnowledgeService {
   private readonly log = new Logger(HybridKnowledgeService.name);
   private readonly providers: ProviderManager;
+  private curatedIngested = false;
 
   constructor(private readonly prisma: PrismaService) {
     this.providers = createProviderManager(loadProvidersConfigFromEnv());
+  }
+
+  /**
+   * Write the in-repo cited pack into ConceptNode when a row is missing.
+   * Existing operator/YAML rows are left alone. Safe to call from search:
+   * a missing table or a test double without upsert is ignored.
+   */
+  async ingestCuratedConcepts(): Promise<number> {
+    if (this.curatedIngested) return 0;
+    this.curatedIngested = true;
+    const upsert = (this.prisma as { conceptNode?: { upsert?: unknown } }).conceptNode?.upsert;
+    if (typeof upsert !== 'function') return 0;
+    let written = 0;
+    for (const concept of CURATED_CONCEPTS) {
+      try {
+        await this.prisma.conceptNode.upsert({
+          where: { conceptId: concept.conceptId },
+          create: rowFromCurated(concept),
+          update: {},
+        });
+        written++;
+      } catch (err) {
+        this.log.warn(`curated concept ingest skipped for ${concept.conceptId}: ${String(err)}`);
+      }
+    }
+    return written;
   }
 
   protected async embedQuery(text: string): Promise<{ vector: number[]; model: string; dim: number } | null> {
@@ -149,6 +177,8 @@ export class HybridKnowledgeService {
       opts.kinds?.length ? opts.kinds : ['concept', 'prior_analysis'],
     );
     const tokens = tokenizeQuery(cleanQuery);
+
+    await this.ingestCuratedConcepts();
 
     if (!cleanQuery || tokens.length === 0) {
       return {
@@ -280,7 +310,7 @@ export class HybridKnowledgeService {
       });
     } catch (err) {
       this.log.warn(`ConceptNode lexical read failed: ${String(err)}`);
-      return { chunks: [], usedVector };
+      rows = [];
     }
 
     const chunks: RetrievedChunk[] = rows.map((row) => {
@@ -304,6 +334,27 @@ export class HybridKnowledgeService {
         citation: `concept:${row.conceptId} (${row.domain})`,
       };
     });
+
+    const seen = new Set(chunks.map((c) => c.id));
+    for (const concept of matchCuratedConcepts(query)) {
+      if (seen.has(concept.conceptId)) continue;
+      const lex = lexicalScore(tokens, `${concept.name} ${concept.summary} ${concept.explainer} ${concept.definition}`, [
+        concept.name,
+        concept.conceptId,
+        ...concept.aliases,
+      ]);
+      chunks.push({
+        id: concept.conceptId,
+        kind: 'concept',
+        title: concept.name,
+        source: concept.sources[0] ?? 'curated-concepts',
+        snippet: (concept.explainer || concept.definition).slice(0, 420),
+        asOf: null,
+        score: Math.max(lex, 0.6),
+        matchMode: 'lexical',
+        citation: `concept:${concept.conceptId} (${concept.domain})`,
+      });
+    }
 
     return { chunks, usedVector };
   }
@@ -409,4 +460,23 @@ export class HybridKnowledgeService {
 
     return { status: 'ok', embedded, model: res.servedBy.model, dim: res.dimensions };
   }
+}
+
+function rowFromCurated(concept: CuratedConcept) {
+  return {
+    conceptId: concept.conceptId,
+    domain: concept.domain,
+    name: concept.name,
+    aliases: concept.aliases,
+    status: 'canonical',
+    maturity: 'established',
+    confidence: 0.9,
+    summary: concept.summary,
+    definition: concept.definition,
+    explainer: concept.explainer,
+    sources: concept.sources,
+    tags: ['curated', 'engine-detected'],
+    origin: 'canonical',
+    sourcePath: `in-repo-curated/${concept.conceptId}`,
+  };
 }

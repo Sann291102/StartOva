@@ -1023,8 +1023,7 @@ export class SentinelOrchestratorService {
     }
 
     try {
-      const llm = this.providers.getLlm();
-      const response = await llm.complete({
+      const response = await this.providers.completeWithFallback({
         tier: 'fast',
         maxTokens: 260,
         messages: [
