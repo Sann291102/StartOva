@@ -7,6 +7,7 @@ import { AdminIntelligenceOpsController } from './admin-intelligence-ops.control
 import { RegistryModule } from '../registry/registry.module';
 import { ChartEventsService } from './chart-events.service';
 import { EvidenceRecordService } from './evidence-record.service';
+import { AgentsAccessGuard } from './agents-access.guard';
 import { IntelligenceAccessGuard } from './intelligence-access.guard';
 import { IntelligenceAccessService } from './intelligence-access.service';
 import { IntelligenceOpsService } from './intelligence-ops.service';
@@ -46,6 +47,7 @@ import { WorkstationService } from './workstation.service';
     LiveEventsService,
     IntelligenceAccessService,
     IntelligenceAccessGuard,
+    AgentsAccessGuard,
     IntelligenceOpsService,
     AdminGuard,
     OperatorService,

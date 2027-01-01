@@ -31,6 +31,8 @@
 export const INTELLIGENCE_ADDON = 'intelligence_addon';
 /** The capability existing subscribers hold. */
 export const SENTINEL = 'sentinel';
+/** The agents and their paper trading: granted by Gold, Premium and every plan sold before the three plans. */
+export const AGENTS = 'intelligence_agents';
 
 export type AccessGate =
   | { mode: 'off' }
@@ -79,9 +81,20 @@ export interface AccessDecision {
   gate: 'on' | 'off';
   /** Set when an admin decision is in force and ends on its own. */
   until: string | null;
+  /** Whether the agents are open too. Never true while `allowed` is false. */
+  agents: boolean;
 }
 
-export function decideAccess(gate: AccessGate, facts: AccessFacts): AccessDecision {
+/**
+ * The agents open from Gold up (owner decision 2027-01-01). Nobody who had them
+ * before loses them: an admin grant of Intelligence, or an older one of
+ * `sentinel`, opened everything and still does.
+ */
+export function decideAgents(d: { allowed: boolean; reason: AccessReason }, f: { agentsPlan: boolean; sentinelOverride: boolean }): boolean {
+  return d.allowed && (f.agentsPlan || f.sentinelOverride || d.reason === 'admin_grant');
+}
+
+export function decideAccess(gate: AccessGate, facts: AccessFacts): Omit<AccessDecision, 'agents'> {
   const on = gate.mode === 'on';
   const base = { gate: on ? ('on' as const) : ('off' as const), until: null };
   if (facts.override) {
@@ -105,6 +118,9 @@ export const ACCESS_TEXT: Record<AccessReason, string> = {
   addon_required: 'Intelligence is an add-on for new subscribers. It is not on sale yet.',
   no_sentinel: 'Intelligence opens with a StartOva Intelligence pass.',
 };
+
+/** Said where the agents would be, to somebody whose plan does not open them. */
+export const AGENTS_TEXT = 'The agents are part of the Gold plan.';
 
 /** Limits for an admin grant or revoke. */
 export const ADMIN_REASON_MIN = 8;

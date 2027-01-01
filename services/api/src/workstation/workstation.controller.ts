@@ -5,6 +5,7 @@ import { Type } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { SECURITY } from '../swagger/swagger.setup';
+import { AgentsAccessGuard } from './agents-access.guard';
 import { ChartEventsService } from './chart-events.service';
 import { EvidenceRecordService } from './evidence-record.service';
 import { IntelligenceAccessGuard } from './intelligence-access.guard';
@@ -178,6 +179,7 @@ export class WorkstationController {
 
   /** Every agent on the roster with its current state. Polled by the screen. */
   @Get('agents')
+  @UseGuards(AgentsAccessGuard)
   async agents(@Req() req: AuthedRequest) {
     return this.workstation.agents(req.user.sub, await this.workstation.isAdmin(req.user.sub));
   }
@@ -189,6 +191,7 @@ export class WorkstationController {
    * 404 for an agent not on the roster.
    */
   @Get('agents/:system/:name')
+  @UseGuards(AgentsAccessGuard)
   @ApiResponse({ status: 404, description: 'No such agent on the roster.' })
   async agentDetail(@Req() req: AuthedRequest, @Param() params: AgentParams) {
     const admin = await this.workstation.isAdmin(req.user.sub);
@@ -201,12 +204,14 @@ export class WorkstationController {
    * counts. Evidence only: no price, level, size or instruction. Market-wide.
    */
   @Get('decisions')
+  @UseGuards(AgentsAccessGuard)
   decisions() {
     return this.workstation.decisions();
   }
 
   /** Agent runs, newest first, cursor-paginated. Market-wide runs plus the caller's own. */
   @Get('activity')
+  @UseGuards(AgentsAccessGuard)
   activity(@Req() req: AuthedRequest, @Query() query: ActivityQuery) {
     return this.workstation.activity(req.user.sub, query);
   }
@@ -219,6 +224,7 @@ export class WorkstationController {
 
   /** Today's run counts and the last good run, for the Sentinel Core panel. */
   @Get('core')
+  @UseGuards(AgentsAccessGuard)
   core() {
     return this.workstation.core();
   }

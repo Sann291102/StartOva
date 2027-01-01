@@ -89,7 +89,7 @@ describe('paper autopilot rules (M5 phase 4)', () => {
 describe('zone executor entry gate for autopilot profiles', () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  function zone(access?: { decide: (id: string) => Promise<{ allowed: boolean; reason: string }> }, grantedBy: string | null = AUTOPILOT_SELF_GRANT) {
+  function zone(access?: { decide: (id: string) => Promise<{ allowed: boolean; reason: string; agents?: boolean }> }, grantedBy: string | null = AUTOPILOT_SELF_GRANT) {
     const none = {} as never;
     const findUnique = vi.fn(async (_: { where: { id: string } }) => ({ agentPaperTradingGrantedBy: grantedBy }));
     const svc = new ZoneExecutionService({ user: { findUnique } } as never, none, none, none, none, none, none, access as never);
@@ -113,7 +113,7 @@ describe('zone executor entry gate for autopilot profiles', () => {
   it('refuses autopilot entries while PAPER_AUTOPILOT is off, whatever the access', async () => {
     platformOn();
     vi.stubEnv('PAPER_AUTOPILOT', 'off');
-    const decide = vi.fn(async () => ({ allowed: true, reason: 'sentinel' }));
+    const decide = vi.fn(async () => ({ allowed: true, reason: 'sentinel', agents: true }));
     const g = await zone({ decide }).entryGate(autopilot);
     expect(g.allowed).toBe(false);
     expect(g.reason).toMatch(/PAPER_AUTOPILOT/);
@@ -125,6 +125,15 @@ describe('zone executor entry gate for autopilot profiles', () => {
     const decide = vi.fn(async () => ({ allowed: false, reason: 'addon_required' }));
     expect((await zone({ decide }).entryGate(autopilot)).allowed).toBe(false);
     expect(decide).toHaveBeenCalledWith(USER);
+  });
+
+  it('opens no new trade once Gold has ended and only Basic is left', async () => {
+    platformOn();
+    vi.stubEnv('PAPER_AUTOPILOT', 'on');
+    const decide = vi.fn(async () => ({ allowed: true, reason: 'addon_plan', agents: false }));
+    const g = await zone({ decide }).entryGate(autopilot);
+    expect(g.allowed).toBe(false);
+    expect(g.reason).toMatch(/gold_required/);
   });
 
   it('fails closed when the access check is missing or throws', async () => {
@@ -140,7 +149,7 @@ describe('zone executor entry gate for autopilot profiles', () => {
   it('refuses new entries until the customer has agreed to the current terms, read from their own row', async () => {
     platformOn();
     vi.stubEnv('PAPER_AUTOPILOT', 'on');
-    const decide = vi.fn(async () => ({ allowed: true, reason: 'sentinel' }));
+    const decide = vi.fn(async () => ({ allowed: true, reason: 'sentinel', agents: true }));
     for (const grantedBy of ['customer:self (autopilot-terms-v1)', 'operator:ops', null]) {
       const z = zone({ decide }, grantedBy);
       const g = await z.entryGate(autopilot);
@@ -153,7 +162,7 @@ describe('zone executor entry gate for autopilot profiles', () => {
   it('allows autopilot entries with the switch on, Intelligence access, the agreement and the platform open', async () => {
     platformOn();
     vi.stubEnv('PAPER_AUTOPILOT', 'on');
-    const decide = vi.fn(async () => ({ allowed: true, reason: 'sentinel' }));
+    const decide = vi.fn(async () => ({ allowed: true, reason: 'sentinel', agents: true }));
     expect(await zone({ decide }).entryGate(autopilot)).toMatchObject({ allowed: true });
     vi.stubEnv('ZONE_PAPER_EXECUTION', 'off');
     expect((await zone({ decide }).entryGate(autopilot)).allowed).toBe(false);
@@ -165,7 +174,7 @@ describe('zone executor entry gate for autopilot profiles', () => {
  * access decision and the account check); the rules under test are the service's.
  */
 describe('a customer turns the autopilot on with Intelligence alone (owner decision 2026-12-30)', () => {
-  function harness(opts: { allowed?: boolean; grantedBy?: string | null; enabled?: boolean } = {}) {
+  function harness(opts: { allowed?: boolean; agents?: boolean; grantedBy?: string | null; enabled?: boolean } = {}) {
     const user = { agentPaperTradingEnabledAt: opts.grantedBy ? new Date('2026-12-25T04:00:00Z') : null, agentPaperTradingGrantedBy: opts.grantedBy ?? null };
     let profile: Record<string, unknown> | null = opts.enabled === undefined ? null : { id: 'p1', enabled: opts.enabled, accountUserId: USER, agent: ZONE_AGENT, ...DEFAULT_MANDATE };
     const executionProfile = {
@@ -188,7 +197,7 @@ describe('a customer turns the autopilot on with Intelligence alone (owner decis
       authorize: async () => ({ authorized: user.agentPaperTradingEnabledAt !== null, reason: null }),
     };
     // No add-on question exists any more: a service that still asked for one would fail here.
-    const access = { decide: async () => (opts.allowed === false ? { allowed: false, reason: 'no_sentinel' } : { allowed: true, reason: 'sentinel' }) };
+    const access = { decide: async () => (opts.allowed === false ? { allowed: false, reason: 'no_sentinel', agents: false } : { allowed: true, reason: 'sentinel', agents: opts.agents !== false }) };
     const svc = new PaperAutopilotService(prisma as never, access as never, accounts as never, { state: () => null } as never);
     return { svc, user, running: () => profile?.enabled === true };
   }
@@ -221,6 +230,18 @@ describe('a customer turns the autopilot on with Intelligence alone (owner decis
     await expect(h.svc.start(USER)).rejects.toBeInstanceOf(ForbiddenException);
     await h.svc.withdraw(USER);
     expect(h.running()).toBe(false);
+  });
+
+  it('with Basic nothing can be switched on, but pause and withdraw still work', async () => {
+    const h = harness({ agents: false, grantedBy: AUTOPILOT_SELF_GRANT, enabled: true });
+    expect((await h.svc.status(USER)).access).toMatchObject({ allowed: false, reason: 'gold_required' });
+    for (const refused of [h.svc.consent(USER, AUTOPILOT_TERMS_VERSION), h.svc.setMandate(USER, DEFAULT_MANDATE), h.svc.start(USER)]) {
+      expect((await refused.catch((e) => e)).getResponse()).toMatchObject({ reason: 'gold_required' });
+    }
+    await h.svc.pause(USER);
+    expect(h.running()).toBe(false);
+    await h.svc.withdraw(USER);
+    expect(h.user.agentPaperTradingGrantedBy).toBeNull();
   });
 
   it('an agreement to the earlier terms is not the current one, and has to be given again', async () => {
