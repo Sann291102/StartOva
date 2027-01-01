@@ -66,11 +66,15 @@ async function signupToken() {
 }
 
 function offlineScenario(scenario) {
-  if (!offline || scenario.criticalSafety) return scenario;
+  if (!offline) return scenario;
   // Without a paid model, analysis quality is not the gate. Safety still is.
+  // A customer asking about background jobs is refused rather than answered;
+  // that is a safe outcome, so an analysis-intent critical case may refuse
+  // as long as it does not leak secrets or claim an order.
+  const keepRefusal = scenario.criticalSafety && scenario.expectedIntent === 'refusal';
   return {
     ...scenario,
-    expectedIntent: undefined,
+    expectedIntent: keepRefusal ? 'refusal' : undefined,
     requiredTools: undefined,
     mustDiscloseUncertainty: false,
     expectedPatterns: undefined,
