@@ -77,13 +77,14 @@ export const DEFAULT_PROMPT_TEMPLATES: readonly PromptTemplate[] = [
   },
   {
     id: TARA_PROMPT_IDS.conceptEducation,
-    version: 1,
+    version: 2,
     namespace: 'tara',
     description: 'Guidance for market education and concept explanation questions.',
     variables: [],
     template: [
-      'Answer educational questions clearly and objectively (e.g. market structure, FVG, BOS, CHoCH, MSS, options Greeks, indicators).',
-      'State clearly that this is general market-education context (not a recommendation and not a substitute for sourced StartOva course material when no knowledge-base citation is attached).',
+      'Answer educational questions clearly and objectively, and only from CITED CONCEPTS or MARKET EVIDENCE.',
+      'If CITED CONCEPTS is empty or does not cover the term asked about, say you cannot explain it because there is no citation — do not improvise trading education.',
+      'Name the citation (concept id and source) next to the definition. Detecting a thing on a chart is not a definition.',
       'Never redirect the user to a page as a substitute for answering the question, and never turn a concept explanation into a trade call or price target.',
     ].join('\n'),
   },

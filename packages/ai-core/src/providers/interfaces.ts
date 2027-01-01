@@ -3,6 +3,7 @@ import {
   CompletionResponse,
   EmbeddingRequest,
   EmbeddingResponse,
+  LlmStreamEvent,
   ResearchQuery,
   ResearchResult,
 } from './types';
@@ -18,6 +19,12 @@ import {
 export interface LlmProvider {
   readonly name: string;
   complete(request: CompletionRequest): Promise<CompletionResponse>;
+  /**
+   * Token stream of the same request `complete` would answer. Optional so a
+   * stub or a provider that cannot stream still satisfies the interface;
+   * callers that want tokens fall back to `complete` when this is absent.
+   */
+  stream?(request: CompletionRequest): AsyncIterable<LlmStreamEvent>;
   /** cheap connectivity/credential check for health endpoints */
   healthCheck(): Promise<boolean>;
 }

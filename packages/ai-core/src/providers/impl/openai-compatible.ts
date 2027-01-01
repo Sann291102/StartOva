@@ -1,5 +1,6 @@
 import { EmbeddingProvider, LlmProvider } from '../interfaces';
-import { CompletionRequest, CompletionResponse, EmbeddingRequest, EmbeddingResponse, ToolCall } from '../types';
+import { readSseFrames } from '../sse';
+import { CompletionRequest, CompletionResponse, EmbeddingRequest, EmbeddingResponse, LlmStreamEvent, ToolCall } from '../types';
 
 /**
  * One adapter, three providers: OpenAI, NVIDIA NIM and Ollama all speak the
@@ -79,6 +80,24 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
   }
 
   async complete(request: CompletionRequest): Promise<CompletionResponse> {
+    const { model, body } = this.prepare(request, false);
+    const res = await this.post(body, model);
+    if (!res.ok) {
+      throw new Error(`${this.name} completion failed: ${res.status} ${await res.text()}`);
+    }
+    return readChatCompletion((await res.json()) as ChatCompletionBody, this.name, model);
+  }
+
+  async *stream(request: CompletionRequest): AsyncIterable<LlmStreamEvent> {
+    const { model, body } = this.prepare(request, true);
+    const res = await this.post(body, model);
+    if (!res.ok) {
+      throw new Error(`${this.name} completion failed: ${res.status} ${await res.text()}`);
+    }
+    yield* streamChatCompletion(res, this.name, model);
+  }
+
+  private prepare(request: CompletionRequest, stream: boolean): { model: string; body: Record<string, unknown> } {
     const model = request.model ?? this.config.models[request.tier ?? 'balanced'];
     const messages = request.messages.map((m) => {
       if (m.role === 'tool') return { role: 'tool', tool_call_id: m.toolCallId, content: m.content };
@@ -97,6 +116,12 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
     });
 
     const topP = request.topP ?? this.config.defaultTopP;
+    const jsonStrategy = this.config.jsonModeStrategy ?? 'json_object';
+    const responseFormat = request.jsonSchema
+      ? { type: 'json_schema', json_schema: { name: request.jsonSchema.name, strict: true, schema: request.jsonSchema.schema } }
+      : request.jsonMode && jsonStrategy === 'json_object'
+        ? { type: 'json_object' }
+        : undefined;
     const body: Record<string, unknown> = {
       // extraBody first so explicit request fields always win
       ...this.config.extraBody,
@@ -106,9 +131,7 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
       ...(request.temperature !== undefined ? { temperature: request.temperature } : {}),
       ...(topP !== undefined ? { top_p: topP } : {}),
       ...(request.stopSequences ? { stop: request.stopSequences } : {}),
-      ...(request.jsonMode && (this.config.jsonModeStrategy ?? 'json_object') === 'json_object'
-        ? { response_format: { type: 'json_object' } }
-        : {}),
+      ...(responseFormat ? { response_format: responseFormat } : {}),
       ...(request.tools?.length
         ? {
             tools: request.tools.map((t) => ({
@@ -117,11 +140,14 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
             })),
           }
         : {}),
+      ...(stream ? { stream: true, stream_options: { include_usage: true } } : {}),
     };
+    return { model, body };
+  }
 
-    let res: Response;
+  private async post(body: Record<string, unknown>, model: string): Promise<Response> {
     try {
-      res = await fetch(`${this.baseUrl}/chat/completions`, {
+      return await fetch(`${this.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -139,48 +165,6 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
       }
       throw err;
     }
-    if (!res.ok) {
-      throw new Error(`${this.name} completion failed: ${res.status} ${await res.text()}`);
-    }
-    const data = (await res.json()) as {
-      choices: {
-        message: {
-          content: string | null;
-          reasoning?: string | null;
-          reasoning_content?: string | null;
-          tool_calls?: { id: string; function: { name: string; arguments: string } }[];
-        };
-        finish_reason: string;
-      }[];
-      usage?: { prompt_tokens: number; completion_tokens: number };
-      model?: string;
-    };
-
-    const choice = data.choices[0];
-    const toolCalls: ToolCall[] = (choice.message.tool_calls ?? []).map((tc) => ({
-      id: tc.id,
-      name: tc.function.name,
-      arguments: tc.function.arguments,
-    }));
-    const stopMap: Record<string, CompletionResponse['stopReason']> = {
-      stop: 'end',
-      length: 'max_tokens',
-      tool_calls: 'tool_use',
-    };
-
-    const { text, reasoning } = splitReasoning(choice.message.content ?? '', choice.message);
-
-    return {
-      text,
-      toolCalls,
-      stopReason: stopMap[choice.finish_reason] ?? 'other',
-      usage: {
-        inputTokens: data.usage?.prompt_tokens ?? 0,
-        outputTokens: data.usage?.completion_tokens ?? 0,
-      },
-      ...(reasoning ? { reasoning } : {}),
-      servedBy: { provider: this.name, model: data.model ?? model },
-    };
   }
 
   async healthCheck(): Promise<boolean> {
@@ -193,6 +177,106 @@ export class OpenAiCompatibleLlmProvider implements LlmProvider {
       return false;
     }
   }
+}
+
+interface ChatCompletionBody {
+  choices: {
+    message?: {
+      content: string | null;
+      reasoning?: string | null;
+      reasoning_content?: string | null;
+      tool_calls?: { id: string; function: { name: string; arguments: string } }[];
+    };
+    delta?: {
+      content?: string | null;
+      reasoning?: string | null;
+      reasoning_content?: string | null;
+      tool_calls?: { index?: number; id?: string; function?: { name?: string; arguments?: string } }[];
+    };
+    finish_reason: string | null;
+  }[];
+  usage?: { prompt_tokens: number; completion_tokens: number };
+  model?: string;
+}
+
+export function readChatCompletion(data: ChatCompletionBody, provider: string, model: string): CompletionResponse {
+  const choice = data.choices[0];
+  const message = choice?.message ?? { content: '' };
+  const toolCalls: ToolCall[] = (message.tool_calls ?? []).map((tc) => ({
+    id: tc.id,
+    name: tc.function.name,
+    arguments: tc.function.arguments,
+  }));
+  const stopMap: Record<string, CompletionResponse['stopReason']> = {
+    stop: 'end',
+    length: 'max_tokens',
+    tool_calls: 'tool_use',
+  };
+  const { text, reasoning } = splitReasoning(message.content ?? '', message);
+  return {
+    text,
+    toolCalls,
+    stopReason: stopMap[choice?.finish_reason ?? ''] ?? 'other',
+    usage: {
+      inputTokens: data.usage?.prompt_tokens ?? 0,
+      outputTokens: data.usage?.completion_tokens ?? 0,
+    },
+    ...(reasoning ? { reasoning } : {}),
+    servedBy: { provider, model: data.model ?? model },
+  };
+}
+
+async function* streamChatCompletion(res: Response, provider: string, model: string): AsyncIterable<LlmStreamEvent> {
+  let text = '';
+  let reasoning = '';
+  const tools = new Map<number, { id: string; name: string; arguments: string }>();
+  let finish = '';
+  let usage = { prompt_tokens: 0, completion_tokens: 0 };
+  let servedModel = model;
+
+  for await (const frame of readSseFrames(res.body)) {
+    if (!frame.data || frame.data === '[DONE]') continue;
+    let data: ChatCompletionBody;
+    try {
+      data = JSON.parse(frame.data) as ChatCompletionBody;
+    } catch {
+      continue;
+    }
+    if (data.model) servedModel = data.model;
+    if (data.usage) usage = data.usage;
+    const choice = data.choices?.[0];
+    if (!choice) continue;
+    if (choice.finish_reason) finish = choice.finish_reason;
+    const delta = choice.delta ?? {};
+    if (delta.reasoning || delta.reasoning_content) reasoning += delta.reasoning ?? delta.reasoning_content ?? '';
+    if (delta.content) {
+      text += delta.content;
+      yield { type: 'delta', text: delta.content };
+    }
+    for (const call of delta.tool_calls ?? []) {
+      const index = call.index ?? 0;
+      const current = tools.get(index) ?? { id: call.id ?? `call-${index}`, name: '', arguments: '' };
+      if (call.id) current.id = call.id;
+      if (call.function?.name) current.name = call.function.name;
+      if (call.function?.arguments) current.arguments += call.function.arguments;
+      tools.set(index, current);
+    }
+  }
+
+  const toolCalls: ToolCall[] = [...tools.values()].filter((t) => t.name).map((t) => ({ id: t.id, name: t.name, arguments: t.arguments || '{}' }));
+  const split = splitReasoning(text, { reasoning });
+  const stopMap: Record<string, CompletionResponse['stopReason']> = { stop: 'end', length: 'max_tokens', tool_calls: 'tool_use' };
+  yield {
+    type: 'done',
+    response: {
+      text: split.text,
+      toolCalls,
+      stopReason: toolCalls.length ? 'tool_use' : (stopMap[finish] ?? 'other'),
+      usage: { inputTokens: usage.prompt_tokens, outputTokens: usage.completion_tokens },
+      ...(split.reasoning ? { reasoning: split.reasoning } : {}),
+      servedBy: { provider, model: servedModel },
+    },
+  };
 }
 
 export interface OpenAiCompatibleEmbeddingConfig {
