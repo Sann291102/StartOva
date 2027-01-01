@@ -1,14 +1,12 @@
 import { memo } from 'react';
-import type { DhanCandle } from '@/lib/dhanLiveFeed';
+import type { Candle } from '@startova/types';
 
 const W = 320;
 const H = 118;
 const PLOT = 270;
-const LAST = 45;
 
-/** The last trading days of an index, small. Four drawn paths, whatever the number of days. */
-export const MiniCandles = memo(function MiniCandles({ candles, name }: { candles: readonly DhanCandle[]; name: string }) {
-  const shown = candles.slice(-LAST);
+/** The daily chart of an index, small: every day it is given. Four drawn paths, whatever the number of days. */
+export const MiniCandles = memo(function MiniCandles({ candles: shown, name }: { candles: readonly Candle[]; name: string }) {
   if (shown.length < 2) return null;
   const top = Math.max(...shown.map((c) => c.high));
   const bottom = Math.min(...shown.map((c) => c.low));

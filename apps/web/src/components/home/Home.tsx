@@ -10,6 +10,7 @@ import { fmt, inr } from '@/lib/format';
 import { usePrices } from '@/lib/hooks/usePrices';
 import { usePhone } from '@/lib/hooks/usePhone';
 import { displayLabels } from '@/lib/markets/displayLabel';
+import { withToday } from '@/lib/markets/candles';
 import { daySides, type Sides } from '@/lib/markets/daily';
 import { breadthOf, fmtAsOfIst, latestUpdate, rankSectors } from '@/lib/markets/homeSummary';
 import { eachOnce, known } from '@/lib/markets/stocks';
@@ -62,19 +63,22 @@ function useGreeting(): string {
 }
 const useFirstName = () => useSessionStore((s) => s.user?.firstName?.trim() || null);
 
-/** One index, small. It opens its chart. */
+/** One index, small: the same days as the daily chart below, with the candle of today. It opens the index in Trade. */
 function IndexCard({ symbol, name }: { symbol: string; name: string }) {
   const { quotes, status } = usePrices();
   const candles = useDailyCandles(symbol);
   const q = status === 'unreachable' ? undefined : quotes?.find((x) => x.symbol === symbol);
+  // The quote is a new object with every message; only these change the candle of today.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const days = useMemo(() => withToday(candles.data ?? [], q), [candles.data, q?.ltp, q?.open, q?.high, q?.low, q?.marketStatus]);
   return (
     <UiLink href={tradeHref(symbol)} className="block min-w-0 rounded-card border border-border bg-card px-2.5 pb-1.5 pt-2.5 text-left text-text hover:border-accent hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent">
       <span className="flex items-baseline justify-between gap-2 pb-1.5 text-[13px]">
         <b className="text-[14px]">{name}</b>
-        <span className="tabular-nums">{known(q?.ltp) ? fmt(q.ltp) : 'No price'}</span>
+        {known(q?.ltp) ? <span className="tabular-nums">{fmt(q.ltp)}</span> : status === 'loading' ? <Skeleton className="h-4 w-16" /> : <span>No price</span>}
         <Change value={known(q?.ltp) ? q.changePct : null} missing="" />
       </span>
-      {candles.data && candles.data.length > 1 ? <MiniCandles candles={candles.data} name={name} /> : candles.isPending ? <Skeleton className="aspect-[320/118] w-full" /> : <span className="grid aspect-[320/118] place-items-center text-[12px] text-muted">No price history right now</span>}
+      {days.length > 1 ? <MiniCandles candles={days} name={name} /> : candles.isPending ? <Skeleton className="aspect-[320/118] w-full" /> : <span className="grid aspect-[320/118] place-items-center text-[12px] text-muted">No price history right now</span>}
     </UiLink>
   );
 }

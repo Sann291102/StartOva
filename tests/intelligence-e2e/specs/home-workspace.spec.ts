@@ -84,3 +84,59 @@ test('Home welcomes a new person, then shows the market as the bridge sends it',
   await expect(page.getByRole('heading', { name: 'My paper account' })).toBeVisible();
   await expect(page.getByText('₹10,00,000')).toBeVisible();
 });
+
+/** With the TEST DATA feed only: it moves a price and refuses answers when it is told to. */
+test('The index cards draw the day of now, and come back by themselves after a fault', async ({ page }) => {
+  test.setTimeout(300_000);
+  const feed = (path: string) => page.request.get(`${BRIDGE}/test/${path}`);
+  test.skip(!(await feed('fault')).ok(), 'this stack has the real bridge, which cannot be told to fail');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await registerAndVerify(page, newPerson('homecards'));
+  const headers = { Authorization: `Bearer ${await accessToken(page)}` };
+  expect((await page.request.put(`${API}/discipline/rules`, { headers, data: { maxMinutes: 240, maxTrades: 10, maxLoss: 10_000 } })).status()).toBe(200);
+  const { lists } = (await (await page.request.get(`${API}/watchlists`, { headers })).json()) as { lists: Array<{ id: string }> };
+  expect((await page.request.post(`${API}/watchlists/${lists[0]!.id}/items`, { headers, data: { items: [{ symbol: 'TESTONE' }] } })).status()).toBe(201);
+
+  const cards = page.getByRole('region', { name: 'Index overview' });
+  const nifty = cards.getByRole('link', { name: /^NIFTY 50/ });
+  const whole = (n: number) => Math.round(n).toLocaleString('en-IN');
+  try {
+    // Every finished day of the daily chart, and today up to the price above it: higher than any day before.
+    await feed('price?symbol=NIFTY&ltp=10400');
+    const { candles } = (await (await page.request.get(`${BRIDGE}/candles?symbol=NIFTY&interval=1d&days=120`)).json()) as { candles: Array<{ low: number }> };
+    await page.goto('/dashboard');
+    await expect(nifty).toContainText('10,400.00', { timeout: 30_000 });
+    await expect(nifty.getByRole('img')).toHaveAccessibleName(`NIFTY 50, the last ${candles.length + 1} trading days, between ${whole(Math.min(...candles.map((c) => c.low)))} and 10,400`);
+    await feed('price?symbol=NIFTY&ltp=10500');
+    await expect(nifty).toContainText('10,500.00');
+    await expect(nifty.getByRole('img')).toHaveAccessibleName(/ and 10,500$/);
+
+    // The price stream breaks off and is refused, as while the bridge starts, and so is the next
+    // refresh of the large chart, which stays. Nobody loads the page again.
+    const chart = page.locator('[data-chart-frame] canvas').first();
+    await expect(chart).toBeVisible({ timeout: 30_000 });
+    const refused = page.waitForResponse((r) => r.url().includes('/feed/candles'), { timeout: 90_000 });
+    await feed('fault?candles=1&stream=1');
+    await expect(page.getByTestId('feed-unavailable')).toBeVisible({ timeout: 40_000 });
+    await expect(nifty).toContainText('No price');
+    expect(await (await refused).text()).toContain('rate-limit');
+    await expect(chart).toBeVisible();
+    await expect(page.getByText('The chart cannot be loaded right now.')).toHaveCount(0);
+    await feed('fault');
+    await expect(nifty).toContainText('10,500.00', { timeout: 45_000 });
+    await expect(page.getByTestId('feed-unavailable')).toHaveCount(0);
+
+    // A page that opens while charts and prices are refused: nothing is claimed while it waits, and it fills by itself.
+    await feed('fault?candles=1&stream=1');
+    await page.reload();
+    await expect(cards.getByText('No price history right now')).toHaveCount(4, { timeout: 30_000 });
+    await expect(cards.getByText('No price', { exact: true })).toHaveCount(0);
+    await feed('fault');
+    await expect(cards.getByRole('img')).toHaveCount(4, { timeout: 45_000 });
+    await expect(nifty).toContainText('10,500.00', { timeout: 45_000 });
+    await expect(chart).toBeVisible({ timeout: 45_000 });
+  } finally {
+    await feed('fault');
+    await feed('price?symbol=NIFTY');
+  }
+});

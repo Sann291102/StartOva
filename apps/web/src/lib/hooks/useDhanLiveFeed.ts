@@ -17,6 +17,8 @@ const POLL_MS = 5000;
  * Only a genuine, sustained outage outlasts the grace period.
  */
 const GRACE_MS = 20000;
+/** How long to wait before a closed stream is opened again: longer each time, up to the second number. */
+const REOPEN_MS = [2000, 30000] as const;
 const EMPTY_SNAPSHOT: DhanLiveSnapshot = { marketOpen: false, indices: [], stocks: [], etfs: [], commodities: [], sectors: [] };
 
 type State = {
@@ -47,6 +49,8 @@ let state: State = { snapshot: null, status: 'loading' };
 let source: EventSource | null = null;
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let graceTimer: ReturnType<typeof setTimeout> | null = null;
+let reopenTimer: ReturnType<typeof setTimeout> | null = null;
+let reopenMs: number = REOPEN_MS[0];
 let started = false;
 
 function setState(next: State) {
@@ -118,15 +122,36 @@ async function poll() {
   pollTimer = setTimeout(poll, POLL_MS);
 }
 
+/**
+ * The browser tries a LOST stream again by itself. One that is answered with an
+ * error it closes for good, and the website answers so while the bridge starts:
+ * every page open at that moment stayed without a price until it was reloaded.
+ * So a closed stream is opened again here, at a slightly different moment in
+ * every browser, so that they do not all come back at once.
+ */
+function openStream() {
+  const stream = new EventSource(`${DHAN_LIVE_URL}/stream`);
+  source = stream;
+  stream.onmessage = (event) => {
+    reopenMs = REOPEN_MS[0];
+    apply(JSON.parse(event.data) as DhanLiveSnapshot);
+  };
+  stream.onerror = () => {
+    scheduleUnreachable();
+    if (stream.readyState !== EventSource.CLOSED || source !== stream) return;
+    source = null;
+    reopenTimer = setTimeout(openStream, reopenMs * (0.75 + Math.random() / 2));
+    reopenMs = Math.min(reopenMs * 2, REOPEN_MS[1]);
+  };
+}
+
 function ensureStarted() {
   if (started) return;
   started = true;
 
   if (typeof EventSource !== 'undefined') {
     try {
-      source = new EventSource(`${DHAN_LIVE_URL}/stream`);
-      source.onmessage = (event) => apply(JSON.parse(event.data) as DhanLiveSnapshot);
-      source.onerror = () => scheduleUnreachable();
+      openStream();
       return;
     } catch {
       // fall through to polling
@@ -146,6 +171,9 @@ function subscribe(listener: Listener): () => void {
       source = null;
       if (pollTimer) clearTimeout(pollTimer);
       pollTimer = null;
+      if (reopenTimer) clearTimeout(reopenTimer);
+      reopenTimer = null;
+      reopenMs = REOPEN_MS[0];
       clearGrace();
       started = false;
       state = { snapshot: null, status: 'loading' };

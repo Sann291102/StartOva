@@ -119,6 +119,8 @@ export default defineConfig({
       // The forming candle. Regression cover for a chart whose last-price line
       // sat at yesterday's close while the card beside it showed today's price.
       'src/lib/hooks/liveCandle.test.ts',
+      // The one price stream of every page: it must come back by itself after the price service restarts.
+      'src/lib/hooks/useDhanLiveFeed.test.ts',
       // The research render path. Every failure mode here is a number on a
       // fundamental-research page that no provider produced — an absent metric
       // rendered as 0, a half-known range shown as a range, a derived figure

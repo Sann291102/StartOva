@@ -21,7 +21,14 @@ export const HOME_INDICES = [
 export const DAILY_SPAN = 120;
 
 export function useDailyCandles(symbol: string) {
-  return useQuery({ queryKey: qk.markets.dailyCandles(symbol), queryFn: () => fetchDhanCandles(symbol, '1d', DAILY_SPAN), staleTime: 10 * 60_000, retry: 1 });
+  return useQuery({
+    queryKey: qk.markets.dailyCandles(symbol),
+    queryFn: () => fetchDhanCandles(symbol, '1d', DAILY_SPAN),
+    staleTime: 10 * 60_000,
+    retry: 1,
+    // After a refusal the card asks again and fills by itself. Otherwise now and then: a page stays open past the close.
+    refetchInterval: (query) => (query.state.status === 'error' ? 15_000 : 10 * 60_000),
+  });
 }
 
 export const useSignedInNow = () => useSessionStore((s) => s.status === 'authenticated');

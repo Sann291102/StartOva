@@ -3,7 +3,7 @@ import type { DhanLiveQuote } from '@/lib/dhanLiveFeed';
 import { toCsv } from '@/lib/csv';
 import { ticks } from '@/components/markets/Bubbles';
 import { mapStocks } from '@/components/markets/MarketsMap';
-import { groupCandles } from './candles';
+import { groupCandles, withToday } from './candles';
 import { contractHref, contractName, contractText } from './contracts';
 import { addDays, exchangeDay, isDay, move, weeks } from './days';
 import { READY, readConditions, writeConditions } from './scans';
@@ -110,6 +110,28 @@ it('puts days together to weeks and months', () => {
   const days = [candle('2026-12-24', 10, 12), candle('2026-12-28', 12, 9), candle('2027-01-01', 9, 15)];
   expect(groupCandles(days, 'week')).toMatchObject([{ open: 10, close: 12 }, { open: 12, close: 15, high: 16, low: 8, volume: 20 }]);
   expect(groupCandles(days, 'month')).toMatchObject([{ open: 10, close: 9 }, { open: 9, close: 15 }]);
+});
+
+describe('the small daily chart of an index', () => {
+  // NIFTY on 1 January 2027 at 11:55 in India, as the bridge sent it: the card said -0.08% beside
+  // a chart that ended on the green candle of the day before.
+  const noon = Date.parse('2027-01-01T11:55:00+05:30');
+  const days = [
+    { timestamp: Date.parse('2026-12-30T00:00:00+05:30'), open: 25322.3, high: 25496.3, low: 25027.25, close: 25078.65, volume: 371363332 },
+    { timestamp: Date.parse('2026-12-31T00:00:00+05:30'), open: 25113.45, high: 25309.9, low: 25045.1, close: 25309.9, volume: 202000653 },
+  ];
+  const nifty = quote('NIFTY', { ltp: 25289.65, open: 25206.3, high: 25316.4, low: 25138.8, marketStatus: 'open' });
+
+  it('ends with the candle of today, at the price written above it', () => {
+    const shown = withToday(days, nifty, noon);
+    expect(shown).toHaveLength(3);
+    expect(shown[2]).toMatchObject({ timestamp: new Date('2027-01-01T00:00:00+05:30'), open: 25206.3, high: 25316.4, low: 25138.8, close: 25289.65 });
+    expect(shown[1]).toMatchObject({ open: 25113.45, high: 25309.9, low: 25045.1, close: 25309.9 });
+  });
+  it('adds no candle without a price, or while the exchange is closed', () => {
+    for (const q of [undefined, quote('NIFTY', { ltp: null }), { ...nifty, marketStatus: 'closed' as const }]) expect(withToday(days, q, noon)).toHaveLength(2);
+    expect(withToday([], nifty, noon)).toEqual([]);
+  });
 });
 
 it('writes an option contract, and reads what older browsers kept', () => {
