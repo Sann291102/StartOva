@@ -48,6 +48,7 @@ test('an admin switches the Range bot on, it trades on paper, and Close now ends
   await expect(decided).toContainText('straddle × 1.25');
   await expect(page.getByTestId('quant-bot-trade').locator('li')).toHaveCount(4);
   await page.screenshot({ path: 'test-results/quant-bots-trade.png', fullPage: true });
+  await page.getByTestId('quant-sums').screenshot({ path: 'test-results/quant-bots-sums.png' });
   pass('2027-01-05T15:07');
   expect(sql(`SELECT count(*) FROM "Order" o JOIN "User" u ON u.id = o."userId" WHERE u.email = '${person.email}'`)).toBe('4');
 

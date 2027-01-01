@@ -5,7 +5,7 @@ import { Button, ConfirmAction, Section, Skeleton, Tag, Unavailable, cn } from '
 import { BOT_TESTS, BOT_WORDS, SUM_FACTS } from '@/lib/intelligence/quantBotWords';
 import { legName, useQuantBotAction, useQuantBots, type Bot, type BotCheck, type BotKind, type Sums } from '@/lib/intelligence/quantBots';
 
-const rupees = (n: number) => `${n < 0 ? '−' : ''}₹${Math.abs(Math.round(n)).toLocaleString('en-IN')}`;
+const rupees = (n: number) => `${Math.round(n) < 0 ? '−' : ''}₹${Math.abs(Math.round(n)).toLocaleString('en-IN')}`;
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' });
 const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
 const ACT = { trade: 'Traded', wait: 'Waited', hold: 'Held' } as const;
