@@ -193,6 +193,7 @@ model User {
   positions                  Position[]
   paperWallet                PaperWallet?
   refreshTokens              RefreshToken[]
+  agentConnections           AgentConnection[]
   preferences                UserPreference[]
   auditEvents                AuditEvent[]
   subscriptions              Subscription[]
@@ -278,6 +279,43 @@ model FiiDiiSession {
   fetchedAt DateTime
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+/// A person's own AI program that they let in (`services/api/src/agent-connect`). Ends with the person,
+/// a suspension, a changed password (`sessionVersion`), or a press on Disconnect.
+model AgentConnection {
+  id             String       @id @default(uuid())
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId       String
+  /// The person's session version when they pressed Allow.
+  sessionVersion Int
+  createdAt      DateTime     @default(now())
+  /// Set when the program fetched its first keys. Without it nobody came back after Allow.
+  connectedAt    DateTime?
+  lastUsedAt     DateTime?
+  revokedAt      DateTime?
+  tokens         AgentToken[]
+
+  @@index([userId])
+}
+
+/// A key of such a program, as a SHA-256 fingerprint and never the key. It opens `/mcp` and nothing else.
+model AgentToken {
+  hash         String          @id
+  connectionId String
+  connection   AgentConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+  /// code | access | refresh
+  kind         String
+  /// For a code: what the program has to prove, and where the answer went.
+  challenge    String?
+  redirectUri  String?
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime        @default(now())
+
+  @@index([connectionId])
+  @@index([expiresAt])
 }
 
 model UserPreference {

@@ -36,6 +36,9 @@ const KEY_ONLY = [
   'POST /admin/operator/verify', 'POST /broker/dhan/admin/feed-default/:userId', 'POST /entitlements/admin/overrides', 'POST /entitlements/admin/subscriptions',
   'POST /entitlements/admin/subscriptions/:id/cancel',
 ];
+/** A person's own AI program: a switch stands in front. The two cards are public; for its keys and `/mcp` the handler itself looks at a code or a key (agent-connect suites). */
+const OWN_AGENT = ['ALL /mcp', 'POST /agents/revoke', 'POST /agents/token'];
+const CARDS = ['GET /.well-known/oauth-authorization-server', 'GET /.well-known/oauth-protected-resource,oauth-protected-resource/mcp'];
 const PERSON = ['AuthGuard', 'AdminAccessGuard', 'ControlGuard'];
 
 const SRC = join(__dirname, '..');
@@ -65,7 +68,7 @@ const named = (test: (guards: string[]) => boolean) => routes.filter((r) => test
 describe('the door of every route', () => {
   it('finds the routes', () => { expect(routes.length).toBeGreaterThan(400); });
   it('has no route open to everybody that is not on the list', () => { expect(named((g) => g.length === 0)).toEqual([...PUBLIC, ...SERVICE_TOKEN].sort()); });
-  it('asks who the person or operator is on all others', () => { expect(named((g) => g.length > 0 && !g.some((x) => PERSON.includes(x)))).toEqual([...KEY_ONLY].sort()); });
+  it('asks who the person or operator is on all others', () => { expect(named((g) => g.length > 0 && !g.some((x) => PERSON.includes(x)))).toEqual([...KEY_ONLY, ...OWN_AGENT, ...CARDS].sort()); });
   it('never leaves an address with "admin" to a customer session', () => {
     // The three learning routes ask for the admin right inside the handler.
     expect(named((g) => g.length > 0 && !g.some((x) => x.startsWith('Admin'))).filter((n) => /admin/.test(n))).toEqual(['GET /learning/admin/stats', 'POST /learning/admin/refresh', 'POST /learning/admin/regenerate']);
