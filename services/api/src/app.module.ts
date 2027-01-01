@@ -38,6 +38,7 @@ import { AdminModule } from './admin/admin.module';
 import { NotebookModule } from './notebook/notebook.module';
 import { SessionOrchestratorModule } from './session-orchestrator/session-orchestrator.module';
 import { AlertsModule } from './alerts/alerts.module';
+import { AgentConnectModule } from './agent-connect/agent-connect.module';
 import { BacktestModule } from './backtest/backtest.module';
 import { LabModule } from './lab/lab.module';
 import { AutonomousModule } from './autonomous/autonomous.module';
@@ -157,6 +158,7 @@ import { HealthController } from './health.controller';
     // a backtest replays stored bars and can never place an order.
     AlertsModule,
     BacktestModule,
+    AgentConnectModule,
     // Agent Trading Laboratory. Phase 0 observes and records; it imports no
     // OMS service, so it cannot place an order.
     LabModule,
