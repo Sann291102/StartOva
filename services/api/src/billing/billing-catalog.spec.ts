@@ -9,7 +9,8 @@ import {
   passDuration,
   passPerDayInr,
 } from '@startova/types';
-import { BILLING_ITEMS, LEARNING_ITEM, OFFERED_ITEMS, TRIAL_ITEM, billingItem, chargeFor, priceLabel } from './billing.catalog';
+import { BILLING_ITEMS, LEARNING_ITEM, TRIAL_ITEM, billingItem, chargeFor, priceLabel } from './billing.catalog';
+import { offeredItems } from './plans-on-sale';
 import { CheckoutService } from './checkout.service';
 
 describe('billing catalog', () => {
@@ -95,7 +96,7 @@ describe('StartOva Intelligence and Autonomous Paper Trading passes', () => {
   });
 
   it('lists only what can be bought: no Sentinel Pro term, no 7-day pass and no paper-trading add-on', () => {
-    const offered = OFFERED_ITEMS.map((i) => i.id);
+    const offered = offeredItems().map((i) => i.id);
     for (const legacy of ['sentinel_1m', 'sentinel_3m', 'sentinel_6m', TRIAL_ITEM.id, ...AUTONOMOUS_PAPER_PASSES.map((p) => p.id)]) {
       expect(offered).not.toContain(legacy);
       // Still resolvable, so existing subscriptions renew and their orders render.
@@ -157,6 +158,20 @@ describe('checkout refuses what is not on sale, before any address or Stripe cal
     // What is still sold is opened again as before.
     const open = service({ status: 'pending', itemId: 'intelligence_daily' }).svc;
     expect(await open.create('u1', { itemId: 'intelligence_daily', idempotencyKey: 'k1' })).toMatchObject({ orderId: 'o1', status: 'pending' });
+  });
+
+  it('with Basic on sale: Basic passes the gate; the old passes, Learning, Gold and Premium do not', async () => {
+    vi.stubEnv('INTELLIGENCE_PLANS_ON_SALE', 'basic');
+    const { svc } = service();
+    const code = async (id: string) => (await svc.quote('u1', id).catch((e) => e)).getResponse().code;
+    expect(await code('intelligence_basic_28d')).toBe('billing_address_required');
+    for (const id of ['intelligence_daily', 'intelligence_monthly', 'learning_monthly', 'intelligence_gold_28d', 'intelligence_premium_28d']) expect(await code(id), id).toBe('item_not_sold');
+    expect(svc.catalog().items.map((i) => i.id)).toEqual(['intelligence_basic_28d']);
+    expect(svc.catalog().intelligencePlans.map((p) => p.state)).toEqual(['on_sale', 'coming', 'coming']);
+    // An old pass still open in a tab cannot be paid any more; a paid one still answers.
+    const old = (status: string) => service({ status, itemId: 'intelligence_monthly' }).svc.create('u1', { itemId: 'intelligence_monthly', idempotencyKey: 'k1' });
+    expect((await old('pending').catch((e) => e)).getResponse().code).toBe('item_not_sold');
+    expect(await old('paid')).toMatchObject({ status: 'paid' });
   });
 
   it('an Intelligence pass passes the gate', async () => {

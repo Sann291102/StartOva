@@ -73,6 +73,14 @@ describe('Intelligence pass stacking', () => {
     );
   });
 
+  it('a payment for an old pass already made is honoured after the three plans opened', async () => {
+    vi.stubEnv('INTELLIGENCE_PLANS_ON_SALE', 'basic,gold');
+    const h = harness(null);
+    await h.svc.onPaymentIntentSucceeded(h.pi as never).catch(() => undefined);
+    vi.unstubAllEnvs();
+    expect(h.activate).toHaveBeenCalledTimes(1);
+  });
+
   it('a second pass starts where the running one ends', async () => {
     const ends = new Date(Date.now() + 10 * DAY);
     const h = harness(ends);

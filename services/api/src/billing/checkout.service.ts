@@ -17,7 +17,6 @@ import { autopilotEnabled } from '../paper-execution/paper-autopilot';
 import { zoneEntriesAllowed } from '../paper-execution/zone-execution.service';
 import {
   BILLING_CURRENCY,
-  OFFERED_ITEMS,
   TRIAL_ITEM,
   TRIAL_PERIOD_KEY,
   billingItem,
@@ -26,6 +25,7 @@ import {
   priceLabel,
   type BillingItem,
 } from './billing.catalog';
+import { intelligencePlans, isOffered, offeredItems } from './plans-on-sale';
 
 /** Orders whose payment may still go through. */
 const OPEN_ORDER: BillingOrder['status'][] = ['pending', 'processing', 'failed'];
@@ -114,7 +114,8 @@ export class CheckoutService {
       // Only what can be bought today (owner pricing 2026-12-22). The earlier
       // Sentinel Pro terms and pass, and the retired paper-trading add-on, stay
       // in BILLING_ITEMS for existing subscriptions and orders but are not listed.
-      items: OFFERED_ITEMS.map((i) => ({
+      intelligencePlans: intelligencePlans(),
+      items: offeredItems().map((i) => ({
         id: i.id,
         label: i.label,
         product: i.product,
@@ -161,8 +162,8 @@ export class CheckoutService {
    */
   private sellable(itemId: string): BillingItem {
     const item = this.item(itemId);
-    if (!item.offered) {
-      throw new BadRequestException({ statusCode: 400, code: 'item_not_sold', message: 'This plan is no longer sold. See the StartOva Intelligence plans.' });
+    if (!isOffered(item)) {
+      throw new BadRequestException({ statusCode: 400, code: 'item_not_sold', message: 'This plan is not on sale. See the StartOva Intelligence plans.' });
     }
     return item;
   }
