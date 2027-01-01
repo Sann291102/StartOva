@@ -5,6 +5,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { resolveSecret } from './common/secret-validation';
 import { CommonModule } from './common/common.module';
 import { GLOBAL_PER_MIN, ROUTE_DEFAULT_PER_MIN, StartovaThrottlerGuard } from './common/throttling';
+import { createThrottlerStorage } from './common/redis-throttler.storage';
 import { PrismaModule } from './prisma/prisma.module';
 import { AuthModule } from './auth/auth.module';
 import { EntitlementsModule } from './entitlements/entitlements.module';
@@ -82,14 +83,15 @@ import { HealthController } from './health.controller';
       signOptions: { expiresIn: '7d' },
     }),
     // Rate limiting. Two buckets per caller — one spanning the whole API, one
-    // per route — see common/throttling.ts for why both are needed and why the
-    // in-memory store is correct only while a single API replica runs.
+    // per route — see common/throttling.ts. REDIS_URL shares counters across
+    // replicas; unset, the store stays in this process's memory.
     ThrottlerModule.forRoot({
       throttlers: [
         { name: 'global', ttl: 60_000, limit: GLOBAL_PER_MIN },
         { name: 'route', ttl: 60_000, limit: ROUTE_DEFAULT_PER_MIN },
       ],
       errorMessage: 'Too many requests. Slow down and try again shortly.',
+      storage: createThrottlerStorage(),
     }),
     AuthModule,
     EntitlementsModule,
