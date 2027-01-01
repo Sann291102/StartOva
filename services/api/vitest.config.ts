@@ -532,6 +532,7 @@ export default defineConfig({
       'src/ai/tools/tara-tools.service.spec.ts',
       // Phase 3: Customer-safe hybrid RAG over ConceptNode/Brief/DecisionRecord.
       'src/ai/knowledge/hybrid-knowledge.service.spec.ts',
+      'src/ai/knowledge/curated-concepts.spec.ts',
       // Phase 4: Research Coordinator contradiction audit & ordinal agreement bands.
       'src/ai/orchestrator/research-coordinator.spec.ts',
       // Phase 5: 32-scenario Tara evaluation suite & deterministic scorer.
