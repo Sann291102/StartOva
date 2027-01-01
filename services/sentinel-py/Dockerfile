@@ -7,7 +7,7 @@
 # to the repo's npm manifest and failed on `COPY app`. Nothing caught it
 # because this image had no CI job — added in the same change as this fix.
 
-FROM python:3.11-slim
+FROM python:3.15-slim
 
 WORKDIR /app
 
