@@ -8,6 +8,7 @@
     "/checkout": "new",
     "/checkout/orders/[orderId]": "new",
     "/community": "new",
+    "/connect-agent": "new",
     "/crypto": "none",
     "/dashboard": "new",
     "/dev/chart-harness": "none",
