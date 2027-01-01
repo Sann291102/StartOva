@@ -508,6 +508,10 @@ export default defineConfig({
       // commentary is not.
       'src/ai/compliance/compliance.rules.spec.ts',
       'src/ai/compliance/compliance.gate.spec.ts',
+      // A person's own AI program: who it may be, what it can do, and every way its keys end (the last needs TEST_DATABASE_URL).
+      'src/agent-connect/agent-grants.spec.ts',
+      'src/agent-connect/agent-tools.spec.ts',
+      'src/agent-connect/agent-connect.db.spec.ts',
       // Persona names are user-controlled text that reaches a model prompt.
       'src/ai/persona/persona-name.filter.spec.ts',
       // The 02:30 IST trading-day boundary, incl. DST-free IST offset math.
