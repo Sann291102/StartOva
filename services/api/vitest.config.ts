@@ -520,6 +520,8 @@ export default defineConfig({
       'src/decision-audit/decision-audit.spec.ts',
       // Orchestrator prompt-history dedupe and empty-completion guard.
       'src/ai/orchestrator/orchestrator.service.spec.ts',
+      // Who may choose the model that answers, and what is said of one that does not work.
+      'src/ai/models/model-choice.service.spec.ts',
       // When a Tara turn reserves and settles the AI allowance.
       'src/ai/orchestrator/orchestrator-usage.spec.ts',
       // Tara SSE chat controller guards, chunking and safe error handling.

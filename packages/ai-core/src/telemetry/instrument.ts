@@ -12,7 +12,12 @@ import { currentTelemetryContext, emitAiCall } from './bus';
  * late and without per-agent attribution. Longest key wins, so a specific
  * entry can override a general one.
  */
-const RATE_CARD: Array<{ match: string; inPerM: number; outPerM: number }> = [
+const RATE_CARD: Array<{ match: string; inPerM: number; outPerM: number; cachedPerM?: number }> = [
+  // OpenAI and xAI, their price pages of 1 January 2027. Both remember a repeated beginning by themselves.
+  { match: 'gpt-6.3-astra', inPerM: 8, outPerM: 40, cachedPerM: 0.4 },
+  { match: 'gpt-6.2-sol', inPerM: 2, outPerM: 10, cachedPerM: 0.1 },
+  { match: 'gpt-6-luna', inPerM: 0.1, outPerM: 0.5, cachedPerM: 0.01 },
+  { match: 'grok-4.7', inPerM: 2, outPerM: 6, cachedPerM: 0.5 },
   { match: 'claude-opus-5', inPerM: 4, outPerM: 20 },
   { match: 'claude-opus', inPerM: 15, outPerM: 75 },
   { match: 'claude-sonnet-5', inPerM: 2, outPerM: 10 },
@@ -39,11 +44,12 @@ const RATE_CARD: Array<{ match: string; inPerM: number; outPerM: number }> = [
   { match: 'qwen', inPerM: 0, outPerM: 0 },
 ];
 
-export function estimateCostUsd(model: string, promptTokens: number, completionTokens: number): number {
+/** `cachedTokens` is the part of `promptTokens` that came from the provider's memory, at its lower price where one is known. */
+export function estimateCostUsd(model: string, promptTokens: number, completionTokens: number, cachedTokens = 0): number {
   const id = model.toLowerCase();
   const rate = RATE_CARD.filter((r) => id.includes(r.match)).sort((a, b) => b.match.length - a.match.length)[0];
   if (!rate) return 0;
-  return (promptTokens / 1_000_000) * rate.inPerM + (completionTokens / 1_000_000) * rate.outPerM;
+  return ((promptTokens - cachedTokens) * rate.inPerM + cachedTokens * (rate.cachedPerM ?? rate.inPerM) + completionTokens * rate.outPerM) / 1_000_000;
 }
 
 /**
@@ -85,7 +91,7 @@ export function instrumentLlmProvider(
           tier: request.tier,
           promptTokens,
           completionTokens,
-          costUsd: estimateCostUsd(model, promptTokens, completionTokens),
+          costUsd: estimateCostUsd(model, promptTokens, completionTokens, response.usage?.cachedInputTokens),
           latencyMs: Date.now() - startedAt,
           // A truncated completion is not a failure but it is not a clean
           // success either — the caller got a partial answer. Distinguished so

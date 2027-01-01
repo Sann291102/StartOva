@@ -140,5 +140,6 @@ export const qk = {
   /** The signed-in user's daily AI allowance (`GET /ai/usage`). */
   ai: {
     usage: () => ['ai', 'usage'] as const,
+    models: () => ['ai', 'models'] as const,
   },
 } as const;

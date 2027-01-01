@@ -1,4 +1,5 @@
 import { LlmProvider } from '../interfaces';
+import { modelCallError, unreachable } from '../model-call-error';
 import { ChatMessage, CompletionRequest, CompletionResponse, ToolCall } from '../types';
 
 export interface AnthropicConfig {
@@ -113,15 +114,15 @@ export class AnthropicLlmProvider implements LlmProvider {
       if ((err as Error)?.name === 'TimeoutError' || (err as Error)?.name === 'AbortError') {
         throw new Error(`anthropic completion timed out after ${timeoutMs}ms (model ${model})`);
       }
-      throw err;
+      throw unreachable(this.name, err);
     }
     if (!res.ok) {
-      throw new Error(`anthropic completion failed: ${res.status} ${await res.text()}`);
+      throw modelCallError(this.name, res.status, await res.text());
     }
     const data = (await res.json()) as {
       content: ({ type: 'text'; text: string } | { type: 'tool_use'; id: string; name: string; input: unknown })[];
       stop_reason: string;
-      usage: { input_tokens: number; output_tokens: number };
+      usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
       model: string;
     };
 
@@ -138,13 +139,17 @@ export class AnthropicLlmProvider implements LlmProvider {
       max_tokens: 'max_tokens',
       tool_use: 'tool_use',
       stop_sequence: 'stop_sequence',
+      refusal: 'refusal',
     };
+    // They count what came from their memory beside the rest, and here it is a part of it.
+    const cached = data.usage.cache_read_input_tokens ?? 0;
 
     return {
       text,
       toolCalls,
       stopReason: stopMap[data.stop_reason] ?? 'other',
-      usage: { inputTokens: data.usage.input_tokens, outputTokens: data.usage.output_tokens },
+      usage: { inputTokens: data.usage.input_tokens + cached + (data.usage.cache_creation_input_tokens ?? 0), outputTokens: data.usage.output_tokens, cachedInputTokens: cached },
+      carry: { provider: this.name, content: data.content },
       servedBy: { provider: this.name, model: data.model ?? model },
     };
   }
@@ -163,13 +168,19 @@ export class AnthropicLlmProvider implements LlmProvider {
   /** Convert provider-agnostic messages into Anthropic's block format. */
   private toAnthropicMessages(messages: ChatMessage[]): unknown[] {
     const out: unknown[] = [];
+    let results: unknown[] | null = null;
     for (const m of messages) {
       if (m.role === 'system') continue; // hoisted to top-level system param
       if (m.role === 'tool') {
-        out.push({
-          role: 'user',
-          content: [{ type: 'tool_result', tool_use_id: m.toolCallId, content: m.content }],
-        });
+        const result = { type: 'tool_result', tool_use_id: m.toolCallId, content: m.content };
+        // All results of one step go in one message, or the model stops asking for several at once.
+        if (results) results.push(result);
+        else out.push({ role: 'user', content: (results = [result]) });
+        continue;
+      }
+      results = null;
+      if (m.role === 'assistant' && m.carry?.provider === this.name) {
+        out.push({ role: 'assistant', content: m.carry.content });
       } else if (m.role === 'assistant' && m.toolCalls?.length) {
         const blocks: unknown[] = [];
         if (m.content) blocks.push({ type: 'text', text: m.content });

@@ -23,6 +23,7 @@ export function Turn({ turn, doing, tookOver, onConfirm, onCancel, onRetry }: { 
         {turn.text.split('\n').map((line, i) => <p key={i} className={cn(line === '' && 'h-2', /^[•·]\s/.test(line) && 'pl-3 -indent-3', 'whitespace-pre-wrap')}>{bold(line)}</p>)}
         {turn.streaming && <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-1.5 bg-fill align-middle motion-safe:animate-pulse" />}
       </div>
+      {turn.answeredBy && !turn.streaming && <p data-testid="tara-answered-by" className="text-[12px] text-muted">{turn.answeredBy.label}, {turn.answeredBy.seconds} s, ${turn.answeredBy.costUsd.toFixed(4)}</p>}
       {tookOver && <p className="text-[12px] text-muted">You moved the chart, so I finished at once.</p>}
       {(turn.fault === 'unreachable' || turn.fault === 'no-ai') && onRetry && <Button variant="outline" size="sm" className="self-start" onClick={onRetry}>Try again</Button>}
 

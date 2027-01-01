@@ -1,10 +1,11 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { GUARDS_METADATA } from '@nestjs/common/constants';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthGuard } from '../auth/auth.guard';
 import { AiController } from './ai.controller';
 import { ComplianceGate } from './compliance/compliance.gate';
 import type { ConversationService } from './conversation/conversation.service';
+import type { ModelChoiceService } from './models/model-choice.service';
 import type { OrchestratorService } from './orchestrator/orchestrator.service';
 import type { PersonaService } from './persona/persona.service';
 
@@ -33,10 +34,18 @@ function makeController(askImpl: OrchestratorService['ask']) {
   const persona = {} as PersonaService;
   const conversations = {} as ConversationService;
   const orchestrator = { ask: vi.fn(askImpl) } as unknown as OrchestratorService;
-  return { ctrl: new AiController(persona, conversations, orchestrator, new ComplianceGate()), orchestrator };
+  return { ctrl: new AiController(persona, conversations, orchestrator, new ComplianceGate(), { mayChoose: async () => false, pick: async () => { throw new ForbiddenException(); } } as unknown as ModelChoiceService), orchestrator };
 }
 
 describe('AiController POST /ai/chat', () => {
+  it('a customer who names a model is refused before a header is sent and before anything is asked', async () => {
+    const { ctrl, orchestrator } = makeController(async () => { throw new Error('asked'); });
+    const { res } = makeMockRes();
+    await expect(ctrl.chat({ user: { sub: 'u-1' } }, res, { text: 'Why is NIFTY weak?', model: 'claude-opus-5-6' })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(res.setHeader).not.toHaveBeenCalled();
+    expect(orchestrator.ask).not.toHaveBeenCalled();
+  });
+
   it('enforces AuthGuard and throttler metadata on chat and ask handlers', () => {
     const chatGuards = Reflect.getMetadata(GUARDS_METADATA, AiController.prototype.chat);
     const askGuards = Reflect.getMetadata(GUARDS_METADATA, AiController.prototype.ask);

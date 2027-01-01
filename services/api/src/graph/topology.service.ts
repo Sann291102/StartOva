@@ -391,6 +391,7 @@ export class TopologyService {
       { id: 'nse', label: 'NSE India public datasets', env: 'NSE_BASE_URL', kind: 'exchange' },
       { id: 'anthropic', label: 'Anthropic', env: 'ANTHROPIC_API_KEY', kind: 'llm' },
       { id: 'openai', label: 'OpenAI', env: 'OPENAI_API_KEY', kind: 'llm' },
+      { id: 'xai', label: 'xAI', env: 'XAI_API_KEY', kind: 'llm' },
       { id: 'google-ai', label: 'Google AI', env: 'GOOGLE_AI_API_KEY', kind: 'llm' },
       { id: 'fmp', label: 'Financial Modeling Prep', env: 'FMP_API_KEY', kind: 'fundamentals' },
       { id: 'binance', label: 'Binance', env: 'BINANCE_API_KEY', kind: 'crypto' },
