@@ -3,8 +3,9 @@ import { NseController } from './nse.controller';
 import { NseService } from './nse.service';
 
 /**
- * NSE public data. No PrismaModule — nothing is persisted; readings are held
- * in the service's own TTL cache and re-fetched when they age out.
+ * NSE public data. Readings are held in the service's own TTL cache and
+ * re-fetched when they age out. FII/DII sessions are also written to
+ * `FiiDiiSession` so Markets Flow can show more than the last publication.
  *
  * Exported so other modules (Sentinel's market-context layer, the assistant)
  * can read institutional flow and breadth through the same cached instance

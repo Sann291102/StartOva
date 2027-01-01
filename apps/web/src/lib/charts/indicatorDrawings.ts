@@ -88,6 +88,7 @@ function toTouchDots(measurement: LevelMeasurement, line: LevelDrawing, candles:
 
 export function toIndicatorDrawings(run: IndicatorRun, candles: readonly Candle[]): ChartDrawing[] {
   return run.measurements.flatMap((m) => {
+    if (m.kind !== 'level') return [];
     const line = toLevelDrawing(m, run, candles);
     return [toTouchDots(m, line, candles), line];
   });
@@ -99,7 +100,7 @@ function nearestInWords(run: IndicatorRun, candles: readonly Candle[]): string {
   if (now === undefined) return '';
   return (['support', 'resistance'] as const)
     .map((role) => {
-      const level = run.measurements.filter((m) => m.role === role).sort((a, b) => Math.abs(a.price - now) - Math.abs(b.price - now))[0];
+      const level = run.measurements.filter((m): m is LevelMeasurement => m.kind === 'level' && m.role === role).sort((a, b) => Math.abs(a.price - now) - Math.abs(b.price - now))[0];
       return level ? `${role === 'support' ? 'Support' : 'Resistance'} near ${formatPrice(level.price)}: price turned there ${level.touches.length} times. ` : '';
     })
     .join('');
@@ -116,10 +117,11 @@ function nearestInWords(run: IndicatorRun, candles: readonly Candle[]): string {
  * asked for the second.
  */
 export function summarizeIndicator(run: IndicatorRun, candles: readonly Candle[] = []): string {
-  const count = run.measurements.length;
+  const levels = run.measurements.filter((m): m is LevelMeasurement => m.kind === 'level');
+  const count = levels.length;
   if (count === 0) return 'Nothing to draw on the bars currently loaded.';
 
-  const resistance = run.measurements.filter((m) => m.role === 'resistance').length;
+  const resistance = levels.filter((m) => m.role === 'resistance').length;
   const support = count - resistance;
 
   const parts: string[] = [];

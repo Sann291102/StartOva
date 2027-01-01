@@ -7,6 +7,11 @@
  * captioned with NSE_INDICES_AS_OF; current price and day change come from
  * the live feed or show "—". `null` means the source row itself had "-" (no
  * computable value that day), not a missing field.
+ *
+ * Headline indices whose daily candles are stored (`NIFTY`, `BANKNIFTY`,
+ * `FINNIFTY`, `MIDCPNIFTY`) take 52-week, 30-day and 365-day figures from
+ * those candles when the signed-in Markets list can read them. Every other
+ * name still uses this file, and the caption says so.
  */
 
 /** The date of the NSE file these rows were taken from. */

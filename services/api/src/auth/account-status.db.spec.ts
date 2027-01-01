@@ -16,7 +16,7 @@ import { AccountStateService, STATE_MS } from '../common/account-state.service';
 import type { EmailService } from '../mail/email.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuthGuard } from './auth.guard';
-import { AuthService } from './auth.service';
+import { asSession, AuthService } from './auth.service';
 import type { OtpService } from './otp.service';
 import { SignInLinksService } from './sign-in-links.service';
 
@@ -71,7 +71,7 @@ describe.skipIf(!URL)('account status and sign-in links (real Postgres)', () => 
   it('a suspended person is out at once here, within half a minute elsewhere, and cannot come back until restored', async () => {
     const user = await person();
     const elsewhere = new AccountStateService(prisma);
-    const { accessToken, refreshToken } = await auth.login(user.email, PASSWORD);
+    const { accessToken, refreshToken } = asSession(await auth.login(user.email, PASSWORD));
     expect([await enters(accessToken), await enters(accessToken, elsewhere)]).toEqual([true, true]);
 
     await admin.setSuspended(user.email, 'TEST DATA reason', 'operator');
@@ -85,7 +85,7 @@ describe.skipIf(!URL)('account status and sign-in links (real Postgres)', () => 
 
     await admin.setSuspended(user.email, null, 'operator');
     expect(await enters(accessToken)).toBe(false);
-    expect(await enters((await auth.login(user.email, PASSWORD)).accessToken)).toBe(true);
+    expect(await enters(asSession(await auth.login(user.email, PASSWORD)).accessToken)).toBe(true);
     expect((await prisma.auditEvent.findMany({ where: { userId: user.id, eventType: { startsWith: 'account.' } }, orderBy: { createdAt: 'asc' } })).map((e) => e.eventType)).toEqual(['account.suspended', 'account.restored']);
   });
 
@@ -97,7 +97,7 @@ describe.skipIf(!URL)('account status and sign-in links (real Postgres)', () => 
 
   it('a changed password ends every other device at once and keeps this one', async () => {
     const user = await person();
-    const [here, there] = [await auth.login(user.email, PASSWORD), await auth.login(user.email, PASSWORD)];
+    const [here, there] = [asSession(await auth.login(user.email, PASSWORD)), asSession(await auth.login(user.email, PASSWORD))];
     await auth.changePassword(user.id, PASSWORD, 'New-only-2', {}, here.sessionId);
     expect(await enters(there.accessToken)).toBe(false);
     await expect(auth.refresh(there.refreshToken)).rejects.toMatchObject({ status: 401 });
@@ -152,9 +152,9 @@ describe.skipIf(!URL)('account status and sign-in links (real Postgres)', () => 
 
     // Even if a number got there in another way.
     await prisma.user.update({ where: { id: early.id }, data: { phone: phone(), phoneVerifiedAt: new Date() } });
-    const theirs = (await auth.login(early.email, PASSWORD)).accessToken;
+    const theirs = asSession(await auth.login(early.email, PASSWORD)).accessToken;
     expect(await enters(theirs)).toBe(true);
-    const owner = await auth.loginWithGoogle({ googleId: `g-${randomUUID()}`, email: early.email, emailVerified: true });
+    const owner = asSession(await auth.loginWithGoogle({ googleId: `g-${randomUUID()}`, email: early.email, emailVerified: true }));
     expect(await enters(theirs)).toBe(false);
     expect(await enters(owner.accessToken)).toBe(true);
     expect(await prisma.user.findUniqueOrThrow({ where: { id: early.id } })).toMatchObject({ phone: null, passwordHash: null });
@@ -165,7 +165,7 @@ describe.skipIf(!URL)('account status and sign-in links (real Postgres)', () => 
 
   it('a server that remembers the old state takes a newer token at once', async () => {
     const user = await person();
-    expect(await enters((await auth.login(user.email, PASSWORD)).accessToken)).toBe(true);
+    expect(await enters(asSession(await auth.login(user.email, PASSWORD)).accessToken)).toBe(true);
     // Another server changes the account; this one is not told.
     const { sessionVersion } = await prisma.user.update({ where: { id: user.id }, data: { sessionVersion: { increment: 1 } } });
     expect(await enters(jwt.sign({ sub: user.id, email: user.email, sv: sessionVersion }))).toBe(true);
