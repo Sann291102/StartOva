@@ -15,6 +15,7 @@ function harness(opts: { recorded?: number; order?: Record<string, unknown> } = 
   const order = { id: 'o1', userId: 'u1', itemId: 'intelligence_monthly', subscriptionId: 's1', refundedMinor: 0, status: 'paid', ...opts.order };
   const ent = { id: 's1', planId: 'p-int', expiresAt: new Date(Date.now() + 20 * DAY), billingReference: 'pi_1' };
   const tx = {
+    $queryRaw: vi.fn(async () => []),
     subscription: { update: vi.fn(async () => ({})), findMany: vi.fn(async () => []) },
   };
   const prisma = {
