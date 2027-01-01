@@ -19,6 +19,15 @@ import { forChart, mergeLiveCandle } from './liveCandle';
  * "no history".
  */
 const REFRESH_MS = 60_000;
+/** After a refusal the candles are asked for again sooner, so a chart fills by itself. */
+const RETRY_MS = 15_000;
+/**
+ * A DAILY chart that is drawn stays when one refresh is refused (the source limits how often it
+ * may be asked): its finished days do not change, and today comes from the live price. Refused for
+ * longer than this, it says that it cannot be loaded. Shorter candles would hide the ones that
+ * closed meanwhile, so they do not stay.
+ */
+const KEEP_MS = 5 * 60_000;
 
 export type CandlesStatus = 'loading' | 'live' | 'unavailable';
 
@@ -107,6 +116,8 @@ export function useCandles(
 
   useEffect(() => {
     let cancelled = false;
+    let loadedAt = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
     setStatus('loading');
     setReason(null);
     // Drop the PREVIOUS instrument's bars before fetching the new one's.
@@ -121,6 +132,7 @@ export function useCandles(
     setCandles(null);
 
     async function load() {
+      clearTimeout(retry);
       if (!symbol) {
         setCandles(null);
         setStatus('unavailable');
@@ -142,6 +154,7 @@ export function useCandles(
           setReason('no-history');
           return;
         }
+        loadedAt = Date.now();
         setCandles(real.map((c) => ({ ...c, timestamp: new Date(c.timestamp) })));
         setStatus('live');
         setReason(null);
@@ -149,6 +162,9 @@ export function useCandles(
         // The bridge or Dhan itself faulted — an outage, a rate limit, an
         // expired token. Named as such so the panel doesn't blame the symbol.
         if (cancelled) return;
+        clearTimeout(retry);
+        retry = setTimeout(loadIfSeen, RETRY_MS);
+        if (interval === '1d' && Date.now() - loadedAt < KEEP_MS) return;
         setCandles(null);
         setStatus('unavailable');
         setReason('api-unreachable');
@@ -160,14 +176,16 @@ export function useCandles(
     // eventually confirmed by the exchange rather than left as the merged
     // forming bar forever. Paused while the tab is hidden — a background tab
     // spending Dhan's rate limit is how the endpoint starts returning empty.
-    const timer = setInterval(() => {
+    function loadIfSeen() {
       if (typeof document !== 'undefined' && document.hidden) return;
       void load();
-    }, REFRESH_MS);
+    }
+    const timer = setInterval(loadIfSeen, REFRESH_MS);
 
     return () => {
       cancelled = true;
       clearInterval(timer);
+      clearTimeout(retry);
     };
   }, [symbol, interval, days]);
 

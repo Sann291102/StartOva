@@ -357,6 +357,25 @@ describe('UpstreamGuard — one fault must not become N upstream calls', () => {
     expect(guard.stats().breakerRejections).toBe(4);
   });
 
+  it('still answers from a fresh copy while the breaker is open, and asks nothing', async () => {
+    // 1 January 2027: a scan had used up the chart budget, and Home was refused daily candles
+    // that had been fetched seconds before.
+    let now = 1_000_000;
+    let fault: DhanUpstreamError | null = null;
+    let calls = 0;
+    const guard = new UpstreamGuard<number>({ ttlMs: 60_000, now: () => now, isOpen: () => fault });
+    const read = () => guard.get('k', async () => ++calls);
+    expect(await read()).toBe(1);
+
+    fault = authFault();
+    now += 59_000;
+    expect(await read()).toBe(1);
+    // Past its time it is refused: nobody gets an old value without knowing it.
+    now += 2_000;
+    await expect(read()).rejects.toThrow(DhanUpstreamError);
+    expect(calls).toBe(1);
+  });
+
   it('caches a good value for its TTL and refreshes after it', async () => {
     let calls = 0;
     let now = 1_000_000;

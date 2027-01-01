@@ -7,6 +7,10 @@
  * story with `/test/story?symbol=TESTTWO&part=rise`, then `&part=fall`, and without `part` no longer), so a journey can say to the paisa what a paper
  * account must hold.
  *
+ * `/test/fault?candles=1` refuses every chart as the bridge does when its source is asked too often,
+ * `&stream=1` ends the price streams and answers new ones with an error, as the website does while
+ * the bridge starts; without them both work again.
+ *
  * `/test/setup?symbol=TESTTWO` gives a symbol (and its options) the candles of one complete setup of the
  * institutional rulebook, whose return to the block is at noon of the newest trading day; `&off=1` takes it back.
  *
@@ -21,6 +25,9 @@ import { createServer } from 'node:http';
 const port = Number(process.argv[2] ?? 4640);
 /** `TEST_DAY=2026-12-24` with `closed` stands still on a finished day, to go with the footprint demo of that day. */
 const today = () => process.env.TEST_DAY ?? new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+/** What a journey has broken, and the open price streams. */
+let fault = { candles: false, stream: false };
+const streams = new Set();
 /** Prices a journey has moved, by symbol. */
 const moved = new Map();
 const quote = (symbol, fixed, before = fixed) => quoteAt(symbol, moved.get(symbol)?.ltp ?? fixed, before);
@@ -240,6 +247,13 @@ createServer((req, res) => {
     else moved.delete(symbol);
     return json({ moved: Object.fromEntries(moved) });
   }
+  if (url.pathname === '/test/fault') {
+    fault = { candles: url.searchParams.get('candles') === '1', stream: url.searchParams.get('stream') === '1' };
+    if (fault.stream) for (const open of streams) open.destroy();
+    return json({ fault });
+  }
+  if (url.pathname === '/candles' && fault.candles) return json({ candles: [], source: 'error', fault: 'rate-limit', error: 'TEST DATA fault', needsOperator: false });
+  if (url.pathname === '/stream' && fault.stream) return json({ message: 'TEST DATA fault' }, 500);
   if (url.pathname === '/test/story') {
     const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase(), part = url.searchParams.get('part') ?? '';
     if (STORY[part]) told.set(symbol, part);
@@ -282,7 +296,8 @@ createServer((req, res) => {
     const send = () => res.write(`data: ${JSON.stringify(snapshot())}\n\n`);
     send();
     const timer = setInterval(send, 1000);
-    req.on('close', () => clearInterval(timer));
+    streams.add(res);
+    req.on('close', () => { clearInterval(timer); streams.delete(res); });
     return undefined;
   }
   return json({ message: 'not in the test feed' }, 404);

@@ -102,25 +102,25 @@ export class UpstreamGuard<T> {
 
   /**
    * The guarded read. `fn` is invoked at most once per key per TTL window, and
-   * never at all while the breaker is open.
+   * never at all while the breaker is open. A value inside its TTL is still
+   * served then: it costs no upstream call, and it is as fresh as ever.
    *
    * Throws `DhanUpstreamError` for a fault — including one replayed from the
    * negative cache, so a caller cannot tell (and must not care) whether it was
    * the request that discovered the fault.
    */
   async get(key: string, fn: () => Promise<T>): Promise<T> {
-    const open = this.isOpen();
-    if (open) {
-      this.breakerRejections++;
-      throw open;
-    }
-
     const entry = this.entries.get(key);
     const now = this.now();
 
     if (entry?.value && now - entry.value.at < this.ttlMs) {
       this.hits++;
       return entry.value.data;
+    }
+    const open = this.isOpen();
+    if (open) {
+      this.breakerRejections++;
+      throw open;
     }
     if (entry?.fault && now < entry.fault.until) {
       this.faultsServed++;
