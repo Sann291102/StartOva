@@ -75,7 +75,7 @@ export function readAsk(q: Record<string, unknown>, base: string): { ok: true; a
 }
 
 /** A missing one counts as ours, a wrong one never does. */
-export const sameResource = (resource: unknown, base: string): boolean => text(resource).replace(/\/+$/, '') === resourceOf(base);
+export const sameResource = (resource: unknown, base: string): boolean => [resourceOf(base), `${resourceOf(base)}/`].includes(text(resource));
 
 /** Where the browser goes with the answer. `iss` lets the program see that it came from here. */
 export function answerTo(ask: AskToConnect, base: string, answer: { code: string } | { error: 'access_denied' }): string {
