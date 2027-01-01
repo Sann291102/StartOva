@@ -222,3 +222,33 @@ test('on a phone the three pages fit the width', async ({ page }) => {
     await picture(page, `phone-${open}`);
   }
 });
+
+test('the last candle moves with the price, without asking for the candles again', async ({ page, request }) => {
+  const feed = process.env.E2E_BRIDGE_URL || 'http://localhost:4640';
+  const move = (ltp?: number) => request.get(`${feed}/test/price?symbol=TESTTWO${ltp ? `&ltp=${ltp}` : ''}`);
+  await move();
+  await trader(page, 'moving');
+  await page.goto('/trade?symbol=TESTTWO');
+  // The price at the edge is painted; the RSI in the legend is text and is worked out with the last candle.
+  const chart = page.getByTestId('trade-chart').locator('[data-chart-engine="vela"]');
+  const strength = async () => /RSI\D*?([\d.]+)\D*$/.exec((await chart.innerText()).replace(/\s+/g, ' '))?.[1] ?? '';
+  await page.getByRole('group', { name: 'Indicators' }).getByRole('button', { name: 'RSI' }).click();
+  for (const time of ['15m', '1D']) {
+    await page.getByRole('group', { name: 'Time of one candle' }).getByText(time, { exact: true }).click();
+    await expect(chart).toHaveAttribute('aria-label', `TESTTWO, ${time} candles`);
+    await expect.poll(strength, { timeout: 40_000 }).not.toBe('');
+    await page.waitForTimeout(2_500);
+    const before = await strength();
+    const asked: string[] = [];
+    const note = (r: { url(): string }) => { if (/\/candles\?/.test(r.url()) && r.url().includes('TESTTWO')) asked.push(r.url()); };
+    page.on('request', note);
+    await move(254.65);
+    await expect.poll(async () => Number(await strength()), { message: `${time}: the chart follows a higher price`, timeout: 8_000 }).toBeGreaterThan(Number(before));
+    await move(250.85);
+    await expect.poll(async () => Number(await strength()), { message: `${time}: and a lower one`, timeout: 8_000 }).toBeLessThan(Number(before));
+    await move();
+    await expect.poll(strength, { timeout: 8_000 }).toBe(before);
+    page.off('request', note);
+    expect(asked).toEqual([]);
+  }
+});

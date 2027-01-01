@@ -21,6 +21,7 @@ import {
   type VelaLevelSpec,
 } from '@/lib/charts/vela/levelOverlayLayer';
 import { chartMarkersToTimelineMarks } from '@/lib/charts/vela/marksAdapter';
+import { changedBars } from '@/lib/charts/vela/changedBars';
 import { finerCandles } from '@/lib/charts/vela/finerCandles';
 import { candlesToVelaOhlcv } from '@/lib/charts/vela/timeframeMap';
 import {
@@ -127,6 +128,11 @@ export class InlineSeriesFeed implements MarketDataFeed {
     this.onBarCb?.(bar);
   }
 
+  /** One candle that is in `setBars` already, for the chart to draw. */
+  tell(bar: OHLCV): void {
+    this.onBarCb?.(bar);
+  }
+
   /** The candles of a second instrument, for the comparison. */
   setOther(symbol: string, bars: OHLCV[] | null): void {
     if (!bars) { this.others.delete(symbol); return; }
@@ -171,19 +177,8 @@ export class InlineSeriesFeed implements MarketDataFeed {
   }
 }
 
-/**
- * Structural signature of the closed series — changes ONLY when history truly
- * reloads (new symbol, timeframe, or bar count/closed values), NOT on every
- * live LTP mutation of the forming bar.
- */
-function historySignature(bars: readonly OHLCV[], fitKey: string, intervalMinutes?: number): string {
-  const tf = intervalMinutes ?? 'D';
-  if (bars.length === 0) return `${fitKey}|${tf}|0`;
-  const first = bars[0];
-  const prev = bars.length > 1 ? bars[bars.length - 2] : bars[0];
-  const last = bars[bars.length - 1];
-  return `${fitKey}|${tf}|${bars.length}|${first.time}|${prev.time}:${prev.close}|${last.time}:${last.open}`;
-}
+/** Which candles a chart shows: another stock or candle time is another chart. */
+const chartOf = (fitKey: string, symbol: string, intervalMinutes?: number) => `${fitKey}|${symbol}|${intervalMinutes ?? 'D'}`;
 
 function tfStringFromMinutes(intervalMinutes?: number): string {
   if (!intervalMinutes) return '1D';
@@ -234,7 +229,7 @@ function VelaChartInner({
 
   /** The view of the person before Tara moved closer, until they touch the chart. */
   const ownViewRef = useRef<{ from: number; to: number } | null>(null);
-  const lastSigRef = useRef<string>('');
+  const lastChartRef = useRef<string>('');
   const lastLoadedPersistKeyRef = useRef<string>('');
   const lastDirectionRef = useRef<'up' | 'down'>('up');
   const barsRef = useRef<OHLCV[]>([]);
@@ -297,7 +292,7 @@ function VelaChartInner({
     chart.renderer.set('priceAxisTicks', renderer.noteScale);
 
     chartRef.current = chart;
-    lastSigRef.current = historySignature(initialBars, fitKey, intervalMinutes);
+    lastChartRef.current = chartOf(fitKey, symbol, intervalMinutes);
 
     // Keep default Vela attribution mark enabled (Apache-2.0 NOTICE §4(d)).
     chart.renderer.set('attribution', true);
@@ -653,14 +648,15 @@ function VelaChartInner({
     }
   }, [persistenceKey, persistenceScope, showDrawingToolbar]);
 
-  // History series updates — reloads ONLY when structural signature or fitKey changes!
+  // New candles. The same chart is told what changed; only another history is loaded anew.
   useEffect(() => {
     const chart = chartRef.current;
     const feed = feedRef.current;
     if (!chart || !feed) return;
 
     const nextBars = candlesToVelaOhlcv(candles);
-    const sig = historySignature(nextBars, fitKey, intervalMinutes);
+    const which = chartOf(fitKey, symbol, intervalMinutes);
+    const changed = which === lastChartRef.current ? changedBars(barsRef.current, nextBars) : null;
     barsRef.current = nextBars;
     feed.setBars(nextBars, symbol, showVolume || hasVolume);
     feed.timeframe = tfStringFromMinutes(intervalMinutes);
@@ -682,17 +678,15 @@ function VelaChartInner({
       }
     }
 
-    if (sig !== lastSigRef.current) {
-      lastSigRef.current = sig;
-      void chart
-        .setMarket({
-          symbol,
-          timeframe: tfStringFromMinutes(intervalMinutes),
-        })
-        .catch(() => {
-          // Swallow transient cancellation when switching symbols rapidly.
-        });
+    if (changed) {
+      changed.forEach((bar) => feed.tell(bar));
+      return;
     }
+    lastChartRef.current = which;
+    // `force`: the library does nothing when stock and candle time are the same words as before.
+    void chart.setMarket({ symbol, timeframe: tfStringFromMinutes(intervalMinutes), force: true }).catch(() => {
+      // Swallow transient cancellation when switching symbols rapidly.
+    });
   }, [candles, fitKey, intervalMinutes, seriesType, symbol, showVolume, hasVolume]);
 
   // O(1) live forming-bar patch — ZERO setMarket, ZERO zoom reset!
