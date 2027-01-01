@@ -16,7 +16,7 @@ describe('resolveConceptQuestion', () => {
   it('recognises the exact question that was reported', () => {
     const q = resolveConceptQuestion('How FVG concept works and what is BOS and MSS, CHOCH');
     expect(q).not.toBeNull();
-    expect(q!.unsourced).toEqual(
+    expect(q!.sourced).toEqual(
       expect.arrayContaining([
         'Fair Value Gap',
         'Break of Structure',
@@ -24,6 +24,7 @@ describe('resolveConceptQuestion', () => {
         'Change of Character',
       ]),
     );
+    expect(q!.unsourced).toEqual([]);
   });
 
   it.each([
@@ -47,13 +48,13 @@ describe('resolveConceptQuestion', () => {
 
 describe('conceptReply', () => {
   it('names the concepts it cannot source rather than being vague', () => {
-    const r = conceptReply({ unsourced: ['Fair Value Gap', 'Break of Structure'] });
-    expect(r).toContain('Fair Value Gap');
-    expect(r).toContain('Break of Structure');
+    const r = conceptReply({ unsourced: ['Liquidity Void', 'Smart Money Concepts'], sourced: [] });
+    expect(r).toContain('Liquidity Void');
+    expect(r).toContain('Smart Money Concepts');
   });
 
   it('says plainly that it will not improvise, and never claims to have answered', () => {
-    const r = conceptReply({ unsourced: ['Fair Value Gap'] });
+    const r = conceptReply({ unsourced: ['Liquidity Void'], sourced: [] });
     expect(r).toMatch(/can't explain|won't improvise/i);
     expect(r).not.toMatch(/opened|open research/i);
   });

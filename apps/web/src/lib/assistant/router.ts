@@ -161,8 +161,10 @@ export function resolveUtterance(text: string, today = new Date()): AssistantPla
     return analysisPlan(conceptReply(concept), [
       'Classified → concept question',
       concept.unsourced.length
-        ? `No KB citation yet (LLM fallback allowed): ${concept.unsourced.join(', ')}`
-        : 'Educational question → deferred to Tara chat',
+        ? `No KB citation yet: ${concept.unsourced.join(', ')}`
+        : concept.sourced.length
+          ? `Cited concept question → Tara chat: ${concept.sourced.join(', ')}`
+          : 'Educational question → deferred to Tara chat',
     ], false);
   }
 
