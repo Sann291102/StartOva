@@ -11,7 +11,7 @@ describe('the models a person can choose', () => {
     expect(createChoiceProviders({ OPENAI_API_KEY: 'sk-proj-abc\ndef' }).size).toBe(0);
   });
   it('free models are named as what they are, never as Claude', () => {
-    expect([...createChoiceProviders({ FREELLMAPI_KEY: 'k' }).keys()]).toEqual(['freellmapi']);
+    expect([...createChoiceProviders({ FREELMAPI_API_KEY: 'k' }).keys()]).toEqual(['freellmapi']);
     expect(chatModel('auto')?.label).not.toMatch(/claude|gpt|grok/i);
   });
   it('a model is found by its exact name and by nothing else', () => {

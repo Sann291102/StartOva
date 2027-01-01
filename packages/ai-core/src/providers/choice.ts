@@ -28,7 +28,7 @@ export const CHAT_MODELS: readonly ChatModel[] = [
   ...of('OpenAI', 'openai', 'OPENAI_API_KEY', [['gpt-6.3-astra', 'GPT-6.3 Astra'], ['gpt-6.2-sol', 'GPT-6.2 Sol'], ['gpt-6-luna', 'GPT-6 Luna']]),
   ...of('xAI', 'xai', 'XAI_API_KEY', [['grok-4.7', 'Grok 4.7']]),
   // A router for free models that the owner runs for trying things out. It picks the model itself, and it is never Claude.
-  ...of('FreeLLMAPI on this computer', 'freellmapi', 'FREELLMAPI_KEY', [['auto', 'Free model, picked by FreeLLMAPI']]),
+  ...of('FreeLLMAPI on this computer', 'freellmapi', 'FREELMAPI_API_KEY', [['auto', 'Free model, picked by FreeLLMAPI']]),
 ];
 
 export const chatModel = (id: string): ChatModel | undefined => CHAT_MODELS.find((m) => m.id === id);
@@ -46,7 +46,7 @@ export function createChoiceProviders(env: Record<string, string | undefined> = 
   if (anthropic) add(new AnthropicLlmProvider({ apiKey: anthropic, timeoutMs: TIMEOUT_MS }));
   if (openai) add(new OpenAiResponsesProvider({ name: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: openai, model: 'gpt-6.2-sol', timeoutMs: TIMEOUT_MS }));
   if (xai) add(new OpenAiResponsesProvider({ name: 'xai', baseUrl: 'https://api.grok.com/v1', apiKey: xai, model: 'grok-4.7', timeoutMs: TIMEOUT_MS }));
-  const free = key('FREELLMAPI_KEY');
-  if (free) add(new OpenAiCompatibleLlmProvider({ name: 'freellmapi', baseUrl: key('FREELLMAPI_URL') ?? 'http://127.0.0.1:31415/v1', apiKey: free, models: { fast: 'auto', balanced: 'auto', deep: 'auto' }, timeoutMs: TIMEOUT_MS }));
+  const free = key('FREELMAPI_API_KEY');
+  if (free) add(new OpenAiCompatibleLlmProvider({ name: 'freellmapi', baseUrl: key('FREELMAPI_BASE_URL') ?? 'http://127.0.0.1:31415/v1', apiKey: free, models: { fast: 'auto', balanced: 'auto', deep: 'auto' }, timeoutMs: TIMEOUT_MS }));
   return made;
 }
