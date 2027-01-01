@@ -393,12 +393,31 @@ function isLocalDatabaseUrl() {
   }
 }
 
+/** The Stripe CLI: the copy in .stripe-cli if there is one, otherwise the `stripe` installed on PATH. */
+function findStripeCli() {
+  const windows = process.platform === 'win32';
+  const local = join(ROOT, '.stripe-cli', windows ? 'stripe.exe' : 'stripe');
+  if (existsSync(local)) return { cmd: local, shell: false };
+  // npm installs a `stripe.cmd` on Windows, which only a shell can start.
+  const found = spawnSync('stripe', ['--version'], { shell: windows, stdio: 'ignore' }).status === 0;
+  return found ? { cmd: 'stripe', shell: windows } : null;
+}
+
+/**
+ * Stripe cannot reach localhost, so without this listener a test payment is
+ * taken but its order stays "processing" and no access is given.
+ * Returns the line for the status banner, or null when test billing is off.
+ */
 async function startStripeWebhookListener() {
-  const stripeBin = join(ROOT, '.stripe-cli', process.platform === 'win32' ? 'stripe.exe' : 'stripe');
-  if (!existsSync(stripeBin)) return;
   const mode = (readEnvFlag('STRIPE_MODE') || 'test').toLowerCase();
   const secretKey = readEnvFlag('STRIPE_SECRET_KEY') || '';
-  if (mode !== 'test' || !secretKey.startsWith('sk_test_')) return;
+  if (mode !== 'test' || !secretKey.startsWith('sk_test_')) return null;
+
+  const cli = findStripeCli();
+  if (!cli) {
+    console.warn('[WARN] Stripe CLI not found, so test payments will stay "processing". Install it with `npm i -g @stripe/cli`, then run `stripe login`.');
+    return 'NOT RUNNING (Stripe CLI not found): test payments will stay "processing"';
+  }
 
   console.log('[STRIPE] Starting test-mode webhook listener -> http://127.0.0.1:4000/stripe/webhook...');
   const logPath = join(LOGS_DIR, 'stripe-listen.log');
@@ -406,9 +425,9 @@ async function startStripeWebhookListener() {
   const logStream = createWriteStream(logPath, { flags: 'a' });
 
   const proc = spawn(
-    stripeBin,
+    cli.cmd,
     ['listen', '--events', STRIPE_HANDLED_EVENTS, '--forward-to', 'http://127.0.0.1:4000/stripe/webhook'],
-    { cwd: ROOT, shell: false, env: process.env },
+    { cwd: ROOT, shell: cli.shell, env: process.env },
   );
   proc.stdout?.pipe(logStream);
   proc.stderr?.pipe(logStream);
@@ -419,20 +438,19 @@ async function startStripeWebhookListener() {
     exited = true;
   });
 
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 30; i++) {
     await new Promise((r) => setTimeout(r, 500));
-    if (exited) {
-      console.warn('[WARN] Stripe CLI listener exited early — check .logs/stripe-listen.log (run `.stripe-cli\\stripe.exe login` if unauthenticated).');
-      return;
-    }
+    if (exited) break;
     if (existsSync(logPath)) {
       const text = readFileSync(logPath, 'utf8');
       if (text.includes('Ready!')) {
         console.log('[READY] Stripe CLI listener — forwarding test webhooks to http://127.0.0.1:4000/stripe/webhook');
-        return;
+        return 'READY';
       }
     }
   }
+  console.warn('[WARN] Stripe CLI listener did not start — check .logs/stripe-listen.log (run `stripe login` if unauthenticated).');
+  return 'NOT RUNNING (see .logs/stripe-listen.log): test payments will stay "processing"';
 }
 
 /**
@@ -534,8 +552,9 @@ async function main() {
 
   // Only tunnel services that actually came up — a tunnel to a dead port is
   // just a second place to hide the same failure.
+  let stripeListener = null;
   if (serviceState.get('api')?.ready) {
-    await startStripeWebhookListener();
+    stripeListener = await startStripeWebhookListener();
   }
   console.log('\n[WAITING] Starting Cloudflare tunnels for public endpoints...\n');
   const tunnelServices = SERVICES.filter((s) => s.tunnel && serviceState.get(s.id)?.ready);
@@ -561,6 +580,10 @@ async function main() {
     } else {
       console.log(`* ${svc.name} — FAILED`);
     }
+    console.log('----------------------------------------------------');
+  }
+  if (stripeListener) {
+    console.log(`* Stripe test payments — ${stripeListener}`);
     console.log('----------------------------------------------------');
   }
 
