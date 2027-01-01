@@ -47,6 +47,6 @@ import { SentinelBacktestClient } from './sentinel-backtest.client';
     BacktestAnalysisService,
     SentinelBacktestClient,
   ],
-  exports: [BacktestService],
+  exports: [BacktestService, BacktestChoices],
 })
 export class BacktestModule {}
