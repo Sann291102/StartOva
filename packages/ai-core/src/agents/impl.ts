@@ -24,11 +24,11 @@ import { AgentDefinition, AgentInvocation, AgentResult, AgentRuntime } from './i
  *   - Sentinel runs no LLM-backed agents at all. Its ten agents are
  *     deterministic TypeScript classes implementing a different contract
  *     (`services/sentinel/src/sentinel-intelligence/agents/agent.contract.ts`).
- *   - `def.allowedTools` and `def.systemPromptId` are inert even on the live
- *     path: the sole caller passes an empty `DefaultToolRegistry` and an empty
- *     `InMemoryPromptLibrary`, so `specsFor()` returns `[]` and the prompt
- *     lookup misses, falling through to the synthesized
- *     "You are the {name} agent" string below.
+ *   - `def.allowedTools` is still inert on the live path: the sole caller
+ *     passes an empty `DefaultToolRegistry`, so `specsFor()` returns `[]`.
+ *     The prompt library is no longer empty — `assistant.service.ts` passes
+ *     `createDefaultPromptLibrary()`, so `systemPromptId` resolves when the
+ *     definition names a registered template.
  *
  * See `docs/product-architecture/AGENT-LAYERS.md` for the full map of which
  * agent layer runs and which is specification only.
@@ -79,7 +79,10 @@ export class DefaultAgentRuntime implements AgentRuntime {
       budget: { maxInputTokens: 8000, reservedOutputTokens: 1200 },
     });
 
-    const llm = this.deps.providers.getLlm();
+    const complete = (request: Parameters<typeof this.deps.providers.completeWithFallback>[0]) =>
+      this.deps.providers.getAllLlms().length > 0
+        ? this.deps.providers.completeWithFallback(request)
+        : this.deps.providers.getLlm().complete(request);
     const toolSpecs = this.deps.tools.specsFor(def.allowedTools);
     const invocationId = randomUUID();
     const messages: ChatMessage[] = [...assembled.messages];
@@ -88,7 +91,7 @@ export class DefaultAgentRuntime implements AgentRuntime {
     let finalText = '';
 
     for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const completion = await llm.complete({
+      const completion = await complete({
         messages,
         tier: def.tier,
         maxTokens: 1200,

@@ -20,6 +20,8 @@ export default defineConfig({
       'src/cognition/cognition.spec.ts',
       // What a request to Claude may hold: one field too many and every answer is refused.
       'src/providers/impl/anthropic.spec.ts',
+      // Token streams from Anthropic, the OpenAI-compatible chat form, and Grok.
+      'src/providers/impl/stream.spec.ts',
       // The same for OpenAI and Grok, how their answers are read, and why a model did not answer.
       'src/providers/impl/openai-responses.spec.ts', 'src/providers/model-call-error.spec.ts', 'src/providers/choice.spec.ts',
       // The cross-process telemetry forwarder: bounded, drop-oldest, never a

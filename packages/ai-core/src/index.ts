@@ -26,6 +26,7 @@ export * from './providers/types';
 export * from './providers/interfaces';
 export * from './providers/provider-manager';
 export * from './providers/factory';
+export * from './providers/sse';
 export * from './providers/choice';
 export * from './providers/model-call-error';
 export * from './providers/impl/anthropic';

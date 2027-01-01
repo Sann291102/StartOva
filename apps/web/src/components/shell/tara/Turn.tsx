@@ -24,6 +24,8 @@ export function Turn({ turn, doing, tookOver, onConfirm, onCancel, onRetry }: { 
         {turn.streaming && <span aria-hidden="true" className="ml-0.5 inline-block h-3.5 w-1.5 bg-fill align-middle motion-safe:animate-pulse" />}
       </div>
       {turn.answeredBy && !turn.streaming && <p data-testid="tara-answered-by" className="text-[12px] text-muted">{turn.answeredBy.label}, {turn.answeredBy.seconds} s, ${turn.answeredBy.costUsd.toFixed(4)}</p>}
+      {turn.generatedBy && !turn.streaming && <p data-testid="tara-generated-by" className="text-[12px] text-muted">{generatedByWords(turn.generatedBy)}</p>}
+      {!!turn.citations?.length && !turn.streaming && <p data-testid="tara-citations" className="text-[12px] text-muted">Cited: {turn.citations.map((c) => `${c.title} (${c.citation})`).join('; ')}</p>}
       {tookOver && <p className="text-[12px] text-muted">You moved the chart, so I finished at once.</p>}
       {(turn.fault === 'unreachable' || turn.fault === 'no-ai') && onRetry && <Button variant="outline" size="sm" className="self-start" onClick={onRetry}>Try again</Button>}
 
@@ -55,6 +57,12 @@ export function Turn({ turn, doing, tookOver, onConfirm, onCancel, onRetry }: { 
       )}
     </div>
   );
+}
+
+function generatedByWords(g: { kind: string; provider?: string; model?: string }): string {
+  if (g.kind === 'cited-concept') return `Written from a cited concept${g.model ? ` · ${g.provider ?? 'model'} / ${g.model}` : ''}`;
+  if (g.kind === 'model') return `Written by a language model${g.model ? ` · ${g.provider ?? 'model'} / ${g.model}` : ''}`;
+  return 'Written by StartOva, not by a language model';
 }
 
 /** `**bold**` and nothing else: she writes plain text, and it is shown as text. */

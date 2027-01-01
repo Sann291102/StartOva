@@ -246,7 +246,7 @@ export class AiController {
   @ApiOperation({
     summary: 'Conversational streaming endpoint for Tara (SSE).',
     description:
-      'Runs the same OrchestratorService pipeline as /ai/ask — persistent AiConversation/AiMessage memory, deduplicated history, market evidence, provider failover, and ComplianceGate. Streams text chunks ONLY after ComplianceGate passes so no unchecked token ever reaches the browser.',
+      'Runs the same OrchestratorService pipeline as /ai/ask — persistent AiConversation/AiMessage memory, deduplicated history, market evidence, provider failover, and ComplianceGate. Streams real model tokens in ComplianceGate-checked segments. If the provider cannot stream, falls back to chunking the gated reply.',
   })
   @ApiBody({ type: AskBody })
   async chat(
@@ -282,6 +282,8 @@ export class AiController {
     };
 
     try {
+      sendEvent('status', { text: 'Working that out…' });
+      let streamedTokens = false;
       const result = await this.orchestrator.ask({
         userId: req.user.sub,
         text,
@@ -289,6 +291,12 @@ export class AiController {
         pageContext: sanitizePageContext(body?.pageContext),
         thread: { conversationId: body.conversationId, fresh: body.fresh },
         ...who,
+      }, new Date(), {
+        onStatus: (status) => sendEvent('status', { text: status }),
+        onToken: (delta) => {
+          streamedTokens = true;
+          sendEvent('token', { delta });
+        },
       });
 
       if (clientClosed || res.writableEnded || res.destroyed) return;
@@ -307,11 +315,17 @@ export class AiController {
         research: safeResult.research ?? null,
         degraded: Boolean(safeResult.degraded),
         disclaimer: Boolean(safeResult.disclaimer),
+        generatedBy: safeResult.generatedBy ?? null,
+        citations: safeResult.citations ?? [],
       });
 
-      for (const delta of chunkReply(safeResult.reply)) {
-        if (clientClosed || res.writableEnded || res.destroyed) break;
-        sendEvent('token', { delta });
+      // Fake chunking remains the fallback when the provider (or a stub)
+      // produced a full reply without a token stream.
+      if (!streamedTokens) {
+        for (const delta of chunkReply(safeResult.reply)) {
+          if (clientClosed || res.writableEnded || res.destroyed) break;
+          sendEvent('token', { delta });
+        }
       }
 
       sendEvent('done', safeResult);

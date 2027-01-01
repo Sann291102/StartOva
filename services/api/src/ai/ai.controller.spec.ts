@@ -103,6 +103,37 @@ describe('AiController POST /ai/chat', () => {
     expect(res.end).toHaveBeenCalledTimes(1);
   });
 
+  it('streams real tokens from the orchestrator and does not fake-chunk them again', async () => {
+    const reply = 'NIFTY traded in a narrow range.';
+    const persona = {} as PersonaService;
+    const conversations = {} as ConversationService;
+    const orchestrator = {
+      ask: vi.fn(async (_input: unknown, _now: unknown, hooks?: { onToken?: (d: string) => void }) => {
+        hooks?.onToken?.('NIFTY traded ');
+        hooks?.onToken?.('in a narrow range.');
+        return {
+          reply,
+          intent: 'analysis',
+          specialist: 'technical',
+          provenance: null,
+          compliance: { decision: 'allow', findings: [], gateVersion: '1', evaluatedAt: new Date().toISOString() },
+          conversationId: 'conv-stream',
+          disclaimer: true,
+          generatedBy: { kind: 'model', provider: 'anthropic', model: 'claude-sonnet-5' },
+        };
+      }),
+    } as unknown as OrchestratorService;
+    const ctrl = new AiController(persona, conversations, orchestrator, new ComplianceGate(), { isAdmin: async () => false, pick: async () => { throw new ForbiddenException(); } } as unknown as ModelChoiceService);
+    const { res, chunks } = makeMockRes();
+    await ctrl.chat({ user: { sub: 'u-1' } }, res, { text: 'Why is NIFTY rangebound?' });
+    const tokenText = chunks
+      .filter((c) => c.startsWith('event: token\n'))
+      .map((c) => JSON.parse(c.split('data: ')[1]!.trim()).delta as string)
+      .join('');
+    expect(tokenText).toBe(reply);
+    expect(chunks.join('')).toContain('event: status\n');
+  });
+
   it('emits a generic error event without leaking internal exception messages', async () => {
     const { ctrl } = makeController(async () => {
       throw new Error('SECRET_DB_PASSWORD_LEAK');

@@ -61,11 +61,10 @@ export class DefaultResearchEngine implements ResearchEngine {
   }
 
   private async summarize(query: string, results: ResearchResult[]): Promise<string> {
-    const llm = this.providers.getLlm();
     const material = results
       .map((r, i) => `[${i + 1}] ${r.title}\n${(r.content ?? r.snippet).slice(0, 1500)}`)
       .join('\n\n');
-    const response = await llm.complete({
+    const response = await this.providers.completeWithFallback({
       tier: 'fast',
       maxTokens: 500,
       messages: [
