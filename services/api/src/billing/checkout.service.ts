@@ -111,10 +111,11 @@ export class CheckoutService {
       // turn it on and the agent may open paper trades: pages ask this before
       // they say it is included.
       agentPaperTradingOpen: autopilotEnabled() && zoneEntriesAllowed().allowed,
+      // Basic, Gold and Premium, each on sale or coming; empty while the earlier passes are sold.
+      intelligencePlans: intelligencePlans(),
       // Only what can be bought today (owner pricing 2026-12-22). The earlier
       // Sentinel Pro terms and pass, and the retired paper-trading add-on, stay
       // in BILLING_ITEMS for existing subscriptions and orders but are not listed.
-      intelligencePlans: intelligencePlans(),
       items: offeredItems().map((i) => ({
         id: i.id,
         label: i.label,
