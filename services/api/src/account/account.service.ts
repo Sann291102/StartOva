@@ -3,6 +3,7 @@ import type { BillingOrder, SubscriptionStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { BILLING_ITEMS, billingItem } from '../billing/billing.catalog';
+import { PASS_LEVEL, waitsUntil, type RunningPass } from '../billing/pass-timeline';
 import { AvatarError, parseAvatar } from './avatar';
 
 /** Plans bought as an add-on to another plan (the catalog says what they need). */
@@ -101,7 +102,8 @@ export class AccountService {
     ]);
     if (!user) throw new NotFoundException('Account not found.');
 
-    const history = subs.map((s) => this.subscriptionView(s, now));
+    const passes = subs.filter((s) => s.plan.code in PASS_LEVEL && s.expiresAt && ['ACTIVE', 'TRIALING', 'SUSPENDED'].includes(s.status)).map((s) => ({ id: s.id, planCode: s.plan.code, expiresAt: s.expiresAt! }));
+    const history = subs.map((s) => this.subscriptionView(s, now, passes));
     const current = history.filter((s) => s.state === 'active' || s.state === 'grace' || s.state === 'paused' || s.state === 'past_due');
 
     // The newest unexpired override per capability is the one `check()` obeys.
@@ -136,7 +138,8 @@ export class AccountService {
     };
   }
 
-  private subscriptionView(s: SubRow, now: Date) {
+  /** `passes`: the Intelligence passes that may run before this one. */
+  private subscriptionView(s: SubRow, now: Date, passes: RunningPass[]) {
     const decided = this.entitlements.subscriptionState(s, now);
     let state: AccessState;
     if (s.status === 'SUSPENDED') state = 'paused';
@@ -154,7 +157,10 @@ export class AccountService {
     else if (live && prepaid) renewal = 'manual';
 
     const endsAt = this.entitlements.accessEndsAt(s);
-    const remainingSeconds = live && state !== 'paused' && endsAt ? Math.max(0, Math.floor((endsAt.getTime() - now.getTime()) / 1000)) : null;
+    // Only paid days wait: access an operator granted runs beside a pass.
+    const own = prepaid && live ? passes.find((p) => p.id === s.id) : undefined;
+    const starts = own ? waitsUntil(passes, own, now) : null;
+    const remainingSeconds = live && state !== 'paused' && endsAt ? Math.max(0, Math.floor((endsAt.getTime() - (starts ?? now).getTime()) / 1000)) : null;
     return {
       id: s.id,
       planCode: s.plan.code,
@@ -170,6 +176,8 @@ export class AccountService {
       expiresAt: (s.status === 'TRIALING' ? s.trialEndsAt : s.expiresAt)?.toISOString() ?? null,
       accessEndsAt: endsAt?.toISOString() ?? null,
       remainingSeconds,
+      /** A higher plan runs first; these days begin then. */
+      waitsUntil: starts?.toISOString() ?? null,
       endedAt: s.canceledAt?.toISOString() ?? null,
     };
   }

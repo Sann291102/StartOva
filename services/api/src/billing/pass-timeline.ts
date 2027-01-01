@@ -53,3 +53,9 @@ export function removePass(passes: RunningPass[], removed: RunningPass, now: Dat
   const unused = removed.expiresAt.getTime() - latest(others.filter(before), now);
   return others.filter((p) => !before(p)).map((p) => ({ id: p.id, expiresAt: new Date(Math.max(now.getTime(), p.expiresAt.getTime() - unused)) }));
 }
+
+/** From when a pass runs, if a higher plan still runs before it; null when it waits for nothing. */
+export function waitsUntil(passes: RunningPass[], pass: RunningPass, now: Date): Date | null {
+  const higher = running(passes, now).filter((p) => level(p.planCode) > level(pass.planCode));
+  return higher.length ? new Date(latest(higher, now)) : null;
+}

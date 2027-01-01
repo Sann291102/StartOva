@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PASS_LEVEL, placePass, removePass } from './pass-timeline';
+import { PASS_LEVEL, placePass, removePass, waitsUntil } from './pass-timeline';
 
 /** Owner rule 2027-01-01: moving between Basic, Gold and Premium never costs a paid day. */
 
@@ -54,5 +54,13 @@ describe('taking a pass back', () => {
     const placed = placePass(before, 'intelligence_premium', 28, now);
     const after = before.map((p) => ({ ...p, expiresAt: placed.push.find((x) => x.id === p.id)!.expiresAt }));
     expect(removePass(after, { id: 'p', planCode: 'intelligence_premium', expiresAt: placed.expiresAt }, now)).toEqual(before.map(({ id, expiresAt }) => ({ id, expiresAt })));
+  });
+});
+
+describe('a pass that waits', () => {
+  it('starts when the last higher one ends; the highest waits for nothing', () => {
+    const all = [pass('b', 'basic', 76), pass('g', 'gold', 46), pass('p', 'premium', 28)];
+    expect(all.map((p) => waitsUntil(all, p, now))).toEqual([d(46), d(28), null]);
+    expect(waitsUntil([pass('g', 'gold', -1), pass('b', 'basic', 20)], pass('b', 'basic', 20), now)).toBeNull();
   });
 });

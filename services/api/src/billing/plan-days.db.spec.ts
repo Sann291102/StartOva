@@ -67,6 +67,17 @@ describe.skipIf(!DATABASE_URL)('paid days in the database', () => {
     expect(await left(u)).toEqual({ basic: 56, gold: 28 });
   });
 
+  it('knows who has all of it without a pass: a renewing earlier plan or an admin grant, not a pass', async () => {
+    const access = new EntitlementsService(prisma as never);
+    const [passHolder, earlier, given, basic] = [await person(), await person(), await person(), await person()];
+    await pay(passHolder, 'intelligence_quarterly');
+    await pay(basic, 'intelligence_basic_28d');
+    await access.activate(earlier, 'sentinel_pro', { expiresAt: new Date(Date.now() + 10 * DAY) });
+    await access.createOverride({ userId: given, capability: 'intelligence_addon', granted: true, reason: 'spec', grantedBy: 'spec' });
+    expect(await Promise.all([passHolder, earlier, given, basic].map((u) => access.hasFullIntelligence(u)))).toEqual([false, true, true, false]);
+    await prisma.entitlementOverride.deleteMany({ where: { userId: given } });
+  });
+
   it('an old pass keeps its days, and its refund takes only its own', async () => {
     const u = await person();
     const old = await pay(u, 'intelligence_quarterly');

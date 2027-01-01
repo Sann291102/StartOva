@@ -17,6 +17,7 @@ import { autopilotEnabled } from '../paper-execution/paper-autopilot';
 import { zoneEntriesAllowed } from '../paper-execution/zone-execution.service';
 import {
   BILLING_CURRENCY,
+  INTELLIGENCE_PLAN_ITEMS,
   TRIAL_ITEM,
   TRIAL_PERIOD_KEY,
   billingItem,
@@ -169,6 +170,12 @@ export class CheckoutService {
     return item;
   }
 
+  /** Basic and Gold are not sold beside a plan that already opens all of Intelligence. */
+  private async notIncluded(userId: string, item: BillingItem): Promise<void> {
+    if (!INTELLIGENCE_PLAN_ITEMS.includes(item) || !(await this.entitlements.hasFullIntelligence(userId))) return;
+    throw new BadRequestException({ statusCode: 400, code: 'already_included', message: 'Your own plan already includes this. There is nothing to buy.' });
+  }
+
   private async billingAddress(userId: string) {
     const address = await this.prisma.customerAddress.findUnique({ where: { userId_kind: { userId, kind: 'billing' } } });
     if (!address) {
@@ -299,6 +306,7 @@ export class CheckoutService {
   /** Server-calculated price, tax and total for one item. Nothing is charged. */
   async quote(userId: string, itemId: string, promotionCode?: string): Promise<Quote> {
     const item = this.sellable(itemId);
+    await this.notIncluded(userId, item);
     const address = await this.billingAddress(userId);
     const summary = [address.line1, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ');
     try {
@@ -414,6 +422,7 @@ export class CheckoutService {
     }
 
     this.sellable(item.id);
+    await this.notIncluded(userId, item);
     const address = await this.billingAddress(userId);
     const charge = chargeFor(item, address.country);
     if (item.oncePerUser && (await this.hasClaimed(userId, item))) {

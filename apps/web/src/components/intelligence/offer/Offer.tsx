@@ -39,8 +39,9 @@ export function Offer({ footprint }: { footprint: boolean }) {
   const many = COUNT[tiles.length]!;
   const plans = catalog?.intelligencePlans ?? [];
   const three = plans.length > 0;
+  const gold = plans.some((p) => p.key === 'gold' && p.state === 'on_sale') ? 'From Gold up' : 'With Gold, which is coming';
   const first = plans.find((p) => p.state === 'on_sale');
-  const get = [three ? `The Stage, the List${footprint ? ', the Footprint' : ''} and every stock, live while the market is open` : `All ${many} screens, live while the market is open`, 'Order blocks, gaps, sweeps and breaks found for you across the F&O stocks', 'A record for each one, with its ten checks and its history', 'The Learning Hub, with lessons on order blocks, gaps, sweeps and structure', ...(three ? ['From Gold up: the agents, and what each one checked'] : []), ...(catalog?.agentPaperTradingOpen ? [`${three ? 'From Gold up: agent' : 'Agent'} paper trading in your own paper account, once you agree and set your limits`] : [])];
+  const get = [three ? `The Stage, the List${footprint ? ', the Footprint' : ''} and every stock, live while the market is open` : `All ${many} screens, live while the market is open`, 'Order blocks, gaps, sweeps and breaks found for you across the F&O stocks', 'A record for each one, with its ten checks and its history', 'The Learning Hub, with lessons on order blocks, gaps, sweeps and structure', ...(three ? [`${gold}: the agents, and what each one checked`] : []), ...(catalog?.agentPaperTradingOpen ? [`${three ? `${gold}: agent` : 'Agent'} paper trading in your own paper account, once you agree and set your limits`] : [])];
   const not = ['Tips. It never says what to buy or sell', 'Entries, stops, targets or a promise of profit', 'Real orders. StartOva is paper trading only'];
   return (
     <div data-testid="intel-locked" data-reason="no_sentinel">

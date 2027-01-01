@@ -31,6 +31,13 @@ describe('Basic, Gold and Premium', () => {
     expect(words(page())).not.toMatch(/Yours|wait/);
   });
 
+  it('sells nothing to somebody who already has it all without a pass', () => {
+    const html = page({ owned: 'included' });
+    for (const key of ['basic', 'gold']) expect(words(card(html, key))).toContain('Included in the plan you have');
+    expect(html).not.toContain('/checkout');
+    expect(words(html)).not.toMatch(/Move up|Yours|wait|added after/);
+  });
+
   it('promises only what this server has, and gives no advice', () => {
     expect(words(page({ footprint: false }))).not.toMatch(/footprint/i);
     expect(words(page({ agentTrades: false }))).not.toMatch(/paper trading/i);

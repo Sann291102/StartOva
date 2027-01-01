@@ -16,7 +16,6 @@ import { PlansOnSale } from './PlansOnSale';
 export function Plans() {
   const status = useSessionStore((s) => s.status);
   const has = useSessionStore((s) => s.hasCapability('sentinel'));
-  const agents = useSessionStore((s) => s.hasCapability('intelligence_agents'));
   const q = useCatalog();
   const catalog = q.data ?? null;
   const three = Boolean(catalog?.intelligencePlans?.length);
@@ -30,7 +29,7 @@ export function Plans() {
         <h1 className="text-[20px] font-bold leading-7">See how the market is structured, and why</h1>
         {catalog && !billing && <p className="text-[13px] text-muted">{catalog.notice || 'Payments are not enabled yet. No account can be charged.'}</p>}
       </header>
-      {three ? <PlansOnSale catalog={catalog!} owned={has ? (agents ? 'gold' : 'basic') : null} /> : <Section title="StartOva Intelligence" className="pb-6">
+      {three ? <PlansOnSale catalog={catalog!} /> : <Section title="StartOva Intelligence" className="pb-6">
         <p className="max-w-[75ch] pb-3 text-[14px] text-muted">The Intelligence workstation, the agents’ research with its evidence, your pinned symbols, and the Learning Hub. Intelligence explains what the agents saw. It never tells you what to buy or sell.{has && ' You have it now: another pass adds its days after the one running.'}</p>
         {catalog?.agentPaperTradingOpen && (
           <p className="max-w-[75ch] pb-3 text-[14px] text-muted" data-testid="agent-paper-included">

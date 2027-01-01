@@ -143,7 +143,7 @@ function Plans({ overview: d }: { overview: AccountOverview }) {
     <Section title="Plans" id="subscriptions" data-testid="profile-current" className="scroll-mt-20">
       {held.map((s) => (
         <div key={s.id} data-testid="profile-plan" data-plan={s.planCode} data-state={s.state} className="border-b border-border py-2.5">
-          <p className="flex flex-wrap items-baseline justify-between gap-x-4"><b className="font-semibold">{s.plan}{s.isAddOn && <Tag className="ml-2">Add-on</Tag>}</b><span>{STATE[s.state]}{s.expiresAt && `, until ${date(s.expiresAt)}`}{s.remainingSeconds != null && s.state !== 'paused' && <>, <span data-testid="plan-remaining">{formatRemaining(s.remainingSeconds)}</span> left</>}</span></p>
+          <p className="flex flex-wrap items-baseline justify-between gap-x-4"><b className="font-semibold">{s.plan}{s.isAddOn && <Tag className="ml-2">Add-on</Tag>}</b><span>{s.waitsUntil ? `Waits, starts on ${date(s.waitsUntil)}` : STATE[s.state]}{s.expiresAt && `, until ${date(s.expiresAt)}`}{s.remainingSeconds != null && s.state !== 'paused' && <>, <span data-testid="plan-remaining">{formatRemaining(s.remainingSeconds)}</span> {s.waitsUntil ? 'of its own' : 'left'}</>}</span></p>
           <p data-testid="plan-renewal" className="text-[12px] text-muted">{renewal(s)}</p>
           {note(s) && <p className="pt-1 text-[12px] text-amber">{note(s)}</p>}
           <div className="flex flex-wrap gap-2 pt-2 empty:hidden">

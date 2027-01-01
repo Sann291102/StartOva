@@ -98,7 +98,8 @@ export class IntelligenceAccessService implements OnModuleInit {
   /** The caller's own decision, for the screen's locked view. */
   async mine(userId: string) {
     const d = await this.decide(userId);
-    return { ...d, text: ACCESS_TEXT[d.reason], checkout: 'not_available' as const };
+    // `included`: nothing of the three plans is to be bought, the person has it all without a pass.
+    return { ...d, included: d.allowed && (await this.entitlements.hasFullIntelligence(userId)), text: ACCESS_TEXT[d.reason], checkout: 'not_available' as const };
   }
 
   // ------------------------------------------------------------------ admin

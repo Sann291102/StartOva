@@ -583,6 +583,8 @@ export interface IntelligenceAccess {
   text: string;
   /** The agents are open too: from Gold up. */
   agents: boolean;
+  /** All of it is theirs without a pass (an earlier plan, or given by StartOva): there is nothing to buy. */
+  included: boolean;
   /** The add-on is not on sale yet. */
   checkout: 'not_available';
 }
