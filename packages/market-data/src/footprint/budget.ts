@@ -18,7 +18,7 @@ export const FOOTPRINT_TIER = {
   LATER_INDEX_OPTIONS: 5,
   /** Calls and puts of the F&O stocks, from the price outwards. */
   STOCK_OPTIONS: 6,
-  /** Ordinary shares, and only those on the list of the operator. */
+  /** Ordinary shares: the stocks of the stage, and those on the list of the operator. */
   SHARES: 7,
 } as const;
 

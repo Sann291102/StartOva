@@ -6138,7 +6138,7 @@ model FootprintSetting {
   futures       Boolean  @default(true)
   /// Calls and puts.
   options       Boolean  @default(true)
-  /// Ordinary shares: only those of shareList, never all of them.
+  /// Ordinary shares: the stocks of the Intelligence stage, and those of shareList.
   shares        Boolean  @default(true)
   /// 'RELIANCE' is the share on NSE, 'BSE:RELIANCE' the one on BSE.
   shareList     String[]

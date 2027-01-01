@@ -59,6 +59,8 @@ interface Options {
   rows: readonly ScripMasterRow[];
   /** `NSE_EQ:2885` for everything the prices of the app need. It stays on the connection whatever the footprint does. */
   bridge: ReadonlySet<string>;
+  /** The stocks of the Intelligence stage. Each has its footprint; they are on the connection for their price already, so that takes no place. */
+  stage: readonly string[];
   /** The last price by underlying. */
   prices: () => ReadonlyMap<string, number>;
   /** Whether the exchange is open today, from the bridge's own calendar. */
@@ -100,6 +102,7 @@ export class DhanFootprintHost implements FootprintSource {
       marketOpen: () => this.marketOpen(),
       prices: options.prices,
       external: options.bridge.size,
+      stage: options.stage,
       free: (i) => options.bridge.has(refOf(i)),
       limit: envInt(process.env.FOOTPRINT_CONNECTION_LIMIT, DEFAULT_DHAN_CONNECTION_LIMIT, 1),
       headroom: envInt(process.env.FOOTPRINT_SLOT_HEADROOM, DEFAULT_SLOT_HEADROOM, 0),

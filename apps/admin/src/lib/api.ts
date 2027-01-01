@@ -1070,6 +1070,8 @@ export interface FootprintOverview {
     requested: number; viewed: number;
     volume: { exchange: number; recorded: number; missed: number };
     lastPacketAt: number | null; lastTradeAt: number | null;
+    /** The stocks of the Intelligence stage, collected beside the list. A recorder before this version does not send them. */
+    stage?: string[];
     shares: Array<{ name: string; listed: boolean; fno: boolean; recording: boolean }>;
     fault: { at: number; what: string; count: number } | null;
   } | null;
