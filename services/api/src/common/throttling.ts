@@ -51,15 +51,12 @@ import { Reflector } from '@nestjs/core';
  * configuration, and `TRUSTED_PROXY_HOPS` bounds how many `X-Forwarded-For`
  * entries are believed so a client cannot spoof its way into a fresh bucket.
  *
- * SINGLE PROCESS, NOT A CLUSTER
+ * SHARED COUNTERS WHEN REDIS IS SET
  *
- * Counters live in this process's memory. That is correct for the Stage 0
- * single-VM deployment (one API container) and WRONG the moment a second
- * replica exists: N replicas means N× the limit, and a bucket resets whenever a
- * container restarts. `docs/CLOUD-ARCHITECTURE.md` tracks the Redis-backed
- * storage swap as a Stage 1 prerequisite, not a nice-to-have — it is listed
- * there rather than stubbed here because a half-wired distributed limiter reads
- * as protection while providing none.
+ * Counters live in Redis when `REDIS_URL` is set (see redis-throttler.storage.ts),
+ * so a second API replica shares the same ceiling. Unset, they stay in this
+ * process's memory — correct for one replica, and the fallback if Redis errors.
+ * AI daily quotas stay in Postgres either way.
  */
 
 const num = (v: string | undefined, fallback: number) => {
