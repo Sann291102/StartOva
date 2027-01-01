@@ -399,6 +399,7 @@ export default defineConfig({
       'src/entitlements/three-plans.db.spec.ts',
       'src/billing/pass-timeline.spec.ts',
       'src/billing/plans-on-sale.spec.ts',
+      'src/billing/plan-days.db.spec.ts',
       'src/workstation/agents-access.spec.ts',
       'src/billing/billing-disputes.spec.ts',
       'src/account/avatar.spec.ts',
