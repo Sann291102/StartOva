@@ -109,6 +109,7 @@ jobs:
       # CI coverage at all (no test script either — see the implementation
       # report's tech-debt section; typecheck is what's addable today).
       - run: npx tsc --noEmit -p services/market-data/tsconfig.json
+      - run: npx tsc --noEmit -p services/market-data/tsconfig.scripts.json
       - run: npx tsc --noEmit -p services/company-data/tsconfig.json
       - run: npx tsc --noEmit -p services/startova-ai/tsconfig.json
       # Names only: every setting the code reads can be looked up.
@@ -261,6 +262,8 @@ jobs:
           - { name: sentinel, file: services/sentinel/Dockerfile }
           - { name: market-data, file: services/market-data/Dockerfile }
           - { name: sentinel-py, file: services/sentinel-py/Dockerfile }
+          - { name: startova-ai, file: services/startova-ai/Dockerfile }
+          - { name: company-data, file: services/company-data/Dockerfile }
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v4
@@ -286,6 +289,7 @@ jobs:
       # the committed placeholder file instead; nothing here is deployed.
       - run: cp infra/docker/.env.prod.example .env.prod
       - run: docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod.example config >/dev/null
+      - run: docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod.example --profile company-data config >/dev/null
       - run: docker compose -f infra/docker/docker-compose.yml config >/dev/null
 
   audit:

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Post, Res, UseGuards } from '@nestjs/common';
 import { AssistantService } from './assistant.service';
 import { ServiceTokenGuard } from '../service-token.guard';
 
@@ -21,15 +21,13 @@ export class AssistantController {
   constructor(private readonly assistant: AssistantService) {}
 
   @Get('health')
-  health() {
-    return {
-      ok: true,
-      service: 'startova-ai',
-      // Reported so `services/api` can degrade gracefully rather than
-      // discovering an unconfigured brain one 503 at a time.
-      brain: this.assistant.isAvailable() ? 'ready' : 'unconfigured',
-      timestamp: new Date().toISOString(),
-    };
+  health(@Res({ passthrough: true }) res: { status(code: number): unknown }) {
+    const body = this.assistant.health();
+    // Missing agent definitions are a failed probe, not a green "unconfigured".
+    // A missing LLM key still answers 200 with brain=unconfigured so the
+    // deterministic workspace keeps working.
+    if (!body.ok) res.status(503);
+    return body;
   }
 
   /**
