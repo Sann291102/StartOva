@@ -179,7 +179,7 @@ function AnalysisBody({
         )}
       </div>
 
-      <p className="text-[10.5px] leading-relaxed text-faint">{analysis.disclaimer}</p>
+      <p className="text-[10.5px] leading-relaxed text-faint">Written by {analysis.provider} / {analysis.model}. {analysis.disclaimer}</p>
     </div>
   );
 }

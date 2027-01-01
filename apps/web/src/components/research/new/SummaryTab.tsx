@@ -110,7 +110,7 @@ function AiSummary({ symbol }: { symbol: string }) {
       <div className="flex flex-col gap-3 text-[14px]" aria-live="polite">
         {answer?.available ? (
           <>
-            <p className="flex flex-wrap items-center gap-2 text-[12px] text-muted"><EvidenceChip kind="ai" />{asOf(answer.data.generatedAt)}</p>
+            <p className="flex flex-wrap items-center gap-2 text-[12px] text-muted"><EvidenceChip kind="ai" />Written by {answer.data.provider} / {answer.data.model} · {asOf(answer.data.generatedAt)}</p>
             {answer.data.sections.map((s) => <div key={s.heading}><h3 className="text-[13px] font-semibold">{s.heading}</h3><p className="leading-6">{s.body}</p></div>)}
             <details className="text-[13px]"><summary className="cursor-pointer text-accent">Every figure it used, {answer.data.evidence.length}</summary>
               <ul className="mt-2 flex flex-col gap-1 text-muted">{answer.data.evidence.map((e, i) => <li key={i}><b className="text-text">{e.label}</b> {e.detail}{e.sourceTimestamp && `, ${asOfDate(e.sourceTimestamp)}`}</li>)}</ul>

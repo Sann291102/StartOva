@@ -1,6 +1,7 @@
 import type { LlmProvider } from '../interfaces';
 import { modelCallError, unreachable } from '../model-call-error';
-import type { ChatMessage, CompletionRequest, CompletionResponse, ToolCall } from '../types';
+import { readSseFrames } from '../sse';
+import type { ChatMessage, CompletionRequest, CompletionResponse, LlmStreamEvent, ToolCall } from '../types';
 
 /**
  * OpenAI and Grok in the "Responses" form.
@@ -16,6 +17,8 @@ export interface OpenAiResponsesConfig {
   apiKey: string;
   /** Used when the request names none. */
   model: string;
+  /** Per-tier ids when this provider sits on the shared chain. */
+  models?: { fast: string; balanced: string; deep: string };
   timeoutMs?: number;
 }
 
@@ -48,8 +51,27 @@ export class OpenAiResponsesProvider implements LlmProvider {
   }
 
   async complete(request: CompletionRequest): Promise<CompletionResponse> {
-    const model = request.model ?? this.config.model;
+    const { model, body, timeoutMs } = this.prepare(request, false);
+    const res = await this.post(body, timeoutMs, model);
+    if (!res.ok) throw modelCallError(this.name, res.status, await res.text());
+    return readResponse((await res.json()) as ResponsesAnswer, this.name, model);
+  }
+
+  async *stream(request: CompletionRequest): AsyncIterable<LlmStreamEvent> {
+    const { model, body, timeoutMs } = this.prepare(request, true);
+    const res = await this.post(body, timeoutMs, model);
+    if (!res.ok) throw modelCallError(this.name, res.status, await res.text());
+    yield* streamResponses(res, this.name, model);
+  }
+
+  private prepare(request: CompletionRequest, stream: boolean): { model: string; body: Record<string, unknown>; timeoutMs: number } {
+    const model = request.model ?? this.config.models?.[request.tier ?? 'balanced'] ?? this.config.model;
     const instructions = request.messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n\n');
+    const format = request.jsonSchema
+      ? { type: 'json_schema', name: request.jsonSchema.name, strict: true, schema: request.jsonSchema.schema }
+      : request.jsonMode
+        ? { type: 'json_object' }
+        : undefined;
     const body = {
       model,
       input: request.messages.flatMap((m) => this.item(m)),
@@ -59,14 +81,16 @@ export class OpenAiResponsesProvider implements LlmProvider {
       store: false,
       include: ['reasoning.encrypted_content'],
       // No temperature and no stop words: the thinking models refuse or ignore them.
-      ...(request.jsonMode ? { text: { format: { type: 'json_object' } } } : {}),
+      ...(format ? { text: { format } } : {}),
       ...(request.tools?.length ? { tools: request.tools.map((t) => ({ type: 'function', name: t.name, description: t.description, parameters: t.inputSchema, strict: false })) } : {}),
+      ...(stream ? { stream: true } : {}),
     };
+    return { model, body, timeoutMs: this.config.timeoutMs ?? DEFAULT_TIMEOUT_MS };
+  }
 
-    const timeoutMs = this.config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    let res: Response;
+  private async post(body: Record<string, unknown>, timeoutMs: number, model: string): Promise<Response> {
     try {
-      res = await fetch(`${this.baseUrl}/responses`, {
+      return await fetch(`${this.baseUrl}/responses`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization: `Bearer ${this.config.apiKey}` },
         body: JSON.stringify(body),
@@ -76,8 +100,6 @@ export class OpenAiResponsesProvider implements LlmProvider {
       if (['TimeoutError', 'AbortError'].includes((err as Error)?.name)) throw new Error(`${this.name} completion timed out after ${timeoutMs}ms (model ${model})`);
       throw unreachable(this.name, err);
     }
-    if (!res.ok) throw modelCallError(this.name, res.status, await res.text());
-    return readResponse((await res.json()) as ResponsesAnswer, this.name, model);
   }
 
   async healthCheck(): Promise<boolean> {
@@ -116,4 +138,22 @@ export function readResponse(data: ResponsesAnswer, provider: string, model: str
     carry: { provider, content: output },
     servedBy: { provider, model: data.model ?? model },
   };
+}
+
+async function* streamResponses(res: Response, provider: string, model: string): AsyncIterable<LlmStreamEvent> {
+  let completed: ResponsesAnswer | null = null;
+  for await (const frame of readSseFrames(res.body)) {
+    if (!frame.data || frame.data === '[DONE]') continue;
+    let event: { type?: string; delta?: string; response?: ResponsesAnswer };
+    try {
+      event = JSON.parse(frame.data) as { type?: string; delta?: string; response?: ResponsesAnswer };
+    } catch {
+      continue;
+    }
+    const type = event.type ?? frame.event;
+    if (type === 'response.output_text.delta' && event.delta) yield { type: 'delta', text: event.delta };
+    if ((type === 'response.completed' || type === 'response.incomplete') && event.response) completed = event.response;
+  }
+  const response = readResponse(completed ?? { status: 'completed', output: [], model }, provider, model);
+  yield { type: 'done', response };
 }

@@ -78,8 +78,7 @@ export class DefaultLearningEngine implements LearningEngine {
   }
 
   private async summarize(content: string): Promise<string> {
-    const llm = this.providers.getLlm();
-    const response = await llm.complete({
+    const response = await this.providers.completeWithFallback({
       tier: 'fast',
       maxTokens: 150,
       messages: [
@@ -153,8 +152,7 @@ export class DefaultNeuralBrain implements NeuralBrain {
       budget: { maxInputTokens: 8000, reservedOutputTokens: 1000 },
     });
 
-    const llm = this.deps.providers.getLlm();
-    const completion = await llm.complete({
+    const completion = await this.deps.providers.completeWithFallback({
       messages: assembled.messages,
       tier: request.tier ?? 'balanced',
       maxTokens: 1000,
