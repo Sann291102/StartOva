@@ -59,6 +59,7 @@ import { EodSummaryService } from './eod-summary.service';
   // `FeedHealthService` is exported for the admin console only. It answers
   // "is the market feed alive, and if not, why" — a question every surface
   // asks and none could previously tell apart from "no data".
-  exports: [OrderService, PositionService, MarketPriceService, FeedHealthService],
+  // `HoldingsService` for the Quant bots: what they hold for days becomes a holding, and is sold as one.
+  exports: [OrderService, PositionService, MarketPriceService, FeedHealthService, HoldingsService],
 })
 export class SimModule {}

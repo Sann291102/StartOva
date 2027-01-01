@@ -40,6 +40,7 @@ import { NotebookModule } from './notebook/notebook.module';
 import { SessionOrchestratorModule } from './session-orchestrator/session-orchestrator.module';
 import { AlertsModule } from './alerts/alerts.module';
 import { AgentConnectModule } from './agent-connect/agent-connect.module';
+import { QuantBotsModule } from './quant-bots/quant-bots.module';
 import { BacktestModule } from './backtest/backtest.module';
 import { LabModule } from './lab/lab.module';
 import { AutonomousModule } from './autonomous/autonomous.module';
@@ -163,6 +164,7 @@ import { JournalModule } from './journal/journal.module';
     AlertsModule,
     BacktestModule,
     AgentConnectModule,
+    QuantBotsModule,
     // Agent Trading Laboratory. Phase 0 observes and records; it imports no
     // OMS service, so it cannot place an order.
     LabModule,

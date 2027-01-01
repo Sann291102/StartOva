@@ -194,6 +194,7 @@ model User {
   paperWallet                PaperWallet?
   refreshTokens              RefreshToken[]
   agentConnections           AgentConnection[]
+  quantBots                  QuantBot[]
   preferences                UserPreference[]
   auditEvents                AuditEvent[]
   subscriptions              Subscription[]
@@ -316,6 +317,60 @@ model AgentToken {
 
   @@index([connectionId])
   @@index([expiresAt])
+}
+
+/// One Quant bot of one person: a fixed rule that trades on paper by itself (`services/api/src/quant-bots`).
+/// Switched off it opens nothing new; an open trade is still looked after.
+model QuantBot {
+  id        String             @id @default(uuid())
+  userId    String
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// trend | dip | steady | range | spread | straddle
+  kind      String
+  on        Boolean            @default(false)
+  startedAt DateTime?
+  createdAt DateTime           @default(now())
+  decisions QuantBotDecision[]
+  trades    QuantBotTrade[]
+
+  @@unique([userId, kind])
+}
+
+/// What a bot decided on one day, with the numbers it stood on. One a day, by the unique key.
+model QuantBotDecision {
+  id     String   @id @default(uuid())
+  botId  String
+  bot    QuantBot @relation(fields: [botId], references: [id], onDelete: Cascade)
+  /// The trading day in India, yyyy-mm-dd.
+  day    String
+  /// trade | wait | hold
+  act    String
+  why    String
+  checks Json
+  at     DateTime @default(now())
+
+  @@unique([botId, day])
+}
+
+/// A paper trade of a bot. What was bought and sold stands in `Order`, under keys that begin with
+/// `quant:<id>:`; quantities and money are read from there and never kept twice.
+model QuantBotTrade {
+  id       String    @id @default(uuid())
+  botId    String
+  bot      QuantBot  @relation(fields: [botId], references: [id], onDelete: Cascade)
+  /// opening | open | closing | closed
+  state    String    @default("opening")
+  /// The legs as planned: symbol, side, quantity.
+  plan     Json
+  /// The most it can lose in rupees, before costs. Null for a fund, which has no fixed end.
+  maxLoss  Decimal?  @db.Decimal(14, 2)
+  openedAt DateTime  @default(now())
+  closedAt DateTime?
+  /// After costs. Null while it runs, or when it was closed by something that left no price.
+  result   Decimal?  @db.Decimal(14, 2)
+  note     String?
+
+  @@index([botId, state])
 }
 
 model UserPreference {
