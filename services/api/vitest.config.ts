@@ -166,6 +166,9 @@ export default defineConfig({
       // number attributed to the wrong participant or the wrong column, and
       // the real file's padded headers make an untrimmed lookup miss silently.
       'src/nse/nse.service.spec.ts',
+      'src/auth/totp.spec.ts',
+      'src/journal/journal.service.spec.ts',
+      'src/backtest/backtest-analysis.spec.ts',
       // Proof that a secret cannot be logged through the security logger.
       'src/common/security-log.spec.ts',
       // How an unhandled error becomes an HTTP response. Sign-in returned a

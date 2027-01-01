@@ -1,5 +1,6 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { loadDisplayPolicy } from '@startova/market-data';
+import { PrismaService } from '../prisma/prisma.service';
 import {
   archiveCandidates,
   datasetUrl,
@@ -135,6 +136,8 @@ export class NseService {
   /** Collapses concurrent primes into one — every dataset needs the session. */
   private priming: Promise<void> | null = null;
 
+  constructor(@Optional() private readonly prisma?: PrismaService) {}
+
   // ---------------------------------------------------------------- datasets
 
   /** The catalogue, for callers that need to know what can be asked for. */
@@ -179,12 +182,54 @@ export class NseService {
         ];
       });
 
-      return {
+      const flow = {
         session: rows[0]?.date || null,
         rows,
         fetchedAt: new Date().toISOString(),
       };
+      await this.keepFiiDii(flow);
+      return flow;
     });
+  }
+
+  /** Sessions already stored, newest first. Empty until the exchange has been read at least once. */
+  async fiiDiiHistory(limit = 30) {
+    if (!this.prisma) return { rows: [] as Array<{ session: string; fiiNet: number | null; diiNet: number | null; fetchedAt: string }> };
+    const take = Math.min(Math.max(limit, 1), 120);
+    const stored = await this.prisma.fiiDiiSession.findMany({ orderBy: { fetchedAt: 'desc' }, take });
+    return {
+      rows: stored.map((r) => ({
+        session: r.session,
+        fiiBuy: numDec(r.fiiBuy),
+        fiiSell: numDec(r.fiiSell),
+        fiiNet: numDec(r.fiiNet),
+        diiBuy: numDec(r.diiBuy),
+        diiSell: numDec(r.diiSell),
+        diiNet: numDec(r.diiNet),
+        fetchedAt: r.fetchedAt.toISOString(),
+      })),
+    };
+  }
+
+  private async keepFiiDii(flow: FiiDiiFlow): Promise<void> {
+    if (!this.prisma || !flow.session) return;
+    const fii = flow.rows.find((r) => r.category === 'FII');
+    const dii = flow.rows.find((r) => r.category === 'DII');
+    if (!fii && !dii) return;
+    const data = {
+      fiiBuy: fii?.buy ?? null,
+      fiiSell: fii?.sell ?? null,
+      fiiNet: fii?.net ?? null,
+      diiBuy: dii?.buy ?? null,
+      diiSell: dii?.sell ?? null,
+      diiNet: dii?.net ?? null,
+      fetchedAt: new Date(flow.fetchedAt),
+    };
+    await this.prisma.fiiDiiSession.upsert({
+      where: { session: flow.session },
+      create: { session: flow.session, ...data },
+      update: data,
+    }).catch((err: unknown) => this.logger.warn(`FII/DII history was not stored: ${(err as Error).message}`));
   }
 
   /**
@@ -507,6 +552,12 @@ function str(value: unknown): string | null {
  * anything that does not parse finitely is null, and stays null all the way to
  * the screen.
  */
+function numDec(value: { toString(): string } | number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
 function num(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string') return null;

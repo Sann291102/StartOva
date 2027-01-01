@@ -47,6 +47,12 @@ describe('AuthGuard — accepting a valid token', () => {
     expect(req.user).toEqual({ sub: 'user-1', email: 'a@b.c' });
   });
 
+  it('refuses a TOTP challenge even when the signature is genuine', () => {
+    const guard = new AuthGuard(stubJwt('challenge', { sub: 'user-1', email: 'a@b.c', kind: 'totp' }));
+    const { ctx } = contextWith('Bearer challenge');
+    expect(() => guard.canActivate(ctx)).toThrow(UnauthorizedException);
+  });
+
   it('preserves a token containing dots and dashes exactly as sent', () => {
     const jwtish = 'eyJhbGci.eyJzdWIi.sig-part_1';
     const guard = new AuthGuard(stubJwt(jwtish, { sub: 'user-2' }));
