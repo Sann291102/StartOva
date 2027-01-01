@@ -139,7 +139,26 @@ export interface LevelMeasurement {
   role: 'support' | 'resistance';
 }
 
-export type Measurement = LevelMeasurement;
+/** One value of a series indicator, pinned to a bar of the input. */
+export interface SeriesPoint {
+  bar: number;
+  value: number;
+}
+
+/**
+ * A line or oscillator measured on these bars.
+ *
+ * `pane: 'price'` sits on the candles (EMA, VWAP). `pane: 'oscillator'` is a
+ * separate scale (RSI, MACD, ATR) and is still a measurement, never a signal.
+ */
+export interface SeriesMeasurement {
+  kind: 'series';
+  name: string;
+  pane: 'price' | 'oscillator';
+  points: SeriesPoint[];
+}
+
+export type Measurement = LevelMeasurement | SeriesMeasurement;
 
 /**
  * An entry ran and produced something.
@@ -197,7 +216,7 @@ export function isRefusal(outcome: IndicatorOutcome): outcome is IndicatorRefusa
  * same posture `safety.ts` takes to order actions — the absence is the
  * enforcement, not a check that could be argued with.
  */
-export type IndicatorId = 'support-resistance';
+export type IndicatorId = 'support-resistance' | 'ema' | 'rsi' | 'vwap' | 'macd' | 'atr';
 
 export interface IndicatorSpec {
   id: IndicatorId;

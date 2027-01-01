@@ -26,11 +26,12 @@ const Holdings = dynamic(() => import('./Lists').then((m) => m.Holdings), { load
 const Orders = dynamic(() => import('./Lists').then((m) => m.Orders), { loading });
 const Positions = dynamic(() => import('./Lists').then((m) => m.Positions), { loading });
 const Performance = dynamic(() => import('./Performance').then((m) => m.Performance), { loading });
+const Journal = dynamic(() => import('./Journal').then((m) => m.Journal), { loading });
 const ManagePosition = dynamic(() => import('@/components/account/ManagePosition').then((m) => m.ManagePosition));
 
 const VIEWS = [
   { value: 'overview', label: 'Overview' }, { value: 'holdings', label: 'Holdings' }, { value: 'positions', label: 'Positions' },
-  { value: 'orders', label: 'Orders' }, { value: 'history', label: 'Trade history' }, { value: 'performance', label: 'Performance' },
+  { value: 'orders', label: 'Orders' }, { value: 'history', label: 'Trade history' }, { value: 'performance', label: 'Performance' }, { value: 'journal', label: 'Journal' },
 ] as const;
 type View = (typeof VIEWS)[number]['value'];
 
@@ -79,6 +80,7 @@ export function Portfolio() {
   else if (view === 'positions') body = <Positions book={book} phone={phone} />;
   else if (view === 'orders') body = <Orders book={book} phone={phone} />;
   else if (view === 'history') body = <History />;
+  else if (view === 'journal') body = signedIn ? <Journal /> : <p className="py-6">Sign in to keep a journal of your paper trades.</p>;
   else body = <Performance />;
 
   const href = (v: View) => (v === 'overview' ? path : `${path}?view=${v}`);

@@ -57,6 +57,7 @@ import { IntelligenceAdminModule } from './intelligence-admin/intelligence-admin
 import { DecisionAuditModule } from './decision-audit/decision-audit.module';
 import { PaperAutopilotModule } from './paper-autopilot/paper-autopilot.module';
 import { HealthController } from './health.controller';
+import { JournalModule } from './journal/journal.module';
 
 @Module({
   imports: [
@@ -126,6 +127,7 @@ import { HealthController } from './health.controller';
     MarketsModule,
     DailyHistoryModule,
     FootprintModule,
+    JournalModule,
     InstitutionalViewModule,
     // Admin-only Intelligence views (chart with prices and paper trades).
     IntelligenceAdminModule,

@@ -37,9 +37,11 @@ export * from './contract';
 export * from './assert';
 export * from './fit';
 export { supportResistance } from './entries/support-resistance';
+export { emaIndicator, rsiIndicator, vwapIndicator, macdIndicator, atrIndicator } from './entries/series';
 
 import type { IndicatorId, IndicatorSpec } from './contract';
 import { supportResistance } from './entries/support-resistance';
+import { atrIndicator, emaIndicator, macdIndicator, rsiIndicator, vwapIndicator } from './entries/series';
 
 /**
  * Every indicator Tara can draw, by id.
@@ -51,6 +53,11 @@ import { supportResistance } from './entries/support-resistance';
  * than a check that could be argued with.
  */
 export const INDICATORS: Record<IndicatorId, IndicatorSpec> = {
-  [supportResistance.id]: supportResistance,
+  'support-resistance': supportResistance,
+  ema: emaIndicator,
+  rsi: rsiIndicator,
+  vwap: vwapIndicator,
+  macd: macdIndicator,
+  atr: atrIndicator,
 };
 

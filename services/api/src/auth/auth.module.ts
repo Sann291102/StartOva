@@ -8,6 +8,8 @@ import { AiModule } from '../ai/ai.module';
 import { BillingModule } from '../billing/billing.module';
 import { SignInLinksService } from './sign-in-links.service';
 import { EmailVerificationService } from './email-verification.service';
+import { TotpService } from './totp.service';
+import { AccountDeletionService } from './account-deletion.service';
 
 /**
  * `AiModule` is imported for `PersonaService` only: signup carries the name
@@ -19,7 +21,7 @@ import { EmailVerificationService } from './email-verification.service';
 @Module({
   imports: [AiModule, BillingModule],
   controllers: [AuthController],
-  providers: [AuthService, AuthGuard, OtpService, GoogleOauthService, EmailVerificationService, SignInLinksService],
+  providers: [AuthService, AuthGuard, OtpService, GoogleOauthService, EmailVerificationService, SignInLinksService, TotpService, AccountDeletionService],
   exports: [AuthGuard, AuthService],
 })
 export class AuthModule {}

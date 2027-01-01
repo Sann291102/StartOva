@@ -13,9 +13,17 @@ import { EmailService } from '../mail/email.service';
 import { EmailVerificationService } from './email-verification.service';
 import { StripeCustomerService } from '../billing/stripe-customer.service';
 import { isAllowedPreferenceKey, MAX_PREFERENCE_BYTES } from './preference-keys';
+import { TotpService } from './totp.service';
 
 type RequestMeta = { ip?: string; userAgent?: string };
 type Session = { accessToken: string; refreshToken: string; sessionId: string; user: { id: string; email: string } };
+export type TotpChallenge = { needsTotp: true; challenge: string };
+export const isTotpChallenge = (value: unknown): value is TotpChallenge =>
+  !!value && typeof value === 'object' && (value as TotpChallenge).needsTotp === true && typeof (value as TotpChallenge).challenge === 'string';
+export function asSession<T>(value: T | TotpChallenge): T {
+  if (isTotpChallenge(value)) throw new Error('expected a session, not a TOTP challenge');
+  return value;
+}
 type Exchange = { userId: string | null; session?: Session; copied?: { user: { id: string; email: string }; ended: number } };
 
 /** Consecutive wrong passwords before the account is locked. */
@@ -65,6 +73,7 @@ export class AuthService {
     private readonly verification: EmailVerificationService,
     private readonly customers: StripeCustomerService,
     @Optional() private readonly accounts?: AccountStateService,
+    @Optional() private readonly totp?: TotpService,
   ) {}
 
   /** Human-readable IST timestamp for security emails — the audience is Indian
@@ -81,8 +90,8 @@ export class AuthService {
    * caller and swallows its own errors. A synthetic phone placeholder address
    * (`…@phone.startova.local`) is skipped — nobody reads that mailbox.
    */
-  private notifyLogin(email: string, method: 'password' | 'google' | 'phone', meta: RequestMeta, userId?: string): void {
-    const methodLabel = { password: 'Email and password', google: 'Google', phone: 'Phone code' }[method];
+  private notifyLogin(email: string, method: 'password' | 'google' | 'phone' | string, meta: RequestMeta, userId?: string): void {
+    const methodLabel = { password: 'Email and password', google: 'Google', phone: 'Phone code' }[method as 'password' | 'google' | 'phone'] ?? method;
     this.email.dispatch(
       'login_security_notification',
       email,
@@ -274,11 +283,37 @@ export class AuthService {
     if (user.failedLoginCount > 0 || user.lockedUntil) {
       await this.prisma.user.update({ where: { id: user.id }, data: { failedLoginCount: 0, lockedUntil: null } });
     }
+    if (user.totpEnabledAt) return this.challenge(user.id, user.email);
     // First the session: a suspended person gets none, and then there was no sign-in to record.
     const tokens = await this.issue(user.id, user.email);
     await this.audit('user.login.success', user.id, meta);
     this.notifyLogin(user.email, 'password', meta, user.id);
     return { ...tokens, user: { ...tokens.user, emailVerified: Boolean(user.emailVerifiedAt) } };
+  }
+
+  /** Finish a sign-in that already passed the first factor. */
+  async completeTotp(challenge: string, code: string, meta: RequestMeta = {}) {
+    let claims: { sub?: string; email?: string; kind?: string };
+    try {
+      claims = this.jwt.verify(challenge);
+    } catch {
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    if (claims.kind !== 'totp' || !claims.sub) throw new UnauthorizedException('Invalid credentials');
+    if (!this.totp || !(await this.totp.verifyLogin(claims.sub, code))) {
+      await this.audit('user.login.failure', claims.sub, meta, { reason: 'totp' });
+      throw new UnauthorizedException('Invalid credentials');
+    }
+    const user = await this.prisma.user.findUnique({ where: { id: claims.sub }, select: { id: true, email: true, emailVerifiedAt: true, suspendedAt: true } });
+    if (!user) throw new UnauthorizedException('Invalid credentials');
+    const tokens = await this.issue(user.id, user.email);
+    await this.audit('user.login.success', user.id, meta, { method: 'totp' });
+    this.notifyLogin(user.email, 'password', meta, user.id);
+    return { ...tokens, user: { ...tokens.user, emailVerified: Boolean(user.emailVerifiedAt) } };
+  }
+
+  private challenge(userId: string, email: string): TotpChallenge {
+    return { needsTotp: true, challenge: this.jwt.sign({ sub: userId, email, kind: 'totp' }, { expiresIn: '5m' }) };
   }
 
   /**
@@ -341,6 +376,7 @@ export class AuthService {
 
     const linked = await this.prisma.user.findUnique({ where: { googleId: profile.googleId } });
     if (linked) {
+      if (linked.totpEnabledAt) return this.challenge(linked.id, linked.email);
       const tokens = await this.issue(linked.id, linked.email);
       await this.audit('user.login.success', linked.id, meta, { method: 'google' });
       this.notifyLogin(linked.email, 'google', meta, linked.id);
@@ -381,8 +417,9 @@ export class AuthService {
         });
       });
       if (unproven) this.accounts?.forget(updated.id);
-      const tokens = await this.issue(updated.id, updated.email);
       await this.audit('user.google.linked', updated.id, meta);
+      if (updated.totpEnabledAt) return this.challenge(updated.id, updated.email);
+      const tokens = await this.issue(updated.id, updated.email);
       this.notifyLogin(updated.email, 'google', meta, updated.id);
       return tokens;
     }
@@ -431,6 +468,7 @@ export class AuthService {
         where: { id: existing.id },
         data: { phoneVerifiedAt: new Date() },
       });
+      if (existing.totpEnabledAt) return this.challenge(existing.id, existing.email);
       const tokens = await this.issue(existing.id, existing.email);
       await this.audit('user.login.success', existing.id, meta, { method: 'phone' });
       this.notifyLogin(existing.email, 'phone', meta, existing.id);

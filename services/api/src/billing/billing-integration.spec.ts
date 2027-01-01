@@ -7,7 +7,7 @@ import { MailService } from '../mail/mail.service';
 import { EmailService } from '../mail/email.service';
 import { SmsService } from '../sms/sms.service';
 import { OtpService } from '../auth/otp.service';
-import { AuthService, MAX_FAILED_LOGINS } from '../auth/auth.service';
+import { asSession, AuthService, MAX_FAILED_LOGINS } from '../auth/auth.service';
 import { EmailVerificationService } from '../auth/email-verification.service';
 import { VerifiedEmailGuard } from '../auth/verified-email.guard';
 import { PersonaService } from '../ai/persona/persona.service';
@@ -275,7 +275,7 @@ db('login lockout and password reset', () => {
   it('signs in after the lock expires and resets the counter', async () => {
     const { email: addr, password } = await verifiedUser('unlock');
     await prisma.user.update({ where: { email: addr }, data: { lockedUntil: new Date(Date.now() - 1000), failedLoginCount: 3 } });
-    const res = await auth.login(addr, password);
+    const res = asSession(await auth.login(addr, password));
     expect(res.user.emailVerified).toBe(true);
     expect((await prisma.user.findUniqueOrThrow({ where: { email: addr } })).failedLoginCount).toBe(0);
   }, T);

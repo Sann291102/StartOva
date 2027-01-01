@@ -32,7 +32,7 @@ export function Security() {
       <Section title="Change password">
         {links.data && !links.data.password ? <p>This account has no password. <UiLink href="/reset" className="text-accent hover:underline">Set a password by email</UiLink>.</p> : <Password onDone={() => void sessions.refetch()} />}
       </Section>
-      <Section title="Second step at sign-in"><Line title="Two-factor authentication" text="StartOva cannot ask for a second step after the password yet."><Tag>Not available</Tag></Line></Section>
+      <Section title="Second step at sign-in"><TwoFactor /></Section>
       <Section title="Active sessions" id="sessions">
         {sessions.isError && !sessions.data ? <Unavailable reason="Your sessions cannot be loaded right now." onRetry={() => void sessions.refetch()} busy={sessions.isFetching} /> : !sessions.data ? <Skeleton className="h-[90px] w-full" /> : (
           <>
@@ -84,6 +84,73 @@ async function apiForThisSessionWith(path: string, body: object) {
   return api(path, { method: 'POST', body: JSON.stringify(body) });
 }
 
+function TwoFactor() {
+  const client = useQueryClient();
+  const status = useQuery({ queryKey: ['auth', 'totp'], queryFn: () => api('/auth/totp') as Promise<{ enabled: boolean; pending: boolean }>, enabled: useSignedIn() });
+  const [setup, setSetup] = useState<{ secret: string; uri: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState<string[] | null>(null);
+  const begin = useMutation({ mutationFn: () => api('/auth/totp/begin', { method: 'POST', body: '{}' }) as Promise<{ secret: string; uri: string }>, onSuccess: setSetup });
+  const confirm = useMutation({
+    mutationFn: () => api('/auth/totp/confirm', { method: 'POST', body: JSON.stringify({ code }) }) as Promise<{ recoveryCodes: string[] }>,
+    onSuccess: (r) => { setRecovery(r.recoveryCodes); setSetup(null); setCode(''); void client.invalidateQueries({ queryKey: ['auth', 'totp'] }); },
+  });
+  const disable = useMutation({
+    mutationFn: () => api('/auth/totp/disable', { method: 'POST', body: JSON.stringify({ code }) }),
+    onSuccess: () => { setCode(''); void client.invalidateQueries({ queryKey: ['auth', 'totp'] }); },
+  });
+  if (status.isError && !status.data) return <Unavailable reason="Two-factor settings cannot be loaded right now." onRetry={() => void status.refetch()} busy={status.isFetching} />;
+  if (!status.data) return <Skeleton className="h-[72px] w-full" />;
+  return (
+    <div className="flex flex-col items-start gap-2.5">
+      <Line title="Two-factor authentication" text={status.data.enabled ? 'A code from your authenticator app is asked after the password, Google or phone.' : 'An authenticator app can ask for a second step after you sign in.'}>
+        {status.data.enabled ? <Tag tone="accent">On</Tag> : <Button variant="outline" disabled={begin.isPending} onClick={() => begin.mutate()}>Turn on</Button>}
+      </Line>
+      {begin.isError && <p role="alert" className="text-down-text">{said(begin.error)}</p>}
+      {setup && (
+        <form className="flex w-full max-w-[420px] flex-col gap-2" onSubmit={(e) => { e.preventDefault(); if (code && !confirm.isPending) confirm.mutate(); }}>
+          <p className="text-[13px]">Add this secret to your authenticator app, then type the code it shows.</p>
+          <p className="break-all font-mono text-[13px]" data-testid="totp-secret">{setup.secret}</p>
+          <p className="break-all text-[12px] text-muted">{setup.uri}</p>
+          <Field label="Code from the app">{(c) => <TextInput {...c} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />}</Field>
+          <Button type="submit" disabled={code.length !== 6 || confirm.isPending}>{confirm.isPending ? 'Checking…' : 'Confirm'}</Button>
+          {confirm.isError && <p role="alert" className="text-down-text">{said(confirm.error)}</p>}
+        </form>
+      )}
+      {recovery && <div className="text-[13px]"><p>Keep these recovery codes. Each works once if the app is lost.</p><ul className="pt-1 font-mono">{recovery.map((c) => <li key={c}>{c}</li>)}</ul></div>}
+      {status.data.enabled && (
+        <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (code && !disable.isPending) disable.mutate(); }}>
+          <Field label="Code to turn it off">{(c) => <TextInput {...c} autoComplete="one-time-code" maxLength={32} value={code} onChange={(e) => setCode(e.target.value)} />}</Field>
+          <Button type="submit" variant="danger" disabled={!code || disable.isPending}>Turn off</Button>
+          {disable.isError && <p role="alert" className="text-down-text">{said(disable.error)}</p>}
+        </form>
+      )}
+    </div>
+  );
+}
+
+function DeleteAccount() {
+  const user = useSessionStore((s) => s.user);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [totp, setTotp] = useState('');
+  const [asking, setAsking] = useState(false);
+  const go = useMutation({
+    mutationFn: () => api('/auth/account/delete', { method: 'POST', body: JSON.stringify({ confirmEmail: email, ...(password ? { password } : {}), ...(totp ? { totp } : {}) }) }),
+    onSuccess: () => { window.location.assign('/'); },
+  });
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p>Closing the account removes your paper book, journal, lessons and sign-in. Security logs stay, without your name on them. Take your data first.</p>
+      <Field label="Email of this account">{(c) => <TextInput {...c} type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={user?.email ?? ''} />}</Field>
+      <Field label="Password, if this account has one">{(c) => <TextInput {...c} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+      <Field label="Two-factor code, if it is on">{(c) => <TextInput {...c} autoComplete="one-time-code" value={totp} onChange={(e) => setTotp(e.target.value)} />}</Field>
+      <Button variant="danger" disabled={!email} onClick={() => setAsking(true)}>Delete account</Button>
+      <ConfirmAction open={asking} title="Delete this account?" effect="This cannot be undone. The paper book, journal and lessons of this account go with it." action="Delete account" stay="Keep the account" typeToConfirm={user?.email} busy={go.isPending} error={go.isError ? said(go.error) : null} onConfirm={() => go.mutate()} onClose={() => { go.reset(); setAsking(false); }} />
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------- privacy
 
 const FILES = [
@@ -123,10 +190,7 @@ export function Privacy() {
         <p role={file.isError ? 'alert' : 'status'} className={file.isError ? 'pt-2 text-down-text' : 'pt-2 text-[13px]'}>{file.isPending ? 'Making the file…' : file.isError ? 'The file could not be made. Try again.' : file.data}</p>
         <p className="text-[12px] text-muted">This is your account data, not server logs or the agents&apos; memory.</p>
       </Section>
-      <Section title="Delete account" id="delete">
-        <p>StartOva cannot delete an account by itself yet. <Tag className="ml-1">Not available</Tag></p>
-        <p className="pt-1.5 text-muted">To close yours, write to us from <UiLink href="/settings/help" className="text-accent hover:underline">Help</UiLink>. Take your data first.</p>
-      </Section>
+      <Section title="Delete account" id="delete"><DeleteAccount /></Section>
     </SettingsPage>
   );
 }

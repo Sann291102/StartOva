@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { exitInWords, num, refusalInWords, requestOf, thin, within } from './backtests';
+import { exitInWords, generatedByInWords, num, refusalInWords, requestOf, thin, within } from './backtests';
 
 describe('a backtest', () => {
   const rule = { strategyId: 'ema-cross-bounce', symbol: 'TESTONE', timeframe: '1d', from: '2026-01-01', to: '2026-06-30', risk: 1, capital: 500_000, charges: true } as const;
@@ -26,5 +26,9 @@ describe('a backtest', () => {
     expect([num('12.5'), num(null), num(undefined), num('x')]).toEqual([12.5, null, null, null]);
     expect([exitInWords('TIMEOUT'), exitInWords('SOMETHING_NEW')]).toEqual(['Held long enough', 'Something new']);
     expect([refusalInWords('Bearish signal, and short entries are disabled.'), refusalInWords('Another reason.')]).toEqual(['The rule pointed down, and this test only buys', 'Another reason.']);
+  });
+  it('names a deterministic reading in plain words', () => {
+    expect(generatedByInWords('deterministic')).toBe('Written from the stored figures, without a language model');
+    expect(generatedByInWords('llm')).toBe('llm');
   });
 });

@@ -42,6 +42,7 @@ export default defineConfig({
       // The /feed proxy allowlist — the boundary in front of an unauthenticated bridge.
       'feed-proxy-routes.spec.mjs',
       'src/lib/backtests.test.ts',
+      'src/lib/markets/indexHistory.test.ts',
       // The estimated option price: on expiry day it must fall with the hours, not stand still.
       'src/lib/black-scholes.test.ts',
       // Which device features our pages may use.
