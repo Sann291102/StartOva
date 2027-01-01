@@ -307,17 +307,20 @@ export type LimitsRejection =
   | 'max_minutes_out_of_range'
   | 'max_trades_out_of_range'
   | 'max_loss_out_of_range'
-  | 'target_profit_out_of_range';
+  | 'target_profit_out_of_range'
+  | 'pause_minutes_out_of_range';
 
 export const LIMIT_BOUNDS = {
   maxMinutes: { min: 5, max: 24 * 60 },
   maxTrades: { min: 1, max: 500 },
   maxLoss: { min: 1, max: 100_000_000 },
   targetProfit: { min: 1, max: 100_000_000 },
+  /** 0 is no pause. */
+  pauseMinutes: { min: 0, max: 240 },
 } as const;
 
 /**
- * Bounds-check the three required limits and the optional target.
+ * Bounds-check the three required limits, the optional target and the optional pause.
  *
  * Upper bounds exist so a limit cannot be set to something that silently means
  * "no limit" — `maxTrades: 999999` would make the whole feature decorative
@@ -328,8 +331,9 @@ export function validateLimits(input: {
   maxTrades: number;
   maxLoss: number;
   targetProfit?: number | null;
+  pauseMinutes?: number;
 }): LimitsRejection | null {
-  const { maxMinutes, maxTrades, maxLoss, targetProfit } = input;
+  const { maxMinutes, maxTrades, maxLoss, targetProfit, pauseMinutes } = input;
 
   if (!Number.isInteger(maxMinutes) || maxMinutes < LIMIT_BOUNDS.maxMinutes.min || maxMinutes > LIMIT_BOUNDS.maxMinutes.max) {
     return 'max_minutes_out_of_range';
@@ -344,6 +348,9 @@ export function validateLimits(input: {
     if (!Number.isFinite(targetProfit) || targetProfit < LIMIT_BOUNDS.targetProfit.min || targetProfit > LIMIT_BOUNDS.targetProfit.max) {
       return 'target_profit_out_of_range';
     }
+  }
+  if (pauseMinutes !== undefined && (!Number.isInteger(pauseMinutes) || pauseMinutes < LIMIT_BOUNDS.pauseMinutes.min || pauseMinutes > LIMIT_BOUNDS.pauseMinutes.max)) {
+    return 'pause_minutes_out_of_range';
   }
   return null;
 }

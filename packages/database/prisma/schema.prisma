@@ -920,6 +920,8 @@ model CryptoPosition {
 // (time, trade count, loss budget) plus an optional profit target. The OMS
 // checks them on the order-placement path; a breach never hard-blocks, it
 // costs the trader a typed reason which is recorded here as behavioural data.
+// The pause after a losing trade is the exception: while it runs, no order that
+// opens a position passes. Closing one always does.
 //
 // Observation only: nothing in these tables expresses a view on any
 // instrument or direction. They record what the trader asked of themselves.
@@ -952,6 +954,9 @@ model DisciplineSession {
   // Optional by design — the panel advises setting one but never blocks on
   // it, and no enforcement path reads it. Only the one-time notice does.
   targetProfit Decimal? @db.Decimal(12, 2)
+  // Minutes without a new position after a losing trade; 0 is no pause. Until
+  // when it runs is read from the last losing Trade and not stored.
+  pauseMinutes Int      @default(0)
 
   // ---- counters, maintained by the OMS ----
   startedAt   DateTime @default(now())
@@ -980,8 +985,8 @@ model DisciplineSession {
 // The rules a person set once. Every trading day opens its session from them.
 //
 // A looser rule waits in the `next` columns until `nextFrom`, an IST day as
-// 'YYYY-MM-DD' for the same reason as `tradingDate` above. All four are set or
-// none.
+// 'YYYY-MM-DD' for the same reason as `tradingDate` above. The first four are set
+// or none; without `nextPauseMinutes` the pause stays as it is.
 model DisciplineRules {
   userId String @id
 
@@ -989,11 +994,13 @@ model DisciplineRules {
   maxTrades    Int
   maxLoss      Decimal  @db.Decimal(12, 2)
   targetProfit Decimal? @db.Decimal(12, 2)
+  pauseMinutes Int      @default(0)
 
-  nextFrom       String?
-  nextMaxMinutes Int?
-  nextMaxTrades  Int?
-  nextMaxLoss    Decimal? @db.Decimal(12, 2)
+  nextFrom         String?
+  nextMaxMinutes   Int?
+  nextMaxTrades    Int?
+  nextMaxLoss      Decimal? @db.Decimal(12, 2)
+  nextPauseMinutes Int?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

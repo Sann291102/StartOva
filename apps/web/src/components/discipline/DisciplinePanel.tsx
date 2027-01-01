@@ -128,7 +128,8 @@ function RulesWindow({ first }: { first: boolean }) {
   );
 }
 
-function Rule({ title, choices, own, ...field }: { title: string; own: string; choices: { label: string; on: boolean; pick: string }[]; value: string; onChange: (v: string) => void; wrong: string | null; mode?: 'decimal' }) {
+/** One question with its choices and a field of one's own. */
+export function Rule({ title, choices, own, ...field }: { title: string; own: string; choices: { label: string; on: boolean; pick: string }[]; value: string; onChange: (v: string) => void; wrong: string | null; mode?: 'decimal' }) {
   return (
     <fieldset className="flex min-w-0 flex-col gap-2">
       <legend className="mb-2 text-[13px] font-semibold">{title}</legend>

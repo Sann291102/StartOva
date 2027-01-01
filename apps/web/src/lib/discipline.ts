@@ -42,6 +42,9 @@ export interface DisciplineSessionDto {
   maxTrades: number;
   maxLoss: number;
   targetProfit: number | null;
+  pauseMinutes: number;
+  /** Until when no position can be opened, after a losing trade. */
+  pausedUntil: string | null;
   startedAt: string;
   budget: SessionBudget;
   overrides: DisciplineOverrideDto[];
@@ -60,12 +63,14 @@ export interface TradingRules {
   maxTrades: number;
   maxLoss: number;
   targetProfit: number | null;
+  /** Minutes without a new position after a losing trade; 0 is no pause. Left out of a save, it stays as it is. */
+  pauseMinutes?: number;
 }
 
 export interface TradingRulesDto {
   rules: TradingRules | null;
   /** A looser set that waits for its day ('YYYY-MM-DD'). */
-  next: { from: string; maxMinutes: number; maxTrades: number; maxLoss: number } | null;
+  next: { from: string; maxMinutes: number; maxTrades: number; maxLoss: number; pauseMinutes: number } | null;
   /** For a person without rules: the limits they set last. */
   last: TradingRules | null;
 }

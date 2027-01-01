@@ -116,7 +116,8 @@ export function Ticket({ instrument, contract, contractPrice, firstSide, onSide,
       await place(request);
     } catch (err) {
       if (err instanceof DisciplineBreachError) { setStopped(request); openBreach(err); }
-      else setAnswer(failureOf(err));
+      // A pause after a loss may have started since the line above the chart was read.
+      else { setAnswer(failureOf(err)); void useDisciplineStore.getState().refresh(); }
     } finally {
       busy.current = false;
       setSending(false);

@@ -41,6 +41,14 @@ class StartSessionDto {
   @Min(LIMIT_BOUNDS.targetProfit.min)
   @Max(LIMIT_BOUNDS.targetProfit.max)
   targetProfit?: number;
+
+  /** Left out, the pause stays as it is: a page from before it must not switch it off. */
+  @ApiProperty({ required: false, description: 'Minutes without a new position after a losing trade. 0 is no pause; left out, it stays as it is.', minimum: LIMIT_BOUNDS.pauseMinutes.min, maximum: LIMIT_BOUNDS.pauseMinutes.max, example: 15 })
+  @IsOptional()
+  @IsInt()
+  @Min(LIMIT_BOUNDS.pauseMinutes.min)
+  @Max(LIMIT_BOUNDS.pauseMinutes.max)
+  pauseMinutes?: number;
 }
 
 class OverrideHistoryQuery {
@@ -78,6 +86,7 @@ export class DisciplineController {
       maxTrades: dto.maxTrades,
       maxLoss: dto.maxLoss,
       targetProfit: dto.targetProfit ?? null,
+      pauseMinutes: dto.pauseMinutes,
     });
   }
 
@@ -95,6 +104,7 @@ export class DisciplineController {
       maxTrades: dto.maxTrades,
       maxLoss: dto.maxLoss,
       targetProfit: dto.targetProfit ?? null,
+      pauseMinutes: dto.pauseMinutes,
     });
   }
 

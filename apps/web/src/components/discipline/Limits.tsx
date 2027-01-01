@@ -4,11 +4,12 @@ import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { DataTable, KeyValue, PageHeader, Section, Skeleton, Unavailable } from '@startova/ui';
 import { shortDay } from '@/lib/account/words';
-import { fetchOverrideHistory, type DisciplineSessionDto } from '@/lib/discipline';
-import { LIMIT_WORD, hoursText, rupees, usedText } from '@/lib/rules';
+import { fetchOverrideHistory, fetchRules, type DisciplineSessionDto } from '@/lib/discipline';
+import { LIMIT_WORD, hoursText, pauseEnd, pauseText, rupees, usedText } from '@/lib/rules';
 import { useDisciplineStore } from '@/lib/store/disciplineStore';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { ChangingRules } from './ChangingRules';
+import { PauseAfterLoss } from './PauseAfterLoss';
 import { RulesLine } from './RulesLine';
 
 /** How many of the newest the page lists. */
@@ -27,6 +28,9 @@ export function Limits() {
   // The page can be opened by itself; starting twice does nothing.
   useEffect(() => useDisciplineStore.getState().init(), []);
   const session = today?.session ?? null;
+  const saved = useDisciplineStore((s) => s.saved);
+  const rules = useQuery({ queryKey: ['discipline', 'rules', user], queryFn: fetchRules, enabled: !!user });
+  const stored = saved ?? rules.data;
   const past = useQuery({ queryKey: ['discipline', 'overrides', user, session?.overrides.length ?? 0], queryFn: () => fetchOverrideHistory({ limit: NEWEST }), enabled: !!user });
 
   return (
@@ -56,7 +60,8 @@ export function Limits() {
           </Section>
         </div>
         <div className="flex min-w-0 flex-col gap-4">
-          <ChangingRules />
+          <ChangingRules stored={stored} />
+          {stored ? <PauseAfterLoss stored={stored} /> : rules.isError ? <Unavailable reason="Your pause cannot be loaded right now." onRetry={() => void rules.refetch()} busy={rules.isFetching} /> : <Skeleton className="h-[180px] w-full" />}
           <p className="text-[12px] text-muted">StartOva never sets these for you and never suggests what to trade.</p>
         </div>
       </div>
@@ -73,9 +78,10 @@ function Left({ session: s }: { session: DisciplineSessionDto }) {
         { label: 'Trades left today', value: reached('MAX_TRADES', `${b.remainingTrades} of ${s.maxTrades}`) },
         { label: 'Loss left today', value: reached('MAX_LOSS', `${rupees(b.remainingLoss)} of ${rupees(s.maxLoss)}`) },
         { label: 'Time left today', value: reached('MAX_MINUTES', `${usedText(b.remainingMinutes)} of ${hoursText(s.maxMinutes)}`) },
+        { label: 'Pause after a loss', value: s.pausedUntil ? <span className="text-amber">Until {pauseEnd(s.pausedUntil)}</span> : pauseText(s.pauseMinutes) },
         { label: 'Profit target', value: s.targetProfit === null ? 'Not set' : `${rupees(s.targetProfit)}${b.targetReached ? ', reached' : ''}` },
       ]} />
-      <p className="pt-2 text-[12px] text-muted">Past a limit a new trade asks for your reason, and your reason is kept. Closing a position never asks.</p>
+      <p className="pt-2 text-[12px] text-muted">Past a limit a new trade asks for your reason, and your reason is kept. Closing a position never asks.{s.pauseMinutes > 0 && ' During the pause nothing new can be opened.'}</p>
     </>
   );
 }

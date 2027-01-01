@@ -1,4 +1,5 @@
 import { HttpException } from '@nestjs/common';
+import { pauseText } from '../discipline/discipline-pause';
 
 /** `DisciplineLimitType`, in words. An unlisted one is shown as stored. */
 const LIMIT_NAMES: Record<string, string> = {
@@ -25,6 +26,8 @@ export function orderErrorText(err: unknown): string {
         const name = LIMIT_NAMES[String(b.limitType)] ?? String(b.limitType);
         return `Stopped by the account holder's own daily limit: ${name} (limit ${String(b.detail?.limit)}, now ${String(b.detail?.current)}).`;
       }
+      const paused = pauseText(b);
+      if (paused) return paused;
       if (typeof b.message === 'string') return b.message;
       if (Array.isArray(b.message)) return b.message.join('; ');
     }

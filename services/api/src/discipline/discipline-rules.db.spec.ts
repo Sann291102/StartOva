@@ -92,7 +92,7 @@ describe.skipIf(!DATABASE_URL)('trading rules, set once (real Postgres)', () => 
 
   it('offers the last limits of somebody who set them by the day, and saves nothing unasked', async () => {
     await service.startSession(me, { maxMinutes: 120, maxTrades: 4, maxLoss: 2_500 }, ist('22', '10:00'));
-    expect(await service.rules(me, ist('23', '10:00'))).toEqual({ rules: null, next: null, last: { maxMinutes: 120, maxTrades: 4, maxLoss: 2_500, targetProfit: null } });
+    expect(await service.rules(me, ist('23', '10:00'))).toEqual({ rules: null, next: null, last: { maxMinutes: 120, maxTrades: 4, maxLoss: 2_500, targetProfit: null, pauseMinutes: 0 } });
     expect(await service.today(me, ist('23', '10:00'))).toMatchObject({ needsPanel: true });
     expect(await prisma.disciplineRules.count({ where: { userId: me } })).toBe(0);
   });
