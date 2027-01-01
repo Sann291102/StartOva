@@ -398,6 +398,12 @@ export default defineConfig({
       'src/session-orchestrator/calendar-watch.spec.ts',
       // Owner pricing 2026-12-22: a pass bought early starts where the running one ends.
       'src/billing/billing-pass-stacking.spec.ts',
+      // Basic, Gold and Premium: their grants, the order of days, what is on sale, and who may see the agents.
+      'src/entitlements/three-plans.db.spec.ts',
+      'src/billing/pass-timeline.spec.ts',
+      'src/billing/plans-on-sale.spec.ts',
+      'src/billing/plan-days.db.spec.ts',
+      'src/workstation/agents-access.spec.ts',
       'src/billing/billing-disputes.spec.ts',
       'src/account/avatar.spec.ts',
       'src/account/account.service.spec.ts',

@@ -282,8 +282,8 @@ export class ZoneExecutionService implements OnModuleInit, OnModuleDestroy {
     if (autopilotEnabled() && this.intelligenceAccess) {
       try {
         const d = await this.intelligenceAccess.decide(p.accountUserId);
-        access = { allowed: d.allowed, reason: d.reason };
-        if (d.allowed) {
+        access = d.allowed && !d.agents ? { allowed: false, reason: 'gold_required' } : { allowed: d.allowed, reason: d.reason };
+        if (access.allowed) {
           const u = await this.prisma.user.findUnique({ where: { id: p.accountUserId }, select: { agentPaperTradingGrantedBy: true } });
           consentCurrent = u?.agentPaperTradingGrantedBy === AUTOPILOT_SELF_GRANT;
         }

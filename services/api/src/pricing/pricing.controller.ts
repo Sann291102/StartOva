@@ -11,6 +11,7 @@ import {
   SENTINEL_TERMS,
   sentinelSaving,
 } from '@startova/types';
+import { intelligencePlans } from '../billing/plans-on-sale';
 import { StripeGateway } from '../billing/stripe.gateway';
 
 /**
@@ -52,10 +53,11 @@ export class PricingController {
   @Get()
   get() {
     const billingEnabled = this.stripe.enabled;
+    const plans = intelligencePlans();
     return {
       currency: CURRENCY,
       // Owner pricing 2026-12-22: the products on sale. Whole rupees, GST extra.
-      intelligence: { currency: 'INR', gstNote: GST_NOTE, passes: INTELLIGENCE_PASSES.map(withPerDay) },
+      intelligence: { currency: 'INR', gstNote: GST_NOTE, passes: plans.length ? [] : INTELLIGENCE_PASSES.map(withPerDay), plans },
       // Legacy: the earlier Sentinel Pro terms, no longer sold, kept so existing subscribers' plans still read correctly.
       sentinel: SENTINEL_TERMS.map((t) => ({ ...t, saving: sentinelSaving(t) })),
       learning: { monthly: LEARNING_MONTHLY },

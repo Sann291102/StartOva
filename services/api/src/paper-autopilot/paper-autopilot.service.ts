@@ -18,7 +18,7 @@ import {
 import { ZONE_AGENT } from '../paper-execution/zone-execution';
 import { ZoneExecutionService, zoneEntriesAllowed } from '../paper-execution/zone-execution.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { ACCESS_TEXT } from '../workstation/intelligence-access';
+import { ACCESS_TEXT, AGENTS_TEXT } from '../workstation/intelligence-access';
 import { IntelligenceAccessService } from '../workstation/intelligence-access.service';
 
 function num(v: unknown): number {
@@ -68,6 +68,7 @@ export class PaperAutopilotService {
   private async requireAccess(userId: string) {
     const d = await this.access.decide(userId);
     if (!d.allowed) throw new ForbiddenException({ message: 'No access to StartOva Intelligence', reason: d.reason, detail: ACCESS_TEXT[d.reason] });
+    if (!d.agents) throw new ForbiddenException({ message: 'The agents are not open for this account', reason: 'gold_required', detail: AGENTS_TEXT });
   }
 
   async status(userId: string, now: Date = new Date()) {
@@ -89,7 +90,8 @@ export class PaperAutopilotService {
       available: true as const,
       paperOnly: true as const,
       terms: { version: AUTOPILOT_TERMS_VERSION, text: AUTOPILOT_TERMS },
-      access: { allowed: decision.allowed, reason: decision.reason, text: ACCESS_TEXT[decision.reason] },
+      // One answer for the panel: Intelligence, and a plan that opens the agents.
+      access: decision.allowed && !decision.agents ? { allowed: false, reason: 'gold_required' as const, text: AGENTS_TEXT } : { allowed: decision.allowed, reason: decision.reason, text: ACCESS_TEXT[decision.reason] },
       consent,
       mandate: profile
         ? {

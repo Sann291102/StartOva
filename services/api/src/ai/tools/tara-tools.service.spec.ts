@@ -25,7 +25,7 @@ function makeToolsService(overrides: Partial<{
   research: Partial<ResearchService>;
   news: Partial<NewsService>;
   knowledge: Partial<HybridKnowledgeService>;
-}> = {}, intelligence = true) {
+}> = {}, intelligence = true, agents = intelligence) {
   const prisma = {
     instrument: { findUnique: vi.fn(async () => null) },
     candle: { findMany: vi.fn(async () => []) },
@@ -87,7 +87,7 @@ function makeToolsService(overrides: Partial<{
     ...overrides.knowledge,
   } as unknown as HybridKnowledgeService;
 
-  return new TaraToolsService(prisma, marketData, marketIntel, workstation, research, news, knowledge, undefined, undefined, { decide: async () => ({ allowed: intelligence }) } as unknown as IntelligenceAccessService);
+  return new TaraToolsService(prisma, marketData, marketIntel, workstation, research, news, knowledge, undefined, undefined, { decide: async () => ({ allowed: intelligence, agents }) } as unknown as IntelligenceAccessService);
 }
 
 describe('TaraToolsService registry & boundaries', () => {
@@ -125,6 +125,16 @@ describe('TaraToolsService registry & boundaries', () => {
     expect(env.data).toBeNull();
     expect(ctx.traces[0]?.tool).toBe('unknown_tool');
     expect(ctx.traces[0]?.status).toBe('restricted');
+  });
+
+  it('tells a Basic customer that the agents are part of Gold, and keeps the rest open', async () => {
+    const ask = (svc: TaraToolsService, tool: string) => svc.invoke(tool, { symbol: 'INFY' }, { userId: 'u', traces: [] } as never);
+    const basic = makeToolsService({}, true, false);
+    const refused = await ask(basic, 'get_agent_observations');
+    expect(refused.status).toBe('restricted');
+    expect(JSON.stringify(refused)).toContain('The agents are part of the Gold plan.');
+    for (const tool of ['get_structure_findings', 'get_previous_analysis', 'get_footprint_summary']) expect((await ask(basic, tool)).status, tool).not.toBe('restricted');
+    expect((await ask(makeToolsService(), 'get_agent_observations')).status).not.toBe('restricted');
   });
 
   it('tells nobody without Intelligence what that screen would refuse', async () => {

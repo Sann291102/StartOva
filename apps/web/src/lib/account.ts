@@ -25,6 +25,8 @@ export interface AccountSubscription {
   expiresAt: string | null;
   accessEndsAt: string | null;
   remainingSeconds: number | null;
+  /** A higher plan runs first; these days begin then. */
+  waitsUntil?: string | null;
   endedAt: string | null;
 }
 

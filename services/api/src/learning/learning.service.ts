@@ -1,3 +1,4 @@
+import { learningUpgradeHref } from '../billing/plans-on-sale';
 import { BadGatewayException, GatewayTimeoutException, Injectable, Logger } from '@nestjs/common';
 import { EntitlementsService } from '../entitlements/entitlements.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -130,7 +131,7 @@ export class LearningApiService {
         'Practical Exercises',
         'Live Market Learning',
       ],
-      upgradeHref: '/checkout?item=learning_monthly',
+      upgradeHref: learningUpgradeHref(),
     };
   }
 

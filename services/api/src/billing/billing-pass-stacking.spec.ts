@@ -10,7 +10,9 @@ import { BillingFulfilmentService } from './billing-fulfilment.service';
 
 const DAY = 86_400_000;
 
-function harness(running: Date | null, itemId = 'intelligence_monthly') {
+type Row = { id: string; expiresAt: Date; plan: { code: string } };
+
+function harness(running: Date | null, itemId = 'intelligence_monthly', rows: Row[] = running ? [{ id: 's-old', expiresAt: running, plan: { code: 'intelligence' } }] : []) {
   const order = {
     id: 'o1',
     userId: 'u1',
@@ -24,12 +26,15 @@ function harness(running: Date | null, itemId = 'intelligence_monthly') {
     taxCalculationId: null,
     savePaymentMethod: false,
   };
-  const findFirst = vi.fn(async () => (running ? { expiresAt: running } : null));
+  const findMany = vi.fn(async () => rows);
+  const moved = vi.fn(async (_: { where: { id: string }; data: { expiresAt: Date } }) => ({ count: 1 }));
+  const paid = vi.fn(async () => ({ count: 1 }));
   const subUpdate = vi.fn(async () => ({}));
   const tx = {
-    billingOrder: { updateMany: vi.fn(async () => ({ count: 1 })), update: vi.fn(async () => ({})) },
+    $queryRaw: vi.fn(async () => []),
+    billingOrder: { updateMany: paid, update: vi.fn(async () => ({})) },
     billingTransaction: { createMany: vi.fn(async () => ({ count: 1 })) },
-    subscription: { findFirst, update: subUpdate },
+    subscription: { findMany, update: subUpdate, updateMany: moved },
     usageCounter: { createMany: vi.fn(async () => ({ count: 1 })) },
   };
   const prisma = {
@@ -49,7 +54,7 @@ function harness(running: Date | null, itemId = 'intelligence_monthly') {
     {} as never,
   );
   const pi = { id: 'pi_1', amount_received: 221200, currency: 'inr', status: 'succeeded', latest_charge: 'ch_1', metadata: {} };
-  return { svc, pi, findFirst, activate, subUpdate };
+  return { svc, pi, findMany, activate, subUpdate, moved, paid };
 }
 
 describe('Intelligence pass stacking', () => {
@@ -62,10 +67,18 @@ describe('Intelligence pass stacking', () => {
     const ms = opts.expiresAt.getTime() - before;
     expect(ms).toBeGreaterThanOrEqual(28 * DAY - 5_000);
     expect(ms).toBeLessThanOrEqual(28 * DAY + 5_000);
-    // Looked only for a running pass of the same plan.
-    expect(h.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ userId: 'u1', plan: { code: 'intelligence' }, status: { in: ['ACTIVE', 'TRIALING', 'SUSPENDED'] } }) }),
+    // Looked at this customer's Intelligence passes, paused ones included.
+    expect(h.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ userId: 'u1', plan: { code: { in: ['intelligence_basic', 'intelligence', 'intelligence_gold', 'intelligence_premium'] } }, status: { in: ['ACTIVE', 'TRIALING', 'SUSPENDED'] } }) }),
     );
+  });
+
+  it('a payment for an old pass already made is honoured after the three plans opened', async () => {
+    vi.stubEnv('INTELLIGENCE_PLANS_ON_SALE', 'basic,gold');
+    const h = harness(null);
+    await h.svc.onPaymentIntentSucceeded(h.pi as never).catch(() => undefined);
+    vi.unstubAllEnvs();
+    expect(h.activate).toHaveBeenCalledTimes(1);
   });
 
   it('a second pass starts where the running one ends', async () => {
@@ -89,8 +102,13 @@ describe('Intelligence pass stacking', () => {
           updates.push({ id: where.id, expiresAt: data.expiresAt });
           return {};
         }),
-        findMany: vi.fn(async () => [{ id: 'sB', expiresAt: bEnds }]),
+        findMany: vi.fn(async () => [{ id: 'sA', expiresAt: aEnds, plan: { code: 'intelligence' } }, { id: 'sB', expiresAt: bEnds, plan: { code: 'intelligence' } }]),
+        updateMany: vi.fn(async ({ where, data }: { where: { id: string }; data: { expiresAt: Date } }) => {
+          updates.push({ id: where.id, expiresAt: data.expiresAt });
+          return { count: 1 };
+        }),
       },
+      $queryRaw: vi.fn(async () => []),
     };
     const prisma = {
       billingOrder: { findUnique: vi.fn(async () => order), update: vi.fn(async () => ({})) },
@@ -109,14 +127,28 @@ describe('Intelligence pass stacking', () => {
       {} as never,
     );
     await svc.onChargeRefunded({ id: 'ch_A', payment_intent: 'pi_A', amount_refunded: 991200, amount: 991200, currency: 'inr' } as never);
-    expect(tx.subscription.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ userId: 'u1', planId: 'p-int', id: { not: 'sA' } }) }),
-    );
     const b = updates.find((u) => u.id === 'sB')!;
     // B now ends about 1 day from now, not 159 days from now.
     expect(b.expiresAt.getTime() - now).toBeGreaterThan(1 * DAY - 60_000);
     expect(b.expiresAt.getTime() - now).toBeLessThan(1 * DAY + 60_000);
     expect(updates.find((u) => u.id === 'sA')!.expiresAt.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it('access an operator granted is never moved', async () => {
+    const h = harness(null, 'intelligence_monthly', [{ id: 'sBasic', expiresAt: new Date(Date.now() + 20 * DAY), plan: { code: 'intelligence_basic' } }]);
+    await h.svc.onPaymentIntentSucceeded(h.pi as never).catch(() => undefined);
+    expect(h.moved.mock.calls[0]![0].where).toEqual({ id: 'sBasic', billingReference: { startsWith: 'pi_' } });
+  });
+
+  it('a payment Stripe reports twice moves the waiting days once', async () => {
+    const ends = Date.now() + 20 * DAY;
+    const h = harness(null, 'intelligence_monthly', [{ id: 'sBasic', expiresAt: new Date(ends), plan: { code: 'intelligence_basic' } }]);
+    await h.svc.onPaymentIntentSucceeded(h.pi as never).catch(() => undefined);
+    h.paid.mockResolvedValue({ count: 0 });
+    await h.svc.onPaymentIntentSucceeded(h.pi as never).catch(() => undefined);
+    expect(h.moved).toHaveBeenCalledTimes(1);
+    expect(h.moved.mock.calls[0]![0].data.expiresAt.getTime()).toBe(ends + 28 * DAY);
+    expect(h.activate).toHaveBeenCalledTimes(1);
   });
 
   it('a paid pass is not recorded as a trial', async () => {
