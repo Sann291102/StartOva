@@ -26,7 +26,7 @@ export interface FootprintSettings {
   futures: boolean;
   /** Calls and puts. */
   options: boolean;
-  /** Ordinary shares, and only those of `shareList`. */
+  /** Ordinary shares: the stocks of the stage, and those of `shareList`. */
   shares: boolean;
   /** "RELIANCE" is the share on NSE, "BSE:RELIANCE" the one on BSE. */
   shareList: string[];
@@ -66,10 +66,10 @@ export function readFootprintSettings(raw: unknown, fallback: FootprintSettings 
   };
 }
 
-/** Whether the switches allow this instrument at all. */
-export function collects(s: FootprintSettings, i: Pick<FootprintInstrument, 'instrumentType' | 'key'>): boolean {
+/** Whether the switches allow this instrument at all. `stage`: see `FootprintPlanInput`. */
+export function collects(s: FootprintSettings, i: Pick<FootprintInstrument, 'instrumentType' | 'key'>, stage: readonly string[] = []): boolean {
   const kind = kindOfFootprint(i.instrumentType);
-  return kind === 'FUTURE' ? s.futures : kind === 'OPTION' ? s.options : s.shares && s.shareList.some((n) => shareKey(n) === i.key);
+  return kind === 'FUTURE' ? s.futures : kind === 'OPTION' ? s.options : s.shares && [s.shareList, stage].some((names) => names.some((n) => shareKey(n) === i.key));
 }
 
 export type Planned<T> = T & { instrumentType: FootprintInstrumentType; priorityTier: FootprintPriorityTier; rank: number };
@@ -81,6 +81,11 @@ export interface FootprintPlanInput<T extends FootprintInstrument> {
   day: string;
   /** The price in the middle of the strikes, by underlying. Without one no strike is guessed. */
   centres: ReadonlyMap<string, number>;
+  /**
+   * The stocks of the Intelligence stage. They are collected with the shares whatever the list of the
+   * operator says, and are kept apart from it: that list is saved, and this one follows the exchange.
+   */
+  stage?: readonly string[];
   /** What people opened, the newest first. */
   requested?: readonly string[];
   /** Collected already on this day, with the step it came in by. It stays unless an earlier step needs the place. */
@@ -111,14 +116,14 @@ function inOrder(first: readonly string[], all: readonly string[]): string[] {
 }
 
 export function planFootprints<T extends FootprintInstrument>(input: FootprintPlanInput<T>): FootprintPlan<T> {
-  const { catalogue: c, settings: s, day, centres, held } = input;
+  const { catalogue: c, settings: s, day, centres, held, stage = [] } = input;
   const wanted = new Map<string, Planned<T>>();
   const missing: FootprintPlan<T>['missing'] = [];
   /** The first step that wants a contract keeps it. Within a step, what is collected already comes first. */
   const want = (item: T | undefined, priorityTier: FootprintPriorityTier, rank: number) => {
     if (item && !wanted.has(item.key)) wanted.set(item.key, { ...item, instrumentType: item.instrumentType ?? 'EQUITY', priorityTier, rank: held?.has(item.key) ? rank - 1e6 : rank });
   };
-  const alive = (item: T | undefined): item is T => !!item && (!item.expiry || item.expiry >= day) && collects(s, item);
+  const alive = (item: T | undefined): item is T => !!item && (!item.expiry || item.expiry >= day) && collects(s, item, stage);
   const stocks = inOrder(LEADING_FNO_STOCKS, c.futureUnderlyings('STOCK_FUT'));
 
   if (s.futures) {
@@ -152,7 +157,7 @@ export function planFootprints<T extends FootprintInstrument>(input: FootprintPl
     });
   }
   if (s.shares) {
-    s.shareList.forEach((name, at) => {
+    [...new Set([...s.shareList, ...stage])].forEach((name, at) => {
       const item = c.get(shareKey(name));
       if (item) want(item, FOOTPRINT_TIER.SHARES, at);
       else missing.push({ key: shareKey(name), type: 'EQUITY', reason: `${name} is not on the provider's list of shares.` });

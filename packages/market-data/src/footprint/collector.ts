@@ -37,6 +37,8 @@ export interface FootprintCollectorOptions<T extends FootprintInstrument> {
   free: (item: T) => boolean;
   limit: number;
   headroom: number;
+  /** The stocks of the Intelligence stage, collected beside the list of the operator. */
+  stage?: readonly string[];
   /** What holds until the wishes were read for the first time. */
   first?: FootprintSettings;
   wishes: () => Promise<FootprintWishes>;
@@ -94,6 +96,8 @@ export interface FootprintHealth {
   volume: { exchange: number; recorded: number; missed: number };
   lastPacketAt: number | null;
   lastTradeAt: number | null;
+  /** The stocks of the Intelligence stage: collected with the shares, and not part of the list of the operator. */
+  stage: readonly string[];
   /** The list of shares: whether the provider has it, whether it has futures and options, whether trades of it are recorded. */
   shares: Array<{ name: string; listed: boolean; fno: boolean; recording: boolean }>;
   /** The last time the connection refused or the wishes could not be read. */
@@ -210,7 +214,7 @@ export class FootprintCollector<T extends FootprintInstrument> {
     this.stale = false;
 
     const onlyViewed = [...this.viewed.keys()].filter((k) => !this.planned.has(k)).length;
-    const plan = planFootprints({ catalogue, settings: this.settings, day, centres: this.centres, requested: this.requested, held: this.held, limit, headroom, external, viewed: onlyViewed, free });
+    const plan = planFootprints({ catalogue, settings: this.settings, day, centres: this.centres, stage: this.options.stage, requested: this.requested, held: this.held, limit, headroom, external, viewed: onlyViewed, free });
     this.plan = plan;
     const next = new Map(plan.collect.map((i) => [i.key, i]));
     const gone = [...this.planned].filter(([key]) => !next.has(key));
@@ -296,7 +300,7 @@ export class FootprintCollector<T extends FootprintInstrument> {
   private stand(item: T): FootprintStand {
     const { recorder } = this.options, collected = this.has(item.key);
     const noRoom = collected ? undefined : this.plan?.noRoom.find((n) => n.item.key === item.key);
-    const canStart = !collected && collects(this.settings, item) && !this.requested.includes(item.key);
+    const canStart = !collected && collects(this.settings, item, this.options.stage) && !this.requested.includes(item.key);
     const { exchange, recorded } = recorder.volume(item.key);
     return {
       ...record(item, this.held.get(item.key) ?? noRoom?.item.priorityTier ?? null),
@@ -321,8 +325,9 @@ export class FootprintCollector<T extends FootprintInstrument> {
   private why(item: T, canStart: boolean, noRoom?: string): string {
     const kind = kindOfFootprint(item.instrumentType);
     if (canStart) return 'It is not collected now. Opening it here starts it.';
-    if (kind === 'SHARE' && this.settings.shares && !collects(this.settings, item)) return 'Footprints of shares are collected for a chosen list only, and this one is not on it.';
-    if (!collects(this.settings, item)) return `The collection of ${KIND_NAME[kind]} is switched off at the moment.`;
+    const wanted = collects(this.settings, item, this.options.stage);
+    if (kind === 'SHARE' && this.settings.shares && !wanted) return 'Footprints of shares are collected for the stocks of the Intelligence stage and for a chosen list, and this one is in neither.';
+    if (!wanted) return `The collection of ${KIND_NAME[kind]} is switched off at the moment.`;
     return noRoom ?? 'There is no room for it on the data connection at the moment.';
   }
 
@@ -393,6 +398,7 @@ export class FootprintCollector<T extends FootprintInstrument> {
       volume,
       lastPacketAt,
       lastTradeAt,
+      stage: this.options.stage ?? [],
       shares: this.settings.shareList.map((name) => {
         const item = this.get(shareKey(name));
         return { name, listed: !!item, fno: !!item && this.catalogue.futuresOf(item.symbol, this.today()).length > 0, recording: !!item && this.has(item.key) && recorder.hasTrades(item.key) };

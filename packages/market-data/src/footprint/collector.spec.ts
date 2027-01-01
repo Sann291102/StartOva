@@ -19,7 +19,7 @@ const leg = (key: string) => catalogue.get(key)!;
 
 let now: number, open: boolean, price: number, wishes: FootprintWishes, line: string[], refuse: boolean, down: boolean;
 let recorder: FootprintRecorder, c: FootprintCollector<FootprintInstrument>;
-const start = async (more: { limit?: number; external?: number } = {}) => {
+const start = async (more: { limit?: number; external?: number; stage?: string[]; free?: (i: FootprintInstrument) => boolean } = {}) => {
   recorder = new FootprintRecorder({ keys: [], store: { load: async () => [], save: async () => undefined }, now: () => now, log: () => undefined });
   await recorder.load();
   c = new FootprintCollector({ catalogue, recorder, now: () => now, marketOpen: () => open, prices: () => new Map([['NIFTY', price]]), external: 0, free: () => false, limit: 1_000, headroom: 0, wishes: async () => { if (down) throw new Error('database is down'); return wishes; }, log: () => undefined, ...more });
@@ -132,6 +132,26 @@ describe('one instrument', () => {
     expect(c.find({ symbol: 'INFY' })).toMatchObject({ ok: true, item: { collected: false, canStart: false, coverageReason: expect.stringContaining('chosen list') }, future: null });
     wishes = { ...wishes, settings: { ...wishes.settings, shareList: [] } }; await c.refresh();
     expect(c.find({ symbol: 'TCS' })).toMatchObject({ ok: true, item: { canStart: false }, future: { key: 'NSE_FNO:TCS-JAN-FUT' } });
+  });
+  it('a stock of the stage is collected whatever the saved list says, and takes nothing from F&O', async () => {
+    const free = (i: FootprintInstrument) => i.instrumentType === 'EQUITY';
+    // Less room than the plan wants, so that a place taken by a share would show.
+    await start({ limit: 155, free });
+    const before = c.health();
+    await start({ limit: 155, free, stage: ['INFY', 'TCS'] });
+    const after = c.health();
+    expect(before.kinds.OPTION.noRoom).toBeGreaterThan(0);
+    expect([after.kinds.OPTION, after.kinds.FUTURE, after.connection.footprints]).toEqual([before.kinds.OPTION, before.kinds.FUTURE, before.connection.footprints]);
+    expect([before.kinds.SHARE.active, after.kinds.SHARE.active]).toEqual([1, 2]);
+    expect(c.find({ symbol: 'INFY' })).toMatchObject({ ok: true, item: { collected: true, coverageState: 'SUBSCRIBED_NO_TICKS' } });
+    // The list of the operator stays their own: it is what is saved with their next change.
+    expect(after.settings.shareList).toEqual(['TCS']);
+    expect(after.shares.map((s) => s.name)).toEqual(['TCS']);
+    expect(after.stage).toEqual(['INFY', 'TCS']);
+    wishes = { ...wishes, settings: { ...wishes.settings, shareList: [] } }; await c.refresh();
+    expect(c.has('NSE:TCS')).toBe(true);
+    wishes = { ...wishes, settings: { ...wishes.settings, shares: false } }; await c.refresh();
+    expect(c.find({ symbol: 'INFY' })).toMatchObject({ ok: true, item: { collected: false, canStart: false, coverageReason: 'The collection of shares is switched off at the moment.' } });
   });
   it('a kind that is switched off says so', async () => {
     wishes = { ...wishes, settings: { ...wishes.settings, options: false } }; await start();

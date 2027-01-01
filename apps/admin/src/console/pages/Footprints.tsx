@@ -11,7 +11,7 @@ type Switch = 'futures' | 'options' | 'shares';
 const KINDS: ReadonlyArray<{ kind: 'FUTURE' | 'OPTION' | 'SHARE'; set: Switch; name: string; note: string }> = [
   { kind: 'FUTURE', set: 'futures', name: 'F&O futures', note: 'Indices, two expiries. Every F&O stock, the nearest one.' },
   { kind: 'OPTION', set: 'options', name: 'Options', note: 'Calls and puts, from the price outwards.' },
-  { kind: 'SHARE', set: 'shares', name: 'Shares', note: 'Only those on the list below.' },
+  { kind: 'SHARE', set: 'shares', name: 'Shares', note: 'The stocks of the Intelligence stage, and those on the list below.' },
 ];
 const WIDE: ReadonlyArray<{ key: 'indexStrikes' | 'indexExpiries' | 'stockStrikes'; label: string; hint: string }> = [
   { key: 'indexStrikes', label: 'Strikes on each side, index', hint: 'For every expiry of an index' },
@@ -133,13 +133,16 @@ function Breadth({ d, may, onChange }: { d: FootprintOverview; may: boolean; onC
 function Shares({ d, may, onAdd, onRemove }: { d: FootprintOverview; may: boolean; onAdd: (symbol: string) => void; onRemove: (symbol: string) => void }) {
   const [name, setName] = useState('');
   const known = new Map(d.health?.shares.map((s) => [s.name, s]));
+  // What the stage has is collected anyway, so taking it off the list would change nothing.
+  const stage = new Set(d.health?.stage), others = d.settings.shareList.filter((s) => !stage.has(s));
   const add = (e: FormEvent) => { e.preventDefault(); const symbol = name.trim().toUpperCase(); if (symbol) { onAdd(symbol); setName(''); } };
   return (
-    <Section title="Shares on the list" meta={`${count(d.settings.shareList.length)} of ${count(d.limits.shareList)}`}>
+    <Section title="Shares on the list" meta={`${count(others.length)} of ${count(d.limits.shareList - d.settings.shareList.length + others.length)}`}>
+      {stage.size > 0 && <p className="pb-3 text-[13px] text-muted" data-testid="fp-stage">{d.settings.shares ? `The ${count(stage.size)} stocks of the Intelligence stage are always collected, and take no place on the connection.` : `Shares are switched off, also the ${count(stage.size)} stocks of the Intelligence stage.`} This list is for other shares.</p>}
       {may && <form onSubmit={add} className="flex flex-wrap gap-2 pb-3"><TextInput aria-label="Symbol of a share" placeholder="Symbol, or BSE:SYMBOL" maxLength={40} value={name} onChange={(e) => setName(e.target.value)} className="max-w-[260px]" /><Button type="submit" disabled={!name.trim()}>Add</Button></form>}
-      {d.settings.shareList.length === 0 ? <p className="text-[13px] text-muted">No share is collected.</p> : (
+      {others.length === 0 ? <p className="text-[13px] text-muted">{stage.size > 0 ? 'No other share is on the list.' : 'No share is collected.'}</p> : (
         <ul className="flex flex-wrap gap-1.5" data-testid="fp-shares">
-          {d.settings.shareList.map((s) => {
+          {others.map((s) => {
             const k = known.get(s), note = !k ? null : !k.listed ? 'not on the exchange' : !k.fno ? 'no F&O' : null;
             return (
               <li key={s} data-share={s} className="inline-flex min-h-[32px] items-center gap-1.5 rounded-tag border border-border2 pl-2.5 pr-1 text-[13px]">

@@ -27,7 +27,7 @@ export type FootprintCoverageState =
   | 'UNAVAILABLE_PROVIDER'
   | 'MARKET_CLOSED'
   | 'HIST_ONLY'
-  /** On the provider's list and not asked for: outside the plan, or not on the list of shares. */
+  /** On the provider's list and not asked for: outside the plan, or a share that is neither on the stage nor on the list. */
   | 'NOT_COLLECTED';
 export const FOOTPRINT_TIMEFRAMES = [1, 5, 15, 60] as const;
 export type FootprintTimeframe = (typeof FOOTPRINT_TIMEFRAMES)[number];

@@ -52,12 +52,23 @@ describe('what is collected, and in which order', () => {
     expect(plan({ settings: { ...settings, shareList: ['NOTHERE'] } }).missing.map((m) => m.key)).toContain('NSE:NOTHERE');
   });
 
+  it('collects the stocks of the stage beside the list, each one once, and only while shares are on', () => {
+    const shares = (more: Partial<FootprintPlanInput<FootprintInstrument>>) => keys(plan(more), FOOTPRINT_TIER.SHARES);
+    expect(shares({ stage: ['SMALL', 'RELIANCE'] })).toEqual(['RELIANCE', 'SMALL']);
+    expect(shares({ stage: ['SMALL'], settings: { ...settings, shareList: [] } })).toEqual(['SMALL']);
+    expect(shares({ stage: ['SMALL'], settings: { ...settings, shares: false } })).toEqual([]);
+    expect(plan({ stage: ['NOTHERE'] }).missing.map((m) => m.key)).toContain('NSE:NOTHERE');
+  });
+
   it('has a switch for each kind, and one does not touch the others', () => {
     const kinds = (s: Partial<typeof settings>) => [...new Set(plan({ settings: { ...settings, ...s } }).collect.map((i) => i.instrumentType))].sort();
     expect(kinds({ shares: false })).toEqual(['INDEX_FUT', 'OPTIDX', 'OPTSTK', 'STOCK_FUT']);
     expect(kinds({ options: false })).toEqual(['EQUITY', 'INDEX_FUT', 'STOCK_FUT']);
     expect(kinds({ futures: false, options: false })).toEqual(['EQUITY']);
     expect(collects({ ...settings, options: false }, { key: 'x', instrumentType: 'OPTIDX' })).toBe(false);
+    expect(collects(settings, share('SMALL'))).toBe(false);
+    expect(collects(settings, share('SMALL'), ['SMALL'])).toBe(true);
+    expect(collects({ ...settings, shares: false }, share('SMALL'), ['SMALL'])).toBe(false);
   });
 
   it('when the room ends, what is farthest from the price of the last step is left out, and is named', () => {

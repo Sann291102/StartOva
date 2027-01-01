@@ -2839,6 +2839,8 @@ async function main(): Promise<void> {
     ? new DhanFootprintHost({
         rows: footprintRows,
         bridge: new Set(ALL_INSTRUMENTS.map((i) => `${i.exchangeSegment}:${i.securityId}`)),
+        // The stage leaves out the older names as well (LEGACY_ALIAS_SYMBOLS in services/api): each is a stock that is here under its name of today.
+        stage: stocks.filter((s) => !LEGACY_STOCK_ALIASES.some((a) => a.symbol === s.symbol)).map((s) => s.symbol),
         // Before the first packet of the day this is the price of the last session.
         prices: () => {
           const out = new Map<string, number>();

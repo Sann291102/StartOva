@@ -56,6 +56,12 @@ describe.skipIf(!DATABASE_URL)('what is collected, set by an operator (real Post
     await expect(s.removeShare('ITC')).rejects.toThrow(/not on the list/);
   });
 
+  it('refuses a stock of the stage, which is collected anyway, and never saves those stocks as the list', async () => {
+    const s = new FootprintCollectionService(prisma, { health: async () => ({ health: { settings: { ...FIRST_FOOTPRINT_SETTINGS, shareList: ['ITC'] }, stage: ['IREDA', 'TCS'] }, why: null }), refresh: async () => true, knows: async () => true } as unknown as FootprintService);
+    await expect(s.addShare('IREDA')).rejects.toThrow(/collected already/);
+    expect((await s.addShare('BSE:IREDA')).settings.shareList).toEqual(['ITC', 'BSE:IREDA']);
+  });
+
   it('two operators at the same moment lose nothing of each other', async () => {
     const s = make({ ...FIRST_FOOTPRINT_SETTINGS, shareList: [] });
     await Promise.all(['TCS', 'INFY', 'ITC', 'SBIN'].map((n) => s.addShare(n)));

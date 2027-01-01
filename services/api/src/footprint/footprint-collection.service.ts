@@ -47,6 +47,7 @@ export class FootprintCollectionService {
     if (!name) throw new BadRequestException('Write the symbol of one share, such as RELIANCE or BSE:RELIANCE.');
     // While the bridge does not answer nobody can say it; the page then shows a name that is not there as such.
     if ((await this.footprint.knows(shareKey(name))) === false) throw new BadRequestException(`${name} is not on the list of shares of the exchange.`);
+    if ((await this.footprint.health()).health?.stage?.includes(name)) throw new BadRequestException(`${name} is collected already, with the stocks of the Intelligence stage.`);
     return this.save((s) => {
       if (s.shareList.includes(name)) throw new BadRequestException(`${name} is on the list already.`);
       if (s.shareList.length >= FOOTPRINT_LIMITS.shareList) throw new BadRequestException(`The list may have ${FOOTPRINT_LIMITS.shareList} shares.`);

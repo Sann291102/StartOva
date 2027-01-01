@@ -92,7 +92,7 @@ export function SampleFootprint() {
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(230px,100%),1fr))] gap-x-7 gap-y-3.5 pt-5 text-[14px]">
         <p><b>Four charts side by side.</b> Pick each stock, on NSE or BSE, or open one alone.</p>
         <p><b>1, 5 or 15 minutes.</b> New numbers arrive every two seconds while the market is open.</p>
-        <p><b>Recorded live, for a chosen list.</b> Up to 20 names have a footprint. Other stocks show normal candles.</p>
+        <p><b>Recorded live, for every stock on the stage.</b> Other shares show normal candles.</p>
       </div>
     </Band>
   );
