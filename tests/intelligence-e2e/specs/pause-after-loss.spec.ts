@@ -10,7 +10,11 @@ const FEED = process.env.E2E_BRIDGE_URL;
 test.skip(process.env.E2E_FEED_STATE !== 'up' || !FEED, 'needs the TEST DATA feed');
 
 const PICTURES = 'test-results/pictures';
-const price = (page: Page, ltp?: number) => page.request.get(`${FEED}/test/price?symbol=TESTTWO${ltp ? `&ltp=${ltp}` : ''}`);
+/** Moves the price, and waits until the API has it too: an order is filled from prices up to two seconds old. */
+async function price(page: Page, ltp?: number) {
+  await page.request.get(`${FEED}/test/price?symbol=TESTTWO${ltp ? `&ltp=${ltp}` : ''}`);
+  await page.waitForTimeout(2_500);
+}
 const ticket = (page: Page) => page.getByRole('region', { name: 'Paper order' });
 const line = (page: Page) => page.getByRole('region', { name: 'Your trading rules' });
 const pause = (page: Page) => page.locator('section').filter({ has: page.getByRole('heading', { name: 'Pause after a losing trade' }) });
