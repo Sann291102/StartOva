@@ -1,3 +1,4 @@
+import { learningUpgradeHref } from '../../billing/plans-on-sale';
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { candleIngestionSymbols } from '../../market-data/candle-ingestion.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -92,7 +93,7 @@ export class LearningV2Service implements OnModuleInit {
       lesson: { id: lesson.id, title: lesson.title, track: lesson.track },
       title: 'Requires Learning Pro',
       message: 'The beginner track is open to everyone. Intermediate and advanced lessons, their quizzes and their analytics come with Learning Pro.',
-      upgradeHref: '/checkout?item=learning_monthly',
+      upgradeHref: learningUpgradeHref(),
     };
   }
 

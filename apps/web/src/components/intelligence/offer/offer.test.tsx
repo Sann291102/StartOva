@@ -1,14 +1,14 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { INTELLIGENCE_PASSES } from '@startova/types';
+import { INTELLIGENCE_PASSES, INTELLIGENCE_PLANS } from '@startova/types';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { qk } from '@/lib/query/keys';
 import { Offer } from './Offer';
 
 /** The page for one state of the server. `null`: the price list has not answered yet. */
-function page({ footprint = true, billing = null as boolean | null, agent = false }) {
+function page({ footprint = true, billing = null as boolean | null, agent = false, three = false }) {
   const client = new QueryClient();
-  if (billing !== null) client.setQueryData(qk.billing.catalog(), { billingEnabled: billing, agentPaperTradingOpen: agent, items: [] });
+  if (billing !== null) client.setQueryData(qk.billing.catalog(), { billingEnabled: billing, agentPaperTradingOpen: agent, items: [], intelligencePlans: three ? INTELLIGENCE_PLANS.map((p) => ({ ...p, state: p.key === 'premium' ? 'coming' : 'on_sale' })) : [] });
   return renderToStaticMarkup(<QueryClientProvider client={client}><Offer footprint={footprint} /></QueryClientProvider>);
 }
 const words = (html: string) => html.replace(/<[^>]*>/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ');
@@ -42,6 +42,19 @@ describe('the page before buying', () => {
     expect(open).toContain('Agent paper trading in your own paper account, once you agree and set your limits');
     for (const closed of [page({ billing: true, agent: false }), page({ billing: null })]) expect(words(closed)).not.toMatch(/agent paper trading|autopilot/i);
     for (const html of [open, words(page({}))]) expect(html).not.toMatch(/add-on/i);
+  });
+
+  it('sells Basic and Gold in place of the passes once the server does, and says where the agents are', () => {
+    const html = page({ billing: true, agent: true, three: true });
+    const text = words(html);
+    expect(text).toContain('See plans, from ₹25 a day + GST');
+    expect(text).toContain('₹700 + GST for 28 days');
+    // The three cards come in a file of their own and have their own test.
+    expect(text).toContain('Three plans, 28 days each');
+    for (const p of INTELLIGENCE_PASSES) expect(html).not.toContain(p.id);
+    expect(text).toContain('From Gold up: the agents, and what each one checked');
+    expect(text).toContain('From Gold up: agent paper trading');
+    expect(text).not.toMatch(/Every pass opens the same thing|All five screens, live/);
   });
 
   it('says that its market is a sample, on every picture', () => {

@@ -5,6 +5,7 @@ import { EmailService } from '../mail/email.service';
 import { NotificationService } from '../notification/notification.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { isIstMetric, istDayKey } from '../ai-usage/ai-usage.limits';
+import { PASS_LEVEL } from '../billing/pass-timeline';
 import { findCoupon } from './coupon.catalog';
 
 /**
@@ -169,6 +170,22 @@ export class EntitlementsService implements OnModuleInit, OnModuleDestroy {
       for (const g of sub.plan.grants) grants.push({ capability: g.capability, quotaLimit: g.quotaLimit });
     }
     return grants;
+  }
+
+  /**
+   * Whether somebody already has all of Intelligence, the agents included, in a
+   * way that is not a pass with an end date: a renewing or open-ended plan sold
+   * or given earlier, or a grant by an admin. Basic or Gold bought beside it
+   * would run at the same time and be lost.
+   */
+  async hasFullIntelligence(userId: string, now: Date = new Date()): Promise<boolean> {
+    const granted = await Promise.all(['intelligence_addon', 'sentinel'].map((c) => this.check(userId, c)));
+    if (granted.some((d) => d.allowed && d.reason === 'override')) return true;
+    const subs = await this.prisma.subscription.findMany({
+      where: { userId, status: { in: LIVE_STATUSES }, plan: { grants: { some: { capability: 'intelligence_agents' } } } },
+      include: { plan: true },
+    });
+    return subs.some((s) => (!(s.plan.code in PASS_LEVEL) || !s.expiresAt) && this.validity(s.status, s.expiresAt, s.trialEndsAt, this.effectiveGraceDays(s), now) !== 'expired');
   }
 
   async capabilitiesOf(userId: string): Promise<string[]> {

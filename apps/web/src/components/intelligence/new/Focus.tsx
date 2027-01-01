@@ -26,7 +26,7 @@ const closed = (iso: string | null | undefined) => (iso ? time(new Date(Date.par
  * It shows what was seen on closed candles; it names no zone, level, entry, stop or
  * target, and says what would change the record, never what to do.
  */
-export function Focus({ symbol, waiting, day, marketOpen, onBack, onOpen, dark, foot, phone }: { symbol: string; /** The stage has not answered yet: nothing is said about the stock before. */ waiting: boolean; day: StageDay; foot: React.ReactNode; marketOpen: boolean; onBack: () => void; onOpen: (symbol: string) => void; dark: React.ReactNode; phone: boolean }) {
+export function Focus({ symbol, waiting, day, marketOpen, onBack, onOpen, dark, foot, phone, agents }: { /** The plan opens the agents: their names and the way to them. */ agents: boolean; symbol: string; /** The stage has not answered yet: nothing is said about the stock before. */ waiting: boolean; day: StageDay; foot: React.ReactNode; marketOpen: boolean; onBack: () => void; onOpen: (symbol: string) => void; dark: React.ReactNode; phone: boolean }) {
   const i = day.stocks.findIndex((s) => s.symbol === symbol);
   const stock = i >= 0 ? day.stocks[i]! : null;
   const evidence = useEvidence(symbol);
@@ -91,7 +91,7 @@ export function Focus({ symbol, waiting, day, marketOpen, onBack, onOpen, dark, 
           {record ? <><h3 className="text-[13px] font-semibold">Moves it on</h3><List items={record.moveOn} empty="Nothing: this record is closed." /><h3 className="pt-3 text-[13px] font-semibold">Ends it</h3><List items={record.invalidate} empty="Nothing: this record is closed." /></> : <p className="text-[13px] text-muted">There is no setup to change.</p>}
         </Section>
         <Section title="History and agents">
-          {record && <History record={record} />}
+          {record && <History record={record} open={agents} />}
           {!record && <p className="text-[13px] text-muted">Nothing is recorded on this side.</p>}
         </Section>
       </div>
@@ -145,8 +145,8 @@ function Check({ name, result, detail, colour }: { name: CheckKey; result: 'pass
   );
 }
 
-function History({ record }: { record: Record_ }) {
-  const agents = useWorkstationAgents().data;
+function History({ record, open }: { record: Record_; open: boolean }) {
+  const agents = useWorkstationAgents(open).data;
   const name = (key: string) => agents?.find((a) => a.name === key)?.label ?? 'An agent';
   const c = record.consensus;
   const against = c?.votes.filter((v) => v.vote === 'disagree') ?? [];
@@ -158,8 +158,8 @@ function History({ record }: { record: Record_ }) {
       )}
       {c && (
         <div data-testid="intel-votes" data-agree={c.agree} data-disagree={c.disagree} className="pt-3 text-[13px]">
-          <p>{c.agree} of {c.agree + c.disagree} checks agree{against.length === 0 ? '.' : `, ${against.length} ${against.length === 1 ? 'does' : 'do'} not.`}{silent.length > 0 && ` ${silent.length} could not be read.`} <UiLink href="/intelligence?view=agents" className="text-accent hover:underline">See the agents</UiLink></p>
-          {against.length > 0 && <details className="pt-1"><summary className="cursor-pointer text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">Which agents do not agree</summary><ul className="pt-1">{against.map((v) => <li key={`${v.agent}${v.check}`} className="py-0.5">{name(v.agent)}, {CHECK_WORDS[v.check as CheckKey]?.toLowerCase() ?? v.label}: {plain(v.detail)}.</li>)}</ul></details>}
+          <p>{c.agree} of {c.agree + c.disagree} checks agree{against.length === 0 ? '.' : `, ${against.length} ${against.length === 1 ? 'does' : 'do'} not.`}{silent.length > 0 && ` ${silent.length} could not be read.`}{open && <>{' '}<UiLink href="/intelligence?view=agents" className="text-accent hover:underline">See the agents</UiLink></>}</p>
+          {open && against.length > 0 && <details className="pt-1"><summary className="cursor-pointer text-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent">Which agents do not agree</summary><ul className="pt-1">{against.map((v) => <li key={`${v.agent}${v.check}`} className="py-0.5">{name(v.agent)}, {CHECK_WORDS[v.check as CheckKey]?.toLowerCase() ?? v.label}: {plain(v.detail)}.</li>)}</ul></details>}
         </div>
       )}
     </>

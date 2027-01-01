@@ -204,6 +204,35 @@ export const INTELLIGENCE_PASSES: ReadonlyArray<PassTerm> = [
 ];
 
 /**
+ * ── THREE INTELLIGENCE PLANS ───────────────────────────────────────────────
+ *
+ * Owner decisions, 2027-01-01. Each is paid once for 28 days and does not
+ * renew; the price is shown by the day. GST is added at checkout. The agents
+ * open from Gold up. What is on sale is the server's answer
+ * (`INTELLIGENCE_PLANS_ON_SALE`), never this list.
+ */
+export type IntelligencePlanKey = 'basic' | 'gold' | 'premium';
+
+export interface IntelligencePlan {
+  key: IntelligencePlanKey;
+  /** The checkout item id, safe in URLs and metadata. */
+  id: string;
+  /** Database `Plan.code` a payment opens. */
+  planCode: string;
+  name: string;
+  days: 28;
+  /** Whole rupees, before GST. `priceInr` is what is charged. */
+  perDayInr: number;
+  priceInr: number;
+}
+
+export const INTELLIGENCE_PLANS: ReadonlyArray<IntelligencePlan> = [
+  { key: 'basic', id: 'intelligence_basic_28d', planCode: 'intelligence_basic', name: 'StartOva Intelligence Basic', days: 28, perDayInr: 25, priceInr: 700 },
+  { key: 'gold', id: 'intelligence_gold_28d', planCode: 'intelligence_gold', name: 'StartOva Intelligence Gold', days: 28, perDayInr: 49, priceInr: 1372 },
+  { key: 'premium', id: 'intelligence_premium_28d', planCode: 'intelligence_premium', name: 'StartOva Intelligence Premium', days: 28, perDayInr: 99, priceInr: 2772 },
+];
+
+/**
  * The Autonomous Paper Trading add-on. RETIRED 2026-12-30 by the owner: it comes
  * with StartOva Intelligence and is not sold. Kept so orders already made still
  * show what was bought; nothing on sale may read this list.

@@ -9,7 +9,8 @@ import {
   passDuration,
   passPerDayInr,
 } from '@startova/types';
-import { BILLING_ITEMS, LEARNING_ITEM, OFFERED_ITEMS, TRIAL_ITEM, billingItem, chargeFor, priceLabel } from './billing.catalog';
+import { BILLING_ITEMS, LEARNING_ITEM, TRIAL_ITEM, billingItem, chargeFor, priceLabel } from './billing.catalog';
+import { offeredItems } from './plans-on-sale';
 import { CheckoutService } from './checkout.service';
 
 describe('billing catalog', () => {
@@ -95,7 +96,7 @@ describe('StartOva Intelligence and Autonomous Paper Trading passes', () => {
   });
 
   it('lists only what can be bought: no Sentinel Pro term, no 7-day pass and no paper-trading add-on', () => {
-    const offered = OFFERED_ITEMS.map((i) => i.id);
+    const offered = offeredItems().map((i) => i.id);
     for (const legacy of ['sentinel_1m', 'sentinel_3m', 'sentinel_6m', TRIAL_ITEM.id, ...AUTONOMOUS_PAPER_PASSES.map((p) => p.id)]) {
       expect(offered).not.toContain(legacy);
       // Still resolvable, so existing subscriptions renew and their orders render.
@@ -121,8 +122,8 @@ describe('StartOva Intelligence and Autonomous Paper Trading passes', () => {
 });
 
 describe('checkout refuses what is not on sale, before any address or Stripe call', () => {
-  function service(prior: { status: string; itemId: string } | null = null) {
-    const entitlements = { check: vi.fn(async () => ({ allowed: true })) };
+  function service(prior: { status: string; itemId: string } | null = null, included = false) {
+    const entitlements = { check: vi.fn(async () => ({ allowed: true })), hasFullIntelligence: vi.fn(async () => included) };
     const billingOrder = { findUnique: async () => (prior ? { id: 'o1', userId: 'u1', kind: 'one_time', taxMinor: 0, taxBreakdown: [], ...prior } : null) };
     const prisma = { billingOrder, customerAddress: { findUnique: vi.fn(async () => null) } };
     const profile = { onBillingAddressChanged: () => undefined };
@@ -157,6 +158,33 @@ describe('checkout refuses what is not on sale, before any address or Stripe cal
     // What is still sold is opened again as before.
     const open = service({ status: 'pending', itemId: 'intelligence_daily' }).svc;
     expect(await open.create('u1', { itemId: 'intelligence_daily', idempotencyKey: 'k1' })).toMatchObject({ orderId: 'o1', status: 'pending' });
+  });
+
+  it('with Basic on sale: Basic passes the gate; the old passes, Learning, Gold and Premium do not', async () => {
+    vi.stubEnv('INTELLIGENCE_PLANS_ON_SALE', 'basic');
+    const { svc } = service();
+    const code = async (id: string) => (await svc.quote('u1', id).catch((e) => e)).getResponse().code;
+    expect(await code('intelligence_basic_28d')).toBe('billing_address_required');
+    for (const id of ['intelligence_daily', 'intelligence_monthly', 'learning_monthly', 'intelligence_gold_28d', 'intelligence_premium_28d']) expect(await code(id), id).toBe('item_not_sold');
+    expect(svc.catalog().items.map((i) => i.id)).toEqual(['intelligence_basic_28d']);
+    expect(svc.catalog().intelligencePlans.map((p) => p.state)).toEqual(['on_sale', 'coming', 'coming']);
+    // An old pass begun before is not opened again for payment; a paid one still answers. (A card form
+    // already on screen can still be sent, and what it pays for is honoured.)
+    const old = (status: string) => service({ status, itemId: 'intelligence_monthly' }).svc.create('u1', { itemId: 'intelligence_monthly', idempotencyKey: 'k1' });
+    expect((await old('pending').catch((e) => e)).getResponse().code).toBe('item_not_sold');
+    expect(await old('paid')).toMatchObject({ status: 'paid' });
+  });
+
+  it('sells no plan to somebody whose own plan already opens all of it: the paid days would run beside it', async () => {
+    vi.stubEnv('INTELLIGENCE_PLANS_ON_SALE', 'basic,gold');
+    const { svc, prisma } = service(null, true);
+    for (const id of ['intelligence_basic_28d', 'intelligence_gold_28d']) {
+      expect((await svc.quote('u1', id).catch((e) => e)).getResponse().code, id).toBe('already_included');
+      expect((await svc.create('u1', { itemId: id, idempotencyKey: 'k2' }).catch((e) => e)).getResponse().code, id).toBe('already_included');
+    }
+    expect(prisma.customerAddress.findUnique).not.toHaveBeenCalled();
+    vi.stubEnv('INTELLIGENCE_PLANS_ON_SALE', '');
+    expect((await svc.quote('u1', 'intelligence_daily').catch((e) => e)).getResponse().code).toBe('billing_address_required');
   });
 
   it('an Intelligence pass passes the gate', async () => {
