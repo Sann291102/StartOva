@@ -14,6 +14,7 @@ import { HybridKnowledgeService } from './knowledge/hybrid-knowledge.service';
 import { MarketContextService } from './market/market-context.service';
 import { OrchestratorService } from './orchestrator/orchestrator.service';
 import { ResearchCoordinatorService } from './orchestrator/research-coordinator';
+import { ModelChoiceService } from './models/model-choice.service';
 import { PersonaService } from './persona/persona.service';
 import { TaraToolsService } from './tools/tara-tools.service';
 
@@ -50,6 +51,7 @@ import { TaraToolsService } from './tools/tara-tools.service';
     HybridKnowledgeService,
     TaraToolsService,
     ResearchCoordinatorService,
+    ModelChoiceService,
     OrchestratorService,
   ],
   exports: [PersonaService, ComplianceGate, HybridKnowledgeService, TaraToolsService, ResearchCoordinatorService],

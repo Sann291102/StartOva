@@ -22,4 +22,20 @@ describe('a request to Claude', () => {
   it.each(['claude-haiku-4-5-20251001', 'claude-sonnet-4-6'])('%s is asked as before', async (model) => {
     expect(await bodyFor(model)).toMatchObject({ temperature: 0.3, max_tokens: 1200 });
   });
+
+  it('gets its own blocks back unchanged between two tool steps, the empty thinking too', async () => {
+    const own = [{ type: 'thinking', thinking: '', signature: 'sealed' }, { type: 'tool_use', id: 't1', name: 'get_quote', input: { symbol: 'NIFTY' } }];
+    const send = vi.fn(async (_url: string, _init: RequestInit) => new Response('{}', { status: 401 }));
+    vi.stubGlobal('fetch', send);
+    await expect(new AnthropicLlmProvider({ apiKey: 'not-a-key' }).complete({ messages: [
+      { role: 'user', content: 'NIFTY?' },
+      { role: 'assistant', content: '', toolCalls: [{ id: 't1', name: 'get_quote', arguments: '{"symbol":"NIFTY"}' }], carry: { provider: 'anthropic', content: own } },
+      { role: 'tool', toolCallId: 't1', content: 'a' },
+      { role: 'tool', toolCallId: 't2', content: 'b' },
+    ] })).rejects.toThrow('401');
+    const { messages } = JSON.parse(String(send.mock.calls[0]![1].body)) as { messages: unknown[] };
+    expect(messages[1]).toEqual({ role: 'assistant', content: own });
+    // All results of one step stand in one message: split over several, the model stops asking for several at once.
+    expect(messages[2]).toEqual({ role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 'a' }, { type: 'tool_result', tool_use_id: 't2', content: 'b' }] });
+  });
 });
