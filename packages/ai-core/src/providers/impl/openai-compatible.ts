@@ -44,23 +44,45 @@ export interface OpenAiCompatibleConfig {
  * <think> block. Split it off so callers get a clean answer in `text` and the
  * trace stays available for audit only.
  */
+const REASONING_TAGS = ['think', 'thinking', 'reasoning'] as const;
+
+/** Linear scan: a regex over model text can stall on a crafted `<think>` run. */
+function stripReasoningBlocks(content: string): { text: string; inline: string[] } {
+  const inline: string[] = [];
+  let text = '';
+  let i = 0;
+  const lower = content.toLowerCase();
+  while (i < content.length) {
+    let opened: { tag: string; at: number; openLen: number } | null = null;
+    for (const tag of REASONING_TAGS) {
+      const open = `<${tag}>`;
+      const at = lower.indexOf(open, i);
+      if (at !== -1 && (!opened || at < opened.at)) opened = { tag, at, openLen: open.length };
+    }
+    if (!opened) {
+      text += content.slice(i);
+      break;
+    }
+    text += content.slice(i, opened.at);
+    const close = `</${opened.tag}>`;
+    const closeAt = lower.indexOf(close, opened.at + opened.openLen);
+    if (closeAt === -1) {
+      // Unterminated tag: max_tokens cut the trace off mid-stream.
+      inline.push(content.slice(opened.at + opened.openLen).trim());
+      break;
+    }
+    inline.push(content.slice(opened.at + opened.openLen, closeAt).trim());
+    i = closeAt + close.length;
+  }
+  return { text: text.trim(), inline };
+}
+
 function splitReasoning(
   content: string,
   message: { reasoning?: string | null; reasoning_content?: string | null },
 ): { text: string; reasoning?: string } {
   const sibling = message.reasoning ?? message.reasoning_content ?? undefined;
-  const inline: string[] = [];
-  const stripped = content
-    .replace(/<(think|thinking|reasoning)>([\s\S]*?)<\/\1>/gi, (_m, _tag, body: string) => {
-      inline.push(body.trim());
-      return '';
-    })
-    // an unterminated <think> means max_tokens cut the trace off mid-stream
-    .replace(/<(think|thinking|reasoning)>[\s\S]*$/i, (m) => {
-      inline.push(m.replace(/^<[^>]+>/, '').trim());
-      return '';
-    })
-    .trim();
+  const { text: stripped, inline } = stripReasoningBlocks(content);
 
   const reasoning = [sibling?.trim(), ...inline].filter(Boolean).join('\n\n') || undefined;
   // Reasoning is NEVER promoted into `text`, even when the model burned its
