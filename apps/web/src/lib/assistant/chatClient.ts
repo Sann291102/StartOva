@@ -41,6 +41,8 @@ export interface ChatMeta {
   disclaimer: boolean;
   toolTraces?: ChatToolTrace[];
   research?: ChatResearchSummary | null;
+  generatedBy?: { kind: string; provider?: string; model?: string } | null;
+  citations?: Array<{ citation: string; title: string; source: string }>;
 }
 
 export interface AnsweredBy { label: string; seconds: number; costUsd: number }
@@ -58,6 +60,8 @@ export interface ChatDone {
   answeredBy?: AnsweredBy;
   /** What the model asks the page to do, a drawing for example. Checked by `validateAction` before it runs. */
   requestedActions?: Array<{ action: Record<string, unknown> }>;
+  generatedBy?: { kind: string; provider?: string; model?: string };
+  citations?: Array<{ citation: string; title: string; source: string }>;
 }
 
 /** The day's AI allowance is spent (`429 ai_quota_exhausted`). */
@@ -190,6 +194,7 @@ export async function streamChatTurn(
   handlers: {
     onMeta?: (meta: ChatMeta) => void;
     onToken?: (delta: string, accumulated: string) => void;
+    onStatus?: (text: string) => void;
   },
 ): Promise<ChatStreamResult> {
   const token = getToken();
@@ -250,7 +255,10 @@ export async function streamChatTurn(
       buffer = parsed.remainder;
 
       for (const evt of parsed.events) {
-        if (evt.event === 'meta' && evt.data && typeof evt.data === 'object') {
+        if (evt.event === 'status' && evt.data && typeof evt.data === 'object') {
+          const status = (evt.data as { text?: unknown }).text;
+          if (typeof status === 'string') handlers.onStatus?.(status);
+        } else if (evt.event === 'meta' && evt.data && typeof evt.data === 'object') {
           handlers.onMeta?.(evt.data as ChatMeta);
         } else if (evt.event === 'token' && evt.data && typeof evt.data === 'object') {
           const delta = (evt.data as { delta?: unknown }).delta;

@@ -54,8 +54,19 @@ export interface CompletionRequest {
   tools?: ToolSpec[];
   /** force JSON output when supported */
   jsonMode?: boolean;
+  /**
+   * A JSON Schema the answer must match. Preferred over `jsonMode` when the
+   * provider can enforce a schema; callers that need a stable object shape
+   * (Research AI) send this rather than hoping the prompt is obeyed.
+   */
+  jsonSchema?: { name: string; schema: Record<string, unknown> };
   stopSequences?: string[];
 }
+
+/** One event from `LlmProvider.stream`. Deltas are answer text only — never reasoning. */
+export type LlmStreamEvent =
+  | { type: 'delta'; text: string }
+  | { type: 'done'; response: CompletionResponse };
 
 export interface TokenUsage {
   /** everything that was read, the part from the cheaper memory included */

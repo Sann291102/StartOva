@@ -10,7 +10,6 @@ import {
 import {
   createProviderManager,
   loadProvidersConfigFromEnv,
-  type LlmProvider,
   type ProviderManager,
 } from '@startova/ai-core';
 import { ResearchService } from './research.service';
@@ -75,6 +74,31 @@ Return STRICT JSON, no markdown fence, of the form:
 {"sections":[{"heading":"<one of the given headings>","body":"<prose>"}]}
 Emit every heading you were given, in the order given.`;
 
+/** Enforced by the provider when it can take a schema; parseSections still checks the result. */
+export const RESEARCH_ANALYSIS_SCHEMA = {
+  name: 'research_analysis',
+  schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['sections'],
+    properties: {
+      sections: {
+        type: 'array',
+        minItems: 1,
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['heading', 'body'],
+          properties: {
+            heading: { type: 'string', enum: [...SECTIONS] },
+            body: { type: 'string' },
+          },
+        },
+      },
+    },
+  },
+} as const;
+
 @Injectable()
 export class ResearchAnalysisService {
   private readonly logger = new Logger(ResearchAnalysisService.name);
@@ -87,13 +111,13 @@ export class ResearchAnalysisService {
 
   /**
    * Provider construction is lazy and failure-tolerant: with no AI key
-   * configured, `getLlm()` throws, and that must surface as "AI analysis is
-   * unavailable" on one card rather than as a boot failure or a 500.
+   * configured, the manager has no LLM, and that must surface as "AI analysis
+   * is unavailable" on one card rather than as a boot failure or a 500.
    */
-  private llm(): LlmProvider | null {
+  private llm(): ProviderManager | null {
     try {
       this.manager ??= createProviderManager(loadProvidersConfigFromEnv());
-      return this.manager.getLlm();
+      return this.manager.getAllLlms().length > 0 ? this.manager : null;
     } catch {
       return null;
     }
@@ -133,12 +157,14 @@ export class ResearchAnalysisService {
 
     let raw: string;
     let model = 'unknown';
+    let servedProvider = 'unknown';
     try {
-      const response = await llm.complete({
+      const response = await llm.completeWithFallback({
         tier: 'balanced',
         temperature: 0.2,
         maxTokens: 1400,
         jsonMode: true,
+        jsonSchema: RESEARCH_ANALYSIS_SCHEMA,
         messages: [
           { role: 'system', content: SYSTEM_PROMPT },
           {
@@ -159,6 +185,7 @@ export class ResearchAnalysisService {
       spend.tokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);
       raw = response.text;
       model = response.servedBy.model;
+      servedProvider = response.servedBy.provider;
     } catch (err) {
       this.logger.warn(`analysis failed for ${symbol}: ${err instanceof Error ? err.message : String(err)}`);
       return unavailable(
@@ -176,7 +203,7 @@ export class ResearchAnalysisService {
     }
 
     const prov = {
-      source: `${llm.name}:${model}`,
+      source: `${servedProvider}:${model}`,
       sourceTimestamp: null,
       fetchedAt: new Date().toISOString(),
     };
@@ -186,7 +213,7 @@ export class ResearchAnalysisService {
         sections,
         evidence,
         model,
-        provider: llm.name,
+        provider: servedProvider,
         generatedAt: new Date().toISOString(),
         disclaimer:
           'This is a summary of the verified financial data listed as evidence, produced by a language model. It contains no rating, no score and no recommendation, and it is not investment advice.',

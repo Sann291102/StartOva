@@ -4,6 +4,7 @@ import {
   OpenAiCompatibleEmbeddingProvider,
   OpenAiCompatibleLlmProvider,
 } from './impl/openai-compatible';
+import { OpenAiResponsesProvider } from './impl/openai-responses';
 import { VoyageEmbeddingProvider } from './impl/voyage';
 import {
   AnthropicWebSearchProvider,
@@ -28,6 +29,8 @@ export interface ProvidersConfig {
   selection: ProviderSelection;
   anthropic?: { apiKey: string; baseUrl?: string; models?: TierModels };
   openai?: { apiKey: string; baseUrl?: string; models?: TierModels; embeddingModel?: string; embeddingDim?: number };
+  /** Grok. Registered when `XAI_API_KEY` is set; not first in the default LLM order. */
+  xai?: { apiKey: string; baseUrl?: string; models?: TierModels; timeoutMs?: number };
   nvidiaNim?: {
     apiKey?: string;
     baseUrl?: string;
@@ -54,6 +57,8 @@ const ANTHROPIC_DEFAULT_MODELS: TierModels = {
   deep: 'claude-opus-4-8',
 };
 const OPENAI_DEFAULT_MODELS: TierModels = { fast: 'gpt-4o-mini', balanced: 'gpt-4o', deep: 'o3' };
+/** Same id the Tara model picker uses. Override per tier with XAI_MODEL_FAST / _BALANCED / _DEEP. */
+const XAI_DEFAULT_MODELS: TierModels = { fast: 'grok-4.7', balanced: 'grok-4.7', deep: 'grok-4.7' };
 /**
  * Measured on the NIM free tier 2026-07-23, not chosen by parameter count.
  * `meta/llama-3.2-3b-instruct` was the previous `fast` default and is NOT safe
@@ -129,6 +134,18 @@ export function createProviderManager(config: ProvidersConfig): ProviderManager 
       );
     }
   }
+  if (config.xai) {
+    manager.registerLlm(
+      new OpenAiResponsesProvider({
+        name: 'xai',
+        baseUrl: config.xai.baseUrl ?? 'https://api.x.ai/v1',
+        apiKey: config.xai.apiKey,
+        model: (config.xai.models ?? XAI_DEFAULT_MODELS).balanced,
+        models: config.xai.models ?? XAI_DEFAULT_MODELS,
+        timeoutMs: config.xai.timeoutMs ?? 60_000,
+      }),
+    );
+  }
   if (config.ollama) {
     manager.registerLlm(
       new OpenAiCompatibleLlmProvider({
@@ -166,7 +183,7 @@ export function createProviderManager(config: ProvidersConfig): ProviderManager 
  * boots ai-core. Missing keys simply mean that provider isn't registered.
  *
  *   AI_LLM_ORDER / AI_EMBEDDING_ORDER / AI_RESEARCH_ORDER  comma-separated
- *   ANTHROPIC_API_KEY, OPENAI_API_KEY, NVIDIA_NIM_API_KEY (+ NVIDIA_NIM_BASE_URL),
+ *   ANTHROPIC_API_KEY, OPENAI_API_KEY, XAI_API_KEY, NVIDIA_NIM_API_KEY (+ NVIDIA_NIM_BASE_URL),
  *   OLLAMA_BASE_URL, VOYAGE_API_KEY, TAVILY_API_KEY, BRAVE_API_KEY, FIRECRAWL_API_KEY
  *
  * NIM tuning (all optional): NVIDIA_NIM_MODEL_FAST / _BALANCED / _DEEP pin a
@@ -205,6 +222,7 @@ export function loadProvidersConfigFromEnv(env: Record<string, string | undefine
 
   const anthropicModels = tierModels('ANTHROPIC', ANTHROPIC_DEFAULT_MODELS);
   const openaiModels = tierModels('OPENAI', OPENAI_DEFAULT_MODELS);
+  const xaiModels = tierModels('XAI', XAI_DEFAULT_MODELS);
   const nimModels = tierModels('NVIDIA_NIM', NIM_DEFAULT_MODELS);
   const ollamaModels = tierModels('OLLAMA', OLLAMA_DEFAULT_MODELS);
 
@@ -236,6 +254,16 @@ export function loadProvidersConfigFromEnv(env: Record<string, string | undefine
             apiKey: env.OPENAI_API_KEY.trim(),
             ...(openaiModels ? { models: openaiModels } : {}),
             embeddingModel: env.OPENAI_EMBEDDING_MODEL ?? 'text-embedding-3-small',
+          },
+        }
+      : {}),
+    ...(env.XAI_API_KEY?.trim()
+      ? {
+          xai: {
+            apiKey: env.XAI_API_KEY.trim(),
+            ...(env.XAI_BASE_URL?.trim() ? { baseUrl: env.XAI_BASE_URL.trim() } : {}),
+            ...(xaiModels ? { models: xaiModels } : {}),
+            ...(env.XAI_TIMEOUT_MS ? { timeoutMs: Number(env.XAI_TIMEOUT_MS) } : {}),
           },
         }
       : {}),

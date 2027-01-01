@@ -1,5 +1,5 @@
 import type { LlmProvider } from '../providers/interfaces';
-import type { CompletionRequest, CompletionResponse } from '../providers/types';
+import type { CompletionRequest, CompletionResponse, LlmStreamEvent } from '../providers/types';
 import { currentTelemetryContext, emitAiCall } from './bus';
 
 /**
@@ -75,6 +75,51 @@ export function instrumentLlmProvider(
       return provider.name;
     },
     healthCheck: () => provider.healthCheck(),
+    ...(provider.stream
+      ? {
+          async *stream(request: CompletionRequest): AsyncIterable<LlmStreamEvent> {
+            const ctx = currentTelemetryContext();
+            const startedAt = Date.now();
+            try {
+              let last: CompletionResponse | undefined;
+              for await (const event of provider.stream!(request)) {
+                if (event.type === 'done') last = event.response;
+                yield event;
+              }
+              const promptTokens = last?.usage?.inputTokens ?? 0;
+              const completionTokens = last?.usage?.outputTokens ?? 0;
+              const model = last?.servedBy?.model ?? request.model ?? 'unknown';
+              emitAiCall({
+                system: defaults.system ?? ctx.system ?? 'unknown',
+                agent: defaults.agent ?? 'unattributed',
+                provider: last?.servedBy?.provider ?? provider.name,
+                model,
+                tier: request.tier,
+                promptTokens,
+                completionTokens,
+                costUsd: estimateCostUsd(model, promptTokens, completionTokens, last?.usage?.cachedInputTokens),
+                latencyMs: Date.now() - startedAt,
+                status: last?.stopReason === 'max_tokens' ? 'fallback' : 'ok',
+              });
+            } catch (err) {
+              emitAiCall({
+                system: defaults.system ?? ctx.system ?? 'unknown',
+                agent: defaults.agent ?? 'unattributed',
+                provider: provider.name,
+                model: request.model ?? 'unknown',
+                tier: request.tier,
+                promptTokens: 0,
+                completionTokens: 0,
+                costUsd: 0,
+                latencyMs: Date.now() - startedAt,
+                status: isTimeout(err) ? 'timeout' : 'error',
+                error: err instanceof Error ? err.message : String(err),
+              });
+              throw err;
+            }
+          },
+        }
+      : {}),
     async complete(request: CompletionRequest): Promise<CompletionResponse> {
       const ctx = currentTelemetryContext();
       const startedAt = Date.now();
