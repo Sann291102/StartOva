@@ -24,6 +24,8 @@ import { PaperExecutionService } from '../paper-execution/paper-execution.servic
 import { PositionManagerService } from '../paper-execution/position-manager.service';
 import { ZoneBookService } from '../paper-execution/zone-book.service';
 import { SECURITY } from '../swagger/swagger.setup';
+import { llmAvailable, probeHttp, siblingHealthUrl, startovaAiHealthUrl } from '../common/runtime-deps';
+import { readTaraEvalLastResult } from '../common/tara-eval-result';
 import { TelemetryService } from '../telemetry/telemetry.service';
 import { NoReason, ReasonWhen, Right, mayDo, type AdminActor } from './operator/operator-rights';
 
@@ -389,8 +391,27 @@ export class AdminController {
 
   @Right('look')
   @Get('health')
-  health() {
-    return this.admin.health();
+  async health() {
+    // Extra probes live here, not on AdminService: ControlModule constructs
+    // AdminService with Prisma alone, and a new constructor dependency would
+    // take the control plane down at boot.
+    const base = await this.admin.health();
+    const [sentinel, marketData, startovaAi] = await Promise.all([
+      probeNamed('sentinel', siblingHealthUrl('SENTINEL_SERVICE_URL', '4010')),
+      probeNamed('market-data', siblingHealthUrl('MARKET_DATA_URL', process.env.MARKET_DATA_PORT || '4021')),
+      probeNamed('startova-ai', startovaAiHealthUrl()),
+    ]);
+    return {
+      ...base,
+      services: [...base.services, sentinel, marketData, startovaAi],
+      llm: { available: llmAvailable() },
+    };
+  }
+
+  @Right('look')
+  @Get('ai/eval')
+  taraEval() {
+    return readTaraEvalLastResult();
   }
 
   // ------------------------------------------------------------- api calls
@@ -1282,4 +1303,16 @@ interface StreamResponse {
   writeHead(status: number, headers: Record<string, string>): void;
   write(chunk: string): boolean;
   end(): void;
+}
+
+async function probeNamed(name: string, url: string | null) {
+  const startedAt = Date.now();
+  const result = await probeHttp(url);
+  return {
+    name,
+    status: result.ok ? ('up' as const) : ('down' as const),
+    latencyMs: result.latencyMs || Date.now() - startedAt,
+    ...(result.brain ? { brain: result.brain } : {}),
+    ...(result.ok ? {} : { error: result.error ?? 'unavailable' }),
+  };
 }

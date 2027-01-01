@@ -1,6 +1,7 @@
 import { Controller, Get, Res } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PrismaService } from './prisma/prisma.service';
+import { llmAvailable, probeHttp, startovaAiHealthUrl } from './common/runtime-deps';
 
 /**
  * Liveness, readiness and dependency reporting.
@@ -64,14 +65,18 @@ export class HealthController {
    * stop routing to it without the orchestrator also killing it.
    */
   @Get('ready')
-  @ApiOperation({ summary: 'Readiness. 503 while the database is unreachable.' })
+  @ApiOperation({ summary: 'Readiness. 503 while the database is unreachable. LLM and startova-ai are reported, not used as the kill signal.' })
   async ready(@Res({ passthrough: true }) res: { status(code: number): unknown }) {
-    const database = await this.probeDatabase();
+    const [database, startovaAi] = await Promise.all([
+      this.probeDatabase(),
+      probeHttp(startovaAiHealthUrl()),
+    ]);
+    const llm = { ok: llmAvailable() };
     if (!database.ok) res.status(503);
     return {
       ok: database.ok,
       service: 'startova-backend',
-      checks: { database },
+      checks: { database, llm, startovaAi },
       timestamp: new Date().toISOString(),
     };
   }

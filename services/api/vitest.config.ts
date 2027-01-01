@@ -434,6 +434,10 @@ export default defineConfig({
       'src/admin/console/console.db.spec.ts',
       // Rate limiting: the global bucket really is global, and probes are exempt.
       'src/common/throttling.spec.ts',
+      'src/common/redis-throttler.storage.spec.ts',
+      'src/common/runtime-deps.spec.ts',
+      'src/common/tara-eval-result.spec.ts',
+      'src/health.controller.spec.ts',
       // Background timers run on exactly one instance (the horizontal-scaling gate).
       'src/common/leader-election.spec.ts',
       // Fundamental research: the vendor normalizer, the ratio engine and the

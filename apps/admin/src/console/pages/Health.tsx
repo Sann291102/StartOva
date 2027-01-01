@@ -51,7 +51,11 @@ export function Health() {
           ]} />}</Wait></Section>
           {me.may('audit') && <Section title="Sign-ins, 24 h" actions={<To href="/audit?group=signin">Audit</To>}><Wait read={signins} what="The sign-ins">{() => <KeyValue items={[{ label: 'Good', value: count(of('user.login.success')) }, { label: 'Refused', value: count(of('user.login.failure', 'user.login.locked')) }]} />}</Wait></Section>}
           <Section title="This server"><Wait read={server} what="The server">{(h) => <KeyValue items={[
-            { label: 'Database', value: h.services.every((s) => s.status === 'up') ? <State tone="good">Up, {took(h.services[0]?.latencyMs)}</State> : <State tone="bad">Not answering</State> },
+            ...h.services.map((s) => ({
+              label: s.name === 'postgres' ? 'Database' : s.name === 'startova-ai' ? 'StartOva AI' : s.name === 'market-data' ? 'Market data' : s.name === 'sentinel' ? 'Sentinel' : s.name,
+              value: s.status === 'up' ? <State tone="good">Up, {took(s.latencyMs)}{s.brain ? ` · ${s.brain}` : ''}</State> : <State tone="bad">{s.error === 'unconfigured' ? 'No URL configured' : 'Not answering'}</State>,
+            })),
+            { label: 'Language model', value: h.llm?.available ? <State tone="good">Available</State> : <State tone="bad">None configured</State> },
             { label: 'Running for', value: long(h.uptimeSeconds * 1000) }, { label: 'Memory', value: `${count(h.memoryMb)} MB` }, { label: 'Failed requests, 5 min', value: h.serverErrorsLast5m < 0 ? 'Not measured' : count(h.serverErrorsLast5m) },
             { label: 'Oldest waiting order', value: h.oldestPendingOrder ? ago(h.oldestPendingOrder.placedAt) : 'None' }, { label: 'Runtime', value: `Node ${h.nodeVersion.replace(/^v/, '')}` },
           ]} />}</Wait></Section>
