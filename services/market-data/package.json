@@ -25,9 +25,9 @@
     "dhan:supervise": "ts-node -T --project tsconfig.scripts.json scripts/dhan-supervisor.ts"
   },
   "dependencies": {
-    "@nestjs/common": "^11.2.15",
-    "@nestjs/core": "^11.2.15",
-    "@nestjs/platform-express": "^11.2.15",
+    "@nestjs/common": "^11.2.16",
+    "@nestjs/core": "^11.2.16",
+    "@nestjs/platform-express": "^11.2.16",
     "@prisma/client": "^5.22.0",
     "@startova/market-data": "*",
     "@startova/database": "*",
