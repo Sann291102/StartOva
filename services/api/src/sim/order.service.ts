@@ -410,7 +410,7 @@ export class OrderService {
         // DisciplineOverride.tokenNonce and rolls this order back with it.
         await this.discipline.recordPlacement(tx, disciplinePlan);
         const done = await this.executeFill(tx, order, instrument, fillPrice, input.quantity, price.ltp, price.previousClose);
-        if (opens) await this.discipline.refuseDuringPause(tx, userId, order.id);
+        if (opens && disciplinePlan.mayPause) await this.discipline.refuseDuringPause(tx, userId, order.id);
         return done;
       });
       if (!filled) return this.rejectNewOrder(userId, instrument, input, productType, validity, 'Insufficient margin');
@@ -472,7 +472,7 @@ export class OrderService {
       // never cost the person a trade of their day.
       if (intent === 'open') {
         await this.discipline.recordPlacement(tx, disciplinePlan);
-        await this.discipline.refuseDuringPause(tx, userId);
+        if (disciplinePlan.mayPause) await this.discipline.refuseDuringPause(tx, userId);
       }
       return order;
     });

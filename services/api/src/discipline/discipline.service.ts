@@ -81,6 +81,8 @@ export interface DisciplinePlan {
   sessionId: string | null;
   /** Set only when this placement is being let through on a consumed override. */
   override: { limitType: DisciplineLimitType; reason: string; tokenNonce: string } | null;
+  /** False when this person has no pause after a loss, so that phase 2 need not look for one. */
+  mayPause: boolean;
   userId: string;
 }
 
@@ -271,15 +273,17 @@ export class DisciplineService {
     // Closing a position does not start the person's day: it may be an agent's work.
     const session = intent === 'reduce' ? await this.findSession(userId, istDateKey(at)) : await this.openDay(userId, at);
 
-    if (!session) return { userId, sessionId: null, override: null };
-    if (intent === 'reduce') return { userId, sessionId: session.id, override: null };
+    // A closing order without a day: whether there are rules was not asked.
+    if (!session) return { userId, sessionId: null, override: null, mayPause: intent === 'reduce' };
+    const mayPause = session.pauseMinutes > 0;
+    if (intent === 'reduce') return { userId, sessionId: session.id, override: null, mayPause };
 
     // Before the limits: nobody writes a reason for an order that has to wait anyway.
     const pause = await this.pauseOf(this.prisma, session, at);
     if (pause) throw pauseRefusal(pause.end);
 
     const breach = evaluateBreach(this.toLimits(session), at);
-    if (!breach) return { userId, sessionId: session.id, override: null };
+    if (!breach) return { userId, sessionId: session.id, override: null, mayPause };
 
     // Breached. Either the trader has already sat through the prompt and typed
     // a reason, or they are about to.
@@ -302,6 +306,7 @@ export class DisciplineService {
     return {
       userId,
       sessionId: session.id,
+      mayPause,
       override: {
         limitType: breach.limitType as DisciplineLimitType,
         reason: (override.reason ?? '').trim(),
