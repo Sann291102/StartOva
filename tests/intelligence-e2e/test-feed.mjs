@@ -14,6 +14,8 @@
  * `/test/setup?symbol=TESTTWO` gives a symbol (and its options) the candles of one complete setup of the
  * institutional rulebook, whose return to the block is at noon of the newest trading day; `&off=1` takes it back.
  *
+ * With `TEST_FUND=1` there is the fund NIFTYBEES too, which the Quant bots trade.
+ *
  * Run: node test-feed.mjs [port] [many] [closed], and point DHAN_LIVE_URL and FEED_PROXY_TARGET
  * of an isolated stack at it. With `many` there are 205 more TEST stocks, some ETFs
  * and commodities, to look at full pages and to measure them. The four indices have an
@@ -95,7 +97,7 @@ const snapshot = () => ({
   marketOpen: openNow,
   indices: [quote('NIFTY', 10_100, 10_000), quote('BANKNIFTY', 19_800, 20_000), quote('SENSEX', 30_000), quote('FINNIFTY', 9_090, 9_000), quote('INDIAVIX', 10)],
   sectors: [quote('NIFTYIT', 5_100, 5_000), quote('NIFTYPHARMA', 4_950, 5_000)],
-  stocks: [...FIRST.map(([s, ltp, before]) => quote(s, ltp, before)), ...crowd('TEST', 205)].map(move), etfs: crowd('TESTETF', 40),
+  stocks: [...FIRST.map(([s, ltp, before]) => quote(s, ltp, before)), ...crowd('TEST', 205)].map(move), etfs: [...crowd('TESTETF', 40), ...(process.env.TEST_FUND ? [quote('NIFTYBEES', 275)] : [])],
   commodities: many ? [quote('GOLD', 96_550, 96_250), quote('SILVER', 91_205, 91_590), quote('CRUDEOIL', 6_124, 6_056), quote('NATURALGAS', 248.3, 253.1), quote('COPPER', 850)] : [], display,
 });
 
@@ -264,10 +266,11 @@ createServer((req, res) => {
   if (url.pathname === '/instrument') {
     const symbol = (url.searchParams.get('symbol') ?? '').toUpperCase();
     if (LOTS[symbol]) return json({ instrument: { symbol, displayName: `Test data ${symbol}`, tradingSymbol: symbol, exchange: symbol === 'SENSEX' ? 'BSE' : 'NSE', exchangeSegment: 'IDX_I', securityId: symbol, instrumentType: 'INDEX', isin: null, lotSize: 1, derivativeLotSize: LOTS[symbol], tickSize: 0.05, expiryDate: null } });
-    const known = snapshot().stocks.some((q) => q.symbol === symbol);
+    const fund = snapshot().etfs.some((q) => q.symbol === symbol);
+    const known = fund || snapshot().stocks.some((q) => q.symbol === symbol);
     return json({
       instrument: known
-        ? { symbol, displayName: `Test data ${symbol}`, tradingSymbol: symbol, exchange: 'NSE', exchangeSegment: 'NSE_EQ', securityId: symbol, instrumentType: 'EQUITY', isin: null, lotSize: 1, derivativeLotSize: null, tickSize: 0.05, expiryDate: null }
+        ? { symbol, displayName: `Test data ${symbol}`, tradingSymbol: symbol, exchange: 'NSE', exchangeSegment: 'NSE_EQ', securityId: symbol, instrumentType: fund ? 'ETF' : 'EQUITY', isin: null, lotSize: 1, derivativeLotSize: null, tickSize: 0.05, expiryDate: null }
         : null,
     });
   }

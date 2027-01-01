@@ -10,6 +10,7 @@ import { useIntelligenceAccess, usePipeline } from '@/lib/intelligence/api';
 import { useIntelligenceLive, useLiveState } from '@/lib/intelligence/live';
 import { matchStocks, sectorMoves, setupCounts } from '@/lib/intelligence/stage/filter';
 import { missingHistory } from '@/lib/intelligence/stage/response';
+import { useQuantBots } from '@/lib/intelligence/quantBots';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { Footprint, FootprintTools } from '../footprint/Footprint';
@@ -26,6 +27,7 @@ import { useStageDay } from './useStageDay';
 const InstitutionalTraders = dynamic(() => import('./InstitutionalTraders').then((m) => m.InstitutionalTraders), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 /** Comes with the Agents view, and draws nothing where it is not open. */
 const OwnAgents = dynamic(() => import('@/components/agents/OwnAgents').then((m) => m.OwnAgents), { ssr: false });
+const QuantBots = dynamic(() => import('./QuantBots').then((m) => m.QuantBots), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 const Motion = dynamic(() => import('../motion/Motion').then((m) => m.Motion), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 
 /** A symbol in a link: the characters the API accepts for a record. */
@@ -147,7 +149,7 @@ function Screen() {
 
   let body: ReactNode;
   if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} />;
-  else if (view === 'agents') body = <Agents day={day} onOpen={open} />;
+  else if (view === 'agents') body = <AgentsParts part={params.get('part')} onPart={(part) => set({ part }, true)}><Agents day={day} onOpen={open} /></AgentsParts>;
   else if (view === 'institutional') body = <InstitutionalTraders onOpen={open} />;
   else if (view === 'footprint') body = <Footprint key={opened?.key ?? stock ?? ''} shade={dark ? 'dark' : 'light'} phone={phone} stock={opened ? null : stock} opened={opened} onOpened={(key, time) => set({ key, time, stock: null }, true)} stocks={day.stocks} waiting={q.isPending} onAll={() => set({ stock: null, key: null, time: null }, true)} onOpen={open} />;
   else if (view === 'motion') body = <Motion phone={phone} dark={dark} onOpen={open} />;
@@ -196,6 +198,18 @@ function Screen() {
       {body}
       {view === 'list' && tools && <p className="py-3 text-[12px] text-muted">{foot}</p>}
     </div>
+  );
+}
+
+/** Overview, and the Quant bots where they are open to this account. */
+function AgentsParts({ part, onPart, children }: { part: string | null; onPart: (part: string | null) => void; children: ReactNode }) {
+  const q = useQuantBots(), asked = part === 'bots';
+  if (!q.data) return asked && q.isPending ? <Skeleton className="h-[560px] w-full" /> : children;
+  return (
+    <>
+      <div className="pt-2"><SegmentedControl label="Part of Agents" value={asked ? 'bots' : 'overview'} onChange={(v) => onPart(v === 'bots' ? 'bots' : null)} options={[{ value: 'overview', label: 'Overview' }, { value: 'bots', label: 'Quant bots' }]} /></div>
+      {asked ? <QuantBots /> : children}
+    </>
   );
 }
 

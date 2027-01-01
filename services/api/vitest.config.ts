@@ -28,6 +28,9 @@ export default defineConfig({
     // default) every DB spec skips and files stay parallel.
     fileParallelism: !process.env.TEST_DATABASE_URL,
     include: [
+      // The Quant bots: their calendar and book, and a whole life of a trade on a real database.
+      'src/quant-bots/quant-bots.spec.ts',
+      'src/quant-bots/quant-bots.db.spec.ts',
       // Every body a route reads is checked, read from the code itself.
       'src/common/checked-bodies.spec.ts',
       'src/common/storable-text.spec.ts',
