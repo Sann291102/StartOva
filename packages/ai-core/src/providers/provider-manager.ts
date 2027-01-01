@@ -1,6 +1,6 @@
 import { instrumentLlmProvider } from '../telemetry/instrument';
 import { EmbeddingProvider, LlmProvider, ResearchProvider } from './interfaces';
-import type { CompletionRequest, CompletionResponse } from './types';
+import type { CompletionRequest, CompletionResponse, LlmStreamEvent } from './types';
 
 function isRetryableError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
@@ -123,6 +123,55 @@ export class ProviderManager {
     throw new Error(`All configured LLM providers failed. ${errors.join(' | ')}`);
   }
 
+  /**
+   * Stream with the same failover as `completeWithFallback`. A provider that
+   * cannot stream is asked with `complete` and its answer is yielded as one
+   * delta, so callers can always consume tokens.
+   *
+   * Failover happens only before the first token. Once a provider has started
+   * answering, a mid-stream failure is thrown rather than mixed with another
+   * company's tokens.
+   */
+  async *streamWithFallback(
+    request: CompletionRequest,
+    opts: { maxRetriesPerProvider?: number; baseBackoffMs?: number } = {},
+  ): AsyncIterable<LlmStreamEvent> {
+    const candidates = this.getAllLlms();
+    if (candidates.length === 0) {
+      throw new ProviderNotAvailableError('LLM', this.selection.llm);
+    }
+    const maxRetries = opts.maxRetriesPerProvider ?? 1;
+    const baseBackoffMs = opts.baseBackoffMs ?? 400;
+    const errors: string[] = [];
+
+    for (const provider of candidates) {
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        let started = false;
+        try {
+          const source = provider.stream
+            ? provider.stream(request)
+            : completeAsStream(provider, request);
+          for await (const event of source) {
+            started = true;
+            yield event;
+          }
+          return;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          errors.push(`${provider.name}[#${attempt + 1}]: ${msg}`);
+          if (started) throw err;
+          if (attempt < maxRetries && isRetryableError(err)) {
+            const jitter = Math.floor(Math.random() * 150);
+            await sleep(baseBackoffMs * Math.pow(2, attempt) + jitter);
+            continue;
+          }
+          break;
+        }
+      }
+    }
+    throw new Error(`All configured LLM providers failed. ${errors.join(' | ')}`);
+  }
+
   getEmbedding(): EmbeddingProvider {
     return this.pick('embedding', this.selection.embedding, this.embedders);
   }
@@ -145,4 +194,10 @@ export class ProviderManager {
     }
     throw new ProviderNotAvailableError(capability, order);
   }
+}
+
+async function* completeAsStream(provider: LlmProvider, request: CompletionRequest): AsyncIterable<LlmStreamEvent> {
+  const response = await provider.complete(request);
+  if (response.text) yield { type: 'delta', text: response.text };
+  yield { type: 'done', response };
 }

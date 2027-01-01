@@ -164,6 +164,19 @@ describe('OrchestratorService', () => {
     expect(res.compliance.decision).toBe('block');
     expect(res.reply).toBe(ComplianceGate.BLOCKED_REPLY);
   });
+
+  it('refuses an unsourced concept instead of asking a model to improvise', async () => {
+    const { svc } = makeOrchestrator({
+      text: 'A liquidity void is a zone with no trading.',
+      toolCalls: [],
+      usage: { inputTokens: 10, outputTokens: 10 },
+      stopReason: 'end',
+      servedBy: { provider: 'fake', model: 'b' },
+    });
+    const res = await svc.ask({ userId: 'u-1', text: 'What is a liquidity void?' });
+    expect(res.reply).toMatch(/can't explain|cannot explain|won't improvise/i);
+    expect(res.generatedBy?.kind).toBe('deterministic');
+  });
 });
 
 describe('an earlier turn in the prompt', () => {

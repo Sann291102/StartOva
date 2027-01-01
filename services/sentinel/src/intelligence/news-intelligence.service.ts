@@ -75,7 +75,12 @@ export class NewsIntelligenceService {
   private async classifyAndPersist(news: NewsItem[]) {
     let classifier: NewsEventClassifier;
     try {
-      classifier = new NewsEventClassifier(this.providers.getLlm());
+      if (this.providers.getAllLlms().length === 0) throw new ProviderNotAvailableError('LLM', []);
+      classifier = new NewsEventClassifier({
+        name: 'failover',
+        complete: (request) => this.providers.completeWithFallback(request),
+        healthCheck: async () => true,
+      });
     } catch (err) {
       if (err instanceof ProviderNotAvailableError) {
         // no LLM configured — treat everything as unclassified OTHER

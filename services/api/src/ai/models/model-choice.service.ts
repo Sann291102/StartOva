@@ -87,7 +87,19 @@ export class ModelChoiceService {
     if (!model) throw new BadRequestException('There is no model with this name.');
     const provider = this.providers.get(model.provider);
     if (!provider) throw new ConflictException(`${model.company} is not connected on this server.`);
-    return { model, llm: { name: provider.name, healthCheck: () => provider.healthCheck(), complete: (request) => this.ask(model, provider, request) } };
+    return {
+      model,
+      llm: {
+        name: provider.name,
+        healthCheck: () => provider.healthCheck(),
+        complete: (request) => this.ask(model, provider, request),
+        ...(provider.stream
+          ? {
+              stream: (request) => this.streamAsk(model, provider, request),
+            }
+          : {}),
+      },
+    };
   }
 
   /** One short real question. It costs a little, so it runs on a press and never by itself. */
@@ -99,6 +111,18 @@ export class ModelChoiceService {
       return { ...this.row(model), costUsd: estimateCostUsd(r.servedBy.model, r.usage.inputTokens, r.usage.outputTokens, r.usage.cachedInputTokens) };
     } catch {
       return this.row(model);
+    }
+  }
+
+  private async *streamAsk(model: ChatModel, provider: LlmProvider, request: CompletionRequest) {
+    const from = Date.now();
+    const note = (s: Pick<ModelState, 'state' | 'failure'>) => this.last.set(model.id, { ...s, at: new Date().toISOString(), seconds: Math.round((Date.now() - from) / 100) / 10 });
+    try {
+      for await (const event of provider.stream!({ ...request, model: model.id })) yield event;
+      note({ state: 'works' });
+    } catch (err) {
+      note({ state: 'failed', failure: failureOf(err) });
+      throw err;
     }
   }
 

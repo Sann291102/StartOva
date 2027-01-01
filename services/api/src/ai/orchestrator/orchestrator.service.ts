@@ -12,6 +12,7 @@ import {
   type CompletionRequest,
   type CompletionResponse,
   type LlmProvider,
+  type LlmStreamEvent,
   type PromptLibrary,
   type ProviderManager,
 } from '@startova/ai-core';
@@ -20,6 +21,8 @@ import { ComplianceGate } from '../compliance/compliance.gate';
 import { chartPromptBlock, istTime, type ChartReading } from '../context/chart-reading';
 import { digest } from '../context/digest';
 import { ConversationService, type ThreadChoice } from '../conversation/conversation.service';
+import { HybridKnowledgeService } from '../knowledge/hybrid-knowledge.service';
+import { matchCuratedConcepts } from '../knowledge/curated-concepts';
 import { MarketContextService, type MarketEvidence } from '../market/market-context.service';
 import { FAILURE_WORDS, type ChosenModel } from '../models/model-choice.service';
 import { PersonaService } from '../persona/persona.service';
@@ -87,12 +90,20 @@ export interface AskResult {
   degraded?: boolean;
   disclaimer?: boolean;
   answeredBy?: AnsweredBy;
+  /** Who wrote the text: a model, a cited concept, or deterministic copy. */
+  generatedBy?: { kind: 'model' | 'cited-concept' | 'deterministic'; provider?: string; model?: string };
+  citations?: Array<{ citation: string; title: string; source: string }>;
+}
+
+export interface AskHooks {
+  onStatus?: (text: string) => void;
+  onToken?: (delta: string) => void;
 }
 
 /** A thinking model needs longer for its steps than the everyday ones. */
 const CHOSEN_LOOP_MS = 90_000;
 
-interface Spend { tokens: number; modelCalled: boolean; costUsd: number; model: string | null }
+interface Spend { tokens: number; modelCalled: boolean; costUsd: number; model: string | null; provider: string | null }
 /** What several sources said about one question, and how they fit together. */
 interface Gathered { envelopes: ToolEnvelope<unknown>[]; summary: ResearchBundleSummary | null; about?: string | null }
 
@@ -107,6 +118,12 @@ export function earlierTurn({ role, content, createdAt, provenance }: EarlierTur
   const page = role === 'assistant' && (provenance as { local?: unknown } | null | undefined)?.local === true ? '[Shown by the app itself, not said by you.]\n' : '';
   return `${old}${page}${content.length > EARLIER_TURN_MAX ? `${content.slice(0, EARLIER_TURN_MAX)} …` : content}`;
 }
+
+const UNSOURCED_WITHOUT_PACK: ReadonlyArray<{ term: string; aliases: string[] }> = [
+  { term: 'Smart Money Concepts', aliases: ['smart money concepts', 'smc', 'ict'] },
+  { term: 'Liquidity Void', aliases: ['liquidity void'] },
+  { term: 'Premium and Discount zones', aliases: ['premium zone', 'discount zone'] },
+];
 
 const CAPABILITY_REPLY = (name: string) =>
   [
@@ -156,6 +173,7 @@ export class OrchestratorService {
     @Optional() private readonly tools?: TaraToolsService,
     @Optional() private readonly coordinator?: ResearchCoordinatorService,
     @Optional() private readonly usage?: AiUsageService,
+    @Optional() private readonly knowledge?: HybridKnowledgeService,
   ) {
     this.providers = createProviderManager(loadProvidersConfigFromEnv());
     this.prompts = createDefaultPromptLibrary();
@@ -190,11 +208,11 @@ export class OrchestratorService {
     return this.providers.completeWithFallback(request);
   }
 
-  async ask(input: AskInput, now: Date = new Date()): Promise<AskResult> {
+  async ask(input: AskInput, now: Date = new Date(), hooks?: AskHooks): Promise<AskResult> {
     // One heartbeat per answered (or failed) question, emitted where the work
     // ends — so "active" in the registry means someone was actually answered.
     try {
-      const result = await this.answer(input, now);
+      const result = await this.answer(input, now, hooks);
       emitHeartbeat('api.tara-orchestrator', 'ok', { detail: 'question answered' });
       return result;
     } catch (err) {
@@ -203,7 +221,7 @@ export class OrchestratorService {
     }
   }
 
-  private async answer(input: AskInput, now: Date): Promise<AskResult> {
+  private async answer(input: AskInput, now: Date, hooks?: AskHooks): Promise<AskResult> {
     const personaName = (await this.persona.nameFor(input.userId)) ?? 'StartOva AI';
 
     // Load prior turns BEFORE appending the current user message so the
@@ -224,7 +242,9 @@ export class OrchestratorService {
       classification.intent !== 'capability' &&
       classification.intent !== 'refusal' &&
       classification.intent !== 'command';
-    const llm = reachesModel ? (input.chosen?.llm ?? this.llmOrNull()) : null;
+    // Citation check is deterministic and must not spend the daily allowance.
+    const concept = reachesModel ? await this.conceptGate(input.text) : null;
+    const llm = reachesModel && !concept?.refuse ? (input.chosen?.llm ?? this.llmOrNull()) : null;
     // Words nobody knows need the model. Without one, the list decides, as it did before.
     if (classification.unsure && !llm) Object.assign(classification, { intent: 'refusal', refusalReason: 'out-of-domain' } satisfies Partial<Classification>);
     const reservation = llm && this.usage ? await this.usage.reserve(input.userId, 'tara', now) : null;
@@ -262,6 +282,12 @@ export class OrchestratorService {
     }
 
     // ---- 3. gather ---------------------------------------------------------
+    hooks?.onStatus?.('Looking that up…');
+    if (concept?.refuse) {
+      return this.finish(input, classification, concept.refuse, null, now, {
+        generatedBy: { kind: 'deterministic' },
+      });
+    }
     const evidence = await this.market.gather(input.text, now, input.pageContext?.symbol);
 
     // Asking several sources needs no model, so the facts are there with and without one.
@@ -283,12 +309,16 @@ export class OrchestratorService {
 
     // `llm` non-null implies the reservation (when metering is wired) was taken;
     // settle it exactly once however this turn ends.
-    const spend: Spend = { tokens: 0, modelCalled: false, costUsd: 0, model: null };
+    const spend: Spend = { tokens: 0, modelCalled: false, costUsd: 0, model: null, provider: null };
     const from = Date.now();
     try {
-      const result = await this.reason(input, classification, evidence, llm, personaName, history, now, reservation, spend, toolCtx, gathered);
+      const result = await this.reason(input, classification, evidence, llm, personaName, history, now, reservation, spend, toolCtx, gathered, hooks, concept?.citations);
       const label = spend.model && (chatModel(spend.model)?.label ?? spend.model);
-      return input.tellModel && label ? { ...result, answeredBy: { label, seconds: Math.round((Date.now() - from) / 100) / 10, costUsd: spend.costUsd } } : result;
+      const generatedBy: AskResult['generatedBy'] = spend.modelCalled
+        ? { kind: concept?.citations?.length ? 'cited-concept' : 'model', provider: spend.provider ?? undefined, model: spend.model ?? undefined }
+        : result.generatedBy;
+      const withCite = concept?.citations?.length ? { ...result, citations: concept.citations, generatedBy } : { ...result, generatedBy };
+      return input.tellModel && label ? { ...withCite, answeredBy: { label, seconds: Math.round((Date.now() - from) / 100) / 10, costUsd: spend.costUsd } } : withCite;
     } finally {
       if (reservation) await this.usage!.settle(reservation, { tokens: spend.tokens, modelCalled: spend.modelCalled });
     }
@@ -323,6 +353,8 @@ export class OrchestratorService {
     spend: Spend,
     toolCtx: ToolRunContext | undefined,
     gathered: Gathered,
+    hooks?: AskHooks,
+    citations?: AskResult['citations'],
   ): Promise<AskResult> {
     let raw: string;
     let overBudget = false;
@@ -340,6 +372,7 @@ export class OrchestratorService {
         now,
         question: input.text,
         coordinatorBlock,
+        citations,
       });
 
       let completionText = '';
@@ -358,16 +391,18 @@ export class OrchestratorService {
           overBudget = true;
           break;
         }
-        const completion = await (input.chosen ? (r: CompletionRequest) => input.chosen!.llm.complete(r) : (r: CompletionRequest) => this.completeModel(r))({
+        const request: CompletionRequest = {
           messages,
           tier: 'balanced',
           maxTokens: 1200,
           temperature: 0.3,
           ...(toolSpecs?.length ? { tools: toolSpecs } : {}),
-        });
+        };
+        const completion = await this.completeOrStream(input, request, hooks);
         spend.modelCalled = true;
         spend.tokens += (completion.usage?.inputTokens ?? 0) + (completion.usage?.outputTokens ?? 0);
         spend.model = completion.servedBy?.model ?? spend.model;
+        spend.provider = completion.servedBy?.provider ?? spend.provider;
         spend.costUsd += estimateCostUsd(spend.model ?? '', completion.usage?.inputTokens ?? 0, completion.usage?.outputTokens ?? 0, completion.usage?.cachedInputTokens);
 
         const calls = completion.toolCalls ?? [];
@@ -481,6 +516,8 @@ export class OrchestratorService {
       toolTraces?: ToolTraceEntry[];
       requestedActions?: RequestedUiAction[];
       research?: ResearchBundleSummary | null;
+      generatedBy?: AskResult['generatedBy'];
+      citations?: AskResult['citations'];
     } = {},
   ): Promise<AskResult> {
     // ---- 5. comply ---------------------------------------------------------
@@ -533,7 +570,103 @@ export class OrchestratorService {
       conversationId: message.conversationId,
       degraded: opts.degraded,
       disclaimer: classification.intent === 'analysis',
+      generatedBy: opts.generatedBy ?? { kind: 'deterministic' },
+      ...(opts.citations?.length ? { citations: opts.citations } : {}),
     };
+  }
+
+  /**
+   * Concept questions are answered only from a citation. A named SMC term
+   * with no curated or ConceptNode source is refused here, before a model
+   * is asked to improvise.
+   */
+  private async conceptGate(question: string): Promise<{ refuse?: string; citations?: AskResult['citations'] } | null> {
+    const explain = /\b(explain|what (?:is|are|does|do)|what'?s\b|how (?:does|do|is|are|can|to)\b|meaning of|define|definition of|difference between|teach me|help me understand)\b/i.test(question);
+    if (!explain) return null;
+    if (/\b(doing|trading|today|right now|current price|ltp|quote)\b/i.test(question)) return null;
+
+    const named = matchCuratedConcepts(question);
+    const unsourcedNamed = UNSOURCED_WITHOUT_PACK.filter((c) => c.aliases.some((a) => new RegExp(`\\b${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(question)));
+    let citations: AskResult['citations'] = named.map((c) => ({ citation: `concept:${c.conceptId} (${c.domain})`, title: c.name, source: c.sources[0] ?? 'curated-concepts' }));
+
+    if (this.knowledge) {
+      try {
+        const found = await this.knowledge.search(question, { kinds: ['concept'], limit: 6 });
+        if (found.covered) {
+          citations = found.chunks.filter((c) => c.kind === 'concept').map((c) => ({ citation: c.citation, title: c.title, source: c.source }));
+        }
+      } catch {
+        // Curated pack still stands if the store cannot be read.
+      }
+    }
+
+    if (unsourcedNamed.length && citations.length === 0) {
+      const list = unsourcedNamed.map((c) => c.term).join(', ');
+      return {
+        refuse: `I can't explain ${list} yet — those concepts aren't in my knowledge base, and I won't improvise trading education I can't source.`,
+      };
+    }
+    if (named.length && citations.length === 0) {
+      return { refuse: `I can't explain ${named.map((c) => c.name).join(', ')} yet — there is no citation in the knowledge store.` };
+    }
+    return citations.length ? { citations } : {};
+  }
+
+  private async completeOrStream(input: AskInput, request: CompletionRequest, hooks?: AskHooks): Promise<CompletionResponse> {
+    if (!hooks?.onToken) {
+      return input.chosen ? input.chosen.llm.complete(request) : this.completeModel(request);
+    }
+    try {
+      const stream = input.chosen?.llm.stream
+        ? input.chosen.llm.stream(request)
+        : this.streamModel(request);
+      let response: CompletionResponse | null = null;
+      let buffered = '';
+      for await (const event of stream) {
+        if (event.type === 'delta') buffered += event.text;
+        else response = event.response;
+      }
+      if (!response) {
+        return input.chosen ? input.chosen.llm.complete(request) : this.completeModel(request);
+      }
+      if ((response.toolCalls?.length ?? 0) === 0 && (response.text || buffered)) {
+        this.releaseChecked(response.text || buffered, hooks);
+      }
+      return { ...response, text: response.text || buffered };
+    } catch {
+      return input.chosen ? input.chosen.llm.complete(request) : this.completeModel(request);
+    }
+  }
+
+  private async *streamModel(request: CompletionRequest): AsyncIterable<LlmStreamEvent> {
+    if (this.providers.getAllLlms().length > 0) {
+      yield* this.providers.streamWithFallback(request);
+      return;
+    }
+    const stub = this.llmOrNull();
+    if (stub?.stream) {
+      yield* stub.stream(request);
+      return;
+    }
+    if (stub) {
+      const response = await stub.complete(request);
+      if (response.text) yield { type: 'delta', text: response.text };
+      yield { type: 'done', response };
+    }
+  }
+
+  /** Release only prefixes ComplianceGate has already allowed. */
+  private releaseChecked(text: string, hooks: AskHooks): void {
+    const parts = text.split(/(?<=[.!?])\s+/);
+    let released = '';
+    for (const part of parts) {
+      const next = released ? `${released} ${part}` : part;
+      const gated = this.compliance.guard(next);
+      if (gated.blocked) return;
+      const delta = released ? ` ${part}` : part;
+      hooks.onToken?.(delta);
+      released = next;
+    }
   }
 
   /** Fold the active screen into the question so deictics resolve. */
@@ -609,8 +742,9 @@ export class OrchestratorService {
     now: Date;
     question: string;
     coordinatorBlock?: string;
+    citations?: AskResult['citations'];
   }): Promise<ChatMessage[]> {
-    const { personaName, classification, evidence, pageContext, history, now, question, coordinatorBlock } = args;
+    const { personaName, classification, evidence, pageContext, history, now, question, coordinatorBlock, citations } = args;
 
     const isMarketStateQuery =
       /\b(doing|trading|today|right now|current price|ltp|level|quote|volume|range|weak|strong|up|down|move|moved)\b/i.test(
@@ -627,7 +761,10 @@ export class OrchestratorService {
     const modeGuidance = (await this.prompts.get(modeTemplateId))?.template ?? '';
 
     const { chart, ...page } = pageContext ?? {};
-    const marketEvidence = [MarketContextService.toPromptBlock(evidence), chart ? chartPromptBlock(chart) : '', coordinatorBlock].filter(Boolean).join('\n\n');
+    const cited = citations?.length
+      ? `CITED CONCEPTS (the only definitions you may teach from):\n${citations.map((c) => `- ${c.title}: ${c.citation} — ${c.source}`).join('\n')}`
+      : 'CITED CONCEPTS: none. If this is a concept question, say you cannot explain it without a citation.';
+    const marketEvidence = [MarketContextService.toPromptBlock(evidence), chart ? chartPromptBlock(chart) : '', coordinatorBlock, cited].filter(Boolean).join('\n\n');
 
     const system = await this.prompts.render(TARA_PROMPT_IDS.core, {
       personaName,

@@ -83,6 +83,8 @@ export interface AssistantTurn {
   evidence?: Evidence | null;
   /** Which model it was. Only admins get it. */
   answeredBy?: AnsweredBy;
+  generatedBy?: { kind: string; provider?: string; model?: string };
+  citations?: Array<{ citation: string; title: string; source: string }>;
   /** Already in the saved conversation: the server wrote it, or it was restored from there. */
   saved?: boolean;
   /** From an earlier visit: it is there to be read, and is not read aloud. */
@@ -1188,6 +1190,11 @@ export function useAssistant() {
           const result = await streamChatTurn(
             { text, pageContext: buildChatPageContext(), thread, model: activeModel() },
             {
+              onStatus: (status) => {
+                setTurns((prev) =>
+                  prev.map((t) => (t.id === placeholderId ? { ...t, thinking: true, text: status } : t)),
+                );
+              },
               onMeta: (meta) => {
                 inThread(meta.conversationId, thread);
                 setTurns((prev) =>
@@ -1199,7 +1206,10 @@ export function useAssistant() {
                           disclaimer: meta.disclaimer,
                           streaming: true,
                           thinking: false,
-                          text: '',
+                          // Tokens may already have arrived: status/token can precede meta.
+                          text: t.streaming ? t.text : '',
+                          generatedBy: meta.generatedBy ?? undefined,
+                          citations: meta.citations,
                         }
                       : t,
                   ),
@@ -1209,7 +1219,7 @@ export function useAssistant() {
                 streamedAny = true;
                 setTurns((prev) =>
                   prev.map((t) =>
-                    t.id === placeholderId ? { ...t, text: accumulated, streaming: true } : t,
+                    t.id === placeholderId ? { ...t, text: accumulated, streaming: true, thinking: false } : t,
                   ),
                 );
               },
@@ -1253,6 +1263,8 @@ export function useAssistant() {
                       saved: true,
                       evidence: evidenceOf(done.toolTraces, done.research),
                       answeredBy: done.answeredBy,
+                      generatedBy: done.generatedBy,
+                      citations: done.citations,
                     }
                   : t,
               ),

@@ -29,9 +29,11 @@
  * LLM improvise would produce confident, unsourced trading education, which is
  * the failure mode `STARTOVA-AI.md` §4 exists to prevent.
  *
- * When the Learning AI phase lands (book ingestion + retrieval + provenance),
- * this module is where those questions get routed to real, cited answers.
- * Until then it is where they get an honest no.
+ * Cited definitions for FVG, BOS, CHoCH and the other engine-detected
+ * concepts now live in the API knowledge store. `/ai/chat` answers from
+ * those citations. This module still classifies the question so it never
+ * becomes navigation, and `conceptReply` remains the honest no when chat
+ * is unreachable or a term still has no citation.
  *
  * ── WHAT CHANGED, AND WHAT DID NOT (2026-08-31) ────────────────────────────
  *
@@ -58,26 +60,33 @@ export const EXPLAIN_RE =
   /\b(explain|what (?:is|are|does|do)|what'?s\b|how (?:does|do|is|are|can|to)\b|meaning of|define|definition of|difference between|tell me about|teach me|help me understand|why (?:does|do|is|are))\b/i;
 
 /**
- * Concept vocabulary the assistant is asked about but cannot source.
+ * Concept vocabulary the assistant is asked about.
  *
- * Deliberately a NAMED list rather than a catch-all: each entry is a concept
- * someone has actually asked for and the knowledge base does not contain, so
- * the list doubles as the backlog for what to ingest first.
+ * FVG, BOS, CHoCH, MSS, order block and liquidity sweep are cited from the
+ * in-repo engine definitions. SMC/ICT, liquidity void and premium/discount
+ * zones stay unsourced until a citation exists.
  */
 export const UNSOURCED_CONCEPTS: ReadonlyArray<{ term: string; aliases: string[] }> = [
-  { term: 'Fair Value Gap', aliases: ['fvg', 'fair value gap', 'imbalance'] },
-  { term: 'Break of Structure', aliases: ['bos', 'break of structure'] },
-  { term: 'Change of Character', aliases: ['choch', 'ch-och', 'change of character'] },
-  { term: 'Market Structure Shift', aliases: ['mss', 'market structure shift'] },
-  { term: 'Order Block', aliases: ['order block', 'orderblock', 'ob zone'] },
   { term: 'Smart Money Concepts', aliases: ['smart money concepts', 'smc', 'ict'] },
   { term: 'Liquidity Void', aliases: ['liquidity void'] },
   { term: 'Premium and Discount zones', aliases: ['premium zone', 'discount zone'] },
 ];
 
+/** Engine-detected concepts that now have a cited definition on the server. */
+export const SOURCED_CONCEPTS: ReadonlyArray<{ term: string; aliases: string[] }> = [
+  { term: 'Fair Value Gap', aliases: ['fvg', 'fair value gap', 'imbalance'] },
+  { term: 'Break of Structure', aliases: ['bos', 'break of structure'] },
+  { term: 'Change of Character', aliases: ['choch', 'ch-och', 'change of character'] },
+  { term: 'Market Structure Shift', aliases: ['mss', 'market structure shift'] },
+  { term: 'Order Block', aliases: ['order block', 'orderblock', 'ob zone'] },
+  { term: 'Liquidity Sweep', aliases: ['liquidity sweep', 'stop hunt'] },
+];
+
 export interface ConceptQuestion {
   /** Concepts named in the utterance that the knowledge base cannot source. */
   unsourced: string[];
+  /** Concepts named in the utterance that have a cited definition. */
+  sourced: string[];
 }
 
 /**
@@ -98,11 +107,10 @@ export function resolveConceptQuestion(text: string): ConceptQuestion | null {
   }
 
   const lower = text.toLowerCase();
-  const unsourced = UNSOURCED_CONCEPTS.filter((c) =>
-    c.aliases.some((a) => new RegExp(`\\b${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(lower)),
-  ).map((c) => c.term);
+  const named = (list: ReadonlyArray<{ term: string; aliases: string[] }>) =>
+    list.filter((c) => c.aliases.some((a) => new RegExp(`\\b${a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(lower))).map((c) => c.term);
 
-  return { unsourced };
+  return { unsourced: named(UNSOURCED_CONCEPTS), sourced: named(SOURCED_CONCEPTS) };
 }
 
 /**
@@ -120,7 +128,19 @@ export function conceptReply(q: ConceptQuestion): string {
       '',
       "Those concepts aren't in my knowledge base, and I won't improvise trading education I can't source. Everything I teach is meant to trace back to a curated concept or a book, and these don't yet.",
       '',
-      "What I do have today: prices, the day's range and volume, control of the app, and a full measured read of any supported market — say \"analyse NIFTY\" and I'll give you indicators, structure, levels and option context off the canonical engine. Teaching a concept from a sourced knowledge base is the part that is still missing.",
+      "What I do have today: prices, the day's range and volume, control of the app, and a full measured read of any supported market — say \"analyse NIFTY\" and I'll give you indicators, structure, levels and option context off the canonical engine.",
+    ].join('\n');
+  }
+
+  if (q.sourced?.length) {
+    const list =
+      q.sourced.length === 1
+        ? q.sourced[0]!
+        : `${q.sourced.slice(0, -1).join(', ')} and ${q.sourced[q.sourced.length - 1]}`;
+    return [
+      `I can explain ${list} from StartOva's cited engine definitions when chat is available.`,
+      '',
+      "Chat isn't reachable right now, so I'm not going to improvise the definition here. Ask again in a moment, or say \"analyse NIFTY\" for the measured structure on the chart.",
     ].join('\n');
   }
 
