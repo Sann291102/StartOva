@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '@startova/types';
-import { isRefusal } from '../contract';
+import { isRefusal, type LevelMeasurement } from '../contract';
+
+const levelsOf = (measurements: { kind: string }[]) => measurements.filter((m): m is LevelMeasurement => m.kind === 'level');
 import { supportResistance } from './support-resistance';
 
 /**
@@ -79,7 +81,7 @@ describe('support and resistance', () => {
     for (const bars of [140, 160, 200, 260]) {
       const out = supportResistance.run(oscillating(bars));
       if (isRefusal(out)) continue;
-      for (const level of out.measurements) {
+      for (const level of levelsOf(out.measurements)) {
         expect(level.touches.length).toBeGreaterThanOrEqual(2);
         for (const index of level.touches) {
           expect(index).toBeGreaterThanOrEqual(0);
@@ -93,7 +95,7 @@ describe('support and resistance', () => {
     const bars = 200;
     const out = supportResistance.run(oscillating(bars));
     if (isRefusal(out)) throw new Error('expected levels');
-    for (const level of out.measurements) {
+    for (const level of levelsOf(out.measurements)) {
       // SWING_STRENGTH is 2, so the last two bars can never be a swing.
       expect(Math.max(...level.touches)).toBeLessThanOrEqual(bars - 1 - 2);
     }
@@ -104,7 +106,7 @@ describe('support and resistance', () => {
     const out = supportResistance.run(candles);
     if (isRefusal(out)) throw new Error('expected levels');
     const lastClose = candles[candles.length - 1].close;
-    for (const level of out.measurements) {
+    for (const level of levelsOf(out.measurements)) {
       expect(level.role).toBe(level.price > lastClose ? 'resistance' : 'support');
     }
   });
@@ -198,8 +200,8 @@ describe('support and resistance', () => {
     const out = supportResistance.run(oscillating(400));
     if (isRefusal(out)) return;
     const price = oscillating(400)[399].close;
-    expect(out.measurements.some((m) => m.price > price)).toBe(true);
-    expect(out.measurements.some((m) => m.price <= price)).toBe(true);
+    expect(levelsOf(out.measurements).some((m) => m.price > price)).toBe(true);
+    expect(levelsOf(out.measurements).some((m) => m.price <= price)).toBe(true);
   });
 
   it('prefers a near level to a better-evidenced distant one', () => {
@@ -221,7 +223,7 @@ describe('support and resistance', () => {
     const out = supportResistance.run(bars);
     if (isRefusal(out)) return;
     const price = bars[bars.length - 1].close;
-    const nearest = Math.min(...out.measurements.map((m) => Math.abs(m.price - price)));
+    const nearest = Math.min(...levelsOf(out.measurements).map((m) => Math.abs(m.price - price)));
     // Somewhere in the range price is actually trading, not 100 points away
     // in the old congestion.
     expect(nearest).toBeLessThan(10);

@@ -186,7 +186,11 @@ test('data can be taken, what does not exist says so, and guards hold', async ({
   expect(JSON.parse(await readFile((await download.path())!, 'utf8'))).toMatchObject({ profile: { email: who.email } });
   await page.getByRole('button', { name: 'Holdings (CSV)' }).click();
   await expect(page.getByText('There is nothing in this list yet')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Delete account' })).toContainText('Not available');
+  await expect(page.getByRole('region', { name: 'Delete account' })).toContainText('Delete account');
+  await expect(page.getByRole('button', { name: 'Delete account' })).toBeVisible();
+  await page.goto('/settings/account');
+  await expect(page.getByText('Two-factor authentication')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Turn on' })).toBeVisible();
   await page.goto('/settings/integrations?link=failed');
   await expect(page.getByRole('alert').filter({ hasText: 'Google was not linked' })).toBeVisible();
   await expect(page.getByText('For one-time sign-in codes')).toBeVisible();

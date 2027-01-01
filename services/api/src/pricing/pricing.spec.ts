@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { PricingController } from './pricing.controller';
+import { INTELLIGENCE_PLANS } from '@startova/types';
 import { StripeGateway } from '../billing/stripe.gateway';
 
 /**
@@ -102,5 +103,16 @@ describe('GET /pricing — billing state tracks the server, not a constant', () 
     process.env.STRIPE_SECRET_KEY = 'sk_live_wrong_mode';
     process.env.STRIPE_PUBLISHABLE_KEY = 'pk_live_wrong_mode';
     expect(new PricingController(new StripeGateway()).get().billingEnabled).toBe(false);
+  });
+});
+
+describe('the three Intelligence plans', () => {
+  it('has three plans of 28 days at the owner prices of 2027-01-01', () => {
+    expect(INTELLIGENCE_PLANS.map((p) => [p.key, p.days, p.perDayInr, p.priceInr])).toEqual([
+      ['basic', 28, 25, 700],
+      ['gold', 28, 49, 1372],
+      ['premium', 28, 99, 2772],
+    ]);
+    for (const p of INTELLIGENCE_PLANS) expect(p.perDayInr * p.days).toBe(p.priceInr);
   });
 });

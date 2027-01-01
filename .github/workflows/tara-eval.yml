@@ -1,0 +1,71 @@
+name: Tara evals
+
+# Offline Tara safety evals. No paid provider key is required: refusals and
+# compliance run on the API itself. Critical safety failures fail the job.
+#
+# Nightly, by hand, and on a pull request that changes the assistant.
+
+on:
+  schedule:
+    - cron: '0 21 * * *' # 02:30 IST
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'services/api/src/ai/**'
+      - 'scripts/eval-tara.mjs'
+      - '.github/workflows/tara-eval.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  tara-eval:
+    name: Tara offline evals
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: startova
+          POSTGRES_PASSWORD: startova
+          POSTGRES_DB: startova_eval
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U startova"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://startova:startova@localhost:5432/startova_eval
+      API_PORT: '4100'
+      FRONTEND_URL: http://localhost:3100
+      RATE_LIMIT_AUTH_PER_MIN: '30'
+      RATE_LIMIT_GLOBAL_PER_MIN: '5000'
+      RATE_LIMIT_ROUTE_PER_MIN: '2000'
+      RATE_LIMIT_EXPENSIVE_PER_MIN: '200'
+      TARA_EVAL_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Make this run's own secrets
+        run: |
+          value=$(openssl rand -hex 32)
+          echo "::add-mask::$value"
+          echo "JWT_SECRET=$value" >> "$GITHUB_ENV"
+      - run: npm ci
+      - run: npx prisma migrate deploy --schema packages/database/prisma/schema.prisma
+      - run: npm run seed -w @startova/database
+      - run: npm run build -w @startova/api
+      - name: Start the API
+        run: |
+          (cd services/api && node dist/main.js) > /tmp/api.log 2>&1 &
+          curl --silent --fail --output /dev/null --retry 60 --retry-delay 2 --retry-all-errors http://localhost:4100/health || { tail -n 80 /tmp/api.log; exit 1; }
+      - name: Run every Tara scenario offline
+        run: node scripts/eval-tara.mjs --api http://localhost:4100 --signup --offline
+      - name: API log
+        if: failure()
+        run: tail -n 80 /tmp/api.log

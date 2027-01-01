@@ -1,6 +1,6 @@
 import { Logger, BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req, Res, ServiceUnavailableException, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { ApiBearerAuth, ApiProperty, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiProperty, ApiPropertyOptional, ApiTags } from '@nestjs/swagger';
 import { Equals, IsBoolean, IsEmail, IsObject, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { AUTH_LIMIT, OTP_LIMIT } from '../common/throttling';
 import { SECURITY } from '../swagger/swagger.setup';
@@ -14,6 +14,9 @@ import {
 import { clearSecureCookie, readCookie, serializeSecureCookie } from '../common/secure-cookie';
 import { GOOGLE_LINK_COOKIE, SignInLinksService } from './sign-in-links.service';
 import { SESSIONS_PER_BROWSER, pageSession, sessionCookie, sessionCookies } from './session-cookie';
+import { isTotpChallenge } from './auth.service';
+import { TotpService } from './totp.service';
+import { AccountDeletionService } from './account-deletion.service';
 
 class AuthDto {
   @ApiProperty({ format: 'email', example: 'trader@example.com' })
@@ -100,6 +103,39 @@ class ResendVerificationDto {
   @ApiProperty({ format: 'email' })
   @IsEmail()
   email!: string;
+}
+
+class TotpCodeDto {
+  @ApiProperty({ description: 'A 6-digit authenticator code, or a recovery code.' })
+  @IsString()
+  @MinLength(6)
+  @MaxLength(32)
+  code!: string;
+}
+
+class TotpChallengeDto extends TotpCodeDto {
+  @ApiProperty({ description: 'The challenge from a first-factor sign-in that asked for a second step.' })
+  @IsString()
+  @MaxLength(2000)
+  challenge!: string;
+}
+
+class DeleteAccountDto {
+  @ApiProperty({ description: 'The email of this account, typed to confirm.' })
+  @IsEmail()
+  confirmEmail!: string;
+
+  @ApiPropertyOptional({ format: 'password' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  password?: string;
+
+  @ApiPropertyOptional({ description: 'Required when two-factor authentication is on.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  totp?: string;
 }
 
 class RefreshDto {
@@ -251,6 +287,8 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly google: GoogleOauthService,
     private readonly links: SignInLinksService,
+    private readonly totp: TotpService,
+    private readonly deletion: AccountDeletionService,
   ) {}
 
   /** Hands a sign-in over: to a page as a cookie, to any other client in the answer. */
@@ -356,6 +394,9 @@ export class AuthController {
         return res.redirect(`${frontend}/settings/integrations?link=google`);
       }
       const tokens = await this.auth.loginWithGoogle(profile, meta(req));
+      if (isTotpChallenge(tokens)) {
+        return res.redirect(`${frontend}/login#totp=${encodeURIComponent(tokens.challenge)}`);
+      }
       const { sessionId } = await this.hand(req, res, tokens, true);
       return res.redirect(`${frontend}/auth/callback#session=${sessionId}`);
     } catch (err) {
@@ -377,7 +418,9 @@ export class AuthController {
   @Throttle(AUTH_LIMIT)
   @Post('phone/verify')
   async verifyPhoneCode(@Req() req: any, @Res({ passthrough: true }) res: any, @Body() dto: PhoneVerifyDto) {
-    return this.hand(req, res, await this.auth.verifyPhoneCode(dto.phone, dto.code, meta(req)));
+    const signedIn = await this.auth.verifyPhoneCode(dto.phone, dto.code, meta(req));
+    if (isTotpChallenge(signedIn)) return signedIn;
+    return this.hand(req, res, signedIn);
   }
 
   /** Create an account. Returns the same `{ accessToken, refreshToken, user }` as login. */
@@ -426,7 +469,16 @@ export class AuthController {
   @Throttle(AUTH_LIMIT)
   @Post('login')
   async login(@Req() req: any, @Res({ passthrough: true }) res: any, @Body() dto: AuthDto) {
-    return this.hand(req, res, await this.auth.login(dto.email, dto.password, meta(req)));
+    const signedIn = await this.auth.login(dto.email, dto.password, meta(req));
+    if (isTotpChallenge(signedIn)) return signedIn;
+    return this.hand(req, res, signedIn);
+  }
+
+  /** Second step after password, Google or phone, when authenticator 2FA is on. */
+  @Throttle(AUTH_LIMIT)
+  @Post('totp/challenge')
+  async totpChallenge(@Req() req: any, @Res({ passthrough: true }) res: any, @Body() dto: TotpChallengeDto) {
+    return this.hand(req, res, await this.auth.completeTotp(dto.challenge, dto.code, meta(req)));
   }
 
   /**
@@ -619,5 +671,45 @@ export class AuthController {
     await this.links.prove(req.user.sub, dto.password);
     await this.links.remove(req.user.sub, 'phone', meta(req));
     return this.links.list(req.user.sub);
+  }
+
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Get('totp')
+  totpStatus(@Req() req: any) {
+    return this.totp.status(req.user.sub);
+  }
+
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Throttle(AUTH_LIMIT)
+  @Post('totp/begin')
+  async totpBegin(@Req() req: any) {
+    const me = await this.auth.me(req.user.sub);
+    return this.totp.begin(req.user.sub, me.email);
+  }
+
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Throttle(AUTH_LIMIT)
+  @Post('totp/confirm')
+  totpConfirm(@Req() req: any, @Body() dto: TotpCodeDto) {
+    return this.totp.confirm(req.user.sub, dto.code);
+  }
+
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Throttle(AUTH_LIMIT)
+  @Post('totp/disable')
+  totpDisable(@Req() req: any, @Body() dto: TotpCodeDto) {
+    return this.totp.disable(req.user.sub, dto.code);
+  }
+
+  @ApiBearerAuth(SECURITY.bearer)
+  @UseGuards(AuthGuard)
+  @Throttle(AUTH_LIMIT)
+  @Post('account/delete')
+  deleteAccount(@Req() req: any, @Body() dto: DeleteAccountDto) {
+    return this.deletion.deleteAccount(req.user.sub, dto);
   }
 }

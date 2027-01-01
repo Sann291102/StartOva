@@ -13,6 +13,8 @@ on:
   pull_request:
     paths:
       - 'tests/intelligence-e2e/**'
+      - 'tests/chart-e2e/**'
+      - 'tests/orchestrator-e2e/**'
       - '.github/workflows/journeys.yml'
 
 permissions:
@@ -27,7 +29,7 @@ jobs:
     name: Browser journeys
     # Not `latest`: Playwright has no browser for a new Ubuntu until it is upgraded.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 90
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -86,6 +88,10 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: tests/intelligence-e2e
+      - run: npm ci
+        working-directory: tests/chart-e2e
+      - run: npm ci
+        working-directory: tests/orchestrator-e2e
       - run: npx playwright install --with-deps chromium
         working-directory: tests/intelligence-e2e
       - name: Prepare the database
@@ -116,6 +122,23 @@ jobs:
           home-data-truth home-workspace markets-research.spec intelligence-pricing intelligence-sidebar
           trade.spec pause-after-loss tara-fvg tara-levels portfolio.spec alerts.spec settings.spec billing-pages intelligence-stage intelligence-motion institutional-traders stage-light stage-sectors learning-v2 learning-library profile-settings sentinel-retired terms-consent
           admin-console admin-broadcast-confirm admin-intelligence-ops admin-learning-quality admin-paper-book
+      # `/dev/chart-harness` 404s under `next start` (NODE_ENV=production).
+      # Chart drawing journeys need that bench, so they run against `next dev`.
+      # Live Binance cases still skip themselves when the candle route is empty.
+      - name: Start the chart harness
+        run: |
+          (cd apps/web && npx next dev -p 3102) > "$RUNNER_TEMP/logs/web-dev.log" 2>&1 &
+          curl --silent --fail --output /dev/null --retry 90 --retry-delay 2 --retry-all-errors http://localhost:3102/dev/chart-harness || { echo "chart harness did not start"; tail -n 80 "$RUNNER_TEMP/logs/web-dev.log"; exit 1; }
+          curl --silent --show-error --max-time 20 "http://localhost:3100/api/crypto/candles/BTCUSDT?interval=15m&limit=5" | head -c 400 || true
+          echo
+      - name: Chart journeys (live Binance bars through the API)
+        working-directory: tests/chart-e2e
+        env:
+          E2E_BASE_URL: http://localhost:3102
+        run: npx playwright test
+      - name: Orchestrator network journeys
+        working-directory: tests/orchestrator-e2e
+        run: npx playwright test
       # What Tara drew is judged by eye, also when every journey passed.
       - name: Pictures of the setups
         if: always()
@@ -137,4 +160,8 @@ jobs:
           path: |
             tests/intelligence-e2e/test-results/**/*.png
             tests/intelligence-e2e/test-results/**/error-context.md
+            tests/chart-e2e/test-results/**/*.png
+            tests/chart-e2e/test-results/**/error-context.md
+            tests/orchestrator-e2e/test-results/**/*.png
+            tests/orchestrator-e2e/test-results/**/error-context.md
           retention-days: 7

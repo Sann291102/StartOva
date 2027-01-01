@@ -133,6 +133,7 @@ async function seedPlans() {
       trialDays: 7,
       graceDays: 3,
       grants: [
+        { capability: 'intelligence_agents' },
         { capability: 'paper_trading' },
         { capability: 'sentinel', quotaMetric: 'sentinel_requests', quotaLimit: 500, quotaPeriod: 'DAY' },
         { capability: 'advanced_market_intelligence' },
@@ -154,6 +155,7 @@ async function seedPlans() {
       grants: [
         { capability: 'sentinel', quotaMetric: 'sentinel_requests', quotaLimit: 500, quotaPeriod: 'DAY' },
         { capability: 'intelligence_addon' },
+        { capability: 'intelligence_agents' },
         { capability: 'paper_trading' },
         { capability: 'advanced_market_intelligence' },
         { capability: 'neural_brain', quotaMetric: 'ai_requests', quotaLimit: 300, quotaPeriod: 'DAY' },
@@ -164,6 +166,33 @@ async function seedPlans() {
         { capability: 'ai_research' },
       ],
     },
+    // Owner decisions 2027-01-01 (also inserted by migration 20270104100000 for production).
+    ...(
+      [
+        ['basic', 'Basic', 15, 75000, 10, false],
+        ['gold', 'Gold', 30, 150000, 20, true],
+        ['premium', 'Premium', 50, 250000, 50, true],
+      ] as const
+    ).map(([key, word, questions, tokens, daily, agents]) => ({
+      code: `intelligence_${key}`,
+      name: `StartOva Intelligence ${word}`,
+      description: `StartOva Intelligence, ${word} plan. Paid once for 28 days.`,
+      trialDays: 0,
+      graceDays: 0,
+      grants: [
+        { capability: 'sentinel', quotaMetric: 'sentinel_requests', quotaLimit: 500, quotaPeriod: 'DAY' as const },
+        { capability: 'intelligence_addon' },
+        { capability: 'paper_trading' },
+        { capability: 'advanced_market_intelligence' },
+        { capability: 'neural_brain', quotaMetric: 'ai_requests', quotaLimit: 300, quotaPeriod: 'DAY' as const },
+        { capability: 'ai_assistant', quotaMetric: 'ai.requests', quotaLimit: questions, quotaPeriod: 'DAY' as const },
+        { capability: 'ai_tokens', quotaMetric: 'ai.tokens', quotaLimit: tokens, quotaPeriod: 'DAY' as const },
+        { capability: 'backtest_runs', quotaMetric: 'backtest.runs', quotaLimit: daily, quotaPeriod: 'DAY' as const },
+        { capability: 'price_alerts', quotaLimit: daily },
+        { capability: 'ai_research' },
+        ...(agents ? [{ capability: 'intelligence_agents' }] : []),
+      ],
+    })),
     {
       code: 'autonomous_paper',
       name: 'Autonomous Paper Trading',
@@ -179,6 +208,7 @@ async function seedPlans() {
       trialDays: 7,
       graceDays: 5,
       grants: [
+        { capability: 'intelligence_agents' },
         { capability: 'paper_trading' },
         { capability: 'sentinel', quotaMetric: 'sentinel_requests', quotaLimit: 2000, quotaPeriod: 'DAY' },
         { capability: 'ai_research', quotaMetric: 'ai_requests', quotaLimit: 1000, quotaPeriod: 'DAY' },
@@ -199,6 +229,7 @@ async function seedPlans() {
       trialDays: 0,
       graceDays: 15,
       grants: [
+        { capability: 'intelligence_agents' },
         { capability: 'paper_trading' },
         { capability: 'sentinel' },
         { capability: 'ai_research' },

@@ -12,6 +12,7 @@ import { billingItem, formatMinor, TRIAL_PERIOD_KEY, type BillingItem } from './
 import { firstInvoicePaymentIntentId } from './checkout.service';
 import { cardLabel } from './payment-methods.service';
 import { billingAudit } from './billing-audit';
+import { PASS_LEVEL, placePass, removePass, type MovedPass, type RunningPass } from './pass-timeline';
 import { describeStripeError } from './stripe-errors';
 
 function dateLabel(d: Date): string {
@@ -191,7 +192,8 @@ export class BillingFulfilmentService {
       // paused by a dispute still counts: if the dispute is won it resumes,
       // and if lost its days come out of this one (takeBackAccess).
       let from = new Date();
-      if (!item.oncePerUser) {
+      const placed = item.planCode in PASS_LEVEL ? placePass(await this.levelledPasses(tx, order.userId, from), item.planCode, item.days ?? 0, from) : null;
+      if (!placed && !item.oncePerUser) {
         const running = await tx.subscription.findFirst({
           where: { userId: order.userId, plan: { code: item.planCode }, status: { in: ['ACTIVE', 'TRIALING', 'SUSPENDED'] }, expiresAt: { gt: from } },
           orderBy: { expiresAt: 'desc' },
@@ -199,7 +201,7 @@ export class BillingFulfilmentService {
         });
         if (running?.expiresAt) from = running.expiresAt;
       }
-      const expiresAt = addDays(from, item.days ?? 0);
+      const expiresAt = placed?.expiresAt ?? addDays(from, item.days ?? 0);
       await this.recordCharge(tx, order.id, idOf(pi.latest_charge) ?? pi.id, pi.amount_received, pi.currency);
 
       if (item.oncePerUser && item.claimMetric) {
@@ -212,6 +214,8 @@ export class BillingFulfilmentService {
         }
       }
 
+      // Basic days that were running wait behind Gold, and Gold days behind Premium.
+      if (placed) await this.movePasses(tx, placed.push);
       const sub = await this.entitlements.activate(order.userId, item.planCode, { trial: true, expiresAt }, tx);
       await tx.subscription.update({
         where: { id: sub.id },
@@ -599,12 +603,19 @@ export class BillingFulfilmentService {
     if (!ent) return 'Your access is unchanged.';
     const now = new Date();
     await this.prisma.$transaction(async (tx) => {
+      const levelled = item && item.planCode in PASS_LEVEL ? item.planCode : null;
+      if (levelled && ent.expiresAt) {
+        const passes = await this.levelledPasses(tx, order.userId, now);
+        // Read again under the lock: another payment may have moved it since.
+        const own = passes.find((p) => p.id === ent.id);
+        if (own) await this.movePasses(tx, removePass(passes, own, now));
+      }
       await tx.subscription.update({ where: { id: ent.id }, data: { status: 'CANCELED', canceledAt: now, expiresAt: now, cancelAtPeriodEnd: false } });
       // A prepaid pass bought while this one ran was stacked after it
       // (onPaymentIntentSucceeded). Taking this pass back must also take
       // its unused days out of every later pass of the same plan, or a
       // refund would leave them inside the pass stacked on top.
-      if (item?.kind === 'one_time' && item.days && ent.expiresAt && ent.expiresAt > now) {
+      if (!levelled && item?.kind === 'one_time' && item.days && ent.expiresAt && ent.expiresAt > now) {
         const ownStart = new Date(ent.expiresAt.getTime() - item.days * 86_400_000);
         const removedMs = ent.expiresAt.getTime() - Math.max(now.getTime(), ownStart.getTime());
         if (removedMs > 0) {
@@ -631,6 +642,25 @@ export class BillingFulfilmentService {
       );
     }
     return 'Access bought with this payment has ended, and the subscription will not renew.';
+  }
+
+  /**
+   * The Intelligence passes this customer has days left on, paused ones too.
+   * The user row is locked first, so two payments confirmed at the same moment
+   * cannot both read the same line of days.
+   */
+  private async levelledPasses(tx: Prisma.TransactionClient, userId: string, now: Date): Promise<RunningPass[]> {
+    await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
+    const rows = await tx.subscription.findMany({
+      where: { userId, plan: { code: { in: Object.keys(PASS_LEVEL) } }, status: { in: ['ACTIVE', 'TRIALING', 'SUSPENDED'] }, expiresAt: { gt: now } },
+      select: { id: true, expiresAt: true, plan: { select: { code: true } } },
+    });
+    return rows.map((r) => ({ id: r.id, planCode: r.plan.code, expiresAt: r.expiresAt! }));
+  }
+
+  /** Moves paid passes only: access an operator granted keeps the end date they gave it. */
+  private async movePasses(tx: Prisma.TransactionClient, moves: MovedPass[]): Promise<void> {
+    for (const m of moves) await tx.subscription.updateMany({ where: { id: m.id, billingReference: { startsWith: 'pi_' } }, data: { expiresAt: m.expiresAt } });
   }
 
   // ================================================================ disputes

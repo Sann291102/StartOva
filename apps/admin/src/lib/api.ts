@@ -415,7 +415,8 @@ export interface UserRow { id: string; email: string; country: string; experienc
  *  selects the whole row — but were undeclared here, so the Audit page could not
  *  render what an action was done TO without appearing to invent it. */
 export interface AuditRow { id: string; eventType: string; userId: string | null; ip: string | null; userAgent: string | null; metadata: Record<string, unknown> | null; createdAt: string; user: { email: string } | null; }
-export interface HealthReport { services: Array<{ name: string; status: 'up' | 'down'; latencyMs: number; error?: string }>; serverErrorsLast5m: number; oldestPendingOrder: { id: string; placedAt: string } | null; uptimeSeconds: number; memoryMb: number; nodeVersion: string; checkedAt: string; }
+export interface HealthReport { services: Array<{ name: string; status: 'up' | 'down'; latencyMs: number; error?: string; brain?: string }>; llm?: { available: boolean }; serverErrorsLast5m: number; oldestPendingOrder: { id: string; placedAt: string } | null; uptimeSeconds: number; memoryMb: number; nodeVersion: string; checkedAt: string; }
+export type TaraEvalLast = { present: false } | { present: true; result: { at: string; mode: 'live' | 'offline'; total: number; passed: number; failed: number; criticalFailures: number; scenarios: number } };
 export interface RouteStatRow { method: string; path: string; count: number; avgMs: number; maxMs: number; errors: number; }
 export interface AiModelRow { provider: string; model: string; calls: number; costUsd: number; promptTokens: number; completionTokens: number; avgLatencyMs: number; failures: number; }
 export interface PulseRow { bucket: string; total: number; errors: number; avgMs: number; }
@@ -1109,6 +1110,7 @@ export const admin = {
   emailDeliveries: () => adminApi<{ deliveries: EmailDeliveryRow[] }>('/email-templates/deliveries/recent'),
   overview: (hours = 24) => adminApi<Overview>(`/overview?hours=${hours}`),
   health: () => adminApi<HealthReport>('/health'),
+  taraEval: () => adminApi<TaraEvalLast>('/ai/eval'),
   apiCalls: (q: Record<string, string | number | undefined> = {}) => adminApi<ApiCallRow[]>(`/api-calls?${qs(q)}`),
   apiTimeseries: (hours = 24) => adminApi<TimeseriesRow[]>(`/api-calls/timeseries?hours=${hours}`),
   routeStats: (hours = 24) => adminApi<RouteStatRow[]>(`/api-calls/routes?hours=${hours}`),

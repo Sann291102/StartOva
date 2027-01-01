@@ -55,6 +55,7 @@ describe('the frame', () => {
     expect(planLine([pass]).text).toBe('Intelligence, 21 days left');
     expect(planLine([{ ...pass, remainingSeconds: 3600 }]).text).toBe('Intelligence, last day');
     expect(planLine([{ ...pass, renewal: 'auto' }]).text).toBe('Intelligence');
+    expect(planLine([{ ...pass, plan: 'StartOva Intelligence Basic', waitsUntil: '2027-02-01T00:00:00Z' }, { ...pass, plan: 'StartOva Intelligence Gold' }]).text).toBe('Intelligence Gold, 21 days left');
     expect(planLine([{ ...pass, state: 'expired' }])).toEqual({ text: 'See plans', href: '/intelligence/plans' });
   });
 

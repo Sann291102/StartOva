@@ -16,7 +16,9 @@ import { useFreshness } from '@/lib/markets/useFreshness';
 import { useSectors } from '@/lib/query/useSectors';
 import { FO_STOCK_UNIVERSE } from '@/lib/reference/foUniverse';
 import { COMMODITIES, SECTORS } from '@/lib/reference/instruments';
-import { ALL_NSE_INDICES, NSE_INDICES_AS_OF } from '@/lib/reference/nseIndices';
+import { ALL_NSE_INDICES } from '@/lib/reference/nseIndices';
+import { HISTORY_INDEX, indexHistoryCaption, indexHistoryOf } from '@/lib/markets/indexHistory';
+import { useDaily } from '@/lib/query/useDaily';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { FilterText } from './FilterText';
 import { MARKET_VIEWS } from './MarketsHead';
@@ -98,6 +100,7 @@ export function MarketsList() {
   const phone = usePhone();
   const fresh = useFreshness();
   const feed = usePrices();
+  const daily = useDaily();
   const { sectorOf, industryOf } = useSectors();
   const [askColumns, setAskColumns] = useState(false);
   const [askFilter, setAskFilter] = useState(false);
@@ -133,7 +136,9 @@ export function MarketsList() {
         const prices = by([...(sectors ?? []), ...(quotes ?? [])]);
         return ALL_NSE_INDICES.map((i) => {
           const symbol = FEED_INDEX[i.name];
-          return fromFeed(symbol ? prices.get(symbol) : undefined, i.name, i.name, { trade: symbol && ON_TRADE.has(symbol) ? symbol : null, high52: i.week52High, low52: i.week52Low, d30: i.chg30D, d365: i.chg365D });
+          const quote = symbol ? prices.get(symbol) : undefined;
+          const history = indexHistoryOf(i, quote?.ltp ?? null, HISTORY_INDEX[i.name] ? daily.names[HISTORY_INDEX[i.name]!] : undefined);
+          return fromFeed(quote, i.name, i.name, { trade: symbol && ON_TRADE.has(symbol) ? symbol : null, high52: history.high52, low52: history.low52, d30: history.d30, d365: history.d365 });
         });
       }
       case 'stocks': {
@@ -153,7 +158,7 @@ export function MarketsList() {
       default:
         return (pairs ?? []).map((p) => ({ key: p.symbol, name: p.displayName, trade: null, under: null, sector: null, price: p.ltp, changePct: p.changePct, high: p.high, low: p.low }));
     }
-  }, [kind, live, quotes, sectors, stocks, etfs, commodities, pairs, sectorOf]);
+  }, [kind, live, quotes, sectors, stocks, etfs, commodities, pairs, sectorOf, daily.names]);
 
   // `?sector=` is a sector of the list, or one of the short names older links use.
   const old = sector ? SECTORS.find((s) => s.key === sector) : undefined;
@@ -203,7 +208,10 @@ export function MarketsList() {
 
   const pick = (value: Kind) => set({ cat: value, sector: null, q: null, pair: null, sort: null, dir: null }, true);
   const note = {
-    indices: <><span>{all.length} indices. Current and % change are from the feed; a dash means it does not carry that index.</span> <span data-testid="nse-indices-as-of">52W, 30D and 365D come from the exchange file and carry its date: {NSE_INDICES_AS_OF}.</span></>,
+    indices: (() => {
+      const computed = ALL_NSE_INDICES.filter((i) => HISTORY_INDEX[i.name] && daily.names[HISTORY_INDEX[i.name]!]).length;
+      return <><span>{all.length} indices. Current and % change are from the feed; a dash means it does not carry that index.</span> <span data-testid="nse-indices-as-of">{indexHistoryCaption(computed, all.length - computed)}</span></>;
+    })(),
     stocks: `${all.length} F&O stocks. Value is shares traded today times the last price.`,
     etfs: `${all.length} ETFs. Value is units traded today times the last price.`,
     commodities: 'MCX, in rupees.',

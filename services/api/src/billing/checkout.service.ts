@@ -17,7 +17,7 @@ import { autopilotEnabled } from '../paper-execution/paper-autopilot';
 import { zoneEntriesAllowed } from '../paper-execution/zone-execution.service';
 import {
   BILLING_CURRENCY,
-  OFFERED_ITEMS,
+  INTELLIGENCE_PLAN_ITEMS,
   TRIAL_ITEM,
   TRIAL_PERIOD_KEY,
   billingItem,
@@ -26,6 +26,7 @@ import {
   priceLabel,
   type BillingItem,
 } from './billing.catalog';
+import { intelligencePlans, isOffered, offeredItems } from './plans-on-sale';
 
 /** Orders whose payment may still go through. */
 const OPEN_ORDER: BillingOrder['status'][] = ['pending', 'processing', 'failed'];
@@ -111,10 +112,12 @@ export class CheckoutService {
       // turn it on and the agent may open paper trades: pages ask this before
       // they say it is included.
       agentPaperTradingOpen: autopilotEnabled() && zoneEntriesAllowed().allowed,
+      // Basic, Gold and Premium, each on sale or coming; empty while the earlier passes are sold.
+      intelligencePlans: intelligencePlans(),
       // Only what can be bought today (owner pricing 2026-12-22). The earlier
       // Sentinel Pro terms and pass, and the retired paper-trading add-on, stay
       // in BILLING_ITEMS for existing subscriptions and orders but are not listed.
-      items: OFFERED_ITEMS.map((i) => ({
+      items: offeredItems().map((i) => ({
         id: i.id,
         label: i.label,
         product: i.product,
@@ -161,10 +164,16 @@ export class CheckoutService {
    */
   private sellable(itemId: string): BillingItem {
     const item = this.item(itemId);
-    if (!item.offered) {
-      throw new BadRequestException({ statusCode: 400, code: 'item_not_sold', message: 'This plan is no longer sold. See the StartOva Intelligence plans.' });
+    if (!isOffered(item)) {
+      throw new BadRequestException({ statusCode: 400, code: 'item_not_sold', message: 'This plan is not on sale. See the StartOva Intelligence plans.' });
     }
     return item;
+  }
+
+  /** Basic and Gold are not sold beside a plan that already opens all of Intelligence. */
+  private async notIncluded(userId: string, item: BillingItem): Promise<void> {
+    if (!INTELLIGENCE_PLAN_ITEMS.includes(item) || !(await this.entitlements.hasFullIntelligence(userId))) return;
+    throw new BadRequestException({ statusCode: 400, code: 'already_included', message: 'Your own plan already includes this. There is nothing to buy.' });
   }
 
   private async billingAddress(userId: string) {
@@ -297,6 +306,7 @@ export class CheckoutService {
   /** Server-calculated price, tax and total for one item. Nothing is charged. */
   async quote(userId: string, itemId: string, promotionCode?: string): Promise<Quote> {
     const item = this.sellable(itemId);
+    await this.notIncluded(userId, item);
     const address = await this.billingAddress(userId);
     const summary = [address.line1, address.city, address.state, address.postalCode, address.country].filter(Boolean).join(', ');
     try {
@@ -412,6 +422,7 @@ export class CheckoutService {
     }
 
     this.sellable(item.id);
+    await this.notIncluded(userId, item);
     const address = await this.billingAddress(userId);
     const charge = chargeFor(item, address.country);
     if (item.oncePerUser && (await this.hasClaimed(userId, item))) {

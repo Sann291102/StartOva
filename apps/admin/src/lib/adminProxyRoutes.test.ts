@@ -19,7 +19,7 @@ describe('isAllowedAdminRoute — the real client surface is allowed', () => {
   const GET = [
     '/overview', '/health',
     '/api-calls', '/api-calls/timeseries', '/api-calls/routes', '/api-calls/pulse',
-    '/ai/calls', '/ai/by-agent', '/ai/by-model', '/ai/timeseries',
+    '/ai/calls', '/ai/by-agent', '/ai/by-model', '/ai/timeseries', '/ai/eval',
     '/agents/states', '/agents/runs', '/agents/runs/run_123',
     '/orders', '/orders/stats', '/trades', '/users', '/audit',
     '/cognition/overview', '/cognition/perceptors', '/cognition/domains', '/cognition/episodes',

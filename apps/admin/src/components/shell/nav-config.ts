@@ -12,10 +12,9 @@
  *
  * `WORKING_NAV` is the reachable, wired surface. Everything in it renders real
  * data through `/api/proxy/*`. `SCAFFOLDED_NAV` is the planned taxonomy — each
- * route exists but renders `UnavailableState` ("Not built yet", naming the
- * upstream feed it is waiting on). Keeping them as separate lists is
- * deliberate: the sidebar labels the second group as planned, so an operator
- * is never misled into thinking a stub is a feature,
+ * remaining route is an empty page, not a redirect to a working one. Keeping
+ * them as separate lists is deliberate: the sidebar labels the second group as
+ * planned, so an operator is never misled into thinking a stub is a feature,
  * and nobody edits this file to "add a module" without seeing which half it
  * belongs in.
  *
@@ -56,16 +55,13 @@ export const WORKING_NAV: AdminNavItem[] = [
 ];
 
 /**
- * The planned modules. Each route is scaffolded (routing, auth, nav) but its
- * page renders `UnavailableState` — no data, no sample numbers. These are NOT
- * implemented and must not be made to look like they are.
+ * The planned modules. `/health`, `/agents`, `/reasoning` and `/observability`
+ * now redirect to working pages (`/system`, `/ai`, `/notebook`), so they are
+ * not listed here. `/rules` is the remaining empty page: it says it is not
+ * connected and shows no made-up rule.
  */
 export const SCAFFOLDED_NAV: AdminNavItem[] = [
-  { href: '/health', label: 'Engine Health', description: 'Agent status, queue depth, latency, memory, model usage, errors.' },
-  { href: '/agents', label: 'Agent Management', description: 'What a per-agent console could hold. The roster is compiled in and the gates are boot-time env vars, so there is nothing to write yet — the page says so.' },
-  { href: '/reasoning', label: 'Reasoning Inspector', description: 'Full reasoning trace — agent votes, confidence, evidence, citations.' },
-  { href: '/rules', label: 'TradingView Rule Management', description: 'Learned rules, approval workflow, rollback, version history.' },
-  { href: '/observability', label: 'Observability', description: 'API health, Dhan bridge, market-data pipeline, Redis, PostgreSQL, pgvector.' },
+  { href: '/rules', label: 'TradingView Rule Management', description: 'Learned rules, approval workflow, rollback, version history. Not connected yet.' },
 ];
 
 /**

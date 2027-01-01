@@ -9,6 +9,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { ResearchService } from '../../research/research.service';
 import { MarketPriceService } from '../../sim/market-price.service';
 import { MarketIntelService, marketDisplayEnabled } from '../../workstation/market-intel.service';
+import { AGENTS_TEXT } from '../../workstation/intelligence-access';
 import { IntelligenceAccessService } from '../../workstation/intelligence-access.service';
 import { WorkstationService } from '../../workstation/workstation.service';
 import { CHECK_AGENT } from '../../workstation/pipeline-run';
@@ -329,6 +330,12 @@ export class TaraToolsService {
           this.recordTrace(runCtx, envelope, Date.now() - started);
           return envelope;
         }
+        // What the agents saw opens from Gold up, here as on the screen.
+        if (name === 'get_agent_observations' && !(await this.mayReadAgents(runCtx.userId))) {
+          envelope = unavailableEnvelope(name, 'entitlements', AGENTS_TEXT, { status: 'restricted' });
+          this.recordTrace(runCtx, envelope, Date.now() - started);
+          return envelope;
+        }
         const raw = await withTimeout(
           this.registry.invoke(name, args, {
             userId: runCtx.userId,
@@ -357,6 +364,10 @@ export class TaraToolsService {
   /** Decided where the Intelligence screen is decided, so Tara tells nobody what that screen would refuse. */
   private async mayReadIntelligence(userId: string | null | undefined): Promise<boolean> {
     return !!userId && !!this.access && (await this.access.decide(userId)).allowed;
+  }
+
+  private async mayReadAgents(userId: string | null | undefined): Promise<boolean> {
+    return !!userId && !!this.access && (await this.access.decide(userId)).agents;
   }
 
   private recordTrace(runCtx: ToolRunContext, env: ToolEnvelope<unknown>, durationMs: number): void {

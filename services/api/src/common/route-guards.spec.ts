@@ -17,12 +17,12 @@ const PUBLIC = [
   'GET /broker/dhan/callback', 'GET /crypto/candles/:symbol', 'GET /crypto/fx', 'GET /crypto/quotes',
   'GET /entitlements/plans', 'GET /forex/candles', 'GET /forex/quotes', 'GET /health',
   'GET /live', 'GET /news', 'GET /nse/breadth', 'GET /nse/datasets',
-  'GET /nse/events', 'GET /nse/fii-dii', 'GET /nse/market-status', 'GET /nse/participant-oi',
+  'GET /nse/events', 'GET /nse/fii-dii', 'GET /nse/fii-dii/history', 'GET /nse/market-status', 'GET /nse/participant-oi',
   'GET /pricing', 'GET /ready', 'GET /universe/facets', 'GET /universe/ref/:ref',
   'GET /universe/search', 'GET /universe/stats', 'GET /us-stocks/candles', 'GET /us-stocks/quotes',
   'POST /ai/persona/validate', 'POST /auth/login', 'POST /auth/password/forgot', 'POST /auth/password/reset',
   'POST /auth/phone/request', 'POST /auth/phone/verify', 'POST /auth/refresh', 'POST /auth/resend-verification',
-  'POST /auth/signup', 'POST /auth/verify-email',
+  'POST /auth/signup', 'POST /auth/totp/challenge', 'POST /auth/verify-email',
 ];
 /** No guard, but the first thing the handler does is check a service token or a signature (tested in their own suites). */
 const SERVICE_TOKEN = [

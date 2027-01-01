@@ -84,7 +84,7 @@ The paper-trading OMS in `services/api/src/sim` covers the full lifecycle — eq
 
 `services/api` carries almost all browser traffic. The one exception is the live feed bridge: `apps/web/src/lib/dhanLiveFeed.ts` and the quote hooks read `NEXT_PUBLIC_DHAN_LIVE_URL` (`:4600`) from the client, falling back to a same-origin `/feed` path when it is unset.
 
-`services/sentinel` (`service-token-guard`) and `services/sentinel-py` (`app/core/auth.py`) accept only requests carrying a shared service token and are not routed publicly. `services/company-data` is an ingestion runtime that claims work per job row; nothing in `apps/*` reaches it.
+`services/sentinel` (`service-token-guard`), `services/startova-ai` and `services/sentinel-py` (`app/core/auth.py`) accept only requests carrying a shared service token and are not routed publicly. `services/company-data` is an ingestion runtime that claims work per job row; nothing in `apps/*` reaches it. Production compose starts company-data only with `--profile company-data`, which deploy uses when `COMPANY_DATA_INGESTION_ENABLED=true`.
 
 ---
 
@@ -99,8 +99,8 @@ services/
   market-data/    NestJS quote ingestor plus the standalone live feed bridge (:4600)
   sentinel/       NestJS — intelligence agents, knowledge index, backtest engine, ontology (:4010)
   sentinel-py/    FastAPI — personal strategy watcher, alert-only, places no orders (:4011)
-  startova-ai/      NestJS — the conversation brain behind the assistant, called only by services/api
-  company-data/   NestJS — exchange-filing ingestion, claimed per job row, never reached by apps/*
+  startova-ai/    NestJS — the conversation brain behind the assistant, called only by services/api (:4020)
+  company-data/   NestJS — exchange-filing ingestion, claimed per job row, never reached by apps/* (:4030)
 packages/
   types/          shared TypeScript contracts
   database/       Prisma schema, migrations, credential encryption at rest
@@ -252,7 +252,7 @@ npm run test -w @startova/api       # one workspace
 cd services/sentinel-py && pytest # the Python service
 ```
 
-GitHub Actions runs, on every push and pull request: the TypeScript test suites, the Python suite, typechecks for api/sentinel/admin/market-data and separately for web, a migration-drift job that applies every migration to an empty database, Docker image builds for web, api, sentinel, market-data and sentinel-py, and a `docker compose config` resolution check for both compose files.
+GitHub Actions runs, on every push and pull request: the TypeScript test suites, the Python suite, typechecks for api/sentinel/admin/market-data and separately for web, a migration-drift job that applies every migration to an empty database, Docker image builds for web, api, sentinel, market-data, sentinel-py, startova-ai and company-data, and a `docker compose config` resolution check for both compose files. Tara's 32-scenario eval runs offline (no paid API key) nightly and on pull requests that touch `services/api/src/ai/**`; a critical safety failure fails that job. Browser journeys also run `tests/chart-e2e` and `tests/orchestrator-e2e`.
 
 ---
 

@@ -1,8 +1,10 @@
 # StartOva production stack — single Oracle Cloud Ampere A1 VM (arm64).
 # One reverse proxy is the only publicly exposed service; everything else talks
 # over the internal `startova` network. Preserves the existing app architecture:
-# web + api + internal sentinel + Postgres/pgvector, plus a provisioned-but-not-
-# yet-consumed Redis and a one-shot migration runner.
+# web + api + internal sentinel + startova-ai + Postgres/pgvector, Redis for
+# shared HTTP rate limits, and a one-shot migration runner. company-data is
+# behind the `company-data` profile and starts only when filings ingestion is
+# deliberately enabled.
 #
 #   docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.prod up -d
 #
@@ -68,6 +70,11 @@ services:
       PORT: '4000'
       HOST: 0.0.0.0
       SENTINEL_SERVICE_URL: http://sentinel:4010
+      STARTOVA_AI_SERVICE_URL: http://startova-ai:4020
+      MARKET_DATA_URL: http://market-data:4020
+      COMPANY_DATA_URL: http://company-data:4030
+      REDIS_URL: redis://redis:6379
+      TELEMETRY_INGEST_URL: http://api:4000
       # Exactly one proxy (Caddy) sits in front of this container. Without it
       # every request looks like it came from Caddy, so the rate limiter would
       # meter the whole internet in one bucket and the security audit log would
@@ -77,6 +84,8 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
       sentinel: { condition: service_started }
+      startova-ai: { condition: service_started }
+      redis: { condition: service_started }
     healthcheck:
       test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
@@ -111,6 +120,57 @@ services:
       retries: 5
     networks: [startova]
 
+  # Conversation brain. Internal only — apps/* never call it. Health fails
+  # when agents/startova-ai/definitions.json is missing, so a silent planner
+  # cannot look like a healthy container.
+  startova-ai:
+    image: ${IMAGE_STARTOVA_AI:-startova-startova-ai:local}
+    build:
+      context: ../..
+      dockerfile: services/startova-ai/Dockerfile
+    <<: *restart
+    env_file: [../../.env.prod]
+    environment:
+      NODE_ENV: production
+      STARTOVA_AI_PORT: '4020'
+      HOST: 0.0.0.0
+      TELEMETRY_INGEST_URL: http://api:4000
+    expose: ['4020']
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4020/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [startova]
+
+  # Filings ingestion. Off unless COMPANY_DATA_INGESTION_ENABLED=true, and
+  # not started at all unless compose is invoked with `--profile company-data`
+  # (deploy.yml does that when the env flag is true).
+  company-data:
+    profiles: ['company-data']
+    image: ${IMAGE_COMPANY_DATA:-startova-company-data:local}
+    build:
+      context: ../..
+      dockerfile: services/company-data/Dockerfile
+    <<: *restart
+    env_file: [../../.env.prod]
+    environment:
+      NODE_ENV: production
+      COMPANY_DATA_PORT: '4030'
+      HOST: 0.0.0.0
+    expose: ['4030']
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4030/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks: [startova]
+
+  # Python Sentinel watcher. Published by deploy.yml as startova-sentinel-py
+  # because this compose file still runs it and the API still calls
+  # SENTINEL_PY_SERVICE_URL. Alert-only; it places no orders.
   # New Python rebuild of Sentinel (see SENTINEL_MASTER_PLAN.md) — additive
   # alongside the TS `sentinel` service above, not yet a replacement.
   sentinel-py:
@@ -239,9 +299,9 @@ services:
       retries: 10
     networks: [startova]
 
-  # Provisioned and ready, but NOT yet consumed by application code (no Redis
-  # client is wired in the app today). Here for when sessions/caching/queues
-  # are added. Not exposed publicly.
+  # Shared HTTP rate-limit counters for services/api. AI daily quotas stay in
+  # Postgres. If REDIS_URL is unset the API falls back to in-process memory.
+  # Not exposed publicly.
   redis:
     image: redis:7-alpine
     <<: *restart
