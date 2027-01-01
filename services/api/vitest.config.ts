@@ -137,6 +137,8 @@ export default defineConfig({
       'src/market-analysis/market-analysis.spec.ts',
       'src/discipline/discipline-limits.spec.ts',
       'src/discipline/discipline-rules.db.spec.ts',
+      'src/discipline/discipline-pause.spec.ts',
+      'src/discipline/discipline-pause.db.spec.ts',
       'src/discipline/market-calendar.spec.ts',
       // Venue sessions — WHEN each venue trades, as opposed to which days the
       // calendar above allows. Every case is a silent failure: MCX stamped

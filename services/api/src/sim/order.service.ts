@@ -352,7 +352,9 @@ export class OrderService {
     // point of the feature.
     //
     // Throws 409 with a signed override token when a limit is breached and no
-    // valid override accompanies the order. It never hard-blocks.
+    // valid override accompanies the order; a limit never hard-blocks. The one
+    // thing that does is the pause after a losing trade, which the person chose
+    // beforehand: a 409 without a token, for opening orders only.
     const openPosition = await this.prisma.position.findUnique({
       where: { userId_instrumentId_productType: { userId, instrumentId: instrument.id, productType } },
       select: { quantity: true },
@@ -380,8 +382,9 @@ export class OrderService {
           select: { quantity: true },
         });
         if (input.expectedPosition != null && input.expectedPosition !== (held?.quantity ?? 0)) throw new ConflictException(POSITION_MOVED);
+        const opens = computeOrderIntent(held?.quantity ?? 0, input.side, input.quantity) === 'open';
         const margin =
-          computeOrderIntent(held?.quantity ?? 0, input.side, input.quantity) === 'reduce'
+          !opens
             ? 0
             : computeMargin(instrument, input.side, productType, fillPrice, input.quantity, price.underlyingSpot);
         if (margin > free) return null;
@@ -406,7 +409,9 @@ export class OrderService {
         // from the order book, and a replayed override token collides on
         // DisciplineOverride.tokenNonce and rolls this order back with it.
         await this.discipline.recordPlacement(tx, disciplinePlan);
-        return this.executeFill(tx, order, instrument, fillPrice, input.quantity, price.ltp, price.previousClose);
+        const done = await this.executeFill(tx, order, instrument, fillPrice, input.quantity, price.ltp, price.previousClose);
+        if (opens) await this.discipline.refuseDuringPause(tx, userId, order.id);
+        return done;
       });
       if (!filled) return this.rejectNewOrder(userId, instrument, input, productType, validity, 'Insufficient margin');
       this.notifyOrderFilled(filled, instrument.symbol);
@@ -465,7 +470,10 @@ export class OrderService {
       // matching engine deliberately does not re-check discipline when this
       // order later fills. An own stop or exit is no new trade: setting one must
       // never cost the person a trade of their day.
-      if (intent === 'open') await this.discipline.recordPlacement(tx, disciplinePlan);
+      if (intent === 'open') {
+        await this.discipline.recordPlacement(tx, disciplinePlan);
+        await this.discipline.refuseDuringPause(tx, userId);
+      }
       return order;
     });
     return placed ?? this.rejectNewOrder(userId, instrument, input, productType, validity, 'Insufficient margin');
@@ -827,8 +835,11 @@ export class OrderService {
       }
       newQuantity = Math.min(newQuantity, closable);
     }
+    const opens = computeOrderIntent(held?.quantity ?? 0, order.side, newQuantity) === 'open';
+    // Moved to the market, an old entry would be a new one.
+    if (opens) await this.discipline.refuseDuringPause(tx, userId);
     const newMargin =
-      computeOrderIntent(held?.quantity ?? 0, order.side, newQuantity) === 'reduce'
+      !opens
         ? 0
         : computeMargin(order.instrument, order.side, order.productType, referencePrice, newQuantity);
     const marginDelta = newMargin - Number(order.marginBlocked);

@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger } from '@nes
 import { DisciplineLimitType, Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { isTradingDay, istDateKey, istMidnightUtc, nextTradingDay } from './market-calendar';
+import { pauseEnd, pauseRefusal, turnRefusal } from './discipline-pause';
 import { StoredRules, TradingRules, changeRules, rulesOn } from './discipline-rules';
 import {
   Breach,
@@ -27,6 +28,8 @@ export interface StartSessionInput {
   maxTrades: number;
   maxLoss: number;
   targetProfit?: number | null;
+  /** Left out, the pause stays as it is. */
+  pauseMinutes?: number;
 }
 
 export interface DisciplineSessionDto {
@@ -36,6 +39,9 @@ export interface DisciplineSessionDto {
   maxTrades: number;
   maxLoss: number;
   targetProfit: number | null;
+  pauseMinutes: number;
+  /** Until when no position can be opened, after a losing trade. */
+  pausedUntil: string | null;
   startedAt: string;
   budget: SessionBudget;
   overrides: DisciplineOverrideDto[];
@@ -141,7 +147,7 @@ export class DisciplineService {
     const session = await this.openDay(userId, at);
 
     if (session) {
-      return { needsPanel: false, reason: 'session_exists', tradingDate, session: this.toDto(session, at) };
+      return { needsPanel: false, reason: 'session_exists', tradingDate, session: await this.toDto(session, at) };
     }
     if (!isTradingDay(at)) {
       return { needsPanel: false, reason: 'not_a_trading_day', tradingDate, session: null };
@@ -204,7 +210,8 @@ export class DisciplineService {
 
     // Saved rules go before what an older page sends: this route must not be a way around them.
     const stored = await this.storedRules(this.prisma, userId, at);
-    return this.toDto(await this.createSession(this.prisma, userId, stored?.now ?? { ...input, targetProfit: input.targetProfit ?? null }, at), at);
+    const limits = stored?.now ?? { ...input, targetProfit: input.targetProfit ?? null, pauseMinutes: input.pauseMinutes ?? 0 };
+    return this.toDto(await this.createSession(this.prisma, userId, limits, at), at);
   }
 
   /**
@@ -212,13 +219,15 @@ export class DisciplineService {
    * decided in `discipline-rules.ts`. One change of a person at a time, so two
    * together cannot loosen a day that is under way.
    */
-  async saveRules(userId: string, wanted: TradingRules, at: Date = new Date()): Promise<DisciplineRulesDto> {
-    const rejection = validateLimits(wanted);
+  async saveRules(userId: string, input: Omit<TradingRules, 'pauseMinutes'> & { pauseMinutes?: number }, at: Date = new Date()): Promise<DisciplineRulesDto> {
+    const rejection = validateLimits(input);
     if (rejection) throw new BadRequestException({ error: 'invalid_limits', reason: rejection });
 
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR NO KEY UPDATE`;
       const session = await this.openDay(userId, at, tx);
+      const before = input.pauseMinutes === undefined ? await this.storedRules(tx, userId, at) : null;
+      const wanted = { ...input, pauseMinutes: input.pauseMinutes ?? before?.next?.pauseMinutes ?? before?.now.pauseMinutes ?? 0 };
       const { now, next } = session ? changeRules(limitsOf(session), wanted, istDateKey(nextTradingDay(at))) : { now: wanted, next: null };
       const data = {
         ...now,
@@ -226,6 +235,7 @@ export class DisciplineService {
         nextMaxMinutes: next?.maxMinutes ?? null,
         nextMaxTrades: next?.maxTrades ?? null,
         nextMaxLoss: next?.maxLoss ?? null,
+        nextPauseMinutes: next?.pauseMinutes ?? null,
       };
       await tx.disciplineRules.upsert({ where: { userId }, create: { userId, ...data }, update: data });
       if (session) await tx.disciplineSession.update({ where: { id: session.id }, data: now });
@@ -241,7 +251,7 @@ export class DisciplineService {
    *
    * Returns a plan the transaction then commits. Throws 409 with a signed
    * override token when a limit is breached and no valid override accompanies
-   * the order.
+   * the order, and 409 without one while the pause after a losing trade runs.
    *
    * Two deliberate non-blocks:
    *   - `intent === 'reduce'` skips every check. Closing exposure is never
@@ -263,6 +273,10 @@ export class DisciplineService {
 
     if (!session) return { userId, sessionId: null, override: null };
     if (intent === 'reduce') return { userId, sessionId: session.id, override: null };
+
+    // Before the limits: nobody writes a reason for an order that has to wait anyway.
+    const pause = await this.pauseOf(this.prisma, session, at);
+    if (pause) throw pauseRefusal(pause.end);
 
     const breach = evaluateBreach(this.toLimits(session), at);
     if (!breach) return { userId, sessionId: session.id, override: null };
@@ -294,6 +308,19 @@ export class DisciplineService {
         tokenNonce: verified.token.nonce,
       },
     };
+  }
+
+  /**
+   * Phase 2 — called INSIDE the order transaction for an order that opens or
+   * changes something, with the account locked. A MARKET order calls it after its
+   * own fill, so it meets two losses that phase 1 could not see: one booked while
+   * this order waited for its price, and one this order took itself by turning a
+   * position round. Throwing rolls the order back.
+   */
+  async refuseDuringPause(tx: Tx, userId: string, orderId?: string, at: Date = new Date()): Promise<void> {
+    const session = await this.openDay(userId, at, tx);
+    const pause = session && (await this.pauseOf(tx, session, at));
+    if (pause) throw pause.orderId === orderId ? turnRefusal() : pauseRefusal(pause.end);
   }
 
   /**
@@ -465,11 +492,23 @@ export class DisciplineService {
     return (await this.findSession(userId, tradingDate, db))!;
   }
 
+  /** The pause that runs at `at`, and the order that took the loss. Read from the trades: a loss may come before the day is opened. */
+  private async pauseOf(db: Tx, session: SessionRow, at: Date): Promise<{ end: Date; orderId: string } | null> {
+    if (!session.pauseMinutes) return null;
+    const loss = await db.trade.findFirst({
+      where: { userId: session.userId, realizedPnl: { lt: 0 }, executedAt: { gt: new Date(at.getTime() - session.pauseMinutes * 60_000) } },
+      orderBy: { executedAt: 'desc' },
+      select: { executedAt: true, orderId: true },
+    });
+    const end = pauseEnd(loss?.executedAt ?? null, session.pauseMinutes, at);
+    return loss && end && { end, orderId: loss.orderId };
+  }
+
   private async storedRules(db: Tx, userId: string, at: Date): Promise<StoredRules | null> {
     const row = await db.disciplineRules.findUnique({ where: { userId } });
     if (!row) return null;
-    const { nextFrom: from, nextMaxMinutes, nextMaxTrades, nextMaxLoss } = row;
-    const next = from ? { from, maxMinutes: nextMaxMinutes!, maxTrades: nextMaxTrades!, maxLoss: Number(nextMaxLoss) } : null;
+    const { nextFrom: from, nextMaxMinutes, nextMaxTrades, nextMaxLoss, nextPauseMinutes } = row;
+    const next = from ? { from, maxMinutes: nextMaxMinutes!, maxTrades: nextMaxTrades!, maxLoss: Number(nextMaxLoss), pauseMinutes: nextPauseMinutes ?? row.pauseMinutes } : null;
     return rulesOn({ now: limitsOf(row), next }, istDateKey(at));
   }
 
@@ -492,7 +531,8 @@ export class DisciplineService {
     };
   }
 
-  private toDto(session: SessionRowWithOverrides, at: Date): DisciplineSessionDto {
+  private async toDto(session: SessionRowWithOverrides, at: Date): Promise<DisciplineSessionDto> {
+    const pause = await this.pauseOf(this.prisma, session, at);
     return {
       id: session.id,
       tradingDate: session.tradingDate,
@@ -500,6 +540,8 @@ export class DisciplineService {
       maxTrades: session.maxTrades,
       maxLoss: Number(session.maxLoss),
       targetProfit: session.targetProfit != null ? Number(session.targetProfit) : null,
+      pauseMinutes: session.pauseMinutes,
+      pausedUntil: pause?.end.toISOString() ?? null,
       startedAt: session.startedAt.toISOString(),
       budget: computeBudget(this.toLimits(session), at),
       overrides: (session.overrides ?? []).map((o) => ({
@@ -515,9 +557,9 @@ export class DisciplineService {
 type SessionRow = Prisma.DisciplineSessionGetPayload<Record<string, never>>;
 type SessionRowWithOverrides = Prisma.DisciplineSessionGetPayload<{ include: { overrides: true } }>;
 
-/** The four numbers of a row or an input, as plain numbers. */
-function limitsOf(row: { maxMinutes: number; maxTrades: number; maxLoss: Prisma.Decimal | number; targetProfit: Prisma.Decimal | number | null }): TradingRules {
-  return { maxMinutes: row.maxMinutes, maxTrades: row.maxTrades, maxLoss: Number(row.maxLoss), targetProfit: row.targetProfit == null ? null : Number(row.targetProfit) };
+/** The numbers of a row or an input, as plain numbers. */
+function limitsOf(row: { maxMinutes: number; maxTrades: number; maxLoss: Prisma.Decimal | number; targetProfit: Prisma.Decimal | number | null; pauseMinutes: number }): TradingRules {
+  return { maxMinutes: row.maxMinutes, maxTrades: row.maxTrades, maxLoss: Number(row.maxLoss), targetProfit: row.targetProfit == null ? null : Number(row.targetProfit), pauseMinutes: row.pauseMinutes };
 }
 
 function formatInr(amount: number): string {
