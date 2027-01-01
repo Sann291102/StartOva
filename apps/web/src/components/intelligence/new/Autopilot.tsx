@@ -47,13 +47,17 @@ function Body({ s }: { s: AutopilotStatus }) {
   // An agreement is on record, but not the customer's own to the terms as they are now (the terms
   // changed, or an operator recorded it): the agent opens nothing new until they agree here.
   const again = s.consent.given && !s.consent.current;
-  const word = !s.access.allowed ? 'Paused, Intelligence needed' : again ? 'Paused, please agree again' : !s.consent.current ? 'Off' : s.running ? 'Running' : 'Paused';
+  const word = !s.access.allowed ? s.access.reason === 'gold_required' ? 'Paused, Gold needed' : 'Paused, Intelligence needed' : again ? 'Paused, please agree again' : !s.consent.current ? 'Off' : s.running ? 'Running' : 'Paused';
 
   return (
     <Section title="Paper autopilot" meta={<span data-testid="intel-autopilot-word">{word}</span>} data-testid="intel-autopilot">
       <p className="pb-3 text-[12px] text-muted">Lets the agent open and close simulated trades inside your limits. Paper only, virtual money.</p>
       {!s.access.allowed ? (
-        <p className="text-[13px]" data-testid="intel-autopilot-no-access">{s.access.text} <UiLink href="/intelligence/plans" className="text-accent hover:underline">See the plans</UiLink></p>
+        <div className="text-[13px]" data-testid="intel-autopilot-no-access">
+          <p>{s.access.text} <UiLink href="/intelligence/plans" className="text-accent hover:underline">See the plans</UiLink></p>
+          {s.consent.given && <p className="py-2">No new paper trades are opened. Anything already open is still looked after and closed by the agent.</p>}
+          {s.consent.given && <Button variant="ghost" disabled={act.isPending} onClick={() => act.mutate({ kind: 'withdraw' })}>Withdraw consent</Button>}
+        </div>
       ) : !s.consent.current ? (
         <div className="text-[13px]" data-testid="intel-autopilot-terms">
           {again && <p className="pb-2.5" data-testid="intel-autopilot-again">Please read and agree to the terms as they are now. No new paper trades are opened until you do{s.running && ', and then the autopilot carries on with your limits'}. Anything already open is still looked after.</p>}

@@ -179,6 +179,13 @@ model User {
   suspendedReason            String?
   // Written into every access token. Raising it ends the tokens given out before.
   sessionVersion             Int                   @default(0)
+  // Authenticator-app TOTP. The secret is stored only as an AES-GCM envelope
+  // (`encryptCredential`, provider `totp`). `totpEnabledAt` is set only after
+  // the person proves a code from that secret. A pending secret is held while
+  // they scan the QR; it is never treated as enabled.
+  totpSecretEnc              String?
+  totpPendingSecretEnc       String?
+  totpEnabledAt              DateTime?
   createdAt                  DateTime              @default(now())
   updatedAt                  DateTime              @updatedAt
   orders                     Order[]
@@ -224,6 +231,7 @@ model User {
   emailDeliveries            EmailDeliveryLog[]
   learningQuizAttempts       LearningQuizAttempt[]
   learningLessonCompletions  LearningLessonCompletion[]
+  totpRecoveryCodes          TotpRecoveryCode[]
 }
 
 model RefreshToken {
@@ -243,6 +251,35 @@ model RefreshToken {
 
   @@index([userId])
   @@index([expiresAt])
+}
+
+/// One unused recovery code for authenticator-app 2FA. The code itself is
+/// stored only as a SHA-256 hash; a used code keeps `usedAt` so a replay fails.
+model TotpRecoveryCode {
+  id        String    @id @default(uuid())
+  userId    String
+  codeHash  String
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// One NSE cash-market FII/DII session, kept so Markets Flow can show more
+/// than the last publication. Figures are ₹ crore as the exchange prints them.
+model FiiDiiSession {
+  /// Session day as NSE wrote it, e.g. "31-Dec-2026".
+  session   String   @id
+  fiiBuy    Decimal? @db.Decimal(14, 2)
+  fiiSell   Decimal? @db.Decimal(14, 2)
+  fiiNet    Decimal? @db.Decimal(14, 2)
+  diiBuy    Decimal? @db.Decimal(14, 2)
+  diiSell   Decimal? @db.Decimal(14, 2)
+  diiNet    Decimal? @db.Decimal(14, 2)
+  fetchedAt DateTime
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 /// A person's own AI program that they let in (`services/api/src/agent-connect`). Ends with the person,
@@ -1430,7 +1467,7 @@ model JournalEntry {
   tags         String[] @default([])
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
-  user         User     @relation(fields: [userId], references: [id])
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
 }

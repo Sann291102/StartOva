@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import type { ReactNode } from 'react';
 import { GST_NOTE, INTELLIGENCE_PASSES, inr, passDuration } from '@startova/types';
 import { UiLink, buttonClasses, cn } from '@startova/ui';
@@ -10,6 +11,8 @@ import { Ideas, OrderBlock } from './OrderBlock';
 import { SampleFootprint } from './SampleFootprint';
 import { Screens } from './Screens';
 
+/** In a file of its own: this address is fetched ahead by every page. */
+const PlanCards = dynamic(() => import('../new/PlanCards').then((m) => m.PlanCards));
 const FIRST = INTELLIGENCE_PASSES.reduce((a, b) => (b.priceInr < a.priceInr ? b : a));
 
 const up = 'var(--green)';
@@ -34,7 +37,11 @@ export function Offer({ footprint }: { footprint: boolean }) {
   const billing = Boolean(catalog?.billingEnabled);
   const tiles = TILES.filter((t) => t.to !== 'footprint' || footprint);
   const many = COUNT[tiles.length]!;
-  const get = [`All ${many} screens, live while the market is open`, 'Order blocks, gaps, sweeps and breaks found for you across the F&O stocks', 'A record for each one, with its ten checks and its history', 'The Learning Hub, with lessons on order blocks, gaps, sweeps and structure', ...(catalog?.agentPaperTradingOpen ? ['Agent paper trading in your own paper account, once you agree and set your limits'] : [])];
+  const plans = catalog?.intelligencePlans ?? [];
+  const three = plans.length > 0;
+  const gold = plans.some((p) => p.key === 'gold' && p.state === 'on_sale') ? 'From Gold up' : 'With Gold, which is coming';
+  const first = plans.find((p) => p.state === 'on_sale');
+  const get = [three ? `The Stage, the List${footprint ? ', the Footprint' : ''} and every stock, live while the market is open` : `All ${many} screens, live while the market is open`, 'Order blocks, gaps, sweeps and breaks found for you across the F&O stocks', 'A record for each one, with its ten checks and its history', 'The Learning Hub, with lessons on order blocks, gaps, sweeps and structure', ...(three ? [`${gold}: the agents, and what each one checked`] : []), ...(catalog?.agentPaperTradingOpen ? [`${three ? `${gold}: agent` : 'Agent'} paper trading in your own paper account, once you agree and set your limits`] : [])];
   const not = ['Tips. It never says what to buy or sell', 'Entries, stops, targets or a promise of profit', 'Real orders. StartOva is paper trading only'];
   return (
     <div data-testid="intel-locked" data-reason="no_sentinel">
@@ -46,8 +53,8 @@ export function Offer({ footprint }: { footprint: boolean }) {
             <p className="max-w-[66ch] pt-3 text-[16px] text-muted">StartOva Intelligence finds the places price left in a hurry and checks each one in ten ways{footprint ? ', and opens the candle to show who was buying and who was selling' : ''}.</p>
           </div>
           <div className="flex flex-col gap-1.5">
-            <UiLink href="#plans" className={buttonClasses({ className: 'min-h-[46px] px-6 text-[15px]' })}>See plans, from {inr(FIRST.priceInr)} + GST</UiLink>
-            <span className="text-[13px] text-muted">{passDuration(FIRST)}. Paid once, does not renew.</span>
+            <UiLink href="#plans" className={buttonClasses({ className: 'min-h-[46px] px-6 text-[15px]' })}>See plans, from {first ? `${inr(first.perDayInr)} a day` : inr(FIRST.priceInr)} + GST</UiLink>
+            <span className="text-[13px] text-muted">{first ? `${inr(first.priceInr)} + GST for ${first.days} days` : passDuration(FIRST)}. Paid once, does not renew.</span>
           </div>
         </div>
         <nav aria-label="The screens" className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-3 pt-6">
@@ -67,15 +74,15 @@ export function Offer({ footprint }: { footprint: boolean }) {
       </section>
 
       <section id="plans" aria-label="Plans" className={cn(PAD, 'scroll-mt-20 pb-14 pt-10 max-[760px]:pb-28')}>
-        <h2 className={BIG}>Choose how long you want them</h2>
-        <p className="max-w-[74ch] pb-4 pt-2 text-[16px] text-muted">Every pass opens the same thing: all {many} screens, every record, your pinned stocks and the Learning Hub.</p>
+        <h2 className={BIG}>{three ? 'Three plans, 28 days each' : 'Choose how long you want them'}</h2>
+        <p className="max-w-[74ch] pb-4 pt-2 text-[16px] text-muted">{three ? 'Each plan opens everything in the one before it.' : `Every pass opens the same thing: all ${many} screens, every record, your pinned stocks and the Learning Hub.`}</p>
         {catalog && !billing && <p role="status" className="pb-3 text-[14px]">{catalog.notice || 'Payments are not enabled yet. No account can be charged.'}</p>}
-        <PassCards passes={INTELLIGENCE_PASSES} word={billing ? null : 'Unavailable'} testId="intelligence-passes" action="Continue to payment" catalog={catalog} />
+        {three ? <PlanCards plans={plans} billing={billing} owned={null} footprint={footprint} agentTrades={catalog?.agentPaperTradingOpen === true} /> : <PassCards passes={INTELLIGENCE_PASSES} word={billing ? null : 'Unavailable'} testId="intelligence-passes" action="Continue to payment" catalog={catalog} />}
         <h3 className="pb-3 pt-9 text-[18px] font-semibold">What happens when you continue</h3>
         <ol className="grid grid-cols-[repeat(auto-fit,minmax(min(200px,100%),1fr))] gap-x-7 gap-y-4 text-[14px]">
           {[['Your billing address', 'GST is worked out from it, and you see the full total before you pay.'], ['Pay with Stripe', 'Stripe handles the payment. StartOva never sees your card details.'], ['Access opens', 'As soon as Stripe confirms the payment, this page becomes the Stage.'], ['Two emails arrive', 'An order confirmation with your end date, and an itemised receipt.']].map(([a, b]) => <li key={a} className="border-t-[3px] border-border2 pt-2.5"><b>{a}</b><p className="text-muted">{b}</p></li>)}
         </ol>
-        <p className="max-w-[90ch] pt-6 text-[13px] text-muted">{GST_NOTE} Each pass is paid once and does not renew by itself. Buy another while one is running and its days are added after it. <UiLink href="/intelligence/plans" className="text-accent hover:underline">All plans</UiLink></p>
+        <p className="max-w-[90ch] pt-6 text-[13px] text-muted">{GST_NOTE} Each {three ? 'plan' : 'pass'} is paid once and does not renew by itself. Buy another while one is running and its days are added after it. <UiLink href="/intelligence/plans" className="text-accent hover:underline">All plans</UiLink></p>
       </section>
     </div>
   );

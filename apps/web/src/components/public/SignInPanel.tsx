@@ -39,6 +39,8 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
   const [code, setCode] = useState('');
   const [sent, setSent] = useState(false);
   const [devCode, setDevCode] = useState<string | null>(null);
+  const [totpChallenge, setTotpChallenge] = useState<string | null>(null);
+  const [totpCode, setTotpCode] = useState('');
   const signup = mode === 'signup';
   const { form, ready } = useEarlyTyping<keyof typeof person>((typed) => setPerson((p) => ({ ...p, ...typed })));
 
@@ -46,8 +48,21 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
     let gone = false;
     // If nobody answers, every way stays open and the fault shows when one is used.
     api('/auth/methods').then((m: Methods) => !gone && setMethods(m)).catch(() => undefined);
+    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const challenge = hash.get('totp');
+    if (challenge) {
+      setTotpChallenge(challenge);
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
     return () => { gone = true; };
   }, []);
+
+  type Signed = { accessToken?: string; sessionId?: string; needsTotp?: boolean; challenge?: string };
+  async function afterFirst(s: Signed) {
+    if (s.needsTotp && s.challenge) { setTotpChallenge(s.challenge); return; }
+    if (!s.accessToken || !s.sessionId) throw new Error('Sign-in did not finish.');
+    await enter(s.accessToken, s.sessionId);
+  }
 
   const type = (key: keyof typeof person) => ({ 'data-field': key, value: person[key], onChange: (e: { target: { value: string } }) => setPerson((p) => ({ ...p, [key]: e.target.value })) });
   const choose = (next: Way) => { setWay(next); setError(''); };
@@ -79,7 +94,7 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
   function submitEmail(e: FormEvent) {
     e.preventDefault();
     const { email, password, firstName, lastName, confirmPassword } = person;
-    if (!signup) return void attempt('login', async () => { const s = await post('/auth/login', { email, password }); await enter(s.accessToken, s.sessionId); });
+    if (!signup) return void attempt('login', async () => { await afterFirst(await post('/auth/login', { email, password }) as Signed); });
     if (password !== confirmPassword) return setError('The two passwords do not match.');
     if (password.length < 8 || !/[A-Za-z]/.test(password) || !/\d/.test(password)) return setError('Use at least 8 characters, including a letter and a number.');
     if (!acceptTerms) return setError('Please accept the Terms of Service and Privacy Policy to continue.');
@@ -101,21 +116,31 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
   }
   function verifyCode(e: FormEvent) {
     e.preventDefault();
-    void attempt('phone', async () => { const s = await post('/auth/phone/verify', { phone, code }); await enter(s.accessToken, s.sessionId); });
+    void attempt('phone', async () => { await afterFirst(await post('/auth/phone/verify', { phone, code }) as Signed); });
   }
 
   const ways = [['email', 'Email'], ['google', 'Google'], ['phone', 'Phone']] as const;
 
   return (
     <div className="flex flex-col gap-[18px]">
-      <div role="group" aria-label="Sign-in method" className="flex w-full overflow-hidden rounded-control border border-border2">
+      {!totpChallenge && <div role="group" aria-label="Sign-in method" className="flex w-full overflow-hidden rounded-control border border-border2">
         {ways.map(([id, label]) => (
           <button key={id} type="button" aria-pressed={way === id} onClick={() => choose(id)} className={cn('min-h-[42px] flex-1 border-r border-border2 text-center text-[13px] last:border-r-0 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent', way === id ? 'bg-accent-bg font-semibold text-accent' : 'hover:bg-hover')}>{label}</button>
         ))}
-      </div>
+      </div>}
       {error && <PublicNote>{error}</PublicNote>}
 
-      {way === 'email' && (
+      {totpChallenge && (
+        <form onSubmit={(e) => { e.preventDefault(); void attempt('login', async () => { const s = await post('/auth/totp/challenge', { challenge: totpChallenge, code: totpCode }) as Signed; await afterFirst(s); }); }} className="flex flex-col gap-3.5">
+          <Field label="Code from your authenticator app" hint="A recovery code also works, once.">
+            {(c) => <TextInput {...c} inputMode="numeric" required autoComplete="one-time-code" autoFocus value={totpCode} onChange={(e) => setTotpCode(e.target.value.replace(/\s/g, ''))} className={input} />}
+          </Field>
+          <Button type="submit" disabled={busy || totpCode.length < 6} className={wide}>{busy ? 'Checking…' : 'Continue'}</Button>
+          <button type="button" onClick={() => { setTotpChallenge(null); setTotpCode(''); setError(''); }} className={quiet}>Start again</button>
+        </form>
+      )}
+
+      {!totpChallenge && way === 'email' && (
         <form ref={form} onSubmit={submitEmail} noValidate={signup} className="flex flex-col gap-3.5">
           {signup && (
             <div className="grid grid-cols-2 gap-3">
@@ -142,8 +167,8 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
         </form>
       )}
 
-      {way === 'google' && methods?.google === false && <PublicNote>Google sign-in is not available here yet. Please use email or phone.</PublicNote>}
-      {way === 'google' && methods?.google !== false && (
+      {!totpChallenge && way === 'google' && methods?.google === false && <PublicNote>Google sign-in is not available here yet. Please use email or phone.</PublicNote>}
+      {!totpChallenge && way === 'google' && methods?.google !== false && (
         <div className="flex flex-col gap-3.5">
           {/* A whole-page visit, not a request: Google has to own the tab. */}
           <a href={`${API_URL}/auth/google`} className={buttonClasses({ variant: 'outline', className: wide })}>
@@ -154,14 +179,14 @@ export function SignInPanel({ mode, onModeChange }: { mode: AuthMode; onModeChan
         </div>
       )}
 
-      {way === 'phone' && !sent && (
+      {!totpChallenge && way === 'phone' && !sent && (
         <form onSubmit={sendCode} className="flex flex-col gap-3.5">
           <Field label="Mobile number" hint="Start with the country code.">{(c) => <TextInput {...c} type="tel" required autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value.replace(/[^\d+]/g, ''))} placeholder="+919876543210" className={input} />}</Field>
           <Button type="submit" disabled={busy} className={wide}>{busy ? 'Sending…' : 'Send code'}</Button>
           <p className="text-[13px] text-muted">A new number creates an account. A number you have used before signs you in.</p>
         </form>
       )}
-      {way === 'phone' && sent && (
+      {!totpChallenge && way === 'phone' && sent && (
         <form onSubmit={verifyCode} className="flex flex-col gap-3.5">
           <Field label={`Code sent to ${phone}`} hint="It works for 10 minutes. You can ask for another after one minute.">
             {(c) => <TextInput {...c} inputMode="numeric" required pattern="\d{6}" maxLength={6} autoComplete="one-time-code" autoFocus value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="6-digit code" className="!min-h-[52px] !bg-bg !text-[22px] tracking-[.3em]" />}

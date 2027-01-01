@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button, Change, DataTable, Dialog, PageHeader, Section, Skeleton, Tag, UiLink, Unavailable, type DataColumn } from '@startova/ui';
 import { Money } from '@/components/account/parts';
 import { Lines } from '@/components/portfolio/new/charts';
-import { backtests, exitInWords, going, num, refusalInWords, thin, type Comparison, type Run, type RunRow, type RunTrade } from '@/lib/backtests';
+import { backtests, exitInWords, generatedByInWords, going, num, refusalInWords, thin, type AnalysisFinding, type BacktestAnalysis, type Comparison, type Run, type RunRow, type RunTrade } from '@/lib/backtests';
 import { fmt, inr } from '@/lib/format';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePhone } from '@/lib/hooks/usePhone';
@@ -58,6 +58,7 @@ function Result({ run, onChange }: { run: Run; onChange: () => void }) {
   const done = run.status === 'COMPLETED';
   const equity = useQuery({ queryKey: key('equity', run.id), queryFn: () => backtests.equity(run.id), enabled: done, staleTime: Infinity });
   const trades = useQuery({ queryKey: key('trades', run.id), queryFn: () => backtests.trades(run.id), enabled: done, staleTime: Infinity });
+  const analysis = useQuery({ queryKey: key('analysis', run.id), queryFn: () => backtests.analysis(run.id), enabled: done, staleTime: Infinity });
   const stop = useMutation({ mutationFn: () => backtests.cancel(run.id), onSettled: onChange });
   const m = run.metrics;
   const n = run.totalTrades ?? 0;
@@ -114,7 +115,29 @@ function Result({ run, onChange }: { run: Run; onChange: () => void }) {
         </Section>
       )}
       {refused.length > 0 && <Section title="Signals without a trade"><ul className="text-[13px]">{refused.map(([why, times]) => <li key={why} className="flex justify-between gap-4 border-b border-border py-1.5"><span>{refusalInWords(why)}</span><span className="tabular-nums text-muted">{times}</span></li>)}</ul></Section>}
+      <Analysis analysis={analysis} />
     </>
+  );
+}
+
+function Analysis({ analysis }: { analysis: { data?: BacktestAnalysis; isError: boolean; isFetching: boolean; refetch: () => unknown } }) {
+  if (analysis.isError) return <Unavailable reason="The reading of this test cannot be loaded right now." onRetry={() => void analysis.refetch()} busy={analysis.isFetching} />;
+  if (!analysis.data) return <Skeleton className="h-[160px] w-full" />;
+  const { output, generatedBy } = analysis.data;
+  const block = (title: string, rows: AnalysisFinding[]) => rows.length > 0 && (
+    <Section title={title}>
+      <ul className="text-[13px]">{rows.map((f) => <li key={f.statement} className="border-b border-border py-1.5">{f.statement}</li>)}</ul>
+    </Section>
+  );
+  return (
+    <div data-testid="backtest-analysis">
+      <Section title="Reading of this test" meta={<span data-testid="backtest-generated-by">{generatedByInWords(generatedBy)}</span>}>
+        {output.caveats.length > 0 && <ul className="text-[13px] text-muted">{output.caveats.map((c) => <li key={c} className="py-1">{c}</li>)}</ul>}
+      </Section>
+      {block('What held up', output.strengths)}
+      {block('What did not', output.weaknesses)}
+      {block('How trades ended', output.failurePatterns)}
+    </div>
   );
 }
 

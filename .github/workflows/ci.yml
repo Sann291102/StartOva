@@ -261,6 +261,8 @@ jobs:
           - { name: sentinel, file: services/sentinel/Dockerfile }
           - { name: market-data, file: services/market-data/Dockerfile }
           - { name: sentinel-py, file: services/sentinel-py/Dockerfile }
+          - { name: startova-ai, file: services/startova-ai/Dockerfile }
+          - { name: company-data, file: services/company-data/Dockerfile }
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v4
@@ -286,6 +288,7 @@ jobs:
       # the committed placeholder file instead; nothing here is deployed.
       - run: cp infra/docker/.env.prod.example .env.prod
       - run: docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod.example config >/dev/null
+      - run: docker compose -f infra/docker/docker-compose.prod.yml --env-file infra/docker/.env.prod.example --profile company-data config >/dev/null
       - run: docker compose -f infra/docker/docker-compose.yml config >/dev/null
 
   audit:

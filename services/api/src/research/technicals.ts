@@ -288,7 +288,7 @@ export function buildTechnicalsReport(candles: Candle[], meta: ReportMeta): Tech
         kind: 'observation',
         method: SR_METHOD,
         levels: nearestLevels(
-          sr.measurements.map((l) => ({
+          sr.measurements.filter((l): l is Extract<typeof l, { kind: 'level' }> => l.kind === 'level').map((l) => ({
             price: l.price,
             touches: l.touches.length,
             lastTouched: l.touches.length ? candles[l.touches[l.touches.length - 1]]?.timestamp.toISOString() ?? null : null,

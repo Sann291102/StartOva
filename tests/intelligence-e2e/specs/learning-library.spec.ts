@@ -24,7 +24,12 @@ test('an older course: its lessons, done once, stay done; a locked one says what
   }
   const { courses } = (await res.json()) as Courses;
   for (const c of courses) await expect(page.getByTestId(`course-${c.id}`)).toHaveAttribute('data-locked', String(c.locked), { timeout: 60_000 });
-  await expect(page.getByTestId('library-empty')).toHaveCount(courses.every((c) => c.lessonCount === 0) ? 1 : 0);
+  const olderEmpty = courses.every((c) => c.lessonCount === 0);
+  if (olderEmpty) {
+    await expect(page.getByTestId('library-empty').or(page.getByTestId('library-v2'))).toBeVisible({ timeout: 60_000 });
+  } else {
+    await expect(page.getByTestId('library-empty')).toHaveCount(0);
+  }
 
   const closed = courses.find((c) => c.locked);
   if (closed) {

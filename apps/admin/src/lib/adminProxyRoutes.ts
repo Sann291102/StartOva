@@ -51,6 +51,7 @@ export const ADMIN_PROXY_ROUTES: RouteRule[] = [
   { method: 'GET', segments: ['ai', 'by-agent'] },
   { method: 'GET', segments: ['ai', 'by-model'] },
   { method: 'GET', segments: ['ai', 'timeseries'] },
+  { method: 'GET', segments: ['ai', 'eval'] },
 
   // --- Agents ----------------------------------------------------------------
   { method: 'GET', segments: ['agents', 'states'] },

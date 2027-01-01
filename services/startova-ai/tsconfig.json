@@ -27,5 +27,5 @@
   // emits everything under dist/src/** — leaving `start:prod` (node dist/main.js)
   // to run a stale entry. Scripts are still type-checked/run via tsconfig.scripts.json.
   "include": ["src/**/*.ts"],
-  "exclude": ["node_modules", "dist", "scripts"]
+  "exclude": ["node_modules", "dist", "scripts", "src/**/*.spec.ts"]
 }

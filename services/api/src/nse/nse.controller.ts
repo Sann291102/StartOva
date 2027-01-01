@@ -46,6 +46,13 @@ export class NseController {
     return this.nse.fiiDiiFlow();
   }
 
+  /** GET /nse/fii-dii/history — sessions StartOva has already stored. */
+  @Get('fii-dii/history')
+  fiiDiiHistory(@Query('limit') limit?: string) {
+    const n = Number(limit);
+    return this.nse.fiiDiiHistory(Number.isFinite(n) && n > 0 ? n : 30);
+  }
+
   /** GET /nse/participant-oi — Client/DII/FII/Pro derivatives positioning. */
   @Get('participant-oi')
   participantOi() {

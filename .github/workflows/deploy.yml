@@ -59,6 +59,15 @@ jobs:
             dockerfile: services/sentinel/Dockerfile
           - name: market-data
             dockerfile: services/market-data/Dockerfile
+          - name: startova-ai
+            dockerfile: services/startova-ai/Dockerfile
+          - name: company-data
+            dockerfile: services/company-data/Dockerfile
+          # Compose still runs sentinel-py and the API still calls it. Publishing
+          # the image is the decision: leave the service in the stack and give
+          # the VM a registry tag, rather than requiring a local build.
+          - name: sentinel-py
+            dockerfile: services/sentinel-py/Dockerfile
           # The operator console. It ships via docker-compose.admin.yml, which
           # is layered on top of the prod stack and reads ${IMAGE_ADMIN} — but
           # nothing ever built that image, so the tag fell through to its
@@ -116,6 +125,9 @@ jobs:
             cd /opt/startova
             git pull --ff-only
             COMPOSE="docker compose -f infra/docker/docker-compose.prod.yml --env-file .env.prod"
+            if grep -Eq '^COMPANY_DATA_INGESTION_ENABLED=true[[:space:]]*$' .env.prod; then
+              COMPOSE="$COMPOSE --profile company-data"
+            fi
             $COMPOSE pull
             $COMPOSE run --rm migrate
             $COMPOSE up -d

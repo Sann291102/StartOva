@@ -13,8 +13,9 @@ export interface PlanLine {
 const NONE: PlanLine = { text: 'See plans', href: '/intelligence/plans' };
 
 /** "Intelligence, 21 days left". What a person holds and how long is left are the server's figures. */
-export function planLine(current: ReadonlyArray<Pick<AccountSubscription, 'plan' | 'isAddOn' | 'state' | 'renewal' | 'remainingSeconds'>> | undefined): PlanLine {
-  const held = current?.find((s) => !s.isAddOn && (s.state === 'active' || s.state === 'grace'));
+export function planLine(current: ReadonlyArray<Pick<AccountSubscription, 'plan' | 'isAddOn' | 'state' | 'renewal' | 'remainingSeconds' | 'waitsUntil'>> | undefined): PlanLine {
+  // Days that wait behind a higher plan are not the ones running now.
+  const held = current?.find((s) => !s.isAddOn && !s.waitsUntil && (s.state === 'active' || s.state === 'grace'));
   if (!held) return NONE;
   // "StartOva Intelligence — 30-day pass" is "Intelligence" here; the profile has the full name.
   const name = held.plan.replace(/^StartOva\s+/, '').split(/\s+[—–(-]/)[0]!.trim();

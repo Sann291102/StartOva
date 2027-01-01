@@ -1,6 +1,7 @@
 import {
   AUTONOMOUS_PAPER_PASSES,
   INTELLIGENCE_PASSES,
+  INTELLIGENCE_PLANS,
   LEARNING_MONTHLY,
   LEARNING_MONTHLY_INR,
   SENTINEL_TERMS,
@@ -92,7 +93,8 @@ export interface BillingItem {
   /** Where the purchase is used, for the confirmation email CTA. */
   accessPath: string;
   /**
-   * False for items kept only so existing subscriptions and orders still
+   * Whether it is sold while none of the three plans is open; ask `isOffered()`
+   * for what can be bought now. False for items kept only so existing subscriptions and orders still
    * resolve (the earlier Sentinel Pro terms and pass, and the Autonomous Paper
    * Trading add-on). They are not listed in the catalog and a new checkout for
    * them is refused.
@@ -188,6 +190,24 @@ export const INTELLIGENCE_ITEMS: ReadonlyArray<BillingItem> = INTELLIGENCE_PASSE
   passItem(t, 'intelligence', 'StartOva Intelligence', 'intelligence', {}),
 );
 
+/**
+ * Basic, Gold and Premium (owner, 2027-01-01): paid once for 28 days, like the
+ * passes. `offered` is false here because the server's setting opens them, see
+ * `plans-on-sale.ts`.
+ */
+export const INTELLIGENCE_PLAN_ITEMS: ReadonlyArray<BillingItem> = INTELLIGENCE_PLANS.map((p) => ({
+  id: p.id,
+  label: `${p.name} (${p.days} days)`,
+  product: 'intelligence',
+  planCode: p.planCode,
+  kind: 'one_time',
+  amountMinor: p.priceInr * 100,
+  currency: 'inr',
+  days: p.days,
+  accessPath: '/intelligence',
+  offered: false,
+}));
+
 /** Retired (owner decision 2026-12-30): agent paper trading is part of StartOva Intelligence. Old orders still resolve these. */
 export const AUTONOMOUS_PAPER_ITEMS: ReadonlyArray<BillingItem> = AUTONOMOUS_PAPER_PASSES.map((t) =>
   passItem(t, 'autonomous_paper', 'Autonomous Paper Trading add-on', 'autonomous_paper', { requiresCapability: INTELLIGENCE_CAPABILITY, offered: false }),
@@ -196,12 +216,11 @@ export const AUTONOMOUS_PAPER_ITEMS: ReadonlyArray<BillingItem> = AUTONOMOUS_PAP
 export const BILLING_ITEMS: ReadonlyArray<BillingItem> = [
   LEARNING_ITEM,
   ...INTELLIGENCE_ITEMS,
+  ...INTELLIGENCE_PLAN_ITEMS,
   ...AUTONOMOUS_PAPER_ITEMS,
   ...SENTINEL_ITEMS,
   TRIAL_ITEM,
 ];
-/** What a customer can start buying today. */
-export const OFFERED_ITEMS = BILLING_ITEMS.filter((i) => i.offered);
 export const RECURRING_ITEMS = BILLING_ITEMS.filter((i) => i.kind === 'recurring');
 
 /**

@@ -39,33 +39,58 @@ export class AssistantService {
   private readonly log = new Logger(AssistantService.name);
   private runtime: DefaultAgentRuntime | null = null;
   private available = false;
+  private definitionsLoaded = false;
+  private llmConfigured = false;
+  private unavailableReason: string | null = null;
 
   constructor() {
     try {
+      const definitions = loadDefinitions();
+      this.definitionsLoaded = true;
       const providersConfig = loadProvidersConfigFromEnv();
       const providers = createProviderManager(providersConfig);
+      try {
+        providers.getLlm();
+        this.llmConfigured = true;
+      } catch {
+        this.llmConfigured = false;
+      }
       this.runtime = new DefaultAgentRuntime({
         providers,
         prompts: createDefaultPromptLibrary(),
         tools: new DefaultToolRegistry(),
         context: new SimpleContextManager(),
       });
-      this.runtime.load(loadDefinitions());
+      this.runtime.load(definitions);
       this.available = true;
       this.log.log('assistant-planner loaded');
     } catch (err) {
-      // Logged as a warning, not an error: an unconfigured brain is a supported
-      // deployment state, not a fault.
+      // Missing definitions are a packaging fault: /health fails so compose
+      // and the API probe cannot call this container ready. A missing LLM key
+      // is different — the brain stays up and reports unconfigured.
+      this.unavailableReason = err instanceof Error ? err.message : String(err);
       this.log.warn(
-        `conversation brain unavailable — falling back to deterministic only: ${
-          err instanceof Error ? err.message : String(err)
-        }`,
+        `conversation brain unavailable — falling back to deterministic only: ${this.unavailableReason}`,
       );
     }
   }
 
   isAvailable(): boolean {
     return this.available;
+  }
+
+  health() {
+    const brain = !this.definitionsLoaded
+      ? 'missing-definitions'
+      : this.llmConfigured
+        ? 'ready'
+        : 'unconfigured';
+    return {
+      ok: this.definitionsLoaded,
+      service: 'startova-ai' as const,
+      brain,
+      timestamp: new Date().toISOString(),
+    };
   }
 
   /**
@@ -145,17 +170,37 @@ export class AssistantService {
  * to `__dirname`, because `__dirname` differs between `nest start` (src/) and
  * `start:prod` (dist/) and the definitions live in neither.
  */
-function loadDefinitions(): AgentDefinition[] {
+export function definitionsPath(): string {
   // STARTOVA_AI_DEFINITIONS overrides the default path. The file lives outside
   // the repository, in the private `agents/startova-ai/` folder.
-  const path =
+  return (
     process.env.STARTOVA_AI_DEFINITIONS ||
-    resolve(__dirname, '../../../../agents/startova-ai/definitions.json');
-  const raw = JSON.parse(readFileSync(path, 'utf8')) as { agents: AgentDefinition[] };
+    resolve(__dirname, '../../../../agents/startova-ai/definitions.json')
+  );
+}
+
+export function loadDefinitions(): AgentDefinition[] {
+  const path = definitionsPath();
+  let rawText: string;
+  try {
+    rawText = readFileSync(path, 'utf8');
+  } catch (err) {
+    const code = err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+    throw new Error(
+      code === 'ENOENT'
+        ? `agent definitions missing at ${path}`
+        : `agent definitions unreadable at ${path}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  const raw = JSON.parse(rawText) as { agents: AgentDefinition[] };
   if (!Array.isArray(raw.agents) || raw.agents.length === 0) {
     throw new Error(`no agents in ${path}`);
   }
   // This runtime loads ONLY its own system's definitions (ARCHITECTURE.md §4) —
   // a stray sentinel agent in this file must not become invocable here.
-  return raw.agents.filter((a) => a.system === 'startova-ai');
+  const agents = raw.agents.filter((a) => a.system === 'startova-ai');
+  if (agents.length === 0) {
+    throw new Error(`no startova-ai agents in ${path}`);
+  }
+  return agents;
 }

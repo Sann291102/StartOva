@@ -11,6 +11,7 @@ import { useIntelligenceLive, useLiveState } from '@/lib/intelligence/live';
 import { matchStocks, sectorMoves, setupCounts } from '@/lib/intelligence/stage/filter';
 import { missingHistory } from '@/lib/intelligence/stage/response';
 import { useQuantBots } from '@/lib/intelligence/quantBots';
+import { useCatalog } from '@/lib/query/useBilling';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { Footprint, FootprintTools } from '../footprint/Footprint';
@@ -23,7 +24,8 @@ import { Stage } from './Stage';
 import { StageList } from './StageList';
 import { useStageDay } from './useStageDay';
 
-/** These two come when their tab is opened. */
+/** These come when their tab is opened. */
+const AgentsLocked = dynamic(() => import('./AgentsLocked').then((m) => m.AgentsLocked), { ssr: false, loading: () => <Skeleton className="h-[200px] w-full" /> });
 const InstitutionalTraders = dynamic(() => import('./InstitutionalTraders').then((m) => m.InstitutionalTraders), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 /** Comes with the Agents view, and draws nothing where it is not open. */
 const OwnAgents = dynamic(() => import('@/components/agents/OwnAgents').then((m) => m.OwnAgents), { ssr: false });
@@ -34,6 +36,8 @@ const Motion = dynamic(() => import('../motion/Motion').then((m) => m.Motion), {
 const SYMBOL = /^[A-Z0-9&_-]{1,30}$/;
 const VIEWS = [['stage', 'Stage'], ['list', 'List'], ['agents', 'Agents'], ['institutional', 'Institutional Traders'], ['footprint', 'Footprint'], ['motion', 'In motion']] as const;
 type View = (typeof VIEWS)[number][0];
+/** What opens from Gold up. */
+const AGENT_VIEWS: ReadonlySet<View> = new Set<View>(['agents', 'institutional']);
 const SHADE = 'startova.stage';
 
 const hhmm = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : null);
@@ -68,20 +72,22 @@ export function Intelligence() {
       </Ground>
     );
   }
-  return <Screen />;
+  return <Screen agents={access.data.agents} />;
 }
 
 /** Waits for one answer, so that the page never promises a screen and then takes it back. */
 function BeforeBuying() {
   const footprint = useFootprintOffered();
-  return footprint.isPending ? <Ground><Skeleton className="h-10 w-full" /><Skeleton className="mt-4 h-[520px] w-full" /></Ground> : <Offer footprint={footprint.data?.offered === true} />;
+  // The prices too: what is sold is the server's answer, and an earlier price must not stand there first.
+  const catalog = useCatalog();
+  return footprint.isPending || catalog.isPending ? <Ground><Skeleton className="h-10 w-full" /><Skeleton className="mt-4 h-[520px] w-full" /></Ground> : <Offer footprint={footprint.data?.offered === true} />;
 }
 
 function Ground({ children, testId, reason }: { children: ReactNode; testId?: string; reason?: string }) {
   return <div className="px-5 pb-10 pt-4 max-[760px]:px-4 max-[760px]:pb-24" data-testid={testId} data-reason={reason}>{children}</div>;
 }
 
-function Screen() {
+function Screen({ agents }: { /** The plan opens the agents. */ agents: boolean }) {
   const [params, set] = useAddress();
   const phone = usePhone();
   const [chosen, flip] = useShade();
@@ -148,7 +154,8 @@ function Screen() {
   );
 
   let body: ReactNode;
-  if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} />;
+  if (symbol) body = <Focus symbol={symbol} waiting={q.isPending} day={day} marketOpen={!!ok?.marketOpen} onBack={() => set({ symbol: null }, true)} onOpen={open} dark={shade} foot={foot} phone={phone} agents={agents} />;
+  else if (!agents && AGENT_VIEWS.has(view)) body = <AgentsLocked />;
   else if (view === 'agents') body = <AgentsParts part={params.get('part')} onPart={(part) => set({ part }, true)}><Agents day={day} onOpen={open} /></AgentsParts>;
   else if (view === 'institutional') body = <InstitutionalTraders onOpen={open} />;
   else if (view === 'footprint') body = <Footprint key={opened?.key ?? stock ?? ''} shade={dark ? 'dark' : 'light'} phone={phone} stock={opened ? null : stock} opened={opened} onOpened={(key, time) => set({ key, time, stock: null }, true)} stocks={day.stocks} waiting={q.isPending} onAll={() => set({ stock: null, key: null, time: null }, true)} onOpen={open} />;
@@ -170,7 +177,7 @@ function Screen() {
           <h1 className="mr-1 text-[18px] font-bold leading-7">StartOva Intelligence</h1>
           <nav aria-label="View" data-view-tabs className="inline-flex overflow-hidden rounded-control border border-border2">
             {views.map(([v, label]) => (
-              <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v, stock: null, part: null, opening: null, key: null, time: null }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{label}</a>
+              <a key={v} href={v === 'stage' ? '/intelligence' : `/intelligence?view=${v}`} aria-current={view === v ? 'page' : undefined} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); setGuide(false); set({ view: v === 'stage' ? null : v, stock: null, part: null, opening: null, key: null, time: null }, true); }} className="flex min-h-[32px] items-center border-r border-border2 px-3 text-[13px] last:border-r-0 hover:bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent max-[760px]:min-h-[44px]">{!agents && AGENT_VIEWS.has(v) && <LineIcon name="lock" size={12} className="mr-1 inline-block" />}{label}{!agents && AGENT_VIEWS.has(v) && <span className="sr-only">, part of Gold</span>}</a>
             ))}
           </nav>
           {tools && (

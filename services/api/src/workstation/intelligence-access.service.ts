@@ -3,10 +3,12 @@ import { EntitlementsService } from '../entitlements/entitlements.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   ACCESS_TEXT,
+  AGENTS,
   INTELLIGENCE_ADDON,
   SENTINEL,
   accessGate,
   decideAccess,
+  decideAgents,
   expiryProblem,
   type AccessDecision,
   type AccessGate,
@@ -63,16 +65,20 @@ export class IntelligenceAccessService implements OnModuleInit {
       orderBy: { createdAt: 'desc' },
       select: { granted: true, expiresAt: true },
     });
-    if (override) return decideAccess(gate, { override, sentinelNow: false, addonPlan: false, sentinelBeforeCutoff: false });
+    if (override) {
+      const d = decideAccess(gate, { override, sentinelNow: false, addonPlan: false, sentinelBeforeCutoff: false });
+      return { ...d, agents: decideAgents(d, { agentsPlan: false, sentinelOverride: false }) };
+    }
 
-    const [sentinel, addon] = await Promise.all([this.entitlements.check(userId, SENTINEL), this.entitlements.check(userId, INTELLIGENCE_ADDON)]);
+    const [sentinel, addon, agents] = await Promise.all([SENTINEL, INTELLIGENCE_ADDON, AGENTS].map((c) => this.entitlements.check(userId, c)));
     // An add-on override was handled above, so an allowed add-on check here is a plan grant.
     const addonPlan = addon.allowed;
     let sentinelBeforeCutoff = false;
     if (gate.mode === 'on' && sentinel.allowed && !addonPlan) {
       sentinelBeforeCutoff = await this.heldSentinelBefore(userId, gate.cutoff);
     }
-    return decideAccess(gate, { override: null, sentinelNow: sentinel.allowed, addonPlan, sentinelBeforeCutoff });
+    const d = decideAccess(gate, { override: null, sentinelNow: sentinel.allowed, addonPlan, sentinelBeforeCutoff });
+    return { ...d, agents: decideAgents(d, { agentsPlan: agents.allowed, sentinelOverride: sentinel.allowed && sentinel.reason === 'override' }) };
   }
 
   /** A subscription to a plan granting Sentinel, or an admin Sentinel grant, created before the cutoff. */
@@ -92,7 +98,8 @@ export class IntelligenceAccessService implements OnModuleInit {
   /** The caller's own decision, for the screen's locked view. */
   async mine(userId: string) {
     const d = await this.decide(userId);
-    return { ...d, text: ACCESS_TEXT[d.reason], checkout: 'not_available' as const };
+    // `included`: nothing of the three plans is to be bought, the person has it all without a pass.
+    return { ...d, included: d.allowed && (await this.entitlements.hasFullIntelligence(userId)), text: ACCESS_TEXT[d.reason], checkout: 'not_available' as const };
   }
 
   // ------------------------------------------------------------------ admin

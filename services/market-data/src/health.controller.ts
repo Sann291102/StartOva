@@ -1,5 +1,6 @@
 import { Controller, Get } from '@nestjs/common';
 import { FeedManagerService } from './ingestion/feed-manager.service';
+import { marketDataHealthStatus } from './health-status';
 
 /**
  * Operator surface only.
@@ -17,7 +18,7 @@ export class HealthController {
     const detail = this.feed.health();
     // Degraded rather than unhealthy when the feed is down: the service is
     // still up and the API still serves the last persisted prices.
-    const status = !detail.enabled ? 'disabled' : detail.feedStatus === 'connected' ? 'ok' : 'degraded';
+    const status = marketDataHealthStatus(detail.enabled, detail.feedStatus);
     return { status, service: 'market-data', ...detail };
   }
 }

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Button, Change, DataTable, DayPicker, Section, SegmentedControl, Skeleton, UiLink, Unavailable, type DataColumn } from '@startova/ui';
 import { StockName } from '@/components/markets/StockName';
 import { api } from '@/lib/api';
+import { fetchDhanExpiryList } from '@/lib/dhanLiveFeed';
 import { useAddress } from '@/lib/hooks/useAddress';
 import { usePrices } from '@/lib/hooks/usePrices';
 import { exchangeDay, isDay, move, weeks } from '@/lib/markets/days';
@@ -15,6 +16,8 @@ const VIEWS = [{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' },
 type View = (typeof VIEWS)[number]['value'];
 const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const words = (day: string, o: Intl.DateTimeFormatOptions) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' });
+const UNDERLYINGS = ['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'SENSEX'] as const;
+const expiryDay = (iso: string) => iso.slice(0, 10);
 
 /** Board "Calendar": meetings companies announced to the exchange. */
 export function Calendar() {
@@ -32,6 +35,15 @@ export function Calendar() {
     queryFn: () => api(`/nse/events?from=${from}&to=${to}`) as Promise<{ events: Event[] | null; holidays: string[]; fetchedAt: string | null }>,
     staleTime: 5 * 60_000,
   });
+  const expiries = useQuery({
+    queryKey: ['calendar', 'expiries'],
+    queryFn: async () => {
+      const lists = await Promise.all(UNDERLYINGS.map(async (symbol) => ({ symbol, days: (await fetchDhanExpiryList(symbol)).map(expiryDay) })));
+      return lists;
+    },
+    staleTime: 30 * 60_000,
+    retry: 1,
+  });
   const { quotes, stocks } = usePrices();
   const fresh = useFreshness();
   const lists = useWatchlists().data;
@@ -39,6 +51,7 @@ export function Calendar() {
   const price = new Map([...(quotes ?? []), ...(stocks ?? [])].map((q) => [q.symbol, q]));
   const all = (events.data?.events ?? []).filter((e) => !mine || (e.symbol !== null && watched.has(e.symbol)));
   const on = (d: string) => all.filter((e) => exchangeDay(e.date) === d);
+  const expiring = (d: string) => (expiries.data ?? []).filter((x) => x.days.includes(d)).map((x) => x.symbol);
   // Weekend days take room only when there is something on one.
   const weekend = view !== 'day' && rows.some((w) => w.slice(5).some((d) => d === day || on(d).length > 0));
   const holiday = events.data?.holidays.includes(day);
@@ -77,10 +90,15 @@ export function Calendar() {
               {events.data?.fetchedAt && <p className="pt-2.5 text-[12px] text-muted">From the website of NSE, read {new Date(events.data.fetchedAt).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' })}.</p>}
             </Section>
             <div>
-              <Section title="Not here yet">
+              <Section title="Option expiries">
+                {expiries.isPending ? <Skeleton className="h-[80px] w-full" /> : expiries.isError ? <Unavailable reason="The option chain cannot be reached right now." detail="Nothing is guessed in its place." onRetry={() => void expiries.refetch()} busy={expiries.isFetching} />
+                  : expiring(day).length === 0 ? <p className="text-[14px] text-muted">None of NIFTY, BANKNIFTY, FINNIFTY, MIDCPNIFTY or SENSEX expires on this day, according to the option chain.</p>
+                    : <ul className="text-[14px]">{expiring(day).map((symbol) => <li key={symbol} className="border-b border-border py-1.5"><UiLink href={`/trade?symbol=${symbol}`} className="font-semibold hover:text-accent hover:underline">{symbol}</UiLink> expiry</li>)}</ul>}
+                <p className="pt-2 text-[12px] text-muted">Taken from the live option-chain expiry list, not from a calendar file.</p>
+              </Section>
+              <Section title="Not here yet" className="mt-5">
                 <div className="flex flex-col gap-2.5 text-[14px]">
                   <p><b>Economic releases</b>, such as inflation and RBI policy. No source is connected.</p>
-                  <p><b>Expiry dates</b> are in the option chain of Trade for now.</p>
                   <p><b>My reminders</b> need a place to store them.</p>
                 </div>
               </Section>

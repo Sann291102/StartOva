@@ -1,3 +1,4 @@
+import type { IntelligencePlan } from '@startova/types';
 import { loadStripe, type Stripe } from '@stripe/stripe-js';
 import { api } from './api';
 
@@ -42,6 +43,9 @@ export interface CatalogTrial {
   discountPct: number;
 }
 
+/** One of the three Intelligence plans, as the server sells it now. */
+export type PlanOnPage = IntelligencePlan & { state: 'on_sale' | 'coming' };
+
 export interface Catalog {
   currency: string;
   billingEnabled: boolean;
@@ -49,6 +53,8 @@ export interface Catalog {
   publishableKey: string | null;
   /** Agent paper trading comes with Intelligence, and is switched on for the platform. Say it is included only when true. */
   agentPaperTradingOpen: boolean;
+  /** Basic, Gold and Premium with what is on sale; empty while the earlier passes are sold. */
+  intelligencePlans: PlanOnPage[];
   items: CatalogItem[];
   /** The earlier 7-day pass; null since the Intelligence Daily pass replaced it. */
   trial: CatalogTrial | null;

@@ -169,6 +169,9 @@ export default defineConfig({
       // number attributed to the wrong participant or the wrong column, and
       // the real file's padded headers make an untrimmed lookup miss silently.
       'src/nse/nse.service.spec.ts',
+      'src/auth/totp.spec.ts',
+      'src/journal/journal.service.spec.ts',
+      'src/backtest/backtest-analysis.spec.ts',
       // Proof that a secret cannot be logged through the security logger.
       'src/common/security-log.spec.ts',
       // How an unhandled error becomes an HTTP response. Sign-in returned a
@@ -398,6 +401,12 @@ export default defineConfig({
       'src/session-orchestrator/calendar-watch.spec.ts',
       // Owner pricing 2026-12-22: a pass bought early starts where the running one ends.
       'src/billing/billing-pass-stacking.spec.ts',
+      // Basic, Gold and Premium: their grants, the order of days, what is on sale, and who may see the agents.
+      'src/entitlements/three-plans.db.spec.ts',
+      'src/billing/pass-timeline.spec.ts',
+      'src/billing/plans-on-sale.spec.ts',
+      'src/billing/plan-days.db.spec.ts',
+      'src/workstation/agents-access.spec.ts',
       'src/billing/billing-disputes.spec.ts',
       'src/account/avatar.spec.ts',
       'src/account/account.service.spec.ts',
@@ -437,6 +446,10 @@ export default defineConfig({
       'src/admin/console/console.db.spec.ts',
       // Rate limiting: the global bucket really is global, and probes are exempt.
       'src/common/throttling.spec.ts',
+      'src/common/redis-throttler.storage.spec.ts',
+      'src/common/runtime-deps.spec.ts',
+      'src/common/tara-eval-result.spec.ts',
+      'src/health.controller.spec.ts',
       // Background timers run on exactly one instance (the horizontal-scaling gate).
       'src/common/leader-election.spec.ts',
       // Fundamental research: the vendor normalizer, the ratio engine and the

@@ -59,6 +59,14 @@ describe('account overview', () => {
     expect(o.current[0].remainingSeconds).toBe(10 * 86_400);
   });
 
+  it('Basic days behind Gold say from when they run, and how many they are', async () => {
+    const { svc } = harness([sub({ id: 'g', expiresAt: at(28), plan: plan('intelligence_gold') }), sub({ id: 'b', expiresAt: at(48), plan: plan('intelligence_basic') }), sub({ id: 'l', expiresAt: at(48), billingReference: 'sub_1', plan: plan('learning_pro') })]);
+    const by = Object.fromEntries((await svc.overview('u1', NOW)).current.map((s) => [s.id, s]));
+    expect(by.b).toMatchObject({ waitsUntil: at(28).toISOString(), remainingSeconds: 20 * 86_400 });
+    expect(by.g).toMatchObject({ waitsUntil: null, remainingSeconds: 28 * 86_400 });
+    expect(by.l).toMatchObject({ waitsUntil: null });
+  });
+
   it('a pass past its end date is expired even before the sweep marks it, and is history only', async () => {
     const { svc } = harness([sub({ id: 'p2', expiresAt: at(-1) })]);
     const o = await svc.overview('u1', NOW);
