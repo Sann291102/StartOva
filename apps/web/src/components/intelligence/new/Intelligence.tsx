@@ -10,6 +10,7 @@ import { useIntelligenceAccess, usePipeline } from '@/lib/intelligence/api';
 import { useIntelligenceLive, useLiveState } from '@/lib/intelligence/live';
 import { matchStocks, sectorMoves, setupCounts } from '@/lib/intelligence/stage/filter';
 import { missingHistory } from '@/lib/intelligence/stage/response';
+import { useCatalog } from '@/lib/query/useBilling';
 import { useSessionStore } from '@/lib/store/sessionStore';
 import { useWorkspaceStore } from '@/lib/store/workspaceStore';
 import { Footprint, FootprintTools } from '../footprint/Footprint';
@@ -17,13 +18,13 @@ import { useFootprintAccess, useFootprintOffered, useFootprintStatus } from '@/l
 import { readFootprintAddress } from '@/lib/intelligence/footprint/open';
 import { Offer } from '../offer/Offer';
 import { Agents } from './Agents';
-import { AgentsLocked } from './AgentsLocked';
 import { Focus } from './Focus';
 import { Stage } from './Stage';
 import { StageList } from './StageList';
 import { useStageDay } from './useStageDay';
 
-/** These two come when their tab is opened. */
+/** These come when their tab is opened. */
+const AgentsLocked = dynamic(() => import('./AgentsLocked').then((m) => m.AgentsLocked), { ssr: false, loading: () => <Skeleton className="h-[200px] w-full" /> });
 const InstitutionalTraders = dynamic(() => import('./InstitutionalTraders').then((m) => m.InstitutionalTraders), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 const Motion = dynamic(() => import('../motion/Motion').then((m) => m.Motion), { ssr: false, loading: () => <Skeleton className="h-[560px] w-full" /> });
 
@@ -73,7 +74,9 @@ export function Intelligence() {
 /** Waits for one answer, so that the page never promises a screen and then takes it back. */
 function BeforeBuying() {
   const footprint = useFootprintOffered();
-  return footprint.isPending ? <Ground><Skeleton className="h-10 w-full" /><Skeleton className="mt-4 h-[520px] w-full" /></Ground> : <Offer footprint={footprint.data?.offered === true} />;
+  // The prices too: what is sold is the server's answer, and an earlier price must not stand there first.
+  const catalog = useCatalog();
+  return footprint.isPending || catalog.isPending ? <Ground><Skeleton className="h-10 w-full" /><Skeleton className="mt-4 h-[520px] w-full" /></Ground> : <Offer footprint={footprint.data?.offered === true} />;
 }
 
 function Ground({ children, testId, reason }: { children: ReactNode; testId?: string; reason?: string }) {

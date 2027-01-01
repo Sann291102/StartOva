@@ -1,16 +1,18 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import type { ReactNode } from 'react';
 import { GST_NOTE, INTELLIGENCE_PASSES, inr, passDuration } from '@startova/types';
 import { UiLink, buttonClasses, cn } from '@startova/ui';
 import { useCatalog } from '@/lib/query/useBilling';
 import { PassCards } from '../new/PassCards';
-import { PlanCards } from '../new/PlanCards';
 import { BIG, PAD } from './draw';
 import { Ideas, OrderBlock } from './OrderBlock';
 import { SampleFootprint } from './SampleFootprint';
 import { Screens } from './Screens';
 
+/** In a file of its own: this address is fetched ahead by every page. */
+const PlanCards = dynamic(() => import('../new/PlanCards').then((m) => m.PlanCards));
 const FIRST = INTELLIGENCE_PASSES.reduce((a, b) => (b.priceInr < a.priceInr ? b : a));
 
 const up = 'var(--green)';

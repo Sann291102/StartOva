@@ -49,8 +49,9 @@ describe('the page before buying', () => {
     const text = words(html);
     expect(text).toContain('See plans, from ₹25 a day + GST');
     expect(text).toContain('₹700 + GST for 28 days');
-    expect(html).toContain('href="/checkout?item=intelligence_basic_28d"');
-    for (const p of INTELLIGENCE_PASSES) expect(html).not.toContain(`item=${p.id}"`);
+    // The three cards come in a file of their own and have their own test.
+    expect(text).toContain('Three plans, 28 days each');
+    for (const p of INTELLIGENCE_PASSES) expect(html).not.toContain(p.id);
     expect(text).toContain('From Gold up: the agents, and what each one checked');
     expect(text).toContain('From Gold up: agent paper trading');
     expect(text).not.toMatch(/Every pass opens the same thing|All five screens, live/);
