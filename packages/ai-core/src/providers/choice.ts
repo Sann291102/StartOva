@@ -45,7 +45,7 @@ export function createChoiceProviders(env: Record<string, string | undefined> = 
   const anthropic = key('ANTHROPIC_API_KEY'), openai = key('OPENAI_API_KEY'), xai = key('XAI_API_KEY');
   if (anthropic) add(new AnthropicLlmProvider({ apiKey: anthropic, timeoutMs: TIMEOUT_MS }));
   if (openai) add(new OpenAiResponsesProvider({ name: 'openai', baseUrl: 'https://api.openai.com/v1', apiKey: openai, model: 'gpt-6.2-sol', timeoutMs: TIMEOUT_MS }));
-  if (xai) add(new OpenAiResponsesProvider({ name: 'xai', baseUrl: 'https://api.grok.com/v1', apiKey: xai, model: 'grok-4.7', timeoutMs: TIMEOUT_MS }));
+  if (xai) add(new OpenAiResponsesProvider({ name: 'xai', baseUrl: 'https://api.x.ai/v1', apiKey: xai, model: 'grok-4.7', timeoutMs: TIMEOUT_MS }));
   const free = key('FREELMAPI_API_KEY');
   if (free) add(new OpenAiCompatibleLlmProvider({ name: 'freellmapi', baseUrl: key('FREELMAPI_BASE_URL') ?? 'http://127.0.0.1:31415/v1', apiKey: free, models: { fast: 'auto', balanced: 'auto', deep: 'auto' }, timeoutMs: TIMEOUT_MS }));
   return made;

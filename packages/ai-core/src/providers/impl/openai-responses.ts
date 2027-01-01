@@ -8,7 +8,7 @@ import type { ChatMessage, CompletionRequest, CompletionResponse, ToolCall } fro
  * The older chat form (`openai-compatible.ts`) stays for NVIDIA NIM and Ollama. The
  * newer OpenAI models take tools only here, and xAI calls the older one legacy.
  *   openai: https://api.openai.com/v1
- *   xai:    https://api.grok.com/v1
+ *   xai:    https://api.x.ai/v1
  */
 export interface OpenAiResponsesConfig {
   name: string;

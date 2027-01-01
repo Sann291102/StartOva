@@ -3,7 +3,7 @@ import type { ChatMessage, CompletionRequest } from '../types';
 import { ModelCallError } from '../model-call-error';
 import { OpenAiResponsesProvider, readResponse } from './openai-responses';
 
-const provider = (name = 'xai', baseUrl = 'https://api.grok.com/v1/') => new OpenAiResponsesProvider({ name, baseUrl, apiKey: 'not-a-key', model: 'grok-4.7' });
+const provider = (name = 'xai', baseUrl = 'https://api.x.ai/v1/') => new OpenAiResponsesProvider({ name, baseUrl, apiKey: 'not-a-key', model: 'grok-4.7' });
 const tool = { name: 'get_quote', description: 'The last price', inputSchema: { type: 'object', properties: { symbol: { type: 'string' } } } };
 
 /** What goes over the wire. The server says no, so no model is imitated here. */
@@ -20,7 +20,7 @@ describe('a request in the Responses form (OpenAI and Grok)', () => {
 
   it('keeps nothing with the company, asks for the sealed thinking, and sends no temperature', async () => {
     const { url, headers, body } = await sent({ messages: [{ role: 'system', content: 'You are Tara.' }, { role: 'user', content: 'hi' }], maxTokens: 1200, temperature: 0.3 });
-    expect(url).toBe('https://api.grok.com/v1/responses');
+    expect(url).toBe('https://api.x.ai/v1/responses');
     expect(headers.authorization).toBe('Bearer not-a-key');
     expect(body).toMatchObject({ model: 'grok-4.7', store: false, include: ['reasoning.encrypted_content'], instructions: 'You are Tara.', input: [{ role: 'user', content: 'hi' }] });
     expect(body).not.toHaveProperty('temperature');
