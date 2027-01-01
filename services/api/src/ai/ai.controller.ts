@@ -27,6 +27,7 @@ import { ComplianceGate } from './compliance/compliance.gate';
 import { sanitizeChartReading, SYMBOL_RE } from './context/chart-reading';
 import { ConversationService, TITLE_MAX } from './conversation/conversation.service';
 import { OrchestratorService, type PageContext } from './orchestrator/orchestrator.service';
+import { ModelChoiceService } from './models/model-choice.service';
 import { PersonaService } from './persona/persona.service';
 import { SUGGESTED_NAMES, validatePersonaName } from './persona/persona-name.filter';
 
@@ -69,6 +70,15 @@ class AskBody {
   @ApiProperty({ required: false, description: 'Start another conversation with this question.' })
   @IsOptional() @IsBoolean()
   fresh?: boolean;
+
+  @ApiProperty({ required: false, description: 'The model that answers, for an account it is open to. Without it, the shared chain.' })
+  @IsOptional() @IsString() @MaxLength(40)
+  model?: string;
+}
+
+class ModelBody {
+  @IsString() @IsNotEmpty() @MaxLength(40)
+  model!: string;
 }
 
 /** A turn the page answered by itself: a price, a drawing, a screen that was opened. */
@@ -133,7 +143,32 @@ export class AiController {
     private readonly conversations: ConversationService,
     private readonly orchestrator: OrchestratorService,
     private readonly compliance: ComplianceGate,
+    private readonly models: ModelChoiceService,
   ) {}
+
+  /** Settled before a header is sent, so a refusal is an ordinary 4xx and nothing is kept. */
+  private async whoAnswers(userId: string, model: string | undefined) {
+    const chosen = model ? await this.models.pick(userId, model) : undefined;
+    return { ...(chosen ? { chosen } : {}), tellModel: await this.models.isAdmin(userId) };
+  }
+
+  @Get('models')
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth(SECURITY.bearer)
+  @ApiOperation({ summary: 'The models of the large companies: what is known of each for an admin, open or locked for everybody else.' })
+  listModels(@Req() req: AuthedRequest) {
+    return this.models.list(req.user.sub);
+  }
+
+  @Post('models/check')
+  @HttpCode(200)
+  @Throttle(EXPENSIVE_LIMIT)
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth(SECURITY.bearer)
+  @ApiOperation({ summary: 'Admins only: ask one model one short real question. Costs a fraction of a cent.' })
+  checkModel(@Req() req: AuthedRequest, @Body() body: ModelBody) {
+    return this.models.check(req.user.sub, body.model);
+  }
 
   // ------------------------------------------------------------------ persona
 
@@ -200,6 +235,7 @@ export class AiController {
       inputMode,
       pageContext: sanitizePageContext(body?.pageContext),
       thread: { conversationId: body.conversationId, fresh: body.fresh },
+      ...(await this.whoAnswers(req.user.sub, body.model)),
     });
   }
 
@@ -226,6 +262,7 @@ export class AiController {
       throw new BadRequestException('text is too long (max 4000 characters)');
     }
     const inputMode = body?.inputMode === 'voice' ? 'voice' : 'text';
+    const who = await this.whoAnswers(req.user.sub, body?.model);
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
@@ -251,6 +288,7 @@ export class AiController {
         inputMode,
         pageContext: sanitizePageContext(body?.pageContext),
         thread: { conversationId: body.conversationId, fresh: body.fresh },
+        ...who,
       });
 
       if (clientClosed || res.writableEnded || res.destroyed) return;

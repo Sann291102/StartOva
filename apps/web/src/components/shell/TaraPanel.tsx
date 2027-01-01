@@ -17,7 +17,9 @@ import {
   ASSISTANT_NAME,
 } from '@/lib/assistant/identity';
 import { HistoryIcon, MicIcon, PlusIcon, SendIcon, SpeakerIcon, SpeakerOffIcon } from './icons';
+import { useModelChoice } from '@/lib/assistant/modelChoice';
 import { History } from './tara/History';
+import { ModelButton, Models } from './tara/Models';
 import { Turn } from './tara/Turn';
 
 /**
@@ -45,6 +47,8 @@ export default function TaraPanel() {
   const reduce = useReducedMotion();
   const { turns, personaName, send, talkId, openConversation, newConversation, confirmPlan, cancelPlan } = useAssistant();
   const [looking, setLooking] = useState(false);
+  const choice = useModelChoice(open);
+  const [choosing, setChoosing] = useState(false);
   const displayName = personaName || ASSISTANT_NAME;
 
   /**
@@ -98,6 +102,7 @@ export default function TaraPanel() {
 
   function submit(text: string) {
     setLooking(false);
+    setChoosing(false);
     send(text);
     setDraft('');
   }
@@ -218,7 +223,7 @@ export default function TaraPanel() {
                 </button>
               )}
               <button type="button" onClick={() => { newConversation(); setLooking(false); }} disabled={turns.length <= 1 && !looking} aria-label="New conversation" title="New conversation" className={cn(small, 'disabled:opacity-40')}><PlusIcon className="h-4 w-4" /></button>
-              <button type="button" onClick={() => setLooking(!looking)} aria-label="Conversations" aria-pressed={looking} title="Conversations" className={cn(small, looking && 'bg-hover text-accent')}><HistoryIcon className="h-4 w-4" /></button>
+              <button type="button" onClick={() => { setLooking(!looking); setChoosing(false); }} aria-label="Conversations" aria-pressed={looking} title="Conversations" className={cn(small, looking && 'bg-hover text-accent')}><HistoryIcon className="h-4 w-4" /></button>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close assistant" className={cn(small, 'max-[760px]:hidden')}><LineIcon name="close" /></button>
             </header>
 
@@ -261,7 +266,7 @@ export default function TaraPanel() {
               <span>{chartLine}</span>
             </div>
 
-            {looking ? <History current={talkId} onOpen={async (id) => { const ok = await openConversation(id); if (ok) setLooking(false); return ok; }} onDeleted={(id) => { if (id === talkId) newConversation(); }} /> : (
+            {choosing ? <Models choice={choice} name={displayName} onDone={() => setChoosing(false)} /> : looking ? <History current={talkId} onOpen={async (id) => { const ok = await openConversation(id); if (ok) setLooking(false); return ok; }} onDeleted={(id) => { if (id === talkId) newConversation(); }} /> : (
             <div ref={scrollRef} aria-live="polite" className="flex flex-1 flex-col gap-3.5 overflow-auto p-3.5">
               {shown.map((turn) => (
                 <Turn
@@ -318,6 +323,7 @@ export default function TaraPanel() {
               <button type="submit" disabled={!draft.trim()} aria-label="Send" className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-control bg-fill text-fill-on focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40 max-[760px]:h-11 max-[760px]:w-11"><SendIcon className="h-4 w-4" /></button>
             </form>
             {voice.error && <p role="alert" className="px-3.5 pb-2 text-[12px] text-amber">{voice.error}</p>}
+            {choice.shown && <div className="px-3 pb-1.5 max-[760px]:bg-card"><ModelButton choice={choice} open={choosing} onPress={() => { setChoosing(!choosing); setLooking(false); if (!choosing) choice.reload(); }} /></div>}
             <p className="px-3.5 pb-2.5 text-[12px] leading-[1.4] text-muted max-[760px]:bg-card">
               {ASSISTANT_DISCLAIMER}
               {usageLine && <> · <span data-testid="ai-usage-line">{usageLine}</span></>}

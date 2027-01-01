@@ -16,6 +16,7 @@ import { askBrain, validateAction, type BrainPlan } from './brain';
 import { FAULT_WORDS, type Fault } from './faults';
 import { keepTurn, openTalk, type SavedMessage, type Thread } from './conversations';
 import { evidenceOf, type Evidence } from './evidence';
+import { activeModel } from './modelChoice';
 import {
   quotaExhaustedMessage,
   readable,
@@ -23,6 +24,7 @@ import {
   serverMayKnow,
   shouldPreferChat,
   streamChatTurn,
+  type AnsweredBy,
   type ChatPageContext,
 } from './chatClient';
 import { fetchPersona, readLocalPersonaName } from './persona';
@@ -79,6 +81,8 @@ export interface AssistantTurn {
   thinking?: boolean;
   /** What the answer stands on, for an answer of the server. */
   evidence?: Evidence | null;
+  /** Which model it was. Only admins get it. */
+  answeredBy?: AnsweredBy;
   /** Already in the saved conversation: the server wrote it, or it was restored from there. */
   saved?: boolean;
   /** From an earlier visit: it is there to be read, and is not read aloud. */
@@ -1182,7 +1186,7 @@ export function useAssistant() {
           const thread = threadRef.current;
           await keepLocal();
           const result = await streamChatTurn(
-            { text, pageContext: buildChatPageContext(), thread },
+            { text, pageContext: buildChatPageContext(), thread, model: activeModel() },
             {
               onMeta: (meta) => {
                 inThread(meta.conversationId, thread);
@@ -1248,6 +1252,7 @@ export function useAssistant() {
                       thinking: false,
                       saved: true,
                       evidence: evidenceOf(done.toolTraces, done.research),
+                      answeredBy: done.answeredBy,
                     }
                   : t,
               ),

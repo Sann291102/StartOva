@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CompletionResponse } from '@startova/ai-core';
+import { ModelCallError, chatModel, type ChatMessage, type CompletionRequest, type CompletionResponse } from '@startova/ai-core';
 import { AiQuotaExceededException } from '../../ai-usage/ai-quota.exception';
 import type { AiReservation, AiUsageService } from '../../ai-usage/ai-usage.service';
 import { ComplianceGate } from '../compliance/compliance.gate';
@@ -167,5 +167,38 @@ describe('Tara and the daily AI allowance', () => {
     expect(complete).toHaveBeenCalledTimes(1);
     expect(res.reply).toMatch(/processing budget/);
     expect(settled).toEqual([{ tokens: 1_100, modelCalled: true }]);
+  });
+});
+
+describe('a model an admin chose', () => {
+  const model = chatModel('claude-sonnet-5-6')!;
+  const chosen = (complete: (r: CompletionRequest) => Promise<CompletionResponse>) => ({ model, llm: { name: 'anthropic', complete, healthCheck: async () => true } });
+
+  it('answers alone: when it fails, the shared chain is not asked and the reason is said', async () => {
+    const { svc, complete } = setup({ tools: true, completions: [answer('from another model', 1, 1)] });
+    const res = await svc.ask({ userId: 'u-1', text: 'Why is NIFTY weak today?', tellModel: true, chosen: chosen(async () => { throw new ModelCallError('anthropic completion failed: 402 x', 'no_credit', 402); }) });
+    expect(complete).not.toHaveBeenCalled();
+    expect(res.reply).toContain('Claude Sonnet 5.6 did not answer: the account has no credit left.');
+    expect(res.degraded).toBe(true);
+    expect(res.answeredBy).toBeUndefined();
+  });
+
+  it('gets its own turn back, and an answer to every call, also to those that were not run', async () => {
+    const carry = { provider: 'anthropic', content: [{ type: 'thinking', thinking: '', signature: 's' }] };
+    const calls = Array.from({ length: 10 }, (_, i) => ({ id: `t${i}`, name: 'get_quote', arguments: '{}' }));
+    const asked: ChatMessage[][] = [];
+    const replies: CompletionResponse[] = [{ ...toolRound(800, 40), toolCalls: calls, carry }, { ...answer('NIFTY closed flat.', 1000, 100), servedBy: { provider: 'anthropic', model: 'claude-sonnet-5-6' } }];
+    const { svc } = setup({ tools: true, completions: [] });
+    const res = await svc.ask({ userId: 'u-1', text: 'Why is NIFTY weak today?', tellModel: true, chosen: chosen(async (r) => { asked.push([...r.messages]); return replies.shift()!; }) });
+    const second = asked[1]!, turn = second.find((m) => m.toolCalls)!;
+    expect(turn.carry).toBe(carry);
+    expect(second.filter((m) => m.role === 'tool').map((m) => m.toolCallId).sort()).toEqual(calls.map((c) => c.id).sort());
+    expect(res.answeredBy).toMatchObject({ label: 'Claude Sonnet 5.6' });
+    expect(res.answeredBy!.costUsd).toBeGreaterThan(0);
+  });
+
+  it('a customer is never told which model answered', async () => {
+    const { svc } = setup({ completions: [answer('NIFTY closed flat.', 1000, 100)] });
+    expect(await svc.ask({ userId: 'u-1', text: 'Why is NIFTY weak today?' })).not.toHaveProperty('answeredBy');
   });
 });

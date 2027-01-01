@@ -13,6 +13,18 @@ export interface ChatMessage {
   toolCallId?: string;
   /** present when the assistant requested tool calls */
   toolCalls?: ToolCall[];
+  /** the turn as its provider wrote it; given back unchanged, and only to that provider */
+  carry?: ProviderCarry;
+}
+
+/**
+ * One assistant turn in the provider's own form, sealed thinking included. The
+ * thinking models expect it back between two tool steps. Nothing else may read it:
+ * it is never shown, stored or given to another provider.
+ */
+export interface ProviderCarry {
+  provider: string;
+  content: unknown[];
 }
 
 export interface ToolCall {
@@ -46,15 +58,20 @@ export interface CompletionRequest {
 }
 
 export interface TokenUsage {
+  /** everything that was read, the part from the cheaper memory included */
   inputTokens: number;
   outputTokens: number;
+  /** the part of `inputTokens` that came from the provider's memory */
+  cachedInputTokens?: number;
 }
 
 export interface CompletionResponse {
   text: string;
   toolCalls: ToolCall[];
-  stopReason: 'end' | 'max_tokens' | 'tool_use' | 'stop_sequence' | 'other';
+  stopReason: 'end' | 'max_tokens' | 'tool_use' | 'stop_sequence' | 'refusal' | 'other';
   usage: TokenUsage;
+  /** see `ProviderCarry` */
+  carry?: ProviderCarry;
   /**
    * Chain-of-thought emitted by reasoning models, separated from `text` so
    * consumers never render it. Kept for the audit trail only — Sentinel

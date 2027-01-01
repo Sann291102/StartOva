@@ -3,7 +3,10 @@ import {
   emitHeartbeat,
   TARA_PROMPT_IDS,
   createDefaultPromptLibrary,
+  chatModel,
   createProviderManager,
+  estimateCostUsd,
+  failureOf,
   loadProvidersConfigFromEnv,
   type ChatMessage,
   type CompletionRequest,
@@ -18,6 +21,7 @@ import { chartPromptBlock, istTime, type ChartReading } from '../context/chart-r
 import { digest } from '../context/digest';
 import { ConversationService, type ThreadChoice } from '../conversation/conversation.service';
 import { MarketContextService, type MarketEvidence } from '../market/market-context.service';
+import { FAILURE_WORDS, type ChosenModel } from '../models/model-choice.service';
 import { PersonaService } from '../persona/persona.service';
 import { TaraToolsService, type ToolRunContext } from '../tools/tara-tools.service';
 import {
@@ -40,7 +44,14 @@ export interface AskInput {
   pageContext?: PageContext;
   /** The thread this turn goes on with, or that a new one starts. */
   thread?: Pick<ThreadChoice, 'conversationId' | 'fresh'>;
+  /** The model an admin chose. It answers alone; without one, the shared chain does. */
+  chosen?: ChosenModel;
+  /** Say which model answered. Set by the server for admins, never by the page. */
+  tellModel?: boolean;
 }
+
+/** Who answered, and what it took. For comparing models, so only for admins. */
+export interface AnsweredBy { label: string; seconds: number; costUsd: number }
 
 /** The client's description of what the user is looking at right now. */
 export interface PageContext {
@@ -75,8 +86,13 @@ export interface AskResult {
   /** True when the answer is limited by missing infrastructure, not by policy. */
   degraded?: boolean;
   disclaimer?: boolean;
+  answeredBy?: AnsweredBy;
 }
 
+/** A thinking model needs longer for its steps than the everyday ones. */
+const CHOSEN_LOOP_MS = 90_000;
+
+interface Spend { tokens: number; modelCalled: boolean; costUsd: number; model: string | null }
 /** What several sources said about one question, and how they fit together. */
 interface Gathered { envelopes: ToolEnvelope<unknown>[]; summary: ResearchBundleSummary | null; about?: string | null }
 
@@ -208,7 +224,7 @@ export class OrchestratorService {
       classification.intent !== 'capability' &&
       classification.intent !== 'refusal' &&
       classification.intent !== 'command';
-    const llm = reachesModel ? this.llmOrNull() : null;
+    const llm = reachesModel ? (input.chosen?.llm ?? this.llmOrNull()) : null;
     // Words nobody knows need the model. Without one, the list decides, as it did before.
     if (classification.unsure && !llm) Object.assign(classification, { intent: 'refusal', refusalReason: 'out-of-domain' } satisfies Partial<Classification>);
     const reservation = llm && this.usage ? await this.usage.reserve(input.userId, 'tara', now) : null;
@@ -267,11 +283,14 @@ export class OrchestratorService {
 
     // `llm` non-null implies the reservation (when metering is wired) was taken;
     // settle it exactly once however this turn ends.
-    const spend = { tokens: 0, modelCalled: false };
+    const spend: Spend = { tokens: 0, modelCalled: false, costUsd: 0, model: null };
+    const from = Date.now();
     try {
-      return await this.reason(input, classification, evidence, llm, personaName, history, now, reservation, spend, toolCtx, gathered);
+      const result = await this.reason(input, classification, evidence, llm, personaName, history, now, reservation, spend, toolCtx, gathered);
+      const label = spend.model && (chatModel(spend.model)?.label ?? spend.model);
+      return input.tellModel && label ? { ...result, answeredBy: { label, seconds: Math.round((Date.now() - from) / 100) / 10, costUsd: spend.costUsd } } : result;
     } finally {
-      if (reservation) await this.usage!.settle(reservation, spend);
+      if (reservation) await this.usage!.settle(reservation, { tokens: spend.tokens, modelCalled: spend.modelCalled });
     }
   }
 
@@ -301,7 +320,7 @@ export class OrchestratorService {
     history: Awaited<ReturnType<ConversationService['recentTurns']>>,
     now: Date,
     reservation: AiReservation | null,
-    spend: { tokens: number; modelCalled: boolean },
+    spend: Spend,
     toolCtx: ToolRunContext | undefined,
     gathered: Gathered,
   ): Promise<AskResult> {
@@ -325,7 +344,7 @@ export class OrchestratorService {
 
       let completionText = '';
       let exhausted = false;
-      const loopDeadline = Date.now() + MAX_TOOL_LOOP_MS;
+      const loopDeadline = Date.now() + (input.chosen ? CHOSEN_LOOP_MS : MAX_TOOL_LOOP_MS);
 
       for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
         if (Date.now() >= loopDeadline) {
@@ -339,7 +358,7 @@ export class OrchestratorService {
           overBudget = true;
           break;
         }
-        const completion = await this.completeModel({
+        const completion = await (input.chosen ? (r: CompletionRequest) => input.chosen!.llm.complete(r) : (r: CompletionRequest) => this.completeModel(r))({
           messages,
           tier: 'balanced',
           maxTokens: 1200,
@@ -348,15 +367,20 @@ export class OrchestratorService {
         });
         spend.modelCalled = true;
         spend.tokens += (completion.usage?.inputTokens ?? 0) + (completion.usage?.outputTokens ?? 0);
+        spend.model = completion.servedBy?.model ?? spend.model;
+        spend.costUsd += estimateCostUsd(spend.model ?? '', completion.usage?.inputTokens ?? 0, completion.usage?.outputTokens ?? 0, completion.usage?.cachedInputTokens);
 
         const calls = completion.toolCalls ?? [];
         if (this.tools && toolCtx && completion.stopReason === 'tool_use' && calls.length > 0) {
-          const capped = calls.slice(0, MAX_TOOL_CALLS_PER_ROUND);
+          const capped = calls.slice(0, MAX_TOOL_CALLS_PER_ROUND), over = calls.slice(MAX_TOOL_CALLS_PER_ROUND);
           messages.push({
             role: 'assistant',
             content: completion.text ?? '',
-            toolCalls: capped,
+            toolCalls: calls,
+            ...(completion.carry ? { carry: completion.carry } : {}),
           });
+          // Every call has to have an answer, also one that is not run.
+          for (const call of over) messages.push({ role: 'tool', toolCallId: call.id, content: '{"ok":false,"error":"Not run: too many at once. Ask again for what you still need."}' });
           for (const call of capped) {
             if (Date.now() >= loopDeadline) {
               exhausted = true;
@@ -387,6 +411,7 @@ export class OrchestratorService {
 
         // `text` only. `reasoning` is chain-of-thought and is never surfaced.
         completionText = (completion.text ?? '').trim();
+        if (!completionText && completion.stopReason === 'refusal') completionText = 'The model declined to answer this one. Try other words, or ask me something else about the market.';
         if (!completionText) {
           this.log.warn(`empty completion.text from "${completion.servedBy?.provider ?? llm.name}" (stopReason=${completion.stopReason})`);
           return this.finish(
@@ -415,11 +440,12 @@ export class OrchestratorService {
       }
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
-      this.log.error(`reasoning failed across providers: ${detail}`);
+      this.log.error(`reasoning failed ${input.chosen ? `with ${input.chosen.model.id}` : 'across providers'}: ${detail}`);
+      const sorry = input.chosen ? `${input.chosen.model.label} did not answer: ${FAILURE_WORDS[failureOf(err)]}. Choose another model, or Automatic.` : "My reasoning engine didn't come back just then, that's on my side, not yours.";
       return this.finish(
         input,
         classification,
-        `My reasoning engine didn't come back just then, that's on my side, not yours.\n\n${this.measured(input, gathered) || this.dataILookedAt(evidence)}`.trim(),
+        `${sorry}\n\n${this.measured(input, gathered) || this.dataILookedAt(evidence)}`.trim(),
         evidence,
         now,
         {

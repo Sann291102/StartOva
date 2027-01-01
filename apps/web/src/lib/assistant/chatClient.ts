@@ -43,6 +43,8 @@ export interface ChatMeta {
   research?: ChatResearchSummary | null;
 }
 
+export interface AnsweredBy { label: string; seconds: number; costUsd: number }
+
 export interface ChatDone {
   reply: string;
   conversationId: string;
@@ -52,6 +54,8 @@ export interface ChatDone {
   disclaimer?: boolean;
   toolTraces?: ChatToolTrace[];
   research?: ChatResearchSummary | null;
+  /** Which model it was and what it took. Only admins get it. */
+  answeredBy?: AnsweredBy;
   /** What the model asks the page to do, a drawing for example. Checked by `validateAction` before it runs. */
   requestedActions?: Array<{ action: Record<string, unknown> }>;
 }
@@ -179,6 +183,8 @@ export async function streamChatTurn(
     text: string;
     pageContext?: ChatPageContext;
     thread?: Thread;
+    /** An admin's choice. Nobody else has one. */
+    model?: string | null;
     signal?: AbortSignal;
   },
   handlers: {
@@ -201,6 +207,7 @@ export async function streamChatTurn(
         inputMode: 'text',
         pageContext: args.pageContext,
         ...args.thread,
+        ...(args.model ? { model: args.model } : {}),
       }),
       signal: args.signal,
     });
