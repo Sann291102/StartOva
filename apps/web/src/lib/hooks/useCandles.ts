@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Candle, CandleInterval } from '@startova/types';
 import { fetchDhanCandles } from '../dhanLiveFeed';
 import { fetchCryptoCandles } from '../externalMarkets';
 import { instrumentBySymbol } from '../instruments/catalog';
 import { useDhanLiveFeed } from './useDhanLiveFeed';
-import { forChart, mergeLiveCandle } from './liveCandle';
+import { forChart, liveSeries, type LiveTail } from './liveCandle';
 
 /**
  * How often the closed-bar history is refetched while a chart is mounted.
@@ -206,10 +206,12 @@ export function useCandles(
     );
   }, [symbol, quotes, stocks, etfs, commodities]);
 
-  const merged = useMemo(
-    () => forChart(mergeLiveCandle(candles, quote, interval), interval),
-    [candles, quote, interval],
-  );
+  const tail = useRef<LiveTail | null>(null);
+  const merged = useMemo(() => {
+    const now = liveSeries(candles, quote, interval, tail.current);
+    tail.current = now.tail;
+    return forChart(now.candles, interval);
+  }, [candles, quote, interval]);
 
   return { candles: merged, status, reason };
 }

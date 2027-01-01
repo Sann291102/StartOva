@@ -186,3 +186,33 @@ export function mergeLiveCandle(
     },
   ];
 }
+
+/** The end of a series as the live price left it: the newest candle of the source, and those after it. */
+export interface LiveTail { of: Candle[]; bars: Candle[] }
+
+/**
+ * The candles of a chart with the live price, from one price to the next.
+ *
+ * The source answers once a minute. A candle that begins or closes in between is known
+ * from the prices alone, and `mergeLiveCandle` sees only one of them: a new candle would
+ * start again with every price, and one that has closed would be gone, or fall back to what
+ * the source last knew, until the next answer. `tail` carries them over. The source is
+ * believed as soon as it has a candle; a shut market is shown as it has it.
+ */
+export function liveSeries(
+  candles: Candle[] | null,
+  quote: LiveQuoteLike | null | undefined,
+  interval: CandleInterval,
+  tail: LiveTail | null,
+  now: number = Date.now(),
+): { candles: Candle[] | null; tail: LiveTail | null } {
+  if (!candles?.length || (quote?.marketStatus && quote.marketStatus !== 'open')) return { candles, tail: null };
+  // The quote has the open, high and low of the day, so a daily candle needs nothing from before.
+  if (interval === '1d') return { candles: mergeLiveCandle(candles, quote, interval, now), tail: null };
+  const end = candles[candles.length - 1]!.timestamp.getTime();
+  const known = !tail ? candles
+    : tail.of === candles ? [...candles.slice(0, -1), ...tail.bars]
+      : [...candles, ...tail.bars.filter((c) => c.timestamp.getTime() > end)];
+  const merged = mergeLiveCandle(known, quote, interval, now)!;
+  return { candles: merged, tail: { of: candles, bars: merged.slice(candles.length - 1) } };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Candle } from '@startova/types';
-import { bucketStart, chartDay, forChart, istDayStart, mergeLiveCandle } from './liveCandle';
+import { bucketStart, chartDay, forChart, istDayStart, liveSeries, mergeLiveCandle, type LiveTail } from './liveCandle';
 
 /**
  * The reported bug, reproduced with the real numbers from the screenshot.
@@ -184,6 +184,59 @@ describe('intraday buckets', () => {
     expect(formed.high).toBe(24280.25);
     expect(formed.low).toBe(24280.25);
     expect(formed.close).toBe(24280.25);
+  });
+});
+
+describe('between two answers of the source', () => {
+  const START = Date.parse('2026-08-12T03:45:00Z'), MIN = 60_000;
+  const past = [candle(START, 100, 101, 99, 100.5)];
+  const quote = (ltp: number, marketStatus = 'open') => ({ ...LIVE_NIFTY, ltp, marketStatus });
+  /** One chart that is told one price after the other. */
+  const chart = () => { let tail: LiveTail | null = null; return (candles: Candle[] | null, ltp: number, at: number, status?: string) => { const now = liveSeries(candles, quote(ltp, status), '15m', tail, at); tail = now.tail; return now.candles; }; };
+
+  it('lets a candle that the source does not have yet keep its first price and grow', () => {
+    const tell = chart();
+    let now: Candle[] | null = null;
+    for (const ltp of [102, 104, 101, 103]) now = tell(past, ltp, START + 16 * MIN);
+    expect(now).toHaveLength(2);
+    expect(now!.at(-1)).toMatchObject({ open: 102, high: 104, low: 101, close: 103 });
+  });
+  it('keeps a candle that has closed, as it closed, and begins the next one', () => {
+    const tell = chart();
+    tell(past, 102, START + 16 * MIN);
+    tell(past, 104, START + 29 * MIN);
+    const now = tell(past, 108, START + 31 * MIN)!;
+    expect(now.map((c) => c.close)).toEqual([100.5, 104, 108]);
+    expect(now.at(-1)).toMatchObject({ open: 108, high: 108, low: 108 });
+  });
+  it('keeps the last price of the newest candle of the source too, when it closes before the next answer', () => {
+    const tell = chart();
+    tell(past, 103, START + 14 * MIN);
+    expect(tell(past, 110, START + 16 * MIN)!.map((c) => c.close)).toEqual([103, 110]);
+  });
+  it('believes the source for every candle it has, and keeps only what comes after', () => {
+    const tell = chart();
+    tell(past, 102, START + 16 * MIN);
+    tell(past, 108, START + 31 * MIN);
+    const answer = [...past, candle(START + 15 * MIN, 102, 105, 101, 104.5)];
+    expect(tell(answer, 109, START + 32 * MIN)).toMatchObject([{ close: 100.5 }, { close: 104.5, high: 105 }, { open: 108, close: 109 }]);
+  });
+  it('shows a shut market exactly as the source has it', () => {
+    const tell = chart();
+    tell(past, 102, START + 16 * MIN);
+    expect(tell(past, 102, START + 17 * MIN, 'closed')).toBe(past);
+  });
+  it("takes the day's own high and low from every price, not only from the first", () => {
+    const first = liveSeries(DAILY_HISTORY, LIVE_NIFTY, '1d', null, DURING_SESSION_12_AUG);
+    const later = liveSeries(DAILY_HISTORY, { ...LIVE_NIFTY, high: 24500, low: 24200 }, '1d', first.tail, DURING_SESSION_12_AUG + MIN);
+    expect(later.candles!.at(-1)).toMatchObject({ open: 24472.45, high: 24500, low: 24200, close: 24280.25 });
+  });
+  it('carries nothing into another chart', () => {
+    const tell = chart();
+    tell(past, 102, START + 16 * MIN);
+    expect(tell(null, 500, START + 16 * MIN)).toBeNull();
+    const other = [candle(START, 500, 501, 499, 500)];
+    expect(tell(other, 502, START + 16 * MIN)!.map((c) => c.open)).toEqual([500, 502]);
   });
 });
 
