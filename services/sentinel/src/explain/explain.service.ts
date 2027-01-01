@@ -218,11 +218,10 @@ export class ExplainService {
     const trace: ExplainTrace = { evidenceUsed, memoryHits };
 
     try {
-      const llm = this.providers.getLlm();
       const memoryContext = memoryHits.length
         ? `\n\nRelevant Brain memory:\n${memoryHits.map((h) => `- ${h.summary}`).join('\n')}`
         : '';
-      const response = await llm.complete({
+      const response = await this.providers.completeWithFallback({
         tier: 'fast',
         maxTokens: 400,
         messages: [

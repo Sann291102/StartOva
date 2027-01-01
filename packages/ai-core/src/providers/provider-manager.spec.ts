@@ -112,4 +112,63 @@ describe('loadProvidersConfigFromEnv', () => {
     expect(cfg.openai?.models?.balanced).toBe('custom-gpt');
     expect(cfg.ollama?.models?.deep).toBe('custom-llama');
   });
+
+  it('registers xai from XAI_API_KEY and leaves the default LLM order unchanged', () => {
+    const cfg = loadProvidersConfigFromEnv({
+      XAI_API_KEY: 'k-xai',
+      XAI_MODEL_FAST: 'grok-fast',
+    });
+    expect(cfg.xai).toMatchObject({ apiKey: 'k-xai', models: { fast: 'grok-fast', balanced: 'grok-4.7', deep: 'grok-4.7' } });
+    expect(cfg.selection.llm[0]).not.toBe('xai');
+    expect(cfg.selection.llm).toEqual(['anthropic', 'nvidia-nim', 'openai', 'ollama']);
+  });
+
+  it('does not register xai when the key is blank', () => {
+    expect(loadProvidersConfigFromEnv({ XAI_API_KEY: '   ' }).xai).toBeUndefined();
+  });
+});
+
+describe('ProviderManager.streamWithFallback', () => {
+  it('streams from the first provider and fails over when stream throws before any token', async () => {
+    const primary: LlmProvider = {
+      name: 'primary',
+      complete: vi.fn(),
+      healthCheck: async () => true,
+      async *stream() {
+        throw new Error('HTTP 401 unauthorized');
+      },
+    };
+    const backup: LlmProvider = {
+      name: 'backup',
+      complete: vi.fn(),
+      healthCheck: async () => true,
+      async *stream() {
+        yield { type: 'delta' as const, text: 'from-backup' };
+        yield { type: 'done' as const, response: okResp('from-backup', 'backup') };
+      },
+    };
+    const pm = new ProviderManager({ llm: ['primary', 'backup'], embedding: [], research: [] }, false);
+    pm.registerLlm(primary);
+    pm.registerLlm(backup);
+
+    const events = [];
+    for await (const event of pm.streamWithFallback({ messages: [{ role: 'user', content: 'hi' }] }, { maxRetriesPerProvider: 0 })) {
+      events.push(event);
+    }
+    expect(events).toEqual([
+      { type: 'delta', text: 'from-backup' },
+      { type: 'done', response: okResp('from-backup', 'backup') },
+    ]);
+  });
+
+  it('falls back to complete() when a provider has no stream()', async () => {
+    const only = makeProvider('only', async () => okResp('whole-answer', 'only'));
+    delete (only as { stream?: unknown }).stream;
+    const pm = new ProviderManager({ llm: ['only'], embedding: [], research: [] }, false);
+    pm.registerLlm(only);
+    const events = [];
+    for await (const event of pm.streamWithFallback({ messages: [{ role: 'user', content: 'hi' }] })) events.push(event);
+    expect(events[0]).toEqual({ type: 'delta', text: 'whole-answer' });
+    expect(only.complete).toHaveBeenCalledTimes(1);
+  });
 });

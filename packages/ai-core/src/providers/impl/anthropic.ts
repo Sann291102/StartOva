@@ -1,6 +1,7 @@
 import { LlmProvider } from '../interfaces';
 import { modelCallError, unreachable } from '../model-call-error';
-import { ChatMessage, CompletionRequest, CompletionResponse, ToolCall } from '../types';
+import { readSseFrames } from '../sse';
+import { ChatMessage, CompletionRequest, CompletionResponse, LlmStreamEvent, ToolCall } from '../types';
 
 export interface AnthropicConfig {
   apiKey: string;
@@ -70,11 +71,52 @@ export class AnthropicLlmProvider implements LlmProvider {
   }
 
   async complete(request: CompletionRequest): Promise<CompletionResponse> {
+    const { model, body, timeoutMs } = this.prepare(request, false);
+    const res = await this.post(body, timeoutMs, model);
+    if (!res.ok) {
+      throw modelCallError(this.name, res.status, await res.text());
+    }
+    return readAnthropicMessage((await res.json()) as AnthropicMessage, this.name, model, request.jsonSchema?.name);
+  }
+
+  async *stream(request: CompletionRequest): AsyncIterable<LlmStreamEvent> {
+    const { model, body, timeoutMs } = this.prepare(request, true);
+    const res = await this.post(body, timeoutMs, model);
+    if (!res.ok) {
+      throw modelCallError(this.name, res.status, await res.text());
+    }
+    yield* streamAnthropic(res, this.name, model, request.jsonSchema?.name);
+  }
+
+  async healthCheck(): Promise<boolean> {
+    try {
+      const res = await fetch(`${this.baseUrl}/v1/models?limit=1`, {
+        headers: { 'x-api-key': this.config.apiKey, 'anthropic-version': this.config.version ?? '2023-06-01' },
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  private prepare(request: CompletionRequest, stream: boolean): { model: string; body: Record<string, unknown>; timeoutMs: number } {
     const model = request.model ?? this.models[request.tier ?? 'balanced'];
     const system = request.messages
       .filter((m) => m.role === 'system')
       .map((m) => m.content)
       .join('\n\n');
+
+    const schemaTool = request.jsonSchema
+      ? [{ name: request.jsonSchema.name, description: 'Return the structured answer.', input_schema: request.jsonSchema.schema }]
+      : [];
+    const tools = [
+      ...schemaTool,
+      ...(request.tools ?? []).map((t) => ({
+        name: t.name,
+        description: t.description,
+        input_schema: t.inputSchema,
+      })),
+    ];
 
     const body: Record<string, unknown> = {
       model,
@@ -83,21 +125,16 @@ export class AnthropicLlmProvider implements LlmProvider {
       ...(system ? { system } : {}),
       ...(request.temperature !== undefined && TAKES_TEMPERATURE.test(model) ? { temperature: request.temperature } : {}),
       ...(request.stopSequences ? { stop_sequences: request.stopSequences } : {}),
-      ...(request.tools?.length
-        ? {
-            tools: request.tools.map((t) => ({
-              name: t.name,
-              description: t.description,
-              input_schema: t.inputSchema,
-            })),
-          }
-        : {}),
+      ...(tools.length ? { tools } : {}),
+      ...(request.jsonSchema && !request.tools?.length ? { tool_choice: { type: 'tool', name: request.jsonSchema.name } } : {}),
+      ...(stream ? { stream: true } : {}),
     };
+    return { model, body, timeoutMs: this.config.timeoutMs ?? DEFAULT_TIMEOUT_MS };
+  }
 
-    const timeoutMs = this.config.timeoutMs ?? DEFAULT_TIMEOUT_MS;
-    let res: Response;
+  private async post(body: Record<string, unknown>, timeoutMs: number, model: string): Promise<Response> {
     try {
-      res = await fetch(`${this.baseUrl}/v1/messages`, {
+      return await fetch(`${this.baseUrl}/v1/messages`, {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -115,53 +152,6 @@ export class AnthropicLlmProvider implements LlmProvider {
         throw new Error(`anthropic completion timed out after ${timeoutMs}ms (model ${model})`);
       }
       throw unreachable(this.name, err);
-    }
-    if (!res.ok) {
-      throw modelCallError(this.name, res.status, await res.text());
-    }
-    const data = (await res.json()) as {
-      content: ({ type: 'text'; text: string } | { type: 'tool_use'; id: string; name: string; input: unknown })[];
-      stop_reason: string;
-      usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
-      model: string;
-    };
-
-    const text = data.content
-      .filter((b): b is { type: 'text'; text: string } => b.type === 'text')
-      .map((b) => b.text)
-      .join('');
-    const toolCalls: ToolCall[] = data.content
-      .filter((b): b is { type: 'tool_use'; id: string; name: string; input: unknown } => b.type === 'tool_use')
-      .map((b) => ({ id: b.id, name: b.name, arguments: JSON.stringify(b.input ?? {}) }));
-
-    const stopMap: Record<string, CompletionResponse['stopReason']> = {
-      end_turn: 'end',
-      max_tokens: 'max_tokens',
-      tool_use: 'tool_use',
-      stop_sequence: 'stop_sequence',
-      refusal: 'refusal',
-    };
-    // They count what came from their memory beside the rest, and here it is a part of it.
-    const cached = data.usage.cache_read_input_tokens ?? 0;
-
-    return {
-      text,
-      toolCalls,
-      stopReason: stopMap[data.stop_reason] ?? 'other',
-      usage: { inputTokens: data.usage.input_tokens + cached + (data.usage.cache_creation_input_tokens ?? 0), outputTokens: data.usage.output_tokens, cachedInputTokens: cached },
-      carry: { provider: this.name, content: data.content },
-      servedBy: { provider: this.name, model: data.model ?? model },
-    };
-  }
-
-  async healthCheck(): Promise<boolean> {
-    try {
-      const res = await fetch(`${this.baseUrl}/v1/models?limit=1`, {
-        headers: { 'x-api-key': this.config.apiKey, 'anthropic-version': this.config.version ?? '2023-06-01' },
-      });
-      return res.ok;
-    } catch {
-      return false;
     }
   }
 
@@ -194,4 +184,108 @@ export class AnthropicLlmProvider implements LlmProvider {
     }
     return out;
   }
+}
+
+type AnthropicBlock =
+  | { type: 'text'; text: string }
+  | { type: 'tool_use'; id: string; name: string; input: unknown }
+  | { type: string; [k: string]: unknown };
+
+interface AnthropicMessage {
+  content: AnthropicBlock[];
+  stop_reason: string;
+  usage: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null };
+  model: string;
+}
+
+const STOP_MAP: Record<string, CompletionResponse['stopReason']> = {
+  end_turn: 'end',
+  max_tokens: 'max_tokens',
+  tool_use: 'tool_use',
+  stop_sequence: 'stop_sequence',
+  refusal: 'refusal',
+};
+
+export function readAnthropicMessage(data: AnthropicMessage, provider: string, model: string, schemaName?: string): CompletionResponse {
+  const content = Array.isArray(data.content) ? data.content : [];
+  const textBlocks = content.filter((b): b is { type: 'text'; text: string } => b.type === 'text').map((b) => b.text);
+  const toolCalls: ToolCall[] = content
+    .filter((b): b is { type: 'tool_use'; id: string; name: string; input: unknown } => b.type === 'tool_use')
+    .map((b) => ({ id: b.id, name: b.name, arguments: JSON.stringify(b.input ?? {}) }));
+  const schemaCall = schemaName ? toolCalls.find((c) => c.name === schemaName) : undefined;
+  const text = schemaCall ? schemaCall.arguments : textBlocks.join('');
+  const visibleTools = schemaCall ? toolCalls.filter((c) => c.name !== schemaName) : toolCalls;
+  const cached = data.usage?.cache_read_input_tokens ?? 0;
+  return {
+    text,
+    toolCalls: visibleTools,
+    stopReason: visibleTools.length ? 'tool_use' : (STOP_MAP[data.stop_reason] ?? 'other'),
+    usage: {
+      inputTokens: (data.usage?.input_tokens ?? 0) + cached + (data.usage?.cache_creation_input_tokens ?? 0),
+      outputTokens: data.usage?.output_tokens ?? 0,
+      cachedInputTokens: cached,
+    },
+    carry: { provider, content },
+    servedBy: { provider, model: data.model ?? model },
+  };
+}
+
+async function* streamAnthropic(res: Response, provider: string, model: string, schemaName?: string): AsyncIterable<LlmStreamEvent> {
+  const blocks: AnthropicBlock[] = [];
+  const jsonParts = new Map<number, string>();
+  let stopReason = 'end_turn';
+  let usage = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+  let servedModel = model;
+
+  for await (const frame of readSseFrames(res.body)) {
+    if (!frame.data || frame.data === '[DONE]') continue;
+    let event: Record<string, unknown>;
+    try {
+      event = JSON.parse(frame.data) as Record<string, unknown>;
+    } catch {
+      continue;
+    }
+    const type = String(event.type ?? frame.event);
+    if (type === 'message_start') {
+      const message = event.message as { model?: string; usage?: typeof usage } | undefined;
+      if (message?.model) servedModel = message.model;
+      if (message?.usage) usage = { ...usage, ...message.usage };
+    } else if (type === 'content_block_start') {
+      const index = Number(event.index ?? blocks.length);
+      const block = (event.content_block ?? { type: 'text', text: '' }) as AnthropicBlock;
+      blocks[index] = block.type === 'tool_use' ? { ...block, input: {} } : block;
+      if (block.type === 'tool_use') jsonParts.set(index, '');
+    } else if (type === 'content_block_delta') {
+      const index = Number(event.index ?? 0);
+      const delta = event.delta as { type?: string; text?: string; partial_json?: string } | undefined;
+      if (delta?.type === 'text_delta' && delta.text) {
+        const current = blocks[index];
+        if (current && current.type === 'text') current.text = `${(current as { text: string }).text ?? ''}${delta.text}`;
+        else blocks[index] = { type: 'text', text: delta.text };
+        if (!schemaName) yield { type: 'delta', text: delta.text };
+      } else if (delta?.type === 'input_json_delta' && delta.partial_json) {
+        jsonParts.set(index, `${jsonParts.get(index) ?? ''}${delta.partial_json}`);
+      }
+    } else if (type === 'content_block_stop') {
+      const index = Number(event.index ?? 0);
+      const raw = jsonParts.get(index);
+      const block = blocks[index];
+      if (raw !== undefined && block && block.type === 'tool_use') {
+        try {
+          (block as { input: unknown }).input = raw ? JSON.parse(raw) : {};
+        } catch {
+          (block as { input: unknown }).input = {};
+        }
+      }
+    } else if (type === 'message_delta') {
+      const delta = event.delta as { stop_reason?: string } | undefined;
+      if (delta?.stop_reason) stopReason = delta.stop_reason;
+      const u = event.usage as typeof usage | undefined;
+      if (u) usage = { ...usage, ...u };
+    }
+  }
+
+  const response = readAnthropicMessage({ content: blocks.filter(Boolean), stop_reason: stopReason, usage, model: servedModel }, provider, model, schemaName);
+  if (schemaName && response.text) yield { type: 'delta', text: response.text };
+  yield { type: 'done', response };
 }
